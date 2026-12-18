@@ -2,6 +2,8 @@
 
 #include "draws/post/post.h"
 
+#include "draws/frame/frame.h"
+
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
@@ -123,13 +125,9 @@ void Add(uint32_t list, uint64_t site, const Quad& quad) {
 }
 
 void RecordMarker(uint32_t command_list, uint32_t list) {
-  const uint32_t header = command_list::AllocateSlots(command_list, 1);
-  command_list::Store(header + 0, 7);
-  command_list::Store(header + 4, 1);
-  command_list::Store(header + 8, kMarkerCommand);
-  const uint32_t data = command_list::AllocateSlots(command_list, 1);
-  const uint32_t words[4] = {list, PacketSerial(), 0, 0};
-  command_list::StoreWords(data, words, 4);
+  // The ops before the draw first (draws/frame/frame.h's pending chain).
+  frame::FlushPending(command_list);
+  frame::InlineMarker(command_list, list);
 }
 
 RenderState StateFrom(bool blend_enable, uint32_t blend_control) {

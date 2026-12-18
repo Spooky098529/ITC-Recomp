@@ -9,11 +9,14 @@
 
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "draws/post/post.h"
 #include "schema/app_start_up.h"
 #include "schema/command_list.h"
 #include "schema/scene_target.h"
 
+#include <algorithm>
+#include <bit>
 #include <initializer_list>
 
 namespace scene_target {
@@ -28,10 +31,6 @@ uint32_t Load(uint32_t address) { return guest::LoadU32(address); }
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
-// A word of the command list's slots (host order, command_list.h): every
-// slot, payload and vertex store below; Store is for the frame and the
-// rectangles (360-order guest memory).
-void Put(uint32_t address, uint32_t value) { command_list::Store(address, value); }
 // std: the high word, then the low.
 void Store64(uint32_t address, uint64_t value) {
   Store(address, uint32_t(value >> 32));
@@ -51,68 +50,34 @@ bool Ready(uint32_t list, uint64_t slots) {
          schema::CommandListGlobals::open_chunks() == 0 && Room(list, slots);
 }
 
-// --- The list's steps (room checked: none fails) ---
+// --- The passes' ops (draws/frame/frame.h): what the chunks set, as pass
+// lists of ours; nothing but markers is recorded into the list ---
 
-uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
-// A slot with [a, b, c] (+12 left as it was).
-uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
-  const uint32_t s = Slot(list);
-  Put(s + 0, a);
-  Put(s + 4, b);
-  Put(s + 8, c);
-  return s;
-}
-// A slot with [a, b] (+8, +12 left as they were).
-uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
-  const uint32_t s = Slot(list);
-  Put(s + 0, a);
-  Put(s + 4, b);
-  return s;
-}
-// A slot with [a] (+4 to +12 left as they were).
-uint32_t Slot1(uint32_t list, uint32_t a) {
-  const uint32_t s = Slot(list);
-  Put(s, a);
-  return s;
-}
-// The chunk's header: [+2] = 5 (a halfword), [+4] = 0.
-uint32_t Header(uint32_t list) {
-  const uint32_t s = Slot(list);
-  command_list::StoreU16(s + 2, 5);
-  Put(s + 4, 0);
-  return s;
-}
-
-// Command 23 with render targets 0-3 all the scene target's color surface,
-// then command 24 with its depth surface (the 1024 x 576 pair, or with
-// `tile` the tile-sized pair; each loaded after its slot, as the original
-// does).
-uint32_t Targets(uint32_t scene_address, uint32_t list, bool tile) {
+// Render targets 0-3 all the scene target's color surface, then its depth
+// surface (the 1024 x 576 pair, or with `tile` the tile-sized pair).
+void Targets(draws::frame::Chain& chain, uint32_t scene_address, bool tile) {
   const schema::SceneTarget scene(scene_address);
-  Slot3(list, 23, 4, 0);
+  const uint32_t color =
+      tile ? scene.tile_color<Surface>().address : scene.color<Surface>().address;
   for (uint32_t target = 0; target < 4; target++) {
-    const uint32_t s = Slot(list);
-    Put(s + 0, target);
-    Put(s + 4,
-          tile ? scene.tile_color<Surface>().address : scene.color<Surface>().address);
+    chain.RenderTarget(target, color);
   }
-  const uint32_t s = Slot(list);
-  Put(s + 4, 1);
-  Put(s + 0, 24);
-  Put(s + 8, 0);
-  const uint32_t last = Slot(list);
-  Put(last, tile ? scene.tile_depth<Surface>().address : scene.depth<Surface>().address);
-  return last;
+  chain.DepthTarget(tile ? scene.tile_depth<Surface>().address : scene.depth<Surface>().address);
 }
 
 }  // namespace
 
+// The targets inside a chunk open on `list` (Glow::Record's): ops of its
+// pending chain (draws/frame/frame.h), its marker put in by the chunk's
+// next draw or end. Declined where the original's 7 slots wouldn't fit;
+// answers the list (r3, which no caller reads).
 std::optional<uint32_t> RecordTargets(uint32_t scene, uint32_t list) {
   ITC_NATIVE_RUNNING("sub_8209AE48 SceneTarget::RecordTargets");
   if (!Room(list, 7)) {
     return std::nullopt;
   }
-  return Targets(scene, list, false);
+  Targets(draws::frame::Pending(), scene, false);
+  return list;
 }
 
 std::optional<uint32_t> RecordTileTargets(uint32_t scene, uint32_t list) {
@@ -120,7 +85,8 @@ std::optional<uint32_t> RecordTileTargets(uint32_t scene, uint32_t list) {
   if (!Room(list, 7)) {
     return std::nullopt;
   }
-  return Targets(scene, list, true);
+  Targets(draws::frame::Pending(), scene, true);
+  return list;
 }
 
 std::optional<uint32_t> RecordBoundTargets(uint32_t list) {
@@ -138,21 +104,10 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   if (!Ready(list, 24)) {
     return std::nullopt;
   }
-  // Drawn by our renderer (draws/post/post.h): the chunk keeps its render
-  // and sampler states (the replay's later draws inherit them), the draw a
-  // marker.
-  command_list::OpenChunk(list);
-  const uint32_t chunk = Header(list);
-  Slot3(list, 1, 5, 0);
+  // Drawn by our renderer (draws/post/post.h); the render and sampler
+  // states the chunk set (the replay's later draws inherit them) pass lists
+  // around it; the markers in a chunk of their own.
   const bool blend = rect.blend() != 0;
-  Slot2(list, 56, 6);
-  Slot2(list, 96, 0);
-  Slot2(list, 60, blend ? 1 : 0);
-  Slot2(list, 72, blend ? 6 : 1);
-  Slot2(list, 76, blend ? 7 : 0);
-  Slot3(list, 2, 2, 0);
-  Slot3(list, 0, 20, 1);
-  Slot3(list, 0, 16, 1);
 
   // 1.0 four times in the frame (never read), as the original's loop.
   const float one = G::one();
@@ -198,78 +153,49 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
     q.textures[0] = draws::post::GameTexture(rect.texture(), 1, 1, 2);
     const uint32_t ours_list = draws::post::OpenList();
     draws::post::Add(ours_list, 0, q);
-    Slot3(list, 1, 1, 0);
-    Slot2(list, 304, 0);
-    draws::post::RecordMarker(list, ours_list);
-    Slot3(list, 1, 1, 0);
-    Slot2(list, 304, 1);
-    Slot3(list, 36, 0, 0);
+    // The chunk's states before the draw (cull 6, alpha test off, the
+    // blend, sampler 0 linear, the viewport transform off: our draw's
+    // positions are the target's pixels, read at its marker), and the
+    // viewport transform back on after it.
+    draws::frame::Chain before;
+    before.RenderStates({{56, 6},
+                         {96, 0},
+                         {60, blend ? 1u : 0u},
+                         {72, blend ? 6u : 1u},
+                         {76, blend ? 7u : 0u}});
+    before.SamplerState(0, 20, 1);
+    before.SamplerState(0, 16, 1);
+    before.RenderState(304, 0);
+    draws::frame::Chain after;
+    after.RenderState(304, 1);
+    return draws::frame::Markers(list, {before.list(), ours_list, after.list()});
   }
-  command_list::CloseChunk(list);
-  return chunk;
 }
 
 namespace {
 
-// The clear (command 26 and its 280 bytes, no header): +0 = +4 = 0, +8 = 49
-// (render target 0, Z and stencil), +268 = 0xFF000000, +272 = 0.0, +276 = 0;
-// the rest left as it was.
-void Clear(uint32_t list, uint32_t zero) {
-  Slot3(list, 26, 1, 0);
-  const uint32_t s = command_list::AllocateBytes(list, 280, false);
-  Put(s + 272, zero);
-  Put(s + 8, 49);
-  Put(s + 268, 0xFF000000u);
-  Put(s + 276, 0);
-  Put(s + 4, 0);
-  Put(s + 0, 0);
+// The clear: render target 0, Z and stencil (49), black (0xFF000000), Z
+// `zero` (its bits), stencil 0.
+void Clear(draws::frame::Chain& chain, uint32_t zero) {
+  chain.Clear(49, 0xFF000000u, std::bit_cast<float>(zero), 0);
 }
 
-// The render targets and depth back from the saved set (command 29, mask
-// 143).
-void RestoreTargets(uint32_t list) {
-  Slot3(list, 29, 1, 0);
-  Slot1(list, 143);
-}
+// The render targets and depth back from the saved set (mask 143).
+void RestoreTargets(draws::frame::Chain& chain) { chain.RestoreTargets(143); }
 
-// Command 1 with render state 40 (Z enable) off.
-void ZOff(uint32_t list) {
-  Slot3(list, 1, 1, 0);
-  Slot2(list, 40, 0);
-}
+// Render state 40 (Z enable) off.
+void ZOff(draws::frame::Chain& chain) { chain.RenderState(40, 0); }
 
-// The resolve item (AllocateResolve, no header) into the texture `texture`:
-// +0 = `what` (2 a destination only, 3 a rectangle too), +4 = 0, +24 the
-// texture, +36 = +40 = 0, the bytes +44 to +47 0, 0, 0, 255, +48 = 0.0, +52
-// = 0, +56 and +64 the destination's words, +60 = 0; with a rectangle, +8
-// = +12 = 0, +16 = 1024, +20 = 576.
-void Resolve(uint32_t list, uint32_t what, uint32_t texture, uint32_t zero) {
-  Slot3(list, 25, 1, 0);
-  const uint32_t s = command_list::AllocateResolve(list, false);
-  if (what == 2) {
-    Put(s + 0, 2);
-    Put(s + 4, 0);
+// The resolve into the texture `texture`, flags 0, level and slice 0, clear
+// Z `zero`, stencil 0 (the clear color and parameters not passed); with
+// `rect`, of the rectangle 0, 0 to 1024, 576.
+void Resolve(draws::frame::Chain& chain, bool rect, uint32_t texture, uint32_t zero) {
+  const float no_color[4] = {};
+  if (rect) {
+    const int32_t r[4] = {0, 0, 1024, 576};
+    chain.ResolveRect(0, r, texture, false, no_color, std::bit_cast<float>(zero), 0);
   } else {
-    Put(s + 4, 0);
-    Put(s + 0, 3);
-  }
-  Put(s + 48, zero);
-  Put(s + 36, 0);
-  Put(s + 40, 0);
-  Put(s + 52, 0);
-  Put(s + 24, texture);
-  command_list::StoreU8(s + 44, 0);
-  command_list::StoreU8(s + 45, 0);
-  command_list::StoreU8(s + 46, 0);
-  command_list::StoreU8(s + 47, 255);
-  Put(s + 56, 0x18280186u);
-  Put(s + 60, 0);
-  Put(s + 64, 0x1A220197u);
-  if (what == 3) {
-    Put(s + 8, 0);
-    Put(s + 16, 1024);
-    Put(s + 12, 0);
-    Put(s + 20, 576);
+    chain.Resolve(0, texture, false, no_color, std::bit_cast<float>(zero), 0);
   }
 }
 
@@ -338,28 +264,30 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
   Store(frame + 80, bits);
   const uint32_t one = Load(G::one_address()), zero = Load(G::zero_address());
 
+  // Each chunk the original recorded is a pass list of ours, its marker
+  // chunk handed to the queue in its place (Ready checked the room).
   if (bits & 8) {
-    // The menus' predicated tiling.
-    command_list::OpenChunk(list);
-    const uint32_t chunk = Header(list);
-    RecordTileTargets(scene_address, list);  // room checked above
-    Slot3(list, 32, 1, 0);  // BeginTiling
-    {
-      const uint32_t s = Slot(list);
-      Put(s + 0, 0);
-      // The tiling block's tile count and tiles (the pointer loaded for each;
-      // the tiles stay in the tiling block, 360 order).
-      Put(s + 4, G::display_tiling().tile_count());
-      Put(s + 8, G::display_tiling().tiles_address());
+    // The menus' predicated tiling: the tile-sized targets, the tiles'
+    // extent (the tiling block's rectangles, 360 order: left, top, right,
+    // bottom) and the clear; then the tiled target resolved into the
+    // texture and the saved targets back.
+    const uint32_t tiles = G::display_tiling().tile_count();
+    const uint32_t rects = G::display_tiling().tiles_address();
+    uint32_t width = 0, height = 0;
+    for (uint32_t t = 0; rects && t < tiles && t < 16; t++) {
+      width = std::max(width, uint32_t(std::max(int32_t(Load(rects + 16 * t + 8)), 0)));
+      height = std::max(height, uint32_t(std::max(int32_t(Load(rects + 16 * t + 12)), 0)));
     }
-    Clear(list, zero);
-    Slot3(list, 36, 0, 0);
-    const uint32_t second = Header(list);
-    Slot3(list, 33, 1, 0);  // EndTiling into the texture
-    Slot2(list, 771, scene.texture());
-    RestoreTargets(list);
-    Slot3(list, 36, 0, 0);
-    command_list::CloseChunk(list);
+    const float clear = std::bit_cast<float>(zero);
+    draws::frame::Chain begin;
+    Targets(begin, scene_address, true);
+    begin.BeginTiling(width, height, clear);
+    Clear(begin, zero);
+    draws::frame::Chain end;
+    end.EndTiling(771, scene.texture(), clear);
+    RestoreTargets(end);
+    const uint32_t chunk = begin.Marker(list).value_or(0);
+    const uint32_t second = end.Marker(list).value_or(0);
     calls.submit(chunk, 108, 0x8209B634, 0x8209B644, 0x8209B660);
     calls.submit(second, 594, 0x8209B674, 0x8209B684, 0x8209B6A0);
     const uint32_t rect = frame + 96;
@@ -367,28 +295,22 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     calls.rect(rect, 594, 0x8209B738);
   }
   if (bits & 1) {
-    command_list::OpenChunk(list);
-    const uint32_t chunk = Header(list);
-    RestoreTargets(list);
-    Clear(list, zero);
-    Slot3(list, 36, 0, 0);
-    command_list::CloseChunk(list);
-    calls.submit(chunk, bucket7, 0x8209B810, 0x8209B820, 0x8209B83C);
+    draws::frame::Chain chain;
+    RestoreTargets(chain);
+    Clear(chain, zero);
+    calls.submit(chain.Marker(list).value_or(0), bucket7, 0x8209B810, 0x8209B820, 0x8209B83C);
   }
   if (bits & 6) {
     // The race: the frame drawn so far resolved into the texture, the
     // 1024 x 576 targets bound and cleared, the texture drawn into them.
-    command_list::OpenChunk(list);
-    const uint32_t chunk = Header(list);
+    draws::frame::Chain chain;
     if (bits & 2) {
-      Resolve(list, 2, scene.texture(), zero);
+      Resolve(chain, false, scene.texture(), zero);
     }
-    RecordTargets(scene_address, list);  // room checked above
-    Clear(list, zero);
-    ZOff(list);
-    Slot3(list, 36, 0, 0);
-    command_list::CloseChunk(list);
-    calls.submit(chunk, bucket5, 0x8209B9B0, 0x8209B9C0, 0x8209B9E0);
+    Targets(chain, scene_address, false);
+    Clear(chain, zero);
+    ZOff(chain);
+    calls.submit(chain.Marker(list).value_or(0), bucket5, 0x8209B9B0, 0x8209B9C0, 0x8209B9E0);
     if (bits & 2) {
       const uint32_t rect = frame + 224;
       ScreenRect(rect, 1024, 576, one, one, scene.texture(), zero);
@@ -398,14 +320,11 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
   if (bits & 4) {
     // The upscale draw: the race's 1024 x 576 view resolved and drawn over
     // the screen.
-    command_list::OpenChunk(list);
-    const uint32_t chunk = Header(list);
-    Resolve(list, 3, scene.texture(), zero);
-    RestoreTargets(list);
-    ZOff(list);
-    Slot3(list, 36, 0, 0);
-    command_list::CloseChunk(list);
-    calls.submit(chunk, bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
+    draws::frame::Chain chain;
+    Resolve(chain, true, scene.texture(), zero);
+    RestoreTargets(chain);
+    ZOff(chain);
+    calls.submit(chain.Marker(list).value_or(0), bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
     const uint32_t rect = frame + 352;
     const uint32_t scale = Load(G::four_fifths_address());  // 0.8
     ScreenRect(rect, 1280, 720, scale, scale, scene.texture(), zero);

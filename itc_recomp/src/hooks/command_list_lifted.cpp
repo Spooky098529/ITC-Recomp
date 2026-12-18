@@ -25,6 +25,7 @@
 
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "draws/post/post.h"
 #include "guest.h"
 #include "lifted/entries.h"
@@ -59,10 +60,10 @@ double LoadSingle(uint32_t address) {
 }
 
 // sub_820AE688 Movie::OnTick (r3 = the movie): while the movie is in state 2
-// or 3, records its frame: command 28 [28, the movie] in a chunk of its own,
-// then a chunk head of kind 0 (singles) with the chunk's slot count less 1
-// at +8, handed to the queue the framework's interface gives (slot 4, key
-// 168, f1 = [0x82000A34]).
+// or 3, records its frame (the original: command 28 [28, the movie] in a
+// chunk of singles; now a pass list's op, draws/frame/frame.h), handed to
+// the queue the framework's interface gives (slot 4, key 168, f1 =
+// [0x82000A34]).
 lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                            uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10,
                            double f1) {
@@ -94,39 +95,24 @@ lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
     ctr = r11;
     { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x820AE6EC, r31)); r3 = o.r3; f1 = o.f1; }
     r28 = r3;
-    r3 = r30;
-    { const lifted::Result o = game::CommandList::OpenChunk(CL_LIFTED_ARGS(0x820AE6F8, r31)); r3 = o.r3; f1 = o.f1; }
-    r4 = 1;
-    r3 = r30;
-    { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x820AE704, r31)); r3 = o.r3; f1 = o.f1; }
-    r31 = r3;  // the chunk's head
-    r4 = 1;
-    r3 = r30;
-    { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x820AE714, r31)); r3 = o.r3; f1 = o.f1; }
-    r11 = r3;
-    r10 = 28;
-    r3 = r30;
-    // Command 28: [28, the movie] (host order).
-    cl::Store(uint32_t(r11) + 4, uint32_t(r29));
-    cl::Store(uint32_t(r11) + 0, uint32_t(r10));
-    { const lifted::Result o = game::CommandList::CloseChunk(CL_LIFTED_ARGS(0x820AE72C, r31)); r3 = o.r3; f1 = o.f1; }
-    r29 = 0;
-    r3 = r30;
-    // The head: the kind halfwords +0 and +2 (0: singles), the link +4.
-    cl::StoreU16(uint32_t(r31) + 0, uint16_t(r29));
-    cl::StoreU16(uint32_t(r31) + 2, uint16_t(r29));
-    cl::Store(uint32_t(r31) + 4, uint32_t(r29));
-    { const lifted::Result o = game::CommandList::ChunkSlots(CL_LIFTED_ARGS(0x820AE744, r31)); r3 = o.r3; f1 = o.f1; }
-    r11 = r3;
-    cl::Store(uint32_t(r31) + 12, uint32_t(r29));
+    // The frame's draw (Movie::RenderFrame, which the original's command
+    // 28 called from a chunk of singles) is an op of a pass list of ours
+    // (draws/frame/frame.h), its marker chunk handed to the queue in the
+    // chunk's place. The op draws through our player
+    // (movies::movie::RenderFrame); with --play_movies_with_ffmpeg off no
+    // player was opened, and the movie ends at once.
+    draws::frame::Chain chain;
+    chain.MovieFrame(uint32_t(r29));
+    const std::optional<uint32_t> chunk = chain.Marker(uint32_t(r30));
+    if (!chunk) {
+      return {r3, f1};  // no room: the original's message, nothing queued
+    }
+    r31 = *chunk;
     r10 = uint64_t(int64_t(-2113929216));  // lis r10,-32256
-    r11 = uint64_t(int64_t(r11) - 1);
     r5 = 168;
     r4 = r31;
     r3 = r28;
     f1 = LoadSingle(uint32_t(r10) + 2612);
-    // The singles' count (+8): the chunk's slots less the head.
-    cl::Store(uint32_t(r31) + 8, uint32_t(r11));
     r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r28)) + 16);
     ctr = r11;
     { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x820AE778, r31)); r3 = o.r3; f1 = o.f1; }
@@ -248,35 +234,22 @@ lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   { const lifted::Result o = game::PostEffect::RecordResolve(CL_LIFTED_ARGS(0x82135730, r31)); r3 = o.r3; f1 = o.f1; }
 
   r29 = 1;
-  // The saved targets back (command 29, mask 143).
-  r11 = allocate(0x8213573C);
-  r10 = 29;
-  words(uint32_t(r11), {{8, uint32_t(r30)}, {0, uint32_t(r10)}, {4, uint32_t(r29)}});
-  r11 = allocate(0x82135760);
-  r10 = 143;
-  words(uint32_t(r11), {{0, uint32_t(r10)}});
+  // The saved targets back (command 29, mask 143): an op of the chunk's
+  // pending chain (draws/frame/frame.h).
+  r30 = 0;
+  draws::frame::Pending().RestoreTargets(143);
   // (The vertex declaration, command 10, isn't recorded: the draw is our
   // renderer's.)
   r4 = r31;
   r3 = r28;
   { const lifted::Result o = game::PostEffect::RecordBeginStates(CL_LIFTED_ARGS(0x821357B4, r31)); r3 = o.r3; f1 = o.f1; }
 
-  // (The texture, command 4, isn't recorded.) Command 2: sampler 0's min
-  // and mag filters 1 and its mip filter 2 (the replay's later draws
-  // inherit them).
-  r26 = 2;
-  r24 = 3;
-  r11 = allocate(0x82135800);
-  words(uint32_t(r11), {{8, uint32_t(r30)}, {0, uint32_t(r26)}, {4, uint32_t(r24)}});
-  r11 = allocate(0x82135824);
-  r10 = 20;
-  words(uint32_t(r11), {{0, uint32_t(r30)}, {4, uint32_t(r10)}, {8, uint32_t(r29)}});
-  r11 = allocate(0x82135844);
-  r10 = 16;
-  words(uint32_t(r11), {{0, uint32_t(r30)}, {4, uint32_t(r10)}, {8, uint32_t(r29)}});
-  r11 = allocate(0x82135864);
-  r10 = 24;
-  words(uint32_t(r11), {{0, uint32_t(r30)}, {4, uint32_t(r10)}, {8, uint32_t(r26)}});
+  // (The texture, command 4, isn't recorded.) Sampler 0's min and mag
+  // filters 1 and its mip filter 2 (the replay's later draws inherit
+  // them), ops of the pending chain.
+  draws::frame::Pending().SamplerState(0, 20, 1);
+  draws::frame::Pending().SamplerState(0, 16, 1);
+  draws::frame::Pending().SamplerState(0, 24, 2);
   // (Alpha blend off, blend control 0x10001 and the shared shader pair 7
   // aren't recorded: the draw carries its own state, and RecordEndStates
   // puts the same render state and blend control back.)
@@ -328,6 +301,8 @@ lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   r3 = r28;
   { const lifted::Result o = game::PostEffect::RecordEndStates(CL_LIFTED_ARGS(0x82135A2C, r31)); r3 = o.r3; f1 = o.f1; }
 
+  // The pending ops' marker, then the end.
+  draws::frame::FlushPending(uint32_t(r31));
   r11 = allocate(0x82135A38);
   r10 = 36;  // the end
   r3 = r31;

@@ -153,6 +153,14 @@ enum class PassOpKind : uint8_t {
                      // [10] clear Z (float bits)
   kSaveBound,        // the bound targets saved (the game's command 34)
   kRestoreBound,     // and put back (35)
+  kBlendControl,     // a: render target (0-3), b: the blend control word
+                     // (the game's command 3)
+  kBeginTiling,      // a, b: the tiles' extent (width, height), words[0]:
+                     // the tiles' clear (float bits) (command 32)
+  kEndTiling,        // a: flags, b: destination texture, words[0]: the
+                     // clear (float bits) (command 33)
+  kMovieFrame,       // a: the movie: its frame drawn (Movie::RenderFrame,
+                     // which the game's single command 28 called)
 };
 struct PassOp {
   PassOpKind kind;

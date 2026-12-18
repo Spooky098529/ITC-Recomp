@@ -18,6 +18,13 @@ ITC_FLAG_BOOL(log_replay_commands, false, "ITC",
               "Log how often each render command is replayed per frame, and sample "
               "arguments of the unidentified ones, every 2 s");
 
+ITC_FLAG_INT32(log_recorded_commands, 0, "ITC",
+               "Every N frames (0: never), log the commands the game recorded into the command "
+               "list that frame, counted as the replay meets them, by command id, the 0x44 "
+               "markers of our draws' lists aside, with the render queue's bucket and key of "
+               "the chunks holding them (docs/shader-rework-step5-frame.md: 0 when nothing "
+               "records into the list)");
+
 namespace {
 
 constexpr uint32_t kCommandCount = 38;
@@ -268,14 +275,109 @@ void TraceCommand(uint32_t id, uint32_t payload, uint32_t arg1, uint32_t arg2) {
 
 }  // namespace
 
+namespace {
+
+// --log_recorded_commands' counts for the frame being replayed.
+struct Recorded {
+  std::array<uint32_t, kCommandCount> commands{};  // commands, by id
+  std::array<uint32_t, kCommandCount> singles{};   // single commands, by id
+  // The chunk running (its bucket, key) and, by chunk, the ids it held.
+  uint32_t bucket = 0;
+  double key = 0.0;
+  std::map<std::pair<uint32_t, double>, std::map<uint32_t, uint32_t>> by_chunk;
+  uint32_t markers = 0;
+  uint32_t frames = 0;
+};
+
+Recorded& GetRecorded() {
+  static Recorded recorded;
+  return recorded;
+}
+
+// The draws (15 to 19, 27): another unit's; everything else this check's.
+constexpr bool IsDraw(uint32_t id) {
+  return (id >= 15 && id <= 19) || id == 27;
+}
+
+[[gnu::noinline]] void CountRecorded(uint32_t id, uint32_t arg2, bool single) {
+  Recorded& r = GetRecorded();
+  if (!single && id == 7 && ((arg2 >> 16) & 0xFF) == 0x44) {
+    r.markers++;
+    return;
+  }
+  (single ? r.singles : r.commands)[id]++;
+  r.by_chunk[{r.bucket, r.key}][single ? 100 + id : id]++;
+}
+
+}  // namespace
+
+bool debug::RecordedCommands_On() { return ITC_FLAG(log_recorded_commands) > 0; }
+
+void debug::RecordedCommands_OnChunk(uint32_t bucket, double key) {
+  Recorded& r = GetRecorded();
+  r.bucket = bucket;
+  r.key = key;
+}
+
+void debug::RecordedCommands_OnSingle(uint32_t id) {
+  if (RecordedCommands_On() && id < kCommandCount) {
+    CountRecorded(id, 0, true);
+  }
+}
+
 void debug::ReplayStats_OnCommand(uint32_t id, uint32_t payload, uint32_t arg1,
                                   uint32_t arg2) {
+  if (ITC_FLAG(log_recorded_commands) > 0 && id < kCommandCount) [[unlikely]] {
+    CountRecorded(id, arg2, false);
+  }
   if (ITC_FLAG(log_replay_commands) && id < kCommandCount) {
     OnCommandLogged(id, payload, arg1, arg2);
   }
 }
 
+namespace {
+
+void RecordedCommands_OnFrame() {
+  Recorded& r = GetRecorded();
+  r.frames++;
+  if (r.frames % uint32_t(ITC_FLAG(log_recorded_commands)) == 0) {
+    uint32_t total = 0, draws = 0;
+    std::string ids;
+    for (uint32_t id = 0; id < kCommandCount; id++) {
+      const uint32_t n = r.commands[id] + r.singles[id];
+      total += n;
+      if (IsDraw(id)) {
+        draws += n;
+      }
+      if (r.commands[id]) {
+        ids += std::format(" {}:{}", id, r.commands[id]);
+      }
+      if (r.singles[id]) {
+        ids += std::format(" s{}:{}", id, r.singles[id]);
+      }
+    }
+    ITC_LOG_INFO("recorded commands, frame {}: {} ({} not draws; {} markers aside):{}", r.frames,
+                 total, total - draws, r.markers, ids);
+    for (const auto& [chunk, counts] : r.by_chunk) {
+      std::string line;
+      for (const auto& [id, n] : counts) {
+        line += id >= 100 ? std::format(" s{}:{}", id - 100, n) : std::format(" {}:{}", id, n);
+      }
+      ITC_LOG_INFO("recorded commands:   bucket {} key {}:{}", chunk.first, chunk.second, line);
+    }
+  }
+  r.commands = {};
+  r.singles = {};
+  r.by_chunk.clear();
+  r.markers = 0;
+}
+
+}  // namespace
+
 void debug::ReplayStats_OnFrame() {
+  if (RecordedCommands_On()) [[unlikely]] {
+    RecordedCommands_OnFrame();
+  }
   if (!ITC_FLAG(log_replay_commands)) {
     return;
   }

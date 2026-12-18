@@ -29,6 +29,7 @@
 #include "c_runtime/math.h"
 #include "car_scene_draw/ops.h"
 #include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "draws/post/post.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -161,13 +162,6 @@ uint32_t Slot3(uint32_t list, uint32_t a, uint32_t b, uint32_t c) {
   SlotStore(s + 8, c);
   return s;
 }
-// A slot with [a, b] (+8, +12 left as they were).
-uint32_t Slot2(uint32_t list, uint32_t a, uint32_t b) {
-  const uint32_t s = Slot(list);
-  SlotStore(s + 0, a);
-  SlotStore(s + 4, b);
-  return s;
-}
 // The chunk's header: [+2] = 5 (a halfword), [+4] = 0.
 uint32_t Header(uint32_t list) {
   const uint32_t s = Slot(list);
@@ -175,21 +169,27 @@ uint32_t Header(uint32_t list) {
   SlotStore(s + 4, 0);
   return s;
 }
-// The shared shader pair `pair`: commands 8 and 9, each with its slot. (Only
-// the velocity pass's pair 32 now: the course's velocity draws, still the
-// replay's, draw with it.)
-void ShaderPair(uint32_t list, uint32_t pair) {
-  Slot3(list, 8, 1, 0);
-  SlotStore(Slot(list), models::SharedVertexShader(pair));
-  Slot3(list, 9, 1, 0);
-  SlotStore(Slot(list), models::SharedPixelShader(pair));
+// What the chunks set besides draws (targets, resolves, clears, render and
+// sampler states, shaders) are ops of the open chunk's pending chain
+// (draws/frame/frame.h), its marker put in before the chunk's next draw and
+// at its end (End): nothing but markers is recorded into the list.
+draws::frame::Chain& Ops() { return draws::frame::Pending(); }
+// The chunk's end: the pending ops' marker, then command 36.
+void End(uint32_t list) {
+  draws::frame::FlushPending(list);
+  Slot3(list, 36, 0, 0);
 }
-// Command 2 with sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
-void SamplerStates(uint32_t list) {
-  Slot3(list, 2, 3, 0);
-  Slot3(list, 0, 20, 0);
-  Slot3(list, 0, 16, 0);
-  Slot3(list, 0, 24, 2);
+// The shared shader pair `pair`. (Only the velocity pass's pair 32 now: the
+// course's velocity draws, still the replay's, draw with it.)
+void ShaderPair(uint32_t pair) {
+  Ops().VertexShader(models::SharedVertexShader(pair));
+  Ops().PixelShader(models::SharedPixelShader(pair));
+}
+// Sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
+void SamplerStates() {
+  Ops().SamplerState(0, 20, 0);
+  Ops().SamplerState(0, 16, 0);
+  Ops().SamplerState(0, 24, 2);
 }
 // --- Our draws (draws/post/post.h) ---
 // A record keeps what isn't a draw (its targets, resolves, clears, the
@@ -265,7 +265,7 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   const uint32_t header = Header(list);
   RecordResolve(filter, list, HeaderOf(f.frame_texture()), 0, 0, true);
   RecordBeginStates(list);
-  SamplerStates(list);
+  SamplerStates();
   // The strength (+8112) clamped to the two constants (a NaN stays), times
   // tan(the constant at 0x82002CD8).
   double strength = double(f.strength());
@@ -319,7 +319,7 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   q.constants = &constants;
   OurQuad(list, Site(filter, 0), q, FullQuad(filter, one, true));
   RecordEndStates(list);
-  Slot3(list, 36, 0, 0);
+  End(list);
   command_list::CloseChunk(list);
   const uint32_t r3 = r.Submit(header, f.sort_key(), zero, 0x82135670, 0x82135680, 0x8213569C);
   f.set_reset(0);
@@ -362,7 +362,7 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
   command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordBeginStates(list);
-  SamplerStates(list);
+  SamplerStates();
   const double one = Lfs(kOne);
   // Drawn into +8064 and resolved into the target, twice (pairs 28 and 29
   // for bit 1, 24 and 25 for bit 0).
@@ -383,7 +383,7 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
     RecordResolve(filter, list, target, 0, 0, false);
   }
   RecordEndStates(list);
-  Slot3(list, 36, 0, 0);
+  End(list);
   command_list::CloseChunk(list);
   const uint32_t r3 =
       r.Submit(header, f.sort_key(), Lfs(kZero), 0x821360EC, 0x821360FC, 0x8213611C);
@@ -404,25 +404,23 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   ITC_NATIVE_RUNNING("sub_821363F0 MotionBlur::Record");
   const schema::MotionBlur mb(blur);
   // --- The upload chunk: vertex c100 x4, the previous view-projection ---
-  const uint32_t upload = Slot(list);  // its header, before the chunk opens
-  list = r.Get(4, 0x82136454, 0x82136464);
-  command_list::OpenChunk(list);
-  list = r.Get(4, 0x8213647C, 0x8213648C);
-  Header(list);
-  list = r.Get(4, 0x821364B8, 0x821364C8);
-  Slot3(list, 7, 4, 0x16404);
-  list = r.Get(4, 0x82136500, 0x82136510);
-  const uint32_t matrix = command_list::AllocateSlots(list, 4);
   // This tick's view-projection on a logic pass (+48 set) with history
-  // (+44 clear), else the previous tick's (frame interpolation notes the
-  // copy).
+  // (+44 clear), else the previous tick's: a pass list's constants, its
+  // marker chunk handed to the queue where the upload chunk went.
   const bool logic = mb.updated() != 0 && mb.no_history() == 0;
-  interpolation::BlendState_MotionBlurCopy(blur, matrix,
-      logic ? mb.view_projection_address() : mb.previous_view_projection_address());
-  list = r.Get(4, 0x82136550, 0x82136560);
-  Slot3(list, 36, 0, 0);
-  list = r.Get(4, 0x8213658C, 0x8213659C);
-  command_list::CloseChunk(list);
+  uint32_t upload = 0;
+  {
+    const uint32_t source =
+        logic ? mb.view_projection_address() : mb.previous_view_projection_address();
+    uint32_t words[16];
+    for (uint32_t i = 0; i < 16; i++) {
+      words[i] = Load(source + 4 * i);
+    }
+    draws::frame::Chain chain;
+    chain.Constants(0, 1, 100, 4, words);
+    list = r.Get(4, 0x82136454, 0x82136464);
+    upload = chain.Marker(list).value_or(0);
+  }
   // On a logic pass with its camera pass active: the pair moved on (+8144 =
   // +8080, +8080 = the pass's view-projection at +144).
   if (logic) {
@@ -443,40 +441,29 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   // The velocities drawn into +8072 (with +8076's depth): shader pair 32
   // and 280 bytes of constants.
   RecordTargets(list, mb.velocity_surface().address, mb.depth_surface().address);
-  Slot3(list, 1, 3, 0);
-  Slot2(list, 40, 1);
-  Slot2(list, 48, 1);
-  Slot2(list, 44, 6);
-  Slot3(list, 26, 1, 0);
-  // The clear item (schema::ClearItem's words, in the list's host order).
-  const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
+  // Z enable, Z write on, Z function 6; the clear (render target 0, Z and
+  // stencil: gray, 0.0, 0).
+  Ops().RenderStates({{40, 1}, {48, 1}, {44, 6}});
   const double zero = Lfs(kZero);
-  command_list::StoreFloat(clear.depth_address(), float(zero));
-  SlotStore(clear.stencil_address(), 0);
-  SlotStore(clear.color_address(), 0x80808000);
-  SlotStore(clear.rects_address(), 0);
-  SlotStore(clear.flags_address(), 49);
-  SlotStore(clear.rect_count_address(), 0);
-  ShaderPair(list, 32);
-  Slot3(list, 36, 0, 0);
+  Ops().Clear(49, 0x80808000, float(zero), 0);
+  ShaderPair(32);
+  End(list);
   // Resolved into +8064's texture; the frame into +8068's.
   const uint32_t velocities = Header(list);
   RecordResolve(blur, list, HeaderOf(mb.velocity_texture()), 0, 0, false);
-  Slot3(list, 36, 0, 0);
+  End(list);
   const uint32_t scene = Header(list);
   RecordResolve(blur, list, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);
   // The blur over the view: shader pair 33 with the two textures.
   post::Constants constants;
   RecordBeginStates(list);
-  Slot3(list, 2, 8, 0);
-  Slot3(list, 0, 0, 2);
-  Slot3(list, 0, 4, 2);
-  Slot3(list, 0, 20, 1);
-  Slot3(list, 0, 16, 1);
-  Slot3(list, 0, 24, 2);
-  Slot3(list, 1, 20, 1);
-  Slot3(list, 1, 16, 1);
-  Slot3(list, 1, 24, 2);
+  Ops().SamplerState(0, 0, 2);
+  Ops().SamplerState(0, 4, 2);
+  for (uint32_t sampler = 0; sampler < 2; sampler++) {
+    Ops().SamplerState(sampler, 20, 1);
+    Ops().SamplerState(sampler, 16, 1);
+    Ops().SamplerState(sampler, 24, 2);
+  }
   // c40: +8208 to +8216 and the constant at 0x82008828.
   const uint32_t c = frame + 80;
   Stfs(c + 12, Lfs(0x82008828));
@@ -517,7 +504,7 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
     OurQuad(list, Site(blur, 0), q, FullQuad(blur, one, true));
   }
   RecordEndStates(list);
-  Slot3(list, 36, 0, 0);
+  End(list);
   command_list::CloseChunk(list);
   // The four chunks to the render queue: the upload and the velocities
   // with the key +12 - 2, the velocities' resolve with +12, the blur with
@@ -694,17 +681,10 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   const schema::Glow g(glow);
   const uint32_t lines = g.star_line_count();
   ITC_NATIVE_RUNNING("sub_82136FA8 Glow::RecordStar");
-  // (Alpha blend off first: Glow::Record's chunk has it off already.)
-  Slot3(list, 26, 1, 0);
-  // The clear item (schema::ClearItem's words, in the list's host order).
-  const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
-  SlotStore(clear.flags_address(), 1);
-  SlotStore(clear.stencil_address(), 0);
-  SlotStore(clear.rects_address(), 0);
-  SlotStore(clear.rect_count_address(), 0);
+  // (Alpha blend off first: Glow::Record's chunk has it off already.) The
+  // clear: render target 0, black.
   const double zero = Lfs(kZero);
-  command_list::StoreFloat(clear.depth_address(), float(zero));
-  SlotStore(clear.color_address(), 0xFF000000u);
+  Ops().Clear(1, 0xFF000000u, float(zero), 0);
   const double turn = Frsp(c_runtime::Atan(Lfd(0x82008920)));
   const double one = Lfs(kOne);
   // --- The 16 colors at +208: two passes of the star's eight ---
@@ -826,9 +806,8 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   }
   // --- The lines merged: shader pair 18 over the four line textures into
   // +8384's, then pairs 23 and 22 over it ---
-  Slot3(list, 2, 5, 0);
   for (uint32_t s = 0; s < 5; s++) {
-    Slot3(list, s, 16, 1);
+    Ops().SamplerState(s, 16, 1);
   }
   {
     // Pair 18: the four lines (samplers 0 and 1 linear from the bright pass,
@@ -849,10 +828,9 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
     OurQuad(list, Site(glow, 50), q, QuarterQuadVertices(glow, Lfs(0x82008828)));
   }
   RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
-  Slot3(list, 2, 3, 0);
-  Slot3(list, 0, 20, 1);
-  Slot3(list, 0, 16, 1);
-  Slot3(list, 0, 24, 2);
+  Ops().SamplerState(0, 20, 1);
+  Ops().SamplerState(0, 16, 1);
+  Ops().SamplerState(0, 24, 2);
   const uint32_t quarter_h = g.height() >> 2;
   const uint32_t quarter_w = g.width() >> 2;
   // Pairs 23 and 22 over the star texture: along x, then y.
@@ -899,11 +877,10 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   // Drawn into +8412 with shader pair 10 twice, c33 from +8440, then
   // +8436, with +8452, +8456 and +8476.
   RecordTargets(list, g.quarter_surface().address, 0);
-  Slot3(list, 2, 6, 0);
   for (uint32_t sampler = 0; sampler < 2; sampler++) {
-    Slot3(list, sampler, 20, 1);
-    Slot3(list, sampler, 16, 1);
-    Slot3(list, sampler, 24, 2);
+    Ops().SamplerState(sampler, 20, 1);
+    Ops().SamplerState(sampler, 16, 1);
+    Ops().SamplerState(sampler, 24, 2);
   }
   const double quarter = Lfs(0x82008828);
   for (uint32_t pass = 0; pass < 2; pass++) {
@@ -973,8 +950,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
   }
   scene_target::RecordBoundTargets(list);
-  Slot3(list, 2, 1, 0);
-  Slot3(list, 2, 16, 1);
+  Ops().SamplerState(2, 16, 1);
   // Shader pair 21 over the frame with +8352's, +8404's and +8384's
   // textures (blend control 0x10001): its shader reads stages 0 and 2 (the
   // frame copy, linear; the star, point-minified, magnified linear) and
@@ -992,7 +968,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     OurQuad(list, Site(glow, 53), q, FullQuad(glow, quarter, true));
   }
   RecordEndStates(list);
-  Slot3(list, 36, 0, 0);
+  End(list);
   command_list::CloseChunk(list);
   const uint32_t r3 = r.Submit(header, g.sort_key(), zero, 0x821384E0, 0x821384F0, 0x8213850C);
   g.set_reset(0);

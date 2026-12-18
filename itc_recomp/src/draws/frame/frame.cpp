@@ -22,7 +22,10 @@ uint32_t Bits(float value) { return std::bit_cast<uint32_t>(value); }
 
 Chain::Chain() : list_(OpenList(Target::kAny)) {}
 
-void Chain::Put(const PassOp& op) { AddOp(list_, op); }
+void Chain::Put(const PassOp& op) {
+  AddOp(list_, op);
+  ops_++;
+}
 
 void Chain::RenderState(uint32_t state, uint32_t value) {
   PassOp op{PassOpKind::kRenderState};
@@ -140,8 +143,55 @@ void Chain::Resolve(uint32_t flags, uint32_t destination, bool level_or_slice,
   Put(op);
 }
 
+void Chain::ResolveRect(uint32_t flags, const int32_t rect[4], uint32_t destination,
+                        bool level_or_slice, const float clear_color[4], float clear_z,
+                        uint32_t clear_stencil) {
+  PassOp op{PassOpKind::kResolve};
+  op.a = flags;
+  op.b = destination;
+  op.c = (level_or_slice ? 8u : 0u) | 1u;
+  op.d = clear_stencil;
+  for (int c = 0; c < 4; c++) {
+    op.words[c] = uint32_t(rect[c]);
+    op.words[6 + c] = Bits(clear_color[c]);
+  }
+  op.words[10] = Bits(clear_z);
+  Put(op);
+}
+
 void Chain::SaveBound() { Put(PassOp{PassOpKind::kSaveBound}); }
 void Chain::RestoreBound() { Put(PassOp{PassOpKind::kRestoreBound}); }
+
+void Chain::BlendControl(uint32_t target, uint32_t value) {
+  PassOp op{PassOpKind::kBlendControl};
+  op.a = target;
+  op.b = value;
+  Put(op);
+}
+
+void Chain::BeginTiling(uint32_t width, uint32_t height, float clear) {
+  PassOp op{PassOpKind::kBeginTiling};
+  op.a = width;
+  op.b = height;
+  op.words[0] = Bits(clear);
+  Put(op);
+}
+
+void Chain::EndTiling(uint32_t flags, uint32_t destination, float clear) {
+  PassOp op{PassOpKind::kEndTiling};
+  op.a = flags;
+  op.b = destination;
+  op.words[0] = Bits(clear);
+  Put(op);
+}
+
+void Chain::MovieFrame(uint32_t movie) {
+  PassOp op{PassOpKind::kMovieFrame};
+  op.a = movie;
+  Put(op);
+}
+
+bool Chain::empty() const { return ops_ == 0; }
 
 bool MarkersFit(uint32_t command_list, uint32_t markers) {
   const schema::CommandList l(command_list);
@@ -196,6 +246,47 @@ uint32_t g_screen_block = 0;
 
 std::optional<uint32_t> Chain::Marker(uint32_t command_list) const {
   return MarkerChunk(command_list, {list_});
+}
+
+std::optional<uint32_t> Markers(uint32_t command_list, std::initializer_list<uint32_t> lists) {
+  return MarkerChunk(command_list, lists);
+}
+
+void InlineMarker(uint32_t command_list, uint32_t list) {
+  const uint32_t header = command_list::AllocateSlots(command_list, 1);
+  command_list::Store(header + 0, 7);
+  command_list::Store(header + 4, 1);
+  command_list::Store(header + 8, kMarkerCommand);
+  const uint32_t data = command_list::AllocateSlots(command_list, 1);
+  const uint32_t words[4] = {list, PacketSerial(), 0, 0};
+  command_list::StoreWords(data, words, 4);
+}
+
+namespace {
+
+// The pending chain and the packet it was opened in.
+std::optional<Chain> g_pending;
+uint32_t g_pending_serial = 0;
+
+}  // namespace
+
+Chain& Pending() {
+  if (!g_pending || g_pending_serial != PacketSerial()) {
+    g_pending.emplace();
+    g_pending_serial = PacketSerial();
+  }
+  return *g_pending;
+}
+
+void FlushPending(uint32_t command_list) {
+  if (!g_pending || g_pending_serial != PacketSerial()) {
+    g_pending.reset();
+    return;
+  }
+  if (!g_pending->empty()) {
+    InlineMarker(command_list, g_pending->list());
+  }
+  g_pending.reset();
 }
 
 std::optional<uint32_t> FlatRect(uint32_t command_list, const float corners[4][2], float z,
