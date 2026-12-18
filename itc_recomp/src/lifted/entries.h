@@ -1155,6 +1155,7 @@ Result e820EF4E8(const Args& args);
 Result e820EF568(const Args& args);
 Result e820EF660(const Args& args);
 Result e820EF790(const Args& args);
+Result e820EF9B8(const Args& args);
 Result e820EFB30(const Args& args);
 Result e820EFFD8(const Args& args);
 Result e820F0070(const Args& args);

@@ -425,7 +425,7 @@ namespace game::Accessory {
 inline constexpr auto& BindSkin = lifted::f820EF468;  // sub_820EF468
 inline constexpr auto& Draw = lifted::f820EFA78;  // sub_820EFA78
 inline constexpr auto& DrawShape = lifted::entry::e820EF790;  // sub_820EF790
-inline constexpr auto& DrawShapes = lifted::f820EF9B8;  // sub_820EF9B8
+inline constexpr auto& DrawShapes = lifted::entry::e820EF9B8;  // sub_820EF9B8
 inline constexpr auto& Dtor = lifted::entry::e820EF310;  // sub_820EF310
 inline constexpr auto& Finish = lifted::entry::e820EF368;  // sub_820EF368
 inline constexpr auto& RecordEntry = lifted::entry::e820EF4E8;  // sub_820EF4E8
