@@ -17,6 +17,7 @@
 #include "hooks/guest_call.h"
 #include "hooks/ui_movies.h"
 #include "command_list/command_list.h"
+#include "draws/ui/ui.h"
 #include "debug/movie_blink_log.h"
 #include "ui_movies/game.h"
 #include "ui_movies/ui_movies.h"
@@ -157,6 +158,18 @@ bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
     return false;
   }
   const uint32_t key = ctx.r4.u32;
+  if (draws::ui::Enabled()) {
+    // Drawn by our renderer (docs/shader-rework-step4-hud.md): the quad's
+    // vertices to our list for its bucket, and only that list's marker
+    // handed to the render queue when the list is new.
+    const uint32_t queue = schema::UiMoviesGlobals::renderer().address;
+    draws::ui::AddQuad(queue, key, ctx.r3.u32);
+    if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(MovieCommandList())) {
+      Submit(ctx, 160, return_address, *marker, key, kQuadDepth);
+      draws::ui::NoteAdded(queue);
+    }
+    return true;
+  }
   const std::optional<uint32_t> chunk = ui_movies::RecordQuad(MovieCommandList(), ctx.r3.u32, textured);
   if (!chunk) {
     return false;
@@ -198,6 +211,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
   const uint32_t key = ctx.r3.u32;
   Submit(ctx, 144, 0x8259D888, ui_movies::RecordClipReset(list), key,
          kClipResetDepth);
+  if (draws::ui::Enabled()) {
+    draws::ui::NoteAdded(schema::UiMoviesGlobals::renderer().address);
+  }
   // The renderer only takes the chunk (it doesn't record into the list), so
   // the second still fits; checked again all the same.
   const uint32_t list_now = MovieCommandList();
@@ -207,6 +223,10 @@ ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
   }
   Submit(ctx, 144, 0x8259D924, ui_movies::RecordStateReset(list_now), key,
          kStateResetDepth);
+  if (draws::ui::Enabled()) {
+    // Ours too (another bucket): our quads' run in theirs stays open.
+    draws::ui::NoteAdded(schema::UiMoviesGlobals::renderer().address);
+  }
 }
 
 // The file fix-ups: r3 = the file; each returns its result in r3. Their

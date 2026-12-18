@@ -13,6 +13,9 @@
 #include "render/state.h"
 
 #include <algorithm>
+#include <set>
+#include <string>
+#include <format>
 #include <cstdint>
 #include <cstring>
 
@@ -70,6 +73,20 @@ void ForItems(uint32_t items, uint32_t count, uint32_t stride, F&& f) {
 }
 
 }  // namespace
+
+// TEMP diagnostic (hud agent): distinct replay states at drawer draws.
+void TmpUiStateLog(uint32_t vs, uint32_t ps, uint32_t type) {
+  static std::set<std::string> seen;
+  const render::RenderStates& s = render::States();
+  const render::Targets& t = render::BoundTargets();
+  std::string k = std::format("vs {} ps {} type {} z {} {} {} cull {} fcw {} hpo {} blend {:08X} en {} cw {:X} at {} {} {} rt {:08X} ds {:08X} vp {} {} {} {} {} {} sc {}",
+    vs, ps, type, s.z_enable, s.z_write, int(s.z_func), int(s.cull), s.front_clockwise, s.half_pixel_offset,
+    s.blend[0].fields, s.blend[0].enable, s.color_write[0], s.alpha_test, int(s.alpha_func), s.alpha_ref,
+    t.color[0], t.depth, t.viewport.x, t.viewport.y, t.viewport.width, t.viewport.height, t.viewport.min_z, t.viewport.max_z, s.scissor_enable);
+  const render::SamplerState& m = render::StageSampler(0);
+  k += std::format(" smp mag {} min {} mip {} base {} addr {} {} {} aniso {} bias {} border {} vpen {}", int(m.mag_filter), int(m.min_filter), int(m.mip_mode), m.base_level_only, int(m.address[0]), int(m.address[1]), int(m.address[2]), m.max_anisotropy, m.mip_lod_bias, int(m.border), s.viewport_enable);
+  if (seen.insert(k).second && seen.size() < 200) ITC_LOG_INFO("TMPUI {}", k);
+}
 
 uint32_t SetRenderStates(uint32_t items, uint32_t count, uint32_t sp,
                          const GuestCall& call) {
@@ -238,6 +255,7 @@ uint32_t DrawerDraw(uint32_t count, uint32_t sp, const GuestCall& call) {
       // (state +12, 24 bytes each, state +16 of them) drawn inline as the
       // state's +0 type.
       const uint32_t state = guest::LoadU32(kDrawerState);
+      TmpUiStateLog(guest::LoadU32(state + 4), guest::LoadU32(state + 8), guest::LoadU32(state + 0));
       render::DrawUP(guest::LoadU32(state + 0), guest::LoadU32(state + 16), 24,
                      guest::LoadU32(state + 12));
     }
@@ -309,6 +327,7 @@ uint32_t DrawVerticesUP(uint32_t items, uint32_t count, uint32_t sp,
   for (uint32_t i = 0, item = items; i < count; i++, item += 12) {
     // The item's halfwords +4 (count) and +6 (stride) through the list's
     // swizzle; the vertices (+8) host order wherever they are.
+    if (command_list::LoadU16(item + 6) == 24 && !render::States().viewport_enable) TmpUiStateLog(99, 99, command_list::Load(item));
     render::DrawUP(command_list::Load(item), command_list::LoadU16(item + 4),
                    command_list::LoadU16(item + 6), command_list::Load(item + 8));
   }
