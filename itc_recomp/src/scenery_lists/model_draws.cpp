@@ -8,6 +8,7 @@
 #include "draws/cars/cars.h"
 #include "draws/course_draws.h"
 #include "draws/course_frame.h"
+#include "draws/course_meshes.h"
 #include "draws/draws.h"
 #include "draws/shadows/shadows.h"
 #include "draws/test_draw.h"
@@ -1062,6 +1063,7 @@ bool CheckGroups(const scenery_batches::Shape& shape, const scenery_batches::Seg
         return false;  // the words can't be written again: drawn alone
       }
       if (moved) {
+        draws::course_meshes::CountScrollRewrite(segment.vertex_count[n]);
         scenery_batches::WriteLayerWords(shape, segment, groups, n);
       }
     }

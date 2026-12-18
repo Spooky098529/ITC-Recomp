@@ -74,9 +74,14 @@ constexpr uint32_t kSlots = 10;
 // declaration's streams (stream 1 FLOAT3 positions, stream 2 FLOAT16_4
 // normal and tangent, stream 0 D3DCOLOR and FLOAT16_2 UV0-2, then the
 // merged copy's layer words), byte-swapped into PC formats.
+// A mesh's vertex buffer holds two regions: every vertex's base (kBaseStride
+// bytes each, binding 0), then from WordsAt(count) every vertex's layer and
+// offset words (kWordStride bytes each, binding 1), so a run of vertices'
+// words, rewritten when a group is made or its offsets move, is one
+// contiguous range. The draw binds both from the same buffer.
 namespace vertex {
-constexpr uint32_t kStride = 88;
-// offset, format (gpu::Format), shader location
+// Binding 0: offset, format (gpu::Format), shader location.
+constexpr uint32_t kBaseStride = 48;
 constexpr uint32_t kPosition = 0;   // R32G32B32A32Float (w 1), location 0
 constexpr uint32_t kNormal = 16;    // R16G16B16A16Float, location 1
 constexpr uint32_t kTangent = 24;   // R16G16B16A16Float (NORMAL 1), location 2
@@ -84,9 +89,17 @@ constexpr uint32_t kColor = 32;     // R8G8B8A8Unorm (r, g, b, a in memory), loc
 constexpr uint32_t kUv0 = 36;       // R16G16Float, location 4
 constexpr uint32_t kUv1 = 40;       // R16G16Float, location 5
 constexpr uint32_t kUv2 = 44;       // R16G16Float, location 6
-constexpr uint32_t kLayers = 48;    // R32G32Uint: stages 0 and 1's layers, location 7
-constexpr uint32_t kOffsets01 = 56; // R32G32B32A32Float: TexOffsetVS c9.xy, c10.xy, location 8
-constexpr uint32_t kOffsets23 = 72; // R32G32B32A32Float: TexOffsetVS c11.xy, c12.xy, location 9
+// Binding 1: the same, in the words region.
+constexpr uint32_t kWordStride = 40;
+constexpr uint32_t kLayers = 0;     // R32G32Uint: stages 0 and 1's layers, location 7
+constexpr uint32_t kOffsets01 = 8;  // R32G32B32A32Float: TexOffsetVS c9.xy, c10.xy, location 8
+constexpr uint32_t kOffsets23 = 24; // R32G32B32A32Float: TexOffsetVS c11.xy, c12.xy, location 9
+// Both regions' bytes a vertex.
+constexpr uint32_t kBytes = kBaseStride + kWordStride;
+// Where the words region starts in a mesh of `count` vertices: right after
+// the bases (kBaseStride keeps it 16-byte aligned).
+static_assert(kBaseStride % 16 == 0);
+constexpr uint32_t WordsAt(uint32_t count) { return count * kBaseStride; }
 }  // namespace vertex
 
 // --- The programs: our hand-written course shaders (step 3) ---

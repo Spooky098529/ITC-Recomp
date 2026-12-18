@@ -13,7 +13,6 @@
 #include "models/memory_blocks.h"
 #include "models/model.h"
 #include "models/model_load.h"
-#include "native/buffers.h"
 #include "native/model_pages.h"
 #include "native/texture_layers.h"
 #include "scenery_lists/scenery_lists.h"
@@ -22,7 +21,6 @@
 #include <bit>
 #include <cstring>
 #include <memory>
-#include <atomic>
 #include <mutex>
 #include <unordered_map>
 
@@ -56,8 +54,6 @@ constexpr uint32_t kHeaderBytes = 32;
 constexpr uint32_t kVertexBufferObjects[3] = {288, 320, 352};
 
 std::mutex g_mutex;
-// The plans' vertex copies' bytes, all together (logged).
-std::atomic<uint64_t> g_vertex_copy_bytes{0};
 // Shared: a draw keeps the plan it found while the loader thread replaces
 // or drops it.
 std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
@@ -74,21 +70,6 @@ void PutWord(uint8_t* p, uint32_t offset, uint32_t value) {
   std::memcpy(p + offset, &value, 4);
 }
 uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
-
-// A word in a stream's endian mode (0 none, 1 8-in-16, 2 8-in-32, 3
-// 16-in-32), which the vertex arena swaps back as it copies the stream in.
-uint32_t StreamWord(uint32_t v, uint32_t endian) {
-  switch (endian & 3) {
-    case 1:
-      return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
-    case 2:
-      return __builtin_bswap32(v);
-    case 3:
-      return v >> 16 | v << 16;
-    default:
-      return v;
-  }
-}
 
 }  // namespace
 
@@ -453,16 +434,12 @@ void Build(uint32_t model) {
       built_depth.push_back(std::move(b));
     }
   }
-  uint32_t data_bytes = 0, copy_bytes = 0, shapes_copied = 0;
+  uint32_t data_bytes = 0, shapes_copied = 0;
   for (const Copied& c : copied) {
     if (!c.ok) {
       continue;
     }
     shapes_copied++;
-    for (uint32_t k = 0; k < c.streams; k++) {
-      copy_bytes += Align(uint32_t(c.bytes[k].size()), 256);
-    }
-    segments += c.streams;  // (their headers)
     for (const std::vector<uint32_t>& t : c.triangles) {
       if (!t.empty()) {
         data_bytes += Align(uint32_t(t.size()) * 4, 256);
@@ -483,17 +460,9 @@ void Build(uint32_t model) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
     }
   }
-  const uint32_t vertex_copies =
-      copy_bytes ? models::AllocPhysicalEx(copy_bytes, 0, 0xFFFFFFFFu, 4, 0x404) : 0;
-  uint8_t* vp = vertex_copies ? guest::PlainRange(vertex_copies, copy_bytes) : nullptr;
-  if (copy_bytes && !vp) {
-    ITC_LOG_ERROR("scenery_batches: no memory for a model's vertex copies ({} bytes)",
-                  copy_bytes);
-    if (vertex_copies) {
-      models::FreeLater(vertex_copies);
-    }
-    return;
-  }
+  // (The copies' vertices are only our meshes' (below, from c.bytes): no
+  // 360-layout copy of them is kept in guest memory since the shader
+  // rework's step 5, nothing drawing from one.)
   const uint32_t data = models::AllocPhysicalEx(data_bytes, 0, 0xFFFFFFFFu, 4, 0x404);
   const uint32_t headers = models::AllocVirtual(segments * kHeaderBytes);
   uint8_t* dp = data ? guest::PlainRange(data, data_bytes) : nullptr;
@@ -507,21 +476,12 @@ void Build(uint32_t model) {
     if (headers) {
       models::FreeLater(headers);
     }
-    if (vertex_copies) {
-      models::FreeLater(vertex_copies);
-    }
     return;
   }
   Plan plan;
   plan.data = data;
-  plan.vertex_copies = vertex_copies;
-  plan.vertex_copy_bytes = copy_bytes;
-  {
-    const uint64_t in_all = g_vertex_copy_bytes += copy_bytes;
-    ITC_LOG_INFO("scenery_batches: model {:08X}'s vertex copies {} KB, {} of {} shapes ({} MB "
-                 "in system memory)",
-                 model, copy_bytes / 1024, shapes_copied, count, in_all / (1024 * 1024));
-  }
+  ITC_LOG_INFO("scenery_batches: model {:08X}: {} of {} shapes copied", model, shapes_copied,
+               count);
   plan.headers = headers;
   plan.vertex_data = vertex_data;
   plan.shapes_address = shapes;
@@ -556,9 +516,7 @@ void Build(uint32_t model) {
     n++;
     return header;
   };
-  // The shapes' copies: a header each stream (a copy of the shape's, at the
-  // copy), a list each material.
-  uint32_t v = 0;
+  // The shapes' copies: a list each material.
   for (uint32_t i = 0; i < count; i++) {
     const Copied& c = copied[i];
     if (!c.ok) {
@@ -568,22 +526,7 @@ void Build(uint32_t model) {
     s.streams = c.streams;
     s.records = c.block + kBlockHead;
     for (uint32_t k = 0; k < c.streams; k++) {
-      std::memcpy(vp + v, c.bytes[k].data(), c.bytes[k].size());
-      uint8_t* h = hp + n * kHeaderBytes;
-      if (const uint8_t* original = guest::PlainRange(c.header[k], kHeaderBytes)) {
-        std::memcpy(h, original, kHeaderBytes);
-      }
-      PutWord(h, 24, (vertex_copies + v) | (c.word24[k] & 3));
-      PutWord(h, 28, uint32_t(c.bytes[k].size() / 4) << 2 | (c.word28[k] & 3));
-      s.stream[k] = headers + n * kHeaderBytes;
       s.stride[k] = c.stride[k] + (k == 0 ? 4 * kLayerWords : 0);
-      plan.copy_buffers.push_back({s.stream[k], false});
-      if (k == 0) {
-        s.copy0 = vertex_copies + v;
-        s.endian0 = c.word28[0] & 3;
-      }
-      v += Align(uint32_t(c.bytes[k].size()), 256);
-      n++;
     }
     s.materials.resize(c.materials);
     for (uint32_t j = 0; j < c.materials; j++) {
@@ -898,12 +841,6 @@ void Release(uint32_t model) {
   }
   models::FreeLater(plan->data);
   models::FreeLater(plan->headers);
-  if (plan->vertex_copies) {
-    models::FreeLater(plan->vertex_copies);
-    if (!plan->copies->frozen) {
-      g_vertex_copy_bytes -= plan->vertex_copy_bytes;
-    }
-  }
 }
 
 Groups::~Groups() {
@@ -924,19 +861,16 @@ Groups::~Groups() {
 void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& groups,
                      uint32_t n) {
   const ShapeCopy* copy = shape.copy;
-  if (!copy || n >= segment.vertex_first.size() || n >= groups.layers.size() ||
-      copy->copy0 == 0) {
+  if (!copy || n >= segment.vertex_first.size() || n >= groups.layers.size()) {
     return;
   }
-  const uint32_t stride = copy->stride[0];
   const uint32_t first = segment.vertex_first[n], count = segment.vertex_count[n];
   // Our mesh's vertices too (draws/course_meshes.h): the layers as integers.
   if (copy->mesh) {
     draws::course_meshes::WriteLayers(*copy->mesh, first, count, groups.layers[n].data(),
                                       groups.offsets[n].data());
   }
-  uint8_t* p = guest::PlainRange(copy->copy0 + first * stride, count * stride);
-  if (!p || count == 0) {
+  if (count == 0) {
     return;
   }
   uint32_t words[kLayerWords];
@@ -965,13 +899,6 @@ void WriteLayerWords(const Shape& shape, const Segment& segment, const Groups& g
     std::memcpy(w.data(), words, sizeof(words));
     w[kLayerWords] = 1;
   }
-  for (uint32_t i = 0; i < kLayerWords; i++) {
-    words[i] = StreamWord(words[i], copy->endian0);
-  }
-  for (uint32_t c = 0; c < count; c++) {
-    std::memcpy(p + c * stride + stride - 4 * kLayerWords, words, sizeof(words));
-  }
-  native::Buffers_NoteWrite(copy->copy0 + first * stride, count * stride, 0);
 }
 
 bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
@@ -1042,7 +969,7 @@ bool FinishGroups(const Shape& shape, const Segment& segment, Groups& groups) {
 
 void AfterDraw(const Plan& plan) {
   CopiesState& c = *plan.copies;
-  if (c.frozen || plan.vertex_copies == 0) {
+  if (c.frozen) {
     return;
   }
   c.draws++;
@@ -1064,19 +991,10 @@ void AfterDraw(const Plan& plan) {
     return;
   }
   c.frozen = true;
-  native::ModelPages_GiveBack(plan.vertex_copies);
-  // No layer words are written from here on: our meshes' CPU copies go too.
-  for (const ShapeCopy& s : plan.shape_copies) {
-    if (s.mesh) {
-      draws::course_meshes::DropVertices(*s.mesh);
-    }
-  }
-  const uint64_t left = g_vertex_copy_bytes -= plan.vertex_copy_bytes;
+  // No layer words are written from here on.
   static int logged = 0;
-  if (logged++ < 3 || left == 0) {
-    ITC_LOG_INFO("scenery_batches: vertex copies the GPU's after {} draws ({} MB left in "
-                 "system memory)",
-                 c.draws, left / (1024 * 1024));
+  if (logged++ < 3) {
+    ITC_LOG_INFO("scenery_batches: a model's copies frozen after {} draws", c.draws);
   }
 }
 

@@ -27,11 +27,8 @@ struct ShapeMesh {
   uint32_t mesh = 0;           // MakeMesh's number (0: not made yet, or dropped)
   uint32_t vertex_count = 0;
   bool released = false;
-  bool keep_vertices = true;  // false once DropVertices ran
-  // The vertices as sent, for rewriting a material's range with its layer
-  // words (UpdateMesh replaces whole bytes); dropped when the plan's copies
-  // freeze (no layer words are written after).
-  std::vector<uint8_t> vertices;
+  // No CPU copy of the vertices is kept: WriteLayers sends only the words
+  // it writes (one contiguous range of the words region, course.h).
 };
 
 // A draw's range in a mesh.
@@ -50,7 +47,8 @@ struct Stream {
   uint32_t endian = 0;
 };
 
-// The copy's vertices in course.h's layout (vertex::kStride each), read by
+// The copy's vertices in course.h's layout (the bases, kBaseStride each,
+// then the words region, kWordStride each; vertex::kBytes a vertex), read by
 // the shape's vertex declaration (a guest D3D declaration object); false if
 // an element it needs has a format it doesn't take (the shape gets no
 // mesh). Layers and offsets are left zero.
@@ -67,13 +65,16 @@ void Release(const std::shared_ptr<ShapeMesh>& mesh);
 void Flush();
 
 // Main thread: vertices [first, first + count) given their layers (stages 0
-// and 1's) and their c9-c12 x and y (float words), in the CPU copy and the
-// mesh; nothing once the copy is dropped.
+// and 1's) and their c9-c12 x and y (float words) in the mesh: the range's
+// entries in the words region, sent as one update.
 void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t layers[2],
                  const uint32_t offsets[8]);
 // Main thread: indices written from index `first` on (a segment's region).
 void WriteIndices(ShapeMesh& mesh, uint32_t first, std::span<const uint32_t> indices);
-// Main thread: the CPU copy dropped (the plan's copies frozen).
-void DropVertices(ShapeMesh& mesh);
+// Main thread, --log_memory_use: a rewrite of `vertices` vertices' words
+// for scrolling offsets (counted apart), and once a frame, the counts logged
+// every 5 s.
+void CountScrollRewrite(uint32_t vertices);
+void FrameStats();
 
 }  // namespace draws::course_meshes

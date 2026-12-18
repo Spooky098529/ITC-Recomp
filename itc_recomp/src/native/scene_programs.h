@@ -13,8 +13,8 @@
 namespace native::scene_programs {
 
 // The program's two shaders for Backend::CreateShader: the vertex input
-// (one binding of draws::course::vertex::kStride, the attributes it reads
-// at their locations and formats), the pixel textures' types (course.h's
+// (two bindings, draws::course::vertex's regions: kBaseStride and
+// kWordStride; the attributes it reads at their locations and formats), the pixel textures' types (course.h's
 // TexturesOf) and samplers. false: no such program compiled.
 bool Describe(draws::course::Program program, gpu::ShaderDesc& vertex, gpu::ShaderDesc& pixel);
 

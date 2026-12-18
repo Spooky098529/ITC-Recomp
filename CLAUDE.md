@@ -900,6 +900,10 @@ cars made from scratch, comparing delta time's forms with the old 1/60 s step
 (`CompareForms`), with coverage reports; run
 `itc_recomp/tools/unit_tests.sh [build dir] [filter]` (its own build folder,
 the game's build untouched); a case is a `test_<area>.cpp` in that folder.
+`docs/simd-improvements.md` is the plan (2026-12-18, not started) for SIMD
+in the merged objects, the draw path, texture loads and the cars' draws,
+for all three builds (compat SSE2, x86-64-v2, ARM NEON), with the non-SIMD
+wins the survey found.
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).

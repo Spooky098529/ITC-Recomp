@@ -84,7 +84,8 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
 ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
               "A debugging aid for our course draws: a CPU copy of our meshes, each "
               "update checked against it (vertex updates may change only the layer words and "
-              "offsets, indices must be below the vertex count), and the updates counted");
+              "offsets, whole entries of the words region; indices must be below the vertex "
+              "count), and the updates counted");
 
 void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   namespace V = draws::course::vertex;
@@ -92,6 +93,7 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   for (const draws::MeshData& m : packet.meshes) {
     MeshCopy& c = mesh_copies_[m.mesh];
     c.stride = m.vertex_stride;
+    c.split = m.vertex_split;
     c.vertices.assign(bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes);
     c.indices.assign(bytes + m.indices_at, bytes + m.indices_at + m.index_bytes);
   }
@@ -109,7 +111,8 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
     const uint8_t* from = bytes + u.bytes_at;
     if (u.indices) {
       index_updates++;
-      const uint32_t vertex_count = c.stride ? uint32_t(c.vertices.size() / c.stride) : 0;
+      const uint32_t vertex_count =
+          !c.stride ? 0 : uint32_t((c.split ? c.split : c.vertices.size()) / c.stride);
       if (u.offset % 4 || u.size % 4 || u.offset + uint64_t(u.size) > c.indices.size()) {
         if (mesh_check_logged_++ < 20) {
           ITC_LOG_WARN("scene mesh check: mesh {}'s index update {}+{} outside its {} bytes",
@@ -129,27 +132,19 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
       continue;
     }
     vertex_updates++;
-    if (c.stride != V::kStride || u.offset % c.stride || u.size % c.stride ||
+    // Only the words region (course.h) changes after the making, by whole
+    // entries; the bases before it stay as made.
+    const uint32_t vertex_count = c.stride ? c.split / c.stride : 0;
+    if (c.stride != V::kBaseStride || !c.split || c.split != V::WordsAt(vertex_count) ||
+        c.vertices.size() != size_t(vertex_count) * V::kBytes || u.offset < c.split ||
+        (u.offset - c.split) % V::kWordStride || u.size % V::kWordStride ||
         u.offset + uint64_t(u.size) > c.vertices.size()) {
       if (mesh_check_logged_++ < 20) {
-        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole vertices of its "
-                     "{} bytes (stride {})",
-                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride);
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole entries of its "
+                     "words region ({} bytes, stride {}, words from {})",
+                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride, c.split);
       }
       continue;
-    }
-    for (uint32_t v = 0; v < u.size / c.stride; v++) {
-      const uint8_t* now = from + size_t(v) * c.stride;
-      const uint8_t* was = c.vertices.data() + u.offset + size_t(v) * c.stride;
-      // Everything before the layer words must stay as made.
-      if (std::memcmp(now, was, V::kLayers) != 0 && mesh_check_logged_++ < 20) {
-        float a[3], b[3];
-        std::memcpy(a, was, 12);
-        std::memcpy(b, now, 12);
-        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex {} changed outside its layers: "
-                     "position ({} {} {}) -> ({} {} {})",
-                     u.mesh, u.offset / c.stride + v, a[0], a[1], a[2], b[0], b[1], b[2]);
-      }
     }
     std::memcpy(c.vertices.data() + u.offset, from, u.size);
   }
@@ -236,6 +231,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   for (const draws::MeshData& m : packet->meshes) {
     Mesh mesh;
     mesh.stride = m.vertex_stride;
+    mesh.vertex_split = m.vertex_split;
     mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
     mesh.indices = make_buffer(m.index_bytes, gpu::kBufferIndex);
     const uint8_t* bytes = packet->bytes.data();
@@ -414,6 +410,7 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
         p->pixel = backend_.CreateShader(ps);
         p->textures = ps.textures;
         p->samplers = ps.samplers;
+        p->split_vertices = true;  // scene_programs::Describe's two bindings
         const draws::course::TextureStages t = draws::course::TexturesOf(draw.course);
         for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
           p->stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
@@ -691,11 +688,15 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const Program* program = GetProgram(d);
     const Mesh* mesh = FindMesh(d.mesh);
     const bool indexed = d.index_count != 0;
-    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices)) {
+    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices) ||
+        program->split_vertices != (mesh->vertex_split != 0)) {
       other_skips_total_++;
       if (skipped_logged_++ < 3) {
-        ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {})",
-                     program != nullptr, d.mesh, mesh != nullptr);
+        ITC_LOG_WARN("native renderer: our draw skipped (program {}, mesh {} {}, vertex "
+                     "regions {} and {})",
+                     program != nullptr, d.mesh, mesh != nullptr,
+                     program && program->split_vertices ? 2 : 1,
+                     mesh && mesh->vertex_split ? 2 : 1);
       }
       continue;
     }
@@ -780,8 +781,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
-    const uint64_t offset = mesh->vertex_offset;
-    backend_.BindVertexBuffers(mesh->vertices, 1, &offset);
+    // Two regions (the course's meshes): bindings 0 and 1 from the same
+    // buffer; the base vertex applies to both.
+    const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
+    backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
       backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, true);
       backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);

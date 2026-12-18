@@ -176,7 +176,7 @@ void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes) 
 }
 
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices) {
+                  std::span<const uint32_t> indices, uint32_t split) {
   if (g_upload_log.on) [[unlikely]] {
     NoteUpload(kMesh, __builtin_return_address(0), nullptr,
                vertices.size() + indices.size_bytes());
@@ -186,6 +186,7 @@ uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
              uint32_t(indices.size_bytes())};
   m.vertices_at = PutBytes(p, vertices.data(), vertices.size());
   m.indices_at = PutBytes(p, indices.data(), indices.size_bytes());
+  m.vertex_split = split;
   p.meshes.push_back(m);
   return m.mesh;
 }
@@ -303,6 +304,7 @@ void HandOver() {
   // The course's meshes made or freed (queued by the loader thread), then
   // its pass and lights blocks updated, before the packet goes.
   course_meshes::Flush();
+  course_meshes::FrameStats();
   course_frame::HandOver();
   course_draws::HandOver();  // its draws' projection textures, now resolved
   // Step 4's systems, each its own (draws/<system>/).

@@ -186,6 +186,10 @@ struct MeshData {
   uint32_t vertex_stride;
   uint32_t vertices_at, vertex_bytes;  // in Packet::bytes
   uint32_t indices_at, index_bytes;    // 32-bit indices
+  // Vertices in two regions (the course's, draws/course.h): binding 1's
+  // from this byte on, binding 0's (vertex_stride each) before it; 0: one
+  // region.
+  uint32_t vertex_split = 0;
 };
 
 // A made mesh's vertex or index bytes from `offset` on given new contents
@@ -242,8 +246,10 @@ struct Packet {
 // Game thread.
 uint32_t NewBlock();  // a number for a block (made by its first update)
 void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes = true);
+// `split` (above 0): the vertices in two regions, the second from that byte
+// on, drawn as bindings 0 and 1 (MeshData::vertex_split).
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices);
+                  std::span<const uint32_t> indices, uint32_t split = 0);
 // Part of a mesh's vertices (indices false) or indices given new bytes from
 // `byte_offset` on; the range must lie inside what MakeMesh gave it.
 void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
