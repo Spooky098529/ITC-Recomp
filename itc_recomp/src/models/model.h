@@ -57,10 +57,12 @@ bool ModelMembersDestructible(uint32_t model);
 // +412/+416, and +420/+424 unless the stream type is 9 or 10 or stream b's
 // size is 0, else +424 = 0), a 48-byte skinning job in its frame (sp - 224,
 // the record at +80: the skin block's +8, +12, +16, the streams' data, the
-// outputs, `a`, `b`, the skin's vertex count and the streams' types), handed
-// to [0x8296B910]'s slot 1 (its answer stored at the skin block's +20, then
-// Model::QueueJobRelease with it) or, with no queue, blended in place
-// (sub_8258BCD8; +20 = 0). Returns r3 and f1 as the original leaves them.
+// outputs, `a`, `b`, the skin's vertex count and the streams' types),
+// blended in place (sub_8258BCD8; +20 = 0). The original handed it to
+// [0x8296B910]'s slot 1 when set (a job on a worker thread, released through
+// Model::QueueJobRelease's command 22); in place here either way, so nothing
+// goes on the command list (docs/shader-rework.md, step 5). Returns r3 and
+// f1 as the original leaves them.
 // `regs`: the registers the original passes on to its calls unchanged.
 struct SkinShapeRegs {
   uint64_t r1;

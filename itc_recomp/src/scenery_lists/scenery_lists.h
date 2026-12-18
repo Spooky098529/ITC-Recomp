@@ -443,6 +443,9 @@ struct PartShape {
   uint32_t declaration = 0;
   uint32_t streams = 0;  // 2 or 3
   uint32_t buffers[3] = {};
+  // A skinned shape's streams as its draws bind them: stream 0's, then the
+  // morph's or skin's output (the shape's +412 and +420 headers).
+  uint32_t skinned_buffers[3] = {};
   uint32_t strides[3] = {};
   uint32_t first = 0;  // the group's first record
   int32_t count = 0;
@@ -476,6 +479,7 @@ struct PartMaterialState {
   uint32_t c13[4] = {};
   uint32_t pixel[20] = {};  // c63-c67
   uint32_t z_write = 1, alpha_test = 0, alpha_ref = 0, cull = 0;
+  uint32_t record_cull = 0;  // the record's cull mode, not swapped (the depth pre-pass's)
   uint32_t address_u[4] = {}, address_v[4] = {};
   bool sets_sampler6 = false;
 };

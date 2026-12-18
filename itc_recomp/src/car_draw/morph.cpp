@@ -6,7 +6,6 @@
 #include "car_draw/car_draw.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "guest.h"
 #include "models/xpr.h"
 #include "schema/car_draw.h"
@@ -16,8 +15,10 @@
 #include "schema/second_set.h"
 #include "scenery_lists/scenery_lists.h"
 #include "second_set/morph.h"
+#include "draws/draws.h"
 
 #include <cstdlib>
+#include <vector>
 
 namespace car_draw {
 
@@ -34,11 +35,6 @@ constexpr uint32_t kWorkStart = schema::FrameDriverGlobals::work_start_address()
 constexpr uint32_t kWorkCapacity = schema::FrameDriverGlobals::work_capacity_address();
 constexpr uint32_t kHeaderTable = 0x82957780;
 constexpr uint32_t kHeadersPerBuffer = 1280;
-
-constexpr uint32_t kRecordList = schema::FrameDriverGlobals::scene_list_address();
-constexpr uint32_t kReleaseBucket = 0x8296B904;
-constexpr uint32_t kMakeMorphJob = 0x820AC7F0;  // the second pool maker's slot 1
-constexpr uint32_t kZero = 0x82000A34;  // 0.0
 
 uint32_t Load(uint32_t address) {
   return guest::LoadU32(address);
@@ -68,15 +64,6 @@ uint32_t UsedAfter(uint32_t used, uint32_t bytes) {
 // taken from the current buffer (the original's unsigned compares).
 bool Fits(uint32_t bytes, uint32_t used, uint32_t headers) {
   return used + bytes < Load(kWorkCapacity) && headers < kHeadersPerBuffer;
-}
-
-uint32_t Take(uint32_t list) {
-  const uint32_t slot = command_list::AllocateSlots(list, 1);
-  if (slot == 0) {
-    ITC_LOG_ERROR("car_draw: the command list refused a release slot after its checks");
-    std::abort();
-  }
-  return slot;
 }
 
 }  // namespace
@@ -133,35 +120,47 @@ std::optional<uint32_t> WorkMemAllocVertexBuffer(uint32_t header_out,
 
 // --- Model::QueueJobRelease ---
 
+namespace {
+
+// Jobs released (waited for) and not yet deleted, by the packet they were
+// released in (draws::PacketSerial): deleted at a later release, as the
+// replay's release list deleted them after the frame.
+struct Released {
+  uint32_t job, serial;
+};
+std::vector<Released> g_released;
+
+}  // namespace
+
 std::optional<Left> ModelQueueJobRelease(const Calls& calls, uint32_t job,
                                          uint32_t stack) {
   ITC_NATIVE_RUNNING("sub_82594E88 Model::QueueJobRelease");
-  const uint32_t list = Load(kRecordList);
-  if (!sl::CommandListHasRoom(list, 4)) {
-    return std::nullopt;
-  }
   const uint32_t frame = Frame(stack, kQueueJobReleaseFrame);
-  command_list::OpenChunk(list);
-  const uint32_t head = Take(list);
-  // The slots in host order (command_list's).
-  const uint32_t command = Take(list);
-  command_list::Store(command + 0, 22);
-  command_list::Store(command + 4, 1);
-  command_list::Store(command + 8, 0);
-  const uint32_t argument = Take(list);
-  command_list::Store(argument + 4, job);
-  command_list::Store(argument + 8, 1);
-  const uint32_t end = Take(list);
-  command_list::Store(end + 4, 0);
-  command_list::Store(end + 8, 0);
-  command_list::Store(end + 0, 36);
-  command_list::CloseChunk(list);
-  command_list::Store(head + 4, command);
-  const double key = double(guest::LoadFloat(kZero));
-  command_list::StoreU16(head + 2, 4);
-  calls.draw.submit(calls.draw.user, head, Load(kReleaseBucket), key, frame, 0x82594F4C);
+  // The job's slot at `offset` (r3 the job, r4 `r4`).
+  auto slot = [&](uint32_t object, uint32_t offset, uint32_t lr, uint64_t r4) {
+    const uint32_t function = Load(guest::VtableWord(object) + offset);
+    const uint64_t regs[2] = {object, r4};
+    return calls.call(function, regs, 2, frame, lr);
+  };
+  // The earlier frames' jobs deleted (slot 0 with r4 = 1).
+  const uint32_t serial = draws::PacketSerial();
+  std::erase_if(g_released, [&](const Released& r) {
+    if (r.serial == serial) {
+      return false;
+    }
+    slot(r.job, 0, 0x82591368, 1);
+    return true;
+  });
+  // What command 22 (Command::DeferRelease) did in the replay, done here
+  // (nothing recorded): unless released already (slot 2), waited for (slot
+  // 1), marked (slot 3) and kept to delete.
+  if ((slot(job, 8, 0x825917D0, 0) & 0xFF) == 0) {
+    slot(job, 4, 0x825917FC, 0);
+    slot(job, 12, 0x8259181C, 0);
+    g_released.push_back({job, serial});
+  }
   Left left;
-  left.in_ctx = true;
+  left.r3 = job;
   return left;
 }
 
@@ -189,10 +188,6 @@ std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
     if (bytes1 != 0 && !Fits(bytes1, UsedAfter(used, bytes0), headers + 1)) {
       return std::nullopt;
     }
-    if (schema::CarDrawGlobals::pool_maker() != 0 &&
-        !sl::CommandListHasRoom(Load(kRecordList), 4)) {
-      return std::nullopt;
-    }
   }
   const uint32_t frame = Frame(stack, kMorphShapeFrame);
   auto alloc = [&](uint32_t header_out, uint32_t bytes) {
@@ -213,41 +208,20 @@ std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
   const schema::Morph m(morph);
   m.set_out1(Load(shape + 416));
   m.set_out2(Load(shape + 424));
-  const uint32_t maker = schema::CarDrawGlobals::pool_maker();
+  // The blend done here, with or without the pool maker [0x8296B914] (whose
+  // slot 1 made a job blending on a worker thread, waited for by the replay's
+  // command 22): our car draws read the blended vertices at the draw
+  // (draws/cars/cars.h), and nothing goes on the command list.
   Left left;
-  if (maker != 0) {
-    // The maker's slot 1 (sub_820AC7F0 in play: a job blending on a worker
-    // thread), its plain C++ where it runs natively.
-    const uint32_t slot = Load(guest::VtableWord(maker) + 4);  // the maker may be in host memory
-    std::optional<uint32_t> made;
-    if (slot == kMakeMorphJob && calls.make_morph_job) {
-      made = calls.make_morph_job(maker, morph, frame);
-    }
-    uint32_t job;
-    if (made) {
-      job = *made;
-    } else {
-      const uint64_t regs[2] = {maker, morph};
-      job = uint32_t(calls.call(slot, regs, 2, frame, 0x825951A4));
-    }
-    schema::SkinBlock(weights).set_object(job);
-    const auto release = ModelQueueJobRelease(calls, job, frame);
-    if (!release) {
-      ITC_LOG_ERROR("car_draw: Model::QueueJobRelease declined after its checks");
-      std::abort();
-    }
-    left = *release;
+  const auto blend = second_set::MorphBlend(morph, frame);
+  if (blend) {
+    left.r3 = blend->r3;
   } else {
-    const auto blend = second_set::MorphBlend(morph, frame);
-    if (blend) {
-      left.r3 = blend->r3;
-    } else {
-      const uint64_t regs[1] = {morph};
-      calls.call(0x8258BD28, regs, 1, frame, 0x825951CC);
-      left.in_ctx = true;
-    }
-    schema::SkinBlock(weights).set_object(0);
+    const uint64_t regs[1] = {morph};
+    calls.call(0x8258BD28, regs, 1, frame, 0x825951CC);
+    left.in_ctx = true;
   }
+  schema::SkinBlock(weights).set_object(0);
   s.set_skinned(1);
   return left;
 }

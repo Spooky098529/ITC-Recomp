@@ -3989,6 +3989,9 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
   out.buffers[0] = sh.vertex_buffer0_address();
   out.buffers[1] = sh.vertex_buffer1_address();
   out.buffers[2] = sh.vertex_buffer2_address();
+  out.skinned_buffers[0] = out.buffers[0];
+  out.skinned_buffers[1] = sh.skinned_stream1();
+  out.skinned_buffers[2] = sh.skinned_stream2();
   out.strides[0] = sh.stream0_stride();
   out.strides[1] = sh.stream1_stride();
   out.strides[2] = sh.stream2_stride();
@@ -4082,6 +4085,7 @@ PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
   out.alpha_test = rec.render_state_96() != 0 ? 1 : 0;
   out.alpha_ref = rec.render_state_100();
   uint32_t cull = rec.cull_mode();
+  out.record_cull = cull;
   if (G::cull_swap() != 0 && (cull == 2 || cull == 6)) {
     cull = cull == 2 ? 6 : 2;
   }
@@ -4405,6 +4409,16 @@ void SceneLightsValues(float out[252]) {
   }
 }
 
+namespace {
+// The textures the last car material set (PartMaterialDraws), for a material
+// that sets none (a shared pair other than 1000-1004).
+struct PartTexturesLeft {
+  uint32_t count = 0;
+  uint32_t textures[4] = {};
+};
+PartTexturesLeft g_part_textures_left;
+}  // namespace
+
 std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
                                                                uint32_t frame, uint32_t model,
                                                                uint32_t shape, int32_t group) {
@@ -4436,7 +4450,12 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
         d.texture_count = 4;
         break;
       case TextureSource::kNone:
-        return std::nullopt;  // draws with the textures an earlier material left
+        // Draws with the textures an earlier material left bound: the last
+        // car material's here (our draws keep no sampler state).
+        d.texture_count = g_part_textures_left.count;
+        std::copy(std::begin(g_part_textures_left.textures),
+                  std::end(g_part_textures_left.textures), d.textures);
+        break;
       case TextureSource::kModel444:
         d.texture_count = 1;
         d.textures[0] = words.vinyl_sheet();
@@ -4501,6 +4520,8 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
         break;
       }
     }
+    g_part_textures_left.count = d.texture_count;
+    std::copy(std::begin(d.textures), std::end(d.textures), g_part_textures_left.textures);
     d.sets_sampler6 = SetsSampler6(rec);
     if (d.sets_sampler6) {
       uint32_t texture = G::sampler6_texture();

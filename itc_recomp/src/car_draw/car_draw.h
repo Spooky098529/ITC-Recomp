@@ -426,13 +426,13 @@ std::optional<uint32_t> WorkMemAllocVertexBuffer(uint32_t header_out,
 constexpr uint32_t kQueueJobReleaseFrame = 144;
 
 // Model::QueueJobRelease (sub_82594E88): r3 = the model (not read), r4 = a
-// job: on the command list [0x8296B918] a chunk of four slots, the head
-// (+2 = 4, +4 = the second slot), command 22 (+0 = 22, +4 = 1, +8 = 0), its
-// argument (+4 = the job, +8 = 1) and command 36 (+4, +8 = 0), handed to
-// the render queue (its slot 4, a guest call from this frame returning to
-// 0x82594F4C) with the bucket [0x8296B904] and the key [0x82000A34]. r3 the
-// queue call's (in the context). nullopt, with nothing done, where the
-// list has no room for the four slots (or a chunk is open on another list).
+// job. The original put command 22 on the command list for the replay
+// (which waited for the job, marked it and deleted it after the frame);
+// done here instead, nothing recorded: unless the job's slot 2 says it's
+// released, its slot 1 (the wait) and slot 3 (the mark), and it's deleted
+// (slot 0, r4 = 1) at a release in a later frame. Guest calls from this
+// frame. Not reached in play since Model::MorphShape and SkinShape blend in
+// place (docs/shader-rework.md, step 5). r3 the job.
 std::optional<Left> ModelQueueJobRelease(const Calls& calls, uint32_t job,
                                          uint32_t stack);
 
@@ -444,13 +444,14 @@ constexpr uint32_t kMorphShapeFrame = 128;
 // [model + 40] + 544 x r5): stream 0's bytes ([[shape + 400] + 12]) from the
 // work memory (the header's address to the shape's +412, the memory to
 // +416), stream 1's the same (+420, +424) unless 0 (+424 = 0); the record's
-// +8 and +12 = +416 and +424. With the pool maker [0x8296B914], its slot 1
-// (a guest call, r3 the maker, r4 the record, returning to 0x825951A4)
-// makes the job, which goes to [shape + 408] + 20 and to
-// Model::QueueJobRelease; without one, Morph::Blend(record) (its plain C++,
-// else its original returning to 0x825951CC) and [+408] + 20 = 0. Either
-// way +428 = 1. nullopt, with nothing done, where an allocation would print
-// its debug message or the release has no room.
+// +8 and +12 = +416 and +424. The original, with the pool maker
+// [0x8296B914], made a job (the maker's slot 1) blending on a worker thread
+// and queued its release (Model::QueueJobRelease: command 22 for the
+// replay); here Morph::Blend(record) runs in place either way (its plain
+// C++, else its original returning to 0x825951CC: what the original did
+// without a maker), so the vertices are there when our car draws read them
+// (docs/shader-rework.md, step 5), and [+408] + 20 = 0. +428 = 1. nullopt,
+// with nothing done, where an allocation would print its debug message.
 std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
                                     uint32_t morph, uint64_t shape_index, uint32_t stack);
 

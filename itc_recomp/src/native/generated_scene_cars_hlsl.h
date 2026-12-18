@@ -5,22 +5,233 @@
 namespace native::scene_cars {
 
 #if defined(_WIN32)
-inline constexpr char k_hlsl_scene_car_ps_0[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_0[] = R"hlsl(cbuffer CarMaterial : register(b3)
+{
+    float4 _21_car_material[9] : packoffset(c0);
+};
+
+Texture2DArray<float4> t0 : register(t0);
+SamplerState s0 : register(s1);
+
+static float4 v_color;
+static float4 v_uv01;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 v_color : TEXCOORD3;
+    float4 v_uv01 : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD7;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_21_car_material[6].x) & 7u;
+    float reference = _21_car_material[6].y;
+    bool _38 = alpha < reference;
+    bool _44;
+    if (_38)
+    {
+        _44 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _44 = _38;
+    }
+    bool _58;
+    if (!_44)
+    {
+        bool _50 = alpha == reference;
+        bool _57;
+        if (_50)
+        {
+            _57 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _57 = _50;
+        }
+        _58 = _57;
+    }
+    else
+    {
+        _58 = _44;
+    }
+    bool _72;
+    if (!_58)
+    {
+        bool _64 = alpha > reference;
+        bool _71;
+        if (_64)
+        {
+            _71 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _71 = _64;
+        }
+        _72 = _71;
+    }
+    else
+    {
+        _72 = _58;
+    }
+    return _72;
+}
+
+void frag_main()
+{
+    float4 color = v_color;
+    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 _109 = color;
+    float3 _111 = _109.xyz * texel.xyz;
+    color.x = _111.x;
+    color.y = _111.y;
+    color.z = _111.z;
+    color.w *= (texel.w * _21_car_material[5].x);
+    color.w = clamp(color.w, 0.0f, 1.0f);
+    float param = color.w;
+    if (!alpha_test(param))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_color = stage_input.v_color;
+    v_uv01 = stage_input.v_uv01;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_car_ps_1[] = R"hlsl(cbuffer CarMaterial : register(b3)
+{
+    float4 _21_car_material[9] : packoffset(c0);
+};
+
+
+static float4 v_color;
+static float4 out_color;
+static float4 v_uv01;
+static uint2 v_layers;
+
+struct SPIRV_Cross_Input
+{
+    float4 v_color : TEXCOORD3;
+    float4 v_uv01 : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD7;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_21_car_material[6].x) & 7u;
+    float reference = _21_car_material[6].y;
+    bool _38 = alpha < reference;
+    bool _44;
+    if (_38)
+    {
+        _44 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _44 = _38;
+    }
+    bool _58;
+    if (!_44)
+    {
+        bool _50 = alpha == reference;
+        bool _57;
+        if (_50)
+        {
+            _57 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _57 = _50;
+        }
+        _58 = _57;
+    }
+    else
+    {
+        _58 = _44;
+    }
+    bool _72;
+    if (!_58)
+    {
+        bool _64 = alpha > reference;
+        bool _71;
+        if (_64)
+        {
+            _71 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _71 = _64;
+        }
+        _72 = _71;
+    }
+    else
+    {
+        _72 = _58;
+    }
+    return _72;
+}
+
+void frag_main()
+{
+    float4 color = v_color;
+    color.w = clamp(color.w, 0.0f, 1.0f);
+    float param = color.w;
+    if (!alpha_test(param))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_color = stage_input.v_color;
+    v_uv01 = stage_input.v_uv01;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_car_ps_10[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
 };
 
-static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
+static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _152_car_material[9] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
 cbuffer CarScene : register(b0)
 {
-    float4 _188_car_scene[69] : packoffset(c0);
+    float4 _243_car_scene[69] : packoffset(c0);
 };
 
 Texture2DArray<float4> t0 : register(t0);
@@ -58,6 +269,17 @@ float3 surface_normal()
     return normalize(v_normal);
 }
 
+float fresnel(float3 normal, float3 to_eye)
+{
+    return 1.0f;
+}
+
+float3 specular_color()
+{
+    float3 color = _184_car_material[4].xyz;
+    return color;
+}
+
 float light_facing(float cosine)
 {
     return max(cosine, 0.0f);
@@ -69,53 +291,100 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
+    float3 _106 = color * factor;
+    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
+}
+
+float highlight_cosine(float3 reflection, float3 direction)
+{
+    return dot(reflection, direction);
+}
+
+float specular_power(float cosine, float shininess)
+{
+    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
+    return exp2(shininess * log_cosine);
+}
+
+float highlight_facing(float3 normal, float3 direction)
+{
+    return 1.0f;
 }
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
-    Light light = _172;
+    Light light = _223;
+    float3 material_specular = specular_color() * view_factor;
     for (int i = 0; i < 3; i++)
     {
-        float3 direction = _188_car_scene[5 + i].xyz;
+        float3 direction = _243_car_scene[5 + i].xyz;
         float reach = (i == 0) ? shadow : 1.0f;
         float param = dot(normal, direction);
-        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
+        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
         float3 param_1 = diffuse;
         float param_2 = reach;
         light.diffuse += scale_color(param_1, param_2);
+        float3 param_3 = reflection;
+        float3 param_4 = direction;
+        float param_5 = highlight_cosine(param_3, param_4);
+        float param_6 = _184_car_material[2].x;
+        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
+        float param_8 = specular_power(param_5, param_6);
+        float3 highlight = scale_color(param_7, param_8);
+        float3 param_9 = normal;
+        float3 param_10 = direction;
+        float3 param_11 = highlight;
+        float param_12 = highlight_facing(param_9, param_10);
+        highlight = scale_color(param_11, param_12);
+        float3 param_13 = highlight;
+        float param_14 = reach;
+        light.specular += scale_color(param_13, param_14);
     }
-    float _298;
+    float _391;
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
+        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
         float distance2 = dot(to_light, to_light);
         float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _188_car_scene[16 + i_1].xyz;
+        float3 falloff = _243_car_scene[16 + i_1].xyz;
         float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _188_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
+        float4 cone = _243_car_scene[32 + i_1];
+        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
         if (cosine > cone.x)
         {
-            _298 = 1.0f;
+            _391 = 1.0f;
         }
         else
         {
-            _298 = (cosine - cone.y) * cone.z;
+            _391 = (cosine - cone.y) * cone.z;
         }
-        float spot = _298;
+        float spot = _391;
         if (spot > 0.0f)
         {
             float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
+            float param_15 = dot(normal, direction_1);
+            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
+            float param_17 = light_facing(param_15);
+            float3 diffuse_1 = scale_color(param_16, param_17);
+            float3 param_18 = diffuse_1;
+            float param_19 = strength;
+            light.diffuse += scale_color(param_18, param_19);
+            float3 param_20 = reflection;
+            float3 param_21 = direction_1;
+            float param_22 = highlight_cosine(param_20, param_21);
+            float param_23 = _184_car_material[2].x;
+            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
+            float param_25 = specular_power(param_22, param_23);
+            float3 highlight_1 = scale_color(param_24, param_25);
+            float3 param_26 = normal;
+            float3 param_27 = direction_1;
+            float3 param_28 = highlight_1;
+            float param_29 = highlight_facing(param_26, param_27);
+            highlight_1 = scale_color(param_28, param_29);
+            float3 param_30 = highlight_1;
+            float param_31 = strength;
+            light.specular += scale_color(param_30, param_31);
         }
     }
     return light;
@@ -124,21 +393,21 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 float4 surface_color()
 {
     float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
-    return float4(texel.xyz, texel.w * _152_car_material[5].x);
+    return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
 float times(float a, float b)
 {
-    float _56;
+    float _88;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _56 = 0.0f;
+        _88 = 0.0f;
     }
     else
     {
-        _56 = a * b;
+        _88 = a * b;
     }
-    return _56;
+    return _88;
 }
 
 float3 times(float3 a, float3 b)
@@ -154,57 +423,57 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_152_car_material[6].x) & 7u;
-    float reference = _152_car_material[6].y;
-    bool _363 = alpha < reference;
-    bool _369;
-    if (_363)
+    uint function = uint(_184_car_material[6].x) & 7u;
+    float reference = _184_car_material[6].y;
+    bool _496 = alpha < reference;
+    bool _502;
+    if (_496)
     {
-        _369 = (function & 1u) != 0u;
+        _502 = (function & 1u) != 0u;
     }
     else
     {
-        _369 = _363;
+        _502 = _496;
     }
-    bool _382;
-    if (!_369)
+    bool _515;
+    if (!_502)
     {
-        bool _375 = alpha == reference;
-        bool _381;
-        if (_375)
+        bool _508 = alpha == reference;
+        bool _514;
+        if (_508)
         {
-            _381 = (function & 2u) != 0u;
+            _514 = (function & 2u) != 0u;
         }
         else
         {
-            _381 = _375;
+            _514 = _508;
         }
-        _382 = _381;
+        _515 = _514;
     }
     else
     {
-        _382 = _369;
+        _515 = _502;
     }
-    bool _396;
-    if (!_382)
+    bool _529;
+    if (!_515)
     {
-        bool _388 = alpha > reference;
-        bool _395;
-        if (_388)
+        bool _521 = alpha > reference;
+        bool _528;
+        if (_521)
         {
-            _395 = (function & 4u) != 0u;
+            _528 = (function & 4u) != 0u;
         }
         else
         {
-            _395 = _388;
+            _528 = _521;
         }
-        _396 = _395;
+        _529 = _528;
     }
     else
     {
-        _396 = _382;
+        _529 = _515;
     }
-    return _396;
+    return _529;
 }
 
 void frag_main()
@@ -213,28 +482,41 @@ void frag_main()
     float3 normal = surface_normal();
     float3 reflection = 0.0f.xxx;
     float view_factor = 1.0f;
+    float3 to_eye = normalize(_243_car_scene[4].xyz - position);
+    reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 param = normal;
+    float3 param_1 = to_eye;
+    view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float3 param = position;
-    float3 param_1 = normal;
-    float3 param_2 = reflection;
-    float param_3 = shadow;
-    float param_4 = view_factor;
-    Light light = gather_light(param, param_1, param_2, param_3, param_4);
+    float3 param_2 = position;
+    float3 param_3 = normal;
+    float3 param_4 = reflection;
+    float param_5 = shadow;
+    float param_6 = view_factor;
+    Light light = gather_light(param_2, param_3, param_4, param_5, param_6);
     float4 surface = surface_color();
-    float3 lighting = (_188_car_scene[40].xyz + _152_car_material[3].xyz) + light.diffuse;
-    float3 param_5 = surface.xyz;
-    float3 param_6 = v_color.xyz;
-    float3 param_7 = times(param_5, param_6);
-    float3 param_8 = lighting;
-    float3 _448 = times(param_7, param_8) + light.specular;
+    float3 lighting = (_243_car_scene[40].xyz + _184_car_material[3].xyz) + light.diffuse;
+    float3 param_7 = surface.xyz;
+    float3 param_8 = v_color.xyz;
+    float3 param_9 = times(param_7, param_8);
+    float3 param_10 = lighting;
+    float3 _602 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _448.x;
-    color.y = _448.y;
-    color.z = _448.z;
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float param_9 = color.w;
-    if (!alpha_test(param_9))
+    if (_243_car_scene[68].x != 0.0f)
+    {
+        float4 _626 = color;
+        float3 _629 = max(_626.xyz, 0.0f.xxx);
+        color.x = _629.x;
+        color.y = _629.y;
+        color.z = _629.z;
+    }
+    float param_11 = color.w;
+    if (!alpha_test(param_11))
     {
         discard;
     }
@@ -257,34 +539,36 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_1[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_11[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
 };
 
-static const Light _125 = { 0.0f.xxx, 0.0f.xxx };
-
-cbuffer CarScene : register(b0)
-{
-    float4 _143_car_scene[69] : packoffset(c0);
-};
+static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
 cbuffer CarMaterial : register(b3)
 {
-    float4 _167_car_material[9] : packoffset(c0);
+    float4 _184_car_material[9] : packoffset(c0);
 };
 
+cbuffer CarScene : register(b0)
+{
+    float4 _243_car_scene[69] : packoffset(c0);
+};
+
+Texture2DArray<float4> t0 : register(t0);
+SamplerState s0 : register(s1);
 
 static float3 v_normal;
+static float4 v_uv01;
+static uint2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
 static float4 v_tangent;
-static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -308,6 +592,17 @@ float3 surface_normal()
     return normalize(v_normal);
 }
 
+float fresnel(float3 normal, float3 to_eye)
+{
+    return 1.0f;
+}
+
+float3 specular_color()
+{
+    float3 color = _184_car_material[4].xyz;
+    return color;
+}
+
 float light_facing(float cosine)
 {
     return max(cosine, 0.0f);
@@ -319,53 +614,100 @@ float3 scale_color(float3 color, float factor)
     {
         return 0.0f.xxx;
     }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
+    float3 _106 = color * factor;
+    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
+}
+
+float highlight_cosine(float3 reflection, float3 direction)
+{
+    return dot(reflection, direction);
+}
+
+float specular_power(float cosine, float shininess)
+{
+    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
+    return exp2(shininess * log_cosine);
+}
+
+float highlight_facing(float3 normal, float3 direction)
+{
+    return 1.0f;
 }
 
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
-    Light light = _125;
+    Light light = _223;
+    float3 material_specular = specular_color() * view_factor;
     for (int i = 0; i < 3; i++)
     {
-        float3 direction = _143_car_scene[5 + i].xyz;
+        float3 direction = _243_car_scene[5 + i].xyz;
         float reach = (i == 0) ? shadow : 1.0f;
         float param = dot(normal, direction);
-        float3 diffuse = (_143_car_scene[41 + i].xyz * _167_car_material[3].w) * light_facing(param);
+        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
         float3 param_1 = diffuse;
         float param_2 = reach;
         light.diffuse += scale_color(param_1, param_2);
+        float3 param_3 = reflection;
+        float3 param_4 = direction;
+        float param_5 = highlight_cosine(param_3, param_4);
+        float param_6 = _184_car_material[2].x;
+        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
+        float param_8 = specular_power(param_5, param_6);
+        float3 highlight = scale_color(param_7, param_8);
+        float3 param_9 = normal;
+        float3 param_10 = direction;
+        float3 param_11 = highlight;
+        float param_12 = highlight_facing(param_9, param_10);
+        highlight = scale_color(param_11, param_12);
+        float3 param_13 = highlight;
+        float param_14 = reach;
+        light.specular += scale_color(param_13, param_14);
     }
-    float _261;
+    float _391;
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _143_car_scene[8 + i_1].xyz - position;
+        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
         float distance2 = dot(to_light, to_light);
         float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _143_car_scene[16 + i_1].xyz;
+        float3 falloff = _243_car_scene[16 + i_1].xyz;
         float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _143_car_scene[24 + i_1].xyz);
+        float4 cone = _243_car_scene[32 + i_1];
+        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
         if (cosine > cone.x)
         {
-            _261 = 1.0f;
+            _391 = 1.0f;
         }
         else
         {
-            _261 = (cosine - cone.y) * cone.z;
+            _391 = (cosine - cone.y) * cone.z;
         }
-        float spot = _261;
+        float spot = _391;
         if (spot > 0.0f)
         {
             float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _143_car_scene[47 + i_1].xyz * _167_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
+            float param_15 = dot(normal, direction_1);
+            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
+            float param_17 = light_facing(param_15);
+            float3 diffuse_1 = scale_color(param_16, param_17);
+            float3 param_18 = diffuse_1;
+            float param_19 = strength;
+            light.diffuse += scale_color(param_18, param_19);
+            float3 param_20 = reflection;
+            float3 param_21 = direction_1;
+            float param_22 = highlight_cosine(param_20, param_21);
+            float param_23 = _184_car_material[2].x;
+            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
+            float param_25 = specular_power(param_22, param_23);
+            float3 highlight_1 = scale_color(param_24, param_25);
+            float3 param_26 = normal;
+            float3 param_27 = direction_1;
+            float3 param_28 = highlight_1;
+            float param_29 = highlight_facing(param_26, param_27);
+            highlight_1 = scale_color(param_28, param_29);
+            float3 param_30 = highlight_1;
+            float param_31 = strength;
+            light.specular += scale_color(param_30, param_31);
         }
     }
     return light;
@@ -373,21 +715,22 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    return 1.0f.xxxx;
+    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
+    return float4(texel.xyz, texel.w * _184_car_material[5].y);
 }
 
 float times(float a, float b)
 {
-    float _56;
+    float _88;
     if ((a == 0.0f) || (b == 0.0f))
     {
-        _56 = 0.0f;
+        _88 = 0.0f;
     }
     else
     {
-        _56 = a * b;
+        _88 = a * b;
     }
-    return _56;
+    return _88;
 }
 
 float3 times(float3 a, float3 b)
@@ -403,57 +746,57 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_167_car_material[6].x) & 7u;
-    float reference = _167_car_material[6].y;
-    bool _326 = alpha < reference;
-    bool _332;
-    if (_326)
+    uint function = uint(_184_car_material[6].x) & 7u;
+    float reference = _184_car_material[6].y;
+    bool _496 = alpha < reference;
+    bool _502;
+    if (_496)
     {
-        _332 = (function & 1u) != 0u;
+        _502 = (function & 1u) != 0u;
     }
     else
     {
-        _332 = _326;
+        _502 = _496;
     }
-    bool _345;
-    if (!_332)
+    bool _515;
+    if (!_502)
     {
-        bool _338 = alpha == reference;
-        bool _344;
-        if (_338)
+        bool _508 = alpha == reference;
+        bool _514;
+        if (_508)
         {
-            _344 = (function & 2u) != 0u;
+            _514 = (function & 2u) != 0u;
         }
         else
         {
-            _344 = _338;
+            _514 = _508;
         }
-        _345 = _344;
+        _515 = _514;
     }
     else
     {
-        _345 = _332;
+        _515 = _502;
     }
-    bool _359;
-    if (!_345)
+    bool _529;
+    if (!_515)
     {
-        bool _351 = alpha > reference;
-        bool _358;
-        if (_351)
+        bool _521 = alpha > reference;
+        bool _528;
+        if (_521)
         {
-            _358 = (function & 4u) != 0u;
+            _528 = (function & 4u) != 0u;
         }
         else
         {
-            _358 = _351;
+            _528 = _521;
         }
-        _359 = _358;
+        _529 = _528;
     }
     else
     {
-        _359 = _345;
+        _529 = _515;
     }
-    return _359;
+    return _529;
 }
 
 void frag_main()
@@ -462,28 +805,41 @@ void frag_main()
     float3 normal = surface_normal();
     float3 reflection = 0.0f.xxx;
     float view_factor = 1.0f;
+    float3 to_eye = normalize(_243_car_scene[4].xyz - position);
+    reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 param = normal;
+    float3 param_1 = to_eye;
+    view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float3 param = position;
-    float3 param_1 = normal;
-    float3 param_2 = reflection;
-    float param_3 = shadow;
-    float param_4 = view_factor;
-    Light light = gather_light(param, param_1, param_2, param_3, param_4);
+    float3 param_2 = position;
+    float3 param_3 = normal;
+    float3 param_4 = reflection;
+    float param_5 = shadow;
+    float param_6 = view_factor;
+    Light light = gather_light(param_2, param_3, param_4, param_5, param_6);
     float4 surface = surface_color();
-    float3 lighting = (_143_car_scene[40].xyz + _167_car_material[3].xyz) + light.diffuse;
-    float3 param_5 = surface.xyz;
-    float3 param_6 = v_color.xyz;
-    float3 param_7 = times(param_5, param_6);
-    float3 param_8 = lighting;
-    float3 _412 = times(param_7, param_8) + light.specular;
+    float3 lighting = (_243_car_scene[40].xyz + _184_car_material[3].xyz) + light.diffuse;
+    float3 param_7 = surface.xyz;
+    float3 param_8 = v_color.xyz;
+    float3 param_9 = times(param_7, param_8);
+    float3 param_10 = lighting;
+    float3 _602 = times(param_9, param_10) + light.specular;
     float4 color;
-    color.x = _412.x;
-    color.y = _412.y;
-    color.z = _412.z;
+    color.x = _602.x;
+    color.y = _602.y;
+    color.z = _602.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
-    float param_9 = color.w;
-    if (!alpha_test(param_9))
+    if (_243_car_scene[68].x != 0.0f)
+    {
+        float4 _626 = color;
+        float3 _629 = max(_626.xyz, 0.0f.xxx);
+        color.x = _629.x;
+        color.y = _629.y;
+        color.z = _629.z;
+    }
+    float param_11 = color.w;
+    if (!alpha_test(param_11))
     {
         discard;
     }
@@ -493,20 +849,20 @@ void frag_main()
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
+    v_uv01 = stage_input.v_uv01;
+    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
-    v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_10[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_12[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -829,7 +1185,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_11[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_13[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -1157,7 +1513,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_12[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_14[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -1482,7 +1838,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_13[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_15[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -1806,7 +2162,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_14[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_16[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -2143,7 +2499,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_15[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_17[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -2483,7 +2839,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_16[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_18[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -2810,7 +3166,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_17[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_19[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -3140,7 +3496,259 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_18[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_2[] = R"hlsl(struct Light
+{
+    float3 diffuse;
+    float3 specular;
+};
+
+static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
+
+cbuffer CarMaterial : register(b3)
+{
+    float4 _152_car_material[9] : packoffset(c0);
+};
+
+cbuffer CarScene : register(b0)
+{
+    float4 _188_car_scene[69] : packoffset(c0);
+};
+
+Texture2DArray<float4> t0 : register(t0);
+SamplerState s0 : register(s1);
+
+static float3 v_normal;
+static float4 v_uv01;
+static uint2 v_layers;
+static float3 v_world;
+static float4 v_color;
+static float4 out_color;
+static float4 v_tangent;
+static float2 v_uv2;
+static float4 v_shadow;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_uv01 : TEXCOORD4;
+    float2 v_uv2 : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    nointerpolation uint2 v_layers : TEXCOORD7;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 surface_normal()
+{
+    return normalize(v_normal);
+}
+
+float light_facing(float cosine)
+{
+    return max(cosine, 0.0f);
+}
+
+float3 scale_color(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _74 = color * factor;
+    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
+}
+
+Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
+{
+    Light light = _172;
+    for (int i = 0; i < 3; i++)
+    {
+        float3 direction = _188_car_scene[5 + i].xyz;
+        float reach = (i == 0) ? shadow : 1.0f;
+        float param = dot(normal, direction);
+        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
+        float3 param_1 = diffuse;
+        float param_2 = reach;
+        light.diffuse += scale_color(param_1, param_2);
+    }
+    float _298;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction_1 = to_light * rsqrt(distance2);
+        float3 falloff = _188_car_scene[16 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _188_car_scene[32 + i_1];
+        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _298 = 1.0f;
+        }
+        else
+        {
+            _298 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _298;
+        if (spot > 0.0f)
+        {
+            float strength = spot * attenuation;
+            float param_3 = dot(normal, direction_1);
+            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
+            float param_5 = light_facing(param_3);
+            float3 diffuse_1 = scale_color(param_4, param_5);
+            float3 param_6 = diffuse_1;
+            float param_7 = strength;
+            light.diffuse += scale_color(param_6, param_7);
+        }
+    }
+    return light;
+}
+
+float4 surface_color()
+{
+    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    return float4(texel.xyz, texel.w * _152_car_material[5].x);
+}
+
+float times(float a, float b)
+{
+    float _56;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _56 = 0.0f;
+    }
+    else
+    {
+        _56 = a * b;
+    }
+    return _56;
+}
+
+float3 times(float3 a, float3 b)
+{
+    float param = a.x;
+    float param_1 = b.x;
+    float param_2 = a.y;
+    float param_3 = b.y;
+    float param_4 = a.z;
+    float param_5 = b.z;
+    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_152_car_material[6].x) & 7u;
+    float reference = _152_car_material[6].y;
+    bool _363 = alpha < reference;
+    bool _369;
+    if (_363)
+    {
+        _369 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _369 = _363;
+    }
+    bool _382;
+    if (!_369)
+    {
+        bool _375 = alpha == reference;
+        bool _381;
+        if (_375)
+        {
+            _381 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _381 = _375;
+        }
+        _382 = _381;
+    }
+    else
+    {
+        _382 = _369;
+    }
+    bool _396;
+    if (!_382)
+    {
+        bool _388 = alpha > reference;
+        bool _395;
+        if (_388)
+        {
+            _395 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _395 = _388;
+        }
+        _396 = _395;
+    }
+    else
+    {
+        _396 = _382;
+    }
+    return _396;
+}
+
+void frag_main()
+{
+    float3 position = v_world;
+    float3 normal = surface_normal();
+    float3 reflection = 0.0f.xxx;
+    float view_factor = 1.0f;
+    float shadow = 1.0f;
+    float3 param = position;
+    float3 param_1 = normal;
+    float3 param_2 = reflection;
+    float param_3 = shadow;
+    float param_4 = view_factor;
+    Light light = gather_light(param, param_1, param_2, param_3, param_4);
+    float4 surface = surface_color();
+    float3 lighting = (_188_car_scene[40].xyz + _152_car_material[3].xyz) + light.diffuse;
+    float3 param_5 = surface.xyz;
+    float3 param_6 = v_color.xyz;
+    float3 param_7 = times(param_5, param_6);
+    float3 param_8 = lighting;
+    float3 _448 = times(param_7, param_8) + light.specular;
+    float4 color;
+    color.x = _448.x;
+    color.y = _448.y;
+    color.z = _448.z;
+    color.w = surface.w * v_color.w;
+    color.w = clamp(color.w, 0.0f, 1.0f);
+    float param_9 = color.w;
+    if (!alpha_test(param_9))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_uv01 = stage_input.v_uv01;
+    v_layers = stage_input.v_layers;
+    v_world = stage_input.v_world;
+    v_color = stage_input.v_color;
+    v_tangent = stage_input.v_tangent;
+    v_uv2 = stage_input.v_uv2;
+    v_shadow = stage_input.v_shadow;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_car_ps_20[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -3470,7 +4078,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_19[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_21[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -3805,259 +4413,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_2[] = R"hlsl(struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
-
-cbuffer CarMaterial : register(b3)
-{
-    float4 _152_car_material[9] : packoffset(c0);
-};
-
-cbuffer CarScene : register(b0)
-{
-    float4 _188_car_scene[69] : packoffset(c0);
-};
-
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
-
-static float3 v_normal;
-static float4 v_uv01;
-static uint2 v_layers;
-static float3 v_world;
-static float4 v_color;
-static float4 out_color;
-static float4 v_tangent;
-static float2 v_uv2;
-static float4 v_shadow;
-
-struct SPIRV_Cross_Input
-{
-    float3 v_world : TEXCOORD0;
-    float3 v_normal : TEXCOORD1;
-    float4 v_tangent : TEXCOORD2;
-    float4 v_color : TEXCOORD3;
-    float4 v_uv01 : TEXCOORD4;
-    float2 v_uv2 : TEXCOORD5;
-    float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 surface_normal()
-{
-    return normalize(v_normal);
-}
-
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
-{
-    Light light = _172;
-    for (int i = 0; i < 3; i++)
-    {
-        float3 direction = _188_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-    }
-    float _298;
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _188_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _188_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _298 = 1.0f;
-        }
-        else
-        {
-            _298 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _298;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
-    }
-    return light;
-}
-
-float4 surface_color()
-{
-    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
-    return float4(texel.xyz, texel.w * _152_car_material[5].y);
-}
-
-float times(float a, float b)
-{
-    float _56;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _56 = 0.0f;
-    }
-    else
-    {
-        _56 = a * b;
-    }
-    return _56;
-}
-
-float3 times(float3 a, float3 b)
-{
-    float param = a.x;
-    float param_1 = b.x;
-    float param_2 = a.y;
-    float param_3 = b.y;
-    float param_4 = a.z;
-    float param_5 = b.z;
-    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
-}
-
-bool alpha_test(float alpha)
-{
-    uint function = uint(_152_car_material[6].x) & 7u;
-    float reference = _152_car_material[6].y;
-    bool _363 = alpha < reference;
-    bool _369;
-    if (_363)
-    {
-        _369 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _369 = _363;
-    }
-    bool _382;
-    if (!_369)
-    {
-        bool _375 = alpha == reference;
-        bool _381;
-        if (_375)
-        {
-            _381 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _381 = _375;
-        }
-        _382 = _381;
-    }
-    else
-    {
-        _382 = _369;
-    }
-    bool _396;
-    if (!_382)
-    {
-        bool _388 = alpha > reference;
-        bool _395;
-        if (_388)
-        {
-            _395 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _395 = _388;
-        }
-        _396 = _395;
-    }
-    else
-    {
-        _396 = _382;
-    }
-    return _396;
-}
-
-void frag_main()
-{
-    float3 position = v_world;
-    float3 normal = surface_normal();
-    float3 reflection = 0.0f.xxx;
-    float view_factor = 1.0f;
-    float shadow = 1.0f;
-    float3 param = position;
-    float3 param_1 = normal;
-    float3 param_2 = reflection;
-    float param_3 = shadow;
-    float param_4 = view_factor;
-    Light light = gather_light(param, param_1, param_2, param_3, param_4);
-    float4 surface = surface_color();
-    float3 lighting = (_188_car_scene[40].xyz + _152_car_material[3].xyz) + light.diffuse;
-    float3 param_5 = surface.xyz;
-    float3 param_6 = v_color.xyz;
-    float3 param_7 = times(param_5, param_6);
-    float3 param_8 = lighting;
-    float3 _448 = times(param_7, param_8) + light.specular;
-    float4 color;
-    color.x = _448.x;
-    color.y = _448.y;
-    color.z = _448.z;
-    color.w = surface.w * v_color.w;
-    color.w = clamp(color.w, 0.0f, 1.0f);
-    float param_9 = color.w;
-    if (!alpha_test(param_9))
-    {
-        discard;
-    }
-    out_color = color;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    v_normal = stage_input.v_normal;
-    v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
-    v_world = stage_input.v_world;
-    v_color = stage_input.v_color;
-    v_tangent = stage_input.v_tangent;
-    v_uv2 = stage_input.v_uv2;
-    v_shadow = stage_input.v_shadow;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_car_ps_20[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_22[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -4388,7 +4744,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_21[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_23[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -4717,7 +5073,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_22[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_24[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -5049,7 +5405,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_23[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_25[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -5448,7 +5804,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_24[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_26[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -5778,7 +6134,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_25[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_27[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -6204,7 +6560,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_26[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_28[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -6625,7 +6981,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_27[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_29[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -7045,7 +7401,256 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_28[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_3[] = R"hlsl(struct Light
+{
+    float3 diffuse;
+    float3 specular;
+};
+
+static const Light _125 = { 0.0f.xxx, 0.0f.xxx };
+
+cbuffer CarScene : register(b0)
+{
+    float4 _143_car_scene[69] : packoffset(c0);
+};
+
+cbuffer CarMaterial : register(b3)
+{
+    float4 _167_car_material[9] : packoffset(c0);
+};
+
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_color;
+static float4 out_color;
+static float4 v_tangent;
+static float4 v_uv01;
+static float2 v_uv2;
+static float4 v_shadow;
+static uint2 v_layers;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_uv01 : TEXCOORD4;
+    float2 v_uv2 : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    nointerpolation uint2 v_layers : TEXCOORD7;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 surface_normal()
+{
+    return normalize(v_normal);
+}
+
+float light_facing(float cosine)
+{
+    return max(cosine, 0.0f);
+}
+
+float3 scale_color(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _74 = color * factor;
+    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
+}
+
+Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
+{
+    Light light = _125;
+    for (int i = 0; i < 3; i++)
+    {
+        float3 direction = _143_car_scene[5 + i].xyz;
+        float reach = (i == 0) ? shadow : 1.0f;
+        float param = dot(normal, direction);
+        float3 diffuse = (_143_car_scene[41 + i].xyz * _167_car_material[3].w) * light_facing(param);
+        float3 param_1 = diffuse;
+        float param_2 = reach;
+        light.diffuse += scale_color(param_1, param_2);
+    }
+    float _261;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 to_light = _143_car_scene[8 + i_1].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction_1 = to_light * rsqrt(distance2);
+        float3 falloff = _143_car_scene[16 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_car_scene[32 + i_1];
+        float cosine = dot(direction_1, _143_car_scene[24 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _261 = 1.0f;
+        }
+        else
+        {
+            _261 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _261;
+        if (spot > 0.0f)
+        {
+            float strength = spot * attenuation;
+            float param_3 = dot(normal, direction_1);
+            float3 param_4 = _143_car_scene[47 + i_1].xyz * _167_car_material[3].w;
+            float param_5 = light_facing(param_3);
+            float3 diffuse_1 = scale_color(param_4, param_5);
+            float3 param_6 = diffuse_1;
+            float param_7 = strength;
+            light.diffuse += scale_color(param_6, param_7);
+        }
+    }
+    return light;
+}
+
+float4 surface_color()
+{
+    return 1.0f.xxxx;
+}
+
+float times(float a, float b)
+{
+    float _56;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _56 = 0.0f;
+    }
+    else
+    {
+        _56 = a * b;
+    }
+    return _56;
+}
+
+float3 times(float3 a, float3 b)
+{
+    float param = a.x;
+    float param_1 = b.x;
+    float param_2 = a.y;
+    float param_3 = b.y;
+    float param_4 = a.z;
+    float param_5 = b.z;
+    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_167_car_material[6].x) & 7u;
+    float reference = _167_car_material[6].y;
+    bool _326 = alpha < reference;
+    bool _332;
+    if (_326)
+    {
+        _332 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _332 = _326;
+    }
+    bool _345;
+    if (!_332)
+    {
+        bool _338 = alpha == reference;
+        bool _344;
+        if (_338)
+        {
+            _344 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _344 = _338;
+        }
+        _345 = _344;
+    }
+    else
+    {
+        _345 = _332;
+    }
+    bool _359;
+    if (!_345)
+    {
+        bool _351 = alpha > reference;
+        bool _358;
+        if (_351)
+        {
+            _358 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _358 = _351;
+        }
+        _359 = _358;
+    }
+    else
+    {
+        _359 = _345;
+    }
+    return _359;
+}
+
+void frag_main()
+{
+    float3 position = v_world;
+    float3 normal = surface_normal();
+    float3 reflection = 0.0f.xxx;
+    float view_factor = 1.0f;
+    float shadow = 1.0f;
+    float3 param = position;
+    float3 param_1 = normal;
+    float3 param_2 = reflection;
+    float param_3 = shadow;
+    float param_4 = view_factor;
+    Light light = gather_light(param, param_1, param_2, param_3, param_4);
+    float4 surface = surface_color();
+    float3 lighting = (_143_car_scene[40].xyz + _167_car_material[3].xyz) + light.diffuse;
+    float3 param_5 = surface.xyz;
+    float3 param_6 = v_color.xyz;
+    float3 param_7 = times(param_5, param_6);
+    float3 param_8 = lighting;
+    float3 _412 = times(param_7, param_8) + light.specular;
+    float4 color;
+    color.x = _412.x;
+    color.y = _412.y;
+    color.z = _412.z;
+    color.w = surface.w * v_color.w;
+    color.w = clamp(color.w, 0.0f, 1.0f);
+    float param_9 = color.w;
+    if (!alpha_test(param_9))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_color = stage_input.v_color;
+    v_tangent = stage_input.v_tangent;
+    v_uv01 = stage_input.v_uv01;
+    v_uv2 = stage_input.v_uv2;
+    v_shadow = stage_input.v_shadow;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_car_ps_30[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -7384,7 +7989,259 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_3[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_4[] = R"hlsl(struct Light
+{
+    float3 diffuse;
+    float3 specular;
+};
+
+static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
+
+cbuffer CarMaterial : register(b3)
+{
+    float4 _152_car_material[9] : packoffset(c0);
+};
+
+cbuffer CarScene : register(b0)
+{
+    float4 _188_car_scene[69] : packoffset(c0);
+};
+
+Texture2DArray<float4> t0 : register(t0);
+SamplerState s0 : register(s1);
+
+static float3 v_normal;
+static float4 v_uv01;
+static uint2 v_layers;
+static float3 v_world;
+static float4 v_color;
+static float4 out_color;
+static float4 v_tangent;
+static float2 v_uv2;
+static float4 v_shadow;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_uv01 : TEXCOORD4;
+    float2 v_uv2 : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    nointerpolation uint2 v_layers : TEXCOORD7;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 surface_normal()
+{
+    return normalize(v_normal);
+}
+
+float light_facing(float cosine)
+{
+    return max(cosine, 0.0f);
+}
+
+float3 scale_color(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _74 = color * factor;
+    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
+}
+
+Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
+{
+    Light light = _172;
+    for (int i = 0; i < 3; i++)
+    {
+        float3 direction = _188_car_scene[5 + i].xyz;
+        float reach = (i == 0) ? shadow : 1.0f;
+        float param = dot(normal, direction);
+        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
+        float3 param_1 = diffuse;
+        float param_2 = reach;
+        light.diffuse += scale_color(param_1, param_2);
+    }
+    float _298;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction_1 = to_light * rsqrt(distance2);
+        float3 falloff = _188_car_scene[16 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _188_car_scene[32 + i_1];
+        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _298 = 1.0f;
+        }
+        else
+        {
+            _298 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _298;
+        if (spot > 0.0f)
+        {
+            float strength = spot * attenuation;
+            float param_3 = dot(normal, direction_1);
+            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
+            float param_5 = light_facing(param_3);
+            float3 diffuse_1 = scale_color(param_4, param_5);
+            float3 param_6 = diffuse_1;
+            float param_7 = strength;
+            light.diffuse += scale_color(param_6, param_7);
+        }
+    }
+    return light;
+}
+
+float4 surface_color()
+{
+    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
+    return float4(texel.xyz, texel.w * _152_car_material[5].y);
+}
+
+float times(float a, float b)
+{
+    float _56;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _56 = 0.0f;
+    }
+    else
+    {
+        _56 = a * b;
+    }
+    return _56;
+}
+
+float3 times(float3 a, float3 b)
+{
+    float param = a.x;
+    float param_1 = b.x;
+    float param_2 = a.y;
+    float param_3 = b.y;
+    float param_4 = a.z;
+    float param_5 = b.z;
+    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_152_car_material[6].x) & 7u;
+    float reference = _152_car_material[6].y;
+    bool _363 = alpha < reference;
+    bool _369;
+    if (_363)
+    {
+        _369 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _369 = _363;
+    }
+    bool _382;
+    if (!_369)
+    {
+        bool _375 = alpha == reference;
+        bool _381;
+        if (_375)
+        {
+            _381 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _381 = _375;
+        }
+        _382 = _381;
+    }
+    else
+    {
+        _382 = _369;
+    }
+    bool _396;
+    if (!_382)
+    {
+        bool _388 = alpha > reference;
+        bool _395;
+        if (_388)
+        {
+            _395 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _395 = _388;
+        }
+        _396 = _395;
+    }
+    else
+    {
+        _396 = _382;
+    }
+    return _396;
+}
+
+void frag_main()
+{
+    float3 position = v_world;
+    float3 normal = surface_normal();
+    float3 reflection = 0.0f.xxx;
+    float view_factor = 1.0f;
+    float shadow = 1.0f;
+    float3 param = position;
+    float3 param_1 = normal;
+    float3 param_2 = reflection;
+    float param_3 = shadow;
+    float param_4 = view_factor;
+    Light light = gather_light(param, param_1, param_2, param_3, param_4);
+    float4 surface = surface_color();
+    float3 lighting = (_188_car_scene[40].xyz + _152_car_material[3].xyz) + light.diffuse;
+    float3 param_5 = surface.xyz;
+    float3 param_6 = v_color.xyz;
+    float3 param_7 = times(param_5, param_6);
+    float3 param_8 = lighting;
+    float3 _448 = times(param_7, param_8) + light.specular;
+    float4 color;
+    color.x = _448.x;
+    color.y = _448.y;
+    color.z = _448.z;
+    color.w = surface.w * v_color.w;
+    color.w = clamp(color.w, 0.0f, 1.0f);
+    float param_9 = color.w;
+    if (!alpha_test(param_9))
+    {
+        discard;
+    }
+    out_color = color;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_uv01 = stage_input.v_uv01;
+    v_layers = stage_input.v_layers;
+    v_world = stage_input.v_world;
+    v_color = stage_input.v_color;
+    v_tangent = stage_input.v_tangent;
+    v_uv2 = stage_input.v_uv2;
+    v_shadow = stage_input.v_shadow;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_car_ps_5[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -7632,7 +8489,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_4[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_6[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -7883,7 +8740,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_5[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_7[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -8194,7 +9051,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_6[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_8[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -8508,7 +9365,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_7[] = R"hlsl(struct Light
+inline constexpr char k_hlsl_scene_car_ps_9[] = R"hlsl(struct Light
 {
     float3 diffuse;
     float3 specular;
@@ -8828,652 +9685,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_car_ps_8[] = R"hlsl(struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
-
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
-
-cbuffer CarScene : register(b0)
-{
-    float4 _243_car_scene[69] : packoffset(c0);
-};
-
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
-
-static float3 v_normal;
-static float4 v_uv01;
-static uint2 v_layers;
-static float3 v_world;
-static float4 v_color;
-static float4 out_color;
-static float4 v_tangent;
-static float2 v_uv2;
-static float4 v_shadow;
-
-struct SPIRV_Cross_Input
-{
-    float3 v_world : TEXCOORD0;
-    float3 v_normal : TEXCOORD1;
-    float4 v_tangent : TEXCOORD2;
-    float4 v_color : TEXCOORD3;
-    float4 v_uv01 : TEXCOORD4;
-    float2 v_uv2 : TEXCOORD5;
-    float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 surface_normal()
-{
-    return normalize(v_normal);
-}
-
-float fresnel(float3 normal, float3 to_eye)
-{
-    return 1.0f;
-}
-
-float3 specular_color()
-{
-    float3 color = _184_car_material[4].xyz;
-    return color;
-}
-
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
-{
-    Light light = _223;
-    float3 material_specular = specular_color() * view_factor;
-    for (int i = 0; i < 3; i++)
-    {
-        float3 direction = _243_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
-    }
-    float _391;
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _243_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _243_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _391 = 1.0f;
-        }
-        else
-        {
-            _391 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _391;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
-    }
-    return light;
-}
-
-float4 surface_color()
-{
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
-    return float4(texel.xyz, texel.w * _184_car_material[5].x);
-}
-
-float times(float a, float b)
-{
-    float _88;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _88 = 0.0f;
-    }
-    else
-    {
-        _88 = a * b;
-    }
-    return _88;
-}
-
-float3 times(float3 a, float3 b)
-{
-    float param = a.x;
-    float param_1 = b.x;
-    float param_2 = a.y;
-    float param_3 = b.y;
-    float param_4 = a.z;
-    float param_5 = b.z;
-    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
-}
-
-bool alpha_test(float alpha)
-{
-    uint function = uint(_184_car_material[6].x) & 7u;
-    float reference = _184_car_material[6].y;
-    bool _496 = alpha < reference;
-    bool _502;
-    if (_496)
-    {
-        _502 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _502 = _496;
-    }
-    bool _515;
-    if (!_502)
-    {
-        bool _508 = alpha == reference;
-        bool _514;
-        if (_508)
-        {
-            _514 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _514 = _508;
-        }
-        _515 = _514;
-    }
-    else
-    {
-        _515 = _502;
-    }
-    bool _529;
-    if (!_515)
-    {
-        bool _521 = alpha > reference;
-        bool _528;
-        if (_521)
-        {
-            _528 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _528 = _521;
-        }
-        _529 = _528;
-    }
-    else
-    {
-        _529 = _515;
-    }
-    return _529;
-}
-
-void frag_main()
-{
-    float3 position = v_world;
-    float3 normal = surface_normal();
-    float3 reflection = 0.0f.xxx;
-    float view_factor = 1.0f;
-    float3 to_eye = normalize(_243_car_scene[4].xyz - position);
-    reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param = normal;
-    float3 param_1 = to_eye;
-    view_factor = fresnel(param, param_1);
-    float shadow = 1.0f;
-    float3 param_2 = position;
-    float3 param_3 = normal;
-    float3 param_4 = reflection;
-    float param_5 = shadow;
-    float param_6 = view_factor;
-    Light light = gather_light(param_2, param_3, param_4, param_5, param_6);
-    float4 surface = surface_color();
-    float3 lighting = (_243_car_scene[40].xyz + _184_car_material[3].xyz) + light.diffuse;
-    float3 param_7 = surface.xyz;
-    float3 param_8 = v_color.xyz;
-    float3 param_9 = times(param_7, param_8);
-    float3 param_10 = lighting;
-    float3 _602 = times(param_9, param_10) + light.specular;
-    float4 color;
-    color.x = _602.x;
-    color.y = _602.y;
-    color.z = _602.z;
-    color.w = surface.w * v_color.w;
-    color.w = clamp(color.w, 0.0f, 1.0f);
-    if (_243_car_scene[68].x != 0.0f)
-    {
-        float4 _626 = color;
-        float3 _629 = max(_626.xyz, 0.0f.xxx);
-        color.x = _629.x;
-        color.y = _629.y;
-        color.z = _629.z;
-    }
-    float param_11 = color.w;
-    if (!alpha_test(param_11))
-    {
-        discard;
-    }
-    out_color = color;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    v_normal = stage_input.v_normal;
-    v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
-    v_world = stage_input.v_world;
-    v_color = stage_input.v_color;
-    v_tangent = stage_input.v_tangent;
-    v_uv2 = stage_input.v_uv2;
-    v_shadow = stage_input.v_shadow;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_car_ps_9[] = R"hlsl(struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
-
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
-
-cbuffer CarScene : register(b0)
-{
-    float4 _243_car_scene[69] : packoffset(c0);
-};
-
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
-
-static float3 v_normal;
-static float4 v_uv01;
-static uint2 v_layers;
-static float3 v_world;
-static float4 v_color;
-static float4 out_color;
-static float4 v_tangent;
-static float2 v_uv2;
-static float4 v_shadow;
-
-struct SPIRV_Cross_Input
-{
-    float3 v_world : TEXCOORD0;
-    float3 v_normal : TEXCOORD1;
-    float4 v_tangent : TEXCOORD2;
-    float4 v_color : TEXCOORD3;
-    float4 v_uv01 : TEXCOORD4;
-    float2 v_uv2 : TEXCOORD5;
-    float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 surface_normal()
-{
-    return normalize(v_normal);
-}
-
-float fresnel(float3 normal, float3 to_eye)
-{
-    return 1.0f;
-}
-
-float3 specular_color()
-{
-    float3 color = _184_car_material[4].xyz;
-    return color;
-}
-
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
-{
-    Light light = _223;
-    float3 material_specular = specular_color() * view_factor;
-    for (int i = 0; i < 3; i++)
-    {
-        float3 direction = _243_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
-    }
-    float _391;
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _243_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _243_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _391 = 1.0f;
-        }
-        else
-        {
-            _391 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _391;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
-    }
-    return light;
-}
-
-float4 surface_color()
-{
-    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
-    return float4(texel.xyz, texel.w * _184_car_material[5].y);
-}
-
-float times(float a, float b)
-{
-    float _88;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _88 = 0.0f;
-    }
-    else
-    {
-        _88 = a * b;
-    }
-    return _88;
-}
-
-float3 times(float3 a, float3 b)
-{
-    float param = a.x;
-    float param_1 = b.x;
-    float param_2 = a.y;
-    float param_3 = b.y;
-    float param_4 = a.z;
-    float param_5 = b.z;
-    return float3(times(param, param_1), times(param_2, param_3), times(param_4, param_5));
-}
-
-bool alpha_test(float alpha)
-{
-    uint function = uint(_184_car_material[6].x) & 7u;
-    float reference = _184_car_material[6].y;
-    bool _496 = alpha < reference;
-    bool _502;
-    if (_496)
-    {
-        _502 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _502 = _496;
-    }
-    bool _515;
-    if (!_502)
-    {
-        bool _508 = alpha == reference;
-        bool _514;
-        if (_508)
-        {
-            _514 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _514 = _508;
-        }
-        _515 = _514;
-    }
-    else
-    {
-        _515 = _502;
-    }
-    bool _529;
-    if (!_515)
-    {
-        bool _521 = alpha > reference;
-        bool _528;
-        if (_521)
-        {
-            _528 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _528 = _521;
-        }
-        _529 = _528;
-    }
-    else
-    {
-        _529 = _515;
-    }
-    return _529;
-}
-
-void frag_main()
-{
-    float3 position = v_world;
-    float3 normal = surface_normal();
-    float3 reflection = 0.0f.xxx;
-    float view_factor = 1.0f;
-    float3 to_eye = normalize(_243_car_scene[4].xyz - position);
-    reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param = normal;
-    float3 param_1 = to_eye;
-    view_factor = fresnel(param, param_1);
-    float shadow = 1.0f;
-    float3 param_2 = position;
-    float3 param_3 = normal;
-    float3 param_4 = reflection;
-    float param_5 = shadow;
-    float param_6 = view_factor;
-    Light light = gather_light(param_2, param_3, param_4, param_5, param_6);
-    float4 surface = surface_color();
-    float3 lighting = (_243_car_scene[40].xyz + _184_car_material[3].xyz) + light.diffuse;
-    float3 param_7 = surface.xyz;
-    float3 param_8 = v_color.xyz;
-    float3 param_9 = times(param_7, param_8);
-    float3 param_10 = lighting;
-    float3 _602 = times(param_9, param_10) + light.specular;
-    float4 color;
-    color.x = _602.x;
-    color.y = _602.y;
-    color.z = _602.z;
-    color.w = surface.w * v_color.w;
-    color.w = clamp(color.w, 0.0f, 1.0f);
-    if (_243_car_scene[68].x != 0.0f)
-    {
-        float4 _626 = color;
-        float3 _629 = max(_626.xyz, 0.0f.xxx);
-        color.x = _629.x;
-        color.y = _629.y;
-        color.z = _629.z;
-    }
-    float param_11 = color.w;
-    if (!alpha_test(param_11))
-    {
-        discard;
-    }
-    out_color = color;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    v_normal = stage_input.v_normal;
-    v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
-    v_world = stage_input.v_world;
-    v_color = stage_input.v_color;
-    v_tangent = stage_input.v_tangent;
-    v_uv2 = stage_input.v_uv2;
-    v_shadow = stage_input.v_shadow;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
 inline constexpr char k_hlsl_scene_car_vs_0[] = R"hlsl(cbuffer CarObject : register(b1)
 {
     float4 _26_car_object[128] : packoffset(c0);
@@ -9783,7 +9994,9 @@ inline constexpr const char* kHlsl[] = {
     k_hlsl_scene_car_ps_26,
     k_hlsl_scene_car_ps_27,
     k_hlsl_scene_car_ps_28,
+    k_hlsl_scene_car_ps_29,
     k_hlsl_scene_car_ps_3,
+    k_hlsl_scene_car_ps_30,
     k_hlsl_scene_car_ps_4,
     k_hlsl_scene_car_ps_5,
     k_hlsl_scene_car_ps_6,

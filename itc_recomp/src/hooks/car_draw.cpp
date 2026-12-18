@@ -586,11 +586,10 @@ ITC_DIRECT_ENTRY(8258A9E8) {
   }
   ctx.r3.u64 = *memory;
 }
-// Model::QueueJobRelease: r4 = the job (r3 not read); r3 the render queue
-// call's. Where the plain C++ declines (no room on the list) the program
-// stops, named: the original would write the command list's slots in 360
-// order (they're host order since 2026-12-14), and on a full list stores at
-// AllocateSlots' 0 anyway.
+// Model::QueueJobRelease: r4 = the job (r3 not read); r3 the job. Waits
+// for the job and marks it, nothing recorded (car_draw.h); reached only from
+// the lifted originals of Model::MorphShape and SkinShape, whose plain C++
+// blend in place.
 ITC_DIRECT_ENTRY(82594E88) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;
@@ -599,9 +598,6 @@ ITC_DIRECT_ENTRY(82594E88) {
     hooks::SceneryDrawGuest guest{ctx};
     const car_draw::Calls calls = hooks::CarDrawCalls(&guest);
     left = car_draw::ModelQueueJobRelease(calls, ctx.r4.u32, ctx.r1.u32);
-  }
-  if (!left) {
-    command_list::HostOrderStop("Model::QueueJobRelease sub_82594E88 (no room on the list)");
   }
   ctx.lr = lr;
   hooks::LeaveLeft(ctx, *left);

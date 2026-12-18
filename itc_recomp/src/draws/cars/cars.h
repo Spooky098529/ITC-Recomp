@@ -4,10 +4,9 @@
 // Step 5: every Model::Draw (car_draw/car_draw.cpp) whose groups' materials
 // all have a program of ours draws them from lists of ours, nothing
 // recorded (PartReady, RecordPartGroup below: the part's shape as a mesh of
-// ours, a draw a material); a group with a blended material is still
-// recorded, and so is the depth pre-pass. The merged runs below are what's
-// left of step 4: drawn only where a Model::Draw falls back to its
-// recording.
+// ours, a draw a material, the blended ones too; RecordPartDepth: the depth
+// pre-pass). The merged runs below are what's left of step 4: drawn only
+// where a Model::Draw falls back to its recording.
 //
 // Step 4: the merged car parts (car_draw/part_batches.cpp, PartBatch:
 // a car's opaque group 0 materials joined in segments, a segment a vertex
@@ -120,11 +119,19 @@ struct PartGroup {
   std::vector<scenery_lists::PartMaterialDraw> materials;
 };
 // Whether every material of `groups` can be drawn ours (a program each, the
-// shape's mesh made or kept); nothing is recorded either way.
+// shape's mesh made or kept; a skinned shape's made again for this draw from
+// its morph's output, a frame mesh); nothing is recorded either way.
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count);
 // A group of a part PartReady took: the list whose marker stands in for its
 // entry. `object` ObjectValues' 36 floats, `lights` SceneLightsValues' 252.
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
+                         const float* object, const float* lights);
+// The depth pre-pass of a part PartReady took (Model::Draw's `depth_too`,
+// RecordShapeDepth's at `group.key`, the queue's depth key): group 0's
+// materials without the alpha test, depth only (our vertex shader, so its
+// depths are the color draws' to the last bit, which they test with
+// greater-or-equal). `group` is group 0's.
+uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights);
 
 // --- What the queue's chunks leave at a key (as draws/course_frame.h) ---

@@ -269,9 +269,13 @@ void Decode(const uint8_t* p, uint32_t type, uint32_t endian, float f[4]) {
 
 }  // namespace
 
-uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
+namespace {
+
+// The segment's vertices in car.h's layout (`out`); false when its
+// declaration has an element the layout doesn't take.
+bool ConvertSegment(const SegmentStreams& in, std::vector<uint8_t>& out) {
   if (!in.declaration || in.stream_count == 0 || in.stream_count > 3) {
-    return 0;
+    return false;
   }
   // The declaration's elements (D3DVERTEXELEMENT9 as the library keeps
   // them: +24 the count, +52 12-byte elements: +0 the stream, +2 the
@@ -286,7 +290,7 @@ uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> ind
                                V::kUv0, V::kUv1, V::kUv2};
   const uint32_t count = guest::LoadU32(in.declaration + 24);
   if (count > 32) {
-    return 0;
+    return false;
   }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t e = in.declaration + 52 + 12 * i;
@@ -316,14 +320,14 @@ uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> ind
                      "{:08X}) not taken: the segment has no mesh",
                      in.declaration, usage, index, el.stream, el.offset, el.type);
       }
-      return 0;
+      return false;
     }
     elements[to] = el;
   }
   if (!elements[0].present) {
-    return 0;
+    return false;
   }
-  std::vector<uint8_t> out(size_t(in.vertex_count) * V::kStride, 0);
+  out.assign(size_t(in.vertex_count) * V::kStride, 0);
   const uint32_t e = in.endians[0];
   for (uint32_t v = 0; v < in.vertex_count; v++) {
     uint8_t* o = out.data() + size_t(v) * V::kStride;
@@ -356,6 +360,16 @@ uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> ind
     }
     std::memcpy(o + V::kPart, &part, 4);
   }
+  return true;
+}
+
+}  // namespace
+
+uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
+  std::vector<uint8_t> out;
+  if (!ConvertSegment(in, out)) {
+    return 0;
+  }
   return draws::MakeMesh(out, V::kStride, indices);
 }
 
@@ -375,9 +389,55 @@ bool ZOffKey(uint32_t key) {
   return (key > 13 && key < 16) || (key > 38 && key < 41);
 }
 
+// What the frame's heads (frame_passes/record*.cpp, handed to the render
+// queue at the buckets in record.cpp's kAdds) leave at a key for what a part
+// draw doesn't set itself: the alpha test (render states 96 and 104; group 1
+// materials don't set 96) and stages 0-3's filters (sampler states 16, 20,
+// 24; no material sets them). A draw at `key` follows the last head at a
+// lower bucket; below the first, the frame's last one (bucket 603, head 5)
+// is still in force, with head 2's alpha function (bucket 490).
+struct KeyState {
+  int8_t alpha_test = -1;   // render state 96 (-1: unchanged)
+  int8_t alpha_func = -1;   // 104 (gpu::CompareOp)
+  int8_t filter = -1;       // stages 0-3's min and mag filter (0 point, 1 linear)
+  int8_t mip_filter = -1;   // their mip filter (1 linear, 2 none)
+};
+struct Head {
+  uint16_t bucket;
+  KeyState state;
+};
+// Heads 1 (0, 4; filters 1), 2 (1, 4), 5 and 6 (0; filters 0, mip 2), 7 and
+// 10 (1, 6), 16 and 17 (0, 6; filters 1), by bucket.
+constexpr KeyState kHead1{0, 4, 1, 1}, kHead2{1, 4, -1, -1}, kHead56{0, -1, 0, 2},
+    kHead7_10{1, 6, -1, -1}, kHead16_17{0, 6, 1, 1};
+constexpr Head kHeads[] = {
+    {4, kHead7_10},    {16, kHead7_10},  {29, kHead7_10},  {41, kHead7_10},  {50, kHead1},
+    {52, kHead2},      {56, kHead1},     {58, kHead2},     {62, kHead1},     {64, kHead2},
+    {68, kHead1},      {70, kHead2},     {74, kHead1},     {76, kHead2},     {80, kHead1},
+    {82, kHead2},      {86, kHead1},     {88, kHead2},     {92, kHead1},     {94, kHead2},
+    {98, kHead1},      {100, kHead2},    {103, kHead16_17}, {123, kHead56},  {151, kHead1},
+    {153, kHead2},     {155, kHead56},   {157, kHead16_17}, {161, kHead1},   {167, kHead1},
+    {269, kHead2},     {372, kHead1},    {374, kHead2},    {376, kHead56},   {378, kHead16_17},
+    {382, kHead1},     {388, kHead1},    {490, kHead2},    {597, kHead56},   {603, kHead56},
+};
+KeyState StateAtKey(uint32_t key) {
+  KeyState out{0, 4, 0, 2};  // the frame's end: heads 2 (490) and 5 (597, 603)
+  for (const Head& h : kHeads) {
+    if (h.bucket >= key) {
+      break;
+    }
+    if (h.state.alpha_test >= 0) out.alpha_test = h.state.alpha_test;
+    if (h.state.alpha_func >= 0) out.alpha_func = h.state.alpha_func;
+    if (h.state.filter >= 0) out.filter = h.state.filter;
+    if (h.state.mip_filter >= 0) out.mip_filter = h.state.mip_filter;
+  }
+  return out;
+}
+
 // One draw of ours: its triangles in a mesh, its program, its material
 // (model, record) and what its recording set.
 struct OurDraw {
+  int32_t group = 0;            // the shape's group (group 1 doesn't set 96)
   uint32_t mesh = 0, first_index = 0, index_count = 0;
   ProgramInfo program;
   uint32_t model = 0, record = 0;
@@ -386,7 +446,13 @@ struct OurDraw {
   uint32_t classes[2] = {};
   uint32_t blend = 0x00010001;  // render state 3's word (one, zero: opaque)
   bool own_offsets = false;     // the material's c9-c12 offsets in its block
+  bool depth = false;           // the depth pre-pass's: depth only, the record's cull
 };
+
+// The texture sampler 6 holds: the last a material set (a material that
+// doesn't set it draws with it, as the replay's did), in the order the game
+// records them; before any, the scene's global.
+uint32_t g_environment_left = 0;
 
 // A list of `draws` sharing a scene block (the lights, the keyed values at
 // `key` filled at the hand-over) and an object block.
@@ -406,6 +472,7 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
 
   const uint32_t list = draws::OpenList(draws::Target::kAny);
   using G = schema::SceneryListsGlobals;
+  const KeyState at_key = StateAtKey(key);
   for (size_t i = 0; i < draws.size(); i++) {
     const OurDraw& g = draws[i];
     const ProgramInfo& program = g.program;
@@ -424,7 +491,10 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     put(material::kMatAmbientDiffuse, m.pixel + 8);
     put(material::kMatSpecularColor, m.pixel + 12);
     put(material::kModTexAlpha, m.pixel + 16);
-    mat[material::kAlphaTest][0] = m.alpha_test ? float(kAlphaFunc) : 7.0f;
+    // The alpha test: the material's (group 0) or the frame's at the key
+    // (group 1), with the function the frame's heads leave.
+    const bool alpha_test = g.group == 0 ? m.alpha_test != 0 : at_key.alpha_test == 1;
+    mat[material::kAlphaTest][0] = alpha_test ? float(at_key.alpha_func) : 7.0f;
     mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
     if (g.own_offsets) {
       uint32_t offsets[8], thirds[4];
@@ -443,8 +513,9 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     draws::Draw d{};
     d.program = draws::Program::kCars;
     d.variant = program.variant;
-    d.state.cull = uint8_t(m.cull & 3);
-    d.state.front_clockwise = uint8_t((m.cull >> 2) & 1);
+    const uint32_t cull = g.depth ? m.record_cull : m.cull;
+    d.state.cull = uint8_t(cull & 3);
+    d.state.front_clockwise = uint8_t((cull >> 2) & 1);
     d.state.z_enable = 1;
     d.state.z_write = uint8_t(m.z_write != 0);
     d.state.z_func = kZFunc;
@@ -467,6 +538,16 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
                         d.state.alpha_op == uint8_t(O::kAdd));
     }
     d.state.write_mask = 0xF;
+    if (g.depth) {
+      // The pre-pass (RecordShapeDepth): the depth alone, Z write on (the
+      // frame's head before it), no blend.
+      d.state.z_write = 1;
+      d.state.blend = 0;
+      d.state.src_color = d.state.src_alpha = uint8_t(gpu::BlendFactor::kOne);
+      d.state.dst_color = d.state.dst_alpha = uint8_t(gpu::BlendFactor::kZero);
+      d.state.color_op = d.state.alpha_op = uint8_t(gpu::BlendOp::kAdd);
+      d.state.write_mask = 0;
+    }
     if (ZOffKey(key)) {
       d.state.z_enable = 0;  // the pass's head turns Z off
       d.state.z_write = 0;
@@ -477,17 +558,23 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     d.blocks[0] = g_scene_blocks.blocks[pending.scene].block;
     d.blocks[1] = object_block;
     d.blocks[3] = material_block;
-    // The environment: the material's own, else the one the scene leaves at
-    // sampler 6 (the materials that don't set it draw with it).
-    const uint32_t environment = g.environment ? g.environment : G::sampler6_texture();
+    // The environment: the material's own, else the one sampler 6 still
+    // holds (the materials that don't set it draw with it).
+    if (g.environment && !g.depth) {
+      g_environment_left = g.environment;
+    }
+    const uint32_t environment = g.environment          ? g.environment
+                                 : g_environment_left ? g_environment_left
+                                                      : G::sampler6_texture();
     for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
       const uint32_t stage = program.stages[b];
       draws::Texture& x = d.textures[b];
       if (stage < 4) {
-        // FramePasses' head leaves stages 0-3 linear with linear mips; the
-        // material sets its textures' addressing (seen at the replay's draws).
-        x.min_filter = x.mag_filter = 1;
-        x.mip_filter = 1;
+        // The filters the frame's heads leave at the key (linear with linear
+        // mips at the main pass's keys); the material sets its textures'
+        // addressing (seen at the replay's draws).
+        x.min_filter = x.mag_filter = uint32_t(at_key.filter);
+        x.mip_filter = uint32_t(at_key.mip_filter);
         x.address_u = m.address_u[stage];
         x.address_v = m.address_v[stage];
         if (stage >= 2 || !g.classes[stage]) {
@@ -578,6 +665,7 @@ struct PartMesh {
   std::vector<PartMaterialMesh> materials;  // both groups', group 0's first
   uint64_t used = 0;
   bool failed = false;
+  bool skinned = false;  // `mesh` a frame mesh, made for each draw
 };
 struct PartKey {
   uint32_t model, shape;
@@ -622,23 +710,30 @@ bool PartMeshCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape
 // The shape's mesh, made (again) when there's none or the shape changed;
 // null where it can't be made (skinned, an element or index buffer it
 // doesn't read).
+// A skinned shape's streams are the morph's or skin's output (Model::
+// MorphShape, Model::SkinShape: blended in place before the draw, written
+// anew for each draw), so its vertices are read again for each draw, into a
+// frame mesh.
 const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   const auto shape = scenery_lists::PartShapeInfo(model, shape_index, 0);
   const auto shape1 = scenery_lists::PartShapeInfo(model, shape_index, 1);
-  if (!shape || !shape1 || shape->skinned) {
+  if (!shape || !shape1) {
     return nullptr;
   }
   PartMesh& mesh = g_part_meshes[{model, shape_index}];
   mesh.used = g_part_frame;
-  if ((mesh.mesh || mesh.failed) && PartMeshCurrent(mesh, *shape, *shape1)) {
+  if (!shape->skinned && !mesh.skinned && (mesh.mesh || mesh.failed) &&
+      PartMeshCurrent(mesh, *shape, *shape1)) {
     return mesh.mesh ? &mesh : nullptr;
   }
-  if (mesh.mesh) {
+  if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
   }
   mesh = PartMesh{};
   mesh.used = g_part_frame;
+  mesh.skinned = shape->skinned;
   mesh.declaration = shape->declaration;
+  const uint32_t* buffers = shape->skinned ? shape->skinned_buffers : shape->buffers;
   // Kept as failed (made again only when the shape changes).
   mesh.failed = true;
   SegmentStreams in;
@@ -647,7 +742,7 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   in.words_at = kNoWords;
   uint32_t vertices = UINT32_MAX;
   for (uint32_t k = 0; k < shape->streams; k++) {
-    const uint32_t header = shape->buffers[k];
+    const uint32_t header = buffers[k];
     mesh.buffers[k] = header;
     if (!header || shape->strides[k] == 0) {
       return nullptr;
@@ -693,7 +788,15 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   if (indices.empty()) {
     return nullptr;
   }
-  mesh.mesh = MakeSegmentMesh(in, indices);
+  if (mesh.skinned) {
+    std::vector<uint8_t> vertices;
+    if (!ConvertSegment(in, vertices)) {
+      return nullptr;
+    }
+    mesh.mesh = draws::FrameMesh(vertices, V::kStride, indices);
+  } else {
+    mesh.mesh = MakeSegmentMesh(in, indices);
+  }
   if (!mesh.mesh) {
     return nullptr;
   }
@@ -834,6 +937,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.environment = m.environment;
     d.blend = m.info.blend;
     d.own_offsets = true;
+    d.group = group.group;
   }
   const uint32_t list = RecordList(group.key, lights, parts, draws);
   if (++g_counts.parts % 50000 == 1) {
@@ -841,6 +945,36 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
                  g_counts.parts, g_counts.no_program, g_counts.no_mesh);
   }
   return list;
+}
+
+uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
+                         const float* object, const float* lights) {
+  const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
+  std::array<Vec4, object::kSlots> parts{};
+  std::memcpy(parts[0].data(), object, 8 * 16);
+  std::vector<OurDraw> draws;
+  for (size_t i = 0; i < group.materials.size(); i++) {
+    const scenery_lists::PartMaterialDraw& m = group.materials[i];
+    const PartMaterialMesh& range = mesh.materials[i];  // group 0's come first
+    // RecordShapeDepth's materials (mask 0, none flagged): those without
+    // the alpha test.
+    if (range.index_count == 0 || m.info.render_state_96 != 0) {
+      continue;
+    }
+    OurDraw& d = draws.emplace_back();
+    d.mesh = mesh.mesh;
+    d.first_index = range.first_index;
+    d.index_count = range.index_count;
+    d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
+                            Normalizes(ShaderHash(m.info.vertex_shader, 48, 600)));
+    d.model = model;
+    d.record = m.record;
+    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
+    d.environment = m.environment;
+    d.own_offsets = true;
+    d.depth = true;
+  }
+  return RecordList(group.key, lights, parts, draws);
 }
 
 void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
@@ -900,7 +1034,9 @@ void HandOver() {
   if (++g_part_frame % 600 == 0) {
     for (auto it = g_part_meshes.begin(); it != g_part_meshes.end();) {
       if (it->second.used + kPartMeshUnused < g_part_frame) {
-        DestroySegmentMesh(it->second.mesh);
+        if (!it->second.skinned) {
+          DestroySegmentMesh(it->second.mesh);  // (a frame mesh went with its packet)
+        }
         it = g_part_meshes.erase(it);
       } else {
         ++it;

@@ -10,7 +10,6 @@
 #include "debug/frame_state_diff.h"
 #include "draws/cars/cars.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "memory/handles.h"
 #include "memory/host_copy.h"
 #include "models/model.h"
@@ -50,12 +49,6 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   const uint32_t frame = stack - bytes;
   guest::StoreU32(frame, stack);
   return frame;
-}
-
-// The depth the object's recorded constants hold (the header's +72, in the
-// command list's slots: a host float), as the original's lfs.
-double SlotDepth(uint32_t constants) {
-  return double(command_list::LoadFloat(constants + 72));
 }
 
 // A slot, which the checks before made sure of.
@@ -162,242 +155,44 @@ uint32_t OwnedWords::Load(uint32_t address) const {
 
 namespace {
 
-// Model::Draw as the 360 command list's recording (the fallback where our
-// draws can't take a part: draws/cars/cars.h, PartReady).
-std::optional<Draw> ModelDrawRecorded(const Calls& calls, uint32_t stack, uint32_t model,
-                                      uint32_t view_projection, uint32_t world, uint32_t shape,
-                                      uint32_t depth_too, uint32_t caller_r24) {
-  const uint32_t list = guest::LoadU32(kRecordList);
-  // --merged_car_parts: the group 0 materials the car's plan joins, recorded
-  // apart with markers (PartBatch).
-  PartBatch::Join join;
-  const bool joined =
-      models::MaterialCount(model, shape, 0) != 0 &&
-      PartBatch::Prepare(model, shape, world, view_projection,
-                         guest::LoadU32(G::key_group0_address()), join);
-  // Every slot it would take, checked before anything is done: the two
-  // entries, RecordObject's 11, RecordSceneLights' 65, the groups'
-  // materials and the depth entry.
-  {
-    const auto group0 =
-        sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, joined ? join.own.data() : nullptr);
-    const auto group1 = sl::ModelRecordMaterialsSlotCount(model, shape, 1, 1);
-    if (!group0 || !group1) {
-      return std::nullopt;
-    }
-    uint32_t slots = 6 + 11 + 65 + *group0 + *group1;
-    for (const PartBatch::Join::Segment& segment : join.segments) {
-      for (const PartBatch::Join::Piece& piece : segment.pieces) {
-        const auto more =
-            sl::ModelRecordMaterialsSlotCount(model, shape, 0, 1, piece.picks.data());
-        if (!more) {
-          return std::nullopt;
-        }
-        slots += *more;
-      }
-    }
-    if (int32_t(depth_too) != 0) {
-      slots += 2 + sl::RecordShapeDepthSlotCount(model, shape, 0, 0, 0);
-    }
-    if (!sl::CommandListHasRoom(list, slots)) {
-      return std::nullopt;
-    }
+// A part left undrawn (logged, the first few): r3 0, nothing queued.
+Draw NotDrawn(uint32_t model, uint32_t shape, const char* why) {
+  static int logged = 0;
+  if (logged++ < 10) {
+    ITC_LOG_WARN("car draws: model {:08X} shape {} not drawn: {}", model, shape, why);
   }
-  const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
-  // The model's header word (+28), read through its host owner (a part
-  // model inside a car's host object) once looked up.
-  if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
-    draw.r3 = model;
-    return draw;
-  }
-  const uint32_t visible =
-      sl::IsShapeVisible(model, view_projection, world, shape, frame - 96);
-  if ((visible & 0xFF) == 0) {
-    draw.r3 = visible;
-    return draw;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t entry0 = Take(list, 3);
-  const uint32_t entry1 = Take(list, 3);
-  command_list::CloseChunk(list);
-  // The recorder's wrapper's context: the return address and r24-r31 there
-  // (the caller's r24, the world matrix, the shape, the view-projection,
-  // 0x82970000, the second and first entries, the model).
-  interpolation::BlendState_BeforeRecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({0x820D0564, caller_r24, world, shape,
-                                              view_projection, 0x82970000u, entry1, entry0,
-                                              model});
-  const auto constants = sl::RecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({});
-  interpolation::BlendState_AfterRecordObject();
-  const auto lights = sl::RecordSceneLights();
-  if (!constants || !lights) {
-    Declined("Model::Draw's recorders");
-  }
-  // Model::RecordMaterials' frame below this one (it saves its arguments in
-  // this frame).
-  const uint32_t record_frame = frame - sl::kModelRecordMaterialsFrame;
-  struct Group {
-    int32_t group;
-    uint32_t entry;
-    uint32_t key;
-    uint32_t lr;
-  };
-  const Group groups[2] = {{0, entry0, G::key_group0_address(), 0x820D05EC},
-                           {1, entry1, G::key_group1_address(), 0x820D0654}};
-  for (const Group& g : groups) {
-    if (models::MaterialCount(model, shape, g.group) == 0) {
-      // r3 the count's.
-      draw.queued = false;
-      draw.r3 = 0;
-      continue;
-    }
-    // The entry's three chain heads (slots, host order: command_list's).
-    command_list::StoreU16(g.entry + 2, 3);
-    command_list::Store(g.entry + 4, *constants);
-    command_list::StoreU16(g.entry + 18, 3);
-    command_list::Store(g.entry + 20, *lights);
-    command_list::StoreU16(g.entry + 34, 4);
-    Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
-    const bool picked = g.group == 0 && joined;
-    const auto materials = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape,
-                                                    g.group, 1,
-                                                    picked ? join.own.data() : nullptr);
-    if (!materials) {
-      Declined("Model::RecordMaterials");
-    }
-    command_list::Store(g.entry + 36, *materials);
-    if (picked) {
-      // The joined materials' groups, a state chunk each.
-      std::vector<uint32_t> chunks;
-      for (PartBatch::Join::Segment& segment : join.segments) {
-        for (PartBatch::Join::Piece& piece : segment.pieces) {
-          // What the material's recording sets, for our car draws
-          // (draws/cars/cars.h).
-          for (sl::MaterialPick& pick : piece.picks) {
-            if (!pick.skip) {
-              pick.textures = piece.textures;
-              pick.environment = &piece.environment;
-            }
-          }
-          Frame(frame, sl::kModelRecordMaterialsFrame);
-          const auto chunk = sl::ModelRecordMaterials(calls.draw, record_frame, model, shape,
-                                                      0, 1, piece.picks.data());
-          if (!chunk) {
-            Declined("Model::RecordMaterials (joined)");
-          }
-          chunks.push_back(*chunk);
-        }
-      }
-      PartBatch::Committed(join, *constants, *lights, chunks);
-    }
-    draw.queued = true;
-    if (g.group == 0 &&
-        PartBatch::Keep(g.entry, guest::LoadU32(g.key), SlotDepth(*constants), g.lr)) {
-      continue;  // handed over with the car's others (nothing reads this r3)
-    }
-    draw.r3 = calls.draw.submit(calls.draw.user, g.entry, guest::LoadU32(g.key),
-                                SlotDepth(*constants), frame, g.lr);
-  }
-  if (int32_t(depth_too) == 0) {
-    return draw;
-  }
-  command_list::OpenChunk(list);
-  const uint32_t entry = Take(list, 2);
-  command_list::CloseChunk(list);
-  if (models::MaterialCount(model, shape, 0) == 0) {
-    draw.queued = false;
-    draw.r3 = 0;
-    return draw;
-  }
-  command_list::StoreU16(entry + 2, 3);
-  command_list::Store(entry + 4, *constants);
-  command_list::StoreU16(entry + 18, 4);
-  const auto depth = sl::RecordShapeDepth(model, shape, 0, 0, 0);
-  if (!depth) {
-    Declined("Model::RecordShapeDepth");
-  }
-  command_list::Store(entry + 20, *depth);
-  draw.r3 = calls.draw.submit(calls.draw.user, entry, G::key_depth(),
-                              SlotDepth(*constants), frame, 0x820D06E4);
-  draw.queued = true;
+  draw.r3 = 0;
   return draw;
 }
 
 // Model::Draw through our draws (docs/shader-rework.md, step 5): each group
 // with materials drawn from a list of ours (draws/cars/cars.h,
-// RecordPartGroup), its marker's chunk handed to the render queue in place of
-// the group's entry, with the key and depth the entry had. A group with a
-// blended material (render state 3 not one, zero: the lamps, the glass) is
-// still recorded as before (with the object's constants and the lights),
-// and so is the depth entry (`depth_too`). Where a material can't be drawn
-// ours, the whole draw is recorded as before.
+// RecordPartGroup; the blended materials too), its marker's chunk handed to
+// the render queue in place of the group's entry, with the key and depth the
+// entry had; the depth pre-pass (`depth_too`) the same way at the depth key
+// (RecordPartDepth). Nothing else is recorded. Where a part can't be drawn
+// ours (a shader without a program of ours, a mesh that can't be made: none
+// in an attract race), it isn't drawn, logged. nullopt, with nothing done,
+// where the list has no room for the markers.
 std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t model,
                                   uint32_t view_projection, uint32_t world, uint32_t shape,
-                                  uint32_t depth_too, uint32_t caller_r24, bool& taken) {
-  constexpr uint32_t kOpaque = 0x00010001;  // render state 3: one, zero
-  taken = false;
+                                  uint32_t depth_too) {
   const uint32_t list = guest::LoadU32(kRecordList);
-  // Which groups are recorded (a blended material), and room for every
-  // slot, checked before anything is done.
-  bool recorded[2] = {};
-  bool ours_any = false;
-  for (int32_t g = 0; g < 2; g++) {
-    if (models::MaterialCount(model, shape, g) == 0) {
-      continue;
-    }
-    const auto info = sl::PartShapeInfo(model, shape, g);
-    if (!info) {
-      return std::nullopt;
-    }
-    for (int32_t i = 0; i < info->count; i++) {
-      const auto m = sl::PartMaterialInfo(model, info->first + 512 * uint32_t(i));
-      if (!m) {
-        return std::nullopt;
-      }
-      if (m->blend != kOpaque) {
-        recorded[g] = true;
-      }
-    }
-    ours_any |= !recorded[g];
-  }
-  if (!ours_any) {
-    return std::nullopt;  // nothing of ours: recorded as before
-  }
-  const bool any_recorded = recorded[0] || recorded[1];
-  {
-    uint32_t slots = 2 * (3 + 1);
-    if (any_recorded) {
-      slots += 6 + 11 + 65;
-      for (int32_t g = 0; g < 2; g++) {
-        if (recorded[g]) {
-          const auto more = sl::ModelRecordMaterialsSlotCount(model, shape, g, 1);
-          if (!more) {
-            return std::nullopt;
-          }
-          slots += *more;
-        }
-      }
-    }
-    if (int32_t(depth_too) != 0) {
-      slots += 11 + 2 + sl::RecordShapeDepthSlotCount(model, shape, 0, 0, 0);
-    }
-    if (!sl::CommandListHasRoom(list, slots)) {
-      return std::nullopt;
-    }
+  // Room for the entries and their markers' chunks (1 slot and 3 each),
+  // checked before anything is done.
+  if (!sl::CommandListHasRoom(list, 3 * (3 + 1))) {
+    return std::nullopt;
   }
   const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
   if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
-    taken = true;
     draw.r3 = model;
     return draw;
   }
   const uint32_t visible =
       sl::IsShapeVisible(model, view_projection, world, shape, frame - 96);
   if ((visible & 0xFF) == 0) {
-    taken = true;
     draw.r3 = visible;
     return draw;
   }
@@ -409,53 +204,43 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
-    if (models::MaterialCount(model, shape, g) == 0 || recorded[g]) {
+    if (models::MaterialCount(model, shape, g) == 0) {
       continue;
     }
     Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
     auto materials = sl::PartMaterialDraws(calls.draw, record_frame, model, shape, g);
     if (!materials) {
-      return std::nullopt;
+      return NotDrawn(model, shape, "a material's textures can't be had without recording");
     }
     groups[g].materials = std::move(*materials);
     ours[ours_count++] = groups[g];
   }
-  if (!draws::cars::PartReady(model, shape, ours, ours_count)) {
-    return std::nullopt;
+  if (ours_count == 0) {
+    draw.r3 = 0;  // no materials: nothing queued (the count's r3)
+    return draw;
   }
-  taken = true;
+  if (!draws::cars::PartReady(model, shape, ours, ours_count)) {
+    return NotDrawn(model, shape, "no program or mesh of ours (draws/cars: PartReady)");
+  }
   float object[36];
   float lights[252];
   sl::ObjectValues(view_projection, world, object);
   sl::SceneLightsValues(lights);
-  // The recorded groups' entries, the object's constants and the lights (as
-  // the recording's, in its order).
-  uint32_t entries[2] = {};
-  std::optional<uint32_t> constants, lights_chunk;
-  auto record_object = [&](uint32_t entry0, uint32_t entry1) {
-    interpolation::BlendState_BeforeRecordObject(view_projection, world);
-    interpolation::BlendState_SetRecordContext({0x820D0564, caller_r24, world, shape,
-                                                view_projection, 0x82970000u, entry1, entry0,
-                                                model});
-    constants = sl::RecordObject(view_projection, world);
-    interpolation::BlendState_SetRecordContext({});
-    interpolation::BlendState_AfterRecordObject();
-    if (!constants) {
-      Declined("Model::Draw's RecordObject");
-    }
-  };
-  if (any_recorded) {
-    command_list::OpenChunk(list);
-    entries[0] = Take(list, 3);
-    entries[1] = Take(list, 3);
-    command_list::CloseChunk(list);
-    record_object(entries[0], entries[1]);
-    lights_chunk = sl::RecordSceneLights();
-    if (!lights_chunk) {
-      Declined("Model::Draw's RecordSceneLights");
-    }
-  }
   const double depth = double(object[14]);  // the recorded constants' +72
+  // A 1-slot entry (+2 = 4, +4 the marker's chunk) for our list, handed to
+  // the render queue at `key` with the entry's depth.
+  auto submit = [&](uint32_t our_list, uint32_t key, uint32_t lr) {
+    const auto marker = sl::RecordSceneListMarker(our_list);
+    if (!marker) {
+      Declined("Model::Draw's marker");
+    }
+    command_list::OpenChunk(list);
+    const uint32_t entry = Take(list, 1);
+    command_list::CloseChunk(list);
+    command_list::StoreU16(entry + 2, 4);
+    command_list::Store(entry + 4, *marker);
+    return calls.draw.submit(calls.draw.user, entry, key, depth, frame, lr);
+  };
   const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
   for (int32_t g = 0; g < 2; g++) {
     if (models::MaterialCount(model, shape, g) == 0) {
@@ -463,63 +248,24 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
       draw.r3 = 0;
       continue;
     }
-    uint32_t entry = 0;
-    if (recorded[g]) {
-      entry = entries[g];
-      command_list::StoreU16(entry + 2, 3);
-      command_list::Store(entry + 4, *constants);
-      command_list::StoreU16(entry + 18, 3);
-      command_list::Store(entry + 20, *lights_chunk);
-      command_list::StoreU16(entry + 34, 4);
-      Frame(frame, sl::kModelRecordMaterialsFrame);
-      const auto materials =
-          sl::ModelRecordMaterials(calls.draw, record_frame, model, shape, g, 1);
-      if (!materials) {
-        Declined("Model::RecordMaterials");
-      }
-      command_list::Store(entry + 36, *materials);
-    } else {
-      const uint32_t our_list =
-          draws::cars::RecordPartGroup(model, shape, groups[g], object, lights);
-      const auto marker = sl::RecordSceneListMarker(our_list);
-      if (!marker) {
-        Declined("Model::Draw's marker");
-      }
-      command_list::OpenChunk(list);
-      entry = Take(list, 1);
-      command_list::CloseChunk(list);
-      command_list::StoreU16(entry + 2, 4);
-      command_list::Store(entry + 4, *marker);
-    }
-    draw.r3 = calls.draw.submit(calls.draw.user, entry, groups[g].key, depth, frame, lrs[g]);
+    const uint32_t our_list =
+        draws::cars::RecordPartGroup(model, shape, groups[g], object, lights);
+    draw.r3 = submit(our_list, groups[g].key, lrs[g]);
     draw.queued = true;
   }
   if (int32_t(depth_too) == 0) {
     return draw;
   }
-  // The depth entry, the replay's: the object's constants and the shape's
-  // depth recording.
-  if (!constants) {
-    record_object(0, 0);
-  }
-  command_list::OpenChunk(list);
-  const uint32_t entry = Take(list, 2);
-  command_list::CloseChunk(list);
   if (models::MaterialCount(model, shape, 0) == 0) {
     draw.queued = false;
     draw.r3 = 0;
     return draw;
   }
-  command_list::StoreU16(entry + 2, 3);
-  command_list::Store(entry + 4, *constants);
-  command_list::StoreU16(entry + 18, 4);
-  const auto depth_chunk = sl::RecordShapeDepth(model, shape, 0, 0, 0);
-  if (!depth_chunk) {
-    Declined("Model::RecordShapeDepth");
-  }
-  command_list::Store(entry + 20, *depth_chunk);
-  draw.r3 = calls.draw.submit(calls.draw.user, entry, G::key_depth(), SlotDepth(*constants),
-                              frame, 0x820D06E4);
+  draws::cars::PartGroup depth_group = groups[0];
+  depth_group.key = G::key_depth();
+  const uint32_t depth_list =
+      draws::cars::RecordPartDepth(model, shape, depth_group, object, lights);
+  draw.r3 = submit(depth_list, depth_group.key, 0x820D06E4);
   draw.queued = true;
   return draw;
 }
@@ -530,14 +276,8 @@ std::optional<Draw> ModelDraw(const Calls& calls, uint32_t stack, uint32_t model
                               uint32_t view_projection, uint32_t world, uint32_t shape,
                               uint32_t depth_too, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820D04E8 Model::Draw");
-  bool taken = false;
-  auto ours = ModelDrawOurs(calls, stack, model, view_projection, world, shape, depth_too,
-                            caller_r24, taken);
-  if (taken) {
-    return ours;
-  }
-  return ModelDrawRecorded(calls, stack, model, view_projection, world, shape, depth_too,
-                           caller_r24);
+  static_cast<void>(caller_r24);  // (the recorder's context: nothing is recorded)
+  return ModelDrawOurs(calls, stack, model, view_projection, world, shape, depth_too);
 }
 
 // --- CarPart::Draw ---

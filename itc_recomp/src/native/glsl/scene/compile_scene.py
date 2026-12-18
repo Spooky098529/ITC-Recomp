@@ -96,8 +96,14 @@ def compile_system(system, check_hlsl, list_only):
             source, defines = program[ext]
             key = (source, tuple(defines))
             if key not in shaders:
-                shaders[key] = "%s_%s_%d" % (program["stem"], stage,
-                                             sum(1 for k in shaders if k[0] == key[0]))
+                # Numbered among its source's shaders, then past any name
+                # taken: two sources for one stage (the cars' lit.frag and
+                # unlit.frag) would otherwise give two shaders one name, the
+                # later compiled standing in for both.
+                n = sum(1 for k in shaders if k[0] == key[0])
+                while "%s_%s_%d" % (program["stem"], stage, n) in shaders.values():
+                    n += 1
+                shaders[key] = "%s_%s_%d" % (program["stem"], stage, n)
             names.append(shaders[key])
         entries.append((program, names[0], names[1]))
     if list_only:
