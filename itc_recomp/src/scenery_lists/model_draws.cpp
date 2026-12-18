@@ -2368,35 +2368,9 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         // at each: a group a draw where its first material is, the others
         // drawn alone, in the segment's order.
         scenery_batches::Groups& groups = *segment->groups;
-        // Groups remade rewrite the segment's indices and layer words in our
-        // mesh in place, and a frame's mesh updates reach the GPU before
-        // any of its draws: a group drawn earlier in this frame (another
-        // pass) would read the new indices. Groups found stale after being
-        // drawn this frame are left for this frame (the segment's
-        // materials drawn alone, the same pixels) and remade at its first
-        // draw in the next.
-        const uint32_t serial = draws::PacketSerial();
-        bool alone = false;
         if (groups.made && !CheckGroups(*joined, *segment, groups, m.float4_values())) {
-          if (groups.drawn_in == serial && draws::course_meshes::Enabled()) {
-            alone = true;
-            static uint64_t deferred = 0;
-            if (deferred++ % 500 == 0) {
-              ITC_LOG_INFO("scenery_batches: groups found stale after being drawn this frame, "
-                           "remade next frame ({} so far)",
-                           deferred);
-            }
-          } else {
-            scenery_batches::ResetGroups(groups);
-          }
+          scenery_batches::ResetGroups(groups);
         }
-        if (alone) {
-          for (size_t n = 0; n < segment->records.size(); n++) {
-            record(segment->records[n], int32_t((segment->records[n] - material) / 512), nullptr);
-          }
-          continue;
-        }
-        groups.drawn_in = serial;
         if (!groups.made) {
           MakeGroups(*joined, *segment, groups, m, [&](const PlainRecord& rec, uint32_t k) {
             const uint32_t from = m.texture_provider();
