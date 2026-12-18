@@ -585,6 +585,163 @@ Left:
 5. The physics step's lifted fallback (when the world's callback isn't
    known) still runs unscaled (step 3a's "Left").
 
+### The step harness
+
+Built 2026-12-18 (`src/debug/step_harness.*`, hooked into
+`race_world/race_stream.cpp`'s `RaceWorld::Tick`): attract races, driven
+by the AI, can't show whether delta time's math is right, so the harness
+steps the same game time the original way and delta time's way, from the
+same state, and compares the results. It runs inside a logic pass's
+`RaceWorld::Tick`, after the AI drivers' update and before the tick's own
+simulation, with `--delta_time=false` (it refuses otherwise: "needs
+--delta_time=false"). Off (the default), the hook is one check of the flag
+and the game is bit for bit as before.
+
+**The state.** Each run starts from raw copies of the simulation's state
+(about 115 KB, 36 regions in an attract race): the seven vehicles (with
+their wheels, axles, steering record, car data, track positions, status),
+every vehicle's rigid body and box, the collision world, its objects'
+block, pairs, contacts and query hits, the active objects' shape records'
+boxes (template, previous, current), the input records, `.data`'s pair
+clock and last step, `TrackPosition::SearchLinked`'s scratch and
+`SlipWheelValue`'s latch, and the statics `DeltaStepStates()`,
+`g_world_share`, `g_pending_edges` and `g_tick_contacts` (the last two
+cleared). The copies go back with `memcpy` after the last run (each handle
+checked to name the same object first: "self region <name> moved" aborts),
+and the regions' hash must match the one taken first ("self restore ok").
+The replay snapshots aren't used (they copy part of this and their restore
+resets the world).
+
+**What it compares** (`--step_harness=<list>`):
+
+- `vehicle`: whole racers over K ticks. REF is the flag-off path
+  (`TickVehicles`, `TrackCollisionTick`, `RefreshVehicles`), run twice
+  ("self determinism ok|FAIL": the second must match bit for bit). C0 is
+  delta time's code at the original's schedule (the status snapshot, two
+  `SimStepVehicles` of 1/60, the status, `TrackCollisionTick` once,
+  `RefreshVehicles`): the conversions at scale 1. C(h) is the game's delta
+  path (`SimSteps` of h, the status and the flags after the tick's steps,
+  or after its first with `--step_harness_order=game`), for each rate in
+  `--step_harness_steps` (h = (K/30)/round(K/30 x rate); at 60 the fixed
+  step's float, as C0's). For K > 1 every tick rewrites the input records
+  from the first state (the edge bits on the first tick only; the AI isn't
+  run, its decisions held), and the sets replace the followed car's record
+  every tick: `held` (as it was), `left` (the pad's kind 0, full left and
+  full throttle), `left_ai` (the same as kind 2), `brake`, `throttle`
+  (0x2000 and the rate bytes kept). Recorded per racer at the end:
+  position, velocity, angular velocity, orientation (heading, pitch, roll,
+  and the angle between the two orientations), `yaw.mean` (the unwrapped
+  heading change over the span / the span: the "turns too fast" number),
+  steering, each wheel's spin, travel, slips, load, contact, angle and wear,
+  the engine (rpm, gear, clutch, CVT, boost, nitrous, traction counter,
+  throttle used, rev limiter, torque), speed, at rest, tipped, wear,
+  collision flags, the status' contact strength and off-ground count, the
+  route position, the pair clock and contacts used.
+- `function`: one callee of the physics step at a time. A replica of
+  `VehiclePhysicsStep` (checked once a block against the real step, byte
+  for byte: "self replica ok|FAIL") builds the state just before the callee
+  (P) after `ApplyInput`. REF calls it once (dt 1/60, no scope), IDENT once
+  inside a `DeltaStepScope` (must match REF), and the candidates m calls of
+  1/60 / m (m 2, 4, 8) and "uneven" (1/144 then the rest), each from P's
+  held inputs with the callee's own state carried between calls.
+  Accumulated outputs (the wheel and body accumulators) are compared as
+  impulses (sum of output x dt against REF's x 1/60), stateless ones call by
+  call, and the stateless unconverted callees (`AntiLock`, `BrakeTorques`,
+  `WheelLoads`, `UpdateTireGrip`, `UpdateTorqueSplit`, `SuspensionTorques`,
+  `UpdateWheelAxes`, `SyncFromBody`, `ProbeGround`, and `UpdateTireForces`)
+  also by the whole vehicle and body after each call ("whole_state" lines
+  name the differing words). Covered: `TractionControl`,
+  `UpdateEngineTorque`, `UpdateTurbo`, `UpdateSteering`, `ShiftGears` (the
+  gearbox; the shift edges on the first call only), `UpdateDrivetrain`,
+  `UpdateTireWear`, `UpdateAero`, `TurnWheels`, `UpdateTireForces`,
+  `ApplyForces` (the wheels' contact points moved with the body between
+  calls; position lines carry "expect", a semi-implicit step's difference
+  with the acceleration held), `UpdateAtRest` (the contact's strength
+  scaled to each call's world step, strength x 30 x dt), `UpdateBrakeHeat`,
+  `UpdateBackfire` (`throttle_used_previous` set after each call as the step
+  does), `RampThrottle`, `RampReverseThrottle`, `SteerTowards` (full left),
+  `AccumulateTireForces`, `RollingResistance`. The followed car and the
+  first AI (`--step_harness_racers=all`: every racer). Not done yet: the
+  6-step windows for the rev limiter's duty and the backfire's count,
+  `SuspensionSpring` alone, `UpdateAtRest`'s scaled-speed variant.
+- `world`: after REF's vehicle steps of the first tick, the collision world
+  once with 1/30 (`TrackCollisionTick`) against m updates of 1/(30 m) (m 2,
+  4, 8, 33) and `TrackCollisionFlags`, the bodies not stepped between:
+  velocities, angular velocities, positions, collision flags, the status'
+  +76 and landing ticks, the pair clock and last step.
+- `audit`: before trusting the regions, the memory REF K=1 writes outside
+  them: `.data` byte by byte, every live host object by hash, the heap by
+  4 KB page, less what changes while nothing runs (other threads) and the
+  main thread's stack; changed pages are run again to name the bytes.
+  First run (2026-12-18): nothing outside the regions (one byte of
+  XAudio's stats at `0x82954F57` once, the audio thread's).
+- `all`: `vehicle`, `function` and `world`.
+
+**Flags**: `--step_harness_ticks=first:every[:count]` (race ticks as the
+state digest counts them; default `120:90`), `--step_harness_k=1,30`,
+`--step_harness_steps=60,120,144,240,1000` (add 480 for the convergence
+ratio over 120, 240 and 480), `--step_harness_sets=held,left,brake,throttle`,
+`--step_harness_order=tick|game`, `--step_harness_racers=player|all`,
+`--step_harness_uneven` (also 1/144 steps with a shorter last one a tick),
+`--step_harness_trace` (the followed car after every tick of every run).
+
+**How to run it**: `itc_recomp/tools/attract_race.sh 40
+--step_harness=all` (a block takes ~0.7 s; the long passes change only the
+wall time, so compare digests by tick). Lines start with `step harness:`.
+
+**Reading the lines**:
+
+- `<kind> <quantity> <racer> step <h> ref <v> cand <v> diff <d> rel <r>`:
+  kind is `vehicle/K<K>/<set>/<C0|delta|delta_game|uneven>`,
+  `vehicle/.../delta_vs_C0` (C(1/60) against C0), `function/<Name>/<ident|m|
+  uneven>` or `world/<m>`; the racer `v<index>`, `*` for the followed car,
+  `/free` or `/contact` (a collision flag at any tick of REF). Only
+  differing quantities are logged (every racer's for C0, the key ones and
+  the followed car's otherwise). rel is |diff| over max(|ref|, a floor):
+  positions over the distance moved (at least 0.01 m), velocities 0.1 m/s,
+  rpm 10, angles |diff| / pi, integers 1 when they differ.
+- `growth <kind> <quantity> <racer> d60 .. d1000 conv <r> d0 <d> verdict`:
+  d(h) = C(h) - REF; conv is |C(120) - C(240)| / |C(240) - C(480)| (or
+  |C(60) - C(120)| / |C(120) - C(240)| without 480), about 2 for a
+  first-order error; d0 = 2 d(1/240) - d(1/120), the continuum's estimated
+  difference. Verdicts: `grows` (|d1000| > 2 |d120| + floor: a per-step
+  term left unscaled), `bias` (|d0| > 2 |d60| + floor: the limit is
+  farther from the original than the 1/60 run), `nonconv` (conv < 1.3).
+- `suspect ...`: C0 departing from REF (rel above 1e-6 at K = 1, 1e-2 over
+  longer spans, where ulps grow with the cars' own sensitivity; at_rest
+  noted as the known coupling), C(1/60) differing from C0 for a free racer
+  (tick order only), a growth verdict, or a function expected exact
+  differing (rel above 1e-6 for IDENT, 1e-4 for the candidates).
+- `function/<Name>/<variant> <racer> outputs <n> differ <k> max_rel <r>`:
+  each callee's verdict line.
+- `summary <kind> <quantity> step <h> n .. max_abs .. max_rel .. worst ..
+  tick ..`: cumulative over the race, after each block (only what has
+  differed).
+- `self determinism|replica|restore`, `skip <reason>`.
+
+**First run** (2026-12-18, an attract race of 4 racers, 7 blocks at ticks
+120 to 660):
+
+- Restore: the state digest with `--step_harness=vehicle,function,world`
+  the same as without it tick for tick (720 ticks), and both the same as
+  `itc_recomp/out/delta_time/base/race1.digest`; self restore, replica and
+  determinism ok in every block.
+- C0 against REF: ulp-level differences at K = 1 (rel ~1e-7: the scale
+  isn't exactly 1.0, dt x 60 of the float 1/60, so the pow forms move the
+  last bit), growing to a few suspects over 30 ticks.
+- C(1/60) against C0: identical for every free racer (the schedule alone
+  changes nothing without contacts).
+- Functions: every callee matches within rounding (rel under 5e-6) for its
+  candidates except the expected ones: `UpdateDrivetrain` (O(h), rel to
+  ~2e-3 at m = 8), `ApplyForces` (position as the "expect" formula, the
+  orientation's small components). No whole-state difference in the
+  unconverted callees.
+- World: no difference (no racer in contact at the blocks' ticks).
+- Whole racers: `grows` and `bias` suspects in every set; at K = 1 the
+  growing ones are under `brake` (the wheels' slip and spin, `unknown_2224`,
+  `yaw.mean`), and `left` shows yaw.mean moving steadily with the step
+  (d120 -0.014, d1000 -0.022 rad/s, d0 -0.024 for the followed car).
+
 ## Left for later
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract

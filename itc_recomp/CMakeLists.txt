@@ -832,6 +832,7 @@ set(ITC_SOURCES
     src/frame_pacing/renderer_hooks.cpp
     src/debug/state_capture.cpp
     src/debug/state_digest.cpp
+    src/debug/step_harness.cpp
     src/debug/frame_state_diff.cpp
     src/debug/idle_timer_scan.cpp
     src/debug/menu_selection_scan.cpp
