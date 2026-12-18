@@ -1,8 +1,8 @@
 # Delta time: the race simulation stepped every frame
 
-The plan (2026-12-18, on `merged-objects`, not started), an alternative to
-the shader rework's step 7 (`docs/shader-rework.md`: a new interpolation):
-instead of drawing in-between frames by blending two ticks, the race's
+The plan (2026-12-18, on `merged-objects`, not started) for the shader
+rework's step 7 (`docs/shader-rework.md`), which replaced a new
+interpolation by the user's call: instead of drawing in-between frames by blending two ticks, the race's
 simulation runs every frame, stepped by the frame's time, and the rest of
 the game keeps its fixed 30 Hz tick. The user's call (2026-12-18): the "no
 behavior change" rule is dropped, so the game may change.

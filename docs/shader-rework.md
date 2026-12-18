@@ -49,8 +49,9 @@ Much of what was built since works around that replay:
   HLSL from it through SPIRV-Cross as now (`compile_game.py`,
   `docs/d3d11-backend.md`). The translated shaders stay in the repo, moved
   aside, until nothing draws with them.
-- **Interpolation**, a new one for the new path once the queue is gone
-  (set aside until then): the renderer has the camera and each moving
+- **Interpolation** (superseded by step 7's delta time,
+  `docs/delta-time.md`, 2026-12-18; kept as the idea it was): a new one
+  for the new path once the queue is gone: the renderer has the camera and each moving
   object's transform from the game, so it blends those, not recorded
   constant blocks. Possibly in the shaders (the user's idea, 2026-12-17):
   each block holds the previous tick's and this tick's values (camera,
@@ -133,12 +134,16 @@ them. No patches inside recorded blocks.
 4. **The other systems one at a time:** cars, shadows, sprites and
    billboards, the HUD and UI movies, post effects.
 5. **The queue and its replay removed** once nothing records into it.
-6. **Fewer uploads a frame** (the user's call, 2026-12-18, before the new
-   interpolation): measure what our renderer uploads each frame, by system,
+6. **Fewer uploads a frame** (the user's call, 2026-12-18, before step 7): measure what our renderer uploads each frame, by system,
    against step 0's ~1.45 MB (~215 KB of it new), and make every system
    keep its data on the GPU, re-sent only when its owner changes it.
-7. **A new interpolation** for the new path, possibly in the shaders
-   (previous and current values, a per-frame amount; "The design").
+7. **Delta time instead of interpolation** (the user's call, 2026-12-18):
+   the race simulation (car physics, collision, vehicles, race cameras)
+   stepped every frame by the frame's time, the rest of the game kept at
+   its 30 Hz tick by an accumulator that replaces the frame pacer; no
+   in-between frames to blend. The plan and the simulation's fixed-step
+   timers: `docs/delta-time.md`. (It replaced a new interpolation, blending
+   the previous and current tick's values in the shaders: "The design".)
 
 ### Step 3 in detail (2026-12-18)
 
@@ -745,7 +750,7 @@ Two parts:
 2. **The queue removed** (after the merge): the command list, the render
    queue, the 0x44 marker, the replay and their flags deleted; the render
    thread walks the packet's passes and draws their lists. Interpolation's
-   draw-state code goes with the replay (step 7 makes a new one).
+   draw-state code goes with the replay (step 7, delta time, replaces it).
 
 The check: an attract race's 150 frames from tick 300 against the
 baseline before the swarm (`--merge_draws=true --max_fps=30`), and the
@@ -873,9 +878,9 @@ Left:
 - **Docs:** the README's interpolation bullet is out of date; the
   `docs/functions/` rows for the functions moved, ported or made named
   stops are not yet written (for the user's review).
-- **Step 6**, fewer uploads a frame (measured first), then **step 7**, the
-  new interpolation, when the user asks: until then frames
-  above 30 fps repeat the tick's frame.
+- **Step 6**, fewer uploads a frame (measured first; done), then **step 7**,
+  delta time (`docs/delta-time.md`): until then frames above 30 fps repeat
+  the tick's frame.
 
 ### Step 6, the measure (2026-12-18)
 

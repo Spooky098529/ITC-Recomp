@@ -883,8 +883,8 @@ in-between frames from it with interpolation's blends patched in. Since the
 shader rework's step 5 (2026-12-18, on `merged-objects`) the kept frame,
 interpolation's draw-state code and their flags (`--tick_replay`,
 `--interpolate_draw_state`, `--force_even_frame_pace`) are gone: frames above
-30 fps repeat the tick's frame until step 7's new interpolation.
-`docs/delta-time.md` is the alternative plan (2026-12-18, not started): the
+30 fps repeat the tick's frame until step 7, delta time.
+`docs/delta-time.md` is that step's plan (2026-12-18, not started): the
 race simulation (car physics, collision, vehicles, race cameras) stepped
 every frame by `GetTimeDelta()`, the rest kept at the 30 Hz tick by an
 accumulator that replaces the frame pacer, and (its last section) where
@@ -1096,7 +1096,8 @@ on by default (marked experimental in `itc.toml`, which also turns logging
 off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
 since the shader rework's step 5 (2026-12-18), interpolation's draw-state
 code is deleted with the replay it was built on (`interpolate_draw_state`
-is gone): frames above 30 fps repeat the tick's frame until step 7.
+is gone): frames above 30 fps repeat the tick's frame until step 7 steps
+the race simulation by delta time (`docs/delta-time.md`).
 Our renderer always draws the glow (`--glow`, the emulated GPU's switch
 from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
 defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in
