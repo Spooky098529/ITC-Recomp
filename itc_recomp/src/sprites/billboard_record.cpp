@@ -23,6 +23,9 @@
 #include "command_list/command_list.h"
 #include "course_scenery/course_scenery.h"
 #include "debug/frame_state_diff.h"
+#include "draws/sprites/sprites.h"
+#include "gpu/types.h"
+#include "render/state.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/xpr.h"
@@ -32,7 +35,10 @@
 
 #include <bit>
 #include <cstring>
+#include <functional>
 #include <initializer_list>
+#include <optional>
+#include <vector>
 
 namespace sprites {
 
@@ -156,6 +162,217 @@ const models::XprTable* XprTableCached(uint32_t xpr) {
   cache[next] = {xpr, table};
   next = (next + 1) % kEntries;
   return table;
+}
+
+
+// What the billboards' chunks leave to the pass (the states in effect where
+// the render queue replays them, the same at every billboard chunk; read
+// from the replay's state at their draws, docs/shader-rework-step4-sprites.md).
+constexpr uint8_t kBillboardZFunc = 6;         // gpu::CompareOp: greater or equal
+constexpr uint32_t kBillboardAlphaFunc = 4;    // the alpha test's (blend mode 2): greater
+constexpr uint32_t kBillboardMinFilter = 1;    // sampler states 20, 16, 24
+constexpr uint32_t kBillboardMagFilter = 1;
+constexpr uint32_t kBillboardMipFilter = 1;
+constexpr uint32_t kBillboardAddress = 0;      // sampler states 0, 4, 8
+// Blend mode 2 sets no blend: the pass's (blending on, source alpha and its
+// inverse, add).
+constexpr uint32_t kBillboardMode2Src = 6, kBillboardMode2Dst = 7;
+constexpr bool kBillboardMode2Blend = true;
+
+// --scene_sprites_draws (docs/shader-rework-step4-sprites.md): the
+// billboards' quads, built into the game's vertex ring as before (inside
+// frame interpolation's camera blend, its commands in a chunk that's never
+// handed over), drawn by our renderer: the states RecordState would record
+// by the material's alpha and blend modes, the transform its identity times
+// the camera pass's view times its projection, and a chunk holding only the
+// list's marker handed to the render queue as the original's (layer `set` +
+// 4, depth 0.0). Only the quad lists' alpha modes (the only ones the light
+// groups give); false for the others, recorded as before.
+bool RecordOurBillboards(const car_scene_draw::SceneDrawCalls& calls, uint32_t f,
+                         uint32_t set, uint32_t material, uint32_t list, Writer& w,
+                         const std::function<uint64_t(uint32_t, uint32_t, uint32_t,
+                                                      std::initializer_list<uint64_t>,
+                                                      std::initializer_list<double>)>& vtable_call,
+                         const std::function<uint32_t(uint32_t)>& scene_of, uint64_t& r3) {
+  const Material m(material);
+  const int32_t alpha = int32_t(m.alpha_mode());
+  switch (alpha) {
+    case 2: case 4: case 8: case 16: case 32: case 64:
+    case 256: case 512: case 1024: case 2048:
+      break;
+    default:
+      return false;
+  }
+  if (command_list::OpenChunk(list) == command_list::OpenResult::kNested) {
+    w.Call(kOpenChunk, {list}, 0x8209CC80);
+  }
+  const uint32_t first_vertex =
+      ((G::ring_half() << 12) + G::ring_count()) * 28 + G::ring_vertices_address();
+  Store(f - kVerticesFrame, f);
+  struct Slots {
+    Writer* w;
+    uint32_t list;
+  } user{&w, list};
+  const SlotAllocator slots{
+      [](void* u, uint32_t count, uint32_t return_address) -> uint32_t {
+        auto& s = *static_cast<Slots*>(u);
+        const uint32_t first = command_list::AllocateSlots(s.list, count);
+        if (first != 0) {
+          return first;
+        }
+        return uint32_t(s.w->Call(kAllocateSlots, {s.list, count}, return_address));
+      },
+      &user, list};
+  const uint32_t counted = interpolation::BlendState_BuildBillboardVertices(set, material, slots);
+  command_list::CloseChunk(list);
+  r3 = list;
+  if (counted == 0) {
+    return true;
+  }
+  // The ring's vertices (28 bytes, host order: x, y, z, 1.0, the color, u,
+  // v), each quad as two triangles (0, 1, 2 and 0, 2, 3, the quad list's).
+  static std::vector<draws::sprites::Vertex> vertices;
+  vertices.clear();
+  const uint32_t quads = counted / 4;
+  const uint8_t* ring = guest::PlainRange(first_vertex, counted * 28);
+  auto vertex_at = [&](uint32_t i) {
+    uint32_t words[7];
+    if (ring) {
+      std::memcpy(words, ring + 28 * i, 28);
+    } else {
+      for (uint32_t k = 0; k < 7; k++) {
+        std::memcpy(&words[k], guest::Pointer(first_vertex + 28 * i + 4 * k), 4);
+      }
+    }
+    return draws::sprites::Vertex{std::bit_cast<float>(words[0]), std::bit_cast<float>(words[1]),
+                                  std::bit_cast<float>(words[2]), words[4],
+                                  std::bit_cast<float>(words[5]), std::bit_cast<float>(words[6])};
+  };
+  for (uint32_t q = 0; q < quads; q++) {
+    const draws::sprites::Vertex v[4] = {vertex_at(4 * q), vertex_at(4 * q + 1),
+                                         vertex_at(4 * q + 2), vertex_at(4 * q + 3)};
+    vertices.insert(vertices.end(), {v[0], v[1], v[2], v[0], v[2], v[3]});
+  }
+  // The transform: the identity times (the view times the projection), as
+  // RecordState's two multiplies.
+  uint32_t view[16], projection[16], view_projection[16], product[16];
+  guest::LoadWords(Pass(set).camera_pass().view_address(), 16, view);
+  guest::LoadWords(Pass(set).camera_pass().projection_address(), 16, projection);
+  matrix_math::MultiplyWords(view_projection, view, projection);
+  uint32_t identity[16] = {};
+  for (uint32_t i = 0; i < 4; i++) {
+    identity[5 * i] = 0x3F800000u;
+  }
+  matrix_math::MultiplyWords(product, identity, view_projection);
+  FlushOff();
+  draws::sprites::Sprite sprite;
+  sprite.transform = reinterpret_cast<const float*>(product);
+  draws::RenderState& st = sprite.state;
+  st.cull = 0;  // render state 56 = 0
+  if (alpha == 1024) {
+    // Render state 208 (DepthBias) = the alpha reference global, put back to
+    // 0 after the draw; the slope left as the pass has it (0).
+    st.own_depth_bias = 1;
+    st.depth_bias_constant = G::alpha_ref();
+    st.depth_bias_slope = 0.0f;
+  }
+  st.z_enable = 1;
+  st.z_write = 0;
+  st.z_func = kBillboardZFunc;
+  switch (int32_t(m.blend_mode())) {
+    case 2:
+      sprite.alpha_func = kBillboardAlphaFunc;
+      sprite.alpha_ref = float(double(64)) * (1.0f / 255.0f);  // render state 100 = 64
+      st.blend = kBillboardMode2Blend ? 1 : 0;
+      st.src_color = st.src_alpha = uint8_t(render::BlendFactor(kBillboardMode2Src));
+      st.dst_color = st.dst_alpha = uint8_t(render::BlendFactor(kBillboardMode2Dst));
+      break;
+    case 4:
+      st.blend = 1;
+      st.src_color = st.src_alpha = uint8_t(render::BlendFactor(1));
+      st.dst_color = st.dst_alpha = uint8_t(render::BlendFactor(1));
+      break;
+    default: {
+      static bool logged = false;
+      if (!logged) {
+        logged = true;
+        ITC_LOG_WARN("our sprite draws: a billboard group with blend mode {} (drawn opaque)",
+                     m.blend_mode());
+      }
+      break;
+    }
+  }
+  st.color_op = st.alpha_op = uint8_t(gpu::BlendOp::kAdd);
+  // Stage 0: the material's texture (none: the replay's white placeholder,
+  // as for a stage set to nothing).
+  sprite.texture.kind = draws::TextureKind::kGameTexture;
+  sprite.texture.value = m.texture();
+  sprite.texture.min_filter = kBillboardMinFilter;
+  sprite.texture.mag_filter = kBillboardMagFilter;
+  sprite.texture.mip_filter = kBillboardMipFilter;
+  sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
+      kBillboardAddress;
+  const uint32_t our_list = draws::sprites::Add(sprite, vertices);
+  // The render states RecordState and Record record, left to the chunks
+  // after it.
+  using Slot = draws::sprites::Slot;
+  Slot before[16], after[3];
+  uint32_t n = 0;
+  if (alpha == 1024) {
+    before[n++] = {1, 2, 0, 0};
+    before[n++] = {56, 0, 0, 0};
+    before[n++] = {208, std::bit_cast<uint32_t>(G::alpha_ref()), 0, 0};
+  } else if (alpha == 16 || alpha == 32 || alpha == 64 || alpha == 256) {
+    before[n++] = {1, 1, 0, 0};
+    before[n++] = {56, 0, 0, 0};
+  }
+  switch (int32_t(m.blend_mode())) {
+    case 1:
+      before[n++] = {1, 1, 0, 0};
+      before[n++] = {96, 0, 0, 0};
+      break;
+    case 2:
+      before[n++] = {1, 2, 0, 0};
+      before[n++] = {96, 1, 0, 0};
+      before[n++] = {100, 64, 0, 0};
+      break;
+    case 4:
+      before[n++] = {1, 4, 0, 0};
+      before[n++] = {60, 1, 0, 0};
+      before[n++] = {80, 0, 0, 0};
+      before[n++] = {76, 1, 0, 0};
+      before[n++] = {72, 1, 0, 0};
+      break;
+    case 8:
+      before[n++] = {1, 2, 0, 0};
+      before[n++] = {76, 4, 0, 0};
+      before[n++] = {72, 0, 0, 0};
+      break;
+    case 16:
+      before[n++] = {1, 3, 0, 0};
+      before[n++] = {80, 4, 0, 0};
+      before[n++] = {76, 1, 0, 0};
+      before[n++] = {72, 6, 0, 0};
+      break;
+    default:
+      break;
+  }
+  before[n++] = {1, 2, 0, 0};
+  before[n++] = {48, 0, 0, 0};
+  before[n++] = {40, 1, 0, 0};
+  after[0] = {1, 2, 0, 0};
+  after[1] = {208, std::bit_cast<uint32_t>(G::zero()), 0, 0};
+  after[2] = {48, 1, 0, 0};
+  const std::optional<uint32_t> header = draws::sprites::RecordMarker(
+      list, our_list, std::span<const Slot>(before, n), std::span<const Slot>(after, 3));
+  if (!header) {
+    return true;
+  }
+  const double zero = double(G::zero());
+  const uint32_t object2 = scene_of(0x8209CD70);
+  const uint32_t queue = uint32_t(vtable_call(object2, 2, 0x8209CD80, {}, {}));
+  r3 = vtable_call(queue, 4, 0x8209CD9C, {*header, Pass(set).layer()}, {zero});
+  return true;
 }
 
 }  // namespace
@@ -340,6 +557,18 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
   const uint32_t object = scene_of(0x8209CC68);
   const uint32_t list = uint32_t(vtable_call(object, 1, 0x8209CC78));
   Writer w(calls, f, list);
+  if (draws::sprites::Enabled()) {
+    uint64_t r3 = 0;
+    if (RecordOurBillboards(
+            calls, f, set, material, list, w,
+            [&](uint32_t o, uint32_t slot, uint32_t lr, std::initializer_list<uint64_t> more,
+                std::initializer_list<double> fregs) {
+              return vtable_call(o, slot, lr, more, fregs);
+            },
+            scene_of, r3)) {
+      return r3;
+    }
+  }
   if (command_list::OpenChunk(list) == command_list::OpenResult::kNested) {
     w.Call(kOpenChunk, {list}, 0x8209CC80);
   }

@@ -634,6 +634,8 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     prepared_frame_ = frame_;
   }
   scissor_ = {};  // Passes set the whole target's
+  // The depth bias Passes set (the pass's), replaced by a draw's own.
+  float bias_constant = pass.depth_bias_constant, bias_slope = pass.depth_bias_slope;
   // Counted for the log: draws drawn, skipped for their textures, and the
   // textures bound.
   uint32_t drawn = 0, texture_skipped = 0, textures_bound = 0;
@@ -713,6 +715,18 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
              std::min(uint32_t(std::ceil(float(d.scissor.height) * scale)), pass.height - y)};
       }
       backend_.SetScissor(r);
+    }
+    {
+      const bool own = d.state.own_depth_bias && pass.depth;
+      const float c = own ? d.state.depth_bias_constant * pass.depth_bias_constant_scale
+                          : pass.depth_bias_constant;
+      const float sl = own ? d.state.depth_bias_slope * pass.depth_bias_slope_scale
+                           : pass.depth_bias_slope;
+      if (c != bias_constant || sl != bias_slope) {
+        bias_constant = c;
+        bias_slope = sl;
+        backend_.SetDepthBias(c, sl);
+      }
     }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);

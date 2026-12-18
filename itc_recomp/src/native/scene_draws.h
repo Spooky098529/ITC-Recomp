@@ -42,6 +42,10 @@ class SceneDraws {
     // (draws' scissors are in the game's pixels).
     uint32_t width = 0, height = 0;
     float scale = 1.0f;
+    // The pass's depth bias as set before the list (the backend's units),
+    // and the factors from the game's (draws::RenderState's) to them.
+    float depth_bias_constant = 0.0f, depth_bias_slope = 0.0f;
+    float depth_bias_constant_scale = 0.0f, depth_bias_slope_scale = 0.0f;
   };
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;

@@ -5190,10 +5190,15 @@ void Passes::DrawSceneList(uint32_t list) {
         slope = states.depth_bias_slope;
         constant = states.depth_bias_constant;
       }
-      constant *= depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
-      slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale, 1.0f);
+      pass.depth_bias_constant_scale =
+          depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
+      pass.depth_bias_slope_scale = xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale, 1.0f);
+      constant *= pass.depth_bias_constant_scale;
+      slope *= pass.depth_bias_slope_scale;
     }
     s.backend->SetDepthBias(constant, slope);
+    pass.depth_bias_constant = constant;
+    pass.depth_bias_slope = slope;
   }
   s.scene->DrawList(list, pass);
   s.recorded.valid = false;  // the replay's next draw sets its state again
