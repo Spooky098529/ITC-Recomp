@@ -970,7 +970,9 @@ drive in the cockpit view.
 
 #### Replays
 
-On `delta-time-fixes` (2026-12-18, by a swarm; the user's design): the
+On `delta-time-fixes` (2026-12-18, by a swarm; the user's design; driven
+the same day: a 74 s race's replay played all 11,065 entries with every
+sampled tick's position identical to the race's, `apart 0.0000`): the
 game's replay is the countdown's snapshot (`RaceReplay::SaveStart`,
 `RestoreStart`, `docs/functions/replay-snapshots.md`) and player 0's input
 record once a tick (`InputRecording::Append` and `Next`), the AI driving
