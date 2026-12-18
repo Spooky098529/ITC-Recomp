@@ -761,15 +761,29 @@ std::mutex g_own_mutex;  // Release may come from the loader thread
 }  // namespace
 
 const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
-  const auto info = scenery_lists::PartShapeInfo(model, shape, 0);
-  if (!info || info->skinned || info->streams < 2 || info->streams > 3) {
+  // Why a shape has no copy, once a shape.
+  auto refuse = [&](const char* why, uint64_t a = 0, uint64_t b = 0) -> const ShapeCopy* {
+    static std::vector<uint64_t> logged;
+    const uint64_t key = (uint64_t(model) << 16) | shape;
+    if (std::find(logged.begin(), logged.end(), key) == logged.end() && logged.size() < 64) {
+      logged.push_back(key);
+      ITC_LOG_WARN("scenery_batches: model {:08X} shape {}: no copy of our own: {} ({}, {})",
+                   model, shape, why, a, b);
+    }
     return nullptr;
+  };
+  const auto info = scenery_lists::PartShapeInfo(model, shape, 0);
+  if (!info) {
+    return refuse("no shape info");
+  }
+  if (info->skinned || info->streams < 2 || info->streams > 3) {
+    return refuse("skinned, or streams not 2 or 3", info->skinned, info->streams);
   }
   const uint32_t at = guest::LoadU32(model + 40) + shape * kShapeBytes;
   uint32_t words[3][2] = {};
   for (uint32_t k = 0; k < info->streams; k++) {
     if (!info->buffers[k]) {
-      return nullptr;
+      return refuse("a stream without a buffer", k);
     }
     words[k][0] = guest::LoadU32(info->buffers[k] + 24);
     words[k][1] = guest::LoadU32(info->buffers[k] + 28);
@@ -780,7 +794,7 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
   if (it != g_own_copies.end()) {
     OwnCopy& c = it->second;
     if (c.block == block && std::memcmp(c.words, words, sizeof(words)) == 0) {
-      return c.failed ? nullptr : &c.copy;
+      return c.failed ? refuse("failed before") : &c.copy;
     }
     if (c.copy.mesh) {
       draws::course_meshes::Release(c.copy.mesh);
@@ -799,7 +813,7 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
     const uint32_t size = (words[k][1] >> 2 & 0xFFFFFF) * 4;
     const uint8_t* bytes = stride ? guest::PlainRange(words[k][0] & ~3u, size) : nullptr;
     if (!bytes || stride % 4 != 0) {
-      return nullptr;
+      return refuse("a stream's bytes not had, or its stride", k, stride);
     }
     streams[k] = {bytes, stride, words[k][1] & 3};
     vertices = std::min(vertices, size / stride);
@@ -807,12 +821,14 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
   // Every material's triangles.
   const uint8_t* head = guest::PlainRange(block, kBlockHead);
   if (!head || vertices == 0 || vertices == UINT32_MAX) {
-    return nullptr;
+    return refuse("no material block, or no vertices", block, vertices);
   }
-  const uint32_t materials = Word(head, 8);
+  // Both groups' records (group 1's after group 0's: Model::Material).
+  const uint32_t materials = Word(head, 8) + Word(head, 12);
   const uint32_t records = block + kBlockHead;
   if (materials == 0 || materials > 0x1000 || info->first != records) {
-    return nullptr;
+    return refuse("the block's materials (count, first record against the block's)", materials,
+                  (uint64_t(info->first) << 32) | records);
   }
   std::vector<uint32_t> indices, triangles;
   c.copy.materials.assign(materials, {});
@@ -822,7 +838,7 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
     if (!r || !ReadTriangles(r, triangles) ||
         std::any_of(triangles.begin(), triangles.end(),
                     [&](uint32_t v) { return v >= vertices; })) {
-      return nullptr;
+      return refuse("a material's triangles (unread, or past the vertices)", j, vertices);
     }
     c.copy.materials[j].primitives = uint32_t(triangles.size() / 3);
     c.copy.materials[j].mesh_first = uint32_t(indices.size());
@@ -831,7 +847,7 @@ const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
   std::vector<uint8_t> converted;
   if (!draws::course_meshes::ConvertVertices(info->declaration, streams, info->streams, vertices,
                                              converted)) {
-    return nullptr;
+    return refuse("the vertex declaration not converted", info->declaration);
   }
   if (indices.empty()) {
     indices.push_back(0);  // a mesh needs an index buffer

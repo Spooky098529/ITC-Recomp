@@ -1548,6 +1548,9 @@ namespace {
 
 namespace {
 
+// Why GatherModelShapeDraws last refused a material, for the "not drawn" log.
+const char* g_model_refusal = "";
+
 // Model::DrawShape's shape as our draws (docs/shader-rework.md, step 5): each
 // material of `group` a draw alone from the shape's copy (batches.h,
 // ShapeCopy), what ModelRecordShapeChecked records for it gathered (its
@@ -1572,6 +1575,7 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
   }
   if (!copy) {
     g_gather.no_copy++;
+    g_model_refusal = Shape(at).skinned() == 1 ? "no copy (a skinned shape)" : "no copy of the shape";
     return false;
   }
   ProviderSlots slots(calls, frame, [] {});
@@ -1601,6 +1605,7 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
                           ours.pixel_object);
       if (ours.pair == 0) {
         g_gather.own_pair++;
+        g_model_refusal = "its own shader pair, not one of our kinds";
         return false;
       }
     } else {
@@ -1695,6 +1700,7 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
     const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
     if (!d) {
       g_gather.refused[uint32_t(why) % 5]++;
+      g_model_refusal = "course_draws refused it (see its counts)";
       return false;
     }
     out.push_back(*d);
@@ -1763,6 +1769,12 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
       }
       return draw;
     }
+  }
+  static int reasons_logged = 0;
+  if (reasons_logged++ < 10) {
+    ITC_LOG_ERROR("Model::DrawShape: model {:08X} shape {}: {} (materials {} and {})", model,
+                  shape, g_model_refusal, models::MaterialCount(model, shape, 0),
+                  models::MaterialCount(model, shape, 1));
   }
   return NotDrawn<SceneryDraw>("Model::DrawShape", model, shape);
 }
