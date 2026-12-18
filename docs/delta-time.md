@@ -73,7 +73,7 @@ newest state; after: the tick's controls apply to the step that follows).
 ## The frame pacer goes
 
 The accumulator decides when the 30 Hz side runs, which is the job of the
-frame pacer's tick grid (`src/frame_pacing/frame_pacer.*`:
+frame pacer's tick grid (`src/frame_pacing/frame_pacer.*`, until step 1:
 `WaitForNextFrame`, `WaitForNextTick`, `OnTickReleased`,
 `RestartTickGrid`; the logic and render-only passes decided in
 `renderer_hooks.cpp`), so the pacer is removed. What stays of its work:
@@ -85,6 +85,47 @@ frame pacer's tick grid (`src/frame_pacing/frame_pacer.*`:
   tick and draw at 30 fps (`WaitForNextTick`); this ends that. The menus'
   passes without a tick need checking (UI movie tracks already skip
   render-only passes, `--per_tick_ui_movie_tracks`).
+
+### Step 1's state
+
+Done 2026-12-18: the pacer is gone and the accumulator decides the passes,
+with the game's passes unchanged (the flag off and on).
+
+- **New files**: `src/frame_pacing/time_step.h` and `.cpp` (in place of
+  `frame_pacer.*`, deleted).
+- **The time functions**: `frame_pacing::GetTimeDelta()` (exactly
+  `1.0f / 30`, bit for bit the game's `[0x820029EC]`, unless `--delta_time`;
+  then the time since the last pass's start, clamped to 1/240 .. 1/15 s)
+  and `GetTimeScale()` (`GetTimeDelta() × 30`, exactly 1.0 with the flag
+  off). Nothing reads them yet.
+- **The flag**: `--delta_time`, off by default. For now it changes only
+  what the two functions return.
+- **The accumulator** replaces the tick grid: `TimeStep_WaitForPass(in_race,
+  skip_tick_wait)` (replacing `WaitForNextFrame`, `WaitForNextTick` and
+  `RestartTickGrid`) sleeps and says whether the coming pass is a logic
+  pass, and `TimeStep_StartPass(logic_pass)` (replacing `OnTickReleased` and
+  `OnFrameStarted`) takes the tick off the accumulator, sets the delta and
+  logs `--log_fps` (the same line). The accumulator is real time since the
+  current tick's slot, in integer clock units, so every decision is the old
+  grid's: an overdue tick first, at most one tick a pass, a backlog of up
+  to one tick caught up and more dropped (counted as a grid restart).
+- **The frame cap** (`--max_fps`): a plain limiter in the same function,
+  the next frame slot counted from the last pass's start; in races a tick
+  due before it wins.
+- **The menus** still wait for each tick (30 fps), unpaced under
+  `--skip_intro` before the first race; drawing them every frame is for
+  later.
+- **What else moved**: `SleepUntil` (Windows and POSIX), `max_fps`,
+  `log_fps` into `time_step.cpp`; `kTickPeriod` and `kTicksPerSecond`
+  namespace constants in `time_step.h`. `TickProgress`, `TickGridTime` and
+  the `FramePacer` class are deleted (no users).
+- **Checked** against a baseline from the build before (a swarm,
+  `delta-time-step1`): two attract races' state digests the same tick for
+  tick (871 ticks; one more with `--delta_time=true`), 0 of 150 dumped
+  frames differing, the capped pacing the same (150 fps, 30 ticks/s), the
+  uncapped within its run-to-run spread, a boot through the movies to the
+  title screen at 30 fps, no error lines; the user clicked through the
+  menus during the boot run and they stepped correctly.
 
 ## Left for later
 

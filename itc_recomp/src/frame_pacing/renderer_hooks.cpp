@@ -4,8 +4,9 @@
 // Each pass, the game posts an Update and a Draw message (see
 // game_messages.h), then waits for the render thread in
 // FrameDriver::WaitForFrame, swaps buffers and has the render thread draw the
-// new recording. That wait is replaced to pace the passes: when the next
-// 30 Hz tick is due, the coming pass runs normally (a logic pass);
+// new recording. That wait is replaced to pace the passes, by the time
+// step's accumulator (time_step.h): when the next 30 Hz tick is due, the
+// coming pass runs normally (a logic pass);
 // otherwise it waits for the next frame slot (per --max_fps) and the coming
 // pass is render-only: Update messages are skipped, so it redraws without
 // advancing the game. Everything else in the pass, including the game's own
@@ -27,7 +28,7 @@
 #include "debug/render_phases.h"
 #include "debug/slow_frames.h"
 #include "debug/state_capture.h"
-#include "frame_pacer.h"
+#include "time_step.h"
 #include "game_messages.h"
 #include "guest.h"
 #include "hooks/frame_driver.h"
@@ -51,8 +52,6 @@ ITC_FLAG_BOOL(log_frame_times, false, "ITC",
               "drawing and presenting), every 2 s");
 
 namespace {
-
-using frame_pacing::GetFramePacer;
 
 // Diagnostics (--log_frame_times): durations of each part of a frame, as
 // average and worst over 2 s.
@@ -214,7 +213,7 @@ void Renderer_DrawList(lifted::Regs& ctx, uint32_t renderer) {
   if (debug::SlowFrames_On() && last_list != FrameTimes::Clock::time_point{}) {
     debug::SlowFrames_ListArrived(std::chrono::duration_cast<std::chrono::nanoseconds>(
                                       g_last_list -
-                                      (last_list + frame_pacing::FramePacer::kTickPeriod))
+                                      (last_list + frame_pacing::kTickPeriod))
                                       .count());
   }
   if (gpu::LogFrameCosts() && frame_pacing::GameMessages_InRace()) {
@@ -267,29 +266,20 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
   auto pacing_start = FrameTimes::Clock::now();
   g_tick_wait_for_render += pacing_start - wait_start;
 
-  auto& pacer = GetFramePacer();
   frame_pacing::GameMessages_OnPassFinished();
-  bool render_only;
   SlowFrames_TickWaitStarts(pacing_start);
+  const bool in_race = frame_pacing::GameMessages_InRace();
+  // --skip_intro: menus without the tick wait until the first race (the call
+  // also notes a race's start; it answers false in races).
+  const bool skip_tick_wait = hooks::TitleScreen_SkipTickWait(in_race);
   std::optional<debug::phases::Scope> pacing_phase(std::in_place, debug::phases::kMainPacing);
-  if (frame_pacing::GameMessages_InRace()) {
-    hooks::TitleScreen_SkipTickWait(true);
-    render_only = pacer.WaitForNextFrame();  // false once the next tick is due
-  } else {
-    // Menus run at the game's 30 fps (see game_messages.h).
-    if (hooks::TitleScreen_SkipTickWait(false)) {
-      pacer.RestartTickGrid();
-    } else {
-      pacer.WaitForNextTick();
-    }
-    render_only = false;
-  }
+  // Menus run at the game's 30 fps (see game_messages.h).
+  const bool render_only = !frame_pacing::TimeStep_WaitForPass(in_race, skip_tick_wait);
   pacing_phase.reset();
+  frame_pacing::TimeStep_StartPass(!render_only);
   if (!render_only) {
-    pacer.OnTickReleased();
     SlowFrames_TickReleased();
   }
-  pacer.OnFrameStarted();
   if (timing) {
     auto now = FrameTimes::Clock::now();
     times.Add(FrameTimes::kWaitForRender, pacing_start - wait_start);

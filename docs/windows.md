@@ -100,7 +100,7 @@ Before the E steps (SDK era):
   out the Vulkan headers our renderer and the shader translator need. The
   preset sets `REXGLUE_USE_VULKAN=ON`, `REXGLUE_USE_D3D12=OFF`.
 - **The frame cap's sleep**: Windows rounds sleeps up to the system timer
-  (often 15.6 ms), so `frame_pacer.cpp` sleeps on a high-resolution
+  (often 15.6 ms), so `time_step.cpp`'s `SleepUntil` sleeps on a high-resolution
   waitable timer until 1 ms before and spins the rest.
 - **The disk cache** (`cache/` next to the executable, `disk_cache.cpp`):
   the executable comes from `GetModuleFileNameW` instead of

@@ -14,7 +14,6 @@
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 #include "guest.h"
-#include "frame_pacer.h"
 #include "native/renderer.h"
 #include "course_scenery/course_scenery.h"
 #include "debug/frame_state_diff.h"

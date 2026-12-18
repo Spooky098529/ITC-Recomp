@@ -4,7 +4,6 @@
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
-#include "frame_pacer.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
