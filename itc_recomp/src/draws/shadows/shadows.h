@@ -17,17 +17,18 @@
 // thread by native/scene/shadows.cpp. Its draws name draws::Program::kShadows
 // and their program in Draw::variant.
 //
-// Behind --scene_shadows_draws (off: the replay draws it as before).
+// The only path (since step 5, docs/shader-rework.md): nothing of these
+// draws reaches the command list but the marker the render queue orders.
 
 #pragma once
 
 #include <cstdint>
-#include <optional>
 
 namespace draws::shadows {
 
-// --scene_shadows_draws.
-bool Enabled();
+// Whether a depth draw queued at `key` (the render queue's bucket) falls in
+// one of record 0's shadow passes (ours draw it).
+bool IsShadowKey(uint32_t key);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: meshes made or freed, the frame's blocks taken again.
@@ -45,10 +46,18 @@ struct DepthCall {
   uint32_t view_projection = 0, world = 0;
   uint32_t key = 0;
 };
-// The list whose marker stands for the shape's depth recording, or none
-// (the replay draws it: the key isn't a shadow pass's, the shape is skinned,
-// its data couldn't be read). Main thread.
-std::optional<uint32_t> RecordDepth(const DepthCall& call);
+// What a call records: our list (its marker stands where the object's
+// constants and the shape's depth recording went) and the depth the render
+// queue sorts by (RecordObject's world x view-projection's row 3 z, as
+// Model::DrawShapeDepth reads it back: Recorder::RecordObject's +72).
+struct Recorded {
+  uint32_t list = 0;
+  float depth = 0;
+};
+// A call whose key IsShadowKey. A shape our meshes can't hold (skinned, its
+// data unreadable; never seen) gets an empty list, counted and logged once.
+// Main thread.
+Recorded RecordDepth(const DepthCall& call);
 
 // A model loaded whose vertex and index data is about to be handed to the
 // GPU alone (its system memory given back: scenery_batches::HandOver): its

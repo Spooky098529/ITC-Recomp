@@ -713,7 +713,7 @@ std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** cop
 }
 
 void HandOver(uint32_t model) {
-  // The shadow passes' meshes read first (--scene_shadows_draws): the data
+  // The shadow passes' meshes read first (draws/shadows/shadows.h): the data
   // leaves system memory below.
   draws::shadows::OnModelLoaded(model);
   std::shared_ptr<const Plan> plan;
