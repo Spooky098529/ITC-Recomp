@@ -314,6 +314,14 @@ pipelines (keyed by our shaders, the render state and the target's format).
 
 ## For whoever continues
 
+**A system counts as moved only when nothing of it records into the command
+list** (the replay's `draws.txt` at a race tick holds none of its shaders,
+and its recorders' front-end paths are read). Step 4's swarm stopped short of
+that and listed the rest as "left"; it was merged as done, and the ~510
+draws a frame still replayed were found only at step 5 (2026-12-18). Check
+this before merging any unit.
+
+
 - **Where it stands (2026-12-17):** the plan above; step 0 done (numbers
   under "Progress", tool `--log_constant_churn`,
   `src/debug/constant_churn.cpp`, fed from `native/kept_frame.cpp`'s two
