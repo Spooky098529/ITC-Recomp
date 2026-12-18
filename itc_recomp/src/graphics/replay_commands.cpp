@@ -502,18 +502,22 @@ uint32_t Callbacks(uint32_t items, uint32_t count, uint32_t sp,
 uint32_t RestoreSurfaces(uint32_t items, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82590768 Command::RestoreSurfaces");
   for (uint32_t i = 0, item = items; i < count; i++, item += 4) {
-    for (uint32_t target = 0; target < 4; target++) {
-      if (command_list::Load(item) & (1u << target)) {
-        const uint32_t set = guest::LoadU32(kRestoreSet);
-        render::SetRenderTarget(target, guest::LoadU32(set + 4 * target));
-      }
-    }
-    if (command_list::Load(item) & 0x80) {
-      const uint32_t set = guest::LoadU32(kRestoreSet);
-      render::SetDepthTarget(guest::LoadU32(set + 16));
-    }
+    RestoreSurfaceSet(command_list::Load(item));
   }
   return count;
+}
+
+void RestoreSurfaceSet(uint32_t mask) {
+  for (uint32_t target = 0; target < 4; target++) {
+    if (mask & (1u << target)) {
+      const uint32_t set = guest::LoadU32(kRestoreSet);
+      render::SetRenderTarget(target, guest::LoadU32(set + 4 * target));
+    }
+  }
+  if (mask & 0x80) {
+    const uint32_t set = guest::LoadU32(kRestoreSet);
+    render::SetDepthTarget(guest::LoadU32(set + 16));
+  }
 }
 
 uint32_t SetViewports(uint32_t items, uint32_t count, uint32_t sp) {
@@ -601,6 +605,11 @@ uint32_t SaveSurfaces(uint32_t count, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_82590A68 Command::SaveSurfaces");
   (void)sp;
   (void)call;
+  SaveBoundSurfaces();
+  return count;
+}
+
+void SaveBoundSurfaces() {
   // The bound targets kept in the saved set, each with a reference taken as
   // Device::GetRenderTarget and GetDepthStencilSurface take them (the
   // render::'s bound surfaces: the replay no longer binds them on the
@@ -620,7 +629,6 @@ uint32_t SaveSurfaces(uint32_t count, uint32_t sp, const GuestCall& call) {
   }
   guest::StoreU32(saved + 40, bound.depth);
   render::SaveTargets();
-  return count;
 }
 
 uint32_t RestoreSavedSurfaces(uint32_t count) {

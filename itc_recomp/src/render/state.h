@@ -194,6 +194,10 @@ struct Constants {
 // frame's bools).
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
                   bool host_order);
+// The same from host words (types 0 to 2 only): the frame's pass lists'
+// constants (native/scene/frame.cpp).
+void SetConstantsFromHost(bool vertex, uint32_t type, uint32_t first, uint32_t count,
+                          const uint32_t* words);
 const Constants& ShaderConstants();
 
 // The tick replay (docs/tick-replay.md, "How interpolation feeds the kept

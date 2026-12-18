@@ -8,6 +8,7 @@
 
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "graphics/video_output.h"
 #include "schema/command_list.h"
 #include "schema/frame_passes.h"
@@ -29,13 +30,6 @@ bool Room(uint32_t list, uint64_t slots) {
   const schema::CommandList l(list);
   return uint64_t(l.used()) + slots < l.capacity();
 }
-// Whether a record opening its own chunk may go on: no chunk open (on this
-// list or another), and room for `slots`.
-bool Ready(uint32_t list, uint64_t slots) {
-  return schema::CommandList(list).chunk_open() == 0 &&
-         schema::CommandListGlobals::open_chunks() == 0 && Room(list, slots);
-}
-
 uint32_t Slot(uint32_t list) { return command_list::AllocateSlots(list, 1); }
 // The slots hold host-order words (command_list.h); Store above is for the
 // guest's 360-order globals and frames.
@@ -118,22 +112,43 @@ std::optional<uint32_t> RecordSamplers(uint32_t list) {
   return Slot2(list, 324, 0);
 }
 
+void RecordConstantsInto(draws::frame::Chain& chain) {
+  // Vertex c86 and pixel c76, each from its 16 bytes (360 order).
+  uint32_t words[4];
+  for (uint32_t i = 0; i < 4; i++) {
+    words[i] = guest::LoadU32(G::vertex_c86_address() + 4 * i);
+  }
+  chain.Constants(0, 1, 86, 1, words);
+  for (uint32_t i = 0; i < 4; i++) {
+    words[i] = guest::LoadU32(G::pixel_c76_address() + 4 * i);
+  }
+  chain.Constants(1, 1, 76, 1, words);
+}
+
+void RecordSamplersInto(draws::frame::Chain& chain) {
+  // As RecordSamplers, in its order.
+  for (uint32_t sampler = 0; sampler < 4; sampler++) {
+    chain.SamplerState(sampler, 0, 2);
+    chain.SamplerState(sampler, 4, 2);
+  }
+  for (uint32_t sampler = 0; sampler < 4; sampler++) {
+    chain.SamplerState(sampler, 20, 0);
+    chain.SamplerState(sampler, 16, 0);
+    chain.SamplerState(sampler, 24, 2);
+  }
+  chain.RenderState(324, 0);
+}
+
 std::optional<uint32_t> RecordPrimitiveReset() {
   ITC_NATIVE_RUNNING("sub_82589990 FramePasses::RecordPrimitiveReset");
   const uint32_t list = G::command_list().address;
-  if (!Ready(list, 5)) {
+  if (!draws::frame::MarkersFit(list, 1)) {
     return std::nullopt;
   }
-  command_list::OpenChunk(list);
-  const uint32_t chunk = Slot(list);
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  Slot3(list, 1, 2, 0);
-  Slot2(list, 328, 1);       // primitive reset enable
-  Slot2(list, 332, 0xFFFF);  // the reset index
-  Slot3(list, 36, 0, 0);
-  command_list::CloseChunk(list);
-  return chunk;
+  draws::frame::Chain chain;
+  chain.RenderState(328, 1);       // primitive reset enable
+  chain.RenderState(332, 0xFFFF);  // the reset index
+  return chain.Marker(list);
 }
 
 bool JobWait(uint32_t job, const std::function<void(uint32_t object)>& wait) {

@@ -1,5 +1,6 @@
 #include <format>
 #include "passes.h"
+#include "native/scene/frame.h"
 #include "base/int_hash.h"
 #include "base/round.h"
 #include "debug/constant_churn.h"
@@ -5124,6 +5125,12 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
 // viewport the game set (its scissor too, when on), as the replay's draws.
 void Passes::DrawSceneList(uint32_t list) {
   State& s = *state_;
+  // A pass list (the frame's structure): its ops applied here, every time
+  // (native/scene/frame.h).
+  if (const std::span<const draws::PassOp> ops = s.scene->Ops(list); !ops.empty()) {
+    scene_frame::Apply(ops);
+    return;
+  }
   const uint32_t color_object = render::BoundTargets().color[0];
   const uint32_t depth_object = render::BoundTargets().depth;
   Target* color = color_object ? s.GetTarget(color_object, false) : nullptr;

@@ -488,6 +488,42 @@ uint32_t ConstantSource(uint32_t stage, uint32_t reg) {
   return stage < 2 && reg < 256 ? g_source[stage][reg] : 0;
 }
 
+void SetConstantsFromHost(bool vertex, uint32_t type, uint32_t first, uint32_t count,
+                          const uint32_t* words) {
+  switch (type) {
+    case 0:  // loops: an int4 each (count, start, step)
+      g_bool_loop_generation++;
+      for (uint32_t i = 0; i < count && first + i < 16; i++, words += 4) {
+        int32_t* loop = g_constants.bool_loop.loops[vertex ? 0 : 1][first + i];
+        for (uint32_t c = 0; c < 3; c++) {
+          loop[c] = int32_t(words[c]);
+        }
+      }
+      break;
+    case 1: {  // floats: a vec4 a register, as SetConstants' host order
+      if (g_constant_sources_used) [[unlikely]] {
+        ClearConstantSources(vertex ? 0 : 1, first, count);
+      }
+      MarkConstantsWritten(vertex ? 0 : 1, first, count);
+      const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
+      if (n != 0) {
+        std::memcpy(&g_constants.floats[vertex ? 0 : 1][first][0], words, size_t(n) * 16);
+      }
+      break;
+    }
+    case 2:  // bools: a word each, its low bit
+      g_bool_loop_generation++;
+      for (uint32_t i = 0; i < count && first + i < 128; i++) {
+        uint32_t n = first + i;
+        uint32_t& bits = g_constants.bool_loop.bools[vertex ? 0 : 1][n >> 5];
+        bits = (bits & ~(1u << (n & 31))) | (words[i] & 1) << (n & 31);
+      }
+      break;
+    default:
+      break;
+  }
+}
+
 void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, uint32_t data,
                   bool host_order) {
   // A word of `data`: host order (the command list's) or the 360's.
