@@ -941,9 +941,8 @@ bool GarageReady(uint32_t camera) {
 void GarageUpdate(uint32_t camera, uint32_t frame, const GarageCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8217BE98 GarageCamera::Update");
   const uint32_t f = frame;
-  const auto [queue, list] = calls.queue_and_list(f);
-  schema::FramePassesGlobals::set_command_list(list);
-  schema::FramePassesGlobals::set_render_queue(queue);
+  // (The original also stored the 360 command list, gone, at [0x8296B918].)
+  schema::FramePassesGlobals::set_render_queue(calls.queue(f));
   CopyWords(schema::FramePassesGlobals::lod_bias_address(), kZero, 1);
   // The target (+32) at f + 96 and the eye's start (+16) at f + 80, read
   // before they're written (the viewport loaded between).

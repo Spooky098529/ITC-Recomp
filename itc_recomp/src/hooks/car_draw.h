@@ -18,8 +18,7 @@
 namespace hooks {
 
 // Whether the callees' plain C++ runs natively: the model draws'
-// (--native_scenery_lists, --native_models, the command list's diagnostics
-// off), the lighting's (--native_matrix_math, --native_math,
+// (--native_scenery_lists, --native_models), the lighting's (--native_matrix_math, --native_math,
 // --native_nearest_lights) and the height cull's (--native_vehicle_accessors,
 // --native_track_zones, --native_matrix_math). CarDrawCalleesNative is all
 // of them, for the native callers of these functions.
@@ -27,8 +26,7 @@ bool CarDrawModelCalleesNative();
 bool CarDrawLightingCalleesNative();
 bool CarDrawHeightCalleesNative();
 bool CarDrawCalleesNative();
-// The morph's (the command list's diagnostics off, --native_second_set,
-// --native_models, --native_c_runtime) and the light kit's (the model
+// The morph's (--native_second_set, --native_models, --native_c_runtime) and the light kit's (the model
 // draws', --native_material_passes, --native_second_set,
 // --native_matrix_math).
 bool CarDrawMorphCalleesNative();

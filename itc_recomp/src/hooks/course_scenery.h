@@ -12,20 +12,19 @@
 namespace hooks {
 
 // Scenery::DrawSetLists (sub_820F52A8): r3 = the manager, r4 = the pass
-// description; r3 as the original leaves it. Its original runs with the
-// command list's diagnostics on (as the recorders').
+// description; r3 as the original leaves it.
 void CourseSceneryDrawSetLists(lifted::Regs& ctx);
 
 // Scenery::RecordHeadlightProjectors (sub_820F34C8): r4 = the pass
 // description; r3 as the original leaves it, lr put back. The original
 // with --native_cameras, --native_matrix_math or --native_vehicle_accessors
-// off or the command list's diagnostics on.
+// off.
 void CourseSceneryRecordHeadlightProjectors(lifted::Regs& ctx);
 
 // Scenery::DrawArea (sub_820F3B70): r3 = the manager, r4 = the pass
 // description, r5 = the area; lr put back (r3 not given: its caller doesn't
 // read it). CourseSceneryDrawAreaNative: whether its plain C++ may run (its
-// callees' flags, the command list's diagnostics off).
+// callees' flags).
 bool CourseSceneryDrawAreaNative();
 void CourseSceneryDrawArea(lifted::Regs& ctx);
 

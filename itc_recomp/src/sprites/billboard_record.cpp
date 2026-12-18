@@ -104,11 +104,13 @@ constexpr bool kBillboardMode2Blend = true;
 // recorded), the states the
 // original's RecordState recorded by the material's alpha and blend modes,
 // the transform its identity times the camera pass's view times its
-// projection, and a chunk holding only the list's marker on `list` handed to
+// projection, and a chunk holding only the list's marker handed to
 // the render queue as the original's chunk (layer `set` + 4, depth 0.0).
 // Only the quad lists' alpha modes (the only ones the light groups give):
-// the others draw nothing (warned once).
-uint64_t RecordOurBillboards(uint32_t set, uint32_t material, uint32_t list,
+// the others draw nothing (warned once). r3 0 where nothing is queued (the
+// original left the 360 command list's address there, which its callers
+// don't read).
+uint64_t RecordOurBillboards(uint32_t set, uint32_t material,
                              const std::function<uint64_t(uint32_t, uint32_t, uint32_t,
                                                           std::initializer_list<uint64_t>,
                                                           std::initializer_list<double>)>& vtable_call,
@@ -126,15 +128,15 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material, uint32_t list,
         ITC_LOG_WARN("our sprite draws: billboards with alpha mode {} (points: not drawn)",
                      alpha);
       }
-      return list;
+      return 0;
     }
   }
   const uint32_t first_vertex =
       ((G::ring_half() << 12) + G::ring_count()) * 28 + G::ring_vertices_address();
   const uint32_t counted =
-      sprites::BuildBillboardVertices(set, material, sprites::SlotAllocator{});
+      sprites::BuildBillboardVertices(set, material);
   if (counted == 0) {
-    return list;  // the original's CloseChunk's r3
+    return 0;
   }
   // The ring's vertices (28 bytes, host order: x, y, z, 1.0, the color, u,
   // v), each quad as two triangles (0, 1, 2 and 0, 2, 3, the quad list's).
@@ -220,14 +222,11 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material, uint32_t list,
   sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
       kBillboardAddress;
   const uint32_t our_list = draws::sprites::Add(sprite, vertices);
-  const std::optional<uint32_t> header = draws::sprites::RecordMarker(list, our_list);
-  if (!header) {
-    return list;
-  }
+  const uint32_t header = draws::sprites::RecordMarker(our_list);
   const double zero = double(G::zero());
   const uint32_t object2 = scene_of(0x8209CD70);
   const uint32_t queue = uint32_t(vtable_call(object2, 2, 0x8209CD80, {}, {}));
-  return vtable_call(queue, 4, 0x8209CD9C, {*header, Pass(set).layer()}, {zero});
+  return vtable_call(queue, 4, 0x8209CD9C, {header, Pass(set).layer()}, {zero});
 }
 
 }  // namespace
@@ -258,11 +257,10 @@ uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
     const auto scene = app_start_up::RenderManagerScene(manager);
     return scene ? *scene : uint32_t(vtable_call(manager, 8, lr));
   };
-  // The render manager's command list (its slot 8, then slot 1).
-  const uint32_t object = scene_of(0x8209CC68);
-  const uint32_t list = uint32_t(vtable_call(object, 1, 0x8209CC78));
+  // (The original first fetched the 360 command list, the render manager's
+  // slot 8 then slot 1: gone with the list.)
   return RecordOurBillboards(
-      set, material, list,
+      set, material,
       [&](uint32_t o, uint32_t slot, uint32_t lr, std::initializer_list<uint64_t> more,
           std::initializer_list<double> fregs) { return vtable_call(o, slot, lr, more, fregs); },
       scene_of);

@@ -338,12 +338,6 @@ using DrawNodeCall = uint32_t (*)(void* user, DrawCall kind, uint32_t context, u
 uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t layer,
                   uint32_t stack, DrawNodeCall call, void* user);
 
-// The command list helper (recording.cpp): whether chunks with these
-// allocations (slot counts, in order) fit on the command list `list`, one
-// after the other, as the command list's OpenChunk and AllocateSlots check
-// (draws::ui's markers check theirs with it).
-bool ChunksFit(uint32_t list, std::initializer_list<std::vector<uint32_t>> chunks);
-
 // --- The tracks' properties (track_properties.cpp) ---
 
 // The 64 12-byte descriptors (schema::UiMovieTrackProperty) are

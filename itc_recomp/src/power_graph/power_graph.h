@@ -44,9 +44,9 @@ constexpr uint32_t kPowerLineReturn = 0x8217CA14;
 // Line::RecordFlat's guest calls, made by the adapter.
 struct LineCalls {
   // From Line::RecordFlat's frame `frame`: [0x826BABA0]'s slot 8 and its
-  // answer's slot 1 (the command list), then slot 8 again and its answer's
-  // slot 2 (the render queue); returns {the list, the queue}.
-  std::function<std::pair<uint32_t, uint32_t>(uint32_t frame)> list_and_queue;
+  // answer's slot 2 (the render queue; the original first asked slot 1 for
+  // the 360 command list, gone); returns the queue.
+  std::function<uint32_t(uint32_t frame)> queue;
   // From `frame`: the queue's slot 4 (RenderQueue::Add) with r4 = `chunk`,
   // r5 = `key`, f1 = 0.0 (0x82000A34).
   std::function<void(uint32_t frame, uint32_t queue, uint32_t chunk, uint32_t key)> add;
@@ -57,13 +57,14 @@ struct LineCalls {
 
 // sub_8217B508 Line::RecordFlat: r4 = `sprite` (+0 its world matrix, +80
 // and +96 the ends' x, y, z, +112 and +128 their colors as words), r5 =
-// `pass`, r6 = `key`, its frame at `frame`. The list and queue from the
-// getters, stored at [0x826D83DC] and [0x826D83D8] (PowerGraphGlobals'
-// line_list and line_queue); Primitive::RecordTransform's product (pass,
+// `pass`, r6 = `key`, its frame at `frame`. The queue from the getters,
+// stored at [0x826D83D8] (PowerGraphGlobals' line_queue; the original also
+// stored the 360 command list at [0x826D83DC]); Primitive::RecordTransform's
+// product (pass,
 // sprite) at `frame` - 80 (minimap::PrimitiveTransform); the line drawn
 // through our renderer (draws/sprites/sprites.h: the ends in the screen's
 // pixels, x, y, z and the color as ARGB from the color words' low bytes), a
-// chunk holding only its marker on the list given to the queue's Add.
+// chunk holding only its marker given to the queue's Add.
 // Always true (the original never runs).
 bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame,
                     const LineCalls& calls);

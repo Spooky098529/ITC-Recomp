@@ -30,7 +30,7 @@ ITC_FLAG_BOOL(native_front_end_car_draw, true, "ITC",
               "sub_82179DF0 and Close sub_82179EA8 (the doors' runners left to their "
               "originals), GarageStage::SetLightKit sub_82179678 with "
               "SceneModel::ApplyLightKit sub_820D9D10 (no adapter: its native callers call it), and Floor::Draw sub_820C8480 (with "
-              "--native_scenery_lists and the command list's diagnostics off), "
+              "--native_scenery_lists), "
               "GarageStage::SetLights sub_8217BA20, and GarageStage::PoseCar sub_8217CAB8 (with "
               "--native_matrix_math, --native_accessories and --native_memcpy), and "
               "GarageStage::Draw sub_8217FE60 (GarageCamera::Update, CarScene::Update and Draw "

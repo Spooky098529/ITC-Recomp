@@ -17,7 +17,6 @@
 #include "memory/heap.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
-#include "schema/command_list.h"
 #include "schema/post_effects.h"
 #include "schema/video_output.h"
 #include "vehicle_accessors/vectors.h"
@@ -48,13 +47,10 @@ using Fpscr = ::base::FloatMode;
 // any camera (a pass or AppCameraCamera).
 using Cam = schema::CameraPass;
 using G = schema::CamerasGlobals;
-// Other areas' objects: the viewports (camera-modes.toml), the command list
-// (command-list.toml), the clear item (post-effects.toml), the video output
+// Other areas' objects: the viewports (camera-modes.toml), the clear item (post-effects.toml), the video output
 // (video-output.toml).
 using Viewport = schema::Viewport;
 using Entry = schema::ViewportEntry;
-using List = schema::CommandList;
-using ListG = schema::CommandListGlobals;
 using ClearItem = schema::ClearItem;
 using VideoOutput = schema::VideoOutput;
 
@@ -1175,14 +1171,11 @@ uint32_t ViewportLookAt(uint32_t viewport, uint32_t eye, uint32_t target) {
 
 // The passes' chunks are pass lists of ours since step 5 of the shader
 // rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md): each
-// chunk the original recorded is a chain of ops in its order, its marker
-// chunk recorded on the same list in its place.
+// chunk the original recorded is a chain of ops in its order, with a
+// marker chunk in its place.
 
-std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
+uint32_t RecordViewport(uint32_t pass) {
   ITC_NATIVE_RUNNING("sub_820A0978 CameraPass::RecordViewport");
-  if (!draws::frame::MarkersFit(list, 1)) {
-    return std::nullopt;
-  }
   // Command 30: the pass's viewport (halfwords, as the original's), depths
   // 0.0 to 1.0.
   const Cam p(pass);
@@ -1190,20 +1183,16 @@ std::optional<uint32_t> RecordViewport(uint32_t list, uint32_t pass) {
   chain.Viewport(uint16_t(p.viewport_x()), uint16_t(p.viewport_y()),
                  uint16_t(p.viewport_width()), uint16_t(p.viewport_height()), float(kZero),
                  float(kOne));
-  return chain.Marker(list);
+  return chain.Marker();
 }
 
-std::optional<uint32_t> RecordClear(uint32_t list, uint32_t flags, uint32_t color,
-                                    uint32_t depth) {
+uint32_t RecordClear(uint32_t flags, uint32_t color, uint32_t depth) {
   ITC_NATIVE_RUNNING("sub_8209FA38 RecordClear");
-  if (!draws::frame::MarkersFit(list, 1)) {
-    return std::nullopt;
-  }
   // Command 26: the flags, the color, the depth (an unsigned integer, as a
   // float), stencil 0.
   draws::frame::Chain chain;
   chain.Clear(flags, color, float(double(int64_t(uint64_t(depth)))), 0);
-  return chain.Marker(list);
+  return chain.Marker();
 }
 
 namespace {
@@ -1226,21 +1215,18 @@ draws::frame::Chain ConstantsChain(uint32_t value) {
 
 }  // namespace
 
-std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
+Submissions RecordBegin(uint32_t pass) {
   ITC_NATIVE_RUNNING("sub_820A0CC0 CameraPass::RecordBegin");
   const Cam p(pass);
   const uint32_t type = p.type();
   Submissions out;
   if (type == 3 || type == 4 || type == 19) {
-    if (!draws::frame::MarkersFit(list, 1)) {
-      return std::nullopt;
-    }
     draws::frame::Chain chain;
     Targets(chain, pass, true);
     const uint32_t depth = p.clear_depth();
     chain.Clear(49, p.clear_color(), float(double(int64_t(uint64_t(depth)))), 0);
     out.count = 1;
-    out.chunk[0] = chain.Marker(list).value_or(0);
+    out.chunk[0] = chain.Marker();
     out.key[0] = type == 3 ? 49 : type == 4 ? 55 : 103;
     return out;
   }
@@ -1259,16 +1245,13 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
   // everywhere (the parking area's dark cars, whose one light is shadowed).
   // So it always clears, as the original does without pass 10: the same
   // start the 360 gives it.
-  if (!draws::frame::MarkersFit(list, 2)) {
-    return std::nullopt;
-  }
   const uint32_t set = type == 20 ? 0 : (type - 10) % 3;
   draws::frame::Chain chain;
   Targets(chain, pass, set != 0);
   chain.Clear(set == 0 ? 48 : 49, 0, float(kZero), 0);
   out.count = 2;
-  out.chunk[0] = chain.Marker(list).value_or(0);
-  out.chunk[1] = ConstantsChain(1).Marker(list).value_or(0);
+  out.chunk[0] = chain.Marker();
+  out.chunk[1] = ConstantsChain(1).Marker();
   static constexpr uint32_t kFirst[3] = {16, 4, 13}, kLast[3] = {41, 29, 38};
   if (type == 20) {
     out.key[0] = 22;
@@ -1285,8 +1268,7 @@ std::optional<Submissions> RecordBegin(uint32_t list, uint32_t pass) {
   return out;
 }
 
-std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
-                                     base::FunctionRef<uint32_t(uint32_t id)> render_target) {
+Submissions RecordEnd(uint32_t pass, base::FunctionRef<uint32_t(uint32_t id)> render_target) {
   ITC_NATIVE_RUNNING("sub_820A1C30 CameraPass::RecordEnd");
   const uint32_t type = Cam(pass).type();
   if (type < 3 || type > 20) {
@@ -1322,9 +1304,6 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
     out.key[0] = 24;
     out.key[1] = 603;
   }
-  if (!draws::frame::MarkersFit(list, constants ? 2 : 1)) {
-    return std::nullopt;
-  }
   // Command 25: the bound target resolved into the render target's texture
   // (its destination only: no rectangle, point or clear color given), level
   // 0, slice the face, clear Z 0.0, stencil 0.
@@ -1333,10 +1312,10 @@ std::optional<Submissions> RecordEnd(uint32_t list, uint32_t pass,
   const float no_color[4] = {};
   chain.Resolve(mode, texture, face != 0, no_color, float(kZero), 0);
   out.count = 1;
-  out.chunk[0] = chain.Marker(list).value_or(0);
+  out.chunk[0] = chain.Marker();
   if (constants) {
     out.count = 2;
-    out.chunk[1] = ConstantsChain(0).Marker(list).value_or(0);
+    out.chunk[1] = ConstantsChain(0).Marker();
     draws::course_frame::OnUseProjTex(out.key[1], false);  // our draws' copy
     draws::cars::OnUseProjTex(out.key[1], false);
   }

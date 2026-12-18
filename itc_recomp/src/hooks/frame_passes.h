@@ -8,9 +8,7 @@
 
 namespace hooks {
 
-// Whether the frame passes run natively: --native_frame_passes, without the
-// command list's diagnostics (they name who allocates slots by the return
-// address).
+// Whether the frame passes run natively: --native_frame_passes.
 bool NativeFramePasses();
 
 // FramePasses::RecordPrimitiveReset (sub_82589990): no arguments. The chunk
@@ -34,8 +32,8 @@ void FramePassesBoot(lifted::Regs& ctx);
 void FramePassesConstruct(lifted::Regs& ctx);
 
 // FramePasses::Record (sub_82096418; r3 = it): natively with
-// --native_frame_passes (and without the command list's diagnostics), else
-// the original (also where the plain C++ declines).
+// --native_frame_passes, else the program stops (the original recorded into
+// the 360 command list, gone).
 void FramePassesRecord(lifted::Regs& ctx);
 
 }  // namespace hooks

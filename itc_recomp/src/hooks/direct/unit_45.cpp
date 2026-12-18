@@ -278,40 +278,14 @@ ITC_DIRECT_ENTRY(820F0F90) {
 // --- scene_target ---
 // (TexturedRect::RecordFlat sub_8217AA98's is in hooks/scene_target.cpp.)
 
-// SceneTarget::RecordTargets and RecordTileTargets: r3 = the scene target,
-// r4 = the command list; r3 the last slot. Where ours declines (the list
-// full or not plain), the program stops (HostOrderStop) instead of running
-// the original over the host-order slots.
-ITC_DIRECT_ENTRY(8209AE48) {
-  const auto r3 = scene_target::RecordTargets(ctx.r3.u32, ctx.r4.u32);
-  if (!r3) {
-    // The original would write the command list's slots in 360 order (host
-    // order since 2026-12-14, command_list.h).
-    base::Unreached("sub_8209AE48 SceneTarget::RecordTargets's original");
-  }
-  ctx.r3.u64 = *r3;
-}
-ITC_DIRECT_ENTRY(8209AF40) {
-  const auto r3 = scene_target::RecordTileTargets(ctx.r3.u32, ctx.r4.u32);
-  if (!r3) {
-    // The original would write the command list's slots in 360 order (host
-    // order since 2026-12-14, command_list.h).
-    base::Unreached("sub_8209AF40 SceneTarget::RecordTileTargets's original");
-  }
-  ctx.r3.u64 = *r3;
-}
-// SceneTarget::RecordBoundTargets: r3 = the command list; r3 the last slot.
-ITC_DIRECT_ENTRY(8209B058) {
-  const auto r3 = scene_target::RecordBoundTargets(ctx.r3.u32);
-  if (!r3) {
-    // The original would write the command list's slots in 360 order (host
-    // order since 2026-12-14, command_list.h).
-    base::Unreached("sub_8209B058 SceneTarget::RecordBoundTargets's original");
-  }
-  ctx.r3.u64 = *r3;
-}
-// SceneTarget::RecordPasses (its register step, the original with the
-// command list's diagnostics on).
+// SceneTarget::RecordTargets and RecordTileTargets: r3 = the scene target
+// (r4, the 360 command list, gone, not read); RecordBoundTargets (r3 the
+// list, not read). r3 left as it was (the original left its last slot
+// there; no caller reads it).
+ITC_DIRECT_ENTRY(8209AE48) { scene_target::RecordTargets(ctx.r3.u32); }
+ITC_DIRECT_ENTRY(8209AF40) { scene_target::RecordTileTargets(ctx.r3.u32); }
+ITC_DIRECT_ENTRY(8209B058) { scene_target::RecordBoundTargets(); }
+// SceneTarget::RecordPasses (its register step).
 ITC_DIRECT_ENTRY(8209B3D0) { hooks::SceneTargetRecordPassesOrOriginal(ctx); }
 
 // --- race_world (their register steps, hooks/race_world.h) ---

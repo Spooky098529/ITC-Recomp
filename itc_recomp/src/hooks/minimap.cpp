@@ -36,17 +36,12 @@ ITC_FLAG_BOOL(native_minimap, true, "ITC",
               "sub_820F4BA8 (with native atexit; Triangle::Record from their frames, through "
               "its adapter), Minimap::Draw sub_820F5740 (inside frame interpolation's wrap; with "
               "--native_scenery_lists, --native_matrix_math, --native_vehicle_accessors, "
-              "--native_car_physics, --native_math and --native_c_runtime and the command list's "
-              "diagnostics off, else its original); since it is native, RacerVehicle, SetList::Point, "
+              "--native_car_physics, --native_math and --native_c_runtime, else its original); since it is native, RacerVehicle, SetList::Point, "
               "RacerMarkerType, Scaling, List80::Insert and Copy and the marker draws have no "
               "adapters: the flag switches their callers) natively instead "
               "of through the translated code (the same writes; checked by "
               "--run_harnesses=minimap)");
 
-// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
-// with any of them on, the original ran; since the slots are in host order
-// (2026-12-14, command_list.h) the originals, which store 360 order, can't
-// write them, so the recorders stop the program there instead.
 ITC_FLAG_DECLARE(bool, native_car_physics);
 ITC_FLAG_DECLARE(bool, native_c_runtime);
 ITC_FLAG_DECLARE(bool, native_math);
@@ -112,17 +107,15 @@ ITC_REGS_STEP(MinimapRecordTransform) {
 ITC_REGS_STEP(MinimapTriangleRecordFlat) {
   const uint32_t key = ctx.r5.u32;
   ctx.fpscr.disableFlushMode();
-  const auto chunk = minimap::TriangleRecordFlat(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - minimap::kRecordFlatFrame);
-  if (!chunk) {
-    return;  // no room for the marker's chunk: nothing drawn
-  }
+  const uint32_t chunk =
+      minimap::TriangleRecordFlat(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - minimap::kRecordFlatFrame);
   const uint64_t lr = ctx.lr;
   guest_call::InFrame(ctx, minimap::kRecordFlatFrame, 0x8217C4B8, [&](uint32_t) {
     // The render queue's slot 4 (sub_8258EDC8 in play): r4 = the chunk, r5 =
     // the key, f1 = 0.0.
     const uint32_t queue = schema::MinimapGlobals::triangle_queue();
     ctx.r3.u64 = queue;
-    ctx.r4.u64 = *chunk;
+    ctx.r4.u64 = chunk;
     ctx.r5.u64 = key;
     ctx.fpscr.disableFlushMode();
     ctx.f1.f64 = double(schema::MinimapGlobals::zero());
@@ -133,8 +126,8 @@ ITC_REGS_STEP(MinimapTriangleRecordFlat) {
 
 ITC_REGS_STEP(MinimapTriangleRecord) {
   if (!ITC_FLAG(native_minimap)) {
-    // The original (sub_8217DAA0) records through the lifted
-    // Triangle::RecordFlat, 360 order.
+    // The original (sub_8217DAA0) recorded through the lifted
+    // Triangle::RecordFlat into the 360 command list, gone.
     if (minimap::TriangleRecord(ctx.r3.u32) != minimap::TriangleRecording::kNone) {
       base::Unreached("Triangle::Record's original (sub_8217DAA0)");
     }
@@ -145,8 +138,8 @@ ITC_REGS_STEP(MinimapTriangleRecord) {
       MinimapTriangleRecordFlat(ctx);
       return;
     case minimap::TriangleRecording::kOther:
-      // Kind 1 (sub_8217C4C0, lifted, never seen in play) writes its slots
-      // and inline vertices 360 order.
+      // Kind 1 (sub_8217C4C0, lifted, never seen in play) recorded into the
+      // 360 command list, gone (its lifted body is a named stop too).
       base::Unreached("Triangle::Record's kind 1 (sub_8217C4C0)");
     case minimap::TriangleRecording::kNone:
       return;
@@ -279,9 +272,9 @@ ITC_REGS_STEP(MinimapDrawPointMarker) {
   }
 
 ITC_MINIMAP(82170608, MinimapFindPlayerEntry)
-// The recorders' adapters are always on: their originals would write the
-// command list's host-order slots in 360 order, so with the flag off the
-// steps stop the program instead (command_list::HostOrderStop).
+// The recorders' adapters are always on: their originals recorded into the
+// 360 command list (gone), so with the flag off the steps stop the program
+// instead.
 ITC_NATIVE_ENTRY_ALWAYS(8217AEA8) { hooks::MinimapRecordTransform(ctx); }
 ITC_NATIVE_ENTRY_ALWAYS(8217DAA0) { hooks::MinimapTriangleRecord(ctx); }
 

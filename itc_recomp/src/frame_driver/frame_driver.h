@@ -74,9 +74,8 @@ using SetGpr = std::function<void(uint32_t device, uint32_t vertex, uint32_t pix
 // sub_82591838: [0x82970BC4] = 0 when it was 1, else 1.
 void FlipPrimitiveWord();
 
-// sub_820988C8 Scene::Update (tick handler 18): the command list (+8)
-// flipped and its tick begun (CommandList::Flip and BeginTick's plain C++),
-// sub_82591838, then the render queue's (+64) slots 6 (RenderQueue::Flip,
+// sub_820988C8 Scene::Update (tick handler 18): sub_82591838 (the 360
+// command list at +8, which the original flipped and began here, is gone), then the render queue's (+64) slots 6 (RenderQueue::Flip,
 // returning to 0x82098910) and 2 (ClearRecording, 0x82098924) as guest
 // calls, r30 and r31 as the original sets them.
 void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls);

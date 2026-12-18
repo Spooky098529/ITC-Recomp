@@ -6,6 +6,7 @@
 #include "lifted/sdk.h"
 
 #include "base/flags.h"
+#include "base/unreached.h"
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
@@ -38,42 +39,11 @@ ITC_NATIVE_ENTRY(8209F5C8, ITC_FLAG(native_billboards)) {
   sprites::SetBillboardLights(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
 }
 
-// Billboards::BuildVertices: r3 = billboard set (its +0 is the camera pass it
-// faces), r4 = command list, r5 = the sprites. Writes each light's quad,
-// turned to face that camera; returns the vertices counted. Always natively:
-// the lights are host order since the host-order plan's wave C, which the
-// original can't read.
-namespace {
-struct BillboardSlots {
-  lifted::Regs& ctx;
-  uint32_t list;
-};
-
-// CommandList::AllocateSlots (ours, with its diagnostics) from a frame made
-// as the original's (304 bytes), with its return address.
-uint32_t AllocateBillboardSlots(void* user, uint32_t count, uint32_t return_address) {
-  auto& s = *static_cast<BillboardSlots*>(user);
-  uint32_t first = 0;
-  guest_call::InFrame(s.ctx, 304, return_address, [&](uint32_t) {
-    s.ctx.r3.u64 = s.list;
-    s.ctx.r4.u64 = count;
-    lifted::Enter(s.ctx, game::CommandList::AllocateSlots);
-    first = s.ctx.r3.u32;
-  });
-  return first;
-}
-}  // namespace
-
-ITC_NATIVE_ENTRY_ALWAYS(8209C6E0) {
-  const uint32_t set = ctx.r3.u32, material = ctx.r5.u32;
-  const uint64_t lr = ctx.lr;
-  BillboardSlots user{ctx, ctx.r4.u32};
-  ctx.fpscr.disableFlushMode();
-  const uint32_t counted =
-      sprites::BuildBillboardVertices(set, material, {AllocateBillboardSlots, &user});
-  ctx.lr = lr;
-  ctx.r3.u64 = counted;
-}
+// Billboards::BuildVertices (sub_8209C6E0): its callers in play
+// (RecordBillboards, src/sprites/billboard_record.cpp) call its plain C++;
+// only the fallback originals reach this entry, which recorded the ring's
+// draw into the 360 command list (gone). A stop, named.
+ITC_NATIVE_ENTRY_ALWAYS(8209C6E0) { base::Unreached("sub_8209C6E0 Billboards::BuildVertices"); }
 
 // --- The recording (src/sprites/billboard_record.cpp) ---
 

@@ -86,8 +86,8 @@ uint32_t Slot(uint32_t object, uint32_t byte) {
   return guest::LoadU32(lifted::VtableWord(object) + byte);
 }
 
-// The render manager's slot 8, then `byte` of its answer: the command list
-// (4) or the render queue (8).
+// The render manager's slot 8, then `byte` of its answer (8: the render
+// queue; the original also fetched the 360 command list at 4, gone).
 uint32_t Get(const Regs& regs, uint32_t byte) {
   const uint32_t manager = guest::LoadU32(kRenderManager);
   const uint32_t scene = uint32_t(CallAt(regs, Slot(manager, 32), manager).r3);
@@ -138,8 +138,6 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   const float zero = LoadF(kZero), one = LoadF(kOne);
   const uint32_t pass = kCameraPasses + 592 * guest::LoadU32(object + kCameraPass);
   const uint32_t texture = guest::LoadU32(object + kTexture);
-  const uint32_t list = Get(regs, 4);
-  const bool fits = draws::frame::MarkersFit(list, 1);
 
   // --- The state before the draws (the original's commands 30, 25, 1, 3,
   // 7, 8, 9, 2; its 10 and 4, the declaration and texture, are our draws'
@@ -281,22 +279,13 @@ lifted::Result Record(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
   after.RenderStates({{60, 1}, {40, 1}, {304, 1}, {56, 6}});
 
   // The marker chunk to the render queue (its slot 4: the chunk, the key,
-  // f1 = 0.0) in the original chunk's place; nothing where the list hadn't
-  // the room.
-  uint64_t out_r3 = r3;
-  double out_f1 = f1;
-  if (fits) {
-    if (const std::optional<uint32_t> chunk =
-            draws::frame::Markers(list, {before.list(), ours, after.list()})) {
-      const uint32_t queue = Get(regs, 8);
-      const lifted::Result o = CallAt(regs, Slot(queue, 16), queue, zero, 0.0, 0.0, *chunk,
-                                      guest::LoadU32(object + kKey), true);
-      out_r3 = o.r3;
-      out_f1 = o.f1;
-    }
-  }
+  // f1 = 0.0) in the original chunk's place.
+  const uint32_t chunk = draws::frame::Markers({before.list(), ours, after.list()});
+  const uint32_t queue = Get(regs, 8);
+  const lifted::Result o = CallAt(regs, Slot(queue, 16), queue, zero, 0.0, 0.0, chunk,
+                                  guest::LoadU32(object + kKey), true);
   guest::StoreU8(object + kSpeedSet, 0);
-  return {out_r3, out_f1};
+  return {o.r3, o.f1};
 }
 
 }  // namespace screen_objects

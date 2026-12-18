@@ -43,15 +43,14 @@ void MinimapTriangleRecord(lifted::Regs& ctx);
 // Triangle::RecordFlat (sub_8217C370), the same registers: the chunk
 // natively, handed to the render queue at [0x826D83D0] (its slot 4, a guest
 // call) from a 128-byte frame like the original's; r3 as that call leaves
-// it. The original with the command list's diagnostics on, or where the
-// plain C++ declines.
+// it.
 void MinimapTriangleRecordFlat(lifted::Regs& ctx);
 
 // Minimap::Draw (sub_820F5740): r3 = the manager, r4 = the pass
 // description (r24 the map's draws' context); lr put back, r3 not given
 // (its caller doesn't read it). Run by frame interpolation's wrap when
 // MinimapDrawNative: --native_minimap with native atexit, its callees'
-// flags and the command list's diagnostics off. `caller_r24`, the caller's
+// flags. `caller_r24`, the caller's
 // r24 its draws hand their recorder's context (a diagnostic word), isn't
 // carried (the rewiring, stage 3): its callers pass 0.
 bool MinimapDrawNative();

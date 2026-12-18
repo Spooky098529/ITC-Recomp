@@ -1,6 +1,6 @@
 // The frame passes object (frame_passes.h, docs/functions/frame-passes.md):
-// step for step as the recompiled functions, the command list as plain C++
-// (src/command_list/), the guest calls through the adapter.
+// step for step as the recompiled functions, the guest calls through the
+// adapter.
 
 #include "frame_passes/frame_passes.h"
 
@@ -9,7 +9,6 @@
 #include "base/log.h"
 #include "draws/frame/frame.h"
 #include "graphics/video_output.h"
-#include "schema/command_list.h"
 #include "schema/frame_passes.h"
 #include "schema/morph_jobs.h"
 
@@ -21,13 +20,6 @@ using G = schema::FramePassesGlobals;
 
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
-}
-
-// Whether the list has room for `slots` more (a record inside a chunk
-// already open: only the room).
-bool Room(uint32_t list, uint64_t slots) {
-  const schema::CommandList l(list);
-  return uint64_t(l.used()) + slots < l.capacity();
 }
 }  // namespace
 
@@ -49,33 +41,6 @@ void FlipWorkMem() {
 uint32_t DelegateSlot2Target(uint32_t object) {
   ITC_NATIVE_RUNNING("sub_82096350 Delegate slot 2 thunk");
   return schema::FramePassesDelegateObject(object).vtable().slot_2();
-}
-
-// Slots 5 and 6 (called through the vtable, inside the caller's open
-// chunk; in play only Record called them, and it records into a chain of
-// its own since step 5): their ops a pass list of ours, its marker (two
-// slots) put into the open chunk. Declined where the original's slots
-// wouldn't fit; r3 the list (the original's last slot: no caller reads it).
-std::optional<uint32_t> RecordConstants(uint32_t list) {
-  ITC_NATIVE_RUNNING("sub_82096360 FramePasses::RecordConstants");
-  if (!Room(list, 4)) {
-    return std::nullopt;
-  }
-  draws::frame::Chain chain;
-  RecordConstantsInto(chain);
-  draws::frame::InlineMarker(list, chain.list());
-  return list;
-}
-
-std::optional<uint32_t> RecordSamplers(uint32_t list) {
-  ITC_NATIVE_RUNNING("sub_82096030 FramePasses::RecordSamplers");
-  if (!Room(list, 24)) {
-    return std::nullopt;
-  }
-  draws::frame::Chain chain;
-  RecordSamplersInto(chain);
-  draws::frame::InlineMarker(list, chain.list());
-  return list;
 }
 
 void RecordConstantsInto(draws::frame::Chain& chain) {
@@ -105,16 +70,12 @@ void RecordSamplersInto(draws::frame::Chain& chain) {
   chain.RenderState(324, 0);
 }
 
-std::optional<uint32_t> RecordPrimitiveReset() {
+uint32_t RecordPrimitiveReset() {
   ITC_NATIVE_RUNNING("sub_82589990 FramePasses::RecordPrimitiveReset");
-  const uint32_t list = G::command_list().address;
-  if (!draws::frame::MarkersFit(list, 1)) {
-    return std::nullopt;
-  }
   draws::frame::Chain chain;
   chain.RenderState(328, 1);       // primitive reset enable
   chain.RenderState(332, 0xFFFF);  // the reset index
-  return chain.Marker(list);
+  return chain.Marker();
 }
 
 bool JobWait(uint32_t job, const std::function<void(uint32_t object)>& wait) {

@@ -9,10 +9,7 @@
 // words only the port reads are host values, E5 step 6), the
 // render manager's getters, CameraPasses::RenderTarget (its diagnostics'
 // wrap) and the render queue as guest calls with the originals' return
-// addresses, the command list and the recording helpers as plain C++. The
-// whole record is declined (nothing done but the getters) when the list
-// hasn't room for all its slots or a chunk is open, where the original
-// prints its messages: left to it.
+// addresses and the recording helpers as plain C++.
 //
 // The draws are our renderer's (draws/post/post.h, docs/shader-rework.md
 // step 5): the chunks keep only the targets, resolves, clears, sampler
@@ -36,7 +33,6 @@
 #include "models/model.h"
 #include "scene_target/scene_target.h"
 #include "schema/cameras.h"
-#include "schema/command_list.h"
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
 
@@ -64,10 +60,6 @@ constexpr uint32_t kZero = 0x82000A34;          // 0.0
 void Store(uint32_t address, uint32_t value) {
   guest::StoreU32(address, value);
 }
-// A word of the command list's slots (host order, command_list.h).
-void SlotStore(uint32_t address, uint32_t value) {
-  command_list::Store(address, value);
-}
 uint32_t Load(uint32_t address) {
   return guest::LoadU32(address);
 }
@@ -90,7 +82,7 @@ uint32_t HeaderOf(const RenderTexture& texture) {
   return texture.header().address;
 }
 
-// A record's guest calls and its list, from its frame.
+// A record's guest calls, from its frame.
 class Recorder {
  public:
   Recorder(const RecordCalls& calls, uint32_t frame)
@@ -112,8 +104,8 @@ class Recorder {
     const uint32_t function = Load(Load(object) + byte);
     return uint32_t(calls_.call(function, regs, count, &f1, with_f1 ? 1 : 0, frame_, lr));
   }
-  // The render manager's slot 8, then `byte` of its answer: the command
-  // list (4) or the render queue (8).
+  // The render manager's slot 8, then `byte` of its answer (8: the render
+  // queue; the original also fetched the 360 command list at 4, gone).
   // (Slot 8's plain C++ called directly where it's the game's,
   // app_start_up::RenderManagerScene.)
   uint32_t Get(uint32_t byte, uint32_t lr1, uint32_t lr2) {
@@ -121,21 +113,6 @@ class Recorder {
     const auto scene = app_start_up::RenderManagerScene(manager);
     const uint32_t object = scene ? *scene : VtableCall(manager, 32, lr1);
     return VtableCall(object, byte, lr2);
-  }
-  // Whether the record may go on natively: no chunk open, room for `slots`.
-  bool Ready(uint32_t list, uint32_t slots) const {
-    const schema::CommandList commands(list);
-    const uint32_t used = commands.used();
-    return commands.chunk_open() == 0 &&
-           schema::CommandListGlobals::open_chunks() == 0 && used + slots >= used &&
-           used + slots < commands.capacity();
-  }
-  // Whether the list has room for `slots` (a record inside a chunk already
-  // open: only the room).
-  bool Room(uint32_t list, uint64_t slots) const {
-    const schema::CommandList commands(list);
-    const uint64_t used = commands.used();
-    return used + slots < commands.capacity();
   }
   // The chunk handed to the render queue (its slot 4: r4 = the chunk, r5 =
   // the key, f1); its r3.
@@ -153,15 +130,15 @@ class Recorder {
 
 // A chunk's start: a new chunk of ours, open (its number for the render
 // queue).
-uint32_t Header(uint32_t) { return draws::OpenChunk(); }
+uint32_t Header() { return draws::OpenChunk(); }
 // What the chunks set besides draws (targets, resolves, clears, render and
 // sampler states, shaders) are ops of the open chunk's pending chain
 // (draws/frame/frame.h), its marker put in before the chunk's next draw and
-// at its end (End): nothing but markers is recorded into the list.
+// at its end (End).
 draws::frame::Chain& Ops() { return draws::frame::Pending(); }
 // The chunk's end: the pending ops' list, then the chunk closed.
-void End(uint32_t list) {
-  draws::frame::FlushPending(list);
+void End() {
+  draws::frame::FlushPending();
   draws::CloseChunk();
 }
 // Sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
@@ -210,12 +187,12 @@ void SlotFrom(post::Constants& c, uint32_t slot, uint32_t address) {
 
 // The draw: its rectangle from PostEffect::AddQuad (its vertices written in
 // the effect's buffer as the game's), in a list of its own with its marker
-// in `list`.
-void OurQuad(uint32_t list, uint64_t site, post::Quad& quad, uint32_t corners) {
+// in the open chunk.
+void OurQuad(uint64_t site, post::Quad& quad, uint32_t corners) {
   quad.corners = guest::Pointer(corners);
   const uint32_t ours = post::OpenList();
   post::Add(ours, site, quad);
-  post::RecordMarker(list, ours);
+  post::RecordMarker(ours);
 }
 uint32_t FullQuad(uint32_t effect, double value, bool at_view) {
   const PostEffect e(effect);
@@ -228,21 +205,16 @@ uint32_t QuarterQuadVertices(uint32_t effect, double value) {
 
 }  // namespace
 
-std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
-                                          const RecordCalls& calls) {
+uint32_t ColorFilterRecord(uint32_t stack, uint32_t filter, const RecordCalls& calls) {
   const uint32_t frame = stack - 224;
   Store(frame, stack);  // the back chain, as stwu
   Recorder r(calls, frame);
-  const uint32_t list = r.Get(4, 0x82135220, 0x82135230);
-  if (!r.Ready(list, 75)) {
-    return std::nullopt;
-  }
   ITC_NATIVE_RUNNING("sub_821351F0 ColorFilter::Record");
   const schema::ColorFilter f(filter);
   post::Constants constants;
-  const uint32_t header = Header(list);
-  RecordResolve(filter, list, HeaderOf(f.frame_texture()), 0, 0, true);
-  RecordBeginStates(list);
+  const uint32_t header = Header();
+  RecordResolve(filter, HeaderOf(f.frame_texture()), 0, 0, true);
+  RecordBeginStates();
   SamplerStates();
   // The strength (+8112) clamped to the two constants (a NaN stays), times
   // tan(the constant at 0x82002CD8).
@@ -295,16 +267,15 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   q.texture_count = 1;
   q.textures[0] = post::GameTexture(HeaderOf(f.frame_texture()), 0, 0, 2);
   q.constants = &constants;
-  OurQuad(list, Site(filter, 0), q, FullQuad(filter, one, true));
-  RecordEndStates(list);
-  End(list);
+  OurQuad(Site(filter, 0), q, FullQuad(filter, one, true));
+  RecordEndStates();
+  End();
   const uint32_t r3 = r.Submit(header, f.sort_key(), zero, 0x82135670, 0x82135680, 0x8213569C);
   f.set_reset(0);
   return r3;
 }
 
-std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
-                                           const RecordCalls& calls) {
+uint32_t TargetFilterRecord(uint32_t stack, uint32_t filter, const RecordCalls& calls) {
   const uint32_t frame = stack - 224;
   Store(frame, stack);  // the back chain, as stwu
   const schema::TargetFilter f(filter);
@@ -330,20 +301,16 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
   if (target == 0) {
     return 0;
   }
-  const uint32_t list = r.Get(4, 0x82135BD4, 0x82135BE4);
-  if (!r.Ready(list, 91)) {
-    return std::nullopt;
-  }
   ITC_NATIVE_RUNNING("sub_82135B50 TargetFilter::Record");
   const bool second = (flags & 2) != 0;
-  const uint32_t header = Header(list);
-  RecordBeginStates(list);
+  const uint32_t header = Header();
+  RecordBeginStates();
   SamplerStates();
   const double one = Lfs(kOne);
   // Drawn into +8064 and resolved into the target, twice (pairs 28 and 29
   // for bit 1, 24 and 25 for bit 0).
   for (uint32_t pass = 0; pass < 2; pass++) {
-    RecordTargets(list, f.surface().address, 0);
+    RecordTargets(f.surface().address, 0);
     // The blur along y, then x (5 taps for bit 1, 9 for bit 0), the target
     // point-sampled.
     post::Constants constants;
@@ -355,27 +322,21 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(target, 0, 0, 2);
     q.constants = &constants;
-    OurQuad(list, Site(filter, pass), q, FullQuad(filter, one, false));
-    RecordResolve(filter, list, target, 0, 0, false);
+    OurQuad(Site(filter, pass), q, FullQuad(filter, one, false));
+    RecordResolve(filter, target, 0, 0, false);
   }
-  RecordEndStates(list);
-  End(list);
+  RecordEndStates();
+  End();
   const uint32_t r3 =
       r.Submit(header, f.sort_key(), Lfs(kZero), 0x821360EC, 0x821360FC, 0x8213611C);
   f.set_reset(0);
   return r3;
 }
 
-std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
-                                         const RecordCalls& calls) {
+uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur, const RecordCalls& calls) {
   const uint32_t frame = stack - 288;
   Store(frame, stack);  // the back chain, as stwu
   Recorder r(calls, frame);
-  // The list before every step, as the original fetches it.
-  uint32_t list = r.Get(4, 0x82136420, 0x82136430);
-  if (!r.Ready(list, 131)) {
-    return std::nullopt;
-  }
   ITC_NATIVE_RUNNING("sub_821363F0 MotionBlur::Record");
   const schema::MotionBlur mb(blur);
   // The previous view-projection: this tick's on a logic pass (+48 set) with
@@ -404,27 +365,26 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
     }
   }
   // --- The blur's chunk ---
-  list = r.Get(4, 0x82136608, 0x82136618);
-  const uint32_t draw = Header(list);
+  const uint32_t draw = Header();
   // The velocities drawn into +8072 (with +8076's depth); the velocity draws
   // (Scenery::DrawArea's, ours: draws/shadows/shadows.h) carry their own
   // program, so shader pair 32 isn't set.
-  RecordTargets(list, mb.velocity_surface().address, mb.depth_surface().address);
+  RecordTargets(mb.velocity_surface().address, mb.depth_surface().address);
   // Z enable, Z write on, Z function 6; the clear (render target 0, Z and
   // stencil: gray, 0.0, 0).
   Ops().RenderStates({{40, 1}, {48, 1}, {44, 6}});
   const double zero = Lfs(kZero);
   Ops().Clear(49, 0x80808000, float(zero), 0);
-  End(list);
+  End();
   // Resolved into +8064's texture; the frame into +8068's.
-  const uint32_t velocities = Header(list);
-  RecordResolve(blur, list, HeaderOf(mb.velocity_texture()), 0, 0, false);
-  End(list);
-  const uint32_t scene = Header(list);
-  RecordResolve(blur, list, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);
+  const uint32_t velocities = Header();
+  RecordResolve(blur, HeaderOf(mb.velocity_texture()), 0, 0, false);
+  End();
+  const uint32_t scene = Header();
+  RecordResolve(blur, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);
   // The blur over the view: shader pair 33 with the two textures.
   post::Constants constants;
-  RecordBeginStates(list);
+  RecordBeginStates();
   Ops().SamplerState(0, 0, 2);
   Ops().SamplerState(0, 4, 2);
   for (uint32_t sampler = 0; sampler < 2; sampler++) {
@@ -469,10 +429,10 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   q.textures[1] = post::GameTexture(HeaderOf(mb.velocity_texture()), 1, 1, 2);
   q.constants = &constants;
   if (ITC_FLAG(motion_blur)) {
-    OurQuad(list, Site(blur, 0), q, FullQuad(blur, one, true));
+    OurQuad(Site(blur, 0), q, FullQuad(blur, one, true));
   }
-  RecordEndStates(list);
-  End(list);
+  RecordEndStates();
+  End();
   // The chunks to the render queue: the velocities with the key +12 - 2,
   // their resolve with +12, the blur with +8 (the upload chunk is gone:
   // above).
@@ -517,7 +477,6 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
   const uint32_t frame = stack - 768;
   Store(frame, stack);  // the back chain, as stwu
   Recorder r(calls, frame);
-  const uint32_t list = r.Get(4, 0x821340B0, 0x821340C0);
   // The two blocks' w words 1.0: the offsets at +112, the weights at +368.
   const double one = Lfs(kOne);
   for (uint32_t i = 0; i < 16; i++) {
@@ -567,8 +526,7 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
     }
   }
   // c0 and c16 (pixel floats, 16 registers each), copied from the frame
-  // (360 order) into the list's host order: the original's memcpy
-  // (sub_825A7410), each word swapped at the copy.
+  // (360 order), as the original's memcpy (sub_825A7410) copied them.
   {
     // Pair 17 into the quarter surface: the 8 taps the shader reads (c0-c7,
     // c16-c23 of the 16 built).
@@ -583,32 +541,30 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(texture, 1, 1, 2);
     q.constants = &constants;
-    OurQuad(list, uint64_t(dest) << 32 | uint64_t(pass) << 8 | 0x17, q,
+    OurQuad(uint64_t(dest) << 32 | uint64_t(pass) << 8 | 0x17, q,
             QuarterQuadVertices(glow, Lfs(0x82008828)));
   }
-  return RecordResolve(glow, list, dest, 256, 0xFFFFFFFDu, false).value_or(0);
+  RecordResolve(glow, dest, 256, 0xFFFFFFFDu, false);
+  return 0;  // (the original's r3, the 360 command list's last slot: no caller reads it)
 }
 
 namespace {
 
-// Glow::RecordStar's slots: 80, and 48 for each line's pass; nothing where
-// it leaves the star to the original (more than kStarLines lines, a line of
-// more than 2 passes).
-std::optional<uint64_t> StarSlots(uint32_t glow) {
+// Whether Glow::RecordStar takes the star: false where it would leave it to
+// the original (more than kStarLines lines, a line of more than 2 passes:
+// the original reads its colors past the 16 it builds).
+bool StarFits(uint32_t glow) {
   const schema::Glow g(glow);
   const uint32_t lines = g.star_line_count();
   if (lines > kStarLines) {
-    return std::nullopt;
+    return false;
   }
-  uint64_t slots = 80;
   for (uint32_t d = 0; d < lines; d++) {
-    const uint32_t passes = schema::StarLine(g.star_lines_address() + 16 * d).passes();
-    if (passes > 2) {
-      return std::nullopt;
+    if (schema::StarLine(g.star_lines_address() + 16 * d).passes() > 2) {
+      return false;
     }
-    slots += 48 * uint64_t(passes);
   }
-  return slots;
+  return true;
 }
 
 }  // namespace
@@ -638,9 +594,7 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   const uint32_t frame = stack - 672;
   Store(frame, stack);  // the back chain, as stwu
   Recorder r(calls, frame);
-  const uint32_t list = r.Get(4, 0x82136FD8, 0x82136FE8);
-  const std::optional<uint64_t> slots = StarSlots(glow);
-  if (!slots || !r.Room(list, *slots)) {
+  if (!StarFits(glow)) {
     return std::nullopt;
   }
   const schema::Glow g(glow);
@@ -790,9 +744,9 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
           HeaderOf(RenderTexture(Load(g.line_texture_0_address() + 4 * s))), s < 2 ? 1 : 0, 1, 2);
     }
     q.constants = &constants;
-    OurQuad(list, Site(glow, 50), q, QuarterQuadVertices(glow, Lfs(0x82008828)));
+    OurQuad(Site(glow, 50), q, QuarterQuadVertices(glow, Lfs(0x82008828)));
   }
-  RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
+  RecordResolve(glow, HeaderOf(g.star_texture()), 0, 0, false);
   Ops().SamplerState(0, 20, 1);
   Ops().SamplerState(0, 16, 1);
   Ops().SamplerState(0, 24, 2);
@@ -801,7 +755,6 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   // Pairs 23 and 22 over the star texture: along x, then y.
   post::Constants constants;
   TexelSizeInto(constants, WordToSingle(quarter_w), WordToSingle(quarter_h));
-  uint32_t r3 = 0;
   for (uint32_t step = 0; step < 2; step++) {
     post::Quad q;
     q.kind = step == 0 ? post::kGaussian5H : post::kGaussian5V;
@@ -809,12 +762,12 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(HeaderOf(g.star_texture()), 1, 1, 2);
     q.constants = &constants;
-    OurQuad(list, Site(glow, 51 + step), q, QuarterQuadVertices(glow, one));
-    r3 = RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false).value_or(0);
+    OurQuad(Site(glow, 51 + step), q, QuarterQuadVertices(glow, one));
+    RecordResolve(glow, HeaderOf(g.star_texture()), 0, 0, false);
   }
   // (Then alpha blend on and blend control 0x10101 for Glow::Record's add:
   // its chunk puts both back at its end.)
-  return r3;
+  return 0;  // (the original's r3, the 360 command list's last slot: no caller reads it)
 }
 
 std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
@@ -822,25 +775,22 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   const uint32_t frame = stack - 272;
   Store(frame, stack);  // the back chain, as stwu
   Recorder r(calls, frame);
-  const uint32_t list = r.Get(4, 0x82137A04, 0x82137A14);
-  // 142 slots of its own (with the history's resolve), and the star's.
-  const std::optional<uint64_t> star = StarSlots(glow);
-  if (!star || !r.Ready(list, 142 + *star)) {
+  if (!StarFits(glow)) {
     return std::nullopt;
   }
   ITC_NATIVE_RUNNING("sub_821379D8 Glow::Record");
   const schema::Glow g(glow);
-  const uint32_t header = Header(list);
-  RecordBeginStates(list);
+  const uint32_t header = Header();
+  RecordBeginStates();
   // The frame resolved into +8352's texture (by the view).
-  RecordResolve(glow, list, HeaderOf(g.frame_texture()), 0, 0xFFFFFFFDu, true);
+  RecordResolve(glow, HeaderOf(g.frame_texture()), 0, 0xFFFFFFFDu, true);
   // (c34, +8444, +8448, 0, 0, is read by the star's merge only: its draw
   // takes it, StarMergeConstants.)
   const double zero = Lfs(kZero);
   const uint32_t c = frame + 96;
   // Drawn into +8412 with shader pair 10 twice, c33 from +8440, then
   // +8436, with +8452, +8456 and +8476.
-  RecordTargets(list, g.quarter_surface().address, 0);
+  RecordTargets(g.quarter_surface().address, 0);
   for (uint32_t sampler = 0; sampler < 2; sampler++) {
     Ops().SamplerState(sampler, 20, 1);
     Ops().SamplerState(sampler, 16, 1);
@@ -863,7 +813,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(HeaderOf(g.frame_texture()), 1, 1, 2);
     q.constants = &constants;
-    OurQuad(list, Site(glow, pass), q, QuarterQuadVertices(glow, quarter));
+    OurQuad(Site(glow, pass), q, QuarterQuadVertices(glow, quarter));
   }
   // The history (+8408) blended over it with shader pair 7, weighted by
   // +8460 (or 1 - 0 when +40, the reset, is set).
@@ -900,20 +850,19 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.state = post::StateFrom(true, 0x10706);
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(HeaderOf(g.history()), 1, 1, 2);
-    OurQuad(list, Site(glow, 2), q, vertices);
+    OurQuad(Site(glow, 2), q, vertices);
   }
   // The history resolved when +48 is set and +44 isn't.
   if (g.updated() != 0 && g.no_history() == 0) {
-    RecordResolve(glow, list, HeaderOf(g.history()), 0, 0xFFFFFFFDu, false);
+    RecordResolve(glow, HeaderOf(g.history()), 0, 0xFFFFFFFDu, false);
   }
-  // The star streaks (room checked above), then the scene target's
-  // surfaces bound again.
-  // (Its original would write the list's slots in 360 order, command_list.h:
-  // the program stops. Not reached: the room was checked for both.)
+  // The star streaks (checked above), then the scene target's surfaces
+  // bound again. (Its original recorded into the 360 command list, gone:
+  // the program stops. Not reached: the star was checked above.)
   if (!GlowRecordStar(frame, glow, calls)) {
     base::Unreached("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
   }
-  scene_target::RecordBoundTargets(list);
+  scene_target::RecordBoundTargets();
   Ops().SamplerState(2, 16, 1);
   // Shader pair 21 over the frame with +8352's, +8404's and +8384's
   // textures (blend control 0x10001): its shader reads stages 0 and 2 (the
@@ -929,10 +878,10 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.textures[0] = post::GameTexture(HeaderOf(g.frame_texture()), 1, 1, 2);
     q.textures[1] = post::GameTexture(HeaderOf(g.star_texture()), 0, 1, 2);
     q.constants = &constants;
-    OurQuad(list, Site(glow, 53), q, FullQuad(glow, quarter, true));
+    OurQuad(Site(glow, 53), q, FullQuad(glow, quarter, true));
   }
-  RecordEndStates(list);
-  End(list);
+  RecordEndStates();
+  End();
   const uint32_t r3 = r.Submit(header, g.sort_key(), zero, 0x821384E0, 0x821384F0, 0x8213850C);
   g.set_reset(0);
   return r3;

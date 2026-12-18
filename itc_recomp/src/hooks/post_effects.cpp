@@ -59,7 +59,7 @@ ITC_FLAG_BOOL(native_post_effects, true, "ITC",
               "RecordTargets sub_82133790, RecordPixelConstants sub_82133D00, RecordPixelBool "
               "sub_82133D70 (no adapter: only ColorFilter::Record's plain C++ calls it, and the flag "
               "switches that), RecordTexelSize sub_82133DD8, AddQuad sub_82133E30 and RecordResolve "
-              "sub_82133F58, without the command list's diagnostics; the glare's GlareDef::GlareDef "
+              "sub_82133F58; the glare's GlareDef::GlareDef "
               "sub_8212ED78 and GlareDef::Init sub_8212EC90 (no adapters: only Glow::Glow's plain C++ "
               "calls them, and the flag switches that) and StarDef::Init sub_8212EA98 (no adapter: only "
               "GlareDef::Init's plain C++ calls it, and the flag switches that); "
@@ -87,8 +87,7 @@ ITC_FLAG_BOOL(native_post_effects, true, "ITC",
               "only Glow::Record's plain C++ calls the first, its plain C++ the second, and the "
               "flag switches that), and Glow::Record "
               "sub_821379D8 (with --native_scene_target's "
-              "RecordBoundTargets), without the "
-              "command list's diagnostics) natively instead of through the "
+              "RecordBoundTargets)) natively instead of through the "
               "translated code (the same writes; checked by --run_harnesses=post_effects)");
 
 #define ITC_POST_EFFECTS(address, ...)    \
@@ -165,37 +164,32 @@ ITC_POST_EFFECTS(82135140, ctx.fpscr.disableFlushMode();
 ITC_POST_EFFECTS(82135148, ctx.fpscr.disableFlushMode();
                  ColorFilterSet(ctx.r3.u32, 8120, ctx.f1.f64))
 
-// --- The recording helpers: r3 = the effect, r4 = the command list ---
+// --- The recording helpers: r3 = the effect, r4 = the 360 command list (gone;
+// not read) ---
 
-// Where the plain C++ has no answer (the flag off, the list full), the
-// original would write the list's slots in 360 order (they're host order,
-// command_list.h): the program stops, named.
-#define ITC_POST_EFFECTS_RECORD(address, ...)                 \
-  ITC_NATIVE_ENTRY_ALWAYS(address) {                        \
-    \
-    std::optional<uint32_t> r3;                               \
-    if (ITC_FLAG(native_post_effects)) {                      \
-      r3 = __VA_ARGS__;                                       \
-    }                                                         \
-    if (!r3) {                                                \
-      base::Unreached("sub_" #address "'s original (post effects)"); \
-    }                                                         \
-    ctx.r3.u64 = *r3;                                         \
+// With the flag off the original would record into the 360 command list,
+// gone: the program stops, named. r3 left as it was (the original left its
+// last slot there; no caller reads it).
+#define ITC_POST_EFFECTS_RECORD(address, ...)                         \
+  ITC_NATIVE_ENTRY_ALWAYS(address) {                                  \
+    if (!ITC_FLAG(native_post_effects)) {                             \
+      base::Unreached("sub_" #address "'s original (post effects)");  \
+    }                                                                 \
+    __VA_ARGS__;                                                      \
   }
 
-ITC_POST_EFFECTS_RECORD(82133340, RecordBeginStates(ctx.r4.u32))
-ITC_POST_EFFECTS_RECORD(82133608, RecordEndStates(ctx.r4.u32))
+ITC_POST_EFFECTS_RECORD(82133340, RecordBeginStates())
+ITC_POST_EFFECTS_RECORD(82133608, RecordEndStates())
 // r5 = the surface, r6 = the depth surface.
-ITC_POST_EFFECTS_RECORD(82133790, RecordTargets(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
+ITC_POST_EFFECTS_RECORD(82133790, RecordTargets(ctx.r5.u32, ctx.r6.u32))
 // r5 = the 16 bytes, r6 = the register, r7 = the count.
-ITC_POST_EFFECTS_RECORD(82133D00,
-                        RecordPixelConstants(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r7.u32))
+ITC_POST_EFFECTS_RECORD(82133D00, RecordPixelConstants(ctx.r5.u32, ctx.r6.u32, ctx.r7.u32))
 // f1 = width, f2 = height.
-ITC_POST_EFFECTS_RECORD(82133DD8, (ctx.fpscr.disableFlushMode(),
-                                   RecordTexelSize(ctx.r4.u32, ctx.f1.f64, ctx.f2.f64)))
+ITC_POST_EFFECTS_RECORD(82133DD8, ctx.fpscr.disableFlushMode();
+                        RecordTexelSize(ctx.f1.f64, ctx.f2.f64))
 // r5 = the texture, r6, r7 = the flags, r8 = by the view's rectangle.
-ITC_POST_EFFECTS_RECORD(82133F58, RecordResolve(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
-                                                ctx.r6.u32, ctx.r7.u32, ctx.r8.u32 != 0))
+ITC_POST_EFFECTS_RECORD(82133F58, RecordResolve(ctx.r3.u32, ctx.r5.u32, ctx.r6.u32,
+                                                ctx.r7.u32, ctx.r8.u32 != 0))
 
 // PostEffect::AddQuad: r4 = width, r5 = height, f1 = the value, r7 = at the
 // view's position.
@@ -427,25 +421,18 @@ RecordCalls PostEffectsRecordCalls(lifted::Regs& ctx) {
 
 }  // namespace hooks
 
-// r3 = the effect. Where the plain C++ declines (the flag off, a full list,
-// an open chunk), the original would write the list's slots in 360 order
-// (they're host order, command_list.h): the program stops, named.
-#define ITC_POST_EFFECT_RECORD(address, Record)                                         \
-  ITC_NATIVE_ENTRY_ALWAYS(address) {                                                 \
-    \
-    std::optional<uint32_t> r3;                                                        \
-    if (ITC_FLAG(native_post_effects)) {                                               \
-      ctx.fpscr.disableFlushMode();                                                    \
-      const uint64_t lr = ctx.lr;                                                      \
-      const uint64_t effect = ctx.r3.u64;                                              \
-      r3 = Record(ctx.r1.u32, ctx.r3.u32, hooks::PostEffectsRecordCalls(ctx)); \
-      ctx.lr = lr;                                                                     \
-      ctx.r3.u64 = effect;                                                             \
-    }                                                                                  \
-    if (!r3) {                                                                         \
-      base::Unreached("sub_" #address "'s original (post effects)");       \
-    }                                                                                  \
-    ctx.r3.u64 = *r3;                                                                  \
+// r3 = the effect. With the flag off, the original would record into the
+// 360 command list, gone: the program stops, named.
+#define ITC_POST_EFFECT_RECORD(address, Record)                                  \
+  ITC_NATIVE_ENTRY_ALWAYS(address) {                                            \
+    if (!ITC_FLAG(native_post_effects)) {                                       \
+      base::Unreached("sub_" #address "'s original (post effects)");            \
+    }                                                                           \
+    ctx.fpscr.disableFlushMode();                                               \
+    const uint64_t lr = ctx.lr;                                                 \
+    const uint32_t r3 = Record(ctx.r1.u32, ctx.r3.u32, hooks::PostEffectsRecordCalls(ctx)); \
+    ctx.lr = lr;                                                                \
+    ctx.r3.u64 = r3;                                                            \
   }
 
 void hooks::PostEffectsGlowRecord(lifted::Regs& ctx) {
@@ -459,7 +446,7 @@ void hooks::PostEffectsGlowRecord(lifted::Regs& ctx) {
     ctx.r3.u64 = glow;
   }
   if (!r3) {
-    // The original would write the list's slots in 360 order.
+    // The original recorded into the 360 command list, gone.
     base::Unreached("sub_821379D8's original (Glow::Record)");
   }
   ctx.r3.u64 = *r3;
@@ -546,16 +533,9 @@ ITC_DIRECT_ENTRY(82133070) {
   }
   ctx.r3.u64 = *r3;
 }
-// PostEffect::RecordPixelBool: r4 = the command list, r5 = the value, r6 =
-// the register; the program stops when the list is full (the original
-// would write the list's slots in 360 order).
-ITC_DIRECT_ENTRY(82133D70) {
-  const std::optional<uint32_t> r3 = RecordPixelBool(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
-  if (!r3) {
-    base::Unreached("sub_82133D70's original (PostEffect::RecordPixelBool)");
-  }
-  ctx.r3.u64 = *r3;
-}
+// PostEffect::RecordPixelBool: r5 = the value, r6 = the register (r4, the
+// 360 command list, gone, not read); r3 left as it was.
+ITC_DIRECT_ENTRY(82133D70) { RecordPixelBool(ctx.r5.u32, ctx.r6.u32); }
 // The constructors: r3 = the object, r4 = the table entry (r1 = the stack,
 // as PostEffects::Create's plain C++ passes its frame); r3 = the object.
 ITC_DIRECT_ENTRY(82135008) {
@@ -616,8 +596,8 @@ ITC_DIRECT_ENTRY(82136E30) {
   ctx.r3.u64 = r3;
 }
 // Glow::RecordStar: r3 = the glow (r1 = Glow::Record's frame); where the
-// plain C++ declines (no room, more passes or lines than it takes), the
-// program stops: the original would write the list's slots in 360 order.
+// plain C++ declines (more passes or lines than it takes), the program
+// stops: the original recorded into the 360 command list, gone.
 ITC_DIRECT_ENTRY(82136FA8) {
   ctx.fpscr.disableFlushMode();
   const uint64_t lr = ctx.lr;

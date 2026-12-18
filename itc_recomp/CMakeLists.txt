@@ -122,7 +122,6 @@ set(ITC_SOURCES
     src/ui_movies/keys.cpp
     src/ui_movies/animation.cpp
     src/ui_movies/track_properties.cpp
-    src/ui_movies/recording.cpp
     src/ui_movies/draw.cpp
     src/ui_movies/files.cpp
     src/hooks/ui_movies_game.cpp

@@ -7,11 +7,12 @@
 #include "c_runtime/strings.h"
 #include "guest.h"
 #include "memory/heap.h"
-#include "schema/command_list.h"
 #include "schema/strings_and_font.h"
 #include "strings_and_font/steps.h"
 
+#include <bit>
 #include <cmath>
+#include <cstring>
 
 namespace strings_and_font {
 
@@ -38,15 +39,20 @@ bool IsColor(uint32_t c) { return (c > 0xFFF5 && c <= 0xFFFF) || c == kColor; }
 uint32_t Params(uint32_t font) { return Font(font).params().address; }
 
 // A glyph's vertex (24 bytes: f32 x, y, z, u32 color, f32 u, v). The
-// vertices are in FontDrawVertices' scratch block, host order (written by
-// command_list's host-order stores, which reach any heap address).
+// vertices are in FontDrawVertices' scratch block, host order (stored
+// through guest::Pointer as host words: our draws copy them as they are).
+void StoreHostWord(uint32_t address, uint32_t value) {
+  std::memcpy(guest::Pointer(address), &value, 4);
+}
 struct Vertex {
   uint32_t address;
   double load(uint32_t offset) const {
-    return double(command_list::LoadFloat(address + offset));
+    float value;
+    std::memcpy(&value, guest::Pointer(address + offset), 4);
+    return double(value);
   }
   void store(uint32_t offset, float value) const {
-    command_list::StoreFloat(address + offset, value);
+    StoreHostWord(address + offset, std::bit_cast<uint32_t>(value));
   }
   double x() const { return load(0); }
   double y() const { return load(4); }
@@ -468,7 +474,7 @@ bool FontAddGlyph(uint32_t font, uint32_t c, uint32_t color, double x, double y)
   const Vertex vertices{write};
   for (const Store& store : stores) {
     if (store.word) {
-      command_list::Store(write + store.offset, color);
+      StoreHostWord(write + store.offset, color);
     } else {
       vertices.store(store.offset, float(store.value));
     }
@@ -581,8 +587,8 @@ DrawPassResult FontDrawVertices(uint32_t font, uint32_t text, uint32_t counts[4]
   if (FontRotated(font)) {
     return {DrawPassResult::kOriginal, 0};
   }
-  // The scratch block, grown as needed (the writers store through
-  // command_list's host-order stores, which reach any heap address).
+  // The scratch block, grown as needed (the writers store host words
+  // through guest::Pointer).
   static uint32_t scratch = 0, scratch_size = 0;
   uint32_t needed = 0;
   for (uint32_t i = 0; i < 4; i++) {
@@ -607,7 +613,7 @@ DrawPassResult FontDrawVertices(uint32_t font, uint32_t text, uint32_t counts[4]
   for (uint32_t i = 0; i < 4; i++) {
     counts[i] = guest::LoadU32(kCounts + 4 * i) * 6;
     if (counts[i]) {
-      const uint8_t* from = command_list::Bytes(guest::LoadU32(kStarts + 4 * i));
+      const uint8_t* from = guest::Pointer(guest::LoadU32(kStarts + 4 * i));
       vertices.insert(vertices.end(), from, from + size_t(counts[i]) * 24);
     }
   }

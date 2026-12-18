@@ -53,11 +53,10 @@ ITC_FLAG_BOOL(native_cameras, true, "ITC",
               "sub_820AA2D0, UpdateEntries sub_820AA550 (no adapter: only Update's, Set's and LookAt's plain C++ "
               "call it, and the flag switches them), Update sub_820AAE40, Set sub_820AAE48 and "
               "LookAt sub_820AAF68 (no adapter: only GarageCamera::Update's plain C++ calls it); CameraPass::Update sub_820A3978, its frame interpolation's notes kept, and "
-              "CameraPass::RecordViewport sub_820A0978, without the command list's "
-              "diagnostics, and CameraPass::FromViewport sub_820AA4A8; RecordClear sub_8209FA38, "
-              "without the command list's diagnostics; CameraPasses::RecordBegins sub_8209F8A0 and "
+              "CameraPass::RecordViewport sub_820A0978 and CameraPass::FromViewport sub_820AA4A8; "
+              "RecordClear sub_8209FA38; CameraPasses::RecordBegins sub_8209F8A0 and "
               "RecordEnds sub_8209F900 (in their diagnostics' wrappers) with CameraPass::RecordBegin "
-              "sub_820A0CC0 and RecordEnd sub_820A1C30, without the command list's diagnostics; "
+              "sub_820A0CC0 and RecordEnd sub_820A1C30; "
               "CameraPasses::MakeRenderTarget sub_8209FBF0 with its case 0 sub_8209FC7C and "
               "CameraPass::SetUpSurfaces sub_820A2F40 with its types 0-2 chunk sub_820A2F94, with "
               "--native_video_output, --native_graphics_resources and --native_heap; CameraPass::Init "
@@ -78,9 +77,8 @@ ITC_FLAG_DECLARE(bool, native_graphics_resources);
     return;                           \
   }
 
-// The same for the recorders (their originals write the command list's slots
-// in 360 order, which are host order now: command_list.h): the flag off
-// stops the program, named.
+// The same for the recorders (their originals recorded into the 360 command
+// list, gone): the flag off stops the program, named.
 #define ITC_CAMERAS_RECORDER_FALLBACK(address)                              \
   REX_FUNC_PROLOGUE();                                                      \
   if (!ITC_FLAG(native_cameras)) {                                          \
@@ -496,13 +494,6 @@ ITC_NATIVE_ENTRY_ALWAYS(820AA2D0) {
 
 // --- CameraPass::Update and its viewport recording ---
 
-// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
-// with any of them on, the recording would run the original, which writes
-// the slots in 360 order (host order since 2026-12-14, command_list.h): the
-// program stops instead (command_list::HostOrderStop).
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
-
 namespace {
 
 // The render manager ([0x826BABA0], app-start-up.toml's render_app).
@@ -533,52 +524,34 @@ void VtableCall(lifted::Regs& ctx, uint32_t slot, uint32_t return_address) {
 }
 
 // A chunk recorded and handed to the render queue, as RecordViewport and
-// RecordClear do: the command list from the scene ([0x826BABA0]'s slot 8, then
-// slot 1), `record(list)` (the plain C++: its first slot, or nullopt where
-// the original must run), the render queue (slot 8, then slot 2) and its
-// slot 4 (r4 = the chunk, r5 = the key, f1 = 0.0), the calls made from a
-// frame like the original's (`frame_bytes`) with its return addresses
-// (`returns`, in that order). False where the original must run (the
-// command list's diagnostics on, or a chunk its command list calls would
-// print about: then the scene's getters have been called once more than the
-// original would, never seen in play).
-bool RecordAndSubmit(lifted::Regs& ctx, uint32_t frame_bytes,
-                     const uint32_t (&returns)[5], uint32_t key,
-                     base::FunctionRef<std::optional<uint32_t>(uint32_t list)> record) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    return false;
-  }
+// RecordClear do: `record()` (the plain C++: the chunk), the render queue
+// (the scene's: [0x826BABA0]'s slot 8, then slot 2) and its slot 4 (r4 =
+// the chunk, r5 = the key, f1 = 0.0), the calls made from a frame like the
+// original's (`frame_bytes`) with its return addresses (`returns`; the
+// first two were the original's getters of the 360 command list, gone,
+// no longer called).
+void RecordAndSubmit(lifted::Regs& ctx, uint32_t frame_bytes, const uint32_t (&returns)[5],
+                     uint32_t key, base::FunctionRef<uint32_t()> record) {
   const uint64_t lr = ctx.lr;
-  std::optional<uint32_t> chunk;
   guest_call::InFrame(ctx, frame_bytes, returns[0], [&](uint32_t) {
-    ctx.r3.u64 = AppG::render_app().address;
-    VtableCall(ctx, 8, returns[0]);
-    VtableCall(ctx, 1, returns[1]);
-    chunk = record(ctx.r3.u32);
-    if (!chunk) {
-      return;
-    }
+    const uint32_t chunk = record();
     ctx.r3.u64 = AppG::render_app().address;
     VtableCall(ctx, 8, returns[2]);
     VtableCall(ctx, 2, returns[3]);
     ctx.fpscr.disableFlushMode();
     ctx.f1.f64 = double(guest::LoadFloat(0x82000A34));
-    ctx.r4.u64 = *chunk;
+    ctx.r4.u64 = chunk;
     ctx.r5.u64 = key;
     VtableCall(ctx, 4, returns[4]);
   });
   ctx.lr = lr;
-  return chunk.has_value();
 }
 
 // CameraPass::RecordViewport's: its frame is 144 bytes.
-bool RecordViewportCalls(lifted::Regs& ctx, uint32_t pass, uint32_t key) {
+void RecordViewportCalls(lifted::Regs& ctx, uint32_t pass, uint32_t key) {
   static constexpr uint32_t kReturns[5] = {0x820A09A8, 0x820A09B8, 0x820A0A88, 0x820A0A98,
                                            0x820A0AB4};
-  return RecordAndSubmit(ctx, 144, kReturns, key, [&](uint32_t list) {
-    return cameras::RecordViewport(list, pass);
-  });
+  RecordAndSubmit(ctx, 144, kReturns, key, [&] { return cameras::RecordViewport(pass); });
 }
 
 // The record passes' guest calls by type: the getters' (scene slot 8, then
@@ -607,33 +580,16 @@ void Submit(lifted::Regs& ctx, const cameras::Submissions& subs, const Route& ro
 }
 
 // A record pass (RecordBegin or RecordEnd): from a frame like the original's
-// (176 bytes), the scene's getters for the list (slot 8, then slot 1, with
-// `list_returns`), `record(list)` (the plain C++), then the chunks handed on.
-// False where the original must run (the command list's diagnostics on, or
-// a chunk its command list calls would print about: then the scene's getters
-// have been called once more than the original would, never seen in play).
-bool RecordPass(lifted::Regs& ctx, const uint32_t (&list_returns)[2],
-                const Route& route,
-                base::FunctionRef<std::optional<cameras::Submissions>(uint32_t list)> record) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    return false;
-  }
+// (176 bytes; `first_return` the original's first call's, the getter of the
+// 360 command list, gone, no longer called), `record()` (the plain C++),
+// then the chunks handed on.
+void RecordPass(lifted::Regs& ctx, uint32_t first_return, const Route& route,
+                base::FunctionRef<cameras::Submissions()> record) {
   const uint64_t lr = ctx.lr;
-  bool done = false;
-  guest_call::InFrame(ctx, 176, list_returns[0], [&](uint32_t) {
-    ctx.r3.u64 = AppG::render_app().address;
-    VtableCall(ctx, 8, list_returns[0]);
-    VtableCall(ctx, 1, list_returns[1]);
-    const std::optional<cameras::Submissions> subs = record(ctx.r3.u32);
-    if (!subs) {
-      return;
-    }
-    done = true;
-    Submit(ctx, *subs, route);
+  guest_call::InFrame(ctx, 176, first_return, [&](uint32_t) {
+    Submit(ctx, record(), route);
   });
   ctx.lr = lr;
-  return done;
 }
 
 Route BeginRoute(uint32_t type) {
@@ -690,16 +646,12 @@ Route EndRoute(uint32_t type) {
 // calls).
 ITC_NATIVE_ENTRY_ALWAYS(820A0CC0) {
   ITC_CAMERAS_RECORDER_FALLBACK(820A0CC0)
-  if (!hooks::CameraPassRecordBegin(ctx)) {
-    base::Unreached("sub_820A0CC0 CameraPass::RecordBegin's original");
-  }
+  hooks::CameraPassRecordBegin(ctx);
 }
 
 ITC_NATIVE_ENTRY_ALWAYS(820A1C30) {
   ITC_CAMERAS_RECORDER_FALLBACK(820A1C30)
-  if (!hooks::CameraPassRecordEnd(ctx)) {
-    base::Unreached("sub_820A1C30 CameraPass::RecordEnd's original");
-  }
+  hooks::CameraPassRecordEnd(ctx);
 }
 
 // CameraPass::RecordViewport: r3 = the pass, r4 = the sort key.
@@ -753,42 +705,28 @@ ITC_REGS_STEP(RecordClear) {
   static constexpr uint32_t kReturns[5] = {0x8209FA6C, 0x8209FA7C, 0x8209FB44, 0x8209FB54,
                                            0x8209FB74};
   const uint32_t flags = ctx.r5.u32, color = ctx.r6.u32, depth = ctx.r7.u32;
-  if (!RecordAndSubmit(ctx, 160, kReturns, ctx.r4.u32, [&](uint32_t list) {
-        return cameras::RecordClear(list, flags, color, depth);
-      })) {
-    base::Unreached("sub_8209FA38 RecordClear's original");
-  }
+  RecordAndSubmit(ctx, 160, kReturns, ctx.r4.u32,
+                  [&] { return cameras::RecordClear(flags, color, depth); });
 }
 
-bool CameraPassRecordBegin(lifted::Regs& ctx) {
-  static constexpr uint32_t kList[2] = {0x820A0CEC, 0x820A0CFC};
+void CameraPassRecordBegin(lifted::Regs& ctx) {
   const uint32_t pass = ctx.r3.u32;
   const Route route = BeginRoute(schema::CameraPass(pass).type());
-  if (!RecordPass(ctx, kList, route,
-                  [&](uint32_t list) { return cameras::RecordBegin(list, pass); })) {
-    ctx.r3.u64 = pass;
-    return false;
-  }
-  return true;
+  RecordPass(ctx, 0x820A0CEC, route, [&] { return cameras::RecordBegin(pass); });
 }
 
-bool CameraPassRecordEnd(lifted::Regs& ctx) {
-  static constexpr uint32_t kList[2] = {0x820A1C5C, 0x820A1C6C};
+void CameraPassRecordEnd(lifted::Regs& ctx) {
   const uint32_t pass = ctx.r3.u32;
   const Route route = EndRoute(schema::CameraPass(pass).type());
-  if (!RecordPass(ctx, kList, route, [&](uint32_t list) {
-        return cameras::RecordEnd(list, pass, [&](uint32_t id) {
-          // Through its override (the diagnostics' wrapper), as the original.
-          ctx.r3.u64 = id;
-          ctx.lr = route.render_target;
-          lifted::Enter(ctx, game::CameraPasses::RenderTarget);
-          return ctx.r3.u32;
-        });
-      })) {
-    ctx.r3.u64 = pass;
-    return false;
-  }
-  return true;
+  RecordPass(ctx, 0x820A1C5C, route, [&] {
+    return cameras::RecordEnd(pass, [&](uint32_t id) {
+      // Through its override (the diagnostics' wrapper), as the original.
+      ctx.r3.u64 = id;
+      ctx.lr = route.render_target;
+      lifted::Enter(ctx, game::CameraPasses::RenderTarget);
+      return ctx.r3.u32;
+    });
+  });
 }
 
 ITC_REGS_STEP(CameraPassesRecordBegins) {
@@ -797,9 +735,10 @@ ITC_REGS_STEP(CameraPassesRecordBegins) {
     cameras::RecordBegins([&](uint32_t pass) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F8D4;
-      if (!ITC_FLAG(native_cameras) || !CameraPassRecordBegin(ctx)) {
+      if (!ITC_FLAG(native_cameras)) {
         base::Unreached("sub_820A0CC0 CameraPass::RecordBegin's original");
       }
+      CameraPassRecordBegin(ctx);
     });
   });
   ctx.lr = lr;
@@ -811,9 +750,10 @@ ITC_REGS_STEP(CameraPassesRecordEnds) {
     cameras::RecordEnds([&](uint32_t pass) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F934;
-      if (!ITC_FLAG(native_cameras) || !CameraPassRecordEnd(ctx)) {
+      if (!ITC_FLAG(native_cameras)) {
         base::Unreached("sub_820A1C30 CameraPass::RecordEnd's original");
       }
+      CameraPassRecordEnd(ctx);
     });
   });
   ctx.lr = lr;
@@ -822,9 +762,7 @@ ITC_REGS_STEP(CameraPassesRecordEnds) {
 ITC_REGS_STEP(CameraPassRecordViewport) {
   const uint32_t pass = ctx.r3.u32;
   const uint64_t key = ctx.r4.u64;
-  if (!RecordViewportCalls(ctx, pass, uint32_t(key))) {
-    base::Unreached("sub_820A0978 CameraPass::RecordViewport's original");
-  }
+  RecordViewportCalls(ctx, pass, uint32_t(key));
 }
 
 bool CameraPassUpdate(lifted::Regs& ctx) {
@@ -837,9 +775,7 @@ bool CameraPassUpdate(lifted::Regs& ctx) {
   guest_call::InFrame(ctx, 272, 0x820A39C0, [&](uint32_t frame) {
     ctx.fpscr.disableFlushMode();
     done = cameras::PassUpdate(pass, frame, [&](uint32_t key) {
-      if (!RecordViewportCalls(ctx, pass, key)) {
-        base::Unreached("sub_820A0978 CameraPass::RecordViewport's original");
-      }
+      RecordViewportCalls(ctx, pass, key);
     });
   });
   ctx.lr = lr;

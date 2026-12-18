@@ -52,20 +52,6 @@ ITC_FLAG_BOOL(native_ui_movies, true, "ITC",
               "natively instead of through the translated code (same results; checked by "
               "--run_harnesses=ui_movies)");
 
-// AllocateSlots's diagnostics (hooks/command_list.cpp) note each slot's caller: with
-// any of them on, the recorders ran the originals, which store the slots in
-// 360 order; since the slots are host order (command_list.h) those paths
-// stop the program instead (command_list::HostOrderStop).
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
-
-namespace {
-bool SlotDiagnostics() {
-  return ITC_FLAG(log_slot_callers) ||
-         ITC_FLAG(log_recording_by_pass);
-}
-}  // namespace
-
 // An accessor: r3 = the object, r4 = i; returns the address (or the pointer)
 // `native` gives.
 #define UI_MOVIE_ACCESSOR(address, expression)    \
@@ -145,24 +131,19 @@ void Submit(lifted::Regs& ctx, uint32_t frame_bytes, uint32_t return_address,
 constexpr uint32_t kQuadDepth = schema::UiMoviesGlobals::zero_address();
 constexpr uint32_t kClipResetDepth = schema::UiMoviesGlobals::clip_reset_depth_address();
 
-// The command list the recorders record into.
-uint32_t MovieCommandList() {
-  return schema::UiMoviesGlobals::command_list<schema::View>().address;
-}
-
 // A quad recorder: r3 = the quad, r4 = the key (f1 isn't read). Drawn by
 // our renderer (docs/shader-rework-step4-hud.md): the quad's vertices to our
 // list for its bucket, and only that list's marker handed to the render
 // queue when the list is new.
 bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
-  if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics()) {
+  if (!ITC_FLAG(native_ui_movies)) {
     return false;
   }
   const uint32_t key = ctx.r4.u32;
   const uint32_t queue = schema::UiMoviesGlobals::renderer().address;
   debug::MovieBlinkLog_Quad(ctx.r3.u32, textured);
   draws::ui::AddQuad(queue, key, ctx.r3.u32);
-  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(MovieCommandList())) {
+  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor()) {
     Submit(ctx, 160, return_address, *marker, key, kQuadDepth);
     draws::ui::NoteAdded(queue);
   }
@@ -170,9 +151,9 @@ bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
 }
 }  // namespace
 
-// sub_8259DAD0: a textured quad or primitive drawn by our renderer. Where
-// ours declines (the flag off, the slot diagnostics), the original would
-// store the slots in 360 order: stopped.
+// sub_8259DAD0: a textured quad or primitive drawn by our renderer. With
+// the flag off the original would record into the 360 command list, gone:
+// stopped.
 ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
   
   if (!RecordQuad(ctx, true, 0x8259E090)) {
@@ -194,8 +175,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
 // scissor state after the quads and texts, which our renderer draws with
 // their own scissors: nothing is recorded (docs/shader-rework-step4-hud.md).
 ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
-  if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics()) {
-    // The original stores the slots in 360 order (command_list.h).
+  if (!ITC_FLAG(native_ui_movies)) {
+    // The original recorded into the 360 command list, gone.
     base::Unreached("UiMovie's clip and state reset recorder's original (sub_8259D7B0)");
   }
 }

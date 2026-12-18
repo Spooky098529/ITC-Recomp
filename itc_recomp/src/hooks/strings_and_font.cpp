@@ -51,8 +51,8 @@ ITC_FLAG_BOOL(native_strings_and_font, true, "ITC",
               "Strings::CopyPage sub_8210A5E8, "
               "the font's pixel shader entries sub_825D9590, Font::SetParams sub_82108368 (and "
               "under Font::TextWidth sub_82108B30, which has no adapter: its caller "
-              "UiMovie::ScrollOffset is switched by --native_ui_movies_game), Font::DrawPass sub_82109EF0 (without the "
-              "command list's diagnostics; with Font::CountGlyphs sub_82108210, "
+              "UiMovie::ScrollOffset is switched by --native_ui_movies_game), Font::DrawPass sub_82109EF0 (with "
+              "Font::CountGlyphs sub_82108210, "
               "Font::BuildVertices sub_82109AA8, Font::LineX sub_82108FE0 with Font::LineWidth "
               "sub_82108458 and sub_82108810, Font::LineY sub_82108568, Font::AddGlyph "
               "sub_82109560, Font::ClipGlyph sub_82108C90 and Font::OutCode sub_821082A0, no "
@@ -70,14 +70,6 @@ ITC_FLAG_BOOL(native_strings_and_font, true, "ITC",
 using namespace strings_and_font;
 
 hooks::GuestStandIn hooks::g_text_draw_stand_in = nullptr;
-
-// The command list's diagnostics (hooks/command_list.cpp) see the slots the
-// originals allocate through AllocateSlots: with any of them on, the
-// originals ran. Since the slots are host order (2026-12-14,
-// command_list.h), Font::DrawPass's original would write them 360 order:
-// those paths stop the program instead (DrawPassOriginalStop).
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 #define ITC_STRINGS_AND_FONT_FALLBACK(address) \
   REX_FUNC_PROLOGUE();                         \
@@ -229,14 +221,9 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9590) {
 
 namespace {
 
-bool SlotDiagnostics() {
-  return ITC_FLAG(log_slot_callers) ||
-         ITC_FLAG(log_recording_by_pass);
-}
-
-// Font::DrawPass's original (lifted, 360 order) would record into the
-// host-order slots: --native_strings_and_font off, the slot diagnostics on,
-// pass 1 (the second pass) or rotated text. None is seen in play. Font::Draw's and Text::Draw's originals reach
+// Font::DrawPass's original (lifted) recorded into the 360 command list,
+// gone: --native_strings_and_font off, pass 1 (the second pass) or rotated
+// text. None is seen in play. Font::Draw's and Text::Draw's originals reach
 // DrawPass through this adapter, so they stop here too.
 [[noreturn]] void DrawPassOriginalStop() {
   base::Unreached("Font::DrawPass's original (sub_82109EF0)");
@@ -274,7 +261,7 @@ bool DrawPass(lifted::Regs& ctx, uint32_t font, uint32_t text) {
   }
   draws::ui::AddText(queue, uint32_t(bucket), f.page().texture().address, counts, vertices,
                      clip);
-  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor(f.command_list().address)) {
+  if (const std::optional<uint32_t> marker = draws::ui::MarkerFor()) {
     guest_call::InFrame(ctx, 192, 0x8210A3F0, [&](uint32_t) {
       ctx.fpscr.disableFlushMode();
       ctx.f1.f64 = double(schema::StringsAndFontGlobals::zero());
@@ -310,12 +297,12 @@ void FontDraw(lifted::Regs& ctx, SetUp set_up) {
 }  // namespace
 
 // Font::DrawPass: r3 = the font, r4 = the text, r5 = the pass. Where the
-// original would have run (pass 1, never in play; the command list's
-// diagnostics on; rotated text; the flag off), the
-// program stops: the original writes the slots 360 order.
+// original would have run (pass 1, never in play; rotated text; the flag
+// off), the program stops: the original recorded into the 360 command list,
+// gone.
 ITC_NATIVE_ENTRY_ALWAYS(82109EF0) {
   REX_FUNC_PROLOGUE();
-  if (!ITC_FLAG(native_strings_and_font) || ctx.r5.u32 != 0 || SlotDiagnostics()) {
+  if (!ITC_FLAG(native_strings_and_font) || ctx.r5.u32 != 0) {
     DrawPassOriginalStop();
   }
   const uint64_t lr = ctx.lr;
@@ -329,7 +316,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82109EF0) {
 // Font::Draw: r3 = the font, r4 = the draw parameters, r5 = the text.
 ITC_NATIVE_ENTRY_ALWAYS(8210A400) {
   ITC_STRINGS_AND_FONT_FALLBACK(8210A400)
-  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0 || SlotDiagnostics()) {
+  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0) {
     lifted::original::c8210A400(ctx);
     return;
   }
@@ -352,7 +339,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8210A758) {
     lifted::original::c8210A758(ctx);
     return;
   }
-  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0 || SlotDiagnostics()) {
+  if (schema::FontDrawParams(ctx.r4.u32).second_pass() != 0) {
     lifted::original::c8210A758(ctx);
     return;
   }

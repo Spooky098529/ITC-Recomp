@@ -664,14 +664,15 @@ uint32_t View2Construct(uint32_t camera, uint32_t viewport, uint32_t car,
 void View2Update(uint32_t camera, uint32_t frame,
                  const VideoOutputCall& video_output);
 
-// The garage camera's guest calls: the scene's render queue and command
-// list (the app interface [0x826BABA0]'s slot 8, then that object's slot
-// 2; slot 8 again, then slot 1: four guest calls from the garage camera's
-// `frame` with its return addresses), and CameraPass::Update on `pass` as
+// The garage camera's guest calls: the scene's render queue (the app
+// interface [0x826BABA0]'s slot 8, then that object's slot 2, from the
+// garage camera's `frame` with its return addresses; the original then asked
+// slot 8 and slot 1 for the 360 command list, gone), and CameraPass::Update
+// on `pass` as
 // CameraPass::FromViewport's tail (from FromViewport's 112-byte frame below
 // `frame`, through the wrapper that keeps its diagnostics).
 struct GarageCalls {
-  std::function<std::pair<uint32_t, uint32_t>(uint32_t frame)> queue_and_list;
+  std::function<uint32_t(uint32_t frame)> queue;
   std::function<void(uint32_t pass, uint32_t frame)> pass_update;
 };
 // Whether GarageUpdate's tan (of the camera's +224 times pi/180, the float

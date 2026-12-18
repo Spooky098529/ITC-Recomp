@@ -111,7 +111,7 @@ int32_t TurnSide(const float a[4], const float b[4], float zero) {
   return y > zero ? 1 : -1;
 }
 
-std::optional<uint32_t> RecordScreenRect(uint32_t list, uint32_t rect) {
+uint32_t RecordScreenRect(uint32_t rect) {
   // The quad: four vertices (x, y, 1.0, white, u, v) at the rectangle's
   // corners, the integers converted to floats (the sums wrapping at 32
   // bits, as the original's), drawn as its strip's two triangles (0, 1, 2
@@ -158,7 +158,7 @@ std::optional<uint32_t> RecordScreenRect(uint32_t list, uint32_t rect) {
   sprite.texture.mip_filter = 2;
   sprite.texture.address_u = sprite.texture.address_v = 2;
   const uint32_t ours = draws::sprites::Add(sprite, tri);
-  return draws::sprites::RecordMarker(list, ours);
+  return draws::sprites::RecordMarker(ours);
 }
 
 }  // namespace sprites

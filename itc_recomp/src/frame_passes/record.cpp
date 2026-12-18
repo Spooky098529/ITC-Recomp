@@ -7,7 +7,6 @@
 #include "frame_passes/record.h"
 
 #include "base/log.h"
-#include "schema/command_list.h"
 #include "schema/frame_passes.h"
 
 namespace frame_passes {
@@ -49,13 +48,10 @@ bool Record(uint32_t passes, uint32_t frame, const RecordCalls& calls) {
   (void)frame;  // the original kept the heads and passed floats in it
   const schema::FramePasses p(passes);
   const uint32_t scene = calls.vcall(p.services().address, 12, 0x82096440);
-  const uint32_t list = calls.vcall(scene, 4, 0x82096454);
   const uint32_t queue = calls.vcall(scene, 8, 0x8209646C);
-  // Declined where a chunk is open, the list hasn't room for the markers,
-  // or this's slots 5 and 6 aren't the recorders.
+  // Declined where this's slots 5 and 6 aren't the recorders.
   const auto vtable = p.vtable();
-  if (!draws::frame::MarkersFit(list, record::kHeads) ||
-      vtable.slot_5_record_constants() != kRecordConstants ||
+  if (vtable.slot_5_record_constants() != kRecordConstants ||
       vtable.slot_6_record_samplers() != kRecordSamplers) {
     return false;
   }
@@ -69,15 +65,15 @@ bool Record(uint32_t passes, uint32_t frame, const RecordCalls& calls) {
   record::RecordPart1(r);
   record::RecordPart2(r);
   record::RecordPart3(r);
-  // Each head's marker chunk on the list (room checked above).
+  // Each head's marker chunk.
   uint32_t markers[record::kHeads + 1] = {};
   for (uint32_t h = 0; h < r.heads.size() && h < record::kHeads; h++) {
-    markers[h + 1] = r.heads[h].Marker(list).value_or(0);
+    markers[h + 1] = r.heads[h].Marker();
   }
   for (const Add& add : kAdds) {
     calls.add(queue, add.head <= record::kHeads ? markers[add.head] : 0, add.bucket, add.lr);
   }
-  calls.record_passes(list);
+  calls.record_passes();
   calls.primitive_reset();
   return true;
 }

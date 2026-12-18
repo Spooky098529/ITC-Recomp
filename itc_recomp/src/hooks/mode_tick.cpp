@@ -118,12 +118,6 @@ ITC_NATIVE_ENTRY_ALWAYS(8209EEC8) {
 
 // --- ScreenFades::Update and its recording ---
 
-// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
-// with any of them on, the original would run; it writes 360 order, the
-// slots are host order (command_list.h), so the program stops instead.
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
-
 namespace {
 
 // A call through slot `slot` of r3's vtable, returning to `return_address`.
@@ -163,50 +157,33 @@ void Submit(lifted::Regs& ctx, uint32_t queue, uint32_t chunk, uint32_t key,
 }
 
 // ScreenFades::RecordScissor (r3 = the key, f1 = -10,000.0, not read) from
-// a 160-byte frame like the original's: the scene's command list and render
-// queue (four getters), then the two chunks natively, each handed on; where
-// they wouldn't fit, the program stops (the original would write the
-// host-order slots in 360 order; never seen in play).
+// a 160-byte frame like the original's: the scene's render queue (two
+// getters; the original's first two fetched the 360 command list, gone),
+// then the two chunks natively, each handed on.
 void RecordScissor(lifted::Regs& ctx, uint32_t key) {
-  bool fit = false;
   guest_call::InFrame(ctx, 160, 0x8209CE90, [&](uint32_t) {
-    ctx.r3.u64 = schema::ModeTickGlobals::app_interface();
-    VtableCall(ctx, 8, 0x8209CE90);
-    VtableCall(ctx, 1, 0x8209CEA0);
-    const uint32_t list = ctx.r3.u32;
     ctx.r3.u64 = schema::ModeTickGlobals::app_interface();
     VtableCall(ctx, 8, 0x8209CEBC);
     VtableCall(ctx, 2, 0x8209CECC);
     const uint32_t queue = ctx.r3.u32;
-    if (!mode_tick::ScissorChunksFit(list)) {
-      return;
-    }
-    fit = true;
-    Submit(ctx, queue, mode_tick::RecordScissorChunk(list), key,
+    Submit(ctx, queue, mode_tick::RecordScissorChunk(), key,
            schema::ModeTickGlobals::scissor_depth_0_address(), 0x8209CF90);
-    Submit(ctx, queue, mode_tick::RecordScissorEndChunk(list), key,
+    Submit(ctx, queue, mode_tick::RecordScissorEndChunk(), key,
            schema::ModeTickGlobals::scissor_depth_1_address(), 0x8209D030);
   });
-  if (!fit) {
-    // The original would record its chunks in 360 order into the host-order
-    // slots (command_list.h): never seen in play (a chunk open, the list
-    // full).
-    base::Unreached("ScreenFades::RecordScissor's original (sub_8209CE68)");
-  }
 }
 
 // ColorRect::RecordFlat (r3 = the rectangle, r4 = the camera pass, r5 = the
 // key) drawn by our renderer (draws::ui::AddColorRect,
-// docs/shader-rework-step4-hud.md): only our list's marker, when the list is
-// new, is recorded on the command list at [0x826D83D4] and handed to the
-// render queue at [0x826D83D0] where the original's chunk went, from a
-// 368-byte frame like the original's.
+// docs/shader-rework-step4-hud.md): only our list's marker chunk, when the
+// list is new, is handed to the render queue at [0x826D83D0] where the
+// original's chunk went, from a 368-byte frame like the original's.
 void RecordColorRect(lifted::Regs& ctx, uint32_t rect, uint32_t key) {
   ITC_NATIVE_RUNNING("sub_8217A370 ColorRect::RecordFlat");
   const uint32_t queue = schema::ModeTickGlobals::color_rect_queue();
   draws::ui::AddColorRect(queue, key, rect);
   if (const std::optional<uint32_t> marker =
-          draws::ui::MarkerFor(schema::ModeTickGlobals::color_rect_list())) {
+          draws::ui::MarkerFor()) {
     guest_call::InFrame(ctx, 368, 0x8217A74C, [&](uint32_t) {
       Submit(ctx, queue, *marker, key, schema::ModeTickGlobals::float_zero_address(),
              0x8217A74C);
@@ -218,12 +195,6 @@ void RecordColorRect(lifted::Regs& ctx, uint32_t rect, uint32_t key) {
 }  // namespace
 
 void hooks::ModeTickScreenFadesUpdate(lifted::Regs& ctx) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    // The original records its chunks in 360 order: the slots are host
-    // order (command_list.h).
-    base::Unreached("ScreenFades::Update's original (sub_8209D130) with the slot diagnostics");
-  }
   const uint64_t lr = ctx.lr;
   uint32_t r3 = 0;
   guest_call::InFrame(ctx, kScreenFadesUpdateFrame, 0x8209D348, [&](uint32_t frame) {
@@ -285,23 +256,13 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9518) {
 // RecordScissor (r3 = the key; r3 as the render queue's last call leaves
 // it) and ColorRect::RecordFlat (r3 = the rectangle, r4 = the camera pass,
 // not read, r5 = the key), as ScreenFades::Update's native body runs them;
-// lr put back. With the command list's diagnostics on, or where the plain
-// C++ declines, the program stops: the originals would write the host-order
-// slots in 360 order (command_list.h).
+// lr put back.
 ITC_DIRECT_ENTRY(8209CE68) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    base::Unreached("ScreenFades::RecordScissor's original (sub_8209CE68) with the slot diagnostics");
-  }
   const uint64_t lr = ctx.lr;
   RecordScissor(ctx, ctx.r3.u32);
   ctx.lr = lr;
 }
 ITC_DIRECT_ENTRY(8217A370) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    base::Unreached("ColorRect::RecordFlat's original (sub_8217A370) with the slot diagnostics");
-  }
   const uint64_t lr = ctx.lr;
   RecordColorRect(ctx, ctx.r3.u32, ctx.r5.u32);
   ctx.lr = lr;

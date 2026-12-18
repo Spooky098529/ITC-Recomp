@@ -191,23 +191,21 @@ uint32_t ScreenFadesUpdate(uint32_t frame,
 }
 
 // The fades' chunks are pass lists of ours since step 5 of the shader
-// rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md), their
-// marker chunks recorded in the chunks' places.
-bool ScissorChunksFit(uint32_t list) { return draws::frame::MarkersFit(list, 2); }
-
-uint32_t RecordScissorChunk(uint32_t list) {
+// rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md), with
+// marker chunks in the chunks' places.
+uint32_t RecordScissorChunk() {
   ITC_NATIVE_RUNNING("sub_8209CE68 ScreenFades::RecordScissor");
   // Command 31: the scissor on, over the 1280x720 screen.
   draws::frame::Chain chain;
   chain.Scissor(0, 0, 1280, 720);
-  return chain.Marker(list).value_or(0);
+  return chain.Marker();
 }
 
-uint32_t RecordScissorEndChunk(uint32_t list) {
+uint32_t RecordScissorEndChunk() {
   // Command 1: render state 200 (the scissor) off.
   draws::frame::Chain chain;
   chain.RenderState(200, 0);
-  return chain.Marker(list).value_or(0);
+  return chain.Marker();
 }
 
 MusicIds MusicPlay(uint32_t pcr, uint32_t frame, uint32_t name) {

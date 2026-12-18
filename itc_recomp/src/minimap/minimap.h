@@ -121,12 +121,10 @@ constexpr uint32_t kRecordFlatFrame = 128;
 // (PrimitiveTransform(pass, triangle) with its product at `frame` - 80), the
 // three vertices (x, y, z from +80, +96, +112 and the color as ARGB from the
 // low bytes of +140, +128, +132, +136, 16 bytes on for the others) drawn as
-// a triangle with the vertex color, and a chunk holding only its marker on
-// the list at [0x826D83D4]. Returns the chunk's header, which the adapter
-// hands to the render queue (its slot 4, with the key and 0.0); nullopt where
-// the list has no room for it.
-std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
-                                           uint32_t frame);
+// a triangle with the vertex color, and a chunk holding only its marker.
+// Returns the chunk, which the adapter hands to the render queue (its slot
+// 4, with the key and 0.0).
+uint32_t TriangleRecordFlat(uint32_t triangle, uint32_t pass, uint32_t frame);
 
 // --- The markers' draws ---
 

@@ -2,8 +2,8 @@
 // docs/shader-rework-step4-hud.md): the HUD's and UI movies' quads (the quad
 // recorders' callers: pictures and primitives, the mirror quad, the rival
 // logo), the font's glyphs (Font::DrawPass) and the screen fades' color
-// rectangles (ColorRect::RecordFlat) drawn by our own programs; nothing of
-// them is recorded into the 360 command list but our lists' markers.
+// rectangles (ColorRect::RecordFlat) drawn by our own programs, our lists'
+// marker chunks handed to the render queue.
 //
 // This system's slot: its game thread code lives in draws/ui/ (any .cpp
 // there is built: CMakeLists.txt's glob), its shaders in

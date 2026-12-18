@@ -1,7 +1,6 @@
 // The scene target's passes (scene_target.h,
 // docs/functions/scene-target.md): step for step as the recompiled
-// functions, the command list as plain C++ (src/command_list/), the guest
-// calls through the adapter's callbacks.
+// functions, the guest calls through the adapter's callbacks.
 
 #include "scene_target/scene_target.h"
 
@@ -11,7 +10,6 @@
 #include "draws/frame/frame.h"
 #include "draws/post/post.h"
 #include "schema/app_start_up.h"
-#include "schema/command_list.h"
 #include "schema/scene_target.h"
 
 #include <algorithm>
@@ -36,21 +34,8 @@ void Store64(uint32_t address, uint64_t value) {
   Store(address + 4, uint32_t(value));
 }
 
-// Whether the list has room for `slots` more (a record inside a chunk
-// already open: only the room).
-bool Room(uint32_t list_address, uint64_t slots) {
-  const schema::CommandList list(list_address);
-  return uint64_t(list.used()) + slots < list.capacity();
-}
-// Whether a record opening its own chunk may go on: no chunk open (on this
-// list or another), and room for `slots`.
-bool Ready(uint32_t list, uint64_t slots) {
-  return schema::CommandList(list).chunk_open() == 0 &&
-         schema::CommandListGlobals::open_chunks() == 0 && Room(list, slots);
-}
-
 // --- The passes' ops (draws/frame/frame.h): what the chunks set, as pass
-// lists of ours; nothing but markers is recorded into the list ---
+// lists of ours ---
 
 // Render targets 0-3 all the scene target's color surface, then its depth
 // surface (the 1024 x 576 pair, or with `tile` the tile-sized pair).
@@ -66,43 +51,27 @@ void Targets(draws::frame::Chain& chain, uint32_t scene_address, bool tile) {
 
 }  // namespace
 
-// The targets inside a chunk open on `list` (Glow::Record's): ops of its
-// pending chain (draws/frame/frame.h), its marker put in by the chunk's
-// next draw or end. Declined where the original's 7 slots wouldn't fit;
-// answers the list (r3, which no caller reads).
-std::optional<uint32_t> RecordTargets(uint32_t scene, uint32_t list) {
+// The targets inside an open chunk (Glow::Record's): ops of its pending
+// chain (draws/frame/frame.h), its marker put in by the chunk's next draw
+// or end.
+void RecordTargets(uint32_t scene) {
   ITC_NATIVE_RUNNING("sub_8209AE48 SceneTarget::RecordTargets");
-  if (!Room(list, 7)) {
-    return std::nullopt;
-  }
   Targets(draws::frame::Pending(), scene, false);
-  return list;
 }
 
-std::optional<uint32_t> RecordTileTargets(uint32_t scene, uint32_t list) {
+void RecordTileTargets(uint32_t scene) {
   ITC_NATIVE_RUNNING("sub_8209AF40 SceneTarget::RecordTileTargets");
-  if (!Room(list, 7)) {
-    return std::nullopt;
-  }
   Targets(draws::frame::Pending(), scene, true);
-  return list;
 }
 
-std::optional<uint32_t> RecordBoundTargets(uint32_t list) {
+void RecordBoundTargets() {
   ITC_NATIVE_RUNNING("sub_8209B058 SceneTarget::RecordBoundTargets");
-  return RecordTargets(G::scene_target<schema::View>().address, list);
+  RecordTargets(G::scene_target<schema::View>().address);
 }
 
-std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
-                                               uint32_t frame) {
+uint32_t TexturedRectRecordFlat(uint32_t rect_address, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8217AA98 TexturedRect::RecordFlat");
   const Rect rect(rect_address);
-  const uint32_t list = G::rect_list();
-  // The header, the texture (2), the render states (6), the samplers (3),
-  // 13 and its item, 5, the vertices (6), 15, a slot left as it is and 36.
-  if (!Ready(list, 24)) {
-    return std::nullopt;
-  }
   // Drawn by our renderer (draws/post/post.h); the render and sampler
   // states the chunk set (the replay's later draws inherit them) pass lists
   // around it; the markers in a chunk of their own.
@@ -167,7 +136,7 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
     before.RenderState(304, 0);
     draws::frame::Chain after;
     after.RenderState(304, 1);
-    return draws::frame::Markers(list, {before.list(), ours_list, after.list()});
+    return draws::frame::Markers({before.list(), ours_list, after.list()});
   }
 }
 
@@ -229,34 +198,13 @@ void ScreenRect(uint32_t rect_address, uint32_t width, uint32_t height,
 
 }  // namespace
 
-bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
-                  uint32_t bucket5, uint32_t bucket6, uint32_t bucket7, const PassCalls& calls) {
+void RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t bucket5, uint32_t bucket6,
+                  uint32_t bucket7, const PassCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8209B3D0 SceneTarget::RecordPasses");
   const schema::SceneTarget scene(scene_address);
   // The mode's passes.
   const uint32_t mode = scene.mode();
   const uint32_t bits = mode == 0 ? 7 : mode == 1 ? 4 : mode == 3 ? 1 : mode == 4 ? 8 : 0;
-  // Every slot the scene's list takes, and the rectangles' (24 each, which
-  // may be on the same list): declined when they wouldn't all fit.
-  uint64_t slots = 0, rects = 0;
-  if (bits & 8) {
-    slots += 36;
-    rects++;
-  }
-  if (bits & 1) {
-    slots += 23;
-  }
-  if (bits & 6) {
-    slots += (bits & 2) ? 36 : 30;
-    rects += (bits & 2) ? 1 : 0;
-  }
-  if (bits & 4) {
-    slots += 12;
-    rects++;
-  }
-  if (!Ready(list, slots + 24 * rects)) {
-    return false;
-  }
   // r5 and r6 in the caller's frame, the bits at +80.
   Store(frame + kRecordPassesFrame + 36, bucket5);
   Store(frame + kRecordPassesFrame + 44, bucket6);
@@ -264,7 +212,7 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
   const uint32_t one = Load(G::one_address()), zero = Load(G::zero_address());
 
   // Each chunk the original recorded is a pass list of ours, its marker
-  // chunk handed to the queue in its place (Ready checked the room).
+  // chunk handed to the queue in its place.
   if (bits & 8) {
     // The menus' predicated tiling: the tile-sized targets, the tiles'
     // extent (the tiling block's rectangles, 360 order: left, top, right,
@@ -285,8 +233,8 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     draws::frame::Chain end;
     end.EndTiling(771, scene.texture(), clear);
     RestoreTargets(end);
-    const uint32_t chunk = begin.Marker(list).value_or(0);
-    const uint32_t second = end.Marker(list).value_or(0);
+    const uint32_t chunk = begin.Marker();
+    const uint32_t second = end.Marker();
     calls.submit(chunk, 108, 0x8209B634, 0x8209B644, 0x8209B660);
     calls.submit(second, 594, 0x8209B674, 0x8209B684, 0x8209B6A0);
     const uint32_t rect = frame + 96;
@@ -297,7 +245,7 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     draws::frame::Chain chain;
     RestoreTargets(chain);
     Clear(chain, zero);
-    calls.submit(chain.Marker(list).value_or(0), bucket7, 0x8209B810, 0x8209B820, 0x8209B83C);
+    calls.submit(chain.Marker(), bucket7, 0x8209B810, 0x8209B820, 0x8209B83C);
   }
   if (bits & 6) {
     // The race: the frame drawn so far resolved into the texture, the
@@ -309,7 +257,7 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     Targets(chain, scene_address, false);
     Clear(chain, zero);
     ZOff(chain);
-    calls.submit(chain.Marker(list).value_or(0), bucket5, 0x8209B9B0, 0x8209B9C0, 0x8209B9E0);
+    calls.submit(chain.Marker(), bucket5, 0x8209B9B0, 0x8209B9C0, 0x8209B9E0);
     if (bits & 2) {
       const uint32_t rect = frame + 224;
       ScreenRect(rect, 1024, 576, one, one, scene.texture(), zero);
@@ -323,13 +271,12 @@ bool RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t list,
     Resolve(chain, true, scene.texture(), zero);
     RestoreTargets(chain);
     ZOff(chain);
-    calls.submit(chain.Marker(list).value_or(0), bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
+    calls.submit(chain.Marker(), bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
     const uint32_t rect = frame + 352;
     const uint32_t scale = Load(G::four_fifths_address());  // 0.8
     ScreenRect(rect, 1280, 720, scale, scale, scene.texture(), zero);
     calls.rect(rect, bucket6, 0x8209BCA4);
   }
-  return true;
 }
 
 }  // namespace scene_target

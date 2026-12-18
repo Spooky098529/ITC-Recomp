@@ -294,8 +294,7 @@ TriangleRecording TriangleRecord(uint32_t triangle) {
                    : kind == 1 ? TriangleRecording::kOther : TriangleRecording::kNone;
 }
 
-std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
-                                           uint32_t frame) {
+uint32_t TriangleRecordFlat(uint32_t triangle, uint32_t pass, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_8217C370 Triangle::RecordFlat");
   // The transform as Primitive::RecordTransform made it (its product on the
   // stack, as the original's).
@@ -326,7 +325,7 @@ std::optional<uint32_t> TriangleRecordFlat(uint32_t triangle, uint32_t pass,
   state.front_clockwise = kTriangleFrontClockwise;
   state.z_enable = state.z_write = 0;
   const uint32_t list = AddColored(transform, vertices, uint8_t(gpu::Topology::kTriangleList), state);
-  return draws::sprites::RecordMarker(G::triangle_list(), list);
+  return draws::sprites::RecordMarker(list);
 }
 
 // --- The markers' draws ---

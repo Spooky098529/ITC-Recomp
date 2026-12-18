@@ -295,10 +295,8 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
 
 ITC_REGS_STEP(CarSceneDrawRoot) {
   // The callees' fallbacks the car draw also declines on (its
-  // CarDraw*CalleesNative). The original records into the list's slots in
-  // 360 order (they're host order since 2026-12-14): the program stops
-  // instead. With the command list's diagnostics on, the plain C++ runs
-  // (its slots then aren't attributed to the root's call sites).
+  // CarDraw*CalleesNative). The original recorded into the 360 command
+  // list, gone: the program stops instead.
   if (!ITC_FLAG(native_models) || !ITC_FLAG(native_matrix_math) ||
       !ITC_FLAG(native_vehicle_accessors)) {
     base::Unreached("CarScene::Draw's original (sub_820C5DE8: --native_models, "

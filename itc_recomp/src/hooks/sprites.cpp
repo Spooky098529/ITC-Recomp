@@ -22,19 +22,9 @@ ITC_FLAG_BOOL(native_sprites, true, "ITC",
               "and Draw, sub_82128E70 and sub_82129280) natively instead of through the "
               "translated code (same results; checked by --run_harnesses=sprites)");
 
-// AllocateSlots's diagnostics (hooks/command_list.cpp) note each slot's caller: with
-// any of them on, the recorders run the originals.
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
-
 namespace {
-bool SlotDiagnostics() {
-  return ITC_FLAG(log_slot_callers) ||
-         ITC_FLAG(log_recording_by_pass);
-}
-
-// The render queue (its vtable's slot 4 takes a recorded chunk), the
-// command list the overlays record into and the 0.0 (the chunk's depth).
+// The render queue (its vtable's slot 4 takes a recorded chunk) and the 0.0
+// (the chunk's depth).
 using G = schema::SpritesGlobals;
 }  // namespace
 
@@ -89,45 +79,40 @@ namespace {
 // r3 through our renderer, then submits its marker's chunk through the render
 // queue's vtable (slot 4: r3 = the queue, r4 = the chunk, r5 = the layer, f1
 // = 0.0) from a frame like the original's (272 bytes), with its return
-// address (nothing submitted where the chunk had no room).
-bool RecordScreenRect(lifted::Regs& ctx) {
+// address.
+void RecordScreenRect(lifted::Regs& ctx) {
   ctx.fpscr.disableFlushMode();
   const uint32_t layer = ctx.r5.u32;
-  const std::optional<uint32_t> chunk =
-      sprites::RecordScreenRect(G::command_list(), ctx.r3.u32);
-  if (!chunk) {
-    return true;
-  }
+  const uint32_t chunk = sprites::RecordScreenRect(ctx.r3.u32);
   const uint64_t lr = ctx.lr;
   guest_call::InFrame(ctx, 272, 0x82129278, [&](uint32_t) {
     const uint32_t queue = G::render_queue();
     ctx.r3.u64 = queue;
-    ctx.r4.u64 = *chunk;
+    ctx.r4.u64 = chunk;
     ctx.r5.u64 = layer;
     ctx.f1.f64 = double(G::zero());
     lifted::CallFromContext(ctx, schema::RenderQueue(queue).vtable().add());
   });
   ctx.lr = lr;
-  return true;
 }
 }  // namespace
 
 // ScreenRect::Record: r3 = a screen rectangle, r5 = the render queue layer
-// (r4, the camera pass, isn't read). The original (lifted, 360 order) would
-// write the command list's slots, which are host order since 2026-12-14
-// (command_list.h): where ours declines (--native_sprites off, the slot
-// diagnostics) the program stops, named, instead.
+// (r4, the camera pass, isn't read). The original (lifted) recorded into
+// the 360 command list, gone: with --native_sprites off the program stops,
+// named, instead.
 ITC_NATIVE_ENTRY_ALWAYS(82128E70) {
-  if (!ITC_FLAG(native_sprites) || SlotDiagnostics() || !RecordScreenRect(ctx)) {
+  if (!ITC_FLAG(native_sprites)) {
     base::Unreached("ScreenRect::Record's original (sub_82128E70)");
   }
+  RecordScreenRect(ctx);
 }
 
 // ScreenRect::Draw: r3 = a screen rectangle, r4 = camera pass, r5 = layer:
 // recorded unless its +64 is set (the original tail-calls ScreenRect::Record).
 // Its original stops the program as Record's does (see above).
 ITC_NATIVE_ENTRY_ALWAYS(82129280) {
-  if (!ITC_FLAG(native_sprites) || SlotDiagnostics()) {
+  if (!ITC_FLAG(native_sprites)) {
     base::Unreached("ScreenRect::Draw's original (sub_82129280)");
   }
   // (r11 and cr6 as the original leaves them: leftovers for recompiled
@@ -135,7 +120,5 @@ ITC_NATIVE_ENTRY_ALWAYS(82129280) {
   if (guest::LoadU32(ctx.r3.u32 + 64) != 0) {
     return;
   }
-  if (!RecordScreenRect(ctx)) {
-    base::Unreached("ScreenRect::Record's original (sub_82128E70)");
-  }
+  RecordScreenRect(ctx);
 }

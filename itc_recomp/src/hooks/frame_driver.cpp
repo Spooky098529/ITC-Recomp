@@ -8,6 +8,7 @@
 
 #include "app_states/app.h"
 #include "base/flags.h"
+#include "base/unreached.h"
 #include "framework/run_loop.h"
 #include "graphics/device_state.h"
 #include "hooks/device_state_calls.h"
@@ -43,7 +44,7 @@ ITC_FLAG_BOOL(native_frame_driver, true, "ITC",
               "the kernel imports guest calls as the original makes them) and "
               "VideoOutput::UnbindAll sub_8258D9F8 (the setters guest calls through their "
               "adapters) and, with --native_video_output, Scene::Scene sub_82098A98 (with "
-              "CommandList::Init sub_8258CD28, ColorRect::SetTargets sub_82178B28, "
+              "ColorRect::SetTargets sub_82178B28, "
               "DrawGlobals::Init sub_82589E78 and PrimitiveDecl::Init sub_82591858, no adapters; "
               "the interfaces' slots, the render queue's constructor and Init, "
               "CreateVertexDeclaration, operator new and delete and the memory blocks' makers "
@@ -359,16 +360,6 @@ ITC_REGS_STEP(SceneConstruct) {
   ctx.r3.u64 = scene;
 }
 
-ITC_REGS_STEP(CommandListInitStep) {
-  const uint32_t list = ctx.r3.u32, slots = ctx.r4.u32;
-  const fd::SceneSetUpCalls calls = SceneSetUpCallsOn(ctx);
-  uint32_t r3 = 0;
-  calls.in_frame(112, uint32_t(ctx.lr), [&](uint32_t) {
-    r3 = fd::CommandListInit(list, slots, calls);
-  });
-  ctx.r3.u64 = r3;
-}
-
 ITC_REGS_STEP(ColorRectSetTargetsStep) {
   fd::ColorRectSetTargets(ctx.r3.u32, ctx.r4.u32);
 }
@@ -418,8 +409,9 @@ ITC_DIRECT_ENTRY(822977B0) { hooks::SetThreadPriorityStep(ctx); }
 ITC_DIRECT_ENTRY(82297888) { hooks::XSetThreadProcessorStep(ctx); }
 // DrawGlobals::Init: r4 the capacity, r5 the count.
 ITC_DIRECT_ENTRY(82589E78) { hooks::DrawGlobalsInitStep(ctx); }
-// CommandList::Init: r3 the list, r4 the slots; r3 1.
-ITC_DIRECT_ENTRY(8258CD28) { hooks::CommandListInitStep(ctx); }
+// CommandList::Init: sized the 360 command list (gone): reached only by
+// the fallback originals, never in play. A stop, named.
+ITC_DIRECT_ENTRY(8258CD28) { base::Unreached("sub_8258CD28 CommandList::Init"); }
 // PrimitiveDecl::Init: r3 1.
 ITC_DIRECT_ENTRY(82591858) { hooks::PrimitiveDeclInitStep(ctx); }
 // ResumeThread: r3 a handle; r3 the answer.

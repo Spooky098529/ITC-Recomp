@@ -17,7 +17,6 @@
 
 #include <bit>
 #include <initializer_list>
-#include <optional>
 #include <span>
 #include <vector>
 
@@ -44,8 +43,6 @@ class Recorder {
  public:
   Recorder(uint32_t frame, uint64_t r13) : frame_(frame), r13_(r13) {}
 
-  // The command list the marker chunks go on.
-  uint32_t List() const { return G::command_list(); }
   // RenderQueue::Add's call by address (the queue's slot 4): straight from
   // the registers where lifted::TryDirect answers it as the entry would,
   // else through the dispatch table.
@@ -147,13 +144,10 @@ uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t cam
   sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
       kOverlayAddress;
   const uint32_t list = draws::sprites::Add(sprite, vertices);
-  const std::optional<uint32_t> header = draws::sprites::RecordMarker(r.List(), list);
-  if (!header) {
-    return 0;
-  }
+  const uint32_t header = draws::sprites::RecordMarker(list);
   const uint32_t queue = G::render_queue();
   const uint32_t submit = schema::RenderQueue(queue).vtable().add();
-  return r.Submit(submit, queue, *header, layer, -double(std::bit_cast<float>(product[14])));
+  return r.Submit(submit, queue, header, layer, -double(std::bit_cast<float>(product[14])));
 }
 
 // A vertex for our draws: x, y, z from `position` (360 order), the packed

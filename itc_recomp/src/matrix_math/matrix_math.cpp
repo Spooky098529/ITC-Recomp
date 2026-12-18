@@ -193,8 +193,6 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
 // blobs through their table: before, every handle (a stack frame too) was
 // described out of line first, then went through guest::LoadWords'
 // out-of-line copies and PlainRangeOther.
-// Never the command list's slots (host order, command_list.h): a product
-// stored there goes through MultiplyIntoList.
 inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
     if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
@@ -841,31 +839,6 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint
   MultiplyFound(out, a, b, &found);
 }
 
-namespace {
-// a and b read from their 360-order memory (b first, as MultiplyAt reads
-// them), their product (MultiplyWords: Multiply's bits) stored at out's
-// 16-byte boundary in the list's host order.
-void ListProduct(uint32_t out, uint32_t a, uint32_t b, uint32_t* aw, uint32_t* bw,
-                 uint32_t* product) {
-  LoadRange(b, 16, bw);
-  LoadRange(a, 16, aw);
-  MultiplyWords(product, aw, bw);
-  command_list::StoreWords(out & ~0xFu, product, 16);
-}
-}  // namespace
-
-ListWords MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b) {
-  ListWords w;
-  ListProduct(out, a, b, w.a, w.b, w.product);
-  return w;
-}
-
-void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids,
-                      uint32_t caller) {
-  uint32_t aw[16], bw[16], product[16];
-  ListProduct(out, a, b, aw, bw, product);
-}
-
 uint8_t* MatrixBytes(uint32_t address, uint32_t size) {
   return RangeBytes(address, size);
 }
@@ -949,9 +922,7 @@ void Copy(uint32_t dst, uint32_t src) {
   }
   NOTE_HOST_HELPER(src, false);
   NOTE_HOST_HELPER(dst, true);
-  // Overlapping: both in 360-order memory, or both in the command list's
-  // host-order slots (a word loaded and stored through the same swap moves
-  // its bytes as they are, so the passes are right for either).
+  // Overlapping, in 360-order memory.
   // Twice a word at a time, once eight bytes at a time (both words read
   // before either is written), then twice a word at a time again.
   for (int pass = 0; pass < 2; pass++) {

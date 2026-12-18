@@ -3,7 +3,6 @@
 #include "guest.h"
 #include "schema/cameras.h"
 #include "schema/sprites.h"
-#include "sprites/slot_run.h"
 
 
 #include "base/float_mode.h"
@@ -48,9 +47,6 @@ constexpr uint32_t kRingRoom = 4096;
 constexpr uint32_t kVertexBytes = 28;
 constexpr uint32_t kLightBytes = 48;  // a BillboardLight
 
-// The command list slots' return addresses in the original.
-constexpr uint32_t kBeginCall = 0x8209C754, kHandleCall = 0x8209C77C;
-constexpr uint32_t kDrawCall = 0x8209CBDC, kDrawArgsCall = 0x8209CBFC;
 
 // fctidz then stfiwx: the low word of the 64-bit integer, truncated.
 uint32_t ToInteger(float value) {
@@ -149,13 +145,6 @@ simde__m128 FacingFour(const LookLanes& look, simde__m128 dx, simde__m128 dz, si
   };
   return Dot3(simde_mm_mul_ps(look.x, unit(tx)), simde_mm_mul_ps(look.y, unit(zero)),
               simde_mm_mul_ps(look.z, unit(tz)));
-}
-
-// A command list slot's words, in host order (the slots, command_list.h;
-// the vertices themselves go to the game's ring in the image, host order
-// too: the renderer's inline draw is the ring's only reader).
-void StoreSlotWords(uint32_t slot, std::initializer_list<uint32_t> words) {
-  command_list::StoreWords(slot, words.begin(), uint32_t(words.size()));
 }
 
 // Words of one object read from its plain bytes (translated once) when it
@@ -475,8 +464,7 @@ bool BuildFast(const Constants& k, uint32_t set, const uint8_t* light_bytes,
 
 }  // namespace
 
-uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
-                                const SlotAllocator& slots) {
+uint32_t BuildBillboardVertices(uint32_t set, uint32_t material) {
   using Fpscr = ::base::FloatMode;
   // The material (on the caller's stack) translated once for the two words
   // read here, and again for the two read after the slots (whose
@@ -484,29 +472,15 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   const Words head{guest::PlainRange(material, Material::kSize), material};
   const int32_t alpha_mode = int32_t(head.U32(0));  // BillboardMaterial's alpha_mode
   uint32_t total = head.U32(32);                    // light_count
-  uint32_t type = 2;
   switch (alpha_mode) {
     case 2: case 4: case 8: case 16: case 32: case 64:
     case 256: case 512: case 1024: case 2048:
       total <<= 2;
-      type = 13;
       break;
     default:
       break;
   }
 
-  // The two slots taken at once where the singles would succeed (none
-  // without an allocator: our draws read the ring themselves).
-  const bool record = slots.allocate != nullptr;
-  SlotRun run(record && slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
-  uint8_t* unused;
-  uint32_t slot = 0;
-  if (record) {
-    slot = run.empty() ? slots(1, kBeginCall) : run.Take(&unused);
-    StoreSlotWords(slot, {10, 1, 0});
-    slot = run.empty() ? slots(1, kHandleCall) : run.Take(&unused);
-    command_list::Store(slot + 0, G::ring_declaration());
-  }
   const uint32_t ring_index = G::ring_half();
   const uint32_t ring_count = G::ring_count();
   const uint32_t first_vertex =
@@ -647,16 +621,6 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
   }
 
   if (total != 0) {
-    if (record) {
-      run = SlotRun(slots.list != 0 ? ReserveSlots(slots.list, 2) : 0, 2);
-      slot = run.empty() ? slots(1, kDrawCall) : run.Take(&unused);
-      StoreSlotWords(slot, {19, 1, 0});
-      slot = run.empty() ? slots(1, kDrawArgsCall) : run.Take(&unused);
-      command_list::Store(slot + 0, type);
-      command_list::StoreU16(slot + 4, uint16_t(total));
-      command_list::StoreU16(slot + 6, uint16_t(kVertexBytes));
-      command_list::Store(slot + 8, first_vertex);
-    }
     G::set_ring_count(G::ring_count() + total);
   }
   return total;

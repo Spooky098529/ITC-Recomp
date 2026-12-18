@@ -16,7 +16,6 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "schema/car_draw.h"
-#include "schema/command_list.h"
 #include "schema/course_scenery.h"
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
@@ -182,15 +181,6 @@ namespace {
 constexpr uint32_t kOne = 0x8200882C;   // 1.0
 constexpr uint32_t kZero = 0x82000A34;  // 0.0
 
-// Whether `slots` more fit on the list: each AllocateSlots' check (the
-// slots used then below the capacity); the last is the largest unless the
-// count wraps, which is left to the original too.
-bool Room(uint32_t list, uint32_t slots) {
-  const schema::CommandList commands(list);
-  const uint32_t used = commands.used();
-  return used + slots < commands.capacity() && used + slots >= used;
-}
-
 namespace frame = draws::frame;
 
 // The eight render states, [state, value] each, into the pending chain
@@ -209,14 +199,10 @@ uint32_t SingleBits(double value) {
 }  // namespace
 
 // The helpers' ops go into the open chunk's pending chain
-// (draws/frame/frame.h); each still declines where the original's slots
-// wouldn't fit, and answers the list (its r3, which no caller reads).
+// (draws/frame/frame.h).
 
-std::optional<uint32_t> RecordBeginStates(uint32_t list) {
+void RecordBeginStates() {
   ITC_NATIVE_RUNNING("sub_82133340 PostEffect::RecordBeginStates");
-  if (!Room(list, 24)) {
-    return std::nullopt;
-  }
   frame::Chain& chain = frame::Pending();
   chain.SaveBound();  // command 34
   // Samplers 0-4, states 0 and 4, = 2.
@@ -226,41 +212,27 @@ std::optional<uint32_t> RecordBeginStates(uint32_t list) {
   }
   RenderStates({{96, 0}, {40, 0}, {304, 0}, {324, 1}, {308, 0}, {312, 0}, {316, 0}, {320, 0}});
   chain.BlendControl(0, 0x10001);
-  return list;
 }
 
-std::optional<uint32_t> RecordEndStates(uint32_t list) {
+void RecordEndStates() {
   ITC_NATIVE_RUNNING("sub_82133608 PostEffect::RecordEndStates");
-  if (!Room(list, 13)) {
-    return std::nullopt;
-  }
   frame::Chain& chain = frame::Pending();
   chain.RestoreBound();  // command 35
   RenderStates({{60, 0}, {40, 1}, {304, 1}, {324, 0}, {308, 1}, {312, 1}, {316, 1}, {320, 1}});
   chain.BlendControl(0, 0x10001);
-  return list;
 }
 
-std::optional<uint32_t> RecordTargets(uint32_t list, uint32_t surface,
-                                      uint32_t depth) {
+void RecordTargets(uint32_t surface, uint32_t depth) {
   ITC_NATIVE_RUNNING("sub_82133790 PostEffect::RecordTargets");
-  if (!Room(list, 7)) {
-    return std::nullopt;
-  }
   frame::Chain& chain = frame::Pending();
   for (uint32_t target = 0; target < 4; target++) {
     chain.RenderTarget(target, surface);
   }
   chain.DepthTarget(depth);
-  return list;
 }
 
-std::optional<uint32_t> RecordPixelConstants(uint32_t list, uint32_t source,
-                                             uint32_t reg, uint32_t count) {
+void RecordPixelConstants(uint32_t source, uint32_t reg, uint32_t count) {
   ITC_NATIVE_RUNNING("sub_82133D00 PostEffect::RecordPixelConstants");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
   // The 16 bytes read from `source` (360-order guest memory: a record's
   // frame) as words; the command's count, as the original's header gives
   // it, with one slot of data (registers past the first take the slots
@@ -271,32 +243,21 @@ std::optional<uint32_t> RecordPixelConstants(uint32_t list, uint32_t source,
   }
   (void)count;
   frame::Pending().Constants(1, 1, reg, 1, words);
-  return list;
 }
 
-std::optional<uint32_t> RecordPixelBool(uint32_t list, uint32_t value,
-                                        uint32_t reg) {
+void RecordPixelBool(uint32_t value, uint32_t reg) {
   ITC_NATIVE_RUNNING("sub_82133D70 PostEffect::RecordPixelBool");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
   frame::Pending().Constants(1, 2, reg, 1, &value);
-  return list;
 }
 
-std::optional<uint32_t> RecordTexelSize(uint32_t list, double width,
-                                        double height) {
+void RecordTexelSize(double width, double height) {
   ITC_NATIVE_RUNNING("sub_82133DD8 PostEffect::RecordTexelSize");
-  if (!Room(list, 2)) {
-    return std::nullopt;
-  }
   const double one = Constant(kOne);
   const double zero = Constant(kZero);
   const uint32_t c32[4] = {SingleBits(double(float(one / width))),
                            SingleBits(double(float(one / height))), SingleBits(zero),
                            SingleBits(zero)};
   frame::Pending().Constants(1, 1, 32, 1, c32);
-  return list;
 }
 
 uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
@@ -328,9 +289,8 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
       {x1, y0, one, one, value, value, value, one, one, zero},
       {x0, y1, one, one, value, value, value, one, zero, one},
   };
-  // Stored in the host's order: their only reader is the renderer's inline
-  // draw, which takes every inline vertex as host order (the command list's
-  // payloads are, command_list.h).
+  // Stored in the host's order: their only reader is our post draws
+  // (draws/post/post.h), which take them as host order.
   uint8_t* const p = guest::Pointer(v);
   for (int i = 0; i < 3; i++) {
     for (int j = 0; j < 10; j++) {
@@ -341,13 +301,9 @@ uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
   return v;
 }
 
-std::optional<uint32_t> RecordResolve(uint32_t effect, uint32_t list,
-                                      uint32_t texture, uint32_t flags, uint32_t more_flags,
-                                      bool by_view) {
+void RecordResolve(uint32_t effect, uint32_t texture, uint32_t flags, uint32_t more_flags,
+                   bool by_view) {
   ITC_NATIVE_RUNNING("sub_82133F58 PostEffect::RecordResolve");
-  if (!Room(list, 6)) {
-    return std::nullopt;
-  }
   if (more_flags != 0) {
     flags |= more_flags << 26;
   }
@@ -364,7 +320,6 @@ std::optional<uint32_t> RecordResolve(uint32_t effect, uint32_t list,
   } else {
     frame::Pending().Resolve(flags, texture, false, no_color, zero, 0);
   }
-  return list;
 }
 
 // --- The glare's definition ---

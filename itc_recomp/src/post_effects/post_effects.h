@@ -53,44 +53,36 @@ void ColorFilterSetColor0(uint32_t filter, double r, double g, double b);
 void ColorFilterSet(uint32_t filter, uint32_t offset, double value);
 
 
-// The effects' recording helpers (r3 = the effect, not read by those that
-// take only the list): each writes its slots on the command list `list`
-// (command_list::AllocateSlots, without the list's diagnostics; the slots
-// in host order, command_list.h) and returns r3 as the original leaves it
-// (its last slot), or nothing, with nothing written, when the list hasn't
-// room for all its slots (the original prints a message there and writes
-// through address 0; its adapter stops the program: the original would
-// write the slots in 360 order).
+// The effects' recording helpers: their ops into the open chunk's pending
+// chain (draws/frame/frame.h), where the originals recorded slots into the
+// 360 command list (gone).
 //
-// PostEffect::RecordBeginStates (sub_82133340): 24 slots (command 34's
-// one left as it was).
-std::optional<uint32_t> RecordBeginStates(uint32_t list);
-// PostEffect::RecordEndStates (sub_82133608): 13 slots (command 35's one
-// left as it was).
-std::optional<uint32_t> RecordEndStates(uint32_t list);
+// PostEffect::RecordBeginStates (sub_82133340): the bound targets saved,
+// samplers 0-4's states 0 and 4, eight render states, the blend control.
+void RecordBeginStates();
+// PostEffect::RecordEndStates (sub_82133608): the bound targets restored,
+// eight render states, the blend control.
+void RecordEndStates();
 // PostEffect::RecordTargets (sub_82133790): render targets 0-3 = surface,
-// the depth surface: 7 slots.
-std::optional<uint32_t> RecordTargets(uint32_t list, uint32_t surface,
-                                      uint32_t depth);
+// the depth surface.
+void RecordTargets(uint32_t surface, uint32_t depth);
 // PostEffect::RecordPixelConstants (sub_82133D00): command 7 (pixel floats,
 // `reg`, `count`) and one slot copied from the 16 bytes at `source`.
-std::optional<uint32_t> RecordPixelConstants(uint32_t list, uint32_t source,
-                                             uint32_t reg, uint32_t count);
+void RecordPixelConstants(uint32_t source, uint32_t reg, uint32_t count);
 // PostEffect::RecordPixelBool (sub_82133D70): command 7 (pixel bool, `reg`)
 // and 4 bytes holding `value`.
-std::optional<uint32_t> RecordPixelBool(uint32_t list, uint32_t value, uint32_t reg);
+void RecordPixelBool(uint32_t value, uint32_t reg);
 // PostEffect::RecordTexelSize (sub_82133DD8): c32 = (1/width, 1/height, 0,
-// 0) through RecordPixelConstants' slots.
-std::optional<uint32_t> RecordTexelSize(uint32_t list, double width, double height);
+// 0), as RecordPixelConstants records it.
+void RecordTexelSize(double width, double height);
 // PostEffect::AddQuad (sub_82133E30): three 40-byte vertices in the
 // effect's vertex buffers; returns the first. Never fails.
 uint32_t AddQuad(uint32_t effect, uint32_t width, uint32_t height, double value,
                  bool at_view);
-// PostEffect::RecordResolve (sub_82133F58): command 25 and its 68-byte
-// item (6 slots).
-std::optional<uint32_t> RecordResolve(uint32_t effect, uint32_t list,
-                                      uint32_t texture, uint32_t flags, uint32_t more_flags,
-                                      bool by_view);
+// PostEffect::RecordResolve (sub_82133F58): a resolve into `texture`
+// (command 25 in the original).
+void RecordResolve(uint32_t effect, uint32_t texture, uint32_t flags, uint32_t more_flags,
+                   bool by_view);
 
 // --- The glare's definition (the glow's +8064) ---
 
@@ -225,22 +217,18 @@ struct RecordCalls {
   std::function<double(double x, uint32_t sp, uint32_t lr)> tan;
 };
 // ColorFilter::Record (sub_821351F0, the color filter's vtable slot 0): its
-// chunk on the scene's list (the frame resolved into its texture, c37 to
+// chunk (the frame resolved into its texture, c37 to
 // c39, b0 and b1, shader pair 31 over the view), handed to the render queue
-// with its key (+8); +40 = 0. Returns r3 (the queue's call's), or nothing
-// (only the list's getters called) when the list hasn't room for its 75
-// slots or a chunk is open.
-std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
+// with its key (+8); +40 = 0. Returns r3 (the queue's call's).
+uint32_t ColorFilterRecord(uint32_t stack, uint32_t filter,
                                           const RecordCalls& calls);
 // TargetFilter::Record (sub_82135B50, the target filter's vtable slot 0):
 // by its flags (+32) render target 4 (bit 0, camera pass 12 active) or 3
 // (bit 1, pass 11 active), drawn into +8064 and resolved back twice (shader
 // pairs 24 and 25, or 28 and 29), handed on with its key; +40 = 0. Returns
 // r3 (the filter when nothing's recorded, 0 without a target, else the
-// queue's call's), or nothing (CameraPasses::RenderTarget and the list's
-// getters called) when the list hasn't room for its 91 slots or a chunk is
-// open.
-std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
+// queue's call's).
+uint32_t TargetFilterRecord(uint32_t stack, uint32_t filter,
                                            const RecordCalls& calls);
 
 // MotionBlur::Record (sub_821363F0, the motion blur's vtable slot 0): its
@@ -250,9 +238,8 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
 // chunk (velocities into +8072 with shader pair 32, resolved into +8064's
 // texture, the frame into +8068's, shader pair 33 over the view with c40
 // and c41); its four chunks handed on; +40 = 0. Returns r3 (the last
-// queue call's), or nothing (the first getters called) when the list
-// hasn't room for its 131 slots or a chunk is open.
-std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
+// queue call's).
+uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur,
                                          const RecordCalls& calls);
 
 // Glow::RecordStarPass (sub_82134060): one pass of a star line, into the
@@ -263,8 +250,8 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
 // frame (`stack` - 768, the words it doesn't write left as they were) and
 // copied as c0 and c16, `texture` as sampler 0, shader pair 17 over a
 // quarter-size quad, resolved into `dest` (flags 256, -3). `colors` holds
-// the samples' colors (16 bytes each). The caller has made sure the list
-// has room for its 48 slots. Returns r3 (RecordResolve's).
+// the samples' colors (16 bytes each). Returns 0 (the original's r3 was
+// the 360 command list's last slot, which no caller reads).
 uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
                             uint32_t samples, double attenuation, double step, double dx,
                             double dy, uint32_t colors, uint32_t pass, uint32_t dest,
@@ -275,15 +262,14 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
 // the camera pass's view when it's active (Matrix::Inverse,
 // Vec4::Transform, the normalize sequence, acos), each line's passes
 // (Glow::RecordStarPass), then the lines merged into +8384's texture with
-// shader pairs 18, 23 and 22. Returns r3 (its last slot), or nothing (only
-// the list's getters called) when the list hasn't room for its 80 + 48 per
-// pass slots, a line has more than 2 passes (the original reads its colors
+// shader pairs 18, 23 and 22. Returns 0 (the original's r3, the 360
+// command list's last slot, which no caller reads), or nothing (nothing
+// done) when a line has more than 2 passes (the original reads its colors
 // past the 16 it builds, from its register save area) or the star has more
 // than 64 lines (never in the game: 4 lines of 2 passes).
 std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
                                        const RecordCalls& calls);
-// Glow::Record (sub_821379D8, the glow's vtable slot 0): its chunk on the scene's
-// list: the frame resolved into +8352's texture, c34 (+8444, +8448), drawn
+// Glow::Record (sub_821379D8, the glow's vtable slot 0): its chunk: the frame resolved into +8352's texture, c34 (+8444, +8448), drawn
 // into +8412 with shader pair 10 twice (c33 from +8440, then +8436, with
 // +8452, +8456, +8476), the history (+8408) blended over it with pair 7
 // (weighted by +8460, or 0.0 when +40 is set), the history resolved when
@@ -291,9 +277,7 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
 // target's surfaces bound again (SceneTarget::RecordBoundTargets) and pair
 // 21 over the frame with +8352's, +8404's and +8384's textures; handed to
 // the render queue with its key (+8); +40 = 0. Returns r3 (the queue's
-// call's), or nothing (only the list's getters called) when the list
-// hasn't room for its 142 slots and the star's or a chunk is open, or the
-// star is left to the original (GlowRecordStar's).
+// call's), or nothing (nothing done) when the star is left to the original (GlowRecordStar's).
 std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
                                    const RecordCalls& calls);
 

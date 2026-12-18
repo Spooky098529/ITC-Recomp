@@ -622,9 +622,8 @@ ITC_NATIVE_ENTRY_ALWAYS(821594B8) {
 // the replay, docs/shader-rework.md).
 namespace {
 // The recorders' work: their plain C++ (src/sprites/world_sprites.h). With
-// --native_world_sprites off the originals would write the command list's
-// slots in 360 order, which are host order now (command_list.h): the
-// program stops instead, named. r3 and f1 as the entries leave them.
+// --native_world_sprites off the originals would record into the 360
+// command list, gone: the program stops instead, named. r3 and f1 as the entries leave them.
 lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                                 uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {

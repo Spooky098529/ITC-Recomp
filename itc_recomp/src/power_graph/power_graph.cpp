@@ -74,9 +74,8 @@ using Sprite = schema::OverlaySprite;
 bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame,
                     const LineCalls& calls) {
   ITC_NATIVE_RUNNING("sub_8217B508 Line::RecordFlat");
-  const auto [list, queue] = calls.list_and_queue(frame);
+  const uint32_t queue = calls.queue(frame);
   G::set_line_queue(queue);
-  G::set_line_list(list);
   // The transform's product on the stack, as the original's
   // Primitive::RecordTransform leaves it (the primitive drawer's vertex
   // shader 1 doesn't read it: the ends are the screen's pixels).
@@ -104,10 +103,7 @@ bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame
   state.dst_color = state.dst_alpha = uint8_t(gpu::BlendFactor::kOneMinusSrcAlpha);
   const uint32_t ours =
       minimap::AddColored(transform, ends, uint8_t(gpu::Topology::kLineList), state);
-  const std::optional<uint32_t> header = draws::sprites::RecordMarker(list, ours);
-  if (header) {
-    calls.add(frame, G::line_queue(), *header, key);
-  }
+  calls.add(frame, G::line_queue(), draws::sprites::RecordMarker(ours), key);
   return true;
 }
 
