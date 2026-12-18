@@ -356,8 +356,23 @@ void RecordedCommands_OnFrame() {
         ids += std::format(" s{}:{}", id, r.singles[id]);
       }
     }
-    ITC_LOG_INFO("recorded commands, frame {}: {} ({} not draws; {} markers aside):{}", r.frames,
-                 total, total - draws, r.markers, ids);
+    // The commands in chunks holding no draw (the frame's structure's, not
+    // a draw's own state).
+    uint32_t alone = 0;
+    for (const auto& [chunk, counts] : r.by_chunk) {
+      bool any_draw = false;
+      uint32_t n = 0;
+      for (const auto& [id, count] : counts) {
+        any_draw = any_draw || IsDraw(id >= 100 ? id - 100 : id);
+        n += count;
+      }
+      if (!any_draw) {
+        alone += n;
+      }
+    }
+    ITC_LOG_INFO("recorded commands, frame {}: {} ({} not draws, {} in chunks with no draw; {} "
+                 "markers aside):{}",
+                 r.frames, total, total - draws, alone, r.markers, ids);
     for (const auto& [chunk, counts] : r.by_chunk) {
       std::string line;
       for (const auto& [id, n] : counts) {
