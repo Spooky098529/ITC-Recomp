@@ -406,7 +406,7 @@ void TrackCollisionTick(uint32_t frame, const car_physics::CollisionGuestCall& g
 // the world's contacts, and the tick's strengths are summed;
 // docs/delta-time.md, "The physics audit"). Both return early as it does
 // while the mesh or the route isn't loaded. TrackCollisionClearTickContacts
-// drops what's kept (a mode change).
+// drops what's kept and the pairs' owed solve time (a mode change).
 void TrackCollisionWorldStep(double dt, uint32_t frame,
                              const car_physics::CollisionGuestCall& guest);
 void TrackCollisionFlags();

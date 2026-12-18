@@ -1145,6 +1145,14 @@ endif()
 # the rewiring's stage 5: no recompiled function runs. Its last list stays in
 # coverage/seen_in_play.txt.
 
+# The physics' unit tests (itc_unit_tests, docs/unit-tests.md): off by
+# default and left out of `all`; itc_recomp/tools/unit_tests.sh builds them
+# on their own in a build folder of their own instead.
+option(ITC_UNIT_TESTS "Add the physics' unit tests (itc_unit_tests)" OFF)
+if(ITC_UNIT_TESTS)
+    add_subdirectory(unit_tests)
+endif()
+
 # Decodes one XMA wave from a game bank with our FFmpeg (B2 in
 # docs/rexglue-removal.md; how to run it is at the top of the file). Not
 # built by default.

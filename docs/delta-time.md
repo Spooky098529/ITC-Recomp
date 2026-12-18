@@ -742,6 +742,60 @@ wall time, so compare digests by tick). Lines start with `step harness:`.
   `yaw.mean`), and `left` shows yaw.mean moving steadily with the step
   (d120 -0.014, d1000 -0.022 rad/s, d0 -0.024 for the followed car).
 
+### The unit tests
+
+`docs/unit-tests.md` (2026-12-18): the physics called on made-up cars
+without the game, each case run in the old form (1/60 s, no scope) and in
+delta time's (the same game time split into steps of 1/120 to 1/1000 s,
+uneven ones, each in a `DeltaStepScope`), compared with stated tolerances.
+Their first run found these, now fixed behind `DeltaStep()` (or in code
+only `--delta_time` runs; the flag off's arithmetic as before):
+
+- `UpdateDrivetrain` (`vehicle_state.cpp`): the clutch's coupling c² is a
+  share of the gap closed per substep; under delta time 1 - pow(1 - c²,
+  the substep's share).
+- `UpdateGearbox` (`vehicle_state.cpp`): the clutch held out while braking
+  near idle on a request gets the whole 0.05 from the end's ramp (a level
+  the drivetrain reads in the same step), not 0.05 × the step's share.
+- `CollisionWorld::Update` and `SolvePairs` (`collision_world.cpp`): the
+  car-to-car pairs are solved once per 1/30 s of game time
+  (`g_world_pairs_owed` in `step_scale.h`, dropped at a mode change by
+  `TrackCollisionClearTickContacts`) with the time owed, each box's
+  placement at the window's start standing in for its previous one (a box
+  placed anew in the window keeps its own: `CollisionWorldForgetSolveBox`
+  from `ResetTransform`), +moved kept until the solve, the push-out shares
+  by the time owed (`g_pairs_share`). Before, a crash settled 2× to 33×
+  faster, its strength summed over the tick, and a drop onto a roof was
+  read as an overlap. The ground and walls stay every update. This
+  replaces the audit's push-out share and the end-of-update push for pairs.
+- `UpdateEngineTorque` (`vehicle_update.cpp`): the rev limiter's timer
+  ending a float's residual above 0 cut one more step each cycle; a timer
+  under 1e-5 s ends it.
+- `ApplyForces` (`vehicle_update.cpp`): the tip correction's torque no
+  longer divided by the step's share (it multiplied a wheel's droop
+  impulse); the torques' angular momentum is carried over each 1/60 s of
+  game time (`DeltaStepState::tip_window`, `tip_built`), the window's
+  overshoot carried by its fraction. Replaces the audit's rescale.
+- `VehicleSimStep` (`vehicle.cpp`): the substeps are about the original's
+  1/600 s (`vehicle::DeltaSubsteps`, at least 1), not 10 a step: ABS's on
+  and off, the clutch's share and the undriven wheels' loop count
+  substeps.
+
+Steering: full lock at 100 km/h on the flat after 1 s turns 0.75% (1/120)
+to 1.72% (1/1000) less than the old form for the pad (0.38% to 0.92% for
+the AI), shrinking toward 1/60 (before the fixes 0.86% to 1.72%: the
+handling's path had none). The too-fast turns a drive felt aren't on the
+paths the tests reach.
+
+Left, with tolerances stated in the cases: the wall scrape's friction
+(its lever arm at the penetrated corner follows the update's step, 1.616
+against 1.551 m/s), thresholds crossed inside one step (the clutch's
+release under 2× idle while locked wheels drag the engine down, the rev
+limiter's expiry, nitrous, the turbo's switch), ABS's and the low-speed
+front wheels' limit-cycle phases, the first tick's turn-in. Untested: the
+mesh-backed track queries (a synthetic mesh file needed) and `VehicleTick`
+(a route needed). A drive with `--delta_time` is next.
+
 ## Left for later
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract

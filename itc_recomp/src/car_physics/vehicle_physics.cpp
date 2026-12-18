@@ -96,6 +96,10 @@ bool CollisionObjectResetTransform(uint32_t object, uint32_t frame) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820B7998 CollisionObject::ResetTransform");
+  // Placed anew: delta time's pairs solve doesn't take its placement at the
+  // window's start (step_scale.h, g_world_pairs_owed; nothing kept with the
+  // flag off).
+  CollisionWorldForgetSolveBox(object);
   schema::CollisionWorldObject(object).set_moved(uint32_t(1));
   co::CollisionShapePlace(record,
                           va::RigidBodyMatrix(schema::CollisionWorldObject(object).body().address), place_frame);

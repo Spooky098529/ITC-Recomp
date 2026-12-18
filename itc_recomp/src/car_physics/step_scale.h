@@ -47,6 +47,19 @@ class DeltaStepScope {
 // to 1/60 after the vehicle step).
 inline double g_world_share = 1.0;
 
+// The car-to-car pairs' solve (CollisionWorld::SolvePairs, with the pairs'
+// end-of-update push) runs once per 1/30 s of game time with delta time's
+// world updates, as the original's once-a-tick update solved them: a crash
+// settles over the solves (each takes a share of the closing speed), so a
+// solve after every step settled it 2x to 33x faster and summed the tick's
+// crash strengths. The ground and the walls still respond every update.
+// The tick shares owed since the last solve (CollisionWorldUpdate, under
+// DeltaStep() only); dropped on a mode change.
+inline double g_world_pairs_owed = 0.0;
+// The share SolvePairs' push-out conversion takes: the solve's owed share
+// (~1.0) while CollisionWorldUpdate runs it, else the update's own.
+inline double g_pairs_share = 1.0;
+
 // The step in 1/60 s units (BeginStep's dt x 60; 1.0 for a 1/60 step, at
 // most ~1.001 with delta time's steps: SimStep_Count's 1e-3 tolerance lets a
 // step run up to 0.1% over 1/60 s; nothing relies on it staying <= 1).
@@ -76,6 +89,11 @@ struct DeltaStepState {
   // step (ApplyForces takes it back out of the ground-frame sum for
   // +80/+84).
   float shake_extra = 0.0f;
+  // ApplyForces' tip correction: the 1/60 s window's time so far and the
+  // angular momentum the torques built in it (world axes), carried over
+  // the window's steps while the spin is set.
+  float tip_window = 0.0f;
+  float tip_built[3] = {0.0f, 0.0f, 0.0f};
 };
 // Kept by the vehicle's address; Vehicle::DestroyPhysics erases its entry,
 // so a vehicle made later at that address starts from nothing.

@@ -1378,11 +1378,19 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
     const schema::CarInput in(input);
     in.set_flags(in.flags() & ~kInputEdges);
   }
-  // The substeps cover this step: substep_dt is dt / substep_count (fixed at
-  // 1/600 for 1/60 steps), or the suspension's -dv/dt and the tire forces'
-  // averaging see the wrong span. Put back after, for the fixed-step callers.
+  // The substeps cover this step, about as long as the original's (1/600 s:
+  // 10 a 1/60 s step): as many as round(dt / that), at least one, each dt /
+  // their count (the suspension's -dv/dt and the tire forces' averaging see
+  // the substep's span). Per-substep behavior without dt (ABS's on and off,
+  // the clutch's share of the engine-to-wheels gap, the undriven wheels'
+  // tire loop) then keeps the original's rate, and the substeps' error is
+  // the original's at 1/120 s (5 of 1/600) and close to it at other steps,
+  // where 10 a step had them shrink with the step (10,000 a second at 1
+  // kHz). Put back after, for the fixed-step callers.
   schema::VehicleData* const h = cp::HVehicle(v);
   const float substep_dt = h->substep_dt;
+  const uint32_t substep_count = h->substep_count;
+  h->substep_count = DeltaSubsteps(dt, substep_count, double(G::step_seconds()));
   h->substep_dt = float(dt / double(h->substep_count));
   if (cp::CollisionWorldCallbackKnown()) {
     // The per-step values without dt scale with this step
@@ -1400,6 +1408,7 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
     call(0x820B6498, f, r);
   }
   h->substep_dt = substep_dt;
+  h->substep_count = substep_count;
   // BeginStep's dt and 1/dt pinned to the fixed step's: the AI reads
   // inverse_dt once a tick for its yaw (AiDriver::ReadVehicle) and keeps the
   // fixed 60 it was written for; nothing else reads them between steps (the

@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 
 namespace vector_library {
 struct Vector;
@@ -946,5 +947,16 @@ uint32_t CollisionWorldSolvePairs(double dt, uint32_t frame, uint32_t r3,
 // original's r3.
 uint32_t CollisionWorldUpdate(double dt, uint32_t frame, uint32_t r3,
                               const CollisionGuestCall& guest);
+// Under DeltaStep() (delta time's world updates), the pairs are solved once
+// per 1/30 s (step_scale.h, g_world_pairs_owed), +moved kept until then, and
+// each box's placement at the window's start stands in for its previous one
+// in the solve. CollisionWorldForgetSolveBox drops `object`'s (called by
+// CollisionObject::ResetTransform: placed anew).
+void CollisionWorldForgetSolveBox(uint32_t object);
+// That window (the time owed and the kept boxes) copied and put back, for
+// the step harness's snapshots (src/debug/step_harness.cpp).
+struct CollisionWorldWindow;
+std::shared_ptr<const CollisionWorldWindow> CollisionWorldSaveWindow();
+void CollisionWorldRestoreWindow(const CollisionWorldWindow& window);
 
 }  // namespace car_physics

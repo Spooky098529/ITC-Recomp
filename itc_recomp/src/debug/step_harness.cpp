@@ -281,6 +281,7 @@ struct Snapshot {
   std::vector<std::vector<uint8_t>> bytes;
   std::unordered_map<const VehicleData*, cp::DeltaStepState> states;
   double world_share = 1.0;
+  std::shared_ptr<const cp::CollisionWorldWindow> pairs_window;  // delta time's pairs
 };
 
 void Take(Snapshot& s) {
@@ -290,6 +291,7 @@ void Take(Snapshot& s) {
   }
   s.states = cp::DeltaStepStates();
   s.world_share = cp::g_world_share;
+  s.pairs_window = cp::CollisionWorldSaveWindow();
 }
 
 bool g_moved = false;  // a region's object moved: the run is abandoned
@@ -313,6 +315,9 @@ bool Restore(const Snapshot& s) {
   cp::g_world_share = s.world_share;
   vehicle::VehicleClearInputEdges();
   track_collision::TrackCollisionClearTickContacts();
+  if (s.pairs_window) {
+    cp::CollisionWorldRestoreWindow(*s.pairs_window);  // after the clear's reset
+  }
   return true;
 }
 

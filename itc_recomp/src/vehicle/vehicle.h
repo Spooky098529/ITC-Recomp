@@ -18,6 +18,7 @@
 
 #include "base/function_ref.h"
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -238,10 +239,10 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
 // - VehicleTickSnapshot: the status record's speed and route position, as
 //   VehicleTick's start (once a tick).
 // - VehicleSimStep: one of VehicleTick's steps with `dt`: ApplyInput, the
-//   edge flags cleared, the physics step with substep_dt = dt / the substep
-//   count (put back after), BeginStep's dt and inverse_dt then pinned to the
-//   fixed step's (the AI reads inverse_dt), UpdateTrackPositions. `frame`:
-//   VehicleTick's.
+//   edge flags cleared, the physics step with DeltaSubsteps' count of
+//   substeps, each dt / the count (both put back after), BeginStep's dt and
+//   inverse_dt then pinned to the fixed step's (the AI reads inverse_dt),
+//   UpdateTrackPositions. `frame`: VehicleTick's.
 // - VehicleTickStatus: VehicleStatus::Update, as VehicleTick's end (once a
 //   tick).
 // - VehicleLatchInputEdges: the racer's input record's edge flags (shift
@@ -254,6 +255,16 @@ void VehicleLatchInputEdges(uint32_t racer);
 void VehicleClearInputEdges();
 void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
                     const GuestCall& call);
+// VehicleSimStep's substeps for a step of `dt`: about as long as the
+// fixed step's (`fixed_count` a `fixed_dt` step, 10 of 1/600 s), as many as
+// round(dt / that), at least one (none if the fixed step has none).
+inline uint32_t DeltaSubsteps(double dt, uint32_t fixed_count, double fixed_dt) {
+  if (fixed_count == 0) {
+    return 0;
+  }
+  const double count = std::round(dt * double(fixed_count) / fixed_dt);
+  return count < 1.0 ? 1u : uint32_t(count);
+}
 void VehicleTickStatus(uint32_t vehicle, uint32_t car, uint32_t flag, uint32_t frame,
                        const GuestCall& call);
 

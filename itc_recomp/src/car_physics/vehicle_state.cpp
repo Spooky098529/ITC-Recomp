@@ -1051,6 +1051,13 @@ void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame) {
         ratio = Fneg(ratio);
       }
       clutch = Fmuls(c, c);
+      if (DeltaStep()) {
+        // The solve closes the clutch squared's share of the engine-to-wheels
+        // gap each substep (t0 below closes it all in one): a share kept a
+        // 1/600 s substep, so with delta time's substeps 1 - pow(1 - c^2,
+        // the substep's share). 0.0 and 1.0 stay exact.
+        clutch = double(float(1.0 - PerStep(1.0 - clutch, SubstepScale(h))));
+      }
     }
   }
   const uint32_t drive = vw.U(kDriveType);
@@ -1478,6 +1485,12 @@ L51FC:
       !(double(h->rpm) > Fmuls(lfs_data(data_view.idle_rpm_address()), rdata::Float(0x820021E8))) &&
       (r4 != 0 || h->unknown_2286 != 0)) {
     h->clutch = float(f7);
+    if (DeltaStep()) {
+      // Held out: the end's ramp below then leaves the clutch at one step's
+      // add, a level the drivetrain reads (0.05 every 1/60 s step in the
+      // original), not a rate: the whole 0.05 at any step.
+      f12 = rdata::Float(0x82002204);
+    }
   } else {
     f0 = Fadds(double(h->clutch), f12);
     h->clutch = float(f0);

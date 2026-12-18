@@ -259,6 +259,8 @@ void TrackCollisionWorldStep(double dt, uint32_t frame, const cp::CollisionGuest
 
 void TrackCollisionClearTickContacts() {
   g_tick_contacts.clear();
+  // The pairs' owed solve time is the old world's too (step_scale.h).
+  cp::g_world_pairs_owed = 0.0;
 }
 
 void TrackCollisionFlags() {

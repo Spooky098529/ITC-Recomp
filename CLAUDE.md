@@ -890,6 +890,12 @@ every frame by `GetTimeDelta()`, the rest kept at the 30 Hz tick by an
 accumulator that replaces the frame pacer, and (its last section) where
 the fixed-step timers in the simulation are: the full list, by area, in
 `docs/delta-time-timers.md`.
+`docs/unit-tests.md` is the physics' unit tests (`itc_recomp/unit_tests/`,
+2026-12-18, on `merged-objects`): the car physics called without the game on
+cars made from scratch, comparing delta time's forms with the old 1/60 s step
+(`CompareForms`), with coverage reports; run
+`itc_recomp/tools/unit_tests.sh [build dir] [filter]` (its own build folder,
+the game's build untouched); a case is a `test_<area>.cpp` in that folder.
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).

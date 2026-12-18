@@ -275,7 +275,12 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
   // limiter's duty cycle doesn't change with the step.
   const double timer = double(h->rev_limiter);
   if (timer > zero) {
-    const double left = Fsubs(timer, double(h->dt));
+    double left = Fsubs(timer, double(h->dt));
+    if (DeltaStep() && left < 1e-5) {
+      // The timer's float sum of short steps can end a hair above 0.0 at
+      // the window's end, which would cut one step more each cycle: ended.
+      left = std::min(left, -1e-7);
+    }
     h->rev_limiter = float(left);
     if (left < zero) {
       h->unknown_2248 = uint8_t(0);
@@ -1673,20 +1678,46 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
     const uint32_t torque_body = h->body;
     copy_from_body(h->body_torque_x, torque_body, va::RigidBodyTorque(torque_body) - torque_body);
   }
-  if (DeltaStep() && spin_set) {
-    // Tipped: the angular velocity was set (not added to) this step, so the
+  if (DeltaStep()) {
+    // Tipped: the angular velocity is set (not added to) every step, so the
     // spin the torques build doesn't carry to the next step. The original's
-    // spin over its 1/60 s step was the set one + the torque's / 60; with a
-    // shorter step the torque x dt would give less spin (2.4x at 144 fps).
-    // The torque divided by the step's share gives the original's spin,
-    // turned over this step's dt (the recorded +body_torque keeps its
-    // value).
-    const double share = 1.0 / StepScale(h);
-    const uint32_t torque_body = h->body;
-    if (schema::RigidBodyData* d = schema::RigidBody(torque_body).direct()) {
-      vl::Vec4ScaleBy(BodyVector(d, kBodyTorque), share);
+    // spin over its 1/60 s step was the set one + the torque's / 60; with
+    // shorter steps the torque x dt alone would give less (2.4x at 144 fps).
+    // The angular momentum the torques build is carried over the 1/60 s
+    // window's steps instead (added back as torque / dt), so by the
+    // window's end the spin is the set one + the window's torque / 60, and
+    // an impulse given as a force over one step (a wheel at its droop)
+    // counts once. (Scaling the torque by 1 / the step's share did the same
+    // for steady torques but multiplied such impulses.)
+    DeltaStepState& state = DeltaStepStateOf(h);
+    schema::RigidBodyData* d = spin_set ? schema::RigidBody(h->body).direct() : nullptr;
+    if (d != nullptr) {
+      const double dt = double(h->dt);
+      vl::Vector& torque = BodyVector(d, kBodyTorque);
+      const double built[3] = {double(torque.x) * dt, double(torque.y) * dt,
+                               double(torque.z) * dt};
+      torque.x = float(double(torque.x) + double(state.tip_built[0]) / dt);
+      torque.y = float(double(torque.y) + double(state.tip_built[1]) / dt);
+      torque.z = float(double(torque.z) + double(state.tip_built[2]) / dt);
+      // The windows follow game time: a step past the window's end gives
+      // the next window the part of its torque over the time past the end.
+      const double window = double(state.tip_window) + dt;
+      const double over = window - rdata::Float(0x820029E8);
+      if (over > -1e-6) {
+        const double next = over > 1e-6 ? over / dt : 0.0;
+        state.tip_window = float(next > 0.0 ? over : 0.0);
+        for (int i = 0; i < 3; i++) {
+          state.tip_built[i] = float(built[i] * next);
+        }
+      } else {
+        state.tip_window = float(window);
+        for (int i = 0; i < 3; i++) {
+          state.tip_built[i] = float(double(state.tip_built[i]) + built[i]);
+        }
+      }
     } else {
-      vl::Vec4ScaleBy(schema::RigidBody(torque_body).torque_address(), share);
+      state.tip_window = 0.0f;
+      state.tip_built[0] = state.tip_built[1] = state.tip_built[2] = 0.0f;
     }
   }
   const uint32_t r3 = RigidBodyIntegrate(h->body,
