@@ -807,7 +807,8 @@ step at 30 Hz, and the cars judder in animations such as the rival intro.
 
 On `delta-time-fixes` (2026-12-18), after the user's drive above: what
 still stepped at 30 Hz with `--delta_time` at 144 fps, each behind
-`DeltaTimeOn()`.
+`DeltaTimeOn()`. The user drove all three (2026-12-18, the cockpit look,
+a night race's trails, a rival intro with its cutscene): fixed.
 
 #### The light trails
 
