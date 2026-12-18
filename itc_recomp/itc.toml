@@ -10,7 +10,12 @@
 # Run itcconfig yourself to change the settings again.
 first_time_launch = true
 
-# Frame rate cap; 0 for unlimited.
+# Unlock FPS: the race's cars and camera move every frame (delta time).
+# Off, races run at the game's own 30 Hz whatever the cap, as on the
+# console. Experimental.
+delta_time = false
+
+# Frame rate cap (with delta_time); 0 for unlimited.
 max_fps = 144
 
 # Each frame waits for its own screen refresh, so none is lost. Try true if

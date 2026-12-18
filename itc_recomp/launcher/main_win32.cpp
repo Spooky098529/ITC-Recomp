@@ -450,13 +450,14 @@ class Window {
     Make(L"STATIC", Widen(text), SS_LEFT, x, y + 4, width, 20, page);
   }
 
-  void Check(HWND page, const char* key, const char* text, bool fallback, int x, int y) {
+  HWND Check(HWND page, const char* key, const char* text, bool fallback, int x, int y) {
     HWND box = Make(L"BUTTON", Widen(text), BS_AUTOCHECKBOX | WS_TABSTOP, x, y, 300, 22, page,
                     NextId());
     SendMessageW(box, BM_SETCHECK, GetBool(key, fallback) ? BST_CHECKED : BST_UNCHECKED, 0);
     saves_.push_back([this, key, box] {
       config_.SetBool("", key, SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED);
     });
+    return box;
   }
 
   HWND Combo(HWND page, int x, int y, int width) {
@@ -581,12 +582,29 @@ class Window {
     y += kRow + 20;
 
     // Frame rate.
-    Group(page, L"Frame rate", x, y, width, kRow + 28);
+    // Unlock FPS is delta time (the race simulation stepped every frame);
+    // without it races run at the game's 30 Hz whatever the cap, so the cap
+    // is greyed out.
+    Group(page, L"Frame rate", x, y, width, 2 * kRow + 28);
     y += 22;
+    HWND unlock = Check(page, "delta_time", "Unlock FPS", false, field, y);
+    y += kRow;
     Label(page, "Frame rate cap", x + 12, y);
     HWND max_fps = Number(page, field, y, 80, 0, 1000, GetInt("max_fps", 144));
-    Make(L"STATIC", L"0: unlimited", SS_LEFT, field + 90, y + 4, 120, 20, page);
+    HWND unlimited = Make(L"STATIC", L"0: unlimited", SS_LEFT, field + 90, y + 4, 120, 20, page);
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", NumberValue(max_fps)); });
+    const auto enable_cap = [unlock, max_fps, unlimited] {
+      const BOOL on = SendMessageW(unlock, BM_GETCHECK, 0, 0) == BST_CHECKED;
+      EnableWindow(max_fps, on);  // the arrows, and their edit box
+      EnableWindow(reinterpret_cast<HWND>(SendMessageW(max_fps, UDM_GETBUDDY, 0, 0)), on);
+      EnableWindow(unlimited, on);
+    };
+    enable_cap();
+    handlers_[GetDlgCtrlID(unlock)] = [enable_cap](int code) {
+      if (code == BN_CLICKED) {
+        enable_cap();
+      }
+    };
     y += kRow + 20;
 
     // Picture.
@@ -603,7 +621,7 @@ class Window {
     y += kRow;
     Check(page, "motion_blur", "Motion blur", true, field, y);
     y += kRow;
-    Check(page, "hdr", "HDR (the glow's brightest lights)", true, field, y);
+    Check(page, "hdr", "HDR", true, field, y);
     y += kRow;
     Check(page, "car_reflections", "Car reflections", true, field, y);
     y += kRow;

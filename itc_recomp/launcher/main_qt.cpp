@@ -285,12 +285,19 @@ class Window : public QWidget {
     // Frame rate.
     auto* rate = new QGroupBox("Frame rate");
     form = new QFormLayout(rate);
+    // Unlock FPS is delta time (the race simulation stepped every frame);
+    // without it races run at the game's 30 Hz whatever the cap, so the cap
+    // is greyed out.
+    QCheckBox* unlock = Check("delta_time", "Unlock FPS", false);
+    form->addRow("", unlock);
     auto* max_fps = new QSpinBox;
     max_fps->setRange(0, 1000);
     max_fps->setSpecialValueText("Unlimited");
     max_fps->setValue(GetInt("max_fps", 144));
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", max_fps->value()); });
     form->addRow("Frame rate cap", max_fps);
+    max_fps->setEnabled(unlock->isChecked());
+    QObject::connect(unlock, &QCheckBox::toggled, max_fps, &QWidget::setEnabled);
     layout->addWidget(rate);
 
     // Picture.
@@ -304,7 +311,7 @@ class Window : public QWidget {
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
-    form->addRow("", Check("hdr", "HDR (the glow's brightest lights)", true));
+    form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
     form->addRow("HUD and menu filter",

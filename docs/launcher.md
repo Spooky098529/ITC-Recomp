@@ -8,8 +8,10 @@ settings, labels and default keys (`settings.h`). All it does is edit
 `itc.toml` in its own folder for the player, in four tabs:
 
 - **Video**: resolution (the default 1280x720 window, common 16:9 sizes or
-  custom `width`/`height`), `fullscreen`, `vsync`, `max_fps` (0 unlimited),
-  `interpolate_draw_state`, `force_even_frame_pace`, `msaa`, `xbox_gamma`,
+  custom `width`/`height`), `fullscreen`, `vsync`, "Unlock FPS"
+  (`delta_time`, off by default; the frame rate cap `max_fps`, 0 unlimited,
+  greyed out until it's ticked, since without it races run at 30 Hz),
+  `msaa`, `xbox_gamma`,
   `motion_blur`, `car_reflections`, `hud_mirror` (and `renderer`, on
   Windows).
 - **Input**: `input_type` (gamepad or keyboard).
