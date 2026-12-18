@@ -52,7 +52,6 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - Never build (no cmake, no ninja), never run the game, never run git commands that change anything (read-only git is fine), never run tools/lift.py, lift_originals.py, entry_list.py, type_map.py, e5_movable.py or the full schema_gen.py. Allowed: python3 -I itc_recomp/tools/schema_gen.py --area <area> and schema_check.py <area>, and read-only commands.
 - Never hand-edit itc_recomp/src/schema/ or src/lifted/ (generated: the lead retires lifted functions and originals), itc_recomp/generated/ (read only), itc_recomp/tools/ (describe a tool change in for_lead), or docs/.
 - Your area's directories (under itc_recomp/src/ and their hooks files) are yours for this run: ${'${HOLD}'}. Edit another file only when an entry needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
-- No behavior change at all: the same game tick for tick and the same frames (the lead compares an attract race's state digest and rendered frames with baselines). Same values, same float rounding, same order of loads and stores where they can alias, same calls in the same order. Interpolation pairs by identity numbers (see "Wave D" in the plan): keep every identity exactly as it is.
 - The user's rule ("Native code takes pointers" in the plan): native functions take real C++ pointers or host values, not 32-bit 360 addresses; addresses stay only for calls to or from lifted code and fields stored in the 360 layout.
 - A lifted fallback or original a hand port calls only on a path that can't happen with the default settings (a flag's off path, a native-heap allocation failing, an overlap the native copy can't hit) may be dropped: make the hand port cover or drop that path and list the original under retire_originals. A batch function you port with an ITC_NATIVE_ENTRY goes under retire.
 - American English in code and comments. No absolute local paths anywhere.
@@ -70,11 +69,10 @@ const REPORT = {
     changed_files: { type: 'array', items: { type: 'string' } },
     retire: { type: 'array', items: { type: 'string' } },
     retire_originals: { type: 'array', items: { type: 'string' } },
-    behavior_risk: { type: 'string' },
     row_changes: { type: 'string', description: 'docs/functions rows to add or change, or "none"' },
     for_lead: { type: 'string' },
   },
-  required: ['unit', 'entries', 'changed_files', 'retire', 'retire_originals', 'behavior_risk', 'row_changes', 'for_lead'],
+  required: ['unit', 'entries', 'changed_files', 'retire', 'retire_originals', 'row_changes', 'for_lead'],
 }
 
 phase('Clean up')

@@ -39,7 +39,6 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - Never build (no cmake, no ninja), never run the game, never run git commands that change anything (read-only git such as git show, git log, git diff is fine), never run tools/lift.py, tools/lift_originals.py, tools/entry_list.py, tools/type_map.py, tools/e5_movable.py or the full tools/schema_gen.py. Allowed: python3 -I itc_recomp/tools/schema_gen.py --area <area>, python3 -I itc_recomp/tools/schema_check.py <area>, and read-only commands (read itc_recomp/coverage/e5_movable.tsv instead of running e5_movable.py).
 - Never hand-edit itc_recomp/src/schema/ or itc_recomp/src/lifted/ (generated: the lead retires lifted functions), itc_recomp/generated/ (the reference, read only), itc_recomp/tools/ (describe a needed tool change in for_lead), docs/ (the lead writes docs and rows), or itc_recomp/src/interpolation/. Interpolation's types stay as they are (wave D): every matrix multiply or copy interpolation notes keeps its operands at their addresses in the 360 layout.
 - Your unit's files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your unit needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
-- No behavior change at all: the same game, tick for tick, bit for bit (the lead compares an attract race's state digest with a baseline). Port each function step for step from its lifted body (src/lifted/batch_*.cpp or originals.cpp; generated/ is the original): the same values, the same order of loads and stores where they can alias, the same calls in the same order, the same float rounding (fmuls, fadds, fsubs as double results rounded to single; fmadds/fmsubs as std::fma on doubles rounded to single; vector code as the lifted body does it). A path never seen in play still gets ported faithfully.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
 const READ = `Read first: docs/hot-path-host-order.md (whole: "Step 1: the list" sections 2 and 3 for your unit's row, "Wave A1", "Wave A2" and "Leftovers"), docs/more-native.md, itc_recomp/src/hooks/native_entry.h (ITC_NATIVE_ENTRY: a hand port's entry at an address; see hooks/collision.cpp for examples), itc_recomp/src/lifted/lifted.h (lifted::Call, TryDirect, Regs), itc_recomp/src/vehicle_accessors/vectors.h and matrix_math/matrix_math.h (wave A2's host-order Vector/Mat4 overloads), guest.h and memory/handles.h. For the schema's storage kinds: docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
@@ -69,11 +68,10 @@ const REPORT = {
     skipped: { type: 'array', items: { type: 'object', properties: { type: { type: 'string' }, why: { type: 'string' } }, required: ['type', 'why'] } },
     leftovers: LEFT,
     leftovers_cleared: { type: 'string', description: 'entries of the plan\'s Leftovers list you cleared, or "none"' },
-    behavior_risk: { type: 'string' },
     row_changes: { type: 'string', description: 'docs/functions rows to add or change (| Address | Name | Status | Notes |; ported functions become Native; for a changed row, what changes), or "none"' },
     for_lead: { type: 'string' },
   },
-  required: ['unit', 'changed', 'retire', 'retire_originals', 'entries', 'skipped', 'leftovers', 'leftovers_cleared', 'behavior_risk', 'row_changes', 'for_lead'],
+  required: ['unit', 'changed', 'retire', 'retire_originals', 'entries', 'skipped', 'leftovers', 'leftovers_cleared', 'row_changes', 'for_lead'],
 }
 
 phase('Convert')
@@ -92,7 +90,7 @@ Your work:
 1. Find every reader and writer of your types (hand ports and lifted; grep itc_recomp/src outside schema/ and lifted/, and src/lifted for the addresses and functions), the lifted blockers' bodies and callers, and the per-frame paths.
 2. Port the lifted blockers (with entries), rewire the hand-port callers, then move the type to host order with every reader you can change. A reader you can't change (another wave's lifted function, interpolation): keep what it needs and record a leftover.
 3. Every mention of a changed thing must still compile: grep for them. If you changed a schema file, run schema_gen.py --area <area> and schema_check.py <area>.
-4. Re-read your diff (git diff on your files) for behavior changes and compile errors you can see by reading.
+4. Re-read your diff (git diff on your files) for compile errors you can see by reading.
 Then report, with the addresses to retire and every leftover.`,
   { label: `b:${unit.name}`, phase: 'Convert', schema: REPORT }))
 
