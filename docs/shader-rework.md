@@ -186,8 +186,9 @@ replay at the marker (the marker itself stays until step 5).
     the two projectors (9, 10) when UseProjTex is set.
   - `lit_projected_bump` (2014-2020): the same with a tangent-space normal
     map (stage 2, a game texture; 2014's at stage 1, a layer class).
-  - The other pairs (2027, 2031-2035, 2037-2054: vertex shaders not in
-    `game/shaders.json`) have no kind and stay with the replay.
+  - The other pairs (2027, 2031-2035, 2037-2054) had no kind here; they
+    have since step 5 (below: their vertex shaders are `vs_86F28F82` and
+    `vs_0AA13C6A`, listed past `found_in`'s first 8 files).
   Variants are switches compiled in (one SPIR-V a variant: two textures,
   detail added or blended, what the shade multiplies, vertex alpha, the
   vertex color, cube or point lights).
@@ -248,6 +249,75 @@ replay at the marker (the marker itself stays until step 5).
 
 Interpolation is set aside until step 5. Tested on this PC first (attract
 races, frame dumps), then measured on the Windows 7 PC through the runner.
+
+### Step 5, the course (2026-12-18)
+
+Part 1's course unit: every course shape a course pass draws goes through
+our lists; nothing of it reaches the command list. `--scene_course_draws`
+is gone: our course draws are on whenever the meshes exist
+(`--merge_draws=true` with `--scenery_batches`, `course_draws::Enabled()`).
+
+- **What moved:**
+  - `SceneryModel::DrawShape` (`scenery_lists/model_draws.cpp`): a shape
+    whose view-projection is the current course pass's
+    (`course_frame::MatchesCurrent`), with the identity world and no pixel
+    c76, is gathered by `GatherShapeDraws` (the recorder's data and order,
+    no command writes: the frame words, c13, the pixel values, blend, alpha
+    test, cull, the provider's textures with their animations, samplers,
+    environment textures, offsets) into our draws, both groups. Each group
+    with draws is handed to the render queue as one entry holding its
+    list's marker (`SceneListEntry`: step 4's marker chunk, one kind-4
+    item) at the group's key and sort depth (the product's c3.z, group 0
+    negated), where its chunk went. No `RecordObject`, no lights chunk, no
+    depth pre-pass (our color draws write the depth).
+  - **Lone materials:** the materials not in a merged group (animated
+    textures, groups of one, more than 3 textures) are drawn alone from
+    the shape's copy (`scenery_batches::MaterialMesh`: their triangles in
+    the copy's vertices), with the game's textures at stages 0 and 1
+    (layer 0 of their array views), and a material block of their own
+    (`material::kTexOffsets`, c9.xy and c10.xy; `kAlone` tells the vertex
+    shaders to read the offsets there and layer 0, not the vertex's layer
+    words). Materials the copy doesn't hold (group 1's: the recorder draws
+    the copy's streams for both groups) or with no triangles draw nothing,
+    as the recorder's copy draw.
+  - **The pairs without a kind:** 2049-2054 and 2031-2034 share
+    `vertex_color`'s 2001-2006 variants; 2039/2046 and 2041/2048 are
+    `vertex_color` with two textures; 2027, 2035/2042, 2036/2043,
+    2037/2044, 2038/2045 and 2040/2047 are `vertex_color_world` (now with a
+    one-texture path: `TWO_TEXTURES`), with the point lights or the
+    environment cube (`draws/course.h`'s `ProgramOfPair`). These cover the
+    point-light and projected-texture pixel shaders the replay still drew.
+  - `DrawSetLists` (`course_scenery/collect.cpp`) now sets up its pass's
+    blocks (`course_frame::OnPass`), so its lists' shapes are ours too.
+- **Checked:** attract races (`--merge_draws=true
+  --interpolate_draw_state=false --max_fps=30`). At tick 300 the dump's
+  `draws.txt` has none of the course's lone-material or kindless shaders
+  (192 draws left, from 363 before), 0 shapes recorded as before, 0
+  draws refused, 0 error lines. 150 frames from tick 300 against the
+  baseline before the swarm: 61 frames differ, by at most 272 px, all
+  small dots on the barrier: its reflectors, still drawn by the replay
+  (below) on surfaces that are now ours, so their depth differs in the
+  last bits (the same cause as in "The flicker"; it was 11 frames when only
+  the groups were ours). The same in two runs (deterministic).
+- **Left (still recorded into the command list):**
+  - Shapes whose world isn't the identity: the course set's point list
+    (`PointListDraw`: the barrier's reflectors and other placed objects,
+    pair 2000 with its own vertex format, no copies). They need a world
+    transform in our draws and meshes of their own; moving them removes the
+    dots above.
+  - Shapes drawn under a view-projection that isn't a course pass's (the
+    minimap's, the sprites unit's: ~7% of `SceneryModel::DrawShape`'s
+    calls in a race), and, when met, shapes with a pixel c76, shapes
+    without a copy (skinned), materials with a model's own shader pair and
+    models with a draw hook: recorded as before (none of the last four in
+    the races checked).
+  - `Model::DrawShape` (the course set's model, `course_scenery/draw.cpp`,
+    and the cars' and other models') isn't touched.
+  - With `--merge_draws=false` (the default) there are no meshes: the
+    whole course is recorded as before. Part 2 has to make the meshes
+    unconditional (or draw from the shapes' own buffers) before the queue
+    goes.
+  - The menus weren't checked (not allowed to this unit).
 
 ## Step 2's design
 

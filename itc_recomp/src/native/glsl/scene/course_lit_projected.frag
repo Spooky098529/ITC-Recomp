@@ -27,7 +27,7 @@
 // --- blocks (set 1; draws/course.h) ---------------------------------------------
 layout(set = 1, binding = 0, std140) uniform ScenePass { vec4 scene_pass[COURSE_PASS_SLOTS]; };
 layout(set = 1, binding = 2, std140) uniform SceneLights { vec4 scene_lights[COURSE_LIGHTS_SLOTS]; };
-layout(set = 1, binding = 3, std140) uniform SceneMaterial { vec4 scene_material[8]; };
+layout(set = 1, binding = 3, std140) uniform SceneMaterial { vec4 scene_material[COURSE_MATERIAL_SLOTS]; };
 
 const int kPassEye = 8;         // pass::kEye
 const int kPassFlags = 10;      // pass::kFlags: x UseProjTex

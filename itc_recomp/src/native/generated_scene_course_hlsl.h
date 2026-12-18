@@ -15,7 +15,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -392,7 +392,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -769,7 +769,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -1147,7 +1147,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -1525,7 +1525,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -1898,7 +1898,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -2276,7 +2276,7 @@ cbuffer CourseLights : register(b2)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _379_material_slots[8] : packoffset(c0);
+    float4 _379_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -2657,7 +2657,7 @@ cbuffer CoursePass : register(b0)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _229_material_slots[8] : packoffset(c0);
+    float4 _204_material_slots[10] : packoffset(c0);
 };
 
 
@@ -2668,9 +2668,9 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
+static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static float2 in_uv1;
 static float4 v_color;
 static float4 in_color;
@@ -2744,14 +2744,25 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    float2 _207 = in_uv0 + in_offsets01.xy;
-    v_uv.x = _207.x;
-    v_uv.y = _207.y;
-    float2 _217 = in_uv1 + in_offsets01.zw;
-    v_uv.z = _217.x;
-    v_uv.w = _217.y;
-    v_color = in_color * _229_material_slots[0];
-    v_layers = in_layers;
+    bool alone = _204_material_slots[9].x != 0.0f;
+    float4 _212;
+    if (alone)
+    {
+        _212 = _204_material_slots[8];
+    }
+    else
+    {
+        _212 = in_offsets01;
+    }
+    float4 offsets = _212;
+    float2 _229 = in_uv0 + offsets.xy;
+    v_uv.x = _229.x;
+    v_uv.y = _229.y;
+    float2 _239 = in_uv1 + offsets.zw;
+    v_uv.z = _239.x;
+    v_uv.w = _239.y;
+    v_color = in_color * _204_material_slots[0];
+    v_layers = alone ? uint2(0u, 0u) : in_layers;
     int param_4 = 66;
     bool param_5 = true;
     v_shadow = mul(world, block_matrix(param_4, param_5));
@@ -2775,8 +2786,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
     in_layers = stage_input.in_layers;
@@ -2808,7 +2819,7 @@ cbuffer CoursePass : register(b0)
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _225_material_slots[8] : packoffset(c0);
+    float4 _204_material_slots[10] : packoffset(c0);
 };
 
 
@@ -2819,9 +2830,9 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
+static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static float4 v_color;
 static float4 in_color;
 static uint2 v_layers;
@@ -2893,13 +2904,24 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    float2 _207 = in_uv0 + in_offsets01.xy;
-    v_uv.x = _207.x;
-    v_uv.y = _207.y;
+    bool alone = _204_material_slots[9].x != 0.0f;
+    float4 _212;
+    if (alone)
+    {
+        _212 = _204_material_slots[8];
+    }
+    else
+    {
+        _212 = in_offsets01;
+    }
+    float4 offsets = _212;
+    float2 _229 = in_uv0 + offsets.xy;
+    v_uv.x = _229.x;
+    v_uv.y = _229.y;
     v_uv.z = 0.0f;
     v_uv.w = 0.0f;
-    v_color = in_color * _225_material_slots[0];
-    v_layers = in_layers;
+    v_color = in_color * _204_material_slots[0];
+    v_layers = alone ? uint2(0u, 0u) : in_layers;
     int param_4 = 66;
     bool param_5 = true;
     v_shadow = mul(world, block_matrix(param_4, param_5));
@@ -2923,8 +2945,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     in_layers = stage_input.in_layers;
     vert_main();
@@ -2952,7 +2974,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -3350,7 +3372,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -3748,7 +3770,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -4147,7 +4169,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -4546,7 +4568,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -4940,7 +4962,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -5339,7 +5361,7 @@ cbuffer SceneLights : register(b2)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _374_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[10] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
@@ -5742,7 +5764,7 @@ cbuffer ScenePass : register(b0)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _176_scene_material[8] : packoffset(c0);
+    float4 _153_scene_material[10] : packoffset(c0);
 };
 
 
@@ -5751,9 +5773,9 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
+static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static float2 in_uv1;
 static float4 v_color;
 static float4 in_color;
@@ -5802,13 +5824,24 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    float2 _154 = in_uv0 + in_offsets01.xy;
-    v_uv.x = _154.x;
-    v_uv.y = _154.y;
-    float2 _164 = in_uv1 + in_offsets01.zw;
-    v_uv.z = _164.x;
-    v_uv.w = _164.y;
-    v_color = in_color * _176_scene_material[0];
+    bool alone = _153_scene_material[9].x != 0.0f;
+    float4 _161;
+    if (alone)
+    {
+        _161 = _153_scene_material[8];
+    }
+    else
+    {
+        _161 = in_offsets01;
+    }
+    float4 offsets = _161;
+    float2 _178 = in_uv0 + offsets.xy;
+    v_uv.x = _178.x;
+    v_uv.y = _178.y;
+    float2 _188 = in_uv1 + offsets.zw;
+    v_uv.z = _188.x;
+    v_uv.w = _188.y;
+    v_color = in_color * _153_scene_material[0];
     int param = 66;
     v_shadow = mul(world, lights_matrix(param));
     int param_1 = 58;
@@ -5820,7 +5853,7 @@ void vert_main()
         int param_3 = 70 + (4 * i);
         v_mask[i] = mul(world, lights_matrix(param_3));
     }
-    v_layers = in_layers;
+    v_layers = alone ? uint2(0u, 0u) : in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -5828,8 +5861,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
     in_layers = stage_input.in_layers;
@@ -5860,7 +5893,7 @@ cbuffer ScenePass : register(b0)
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _172_scene_material[8] : packoffset(c0);
+    float4 _153_scene_material[10] : packoffset(c0);
 };
 
 
@@ -5869,9 +5902,9 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
+static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static float4 v_color;
 static float4 in_color;
 static float4 v_shadow;
@@ -5918,12 +5951,23 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    float2 _154 = in_uv0 + in_offsets01.xy;
-    v_uv.x = _154.x;
-    v_uv.y = _154.y;
+    bool alone = _153_scene_material[9].x != 0.0f;
+    float4 _161;
+    if (alone)
+    {
+        _161 = _153_scene_material[8];
+    }
+    else
+    {
+        _161 = in_offsets01;
+    }
+    float4 offsets = _161;
+    float2 _178 = in_uv0 + offsets.xy;
+    v_uv.x = _178.x;
+    v_uv.y = _178.y;
     v_uv.z = 0.0f;
     v_uv.w = 0.0f;
-    v_color = in_color * _172_scene_material[0];
+    v_color = in_color * _153_scene_material[0];
     int param = 66;
     v_shadow = mul(world, lights_matrix(param));
     int param_1 = 58;
@@ -5935,7 +5979,7 @@ void vert_main()
         int param_3 = 70 + (4 * i);
         v_mask[i] = mul(world, lights_matrix(param_3));
     }
-    v_layers = in_layers;
+    v_layers = alone ? uint2(0u, 0u) : in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -5943,8 +5987,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     in_layers = stage_input.in_layers;
     vert_main();
@@ -5964,7 +6008,267 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 )hlsl";
 inline constexpr char k_hlsl_scene_vertex_color_ps_0[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _183_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s2);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s3);
+
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
+        {
+            _72 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _72 = _65;
+        }
+        _73 = _72;
+    }
+    else
+    {
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
+        {
+            _86 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _86 = _79;
+        }
+        _87 = _86;
+    }
+    else
+    {
+        _87 = _73;
+    }
+    return _87;
+}
+
+void frag_main()
+{
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = 1.0f;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
+    float coverage = detail.w * alpha_scale;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (_183_pass_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param = alpha;
+    if (!AlphaTestPasses(param))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _183_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_ps_1[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _21_material_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _183_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s2);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s3);
+
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
+        {
+            _72 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _72 = _65;
+        }
+        _73 = _72;
+    }
+    else
+    {
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
+        {
+            _86 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _86 = _79;
+        }
+        _87 = _86;
+    }
+    else
+    {
+        _87 = _73;
+    }
+    return _87;
+}
+
+void frag_main()
+{
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = 1.0f;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
+    float coverage = detail.w * alpha_scale;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (_183_pass_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param = alpha;
+    if (!AlphaTestPasses(param))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _183_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6092,9 +6396,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_1[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6222,9 +6526,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6353,9 +6657,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6484,9 +6788,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_6[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6609,9 +6913,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_7[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6740,9 +7044,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_ps_6[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+inline constexpr char k_hlsl_scene_vertex_color_ps_8[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _21_material_slots[8] : packoffset(c0);
+    float4 _21_material_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -6879,7 +7183,7 @@ inline constexpr char k_hlsl_scene_vertex_color_vs_0[] = R"hlsl(cbuffer CoursePa
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _95_material_slots[8] : packoffset(c0);
+    float4 _95_material_slots[10] : packoffset(c0);
 };
 
 
@@ -6887,9 +7191,9 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
+static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static float2 in_uv1;
 static uint2 out_layers;
 static uint2 in_layers;
@@ -6918,13 +7222,24 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    float2 _107 = in_uv0 + in_offsets01.xy;
-    out_uv.x = _107.x;
-    out_uv.y = _107.y;
-    float2 _117 = in_uv1 + in_offsets01.zw;
-    out_uv.z = _117.x;
-    out_uv.w = _117.y;
-    out_layers = in_layers;
+    bool alone = _95_material_slots[9].x != 0.0f;
+    float4 _109;
+    if (alone)
+    {
+        _109 = _95_material_slots[8];
+    }
+    else
+    {
+        _109 = in_offsets01;
+    }
+    float4 offsets = _109;
+    float2 _126 = in_uv0 + offsets.xy;
+    out_uv.x = _126.x;
+    out_uv.y = _126.y;
+    float2 _136 = in_uv1 + offsets.zw;
+    out_uv.z = _136.x;
+    out_uv.w = _136.y;
+    out_layers = alone ? uint2(0u, 0u) : in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -6932,8 +7247,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_layers = stage_input.in_layers;
     vert_main();
@@ -6952,7 +7267,7 @@ inline constexpr char k_hlsl_scene_vertex_color_vs_1[] = R"hlsl(cbuffer CoursePa
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 _95_material_slots[8] : packoffset(c0);
+    float4 _95_material_slots[10] : packoffset(c0);
 };
 
 
@@ -6960,9 +7275,9 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
+static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
-static float4 in_offsets01;
 static uint2 out_layers;
 static uint2 in_layers;
 
@@ -6989,12 +7304,23 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    float2 _107 = in_uv0 + in_offsets01.xy;
-    out_uv.x = _107.x;
-    out_uv.y = _107.y;
+    bool alone = _95_material_slots[9].x != 0.0f;
+    float4 _109;
+    if (alone)
+    {
+        _109 = _95_material_slots[8];
+    }
+    else
+    {
+        _109 = in_offsets01;
+    }
+    float4 offsets = _109;
+    float2 _126 = in_uv0 + offsets.xy;
+    out_uv.x = _126.x;
+    out_uv.y = _126.y;
     out_uv.z = 0.0f;
     out_uv.w = 0.0f;
-    out_layers = in_layers;
+    out_layers = alone ? uint2(0u, 0u) : in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -7002,8 +7328,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_uv0 = stage_input.in_uv0;
     in_offsets01 = stage_input.in_offsets01;
+    in_uv0 = stage_input.in_uv0;
     in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
@@ -7016,7 +7342,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 )hlsl";
 inline constexpr char k_hlsl_scene_vertex_color_world_ps_0[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 material_block_slots[8] : packoffset(c0);
+    float4 material_block_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -7139,8 +7465,8 @@ void frag_main()
     float3 shade = vertex_color.xyz;
     float2 texture_scale = material_block_slots[5].xy;
     float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
     float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
     float3 detail_color = detail.xyz * texture_scale.y;
     float coverage = detail.w * vertex_color.w;
     color += (detail_color * coverage);
@@ -7176,7 +7502,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 )hlsl";
 inline constexpr char k_hlsl_scene_vertex_color_world_ps_1[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 material_block_slots[8] : packoffset(c0);
+    float4 material_block_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -7299,8 +7625,8 @@ void frag_main()
     float3 shade = vertex_color.xyz;
     float2 texture_scale = material_block_slots[5].xy;
     float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
     float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
     float3 detail_color = detail.xyz * texture_scale.y;
     float coverage = detail.w * vertex_color.w;
     color = lerp(color, detail_color, coverage.xxx);
@@ -7334,659 +7660,14 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_world_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
-{
-    float4 material_block_slots[8] : packoffset(c0);
-};
-
-cbuffer CoursePass : register(b0)
-{
-    float4 pass_block_slots[12] : packoffset(c0);
-};
-
-cbuffer CourseLights : register(b2)
-{
-    float4 lights_block_slots[89] : packoffset(c0);
-};
-
-Texture2DArray<float4> base_texture : register(t0);
-SamplerState base_sampler : register(s3);
-Texture2DArray<float4> detail_texture : register(t1);
-SamplerState detail_sampler : register(s4);
-TextureCube<float4> environment_texture : register(t2);
-SamplerState environment_sampler : register(s5);
-
-static float3 world_normal;
-static float4 vertex_color;
-static float4 uvs;
-static uint2 layers;
-static float3 world_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float3 world_position : TEXCOORD0;
-    float3 world_normal : TEXCOORD1;
-    float4 uvs : TEXCOORD2;
-    float4 vertex_color : TEXCOORD3;
-    nointerpolation uint2 layers : TEXCOORD4;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 unit(float3 v)
-{
-    float length_squared = dot(v, v);
-    float3 _26;
-    if (length_squared > 0.0f)
-    {
-        _26 = v * rsqrt(length_squared);
-    }
-    else
-    {
-        _26 = 0.0f.xxx;
-    }
-    return _26;
-}
-
-bool alpha_test_passes(float alpha)
-{
-    float4 test = material_block_slots[7];
-    uint function = uint(test.x) & 7u;
-    float reference = test.y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    bool _73 = alpha < reference;
-    bool _79;
-    if (_73)
-    {
-        _79 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _79 = _73;
-    }
-    bool _93;
-    if (!_79)
-    {
-        bool _85 = alpha == reference;
-        bool _92;
-        if (_85)
-        {
-            _92 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _92 = _85;
-        }
-        _93 = _92;
-    }
-    else
-    {
-        _93 = _79;
-    }
-    bool _107;
-    if (!_93)
-    {
-        bool _99 = alpha > reference;
-        bool _106;
-        if (_99)
-        {
-            _106 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _106 = _99;
-        }
-        _107 = _106;
-    }
-    else
-    {
-        _107 = _93;
-    }
-    return _107;
-}
-
-void frag_main()
-{
-    float3 param = world_normal;
-    float3 normal = unit(param);
-    float3 shade = vertex_color.xyz;
-    float2 texture_scale = material_block_slots[5].xy;
-    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
-    float3 color = base.xyz * texture_scale.x;
-    color *= shade;
-    float3 detail_color = detail.xyz * texture_scale.y;
-    float coverage = detail.w * vertex_color.w;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
-    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
-    if (pass_block_slots[10].x != 0.0f)
-    {
-        color = max(color, 0.0f.xxx);
-    }
-    float param_1 = alpha;
-    if (!alpha_test_passes(param_1))
-    {
-        discard;
-    }
-    out_color = float4(color, alpha) * pass_block_slots[11].x;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    world_normal = stage_input.world_normal;
-    vertex_color = stage_input.vertex_color;
-    uvs = stage_input.uvs;
-    layers = stage_input.layers;
-    world_position = stage_input.world_position;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_world_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
-{
-    float4 material_block_slots[8] : packoffset(c0);
-};
-
-cbuffer CoursePass : register(b0)
-{
-    float4 pass_block_slots[12] : packoffset(c0);
-};
-
-cbuffer CourseLights : register(b2)
-{
-    float4 lights_block_slots[89] : packoffset(c0);
-};
-
-Texture2DArray<float4> base_texture : register(t0);
-SamplerState base_sampler : register(s3);
-Texture2DArray<float4> detail_texture : register(t1);
-SamplerState detail_sampler : register(s4);
-TextureCube<float4> environment_texture : register(t2);
-SamplerState environment_sampler : register(s5);
-
-static float3 world_normal;
-static float4 vertex_color;
-static float4 uvs;
-static uint2 layers;
-static float3 world_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float3 world_position : TEXCOORD0;
-    float3 world_normal : TEXCOORD1;
-    float4 uvs : TEXCOORD2;
-    float4 vertex_color : TEXCOORD3;
-    nointerpolation uint2 layers : TEXCOORD4;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 unit(float3 v)
-{
-    float length_squared = dot(v, v);
-    float3 _26;
-    if (length_squared > 0.0f)
-    {
-        _26 = v * rsqrt(length_squared);
-    }
-    else
-    {
-        _26 = 0.0f.xxx;
-    }
-    return _26;
-}
-
-bool alpha_test_passes(float alpha)
-{
-    float4 test = material_block_slots[7];
-    uint function = uint(test.x) & 7u;
-    float reference = test.y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    bool _73 = alpha < reference;
-    bool _79;
-    if (_73)
-    {
-        _79 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _79 = _73;
-    }
-    bool _93;
-    if (!_79)
-    {
-        bool _85 = alpha == reference;
-        bool _92;
-        if (_85)
-        {
-            _92 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _92 = _85;
-        }
-        _93 = _92;
-    }
-    else
-    {
-        _93 = _79;
-    }
-    bool _107;
-    if (!_93)
-    {
-        bool _99 = alpha > reference;
-        bool _106;
-        if (_99)
-        {
-            _106 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _106 = _99;
-        }
-        _107 = _106;
-    }
-    else
-    {
-        _107 = _93;
-    }
-    return _107;
-}
-
-void frag_main()
-{
-    float3 param = world_normal;
-    float3 normal = unit(param);
-    float3 shade = vertex_color.xyz;
-    float2 texture_scale = material_block_slots[5].xy;
-    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
-    float3 color = base.xyz * texture_scale.x;
-    float3 detail_color = detail.xyz * texture_scale.y;
-    detail_color *= shade;
-    float coverage = detail.w * vertex_color.w;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
-    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
-    if (pass_block_slots[10].x != 0.0f)
-    {
-        color = max(color, 0.0f.xxx);
-    }
-    float param_1 = alpha;
-    if (!alpha_test_passes(param_1))
-    {
-        discard;
-    }
-    out_color = float4(color, alpha) * pass_block_slots[11].x;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    world_normal = stage_input.world_normal;
-    vertex_color = stage_input.vertex_color;
-    uvs = stage_input.uvs;
-    layers = stage_input.layers;
-    world_position = stage_input.world_position;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_world_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
-{
-    float4 material_block_slots[8] : packoffset(c0);
-};
-
-cbuffer CoursePass : register(b0)
-{
-    float4 pass_block_slots[12] : packoffset(c0);
-};
-
-cbuffer CourseLights : register(b2)
-{
-    float4 lights_block_slots[89] : packoffset(c0);
-};
-
-Texture2DArray<float4> base_texture : register(t0);
-SamplerState base_sampler : register(s3);
-Texture2DArray<float4> detail_texture : register(t1);
-SamplerState detail_sampler : register(s4);
-TextureCube<float4> environment_texture : register(t2);
-SamplerState environment_sampler : register(s5);
-
-static float3 world_normal;
-static float4 vertex_color;
-static float4 uvs;
-static uint2 layers;
-static float3 world_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float3 world_position : TEXCOORD0;
-    float3 world_normal : TEXCOORD1;
-    float4 uvs : TEXCOORD2;
-    float4 vertex_color : TEXCOORD3;
-    nointerpolation uint2 layers : TEXCOORD4;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 unit(float3 v)
-{
-    float length_squared = dot(v, v);
-    float3 _26;
-    if (length_squared > 0.0f)
-    {
-        _26 = v * rsqrt(length_squared);
-    }
-    else
-    {
-        _26 = 0.0f.xxx;
-    }
-    return _26;
-}
-
-bool alpha_test_passes(float alpha)
-{
-    float4 test = material_block_slots[7];
-    uint function = uint(test.x) & 7u;
-    float reference = test.y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    bool _73 = alpha < reference;
-    bool _79;
-    if (_73)
-    {
-        _79 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _79 = _73;
-    }
-    bool _93;
-    if (!_79)
-    {
-        bool _85 = alpha == reference;
-        bool _92;
-        if (_85)
-        {
-            _92 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _92 = _85;
-        }
-        _93 = _92;
-    }
-    else
-    {
-        _93 = _79;
-    }
-    bool _107;
-    if (!_93)
-    {
-        bool _99 = alpha > reference;
-        bool _106;
-        if (_99)
-        {
-            _106 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _106 = _99;
-        }
-        _107 = _106;
-    }
-    else
-    {
-        _107 = _93;
-    }
-    return _107;
-}
-
-void frag_main()
-{
-    float3 param = world_normal;
-    float3 normal = unit(param);
-    float3 shade = vertex_color.xyz;
-    float2 texture_scale = material_block_slots[5].xy;
-    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
-    float3 color = base.xyz * texture_scale.x;
-    float3 detail_color = detail.xyz * texture_scale.y;
-    float coverage = detail.w * vertex_color.w;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
-    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
-    if (pass_block_slots[10].x != 0.0f)
-    {
-        color = max(color, 0.0f.xxx);
-    }
-    float param_1 = alpha;
-    if (!alpha_test_passes(param_1))
-    {
-        discard;
-    }
-    out_color = float4(color, alpha) * pass_block_slots[11].x;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    world_normal = stage_input.world_normal;
-    vertex_color = stage_input.vertex_color;
-    uvs = stage_input.uvs;
-    layers = stage_input.layers;
-    world_position = stage_input.world_position;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_world_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
-{
-    float4 material_block_slots[8] : packoffset(c0);
-};
-
-cbuffer CoursePass : register(b0)
-{
-    float4 pass_block_slots[12] : packoffset(c0);
-};
-
-cbuffer CourseLights : register(b2)
-{
-    float4 lights_block_slots[89] : packoffset(c0);
-};
-
-Texture2DArray<float4> base_texture : register(t0);
-SamplerState base_sampler : register(s3);
-Texture2DArray<float4> detail_texture : register(t1);
-SamplerState detail_sampler : register(s4);
-TextureCube<float4> environment_texture : register(t2);
-SamplerState environment_sampler : register(s5);
-
-static float3 world_normal;
-static float4 vertex_color;
-static float4 uvs;
-static uint2 layers;
-static float3 world_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float3 world_position : TEXCOORD0;
-    float3 world_normal : TEXCOORD1;
-    float4 uvs : TEXCOORD2;
-    float4 vertex_color : TEXCOORD3;
-    nointerpolation uint2 layers : TEXCOORD4;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-float3 unit(float3 v)
-{
-    float length_squared = dot(v, v);
-    float3 _26;
-    if (length_squared > 0.0f)
-    {
-        _26 = v * rsqrt(length_squared);
-    }
-    else
-    {
-        _26 = 0.0f.xxx;
-    }
-    return _26;
-}
-
-bool alpha_test_passes(float alpha)
-{
-    float4 test = material_block_slots[7];
-    uint function = uint(test.x) & 7u;
-    float reference = test.y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    bool _73 = alpha < reference;
-    bool _79;
-    if (_73)
-    {
-        _79 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _79 = _73;
-    }
-    bool _93;
-    if (!_79)
-    {
-        bool _85 = alpha == reference;
-        bool _92;
-        if (_85)
-        {
-            _92 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _92 = _85;
-        }
-        _93 = _92;
-    }
-    else
-    {
-        _93 = _79;
-    }
-    bool _107;
-    if (!_93)
-    {
-        bool _99 = alpha > reference;
-        bool _106;
-        if (_99)
-        {
-            _106 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _106 = _99;
-        }
-        _107 = _106;
-    }
-    else
-    {
-        _107 = _93;
-    }
-    return _107;
-}
-
-void frag_main()
-{
-    float3 param = world_normal;
-    float3 normal = unit(param);
-    float3 shade = vertex_color.xyz;
-    float2 texture_scale = material_block_slots[5].xy;
-    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
-    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
-    float3 color = base.xyz * texture_scale.x;
-    float3 detail_color = detail.xyz * texture_scale.y;
-    detail_color *= shade;
-    float coverage = detail.w * vertex_color.w;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
-    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
-    if (pass_block_slots[10].x != 0.0f)
-    {
-        color = max(color, 0.0f.xxx);
-    }
-    float param_1 = alpha;
-    if (!alpha_test_passes(param_1))
-    {
-        discard;
-    }
-    out_color = float4(color, alpha) * pass_block_slots[11].x;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    world_normal = stage_input.world_normal;
-    vertex_color = stage_input.vertex_color;
-    uvs = stage_input.uvs;
-    layers = stage_input.layers;
-    world_position = stage_input.world_position;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vertex_color_world_ps_6[] = R"hlsl(cbuffer CourseLights : register(b2)
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_10[] = R"hlsl(cbuffer CourseLights : register(b2)
 {
     float4 lights_block_slots[89] : packoffset(c0);
 };
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 material_block_slots[8] : packoffset(c0);
+    float4 material_block_slots[10] : packoffset(c0);
 };
 
 cbuffer CoursePass : register(b0)
@@ -8157,13 +7838,1650 @@ void frag_main()
     shade += point_lights(param_1, param_2);
     float2 texture_scale = material_block_slots[5].xy;
     float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
     float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_3 = alpha;
+    if (!alpha_test_passes(param_3))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    world_position = stage_input.world_position;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_11[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s2);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s3);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float3 world_position;
+static float4 uvs;
+static uint2 layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _36;
+    if (length_squared > 0.0f)
+    {
+        _36 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _36 = 0.0f.xxx;
+    }
+    return _36;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _55 = color * factor;
+    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
+}
+
+float3 point_lights(float3 position, float3 normal)
+{
+    float3 light = 0.0f.xxx;
+    float _162;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 color = lights_block_slots[42 + i];
+        if (color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = lights_block_slots[3 + i].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = lights_block_slots[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = lights_block_slots[27 + i];
+        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _162 = 1.0f;
+        }
+        else
+        {
+            _162 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _162;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float3 param = color.xyz;
+        float param_1 = max(dot(normal, direction), 0.0f);
+        float3 diffuse = scaled(param, param_1);
+        float3 param_2 = diffuse;
+        float param_3 = spot * attenuation;
+        light += scaled(param_2, param_3);
+    }
+    return light;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _231 = alpha < reference;
+    bool _237;
+    if (_231)
+    {
+        _237 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _237 = _231;
+    }
+    bool _250;
+    if (!_237)
+    {
+        bool _243 = alpha == reference;
+        bool _249;
+        if (_243)
+        {
+            _249 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _249 = _243;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = _237;
+    }
+    bool _264;
+    if (!_250)
+    {
+        bool _256 = alpha > reference;
+        bool _263;
+        if (_256)
+        {
+            _263 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _263 = _256;
+        }
+        _264 = _263;
+    }
+    else
+    {
+        _264 = _250;
+    }
+    return _264;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float3 param_1 = world_position;
+    float3 param_2 = normal;
+    shade += point_lights(param_1, param_2);
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_3 = alpha;
+    if (!alpha_test_passes(param_3))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    world_position = stage_input.world_position;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
     float3 color = base.xyz * texture_scale.x;
     color *= shade;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s2);
+TextureCube<float4> environment_texture : register(t1);
+SamplerState environment_sampler : register(s3);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = 0.0f.xxxx;
+    float alpha = clamp(base.w * vertex_color.w, 0.0f, 1.0f);
+    color *= shade;
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_6[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_7[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s2);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s3);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float3 world_position;
+static float4 uvs;
+static uint2 layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _36;
+    if (length_squared > 0.0f)
+    {
+        _36 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _36 = 0.0f.xxx;
+    }
+    return _36;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _55 = color * factor;
+    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
+}
+
+float3 point_lights(float3 position, float3 normal)
+{
+    float3 light = 0.0f.xxx;
+    float _162;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 color = lights_block_slots[42 + i];
+        if (color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = lights_block_slots[3 + i].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = lights_block_slots[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = lights_block_slots[27 + i];
+        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _162 = 1.0f;
+        }
+        else
+        {
+            _162 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _162;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float3 param = color.xyz;
+        float param_1 = max(dot(normal, direction), 0.0f);
+        float3 diffuse = scaled(param, param_1);
+        float3 param_2 = diffuse;
+        float param_3 = spot * attenuation;
+        light += scaled(param_2, param_3);
+    }
+    return light;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _231 = alpha < reference;
+    bool _237;
+    if (_231)
+    {
+        _237 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _237 = _231;
+    }
+    bool _250;
+    if (!_237)
+    {
+        bool _243 = alpha == reference;
+        bool _249;
+        if (_243)
+        {
+            _249 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _249 = _243;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = _237;
+    }
+    bool _264;
+    if (!_250)
+    {
+        bool _256 = alpha > reference;
+        bool _263;
+        if (_256)
+        {
+            _263 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _263 = _256;
+        }
+        _264 = _263;
+    }
+    else
+    {
+        _264 = _250;
+    }
+    return _264;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float3 param_1 = world_position;
+    float3 param_2 = normal;
+    shade += point_lights(param_1, param_2);
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    color *= shade;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
     float3 detail_color = detail.xyz * texture_scale.y;
     float coverage = detail.w;
     color += (detail_color * coverage);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_3 = alpha;
+    if (!alpha_test_passes(param_3))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    world_position = stage_input.world_position;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_8[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s2);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s3);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float3 world_position;
+static float4 uvs;
+static uint2 layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _36;
+    if (length_squared > 0.0f)
+    {
+        _36 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _36 = 0.0f.xxx;
+    }
+    return _36;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _55 = color * factor;
+    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
+}
+
+float3 point_lights(float3 position, float3 normal)
+{
+    float3 light = 0.0f.xxx;
+    float _162;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 color = lights_block_slots[42 + i];
+        if (color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = lights_block_slots[3 + i].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = lights_block_slots[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = lights_block_slots[27 + i];
+        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _162 = 1.0f;
+        }
+        else
+        {
+            _162 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _162;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float3 param = color.xyz;
+        float param_1 = max(dot(normal, direction), 0.0f);
+        float3 diffuse = scaled(param, param_1);
+        float3 param_2 = diffuse;
+        float param_3 = spot * attenuation;
+        light += scaled(param_2, param_3);
+    }
+    return light;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _231 = alpha < reference;
+    bool _237;
+    if (_231)
+    {
+        _237 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _237 = _231;
+    }
+    bool _250;
+    if (!_237)
+    {
+        bool _243 = alpha == reference;
+        bool _249;
+        if (_243)
+        {
+            _249 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _249 = _243;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = _237;
+    }
+    bool _264;
+    if (!_250)
+    {
+        bool _256 = alpha > reference;
+        bool _263;
+        if (_256)
+        {
+            _263 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _263 = _256;
+        }
+        _264 = _263;
+    }
+    else
+    {
+        _264 = _250;
+    }
+    return _264;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float3 param_1 = world_position;
+    float3 param_2 = normal;
+    shade += point_lights(param_1, param_2);
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_3 = alpha;
+    if (!alpha_test_passes(param_3))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    world_position = stage_input.world_position;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_9[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s1);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float3 world_position;
+static float4 uvs;
+static uint2 layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _36;
+    if (length_squared > 0.0f)
+    {
+        _36 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _36 = 0.0f.xxx;
+    }
+    return _36;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _55 = color * factor;
+    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
+}
+
+float3 point_lights(float3 position, float3 normal)
+{
+    float3 light = 0.0f.xxx;
+    float _162;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 color = lights_block_slots[42 + i];
+        if (color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = lights_block_slots[3 + i].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = lights_block_slots[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = lights_block_slots[27 + i];
+        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _162 = 1.0f;
+        }
+        else
+        {
+            _162 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _162;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float3 param = color.xyz;
+        float param_1 = max(dot(normal, direction), 0.0f);
+        float3 diffuse = scaled(param, param_1);
+        float3 param_2 = diffuse;
+        float param_3 = spot * attenuation;
+        light += scaled(param_2, param_3);
+    }
+    return light;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _231 = alpha < reference;
+    bool _237;
+    if (_231)
+    {
+        _237 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _237 = _231;
+    }
+    bool _250;
+    if (!_237)
+    {
+        bool _243 = alpha == reference;
+        bool _249;
+        if (_243)
+        {
+            _249 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _249 = _243;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = _237;
+    }
+    bool _264;
+    if (!_250)
+    {
+        bool _256 = alpha > reference;
+        bool _263;
+        if (_256)
+        {
+            _263 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _263 = _256;
+        }
+        _264 = _263;
+    }
+    else
+    {
+        _264 = _250;
+    }
+    return _264;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float3 param_1 = world_position;
+    float3 param_2 = normal;
+    shade += point_lights(param_1, param_2);
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float3 color = base.xyz * texture_scale.x;
+    float4 detail = 0.0f.xxxx;
+    float alpha = clamp(base.w, 0.0f, 1.0f);
+    color *= shade;
     if (pass_block_slots[10].x != 0.0f)
     {
         color = max(color, 0.0f.xxx);
@@ -8196,7 +9514,7 @@ inline constexpr char k_hlsl_scene_vertex_color_world_vs_0[] = R"hlsl(cbuffer Co
 
 cbuffer CourseMaterial : register(b3)
 {
-    float4 material_block_slots[8] : packoffset(c0);
+    float4 material_block_slots[10] : packoffset(c0);
 };
 
 
@@ -8205,9 +9523,9 @@ static float4 in_position;
 static float3 out_world_position;
 static float3 out_normal;
 static float4 in_normal;
+static float4 in_offsets;
 static float4 out_uvs;
 static float2 in_uv0;
-static float4 in_offsets;
 static float2 in_uv1;
 static float4 out_color;
 static float4 in_color;
@@ -8242,9 +9560,20 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_world_position = in_position.xyz;
     out_normal = in_normal.xyz;
-    out_uvs = float4(in_uv0 + in_offsets.xy, in_uv1 + in_offsets.zw);
+    bool alone = material_block_slots[9].x != 0.0f;
+    float4 _106;
+    if (alone)
+    {
+        _106 = material_block_slots[8];
+    }
+    else
+    {
+        _106 = in_offsets;
+    }
+    float4 offsets = _106;
+    out_uvs = float4(in_uv0 + offsets.xy, in_uv1 + offsets.zw);
     out_color = in_color * material_block_slots[0];
-    out_layers = in_layers;
+    out_layers = alone ? uint2(0u, 0u) : in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -8252,9 +9581,96 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_uv0 = stage_input.in_uv0;
     in_offsets = stage_input.in_offsets;
+    in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
+    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.out_world_position = out_world_position;
+    stage_output.out_normal = out_normal;
+    stage_output.out_uvs = out_uvs;
+    stage_output.out_color = out_color;
+    stage_output.out_layers = out_layers;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_vs_1[] = R"hlsl(cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[10] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float3 out_world_position;
+static float3 out_normal;
+static float4 in_normal;
+static float4 in_offsets;
+static float4 out_uvs;
+static float2 in_uv0;
+static float4 out_color;
+static float4 in_color;
+static uint2 out_layers;
+static uint2 in_layers;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_normal : TEXCOORD1;
+    float4 in_color : TEXCOORD3;
+    float2 in_uv0 : TEXCOORD4;
+    uint2 in_layers : TEXCOORD7;
+    float4 in_offsets : TEXCOORD8;
+};
+
+struct SPIRV_Cross_Output
+{
+    float3 out_world_position : TEXCOORD0;
+    float3 out_normal : TEXCOORD1;
+    float4 out_uvs : TEXCOORD2;
+    float4 out_color : TEXCOORD3;
+    nointerpolation uint2 out_layers : TEXCOORD4;
+    float4 gl_Position : SV_Position;
+};
+
+void vert_main()
+{
+    float4x4 view_projection = float4x4(float4(pass_block_slots[0]), float4(pass_block_slots[1]), float4(pass_block_slots[2]), float4(pass_block_slots[3]));
+    float4 clip = mul(in_position, view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    out_world_position = in_position.xyz;
+    out_normal = in_normal.xyz;
+    bool alone = material_block_slots[9].x != 0.0f;
+    float4 _106;
+    if (alone)
+    {
+        _106 = material_block_slots[8];
+    }
+    else
+    {
+        _106 = in_offsets;
+    }
+    float4 offsets = _106;
+    out_uvs = float4(in_uv0 + offsets.xy, 0.0f, 0.0f);
+    out_color = in_color * material_block_slots[0];
+    out_layers = alone ? uint2(0u, 0u) : in_layers;
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    in_normal = stage_input.in_normal;
+    in_offsets = stage_input.in_offsets;
+    in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     in_layers = stage_input.in_layers;
     vert_main();
@@ -8296,16 +9712,24 @@ inline constexpr const char* kHlsl[] = {
     k_hlsl_scene_vertex_color_ps_4,
     k_hlsl_scene_vertex_color_ps_5,
     k_hlsl_scene_vertex_color_ps_6,
+    k_hlsl_scene_vertex_color_ps_7,
+    k_hlsl_scene_vertex_color_ps_8,
     k_hlsl_scene_vertex_color_vs_0,
     k_hlsl_scene_vertex_color_vs_1,
     k_hlsl_scene_vertex_color_world_ps_0,
     k_hlsl_scene_vertex_color_world_ps_1,
+    k_hlsl_scene_vertex_color_world_ps_10,
+    k_hlsl_scene_vertex_color_world_ps_11,
     k_hlsl_scene_vertex_color_world_ps_2,
     k_hlsl_scene_vertex_color_world_ps_3,
     k_hlsl_scene_vertex_color_world_ps_4,
     k_hlsl_scene_vertex_color_world_ps_5,
     k_hlsl_scene_vertex_color_world_ps_6,
+    k_hlsl_scene_vertex_color_world_ps_7,
+    k_hlsl_scene_vertex_color_world_ps_8,
+    k_hlsl_scene_vertex_color_world_ps_9,
     k_hlsl_scene_vertex_color_world_vs_0,
+    k_hlsl_scene_vertex_color_world_vs_1,
 };
 #endif
 

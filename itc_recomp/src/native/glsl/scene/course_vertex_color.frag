@@ -23,7 +23,7 @@ layout(set = 1, binding = 0, std140) uniform CoursePass { vec4 pass_slots[kPassS
 // Block 3: the material.
 const int kMaterialModTexAlpha = 5;  // x tx0's factor, y tx1's
 const int kMaterialAlphaTest = 7;    // x the compare function (gpu::CompareOp), y the reference
-const int kMaterialSlots = 8;
+const int kMaterialSlots = COURSE_MATERIAL_SLOTS;
 layout(set = 1, binding = 3, std140) uniform CourseMaterial {
   vec4 material_slots[kMaterialSlots];
 };

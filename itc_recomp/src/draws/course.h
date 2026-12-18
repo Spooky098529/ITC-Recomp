@@ -58,7 +58,13 @@ constexpr uint32_t kPixelC76 = 6;           // PS c76 (rarely set)
 // The alpha test: x the function (gpu::CompareOp; 7 always: none), y the
 // reference (0-1).
 constexpr uint32_t kAlphaTest = 7;
-constexpr uint32_t kSlots = 8;
+// A material drawn alone (not in a merged group, draws/course_draws.h's
+// GroupDraw::record): its vertices' layer and offset words aren't its own
+// (zero, or a group's it left), so the shaders take layer 0 of stages 0
+// and 1 (its own game textures) and these offsets instead.
+constexpr uint32_t kTexOffsets = 8;  // TexOffsetVS: c9.xy in xy, c10.xy in zw
+constexpr uint32_t kAlone = 9;       // x: 1 drawn alone, 0 a merged group
+constexpr uint32_t kSlots = 10;
 }  // namespace material
 // (Block 1, the object, isn't used by the course: its world is the
 // identity. Cars will use it.)
@@ -109,6 +115,7 @@ constexpr uint16_t kVertexAlpha = 1 << 5;  // the vertex color's alpha scales co
 constexpr uint16_t kColor = 1 << 6;        // the vertex color is read (the lit kinds
                                            // without it: shade 1, diffuse dropped)
 constexpr uint16_t kEnvCube = 1 << 7;      // kVertexColorWorld: the environment cube
+                                           // (kTwoTextures: where tx1 doesn't cover)
 constexpr uint16_t kPointLights = 1 << 8;  // kVertexColorWorld: the 4 point lights' diffuse
 }  // namespace variant
 
@@ -121,9 +128,13 @@ struct Program {
 // The course's shared pairs (Shaders::LoadAll's third run: assets 24258-24368,
 // the course's files 1247-1358, pair 2000 + (file - 1247) / 2), from their
 // shaders (game/shaders.json's found_in, materials/variants.txt's defines).
-// Pairs 2000-2026 draw the main passes, 2028 on (+28) the mirrored ones;
-// those whose vertex shader isn't known (2027, 2031-2035, 2037-2054) have
-// none and stay with the replay.
+// Pairs 2000-2026 draw the main passes, 2028 on (+28) the mirrored ones.
+// The vertex shaders of 2027, 2031-2035 and 2037-2054 are the same
+// microcode as the others' (game/shaders.json's found_in lists only a
+// shader's first 8 files; its found_count has them all: vs_86F28F82 is
+// 2001-2006, 2029-2034 and 2049-2054's, vs_0AA13C6A 2021-2027 and the
+// point lights' 2035-2048), so their kind is their pixel shader's
+// (materials/variants.txt names each one's features).
 constexpr Program ProgramOfPair(uint32_t pair) {
   using namespace variant;
   constexpr uint16_t kVc = kColor | kVertexAlpha | kTwoTextures;  // vertex_color's two-texture ones
@@ -134,14 +145,35 @@ constexpr Program ProgramOfPair(uint32_t pair) {
       return {Kind::kVertexColor, kColor | kVertexAlpha | kShadeResult};
     case 2001:
     case 2029:
+    case 2049:
       return {Kind::kVertexColor, kVc | kShadeBase};
     case 2002:
     case 2030:
+    case 2050:
       return {Kind::kVertexColor, kVc | kDetailBlend | kShadeResult};
-    case 2003: return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail | kShadeResult};
-    case 2004: return {Kind::kVertexColor, kVc};
-    case 2005: return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail};
-    case 2006: return {Kind::kVertexColor, kVc | kDetailBlend};
+    case 2003:
+    case 2031:
+    case 2051:
+      return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail | kShadeResult};
+    case 2004:
+    case 2032:
+    case 2052:
+      return {Kind::kVertexColor, kVc};
+    case 2005:
+    case 2033:
+    case 2053:
+      return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail};
+    case 2006:
+    case 2034:
+    case 2054:
+      return {Kind::kVertexColor, kVc | kDetailBlend};
+    // ps_72A2 and ps_A31B: two textures, no vertex color (the shade white).
+    case 2039:
+    case 2046:
+      return {Kind::kVertexColor, kTwoTextures};
+    case 2041:
+    case 2048:
+      return {Kind::kVertexColor, kTwoTextures | kDetailBlend};
 
     case 2007: return {Kind::kLitProjected, kColor | kShadeResult};
     case 2008: return {Kind::kLitProjected, kTwoTextures | kColor | kShadeBase};
@@ -174,8 +206,28 @@ constexpr Program ProgramOfPair(uint32_t pair) {
     case 2024: return {Kind::kVertexColorWorld, kVc | kEnvCube};
     case 2025: return {Kind::kVertexColorWorld, kVc | kDetailBlend | kShadeDetail | kEnvCube};
     case 2026: return {Kind::kVertexColorWorld, kVc | kDetailBlend | kEnvCube};
+    // ps_BEBB: one texture and the environment cube.
+    case 2027: return {Kind::kVertexColorWorld, kColor | kVertexAlpha | kShadeResult | kEnvCube};
+    // The point lights' diffuse (the +28 passes' lit shaders): ps_CACE8,
+    // ps_02E1, ps_FBC2D, ps_0D4B, ps_10A7.
+    case 2035:
+    case 2042:
+      return {Kind::kVertexColorWorld, kColor | kShadeResult | kPointLights};
     case 2036:
+    case 2043:
       return {Kind::kVertexColorWorld, kTwoTextures | kColor | kShadeBase | kPointLights};
+    case 2037:
+    case 2044:
+      return {Kind::kVertexColorWorld,
+              kTwoTextures | kDetailBlend | kColor | kShadeResult | kPointLights};
+    case 2038:
+    case 2045:
+      return {Kind::kVertexColorWorld,
+              kTwoTextures | kDetailBlend | kColor | kShadeDetail | kShadeResult | kPointLights};
+    case 2040:
+    case 2047:
+      return {Kind::kVertexColorWorld,
+              kTwoTextures | kDetailBlend | kColor | kShadeDetail | kPointLights};
     default: return {};
   }
 }

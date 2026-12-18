@@ -5,6 +5,7 @@
 // lane, flush-to-zero on), the scalar work as its doubles rounded to single.
 
 #include "draws/course_draws.h"
+#include "draws/course_frame.h"
 #include "draws/draws.h"
 #include "draws/shadows/shadows.h"
 #include "draws/test_draw.h"
@@ -2444,6 +2445,272 @@ uint32_t RecordShapeChecked(const DrawCalls& calls, uint32_t frame,
                               set_shaders, c76, range, pair_offset, joined);
 }
 
+// The course's draws through our renderer (docs/shader-rework.md, step 5):
+// what RecordShapeCheckedAt would record for the shape's `group` (with the
+// shaders set: SceneryDrawShape's), as our draws in its order: a merged
+// group's draw where its first material is, every other material drawn
+// alone from the shape's copy (draws/course_draws.h). Nothing goes to the
+// command list. False (and `out` incomplete) when a material can't be drawn
+// so (a model's own shader pair, a skinned or uncopied shape, no mesh): the
+// shape is then recorded as before. `why` counts the refusals.
+struct GatherRefusals {
+  uint64_t shapes = 0, no_copy = 0, own_pair = 0, hook = 0, refused[5] = {};
+};
+GatherRefusals g_gather;
+
+bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t at,
+                      int32_t group, uint32_t c76, uint32_t pair_offset,
+                      const scenery_batches::Shape* joined, std::vector<draws::Draw>& out) {
+  const SceneryModelWords m(model);
+  const PlainShape sh(at);
+  if (m.vtable().draw_hook() != kEmptyFunction) {
+    g_gather.hook++;
+    return false;  // a hook may change the c13 color: recorded as before
+  }
+  const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
+  std::shared_ptr<const scenery_batches::Plan> copy_plan;
+  if (!copy && sh.skinned() != 1) {
+    copy_plan = scenery_batches::CopyOf(at, &copy);
+  }
+  if (!copy) {
+    g_gather.no_copy++;
+    return false;
+  }
+  ProviderVtable provider_vtable;
+  ProviderSlots provider_slots(calls, frame, [&provider_vtable] { provider_vtable.Forget(); });
+  uint32_t first_material = FirstIn(sh, group);
+  const int32_t count = CountIn(sh, group);
+  if (count <= 0) {
+    return true;
+  }
+  const double one = Lfs(G::one_address());
+  const double zero = Lfs(G::zero_address());
+  const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));
+  const uint32_t zero_bits = std::bit_cast<uint32_t>(float(zero));
+  // The recorder's frame words +96 to +127 as its materials leave them:
+  // +116 one, +120 and +124 zero for the shape, +96 to +108 ones then the
+  // textures' third floats for each material.
+  uint32_t fwords[8] = {0, 0, 0, 0, 0, one_bits, zero_bits, zero_bits};
+  // One material (`merged`: a group's draw, else alone).
+  auto gather = [&](uint32_t material, const scenery_batches::Group* merged) -> bool {
+    const PlainRecord rec(material);
+    if (!merged) {
+      // Nothing drawn where the recorder's copy draw draws nothing: no
+      // triangles, or a material the copy doesn't hold (group 1's: the copy
+      // is of group 0's materials, and the recorder sets the copy's streams
+      // for both groups, so their own index buffers aren't drawn either).
+      const scenery_batches::MaterialCopy* mc = copy->Of(material);
+      if (!mc || mc->primitives == 0) {
+        return true;
+      }
+    }
+    draws::course_draws::GroupDraw ours;
+    if (rec.shared_pair() == 0) {
+      g_gather.own_pair++;
+      return false;  // the model's own pair: none of our programs
+    }
+    ours.pair = rec.shared_pair() + pair_offset;
+    ours.vertex_object = models::SharedVertexShader(ours.pair);
+    ours.pixel_object = models::SharedPixelShader(ours.pair);
+    for (uint32_t k = 0; k < 4; k++) {
+      fwords[k] = one_bits;
+    }
+    {
+      const uint32_t float4_values = m.float4_values();
+      for (uint32_t j = 0; j < rec.texture_count(); j++) {
+        uint32_t xy[2], third;
+        const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
+        if (index != -1) {
+          uint32_t c[3];
+          LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
+          xy[0] = CopiedFloat(c[0]);
+          xy[1] = CopiedFloat(c[1]);
+          third = std::bit_cast<uint32_t>(float(double(AsFloat(c[2]))));
+        } else {
+          xy[0] = xy[1] = zero_bits;
+          third = std::bit_cast<uint32_t>(
+              float(double(AsFloat(rec.At(rec.texture_float_address() + 4 * j)))));
+        }
+        if (j < 2) {
+          ours.offsets[2 * j] = xy[0];
+          ours.offsets[2 * j + 1] = xy[1];
+        }
+        if (j < 8) {
+          fwords[j] = third;
+        }
+      }
+    }
+    rec.Words(0, 4, ours.c13);
+    {
+      uint32_t* w = ours.pixel;
+      rec.Words(64, 4, w + 0);
+      fwords[4] = CopiedFloat(rec.At(rec.pixel_c64_x_address()));
+      std::copy(fwords + 4, fwords + 8, w + 4);
+      rec.Words(16, 4, w + 8);
+      w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
+      rec.Words(32, 4, w + 12);
+      std::copy(fwords, fwords + 4, w + 16);
+    }
+    ours.blend_control = guest::LoadU32((rec.blend_mode() << 2) + G::blend_states_address());
+    ours.alpha_test = rec.render_state_96() != 0;
+    ours.alpha_ref = ours.alpha_test ? 64 : rec.render_state_100();
+    ours.cull = rec.cull_mode();
+    const uint32_t provider = m.texture_provider();
+    if (provider != 0 && rec.texture_count() != 0) {
+      for (int32_t k = 0; k < int32_t(rec.texture_count()) && k < 4; k++) {
+        const uint32_t id = rec.xpr_index_address() + 4 * uint32_t(k);
+        const uint32_t set = m.animations();
+        uint32_t texture = 0;
+        bool lookup = true;
+        uint32_t first = rec.At(id);
+        uint32_t second_word = rec.At(rec.texture_index_address() + 4 * uint32_t(k));
+        if (set != 0 && first == 0) {
+          const uint32_t entry = AnimationCurrentFrame(set, second_word);
+          if (entry == 0) {
+            lookup = false;
+          } else {
+            second_word = AnimationWord(entry + 4);
+            first = AnimationWord(entry);
+          }
+        }
+        if (lookup) {
+          const uint32_t from = m.texture_provider();
+          const uint32_t args[3] = {from, first, second_word};
+          texture = provider_slots.XprTexture(args, 0x821473D0, [&] {
+            return schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
+          });
+        }
+        ours.textures[k] = texture;
+        ours.address_u[k] = rec.At(rec.sampler_state_0_address() + 4 * uint32_t(k));
+        ours.address_v[k] = rec.At(rec.sampler_state_4_address() + 4 * uint32_t(k));
+      }
+      ours.mip_filter = m.sampler_state_24();
+      ours.filter = 4;
+      ours.max_anisotropy = 3;
+      ours.lod_bias = sh.sampler_state_28();
+    }
+    for (const auto& [bit, function_slot, lr] :
+         {std::tuple<uint32_t, uint32_t, uint32_t>{2, 24, 0x82147534},
+          std::tuple<uint32_t, uint32_t, uint32_t>{4, 20, 0x82147590}}) {
+      if ((rec.flags() & bit) == 0) {
+        continue;
+      }
+      const uint32_t from = m.texture_provider();
+      const uint32_t args[3] = {from, rec.environment_arg_1(), rec.environment_arg_0()};
+      ours.environment = provider_slots.XprTexture(args, lr, [&] {
+        const schema::TextureProviderVtable vtable(provider_vtable.Of(from));
+        return function_slot == 24 ? vtable.xpr_texture_6() : vtable.xpr_texture_5();
+      });
+    }
+    if (c76 != 0) {
+      ours.has_c76 = true;
+      guest::LoadWords(c76, 4, ours.c76);
+    }
+    ours.shape = joined;
+    ours.group = merged;
+    if (!merged) {
+      ours.copy = copy;
+      ours.record = material;
+    }
+    draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
+    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
+    if (!d) {
+      g_gather.refused[uint32_t(why) % 5]++;
+      return false;
+    }
+    out.push_back(*d);
+    return true;
+  };
+  if (!joined || group != 0) {
+    for (int32_t i = 0; i < count; i++) {
+      if (!gather(first_material + 512 * uint32_t(i), nullptr)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  // The recorder's order (RecordShapeCheckedAt): a material not joined
+  // where it is, a segment's groups and lone materials where its first
+  // material is.
+  for (int32_t i = 0; i < count; i++) {
+    const uint32_t material = first_material + 512 * uint32_t(i);
+    if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
+      if (!gather(material, nullptr)) {
+        return false;
+      }
+      continue;
+    }
+    const scenery_batches::Segment* segment = nullptr;
+    for (const scenery_batches::Segment& g : joined->segments) {
+      if (g.records.front() == material) {
+        segment = &g;
+        break;
+      }
+    }
+    if (!segment) {
+      continue;  // with its segment
+    }
+    scenery_batches::Groups& groups = *segment->groups;
+    if (groups.made && !CheckGroups(*joined, *segment, groups, m.float4_values())) {
+      scenery_batches::ResetGroups(groups);
+    }
+    if (!groups.made) {
+      MakeGroups(*joined, *segment, groups, m, [&](const PlainRecord& rec, uint32_t k) {
+        const uint32_t from = m.texture_provider();
+        const uint32_t args[3] = {from, rec.At(rec.xpr_index_address() + 4 * k),
+                                  rec.At(rec.texture_index_address() + 4 * k)};
+        return provider_slots.XprTexture(args, 0x821473D0, [&] {
+          return schema::TextureProviderVtable(provider_vtable.Of(from)).xpr_texture_5();
+        });
+      });
+    }
+    for (size_t n = 0; n < segment->records.size(); n++) {
+      const int32_t g = groups.group_of[n];
+      if (g < 0) {
+        if (!gather(segment->records[n], nullptr)) {
+          return false;
+        }
+      } else if (groups.groups[size_t(g)].members.front() == n) {
+        if (!gather(segment->records[n], &groups.groups[size_t(g)])) {
+          return false;
+        }
+      }
+    }
+  }
+  return true;
+}
+
+// Whether the matrix at `address` is the identity (the course's world).
+bool IsIdentity(uint32_t address) {
+  for (uint32_t row = 0; row < 4; row++) {
+    for (uint32_t col = 0; col < 4; col++) {
+      if (guest::LoadU32(address + 16 * row + 4 * col) != (row == col ? 0x3F800000u : 0u)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// An entry for the render queue holding our list's marker (one out-of-line
+// item, kind 4: the last), handed over where the shape's entry would go.
+std::optional<uint32_t> SceneListEntry(uint32_t our_list) {
+  const uint32_t list = G::record_list();
+  if (!CanRecord(list, 4)) {
+    return std::nullopt;
+  }
+  const std::optional<uint32_t> marker = RecordSceneListMarker(our_list);
+  if (!marker) {
+    return std::nullopt;
+  }
+  command_list::OpenChunk(list);
+  const uint32_t entry = command_list::AllocateSlots(list, 1);
+  command_list::CloseChunk(list);
+  command_list::StoreU16(entry + 2, 4);
+  command_list::Store(entry + 4, *marker);
+  return entry;
+}
+
 }  // namespace
 
 bool SceneryHasEmptyDrawHook(uint32_t model) {
@@ -2523,6 +2790,71 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
+  }
+  // The course's draws (docs/shader-rework.md, step 5): a course pass's
+  // shape (its view-projection the pass's, the identity world) drawn by our
+  // lists, a marker entry a group where its entry would go; nothing else of
+  // it reaches the command list, its depth pre-pass neither (our color
+  // draws write the depth). A shape with a material we can't draw is
+  // recorded as before.
+  if (draws::course_draws::Enabled() && c76 == 0 &&
+      draws::course_frame::MatchesCurrent(view_projection) && IsIdentity(world)) {
+    const uint32_t record_frame = frame - kRecordShapeFrame;
+    guest::StoreU32(record_frame, frame);  // its back chain, as stwu
+    const uint32_t at = ShapeAt(model, shape);
+    std::vector<draws::Draw> ours[2];
+    bool all = true;
+    for (int32_t g = 0; g < 2 && all; g++) {
+      all = models::MaterialCount(model, shape, g) == 0 ||
+            GatherShapeDraws(calls, record_frame, model, at, g, c76, pair_offset, joined, ours[g]);
+    }
+    g_gather.shapes++;
+    if (g_gather.shapes % 100000 == 1) {
+      ITC_LOG_INFO("scenery_lists: course shapes {} (recorded as before: {} without a copy, {} "
+                   "a model's own pair, {} a draw hook, {} no shaders, {} no program, {} no "
+                   "pass, {} no mesh)",
+                   g_gather.shapes, g_gather.no_copy, g_gather.own_pair, g_gather.hook,
+                   g_gather.refused[1], g_gather.refused[2], g_gather.refused[3],
+                   g_gather.refused[4]);
+    }
+    if (all) {
+      // The sort depth RecordObject records (its product's c3.z: world times
+      // view-projection, the world the identity).
+      vector_library::Mat4 copy, product;
+      matrix_math::Copy(copy, MatrixAt(world));
+      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
+      float depth_bits[16];
+      static_assert(sizeof(product) == sizeof(depth_bits));
+      std::memcpy(depth_bits, &product, sizeof(depth_bits));
+      const double depth = double(depth_bits[14]);
+      struct Group {
+        int32_t group;
+        uint32_t key;
+        bool negate;
+        uint32_t lr;
+      };
+      const Group groups[2] = {{0, G::group0_key_address(), true, 0x82147EA8},
+                               {1, G::group1_key_address(), false, 0x82147F1C}};
+      draw.queued = false;
+      draw.r3 = 0;
+      for (const Group& g : groups) {
+        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+          draw.queued = false;
+          draw.r3 = 0;
+          continue;
+        }
+        const uint32_t our_list = draws::course_draws::RecordList(ours[g.group]);
+        const std::optional<uint32_t> entry = SceneListEntry(our_list);
+        if (!entry) {
+          ITC_LOG_ERROR("SceneryModel::DrawShape: no room for our list's marker");
+          continue;
+        }
+        draw.r3 = calls.submit(calls.user, *entry, guest::LoadU32(g.key),
+                               g.negate ? -depth : depth, frame, g.lr);
+        draw.queued = true;
+      }
+      return draw;
+    }
   }
   command_list::OpenChunk(list);
   const uint32_t entry0 = Take(list, 3);

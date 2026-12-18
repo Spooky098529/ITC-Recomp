@@ -11,6 +11,7 @@
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "cameras/cameras.h"
+#include "draws/course_frame.h"
 #include "game_data/data_file.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
@@ -550,6 +551,8 @@ uint32_t DrawSetLists(const scenery_lists::DrawCalls& calls, uint32_t stack,
     }
   };
   prepare(0x820F53B4);
+  // Our course draws' blocks for the pass (its view-projection's copy).
+  draws::course_frame::OnPass(pass, copy);
   for (uint32_t i = 0; int32_t(i) < int32_t(schema::ModelList(list_a).count()); i++) {
     const uint32_t model = ListModel(list_a + 4, i);
     schema::SceneryModel(model).set_texture_provider(provider);

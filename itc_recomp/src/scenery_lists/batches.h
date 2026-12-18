@@ -78,7 +78,7 @@ struct Group {
   // last sent to it, written as it's drawn.
   mutable uint32_t material_block = 0;
   mutable bool material_sent = false;
-  mutable float material_bytes[32] = {};
+  mutable float material_bytes[40] = {};  // draws::course::material::kSlots vec4s
 };
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released

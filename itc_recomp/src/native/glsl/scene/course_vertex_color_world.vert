@@ -1,6 +1,6 @@
 // The course's vertex-colored surfaces with a world position and normal
 // (docs/shader-rework.md, step 3: the kind "vertex_color_world", the game's
-// shader pairs 2021-2026, 2036 and 2043). Written by hand for our draws: the
+// shader pairs 2021-2027 and 2035-2048's point lights). Written by hand for our draws: the
 // 88-byte vertex of draws/course.h as typed inputs, the pass and material
 // blocks by name. The pixel side is course_vertex_color_world.frag.
 //
@@ -19,20 +19,25 @@ layout(set = 1, binding = 0, std140) uniform CoursePass {
 } pass_block;
 // Block 3: the material. Slots (draws::course::material): 0 MatColorVS,
 // 1 BaseColor, 2 MatParam, 3 MatAmbientDiffuse, 4 MatSpecularColor,
-// 5 ModTexAlpha, 6 (PS c76), 7 the alpha test.
+// 5 ModTexAlpha, 6 (PS c76), 7 the alpha test, 8 a lone material's
+// offsets, 9 whether it's alone.
 layout(set = 1, binding = 3, std140) uniform CourseMaterial {
-  vec4 slots[8];
+  vec4 slots[COURSE_MATERIAL_SLOTS];
 } material_block;
 
 const int kPassViewProjection = 0;
 const int kMaterialColor = 0;
+const int kMaterialTexOffsets = COURSE_MATERIAL_TEX_OFFSETS;
+const int kMaterialAlone = COURSE_MATERIAL_ALONE;
 
 // --- The vertex (draws::course::vertex: offsets in the 88-byte stride) ---
 layout(location = 0) in vec4 in_position;  // @0, w 1
 layout(location = 1) in vec4 in_normal;    // @16, half floats
 layout(location = 3) in vec4 in_color;     // @32, r g b a bytes as 0-1
 layout(location = 4) in vec2 in_uv0;       // @36
+#ifdef TWO_TEXTURES
 layout(location = 5) in vec2 in_uv1;       // @40
+#endif
 layout(location = 7) in uvec2 in_layers;   // @48: the layers of textures 0 and 1
 layout(location = 8) in vec4 in_offsets;   // @56: texture 0's offset in xy, 1's in zw
 
@@ -55,7 +60,15 @@ void main() {
 
   out_world_position = in_position.xyz;
   out_normal = in_normal.xyz;
-  out_uvs = vec4(in_uv0 + in_offsets.xy, in_uv1 + in_offsets.zw);
+  // A material drawn alone: its own textures (layer 0) and offsets (its
+  // vertices' words aren't its own).
+  bool alone = material_block.slots[kMaterialAlone].x != 0.0;
+  vec4 offsets = alone ? material_block.slots[kMaterialTexOffsets] : in_offsets;
+#ifdef TWO_TEXTURES
+  out_uvs = vec4(in_uv0 + offsets.xy, in_uv1 + offsets.zw);
+#else
+  out_uvs = vec4(in_uv0 + offsets.xy, 0.0, 0.0);
+#endif
   out_color = in_color * material_block.slots[kMaterialColor];
-  out_layers = in_layers;
+  out_layers = alone ? uvec2(0u) : in_layers;
 }

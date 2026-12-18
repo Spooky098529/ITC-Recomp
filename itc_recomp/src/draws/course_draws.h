@@ -1,33 +1,46 @@
-// The course's merged group draws through our renderer (docs/shader-rework.md,
-// step 3): a group SceneryModel::RecordShape would draw with the 360 command
-// list's marker and draw commands is drawn from our list instead, its mesh
-// range (course_meshes), program (draws/course.h's kind and variant, from the
-// record's shared shader pair), render state (the record's), textures (the
-// group's layer classes, the game's textures, course_frame's projection
+// The course's draws through our renderer (docs/shader-rework.md, steps 3
+// and 5): a merged group, or a material drawn alone, that
+// SceneryModel::DrawShape would record into the 360 command list is a draw
+// in our list instead, its mesh range (course_meshes), program
+// (draws/course.h's kind and variant, from the record's shared shader
+// pair), render state (the record's), textures (a group's layer classes or
+// a lone material's own, the game's textures, course_frame's projection
 // textures) and blocks (course_frame's pass and lights, a material block a
-// group) given here.
+// group or lone material) given here.
 //
-// Behind --scene_course_draws (off: the replay draws them as before). Game
-// thread only.
+// The only path (the step 3 flag is gone) where the course's meshes are
+// made: with --merge_draws (the shapes' copies, scenery_lists/batches.h).
+// Game thread only.
 
 #pragma once
 
 #include <cstdint>
 #include <optional>
+#include <span>
+
+#include "draws/draws.h"
 
 namespace scenery_batches {
 struct Shape;
 struct Group;
+struct ShapeCopy;
 }  // namespace scenery_batches
 
 namespace draws::course_draws {
 
 bool Enabled();
 
-// What the recorder has for a group's draw (its first material's record).
+// What the recorder has for a group's draw (its first material's record), or
+// a lone material's (`group` null: `copy` and `record`).
 struct GroupDraw {
   const scenery_batches::Shape* shape = nullptr;
   const scenery_batches::Group* group = nullptr;
+  // A material drawn alone: its shape's copy (whose mesh holds its
+  // triangles) and its record; `offsets` its TexOffsetVS (vertex c9.xy,
+  // c10.xy, as float bits; the group's are in its vertices).
+  const scenery_batches::ShapeCopy* copy = nullptr;
+  uint32_t record = 0;
+  uint32_t offsets[4] = {};
   // The shader objects it sets (0: none set by the shape: not drawn here).
   uint32_t vertex_object = 0, pixel_object = 0;
   // The shared pair they are (rec.shared_pair() + the pass's pair offset;
@@ -59,9 +72,18 @@ struct GroupDraw {
   uint32_t max_anisotropy = 0, lod_bias = 0;
 };
 
-// The list whose marker stands in for the group's marker and draw, or none
-// (the replay draws it: no program known for its shaders yet, no pass set
-// up, no mesh).
+// Why a draw wasn't made (Make's refusals, counted and logged).
+enum class Refusal : uint8_t { kNone, kNoShaders, kNoProgram, kNoBlocks, kNoMesh };
+
+// The draw for a group or lone material, or none (`why`: no shaders set, no
+// program for its pair, no pass set up, no mesh). Nothing is added: a list
+// takes it (RecordList).
+std::optional<draws::Draw> Make(const GroupDraw& draw, Refusal* why = nullptr);
+// A list of draws made by Make (their order kept), its number for the
+// marker; their projection textures are filled at the hand-over.
+uint32_t RecordList(std::span<const draws::Draw> draws);
+// Make and RecordList for one draw: the list whose marker stands in for the
+// group's marker and draw, or none.
 std::optional<uint32_t> Record(const GroupDraw& draw);
 
 // At the frame's hand-over, after course_frame::HandOver: the projection
@@ -72,5 +94,11 @@ void HandOver();
 // A group's material block no longer used (its group reset or freed): kept
 // for the next group made.
 void ReleaseBlock(uint32_t block);
+
+// The refusals so far, by kind (for the log).
+struct Counts {
+  uint64_t drawn = 0, no_shaders = 0, no_program = 0, no_blocks = 0, no_mesh = 0;
+};
+const Counts& CountsSoFar();
 
 }  // namespace draws::course_draws

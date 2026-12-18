@@ -16,7 +16,9 @@
 // --- blocks (draws/course.h; set 1, bindings 0 and 2) -----------------------
 const int kPassSlots = COURSE_PASS_SLOTS;    // pass::kSlots
 const int kLightsSlots = COURSE_LIGHTS_SLOTS;  // lights::kSlots
-const int kMaterialSlots = 8;  // material::kSlots
+const int kMaterialSlots = COURSE_MATERIAL_SLOTS;  // material::kSlots
+const int kMaterialTexOffsets = COURSE_MATERIAL_TEX_OFFSETS;  // a lone material's offsets
+const int kMaterialAlone = COURSE_MATERIAL_ALONE;  // x: drawn alone
 
 layout(set = 1, binding = 0, std140) uniform CoursePass { vec4 pass_slots[kPassSlots]; };
 layout(set = 1, binding = 2, std140) uniform CourseLights { vec4 light_slots[kLightsSlots]; };
@@ -76,14 +78,18 @@ void main() {
   v_world = world.xyz;
   v_normal = unit(in_normal.xyz);
   v_tangent = vec4(unit(in_tangent.xyz), in_tangent.w);
-  v_uv.xy = in_uv0 + in_offsets01.xy;
+  // A material drawn alone: its own textures (layer 0) and offsets (its
+  // vertices' words aren't its own).
+  bool alone = material_slots[kMaterialAlone].x != 0.0;
+  vec4 offsets = alone ? material_slots[kMaterialTexOffsets] : in_offsets01;
+  v_uv.xy = in_uv0 + offsets.xy;
 #ifdef TWO_UVS
-  v_uv.zw = in_uv1 + in_offsets01.zw;
+  v_uv.zw = in_uv1 + offsets.zw;
 #else
   v_uv.zw = vec2(0.0);
 #endif
   v_color = in_color * material_slots[kMatColorVS];
-  v_layers = in_layers;
+  v_layers = alone ? uvec2(0u) : in_layers;
 
   v_shadow = block_matrix(kProjector, true) * world;
   v_projection0 = block_matrix(kTextureProjection, true) * world;

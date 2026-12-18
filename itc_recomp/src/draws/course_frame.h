@@ -65,6 +65,11 @@ void OnTextureChunk(uint32_t key, uint32_t sampler, uint32_t texture, uint32_t f
 
 // The camera pass OnPass last set up (kCameraPasses: none).
 uint32_t CurrentPass();
+// Whether the view-projection at `view_projection` (a guest address) is the
+// one OnPass took for the current pass: a draw with it (and the identity
+// world) is the course's in that pass; others (the minimap's top view) have
+// no blocks of ours.
+bool MatchesCurrent(uint32_t view_projection);
 
 // The textures the course's lit kinds read at samplers 8-11 (the projector's
 // depth, the two projection images, the projectors' mask) as the queue
