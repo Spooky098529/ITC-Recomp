@@ -2,6 +2,7 @@
 
 #include "draws/draws.h"
 
+#include "draws/course_draws.h"
 #include "draws/course_frame.h"
 #include "draws/course_meshes.h"
 #include "draws/test_draw.h"
@@ -91,11 +92,20 @@ void Add(uint32_t list, const Draw& draw) {
   }
 }
 
+Draw* AddedDraw(uint32_t list, uint32_t index) {
+  Packet& p = Open();
+  if (list >= p.lists.size() || index >= p.lists[list].draws.size()) {
+    return nullptr;
+  }
+  return &p.lists[list].draws[index];
+}
+
 void HandOver() {
   // The course's meshes made or freed (queued by the loader thread), then
   // its pass and lights blocks updated, before the packet goes.
   course_meshes::Flush();
   course_frame::HandOver();
+  course_draws::HandOver();  // its draws' projection textures, now resolved
   TestDrawHandedOver();
   Packet& p = Open();  // an empty packet too: one a frame
   std::lock_guard lock(g_mutex);

@@ -166,6 +166,86 @@ are the game's own, ported. Step 3 is:
 
 Interpolation isn't kept working: it's built on the queue this removes.
 
+### Step 3's state (2026-12-18)
+
+Done, behind `--scene_course_draws` (off; needs `--merge_draws=true`):
+the course's merged groups draw with hand-written shaders, their program,
+state and textures from the game thread; nothing of them is read from the
+replay at the marker (the marker itself stays until step 5).
+
+- **The kinds** (`draws/course.h`: `Kind`, the `variant` bits,
+  `ProgramOfPair`, `TexturesOf`), picked by the record's shared pair
+  (`rec.shared_pair()` + the pass's pair offset; the pair index alone names
+  the program):
+  - `vertex_color` (pairs 2000-2006, 2028-2030, 2055): no normal, no
+    lights; tx0 (and tx1 added or blended over it) times the vertex color.
+  - `vertex_color_world` (2021-2026 with the environment cube at stage 6;
+    2036 with the four point lights' diffuse).
+  - `lit_projected` (2007-2013): the four point lights (diffuse,
+    specular), light 0's shadow map (stage 8), the lights' mask (11) and
+    the two projectors (9, 10) when UseProjTex is set.
+  - `lit_projected_bump` (2014-2020): the same with a tangent-space normal
+    map (stage 2, a game texture; 2014's at stage 1, a layer class).
+  - The other pairs (2027, 2031-2035, 2037-2054: vertex shaders not in
+    `game/shaders.json`) have no kind and stay with the replay.
+  Variants are switches compiled in (one SPIR-V a variant: two textures,
+  detail added or blended, what the shade multiplies, vertex alpha, the
+  vertex color, cube or point lights).
+- **The shaders:** `native/glsl/scene/course_<kind>.vert` and `.frag`,
+  written from scratch (typed vertex inputs at `course.h`'s locations, the
+  pass, lights and material blocks by slot, plain `texture()` from the layer
+  arrays). `compile_scene.py` (rewritten) reads `ProgramOfPair` from
+  `course.h`, compiles each kind and variant with its defines and
+  `course.h`'s constants (`COURSE_PASS_COLOR_SCALE` and so on, put after
+  `#version`), and writes `native/generated_scene_course.h` (SPIR-V, the
+  vertex locations read, the textures) and `_hlsl.h` (`--check-hlsl`: all
+  35 compile with D3DCompile). `scene_programs.cpp` static-asserts that
+  every program `ProgramOfPair` gives is compiled with `TexturesOf`'s
+  textures. Run `compile_scene.py` after changing a shader or `course.h`.
+- **The state:** cull and front winding from render state 56, the blend
+  from the blend table's word (the 360's factor numbers mapped by
+  `render::BlendFactor` and `BlendOp`), Z test and write on with
+  greater-or-equal and the alpha function "greater" (`course.h`'s `kZFunc`,
+  `kAlphaFunc`: FramePasses' state head 1 before every course key), the
+  alpha test's enable and reference from the record into the material
+  block; `SceneDraws::DrawList` builds the pipeline from `Draw::state`.
+- **The textures:** stages 0 and 1 the group's layer classes, stage 2 the
+  record's game texture, stage 6 the record's environment cube
+  (`GroupDraw::environment`, sampler fixed as head 1's), stages 8-11 from
+  `course_frame` (the car scene's `ProjectionChunk` and `SharedTextures`
+  note their texture by key; resolved per camera pass at the hand-over,
+  `course_draws::HandOver`). Stages 0-3 take the record's address modes,
+  mip filter, anisotropic filters with MaxAnisotropy 3 (the game's table:
+  `draws::Texture::max_anisotropy`) and the shape's LOD bias (`lod_bias`).
+- **The bridge removed:** `scene_programs::Learn`/`Learned`/`Find` and the
+  replay's shader lookup's call, `RenderState::from_replay`,
+  `TextureKind::kReplayStage`, `--scene_check_blocks`,
+  `--scene_layer_samplers_from_replay`, `--scene_course_no_alpha_test`,
+  the AlphaSeen log, the 28 ported programs (`draws::Program`'s
+  `kCourse<hash>` entries, the old `compile_scene.py`,
+  `scene/scene_interface.glsl`, `scene/vertex.glsl`), and the
+  replay-compatibility slots `pass::kNdcOffset` and `lights::kReaderScales`
+  (the pass block is 12 slots, the lights block 89). Kept for checking:
+  `--scene_course_draws_only=<text>` (matches "<kind> pair <n>", e.g.
+  `lit_projected`), `--scene_course_draws_black`.
+- **Checked** (attract races, `--merge_draws=true
+  --interpolate_draw_state=false --max_fps=30`, frame dumped at a tick, with
+  and without `--scene_course_draws`; pixels differing by more than 0.02):
+  tick 240 0.00% (largest difference 0.0044, on 0.7% of pixels), tick 450
+  0.01%; our draws cover ~29% of the frame at tick 240 (signs, buildings,
+  lamps, curbs: seen with `--scene_course_draws_black`); no draws skipped,
+  0 error lines. The 4.4% left by the bridge was the anisotropic
+  filtering (now carried). Pairs seen in those races: 2000, 2002, 2005,
+  2007, 2014, 2025, 2028, 2030; the others' programs are compiled but not
+  yet seen drawn.
+- **Left:** the D3D11 backend not run with our course draws (built for
+  Windows; the HLSL compiles, the stages' interpolators link by location as
+  spirv-cross writes them, untested); the samplers 8-11's address modes
+  (left at 0, repeat; the game's chunks don't set them, the pass's state
+  head does); the kinds' pairs not yet seen drawn (a longer race or other
+  courses); the course's groups with no kind (their vertex shaders are to
+  be read); then step 4.
+
 Interpolation is set aside until step 5. Tested on this PC first (attract
 races, frame dumps), then measured on the Windows 7 PC through the runner.
 
@@ -290,7 +370,8 @@ pipelines (keyed by our shaders, the render state and the target's format).
     block a group (`Group::material_block`, reused through a free list).
   - `native/scene_draws.*`: textures and samplers (layer class arrays, game
     textures by object), resolved before the pass opens.
-  - **Bridges still on the replay** (to remove as the rest moves): the
+  - **Bridges still on the replay** (removed 2026-12-18, "Step 3's
+    state"): the
     program is learned from the replay's shader lookup by the pair of
     shader objects (`scene_programs::Learn`; a pair's first draws stay
     with the replay); the pipeline state (cull, depth, blend, write mask:
@@ -372,10 +453,11 @@ pipelines (keyed by our shaders, the render state and the target's format).
       lights and material blocks against the replay's constants at its
       marker, and the replay stages' texture words), `--scene_course_draws_black`
       (our draws drawn black, to see which objects are ours).
-- **Next:** what's left of the 4.4% (edges: filtering or mips), then take
-  the bridges off one by one (the program picked on
-  the game thread, the state from the game's states, the projections'
-  textures from `course_frame`), then the course's other passes.
+- **Step 3 done (2026-12-18):** "Step 3's state" above: hand-written
+  shaders by kind, the program, state and textures from the game thread,
+  the bridges above removed; the frame matches the replay's (0.00-0.01% of
+  pixels).
+- **Next:** what's left in "Step 3's state", then step 4.
 - **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>
   [flags]` (attract races with `--replay_filters=false`), merged draws on
   (`--merge_draws=true`, the course's GPU copies). The Windows 7 PC
@@ -596,3 +678,8 @@ projector and fit matrices over +144.
   - Bytes on tick frames alone: vertex floats 449 KB bound a frame, 31.8%
     changed; pixel floats 528 KB, 7.5%; draw constants 120 KB, 0.1%; bools
     and loops 371 KB, 0%: ~183 KB of ~1.47 MB (12%) new each tick.
+- 2026-12-18: step 3 done ("Step 3's state (2026-12-18)"): the course's
+  merged groups drawn by hand-written shaders (four kinds, 28 variants),
+  program, state and textures from the game thread, the replay bridges and
+  the ported shaders removed; frames match the replay's (0.00% and 0.01% of
+  pixels differing by more than 0.02 at ticks 240 and 450).

@@ -51,9 +51,32 @@ void OnVertexChunk(uint32_t key, uint32_t first_c, const float* values, uint32_t
 void OnPixelChunk(uint32_t key, uint32_t c, const float values[4]);
 // The same from the command list's slots (host order): a projection chunk
 // of CarScene::Draw (vertex `reg` x4 at `matrix_slots`; pixel `pixel_reg`
-// at `pixel_slot` when `pixel_slot` isn't 0).
+// at `pixel_slot` when `pixel_slot` isn't 0), and the texture it binds at
+// `sampler` (a render target's texture object; Min/MagFilter `filter`,
+// MipFilter 2).
 void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot);
+                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter,
+                       uint32_t texture);
+// A queue chunk binding `texture` (a game texture object) at `sampler` with
+// these sampler states at `key` (SceneDraw::SharedTextures' plmask00 at 11);
+// samplers other than 8-11 are ignored.
+void OnTextureChunk(uint32_t key, uint32_t sampler, uint32_t texture, uint32_t filter,
+                    uint32_t mip_filter);
+
+// The camera pass OnPass last set up (kCameraPasses: none).
+uint32_t CurrentPass();
+
+// The textures the course's lit kinds read at samplers 8-11 (the projector's
+// depth, the two projection images, the projectors' mask) as the queue
+// leaves them at a camera pass's key, resolved by the last HandOver for the
+// passes set up in its frame (texture 0: none bound).
+struct ProjectionTexture {
+  uint32_t texture = 0;
+  uint32_t filter = 0, mip_filter = 0;
+};
+constexpr uint32_t kProjectionSamplerFirst = 8;
+constexpr uint32_t kProjectionSamplers = 4;
+const ProjectionTexture* ProjectionTextures(uint32_t camera_pass);
 // UseProjTex (pixel bool b0) set to `on` by a chunk at `key`
 // (CameraPass::RecordBegin and RecordEnd's constants chunks).
 void OnUseProjTex(uint32_t key, bool on);

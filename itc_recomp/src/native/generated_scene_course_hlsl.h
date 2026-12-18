@@ -5,139 +5,63 @@
 namespace native::scene_course {
 
 #if defined(_WIN32)
-inline constexpr char k_hlsl_scene_ps_02E137445D415E82[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_0[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _149_light_slots[89] : packoffset(c0);
 };
 
-struct LightReach
+cbuffer CourseMaterial : register(b3)
 {
-    bool reaches;
-    float3 direction;
-    float strength;
+    float4 _379_material_slots[8] : packoffset(c0);
 };
 
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _597[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _648[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
+cbuffer CoursePass : register(b0)
 {
-    float4 _92_scene_lights[90] : packoffset(c0);
+    float4 _486_pass_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _220_scene_material[8] : packoffset(c0);
-};
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
 
-cbuffer ScenePass : register(b0)
-{
-    float4 _291_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s3);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_position;
-static float4 v_normal;
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_projection0;
+static float4 v_projection1;
 static float4 out_color;
+static float4 v_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
 };
 
 struct SPIRV_Cross_Output
@@ -145,962 +69,2932 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool light_space(float4 coords, out float2 uv, inout float depth)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool course_light_on(int i)
-{
-    return _92_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _92_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _92_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _92_scene_lights[27 + i];
-    float cosine = dot(direction, _92_scene_lights[19 + i].xyz);
-    float _456;
-    if (cosine > cone.x)
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
     {
-        _456 = 1.0f;
+        _120 = abs(p.y) < 1.0f;
     }
     else
     {
-        _456 = (cosine - cone.y) * cone.z;
+        _120 = _113;
     }
-    float spot = _456;
-    LightReach _474 = { spot > 0.0f, direction, spot * attenuation };
-    return _474;
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
 }
 
-float3 scale_color(float3 color, float factor)
+float shadow_light(float4 coords)
 {
-    if (factor == 0.0f)
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
     {
-        return 0.0f.xxx;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
     }
-    float3 _307 = color * factor;
-    bool3 _310 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_310.x ? 0.0f.xxx.x : _307.x, _310.y ? 0.0f.xxx.y : _307.y, _310.z ? 0.0f.xxx.z : _307.z);
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
 }
 
-float3 point_light(float3 position, float3 normal)
+float light_mask(float4 coords)
 {
-    float3 light = 0.0f.xxx;
-    for (int i = 0; i < 4; i++)
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
     {
-        int param = i;
-        if (!course_light_on(param))
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
         {
             continue;
         }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (reach.reaches)
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
         {
-            float3 param_3 = _92_scene_lights[42 + i].xyz;
-            float param_4 = max(dot(normal, reach.direction), 0.0f);
-            float3 diffuse = scale_color(param_3, param_4);
-            float3 param_5 = diffuse;
-            float param_6 = reach.strength;
-            light += scale_color(param_5, param_6);
-        }
-    }
-    return light;
-}
-
-float xe_layer(uint stage)
-{
-    float _127;
-    if (stage == 0u)
-    {
-        _127 = xe_layers.x;
-    }
-    else
-    {
-        float _139;
-        if (stage == 1u)
-        {
-            _139 = xe_layers.y;
+            _632 = 1.0f;
         }
         else
         {
-            _139 = 0.0f;
+            _632 = (cosine - cone.y) * cone.z;
         }
-        _127 = _139;
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = 1.0f.xxx;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    color += (detail_color * detail.w);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _778 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _778;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _790 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _790;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _832;
+        if (light != 0.0f)
+        {
+            _832 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _832 = 0.0f.xxx;
+        }
+        float3 added = _832;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    v_color = stage_input.v_color;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_1[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _486_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+static float4 v_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _632 = 1.0f;
+        }
+        else
+        {
+            _632 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = 1.0f.xxx;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _778 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _778;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _790 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _790;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _832;
+        if (light != 0.0f)
+        {
+            _832 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _832 = 0.0f.xxx;
+        }
+        float3 added = _832;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    v_color = stage_input.v_color;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_2[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _486_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_color;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _632 = 1.0f;
+        }
+        else
+        {
+            _632 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    color *= shade;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    color += (detail_color * detail.w);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _785 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _785;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _797 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _797;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _839;
+        if (light != 0.0f)
+        {
+            _839 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _839 = 0.0f.xxx;
+        }
+        float3 added = _839;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_color = stage_input.v_color;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_3[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _486_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_color;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _632 = 1.0f;
+        }
+        else
+        {
+            _632 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    detail_color *= shade;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _785 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _785;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _797 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _797;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _839;
+        if (light != 0.0f)
+        {
+            _839 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _839 = 0.0f.xxx;
+        }
+        float3 added = _839;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_color = stage_input.v_color;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_4[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _515[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _489_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> btx0 : register(t1);
+SamplerState btx0_sampler : register(s7);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_color;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, float(v_layers.y)));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_489_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _489_pass_slots[10].x != 0.0f;
+    float through[4] = _515;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _635;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _635 = 1.0f;
+        }
+        else
+        {
+            _635 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _635;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float alpha = clamp(base.w, 0.0f, 1.0f);
+    color *= shade;
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _758 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _758;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _770 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _770;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _812;
+        if (light != 0.0f)
+        {
+            _812 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _812 = 0.0f.xxx;
+        }
+        float3 added = _812;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _489_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_color = stage_input.v_color;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_5[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _486_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_color;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _632 = 1.0f;
+        }
+        else
+        {
+            _632 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _785 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _785;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _797 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _797;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _839;
+        if (light != 0.0f)
+        {
+            _839 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _839 = 0.0f.xxx;
+        }
+        float3 added = _839;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_color = stage_input.v_color;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_ps_6[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+cbuffer CourseLights : register(b2)
+{
+    float4 _149_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _379_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _486_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t3);
+SamplerState plshd00_sampler : register(s10);
+Texture2DArray<float4> plmask00 : register(t6);
+SamplerState plmask00_sampler : register(s13);
+Texture2DArray<float4> btx0 : register(t2);
+SamplerState btx0_sampler : register(s9);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s7);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s8);
+Texture2DArray<float4> prjtx0 : register(t4);
+SamplerState prjtx0_sampler : register(s11);
+Texture2DArray<float4> prjtx1 : register(t5);
+SamplerState prjtx1_sampler : register(s12);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 v_tangent;
+static float4 v_shadow;
+static float4 v_masks[4];
+static float4 v_color;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 coords, out float2 uv, inout float depth)
+{
+    float3 p = coords.xyz / coords.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _113 = abs(p.x) < 1.0f;
+    bool _120;
+    if (_113)
+    {
+        _120 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _120 = _113;
+    }
+    bool _125;
+    if (_120)
+    {
+        _125 = depth > 0.0f;
+    }
+    else
+    {
+        _125 = _120;
+    }
+    bool _130;
+    if (_125)
+    {
+        _130 = depth < 1.0f;
+    }
+    else
+    {
+        _130 = _125;
+    }
+    return _130;
+}
+
+float shadow_light(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _141 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _141;
+    float2 texel = (1.0f / _149_light_slots[88].x).xx;
+    float behind = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_231[k] * texel), 0.0f), 0.0f).x;
+        behind += float(stored < depth);
+    }
+    float _255;
+    if (inside)
+    {
+        _255 = behind / 16.0f;
+    }
+    else
+    {
+        _255 = 1.0f;
+    }
+    return _255;
+}
+
+float light_mask(float4 coords)
+{
+    float4 param = coords;
+    float2 param_1;
+    float param_2;
+    bool _272 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _272;
+    float mask = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? mask : 0.0f;
+}
+
+float product(float a, float b)
+{
+    float _54;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _54 = 0.0f;
+    }
+    else
+    {
+        _54 = a * b;
+    }
+    return _54;
+}
+
+float3 product(float3 color, float factor)
+{
+    float param = color.x;
+    float param_1 = factor;
+    float param_2 = color.y;
+    float param_3 = factor;
+    float param_4 = color.z;
+    float param_5 = factor;
+    return float3(product(param, param_1), product(param_2, param_3), product(param_4, param_5));
+}
+
+float projector_reach(float4 coords, float4 projector, out float2 uv)
+{
+    float facing = dot(v_normal, projector.xyz);
+    float fade = 1.0f - clamp(abs(projector.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((coords.xy / coords.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _334 = (coords.z / coords.w) < 1.0f;
+    bool _340;
+    if (_334)
+    {
+        _340 = coords.z > 0.0f;
+    }
+    else
+    {
+        _340 = _334;
+    }
+    bool _346 = (_340 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _354;
+    if (_346)
+    {
+        _354 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _354 = _346;
+    }
+    bool _361;
+    if (_354)
+    {
+        _361 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _361 = _354;
+    }
+    bool reaches = _361;
+    float _363;
+    if (reaches)
+    {
+        _363 = facing * fade;
+    }
+    else
+    {
+        _363 = 0.0f;
+    }
+    return _363;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    uint function = uint(_379_material_slots[7].x) & 7u;
+    float reference = _379_material_slots[7].y;
+    bool _395 = ((function & 1u) != 0u) && (alpha < reference);
+    bool _406;
+    if (!_395)
+    {
+        _406 = ((function & 2u) != 0u) && (alpha == reference);
+    }
+    else
+    {
+        _406 = _395;
+    }
+    bool _418;
+    if (!_406)
+    {
+        _418 = ((function & 4u) != 0u) && (alpha > reference);
+    }
+    else
+    {
+        _418 = _406;
+    }
+    return _418;
+}
+
+void frag_main()
+{
+    float2 uv0 = v_uv.xy;
+    float layer0 = float(v_layers.x);
+    float4 bump = btx0.Sample(btx0_sampler, float3(uv0, 0.0f));
+    float3 b = (bump.xyz * 2.0f) - 1.0f.xxx;
+    float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
+    float3 normal = normalize(((v_tangent.xyz * b.x) + (bitangent * b.y)) + (v_normal * b.z)) * bump.w;
+    float3 to_eye = normalize(_486_pass_slots[8].xyz - v_world);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    bool projected = _486_pass_slots[10].x != 0.0f;
+    float through[4] = _512;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        through[0] = shadow_light(param);
+        for (int i = 0; i < 4; i++)
+        {
+            float4 param_1 = v_masks[i];
+            through[i] *= light_mask(param_1);
+        }
+    }
+    float3 diffuse = 0.0f.xxx;
+    float3 highlight = 0.0f.xxx;
+    float3 specular_color = _379_material_slots[4].xyz;
+    float _632;
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float4 light_color = _149_light_slots[42 + i_1];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _149_light_slots[11 + i_1].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _149_light_slots[27 + i_1];
+        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
+        if (cosine > cone.x)
+        {
+            _632 = 1.0f;
+        }
+        else
+        {
+            _632 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _632;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float param_2 = spot;
+        float param_3 = attenuation;
+        float param_4 = product(param_2, param_3);
+        float param_5 = through[i_1];
+        float strength = product(param_4, param_5);
+        float3 param_6 = light_color.xyz;
+        float param_7 = max(dot(normal, direction), 0.0f);
+        float3 param_8 = product(param_6, param_7);
+        float param_9 = strength;
+        diffuse += product(param_8, param_9);
+        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
+        float param_11 = power;
+        float3 param_12 = product(param_10, param_11);
+        float param_13 = strength;
+        highlight += product(param_12, param_13);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_scale = _379_material_slots[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(uv0, layer0));
+    float3 color = base.xyz * tex_scale.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_scale.y;
+    detail_color *= shade;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    color += highlight;
+    float4 param_14 = v_projection0;
+    float4 param_15 = _149_light_slots[86];
+    float2 param_16;
+    float _788 = projector_reach(param_14, param_15, param_16);
+    float2 uv_dark = param_16;
+    float dark = _788;
+    float4 param_17 = v_projection1;
+    float4 param_18 = _149_light_slots[87];
+    float2 param_19;
+    float _800 = projector_reach(param_17, param_18, param_19);
+    float2 uv_light = param_19;
+    float light = _800;
+    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
+    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
+    if (projected)
+    {
+        if (dark != 0.0f)
+        {
+            color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
+        }
+        float3 _842;
+        if (light != 0.0f)
+        {
+            _842 = (light_texel.xyz * light) * 3.0f;
+        }
+        else
+        {
+            _842 = 0.0f.xxx;
+        }
+        float3 added = _842;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_20 = alpha;
+    if (!alpha_test_passes(param_20))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _486_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_tangent = stage_input.v_tangent;
+    v_shadow = stage_input.v_shadow;
+    v_masks = stage_input.v_masks;
+    v_color = stage_input.v_color;
+    v_projection0 = stage_input.v_projection0;
+    v_projection1 = stage_input.v_projection1;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_bump_vs_0[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 _32_light_slots[89] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _81_pass_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _229_material_slots[8] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float3 v_world;
+static float3 v_normal;
+static float4 in_normal;
+static float4 v_tangent;
+static float4 in_tangent;
+static float4 v_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static float2 in_uv1;
+static float4 v_color;
+static float4 in_color;
+static uint2 v_layers;
+static uint2 in_layers;
+static float4 v_shadow;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 v_masks[4];
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_normal : TEXCOORD1;
+    float4 in_tangent : TEXCOORD2;
+    float4 in_color : TEXCOORD3;
+    float2 in_uv0 : TEXCOORD4;
+    float2 in_uv1 : TEXCOORD5;
+    uint2 in_layers : TEXCOORD7;
+    float4 in_offsets01 : TEXCOORD8;
+};
+
+struct SPIRV_Cross_Output
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+    float4 gl_Position : SV_Position;
+};
+
+float4x4 block_matrix(int at, bool lights)
+{
+    if (lights)
+    {
+        return float4x4(float4(_32_light_slots[at]), float4(_32_light_slots[at + 1]), float4(_32_light_slots[at + 2]), float4(_32_light_slots[at + 3]));
+    }
+    return float4x4(float4(_81_pass_slots[at]), float4(_81_pass_slots[at + 1]), float4(_81_pass_slots[at + 2]), float4(_81_pass_slots[at + 3]));
+}
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _127;
+    if (length_squared > 0.0f)
+    {
+        _127 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _127 = 0.0f.xxx;
     }
     return _127;
 }
 
-float4 scene_texture_result(inout float4 texel, uint stage)
+void vert_main()
 {
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _92_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _158_dummy_parameter;
-    precise float2 _162 = offset / float2(int3(spvTextureSize(view, uint(0), _158_dummy_parameter)).xy);
-    precise float2 _163 = uv + _162;
-    float2 c = _163;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _174 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _174;
-        precise float2 _179 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _179;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _196 = scene_texture_result(param_1, param_2);
-        return _196;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _213 = scene_texture_result(param_4, param_5);
-    return _213;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _220_scene_material[5].x;
-    color *= shade;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _220_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _383 = { float4(color, alpha), detail.w };
-    return _383;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_220_scene_material[7].x) & 7u;
-    float reference = _220_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _248 = alpha < reference;
-    bool _254;
-    if (_248)
-    {
-        _254 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _254 = _248;
-    }
-    bool _268;
-    if (!_254)
-    {
-        bool _260 = alpha == reference;
-        bool _267;
-        if (_260)
-        {
-            _267 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _267 = _260;
-        }
-        _268 = _267;
-    }
-    else
-    {
-        _268 = _254;
-    }
-    bool _282;
-    if (!_268)
-    {
-        bool _274 = alpha > reference;
-        bool _281;
-        if (_274)
-        {
-            _281 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _281 = _274;
-        }
-        _282 = _281;
-    }
-    else
-    {
-        _282 = _268;
-    }
-    return _282;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _295 = color * _291_scene_pass[12].x;
-    float4 c = _295;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = v_position.xyz;
-    float3 param_1 = normalize(v_normal.xyz);
-    shade += point_light(param, param_1);
-    float3 param_2 = shade;
-    float param_3 = vertex_color.w;
-    Surface surface = course_surface(param_2, param_3);
-    float4 color = surface.color;
-    if (_291_scene_pass[10].x != 0.0f)
-    {
-        float4 _569 = color;
-        float3 _572 = max(_569.xyz, 0.0f.xxx);
-        color.x = _572.x;
-        color.y = _572.y;
-        color.z = _572.z;
-    }
-    float param_4 = color.w;
-    if (!xe_alpha_test_passes(param_4))
-    {
-        discard;
-    }
-    float4 param_5 = color;
-    int param_6 = 0;
-    out_color = xe_color_output(param_5, param_6);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_0FC44A2B3333CB61[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _742[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _793[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _631 = { float4(color, alpha), detail.w };
-    return _631;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
+    float4 world = float4(in_position.xyz, 1.0f);
+    int param = 0;
+    bool param_1 = false;
+    float4 clip = mul(world, block_matrix(param, param_1));
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    v_world = world.xyz;
+    float3 param_2 = in_normal.xyz;
+    v_normal = unit(param_2);
+    float3 param_3 = in_tangent.xyz;
+    v_tangent = float4(unit(param_3), in_tangent.w);
+    float2 _207 = in_uv0 + in_offsets01.xy;
+    v_uv.x = _207.x;
+    v_uv.y = _207.y;
+    float2 _217 = in_uv1 + in_offsets01.zw;
+    v_uv.z = _217.x;
+    v_uv.w = _217.y;
+    v_color = in_color * _229_material_slots[0];
+    v_layers = in_layers;
+    int param_4 = 66;
+    bool param_5 = true;
+    v_shadow = mul(world, block_matrix(param_4, param_5));
+    int param_6 = 58;
     bool param_7 = true;
-    float4 _699 = color;
-    float3 _701 = _699.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _701.x;
-    color.y = _701.y;
-    color.z = _701.z;
-    if (_535_scene_pass[10].x != 0.0f)
+    v_projection0 = mul(world, block_matrix(param_6, param_7));
+    int param_8 = 62;
+    bool param_9 = true;
+    v_projection1 = mul(world, block_matrix(param_8, param_9));
+    for (int i = 0; i < 4; i++)
     {
-        float4 _714 = color;
-        float3 _717 = max(_714.xyz, 0.0f.xxx);
-        color.x = _717.x;
-        color.y = _717.y;
-        color.z = _717.z;
+        int param_10 = 70 + (4 * i);
+        bool param_11 = true;
+        v_masks[i] = mul(world, block_matrix(param_10, param_11));
     }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
+    gl_Position.y = -gl_Position.y;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
+    in_position = stage_input.in_position;
+    in_normal = stage_input.in_normal;
+    in_tangent = stage_input.in_tangent;
+    in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
+    in_uv1 = stage_input.in_uv1;
+    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
+    vert_main();
     SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
+    stage_output.gl_Position = gl_Position;
+    stage_output.v_world = v_world;
+    stage_output.v_normal = v_normal;
+    stage_output.v_tangent = v_tangent;
+    stage_output.v_uv = v_uv;
+    stage_output.v_color = v_color;
+    stage_output.v_layers = v_layers;
+    stage_output.v_shadow = v_shadow;
+    stage_output.v_projection0 = v_projection0;
+    stage_output.v_projection1 = v_projection1;
+    stage_output.v_masks = v_masks;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_197CCCA2D2748351[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_lit_projected_bump_vs_1[] = R"hlsl(cbuffer CourseLights : register(b2)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _32_light_slots[89] : packoffset(c0);
 };
 
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
+cbuffer CoursePass : register(b0)
+{
+    float4 _81_pass_slots[12] : packoffset(c0);
+};
 
-static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _225_material_slots[8] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float3 v_world;
+static float3 v_normal;
+static float4 in_normal;
+static float4 v_tangent;
+static float4 in_tangent;
+static float4 v_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static float4 v_color;
+static float4 in_color;
+static uint2 v_layers;
+static uint2 in_layers;
+static float4 v_shadow;
+static float4 v_projection0;
+static float4 v_projection1;
+static float4 v_masks[4];
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_normal : TEXCOORD1;
+    float4 in_tangent : TEXCOORD2;
+    float4 in_color : TEXCOORD3;
+    float2 in_uv0 : TEXCOORD4;
+    uint2 in_layers : TEXCOORD7;
+    float4 in_offsets01 : TEXCOORD8;
+};
+
+struct SPIRV_Cross_Output
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_tangent : TEXCOORD2;
+    float4 v_uv : TEXCOORD3;
+    float4 v_color : TEXCOORD4;
+    nointerpolation uint2 v_layers : TEXCOORD5;
+    float4 v_shadow : TEXCOORD6;
+    float4 v_projection0 : TEXCOORD7;
+    float4 v_projection1 : TEXCOORD8;
+    float4 v_masks[4] : TEXCOORD9;
+    float4 gl_Position : SV_Position;
+};
+
+float4x4 block_matrix(int at, bool lights)
+{
+    if (lights)
+    {
+        return float4x4(float4(_32_light_slots[at]), float4(_32_light_slots[at + 1]), float4(_32_light_slots[at + 2]), float4(_32_light_slots[at + 3]));
+    }
+    return float4x4(float4(_81_pass_slots[at]), float4(_81_pass_slots[at + 1]), float4(_81_pass_slots[at + 2]), float4(_81_pass_slots[at + 3]));
+}
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _127;
+    if (length_squared > 0.0f)
+    {
+        _127 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _127 = 0.0f.xxx;
+    }
+    return _127;
+}
+
+void vert_main()
+{
+    float4 world = float4(in_position.xyz, 1.0f);
+    int param = 0;
+    bool param_1 = false;
+    float4 clip = mul(world, block_matrix(param, param_1));
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    v_world = world.xyz;
+    float3 param_2 = in_normal.xyz;
+    v_normal = unit(param_2);
+    float3 param_3 = in_tangent.xyz;
+    v_tangent = float4(unit(param_3), in_tangent.w);
+    float2 _207 = in_uv0 + in_offsets01.xy;
+    v_uv.x = _207.x;
+    v_uv.y = _207.y;
+    v_uv.z = 0.0f;
+    v_uv.w = 0.0f;
+    v_color = in_color * _225_material_slots[0];
+    v_layers = in_layers;
+    int param_4 = 66;
+    bool param_5 = true;
+    v_shadow = mul(world, block_matrix(param_4, param_5));
+    int param_6 = 58;
+    bool param_7 = true;
+    v_projection0 = mul(world, block_matrix(param_6, param_7));
+    int param_8 = 62;
+    bool param_9 = true;
+    v_projection1 = mul(world, block_matrix(param_8, param_9));
+    for (int i = 0; i < 4; i++)
+    {
+        int param_10 = 70 + (4 * i);
+        bool param_11 = true;
+        v_masks[i] = mul(world, block_matrix(param_10, param_11));
+    }
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    in_normal = stage_input.in_normal;
+    in_tangent = stage_input.in_tangent;
+    in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
+    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.v_world = v_world;
+    stage_output.v_normal = v_normal;
+    stage_output.v_tangent = v_tangent;
+    stage_output.v_uv = v_uv;
+    stage_output.v_color = v_color;
+    stage_output.v_layers = v_layers;
+    stage_output.v_shadow = v_shadow;
+    stage_output.v_projection0 = v_projection0;
+    stage_output.v_projection1 = v_projection1;
+    stage_output.v_masks = v_masks;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_0[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 
 cbuffer SceneLights : register(b2)
 {
-    float4 _72_scene_lights[90] : packoffset(c0);
+    float4 _143_scene_lights[89] : packoffset(c0);
 };
 
 cbuffer SceneMaterial : register(b3)
 {
-    float4 _200_scene_material[8] : packoffset(c0);
+    float4 _374_scene_material[8] : packoffset(c0);
 };
 
 cbuffer ScenePass : register(b0)
 {
-    float4 _271_scene_pass[13] : packoffset(c0);
+    float4 _430_scene_pass[12] : packoffset(c0);
 };
 
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s3);
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
 
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_uv;
+static uint2 v_layers;
 static float4 out_color;
+static float4 v_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
 };
 
 struct SPIRV_Cross_Output
@@ -1108,355 +3002,3121 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool light_space(float4 position, out float2 uv, inout float depth)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
     {
-        _107 = xe_layers.x;
+        _114 = abs(p.y) < 1.0f;
     }
     else
     {
-        float _119;
-        if (stage == 1u)
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
         {
-            _119 = xe_layers.y;
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
         }
         else
         {
-            _119 = 0.0f;
+            _404 = _398;
         }
-        _107 = _119;
+        _405 = _404;
     }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
+    else
     {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
         {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+            _418 = (function & 4u) != 0u;
         }
         else
         {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
+            _418 = _411;
         }
+        _419 = _418;
     }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
+    else
     {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
+        _419 = _405;
     }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
+    return _419;
 }
 
-Surface course_surface(float3 shade, float vertex_alpha)
+void frag_main()
 {
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    color *= shade;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = 1.0f.xxx;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    color += (detail_color * detail.w);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _349 = { float4(color, alpha), detail.w };
-    return _349;
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _787;
+        if (lighten != 0.0f)
+        {
+            _787 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _787 = 0.0f.xxx;
+        }
+        float3 added = _787;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
 }
 
-bool xe_alpha_test_passes(float alpha)
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_color = stage_input.v_color;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_1[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+static float4 v_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = 1.0f.xxx;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _787;
+        if (lighten != 0.0f)
+        {
+            _787 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _787 = 0.0f.xxx;
+        }
+        float3 added = _787;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    v_color = stage_input.v_color;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_2[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_color;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    color *= shade;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    color += (detail_color * detail.w);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _794;
+        if (lighten != 0.0f)
+        {
+            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _794 = 0.0f.xxx;
+        }
+        float3 added = _794;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_color = stage_input.v_color;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_3[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_color;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    detail_color *= shade;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _794;
+        if (lighten != 0.0f)
+        {
+            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _794 = 0.0f.xxx;
+        }
+        float3 added = _794;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_color = stage_input.v_color;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_4[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t1);
+SamplerState plshd00_sampler : register(s6);
+Texture2DArray<float4> plmask00 : register(t4);
+SamplerState plmask00_sampler : register(s9);
+Texture2DArray<float4> prjtx0 : register(t2);
+SamplerState prjtx0_sampler : register(s7);
+Texture2DArray<float4> prjtx1 : register(t3);
+SamplerState prjtx1_sampler : register(s8);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s5);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_color;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float alpha = clamp(base.w, 0.0f, 1.0f);
+    color *= shade;
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _764;
+        if (lighten != 0.0f)
+        {
+            _764 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _764 = 0.0f.xxx;
+        }
+        float3 added = _764;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_color = stage_input.v_color;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_5[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_color;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _794;
+        if (lighten != 0.0f)
+        {
+            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _794 = 0.0f.xxx;
+        }
+        float3 added = _794;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_color = stage_input.v_color;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_ps_6[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+
+cbuffer SceneLights : register(b2)
+{
+    float4 _143_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _374_scene_material[8] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _430_scene_pass[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> plshd00 : register(t2);
+SamplerState plshd00_sampler : register(s8);
+Texture2DArray<float4> plmask00 : register(t5);
+SamplerState plmask00_sampler : register(s11);
+Texture2DArray<float4> prjtx0 : register(t3);
+SamplerState prjtx0_sampler : register(s9);
+Texture2DArray<float4> prjtx1 : register(t4);
+SamplerState prjtx1_sampler : register(s10);
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s6);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s7);
+
+static float3 v_normal;
+static float3 v_world;
+static float4 v_shadow;
+static float4 v_mask[4];
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_color;
+static float4 v_uv;
+static uint2 v_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool light_space(float4 position, out float2 uv, inout float depth)
+{
+    float3 p = position.xyz / position.w.xxx;
+    uv = float2((p.x * 0.5f) + 0.5f, 0.5f - (p.y * 0.5f));
+    depth = p.z;
+    bool _107 = abs(p.x) < 1.0f;
+    bool _114;
+    if (_107)
+    {
+        _114 = abs(p.y) < 1.0f;
+    }
+    else
+    {
+        _114 = _107;
+    }
+    bool _119;
+    if (_114)
+    {
+        _119 = depth > 0.0f;
+    }
+    else
+    {
+        _119 = _114;
+    }
+    bool _124;
+    if (_119)
+    {
+        _124 = depth < 1.0f;
+    }
+    else
+    {
+        _124 = _119;
+    }
+    return _124;
+}
+
+float shadow(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _135 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _135;
+    float2 texel = (1.0f / _143_scene_lights[88].x).xx;
+    float lit = 0.0f;
+    for (int k = 0; k < 16; k++)
+    {
+        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        if (stored < depth)
+        {
+            lit += 1.0f;
+        }
+    }
+    float _250;
+    if (inside)
+    {
+        _250 = lit / 16.0f;
+    }
+    else
+    {
+        _250 = 1.0f;
+    }
+    return _250;
+}
+
+float mask(float4 position)
+{
+    float4 param = position;
+    float2 param_1;
+    float param_2;
+    bool _267 = light_space(param, param_1, param_2);
+    float2 uv = param_1;
+    float depth = param_2;
+    bool inside = _267;
+    float m = plmask00.Sample(plmask00_sampler, float3(uv, 0.0f)).x;
+    return inside ? m : 0.0f;
+}
+
+float projector(float4 position, float4 projection, out float2 uv)
+{
+    float facing = dot(v_normal, projection.xyz);
+    float fade = 1.0f - clamp(abs(projection.w - v_world.y) / 3.0f, 0.0f, 1.0f);
+    float2 t = ((position.xy / position.w.xx) * 0.5f) + 0.5f.xx;
+    uv = float2(t.x, 1.0f - t.y);
+    bool _329 = (position.z / position.w) < 1.0f;
+    bool _335;
+    if (_329)
+    {
+        _335 = position.z > 0.0f;
+    }
+    else
+    {
+        _335 = _329;
+    }
+    bool _341 = (_335 && (facing > 0.0f)) && (fade > 0.0f);
+    bool _349;
+    if (_341)
+    {
+        _349 = all(bool2(t.x > 0.0f.xx.x, t.y > 0.0f.xx.y));
+    }
+    else
+    {
+        _349 = _341;
+    }
+    bool _356;
+    if (_349)
+    {
+        _356 = all(bool2(t.x < 1.0f.xx.x, t.y < 1.0f.xx.y));
+    }
+    else
+    {
+        _356 = _349;
+    }
+    bool reaches = _356;
+    float _358;
+    if (reaches)
+    {
+        _358 = facing * fade;
+    }
+    else
+    {
+        _358 = 0.0f;
+    }
+    return _358;
+}
+
+float product(float a, float b)
+{
+    float _69;
+    if ((a == 0.0f) || (b == 0.0f))
+    {
+        _69 = 0.0f;
+    }
+    else
+    {
+        _69 = a * b;
+    }
+    return _69;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _57 = color * factor;
+    bool3 _60 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_60.x ? 0.0f.xxx.x : _57.x, _60.y ? 0.0f.xxx.y : _57.y, _60.z ? 0.0f.xxx.z : _57.z);
+}
+
+bool alpha_test(float alpha)
+{
+    uint function = uint(_374_scene_material[7].x) & 7u;
+    float reference = _374_scene_material[7].y;
+    bool _386 = alpha < reference;
+    bool _392;
+    if (_386)
+    {
+        _392 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _392 = _386;
+    }
+    bool _405;
+    if (!_392)
+    {
+        bool _398 = alpha == reference;
+        bool _404;
+        if (_398)
+        {
+            _404 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _404 = _398;
+        }
+        _405 = _404;
+    }
+    else
+    {
+        _405 = _392;
+    }
+    bool _419;
+    if (!_405)
+    {
+        bool _411 = alpha > reference;
+        bool _418;
+        if (_411)
+        {
+            _418 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _418 = _411;
+        }
+        _419 = _418;
+    }
+    else
+    {
+        _419 = _405;
+    }
+    return _419;
+}
+
+void frag_main()
+{
+    float3 n = normalize(v_normal);
+    float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
+    float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
+    bool projected = _430_scene_pass[10].x != 0.0f;
+    float4 param = v_shadow;
+    float light_shadow = shadow(param);
+    float4 param_1 = v_mask[0];
+    float4 param_2 = v_mask[1];
+    float4 param_3 = v_mask[2];
+    float4 param_4 = v_mask[3];
+    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+    float light_masks[4] = _484;
+    float4 param_5 = v_projector0;
+    float4 param_6 = _143_scene_lights[86];
+    float2 param_7;
+    float _495 = projector(param_5, param_6, param_7);
+    float2 darken_uv = param_7;
+    float darken = _495;
+    float4 param_8 = v_projector1;
+    float4 param_9 = _143_scene_lights[87];
+    float2 param_10;
+    float _507 = projector(param_8, param_9, param_10);
+    float2 lighten_uv = param_10;
+    float lighten = _507;
+    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
+    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float3 diffuse = 0.0f.xxx;
+    float3 specular = 0.0f.xxx;
+    float3 material_specular = _374_scene_material[4].xyz;
+    float _617;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 light_color = _143_scene_lights[42 + i];
+        if (light_color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = _143_scene_lights[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = _143_scene_lights[27 + i];
+        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _617 = 1.0f;
+        }
+        else
+        {
+            _617 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _617;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float through = 1.0f;
+        if (projected)
+        {
+            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
+        }
+        float param_11 = spot * attenuation;
+        float param_12 = through;
+        float strength = product(param_11, param_12);
+        float3 param_13 = light_color.xyz;
+        float param_14 = max(dot(n, direction), 0.0f);
+        float3 param_15 = scaled(param_13, param_14);
+        float param_16 = strength;
+        diffuse += scaled(param_15, param_16);
+        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
+        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
+        float param_18 = highlight;
+        float3 param_19 = scaled(param_17, param_18);
+        float param_20 = strength;
+        specular += scaled(param_19, param_20);
+    }
+    float3 shade = v_color.xyz + diffuse;
+    float2 tex_alpha = _374_scene_material[5].xy;
+    float4 base = tx0.Sample(tx0_sampler, float3(v_uv.xy, float(v_layers.x)));
+    float3 color = base.xyz * tex_alpha.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(v_uv.zw, float(v_layers.y)));
+    float3 detail_color = detail.xyz * tex_alpha.y;
+    detail_color *= shade;
+    color = lerp(color, detail_color, detail.w.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    color += specular;
+    if (projected)
+    {
+        if (darken != 0.0f)
+        {
+            color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
+        }
+        float3 _797;
+        if (lighten != 0.0f)
+        {
+            _797 = (lighten_texel.xyz * lighten) * 3.0f;
+        }
+        else
+        {
+            _797 = 0.0f.xxx;
+        }
+        float3 added = _797;
+        color = max(color + added, 0.0f.xxx);
+    }
+    float param_21 = alpha;
+    if (!alpha_test(param_21))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _430_scene_pass[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    v_normal = stage_input.v_normal;
+    v_world = stage_input.v_world;
+    v_shadow = stage_input.v_shadow;
+    v_mask = stage_input.v_mask;
+    v_projector0 = stage_input.v_projector0;
+    v_projector1 = stage_input.v_projector1;
+    v_color = stage_input.v_color;
+    v_uv = stage_input.v_uv;
+    v_layers = stage_input.v_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_vs_0[] = R"hlsl(cbuffer SceneLights : register(b2)
+{
+    float4 _20_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _83_scene_pass[12] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _176_scene_material[8] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float3 v_world;
+static float3 v_normal;
+static float4 in_normal;
+static float4 v_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static float2 in_uv1;
+static float4 v_color;
+static float4 in_color;
+static float4 v_shadow;
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_mask[4];
+static uint2 v_layers;
+static uint2 in_layers;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_normal : TEXCOORD1;
+    float4 in_color : TEXCOORD3;
+    float2 in_uv0 : TEXCOORD4;
+    float2 in_uv1 : TEXCOORD5;
+    uint2 in_layers : TEXCOORD7;
+    float4 in_offsets01 : TEXCOORD8;
+};
+
+struct SPIRV_Cross_Output
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+    float4 gl_Position : SV_Position;
+};
+
+float4x4 lights_matrix(int first)
+{
+    return float4x4(float4(_20_scene_lights[first]), float4(_20_scene_lights[first + 1]), float4(_20_scene_lights[first + 2]), float4(_20_scene_lights[first + 3]));
+}
+
+void vert_main()
+{
+    float4 world = float4(in_position.xyz, 1.0f);
+    float4x4 view_projection = float4x4(float4(_83_scene_pass[0]), float4(_83_scene_pass[1]), float4(_83_scene_pass[2]), float4(_83_scene_pass[3]));
+    float4 clip = mul(world, view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    v_world = world.xyz;
+    v_normal = in_normal.xyz;
+    float2 _154 = in_uv0 + in_offsets01.xy;
+    v_uv.x = _154.x;
+    v_uv.y = _154.y;
+    float2 _164 = in_uv1 + in_offsets01.zw;
+    v_uv.z = _164.x;
+    v_uv.w = _164.y;
+    v_color = in_color * _176_scene_material[0];
+    int param = 66;
+    v_shadow = mul(world, lights_matrix(param));
+    int param_1 = 58;
+    v_projector0 = mul(world, lights_matrix(param_1));
+    int param_2 = 62;
+    v_projector1 = mul(world, lights_matrix(param_2));
+    for (int i = 0; i < 4; i++)
+    {
+        int param_3 = 70 + (4 * i);
+        v_mask[i] = mul(world, lights_matrix(param_3));
+    }
+    v_layers = in_layers;
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    in_normal = stage_input.in_normal;
+    in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
+    in_uv1 = stage_input.in_uv1;
+    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.v_world = v_world;
+    stage_output.v_normal = v_normal;
+    stage_output.v_uv = v_uv;
+    stage_output.v_color = v_color;
+    stage_output.v_shadow = v_shadow;
+    stage_output.v_projector0 = v_projector0;
+    stage_output.v_projector1 = v_projector1;
+    stage_output.v_mask = v_mask;
+    stage_output.v_layers = v_layers;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_lit_projected_vs_1[] = R"hlsl(cbuffer SceneLights : register(b2)
+{
+    float4 _20_scene_lights[89] : packoffset(c0);
+};
+
+cbuffer ScenePass : register(b0)
+{
+    float4 _83_scene_pass[12] : packoffset(c0);
+};
+
+cbuffer SceneMaterial : register(b3)
+{
+    float4 _172_scene_material[8] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float3 v_world;
+static float3 v_normal;
+static float4 in_normal;
+static float4 v_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static float4 v_color;
+static float4 in_color;
+static float4 v_shadow;
+static float4 v_projector0;
+static float4 v_projector1;
+static float4 v_mask[4];
+static uint2 v_layers;
+static uint2 in_layers;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_normal : TEXCOORD1;
+    float4 in_color : TEXCOORD3;
+    float2 in_uv0 : TEXCOORD4;
+    uint2 in_layers : TEXCOORD7;
+    float4 in_offsets01 : TEXCOORD8;
+};
+
+struct SPIRV_Cross_Output
+{
+    float3 v_world : TEXCOORD0;
+    float3 v_normal : TEXCOORD1;
+    float4 v_uv : TEXCOORD2;
+    float4 v_color : TEXCOORD3;
+    float4 v_shadow : TEXCOORD4;
+    float4 v_projector0 : TEXCOORD5;
+    float4 v_projector1 : TEXCOORD6;
+    float4 v_mask[4] : TEXCOORD7;
+    nointerpolation uint2 v_layers : TEXCOORD11;
+    float4 gl_Position : SV_Position;
+};
+
+float4x4 lights_matrix(int first)
+{
+    return float4x4(float4(_20_scene_lights[first]), float4(_20_scene_lights[first + 1]), float4(_20_scene_lights[first + 2]), float4(_20_scene_lights[first + 3]));
+}
+
+void vert_main()
+{
+    float4 world = float4(in_position.xyz, 1.0f);
+    float4x4 view_projection = float4x4(float4(_83_scene_pass[0]), float4(_83_scene_pass[1]), float4(_83_scene_pass[2]), float4(_83_scene_pass[3]));
+    float4 clip = mul(world, view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    v_world = world.xyz;
+    v_normal = in_normal.xyz;
+    float2 _154 = in_uv0 + in_offsets01.xy;
+    v_uv.x = _154.x;
+    v_uv.y = _154.y;
+    v_uv.z = 0.0f;
+    v_uv.w = 0.0f;
+    v_color = in_color * _172_scene_material[0];
+    int param = 66;
+    v_shadow = mul(world, lights_matrix(param));
+    int param_1 = 58;
+    v_projector0 = mul(world, lights_matrix(param_1));
+    int param_2 = 62;
+    v_projector1 = mul(world, lights_matrix(param_2));
+    for (int i = 0; i < 4; i++)
+    {
+        int param_3 = 70 + (4 * i);
+        v_mask[i] = mul(world, lights_matrix(param_3));
+    }
+    v_layers = in_layers;
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    in_normal = stage_input.in_normal;
+    in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
+    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.v_world = v_world;
+    stage_output.v_normal = v_normal;
+    stage_output.v_uv = v_uv;
+    stage_output.v_color = v_color;
+    stage_output.v_shadow = v_shadow;
+    stage_output.v_projector0 = v_projector0;
+    stage_output.v_projector1 = v_projector1;
+    stage_output.v_mask = v_mask;
+    stage_output.v_layers = v_layers;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_ps_0[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _21_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _186_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s2);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s3);
+
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
     if (function == 7u)
     {
         return true;
     }
     if (function == 5u)
     {
-        return !(alpha == reference);
+        return alpha != reference;
     }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
     {
-        _234 = (function & 1u) != 0u;
+        _59 = (function & 1u) != 0u;
     }
     else
     {
-        _234 = _228;
+        _59 = _53;
     }
-    bool _248;
-    if (!_234)
+    bool _73;
+    if (!_59)
     {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
         {
-            _247 = (function & 2u) != 0u;
+            _72 = (function & 2u) != 0u;
         }
         else
         {
-            _247 = _240;
+            _72 = _65;
         }
-        _248 = _247;
+        _73 = _72;
     }
     else
     {
-        _248 = _234;
+        _73 = _59;
     }
-    bool _262;
-    if (!_248)
+    bool _87;
+    if (!_73)
     {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
         {
-            _261 = (function & 4u) != 0u;
+            _86 = (function & 4u) != 0u;
         }
         else
         {
-            _261 = _254;
+            _86 = _79;
         }
-        _262 = _261;
+        _87 = _86;
     }
     else
     {
-        _262 = _248;
+        _87 = _73;
     }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
+    return _87;
 }
 
 void frag_main()
 {
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
+    float coverage = detail.w * alpha_scale;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (_186_pass_slots[10].x != 0.0f)
     {
-        float4 _375 = color;
-        float3 _378 = max(_375.xyz, 0.0f.xxx);
-        color.x = _378.x;
-        color.y = _378.y;
-        color.z = _378.z;
+        color = max(color, 0.0f.xxx);
     }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
+    float param = alpha;
+    if (!AlphaTestPasses(param))
     {
         discard;
     }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
+    out_color = float4(color, alpha) * _186_pass_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_1D294C09E07EEED7[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_vertex_color_ps_1[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _21_material_slots[8] : packoffset(c0);
 };
 
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
+cbuffer CoursePass : register(b0)
 {
-    float4 _72_scene_lights[90] : packoffset(c0);
+    float4 _186_pass_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
+Texture2DArray<float4> tx0 : register(t0);
 SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
+Texture2DArray<float4> tx1 : register(t1);
 SamplerState tx1_sampler : register(s3);
 
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
 };
 
 struct SPIRV_Cross_Output
@@ -1464,5669 +6124,389 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool AlphaTestPasses(float alpha)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
     {
-        _107 = xe_layers.x;
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
     }
     else
     {
-        float _119;
-        if (stage == 1u)
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
         {
-            _119 = xe_layers.y;
+            _72 = (function & 2u) != 0u;
         }
         else
         {
-            _119 = 0.0f;
+            _72 = _65;
         }
-        _107 = _119;
+        _73 = _72;
     }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
+    else
     {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
         {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+            _86 = (function & 4u) != 0u;
         }
         else
         {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
+            _86 = _79;
         }
+        _87 = _86;
     }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
+    else
     {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
+        _87 = _73;
     }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
+    return _87;
 }
 
-Surface course_surface(float3 shade, float vertex_alpha)
+void frag_main()
 {
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
+    float coverage = detail.w * alpha_scale;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (_186_pass_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param = alpha;
+    if (!AlphaTestPasses(param))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _186_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _21_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _189_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s2);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s3);
+
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
+        {
+            _72 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _72 = _65;
+        }
+        _73 = _72;
+    }
+    else
+    {
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
+        {
+            _86 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _86 = _79;
+        }
+        _87 = _86;
+    }
+    else
+    {
+        _87 = _73;
+    }
+    return _87;
+}
+
+void frag_main()
+{
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    color *= shade;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
+    float coverage = detail.w * alpha_scale;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (_189_pass_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param = alpha;
+    if (!AlphaTestPasses(param))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * _189_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _21_material_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _189_pass_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> tx0 : register(t0);
+SamplerState tx0_sampler : register(s2);
+Texture2DArray<float4> tx1 : register(t1);
+SamplerState tx1_sampler : register(s3);
+
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+bool AlphaTestPasses(float alpha)
+{
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
+        {
+            _72 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _72 = _65;
+        }
+        _73 = _72;
+    }
+    else
+    {
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
+        {
+            _86 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _86 = _79;
+        }
+        _87 = _86;
+    }
+    else
+    {
+        _87 = _73;
+    }
+    return _87;
+}
+
+void frag_main()
+{
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _349 = { float4(color, alpha), detail.w };
-    return _349;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
-    if (function == 7u)
+    if (_189_pass_slots[10].x != 0.0f)
     {
-        return true;
+        color = max(color, 0.0f.xxx);
     }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
-    {
-        _234 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _234 = _228;
-    }
-    bool _248;
-    if (!_234)
-    {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
-        {
-            _247 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _247 = _240;
-        }
-        _248 = _247;
-    }
-    else
-    {
-        _248 = _234;
-    }
-    bool _262;
-    if (!_248)
-    {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
-        {
-            _261 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _261 = _254;
-        }
-        _262 = _261;
-    }
-    else
-    {
-        _262 = _248;
-    }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _375 = color;
-        float3 _378 = max(_375.xyz, 0.0f.xxx);
-        color.x = _378.x;
-        color.y = _378.y;
-        color.z = _378.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
+    float param = alpha;
+    if (!AlphaTestPasses(param))
     {
         discard;
     }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
+    out_color = float4(color, alpha) * _189_pass_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_33AE995D552BA7E8[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_vertex_color_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _21_material_slots[8] : packoffset(c0);
 };
 
-struct LightReach
+cbuffer CoursePass : register(b0)
 {
-    bool reaches;
-    float3 direction;
-    float strength;
+    float4 _157_pass_slots[12] : packoffset(c0);
 };
 
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
-static const float _985[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1159[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _709 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _709;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _676;
-    if (cosine > cone.x)
-    {
-        _676 = 1.0f;
-    }
-    else
-    {
-        _676 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _676;
-    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
-    return _694;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _730;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _604 = { float4(color, alpha), detail.w };
-    return _604;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _871 = (coords.z * inverse_w) < 1.0f;
-    bool _877;
-    if (_871)
-    {
-        _877 = coords.z > 0.0f;
-    }
-    else
-    {
-        _877 = _871;
-    }
-    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _891;
-    if (_883)
-    {
-        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _891 = _883;
-    }
-    bool _898;
-    if (_891)
-    {
-        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _898 = _891;
-    }
-    bool inside = _898;
-    float _900;
-    if (inside)
-    {
-        _900 = facing * fade;
-    }
-    else
-    {
-        _900 = 0.0f;
-    }
-    return _900;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _985;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = 1.0f.xxx;
-    float param_14 = 1.0f;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1040 = color;
-    float3 _1042 = _1040.xyz + light.specular;
-    color.x = _1042.x;
-    color.y = _1042.y;
-    color.z = _1042.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1062 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1062;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1074 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1074;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1107 = color;
-            float3 _1110 = _1107.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1110.x;
-            color.y = _1110.y;
-            color.z = _1110.z;
-        }
-        float3 _1120;
-        if (lit != 0.0f)
-        {
-            _1120 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1120 = 0.0f.xxx;
-        }
-        float3 added = _1120;
-        float4 _1130 = color;
-        float3 _1135 = max(_1130.xyz + added, 0.0f.xxx);
-        color.x = _1135.x;
-        color.y = _1135.y;
-        color.z = _1135.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_3D74C039B92C9A15[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    color *= shade;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _634 = { float4(color, alpha), detail.w };
-    return _634;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float4 _702 = color;
-    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _704.x;
-    color.y = _704.y;
-    color.z = _704.z;
-    if (_535_scene_pass[10].x != 0.0f)
-    {
-        float4 _717 = color;
-        float3 _720 = max(_717.xyz, 0.0f.xxx);
-        color.x = _720.x;
-        color.y = _720.y;
-        color.z = _720.z;
-    }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_4C302AE01D306FF7[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    color *= shade;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _988;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = v_color.xyz + light.diffuse;
-    float param_14 = v_color.w;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1050 = color;
-    float3 _1052 = _1050.xyz + light.specular;
-    color.x = _1052.x;
-    color.y = _1052.y;
-    color.z = _1052.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1072 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1072;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1084 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1084;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1117 = color;
-            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1120.x;
-            color.y = _1120.y;
-            color.z = _1120.z;
-        }
-        float3 _1130;
-        if (lit != 0.0f)
-        {
-            _1130 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1130 = 0.0f.xxx;
-        }
-        float3 added = _1130;
-        float4 _1140 = color;
-        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
-        color.x = _1145.x;
-        color.y = _1145.y;
-        color.z = _1145.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_12_ON
-    v_color = stage_input.XE_SLOT_12;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_53C20517319EB8FE[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _400[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _451[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _72_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s3);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
-    {
-        _107 = xe_layers.x;
-    }
-    else
-    {
-        float _119;
-        if (stage == 1u)
-        {
-            _119 = xe_layers.y;
-        }
-        else
-        {
-            _119 = 0.0f;
-        }
-        _107 = _119;
-    }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _346 = { float4(color, alpha), detail.w };
-    return _346;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
-    {
-        _234 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _234 = _228;
-    }
-    bool _248;
-    if (!_234)
-    {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
-        {
-            _247 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _247 = _240;
-        }
-        _248 = _247;
-    }
-    else
-    {
-        _248 = _234;
-    }
-    bool _262;
-    if (!_248)
-    {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
-        {
-            _261 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _261 = _254;
-        }
-        _262 = _261;
-    }
-    else
-    {
-        _262 = _248;
-    }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _372 = color;
-        float3 _375 = max(_372.xyz, 0.0f.xxx);
-        color.x = _375.x;
-        color.y = _375.y;
-        color.z = _375.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
-    {
-        discard;
-    }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_654A188A1FB15D27[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
-static const float _941[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1115[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _709 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _709;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _676;
-    if (cosine > cone.x)
-    {
-        _676 = 1.0f;
-    }
-    else
-    {
-        _676 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _676;
-    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
-    return _694;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _730;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _604 = { float4(color, alpha), detail.w };
-    return _604;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _871 = (coords.z * inverse_w) < 1.0f;
-    bool _877;
-    if (_871)
-    {
-        _877 = coords.z > 0.0f;
-    }
-    else
-    {
-        _877 = _871;
-    }
-    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _891;
-    if (_883)
-    {
-        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _891 = _883;
-    }
-    bool _898;
-    if (_891)
-    {
-        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _898 = _891;
-    }
-    bool inside = _898;
-    float _900;
-    if (inside)
-    {
-        _900 = facing * fade;
-    }
-    else
-    {
-        _900 = 0.0f;
-    }
-    return _900;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _941;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = 1.0f.xxx;
-    float param_9 = 1.0f;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _996 = color;
-    float3 _998 = _996.xyz + light.specular;
-    color.x = _998.x;
-    color.y = _998.y;
-    color.z = _998.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1018 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1018;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1030 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1030;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1063 = color;
-            float3 _1066 = _1063.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1066.x;
-            color.y = _1066.y;
-            color.z = _1066.z;
-        }
-        float3 _1076;
-        if (lit != 0.0f)
-        {
-            _1076 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1076 = 0.0f.xxx;
-        }
-        float3 added = _1076;
-        float4 _1086 = color;
-        float3 _1091 = max(_1086.xyz + added, 0.0f.xxx);
-        color.x = _1091.x;
-        color.y = _1091.y;
-        color.z = _1091.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_794AB03BE0B770F4[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _988;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = v_color.xyz + light.diffuse;
-    float param_14 = v_color.w;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1050 = color;
-    float3 _1052 = _1050.xyz + light.specular;
-    color.x = _1052.x;
-    color.y = _1052.y;
-    color.z = _1052.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1072 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1072;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1084 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1084;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1117 = color;
-            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1120.x;
-            color.y = _1120.y;
-            color.z = _1120.z;
-        }
-        float3 _1130;
-        if (lit != 0.0f)
-        {
-            _1130 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1130 = 0.0f.xxx;
-        }
-        float3 added = _1130;
-        float4 _1140 = color;
-        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
-        color.x = _1145.x;
-        color.y = _1145.y;
-        color.z = _1145.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_12_ON
-    v_color = stage_input.XE_SLOT_12;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_7D9889AF739804C8[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
-static const float _941[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1115[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _709 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _709;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _676;
-    if (cosine > cone.x)
-    {
-        _676 = 1.0f;
-    }
-    else
-    {
-        _676 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _676;
-    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
-    return _694;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _730;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _604 = { float4(color, alpha), detail.w };
-    return _604;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _871 = (coords.z * inverse_w) < 1.0f;
-    bool _877;
-    if (_871)
-    {
-        _877 = coords.z > 0.0f;
-    }
-    else
-    {
-        _877 = _871;
-    }
-    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _891;
-    if (_883)
-    {
-        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _891 = _883;
-    }
-    bool _898;
-    if (_891)
-    {
-        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _898 = _891;
-    }
-    bool inside = _898;
-    float _900;
-    if (inside)
-    {
-        _900 = facing * fade;
-    }
-    else
-    {
-        _900 = 0.0f;
-    }
-    return _900;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _941;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = 1.0f.xxx;
-    float param_9 = 1.0f;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _996 = color;
-    float3 _998 = _996.xyz + light.specular;
-    color.x = _998.x;
-    color.y = _998.y;
-    color.z = _998.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1018 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1018;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1030 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1030;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1063 = color;
-            float3 _1066 = _1063.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1066.x;
-            color.y = _1066.y;
-            color.z = _1066.z;
-        }
-        float3 _1076;
-        if (lit != 0.0f)
-        {
-            _1076 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1076 = 0.0f.xxx;
-        }
-        float3 added = _1076;
-        float4 _1086 = color;
-        float3 _1091 = max(_1086.xyz + added, 0.0f.xxx);
-        color.x = _1091.x;
-        color.y = _1091.y;
-        color.z = _1091.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_87D87FF305829A05[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _736 = { 0.0f.xxx, 0.0f.xxx };
-static const float _947[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1128[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _715 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _715;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _682;
-    if (cosine > cone.x)
-    {
-        _682 = 1.0f;
-    }
-    else
-    {
-        _682 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _682;
-    LightReach _700 = { spot > 0.0f, direction, spot * attenuation };
-    return _700;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _736;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _610 = { float4(color, alpha), detail.w };
-    return _610;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _877 = (coords.z * inverse_w) < 1.0f;
-    bool _883;
-    if (_877)
-    {
-        _883 = coords.z > 0.0f;
-    }
-    else
-    {
-        _883 = _877;
-    }
-    bool _889 = (_883 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _897;
-    if (_889)
-    {
-        _897 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _897 = _889;
-    }
-    bool _904;
-    if (_897)
-    {
-        _904 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _904 = _897;
-    }
-    bool inside = _904;
-    float _906;
-    if (inside)
-    {
-        _906 = facing * fade;
-    }
-    else
-    {
-        _906 = 0.0f;
-    }
-    return _906;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _947;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = v_color.xyz + light.diffuse;
-    float param_9 = v_color.w;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _1009 = color;
-    float3 _1011 = _1009.xyz + light.specular;
-    color.x = _1011.x;
-    color.y = _1011.y;
-    color.z = _1011.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1031 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1031;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1043 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1043;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1076 = color;
-            float3 _1079 = _1076.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1079.x;
-            color.y = _1079.y;
-            color.z = _1079.z;
-        }
-        float3 _1089;
-        if (lit != 0.0f)
-        {
-            _1089 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1089 = 0.0f.xxx;
-        }
-        float3 added = _1089;
-        float4 _1099 = color;
-        float3 _1104 = max(_1099.xyz + added, 0.0f.xxx);
-        color.x = _1104.x;
-        color.y = _1104.y;
-        color.z = _1104.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_color = stage_input.XE_SLOT_11;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_92355BEBF0E0C743[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _376[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _427[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _72_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
+Texture2DArray<float4> tx0 : register(t0);
 SamplerState tx0_sampler : register(s1);
 
-static float4 xe_layers;
-static float4 uv0;
-static float4 v_color;
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
 };
 
 struct SPIRV_Cross_Output
@@ -7134,342 +6514,126 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool AlphaTestPasses(float alpha)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
     {
-        _107 = xe_layers.x;
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
     }
     else
     {
-        float _119;
-        if (stage == 1u)
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
         {
-            _119 = xe_layers.y;
+            _72 = (function & 2u) != 0u;
         }
         else
         {
-            _119 = 0.0f;
+            _72 = _65;
         }
-        _107 = _119;
+        _73 = _72;
     }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
+    else
     {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
         {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+            _86 = (function & 4u) != 0u;
         }
         else
         {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
+            _86 = _79;
         }
+        _87 = _86;
     }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
+    else
     {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
+        _87 = _73;
     }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
+    return _87;
 }
 
-Surface course_surface(float3 shade, float vertex_alpha)
+void frag_main()
 {
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    float4 detail = 0.0f.xxxx;
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
     float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
     color *= shade;
-    Surface _322 = { float4(color, alpha), detail.w };
-    return _322;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
-    if (function == 7u)
+    if (_157_pass_slots[10].x != 0.0f)
     {
-        return true;
+        color = max(color, 0.0f.xxx);
     }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
-    {
-        _234 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _234 = _228;
-    }
-    bool _248;
-    if (!_234)
-    {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
-        {
-            _247 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _247 = _240;
-        }
-        _248 = _247;
-    }
-    else
-    {
-        _248 = _234;
-    }
-    bool _262;
-    if (!_248)
-    {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
-        {
-            _261 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _261 = _254;
-        }
-        _262 = _261;
-    }
-    else
-    {
-        _262 = _248;
-    }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _348 = color;
-        float3 _351 = max(_348.xyz, 0.0f.xxx);
-        color.x = _351.x;
-        color.y = _351.y;
-        color.z = _351.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
+    float param = alpha;
+    if (!AlphaTestPasses(param))
     {
         discard;
     }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
+    out_color = float4(color, alpha) * _157_pass_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_color = stage_input.XE_SLOT_2;
-#else
-    v_color = 0.0f.xxxx;
-#endif
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_959EB72BB94E0226[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_vertex_color_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _21_material_slots[8] : packoffset(c0);
 };
 
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _403[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _454[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
+cbuffer CoursePass : register(b0)
 {
-    float4 _72_scene_lights[90] : packoffset(c0);
+    float4 _189_pass_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
+Texture2DArray<float4> tx0 : register(t0);
 SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
+Texture2DArray<float4> tx1 : register(t1);
 SamplerState tx1_sampler : register(s3);
 
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
 };
 
 struct SPIRV_Cross_Output
@@ -7477,2884 +6641,130 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool AlphaTestPasses(float alpha)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
+    if (function == 7u)
     {
-        _107 = xe_layers.x;
+        return true;
+    }
+    if (function == 5u)
+    {
+        return alpha != reference;
+    }
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
+    {
+        _59 = (function & 1u) != 0u;
     }
     else
     {
-        float _119;
-        if (stage == 1u)
+        _59 = _53;
+    }
+    bool _73;
+    if (!_59)
+    {
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
         {
-            _119 = xe_layers.y;
+            _72 = (function & 2u) != 0u;
         }
         else
         {
-            _119 = 0.0f;
+            _72 = _65;
         }
-        _107 = _119;
+        _73 = _72;
     }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
+    else
     {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
+        _73 = _59;
+    }
+    bool _87;
+    if (!_73)
+    {
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
         {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
+            _86 = (function & 4u) != 0u;
         }
         else
         {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
+            _86 = _79;
         }
+        _87 = _86;
     }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
+    else
     {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
+        _87 = _73;
     }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
+    return _87;
 }
 
-Surface course_surface(float3 shade, float vertex_alpha)
+void frag_main()
 {
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _349 = { float4(color, alpha), detail.w };
-    return _349;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
-    if (function == 7u)
+    if (_189_pass_slots[10].x != 0.0f)
     {
-        return true;
+        color = max(color, 0.0f.xxx);
     }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
-    {
-        _234 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _234 = _228;
-    }
-    bool _248;
-    if (!_234)
-    {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
-        {
-            _247 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _247 = _240;
-        }
-        _248 = _247;
-    }
-    else
-    {
-        _248 = _234;
-    }
-    bool _262;
-    if (!_248)
-    {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
-        {
-            _261 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _261 = _254;
-        }
-        _262 = _261;
-    }
-    else
-    {
-        _262 = _248;
-    }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _375 = color;
-        float3 _378 = max(_375.xyz, 0.0f.xxx);
-        color.x = _378.x;
-        color.y = _378.y;
-        color.z = _378.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
+    float param = alpha;
+    if (!AlphaTestPasses(param))
     {
         discard;
     }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
+    out_color = float4(color, alpha) * _189_pass_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_A38DF64E59CB943C[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_vertex_color_ps_6[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _21_material_slots[8] : packoffset(c0);
 };
 
-struct LightReach
+cbuffer CoursePass : register(b0)
 {
-    bool reaches;
-    float3 direction;
-    float strength;
+    float4 _192_pass_slots[12] : packoffset(c0);
 };
 
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _706 = { 0.0f.xxx, 0.0f.xxx };
-static const float _961[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1142[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> btx0_view : register(t1);
-SamplerState btx0_sampler : register(s7);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _685 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _685;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _652;
-    if (cosine > cone.x)
-    {
-        _652 = 1.0f;
-    }
-    else
-    {
-        _652 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _652;
-    LightReach _670 = { spot > 0.0f, direction, spot * attenuation };
-    return _670;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _706;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    float4 detail = 0.0f.xxxx;
-    float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
-    color *= shade;
-    Surface _580 = { float4(color, alpha), detail.w };
-    return _580;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _847 = (coords.z * inverse_w) < 1.0f;
-    bool _853;
-    if (_847)
-    {
-        _853 = coords.z > 0.0f;
-    }
-    else
-    {
-        _853 = _847;
-    }
-    bool _859 = (_853 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _867;
-    if (_859)
-    {
-        _867 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _867 = _859;
-    }
-    bool _874;
-    if (_867)
-    {
-        _874 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _874 = _867;
-    }
-    bool inside = _874;
-    float _876;
-    if (inside)
-    {
-        _876 = facing * fade;
-    }
-    else
-    {
-        _876 = 0.0f;
-    }
-    return _876;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 1u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _961;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = v_color.xyz + light.diffuse;
-    float param_14 = v_color.w;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1023 = color;
-    float3 _1025 = _1023.xyz + light.specular;
-    color.x = _1025.x;
-    color.y = _1025.y;
-    color.z = _1025.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1045 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1045;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1057 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1057;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1090 = color;
-            float3 _1093 = _1090.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1093.x;
-            color.y = _1093.y;
-            color.z = _1093.z;
-        }
-        float3 _1103;
-        if (lit != 0.0f)
-        {
-            _1103 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1103 = 0.0f.xxx;
-        }
-        float3 added = _1103;
-        float4 _1113 = color;
-        float3 _1118 = max(_1113.xyz + added, 0.0f.xxx);
-        color.x = _1118.x;
-        color.y = _1118.y;
-        color.z = _1118.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_color = stage_input.XE_SLOT_11;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_A479B633DDE45E6F[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _634 = { float4(color, alpha), detail.w };
-    return _634;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float4 _702 = color;
-    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _704.x;
-    color.y = _704.y;
-    color.z = _704.z;
-    if (_535_scene_pass[10].x != 0.0f)
-    {
-        float4 _717 = color;
-        float3 _720 = max(_717.xyz, 0.0f.xxx);
-        color.x = _720.x;
-        color.y = _720.y;
-        color.z = _720.z;
-    }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_A79C043EB585A204[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _944;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = v_color.xyz + light.diffuse;
-    float param_9 = v_color.w;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _1006 = color;
-    float3 _1008 = _1006.xyz + light.specular;
-    color.x = _1008.x;
-    color.y = _1008.y;
-    color.z = _1008.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1028 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1028;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1040 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1040;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1073 = color;
-            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1076.x;
-            color.y = _1076.y;
-            color.z = _1076.z;
-        }
-        float3 _1086;
-        if (lit != 0.0f)
-        {
-            _1086 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1086 = 0.0f.xxx;
-        }
-        float3 added = _1086;
-        float4 _1096 = color;
-        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
-        color.x = _1101.x;
-        color.y = _1101.y;
-        color.z = _1101.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_color = stage_input.XE_SLOT_11;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_A88B5308CB429EB7[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _748[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _799[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _637 = { float4(color, alpha), detail.w };
-    return _637;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float4 _705 = color;
-    float3 _707 = _705.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _707.x;
-    color.y = _707.y;
-    color.z = _707.z;
-    if (_535_scene_pass[10].x != 0.0f)
-    {
-        float4 _720 = color;
-        float3 _723 = max(_720.xyz, 0.0f.xxx);
-        color.x = _723.x;
-        color.y = _723.y;
-        color.z = _723.z;
-    }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_AF8C30E46F0F278A[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _400[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _451[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _72_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
+Texture2DArray<float4> tx0 : register(t0);
 SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
+Texture2DArray<float4> tx1 : register(t1);
 SamplerState tx1_sampler : register(s3);
 
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
+static float4 in_color;
+static float4 in_uv;
+static uint2 in_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 in_color : TEXCOORD0;
+    float4 in_uv : TEXCOORD1;
+    nointerpolation uint2 in_layers : TEXCOORD2;
 };
 
 struct SPIRV_Cross_Output
@@ -10362,8109 +6772,1540 @@ struct SPIRV_Cross_Output
     float4 out_color : SV_Target0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+bool AlphaTestPasses(float alpha)
 {
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
-    {
-        _107 = xe_layers.x;
-    }
-    else
-    {
-        float _119;
-        if (stage == 1u)
-        {
-            _119 = xe_layers.y;
-        }
-        else
-        {
-            _119 = 0.0f;
-        }
-        _107 = _119;
-    }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _346 = { float4(color, alpha), detail.w };
-    return _346;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
+    uint function = uint(_21_material_slots[7].x) & 7u;
+    float reference = _21_material_slots[7].y;
     if (function == 7u)
     {
         return true;
     }
     if (function == 5u)
     {
-        return !(alpha == reference);
+        return alpha != reference;
     }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
+    bool _53 = alpha < reference;
+    bool _59;
+    if (_53)
     {
-        _234 = (function & 1u) != 0u;
+        _59 = (function & 1u) != 0u;
     }
     else
     {
-        _234 = _228;
+        _59 = _53;
     }
-    bool _248;
-    if (!_234)
+    bool _73;
+    if (!_59)
     {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
+        bool _65 = alpha == reference;
+        bool _72;
+        if (_65)
         {
-            _247 = (function & 2u) != 0u;
+            _72 = (function & 2u) != 0u;
         }
         else
         {
-            _247 = _240;
+            _72 = _65;
         }
-        _248 = _247;
+        _73 = _72;
     }
     else
     {
-        _248 = _234;
+        _73 = _59;
     }
-    bool _262;
-    if (!_248)
+    bool _87;
+    if (!_73)
     {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
+        bool _79 = alpha > reference;
+        bool _86;
+        if (_79)
         {
-            _261 = (function & 4u) != 0u;
+            _86 = (function & 4u) != 0u;
         }
         else
         {
-            _261 = _254;
+            _86 = _79;
         }
-        _262 = _261;
+        _87 = _86;
     }
     else
     {
-        _262 = _248;
+        _87 = _73;
     }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
+    return _87;
 }
 
 void frag_main()
 {
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _372 = color;
-        float3 _375 = max(_372.xyz, 0.0f.xxx);
-        color.x = _375.x;
-        color.y = _375.y;
-        color.z = _375.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
-    {
-        discard;
-    }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_B6BE65E9A178357D[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _730 = { 0.0f.xxx, 0.0f.xxx };
-static const float _985[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1159[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _709 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _709;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _676;
-    if (cosine > cone.x)
-    {
-        _676 = 1.0f;
-    }
-    else
-    {
-        _676 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _676;
-    LightReach _694 = { spot > 0.0f, direction, spot * attenuation };
-    return _694;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _730;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _604 = { float4(color, alpha), detail.w };
-    return _604;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _871 = (coords.z * inverse_w) < 1.0f;
-    bool _877;
-    if (_871)
-    {
-        _877 = coords.z > 0.0f;
-    }
-    else
-    {
-        _877 = _871;
-    }
-    bool _883 = (_877 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _891;
-    if (_883)
-    {
-        _891 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _891 = _883;
-    }
-    bool _898;
-    if (_891)
-    {
-        _898 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _898 = _891;
-    }
-    bool inside = _898;
-    float _900;
-    if (inside)
-    {
-        _900 = facing * fade;
-    }
-    else
-    {
-        _900 = 0.0f;
-    }
-    return _900;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _985;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = 1.0f.xxx;
-    float param_14 = 1.0f;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1040 = color;
-    float3 _1042 = _1040.xyz + light.specular;
-    color.x = _1042.x;
-    color.y = _1042.y;
-    color.z = _1042.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1062 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1062;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1074 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1074;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1107 = color;
-            float3 _1110 = _1107.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1110.x;
-            color.y = _1110.y;
-            color.z = _1110.z;
-        }
-        float3 _1120;
-        if (lit != 0.0f)
-        {
-            _1120 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1120 = 0.0f.xxx;
-        }
-        float3 added = _1120;
-        float4 _1130 = color;
-        float3 _1135 = max(_1130.xyz + added, 0.0f.xxx);
-        color.x = _1135.x;
-        color.y = _1135.y;
-        color.z = _1135.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_B6F76A9071E1A15B[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _736 = { 0.0f.xxx, 0.0f.xxx };
-static const float _991[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1172[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _715 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _715;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _682;
-    if (cosine > cone.x)
-    {
-        _682 = 1.0f;
-    }
-    else
-    {
-        _682 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _682;
-    LightReach _700 = { spot > 0.0f, direction, spot * attenuation };
-    return _700;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _736;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
+    float3 shade = in_color.xyz;
+    float2 factors = _21_material_slots[5].xy;
+    float alpha_scale = in_color.w;
+    float4 base = tx0.Sample(tx0_sampler, float3(in_uv.xy, float(in_layers.x)));
+    float3 color = base.xyz * factors.x;
+    float4 detail = tx1.Sample(tx1_sampler, float3(in_uv.zw, float(in_layers.y)));
+    float3 detail_color = detail.xyz * factors.y;
     detail_color *= shade;
     float coverage = detail.w * alpha_scale;
     color = lerp(color, detail_color, coverage.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
-    Surface _610 = { float4(color, alpha), detail.w };
-    return _610;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _877 = (coords.z * inverse_w) < 1.0f;
-    bool _883;
-    if (_877)
+    if (_192_pass_slots[10].x != 0.0f)
     {
-        _883 = coords.z > 0.0f;
+        color = max(color, 0.0f.xxx);
     }
-    else
-    {
-        _883 = _877;
-    }
-    bool _889 = (_883 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _897;
-    if (_889)
-    {
-        _897 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _897 = _889;
-    }
-    bool _904;
-    if (_897)
-    {
-        _904 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _904 = _897;
-    }
-    bool inside = _904;
-    float _906;
-    if (inside)
-    {
-        _906 = facing * fade;
-    }
-    else
-    {
-        _906 = 0.0f;
-    }
-    return _906;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _991;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = v_color.xyz + light.diffuse;
-    float param_14 = v_color.w;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1053 = color;
-    float3 _1055 = _1053.xyz + light.specular;
-    color.x = _1055.x;
-    color.y = _1055.y;
-    color.z = _1055.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1075 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1075;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1087 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1087;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1120 = color;
-            float3 _1123 = _1120.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1123.x;
-            color.y = _1123.y;
-            color.z = _1123.z;
-        }
-        float3 _1133;
-        if (lit != 0.0f)
-        {
-            _1133 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1133 = 0.0f.xxx;
-        }
-        float3 added = _1133;
-        float4 _1143 = color;
-        float3 _1148 = max(_1143.xyz + added, 0.0f.xxx);
-        color.x = _1148.x;
-        color.y = _1148.y;
-        color.z = _1148.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
+    float param = alpha;
+    if (!AlphaTestPasses(param))
     {
         discard;
     }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
+    out_color = float4(color, alpha) * _192_pass_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_12_ON
-    v_color = stage_input.XE_SLOT_12;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
+    in_color = stage_input.in_color;
+    in_uv = stage_input.in_uv;
+    in_layers = stage_input.in_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_ps_B9876682F784223B[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
+inline constexpr char k_hlsl_scene_vertex_color_vs_0[] = R"hlsl(cbuffer CoursePass : register(b0)
 {
-    float4 color;
-    float detail_alpha;
+    float4 _16_pass_slots[12] : packoffset(c0);
 };
 
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _406[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _457[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
+cbuffer CourseMaterial : register(b3)
 {
-    float4 _72_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _200_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _271_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s2);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s3);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _107;
-    if (stage == 0u)
-    {
-        _107 = xe_layers.x;
-    }
-    else
-    {
-        float _119;
-        if (stage == 1u)
-        {
-            _119 = xe_layers.y;
-        }
-        else
-        {
-            _119 = 0.0f;
-        }
-        _107 = _119;
-    }
-    return _107;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _72_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _138_dummy_parameter;
-    precise float2 _142 = offset / float2(int3(spvTextureSize(view, uint(0), _138_dummy_parameter)).xy);
-    precise float2 _143 = uv + _142;
-    float2 c = _143;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _154 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _154;
-        precise float2 _159 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _159;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _176 = scene_texture_result(param_1, param_2);
-        return _176;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _193 = scene_texture_result(param_4, param_5);
-    return _193;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _200_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _200_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _352 = { float4(color, alpha), detail.w };
-    return _352;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_200_scene_material[7].x) & 7u;
-    float reference = _200_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _228 = alpha < reference;
-    bool _234;
-    if (_228)
-    {
-        _234 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _234 = _228;
-    }
-    bool _248;
-    if (!_234)
-    {
-        bool _240 = alpha == reference;
-        bool _247;
-        if (_240)
-        {
-            _247 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _247 = _240;
-        }
-        _248 = _247;
-    }
-    else
-    {
-        _248 = _234;
-    }
-    bool _262;
-    if (!_248)
-    {
-        bool _254 = alpha > reference;
-        bool _261;
-        if (_254)
-        {
-            _261 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _261 = _254;
-        }
-        _262 = _261;
-    }
-    else
-    {
-        _262 = _248;
-    }
-    return _262;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _275 = color * _271_scene_pass[12].x;
-    float4 c = _275;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    if (_271_scene_pass[10].x != 0.0f)
-    {
-        float4 _378 = color;
-        float3 _381 = max(_378.xyz, 0.0f.xxx);
-        color.x = _381.x;
-        color.y = _381.y;
-        color.z = _381.z;
-    }
-    float param_2 = color.w;
-    if (!xe_alpha_test_passes(param_2))
-    {
-        discard;
-    }
-    float4 param_3 = color;
-    int param_4 = 0;
-    out_color = xe_color_output(param_3, param_4);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    uv0 = stage_input.XE_SLOT_1;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv1 = stage_input.XE_SLOT_2;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_color = stage_input.XE_SLOT_3;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_BCE303B3AB695944[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _706 = { 0.0f.xxx, 0.0f.xxx };
-static const float _917[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1098[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s5);
-Texture2DArray<float4> plmask00_view : register(t4);
-SamplerState plmask00_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t1);
-SamplerState plshd00_sampler : register(s6);
-Texture2DArray<float4> prjtx0_view : register(t2);
-SamplerState prjtx0_sampler : register(s7);
-Texture2DArray<float4> prjtx1_view : register(t3);
-SamplerState prjtx1_sampler : register(s8);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _685 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _685;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _652;
-    if (cosine > cone.x)
-    {
-        _652 = 1.0f;
-    }
-    else
-    {
-        _652 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _652;
-    LightReach _670 = { spot > 0.0f, direction, spot * attenuation };
-    return _670;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _706;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    float4 detail = 0.0f.xxxx;
-    float alpha = clamp(base.w * alpha_scale, 0.0f, 1.0f);
-    color *= shade;
-    Surface _580 = { float4(color, alpha), detail.w };
-    return _580;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _847 = (coords.z * inverse_w) < 1.0f;
-    bool _853;
-    if (_847)
-    {
-        _853 = coords.z > 0.0f;
-    }
-    else
-    {
-        _853 = _847;
-    }
-    bool _859 = (_853 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _867;
-    if (_859)
-    {
-        _867 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _867 = _859;
-    }
-    bool _874;
-    if (_867)
-    {
-        _874 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _874 = _867;
-    }
-    bool inside = _874;
-    float _876;
-    if (inside)
-    {
-        _876 = facing * fade;
-    }
-    else
-    {
-        _876 = 0.0f;
-    }
-    return _876;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _917;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = v_color.xyz + light.diffuse;
-    float param_9 = v_color.w;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _979 = color;
-    float3 _981 = _979.xyz + light.specular;
-    color.x = _981.x;
-    color.y = _981.y;
-    color.z = _981.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1001 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1001;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1013 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1013;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1046 = color;
-            float3 _1049 = _1046.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1049.x;
-            color.y = _1049.y;
-            color.z = _1049.z;
-        }
-        float3 _1059;
-        if (lit != 0.0f)
-        {
-            _1059 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1059 = 0.0f.xxx;
-        }
-        float3 added = _1059;
-        float4 _1069 = color;
-        float3 _1074 = max(_1069.xyz + added, 0.0f.xxx);
-        color.x = _1074.x;
-        color.y = _1074.y;
-        color.z = _1074.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_mask[0] = stage_input.XE_SLOT_6;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[1] = stage_input.XE_SLOT_7;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[2] = stage_input.XE_SLOT_8;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[3] = stage_input.XE_SLOT_9;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    v_shadow = stage_input.XE_SLOT_3;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_color = stage_input.XE_SLOT_10;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_projector0 = stage_input.XE_SLOT_4;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector1 = stage_input.XE_SLOT_5;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_D81F95EF99CDCE7A[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    color *= shade;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color += (detail_color * coverage);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _944;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = v_color.xyz + light.diffuse;
-    float param_9 = v_color.w;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _1006 = color;
-    float3 _1008 = _1006.xyz + light.specular;
-    color.x = _1008.x;
-    color.y = _1008.y;
-    color.z = _1008.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1028 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1028;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1040 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1040;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1073 = color;
-            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1076.x;
-            color.y = _1076.y;
-            color.z = _1076.z;
-        }
-        float3 _1086;
-        if (lit != 0.0f)
-        {
-            _1086 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1086 = 0.0f.xxx;
-        }
-        float3 added = _1086;
-        float4 _1096 = color;
-        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
-        color.x = _1101.x;
-        color.y = _1101.y;
-        color.z = _1101.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_color = stage_input.XE_SLOT_11;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_E4790209FE04D555[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _742[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _793[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _631 = { float4(color, alpha), detail.w };
-    return _631;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float4 _699 = color;
-    float3 _701 = _699.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _701.x;
-    color.y = _701.y;
-    color.z = _701.z;
-    if (_535_scene_pass[10].x != 0.0f)
-    {
-        float4 _714 = color;
-        float3 _717 = max(_714.xyz, 0.0f.xxx);
-        color.x = _717.x;
-        color.y = _717.y;
-        color.z = _717.z;
-    }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_F1E007F29B8A84AE[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _988[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1169[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s7);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s8);
-Texture2DArray<float4> plmask00_view : register(t6);
-SamplerState plmask00_sampler : register(s13);
-Texture2DArray<float4> btx0_view : register(t2);
-SamplerState btx0_sampler : register(s9);
-Texture2DArray<float4> plshd00_view : register(t3);
-SamplerState plshd00_sampler : register(s10);
-Texture2DArray<float4> prjtx0_view : register(t4);
-SamplerState prjtx0_sampler : register(s11);
-Texture2DArray<float4> prjtx1_view : register(t5);
-SamplerState prjtx1_sampler : register(s12);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_tangent;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    uint param = 2u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 bump_texel = xe_tfetch2d(btx0_view, btx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 bump = (bump_texel.xyz * 2.0f) - 1.0f.xxx;
-    float3 bitangent = cross(v_tangent.xyz, v_normal.xyz) * v_tangent.w;
-    float3 normal = normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal.xyz * bump.z)) * bump_texel.w;
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _988;
-    if (projected)
-    {
-        uint param_5 = 8u;
-        float4 param_6 = v_shadow;
-        float param_7 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param_5, param_6, param_7);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_8 = i;
-            shadowing[i] *= light_mask(param_8);
-        }
-    }
-    float3 param_9 = position;
-    float3 param_10 = normal;
-    float3 param_11 = reflection;
-    float param_12[4] = shadowing;
-    Light light = gather_light(param_9, param_10, param_11, param_12);
-    float3 param_13 = v_color.xyz + light.diffuse;
-    float param_14 = v_color.w;
-    Surface surface = course_surface(param_13, param_14);
-    float4 color = surface.color;
-    float4 _1050 = color;
-    float3 _1052 = _1050.xyz + light.specular;
-    color.x = _1052.x;
-    color.y = _1052.y;
-    color.z = _1052.z;
-    if (projected)
-    {
-        float4 param_15 = v_projector0;
-        float4 param_16 = _131_scene_lights[86];
-        float2 param_17;
-        float _1072 = projector_reach(param_15, param_16, param_17);
-        float2 shade_uv = param_17;
-        float shade = _1072;
-        float4 param_18 = v_projector1;
-        float4 param_19 = _131_scene_lights[87];
-        float2 param_20;
-        float _1084 = projector_reach(param_18, param_19, param_20);
-        float2 light_uv = param_20;
-        float lit = _1084;
-        uint param_21 = 9u;
-        float2 param_22 = shade_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_21, param_22, param_23, param_24, param_25);
-        uint param_26 = 10u;
-        float2 param_27 = light_uv;
-        float2 param_28 = 0.00146484375f.xx;
-        float param_29 = 0.0f;
-        bool param_30 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_26, param_27, param_28, param_29, param_30);
-        if (shade != 0.0f)
-        {
-            float4 _1117 = color;
-            float3 _1120 = _1117.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1120.x;
-            color.y = _1120.y;
-            color.z = _1120.z;
-        }
-        float3 _1130;
-        if (lit != 0.0f)
-        {
-            _1130 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1130 = 0.0f.xxx;
-        }
-        float3 added = _1130;
-        float4 _1140 = color;
-        float3 _1145 = max(_1140.xyz + added, 0.0f.xxx);
-        color.x = _1145.x;
-        color.y = _1145.y;
-        color.z = _1145.z;
-    }
-    float param_31 = color.w;
-    if (!xe_alpha_test_passes(param_31))
-    {
-        discard;
-    }
-    float4 param_32 = color;
-    int param_33 = 0;
-    out_color = xe_color_output(param_32, param_33);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv0 = stage_input.XE_SLOT_3;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    uv1 = stage_input.XE_SLOT_4;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[0] = stage_input.XE_SLOT_8;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[1] = stage_input.XE_SLOT_9;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[2] = stage_input.XE_SLOT_10;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_mask[3] = stage_input.XE_SLOT_11;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    v_tangent = stage_input.XE_SLOT_2;
-#else
-    v_tangent = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_shadow = stage_input.XE_SLOT_5;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_12_ON
-    v_color = stage_input.XE_SLOT_12;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector0 = stage_input.XE_SLOT_6;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_projector1 = stage_input.XE_SLOT_7;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_F785BBAF1CB0FC6D[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float4 _745[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-static const float2 _796[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _212_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _465_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _535_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s3);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s4);
-TextureCube<float4> cubetx0_view : register(t2);
-SamplerState cubetx0_sampler : register(s5);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_color;
-static float4 v_normal;
-static float4 v_position;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-uint2 spvTextureSize(TextureCube<float4> Tex, uint Level, out uint Param)
-{
-    uint2 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, Param);
-    return ret;
-}
-
-float xe_layer(uint stage)
-{
-    float _244;
-    if (stage == 0u)
-    {
-        _244 = xe_layers.x;
-    }
-    else
-    {
-        float _255;
-        if (stage == 1u)
-        {
-            _255 = xe_layers.y;
-        }
-        else
-        {
-            _255 = 0.0f;
-        }
-        _244 = _255;
-    }
-    return _244;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _212_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _274_dummy_parameter;
-    precise float2 _278 = offset / float2(int3(spvTextureSize(view, uint(0), _274_dummy_parameter)).xy);
-    precise float2 _279 = uv + _278;
-    float2 c = _279;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _290 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _290;
-        precise float2 _295 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _295;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _312 = scene_texture_result(param_1, param_2);
-        return _312;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _329 = scene_texture_result(param_4, param_5);
-    return _329;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _465_scene_material[5].x;
-    float alpha_scale = vertex_alpha;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _465_scene_material[5].y;
-    detail_color *= shade;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    Surface _634 = { float4(color, alpha), detail.w };
-    return _634;
-}
-
-float4 xe_cube(float4 src)
-{
-    float3 d = float3(src.z, src.w, src.x);
-    float3 m = abs(d);
-    bool _96 = m.z >= m.x;
-    bool _105;
-    if (_96)
-    {
-        _105 = m.z >= m.y;
-    }
-    else
-    {
-        _105 = _96;
-    }
-    float4 r;
-    if (_105)
-    {
-        float _116;
-        if (d.z < 0.0f)
-        {
-            _116 = -d.x;
-        }
-        else
-        {
-            _116 = d.x;
-        }
-        precise float _129 = 2.0f * d.z;
-        r = float4(-d.y, _116, _129, (d.z < 0.0f) ? 5.0f : 4.0f);
-    }
-    else
-    {
-        if (m.y >= m.x)
-        {
-            float _148;
-            if (d.y < 0.0f)
-            {
-                _148 = -d.z;
-            }
-            else
-            {
-                _148 = d.z;
-            }
-            precise float _162 = 2.0f * d.y;
-            r = float4(_148, d.x, _162, (d.y < 0.0f) ? 3.0f : 2.0f);
-        }
-        else
-        {
-            float _176;
-            if (d.x < 0.0f)
-            {
-                _176 = d.z;
-            }
-            else
-            {
-                _176 = -d.z;
-            }
-            precise float _188 = 2.0f * d.x;
-            r = float4(-d.y, _176, _188, float(d.x < 0.0f));
-        }
-    }
-    return r;
-}
-
-float3 cube_face_coords(float3 direction)
-{
-    float4 param = direction.zzxy;
-    float4 cube = xe_cube(param);
-    return float3((cube.yx / abs(cube.z).xx) + 1.5f.xx, cube.w);
-}
-
-float4 xe_tfetchcube(TextureCube<float4> view, SamplerState s, uint stage, float3 stf, float3 offset, float bias, bool computed_lod)
-{
-    uint _342_dummy_parameter;
-    precise float2 _344 = offset.xy / float2(int2(spvTextureSize(view, uint(0), _342_dummy_parameter)));
-    precise float2 _345 = stf.xy + _344;
-    float2 st = _345;
-    precise float2 _347 = st * 2.0f;
-    precise float2 _350 = _347 + (-3.0f).xx;
-    st = _350;
-    precise float _356 = stf.z + offset.z;
-    float face_value = _356;
-    uint face = uint(clamp(face_value, 0.0f, 5.0f));
-    bool negative = (face & 1u) != 0u;
-    float face_sign = negative ? (-1.0f) : 1.0f;
-    float3 direction;
-    if ((face >> 1u) == 0u)
-    {
-        float _380;
-        if (negative)
-        {
-            _380 = st.x;
-        }
-        else
-        {
-            _380 = -st.x;
-        }
-        direction = float3(face_sign, -st.y, _380);
-    }
-    else
-    {
-        if ((face >> 1u) == 1u)
-        {
-            float _401;
-            if (negative)
-            {
-                _401 = -st.y;
-            }
-            else
-            {
-                _401 = st.y;
-            }
-            direction = float3(st.x, face_sign, _401);
-        }
-        else
-        {
-            float _414;
-            if (negative)
-            {
-                _414 = -st.x;
-            }
-            else
-            {
-                _414 = st.x;
-            }
-            direction = float3(_414, -st.y, face_sign);
-        }
-    }
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float3 _439 = ddx_coarse(direction) * gradient_scale;
-        float3 dx = _439;
-        precise float3 _444 = ddy_coarse(direction) * gradient_scale;
-        float3 dy = _444;
-        return view.SampleGrad(s, direction, dx, dy);
-    }
-    return view.SampleLevel(s, direction, bias);
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_465_scene_material[7].x) & 7u;
-    float reference = _465_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _493 = alpha < reference;
-    bool _499;
-    if (_493)
-    {
-        _499 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _499 = _493;
-    }
-    bool _512;
-    if (!_499)
-    {
-        bool _505 = alpha == reference;
-        bool _511;
-        if (_505)
-        {
-            _511 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _511 = _505;
-        }
-        _512 = _511;
-    }
-    else
-    {
-        _512 = _499;
-    }
-    bool _526;
-    if (!_512)
-    {
-        bool _518 = alpha > reference;
-        bool _525;
-        if (_518)
-        {
-            _525 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _525 = _518;
-        }
-        _526 = _525;
-    }
-    else
-    {
-        _526 = _512;
-    }
-    return _526;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _539 = color * _535_scene_pass[12].x;
-    float4 c = _539;
-    return c;
-}
-
-void frag_main()
-{
-    float4 vertex_color = v_color;
-    float3 shade = vertex_color.xyz;
-    float3 param = shade;
-    float param_1 = vertex_color.w;
-    Surface surface = course_surface(param, param_1);
-    float4 color = surface.color;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_535_scene_pass[8].xyz - v_position.xyz);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    float3 param_2 = reflection;
-    uint param_3 = 6u;
-    float3 param_4 = cube_face_coords(param_2);
-    float3 param_5 = float3(0.00146484375f, 0.00146484375f, 0.0f);
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float4 _702 = color;
-    float3 _704 = _702.xyz + ((xe_tfetchcube(cubetx0_view, cubetx0_sampler, param_3, param_4, param_5, param_6, param_7).xyz * _465_scene_material[2].y) * (1.0f - surface.detail_alpha));
-    color.x = _704.x;
-    color.y = _704.y;
-    color.z = _704.z;
-    if (_535_scene_pass[10].x != 0.0f)
-    {
-        float4 _717 = color;
-        float3 _720 = max(_717.xyz, 0.0f.xxx);
-        color.x = _720.x;
-        color.y = _720.y;
-        color.z = _720.z;
-    }
-    float param_8 = color.w;
-    if (!xe_alpha_test_passes(param_8))
-    {
-        discard;
-    }
-    float4 param_9 = color;
-    int param_10 = 0;
-    out_color = xe_color_output(param_9, param_10);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_color = stage_input.XE_SLOT_4;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_ps_FB2B0F39180042D3[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-struct Surface
-{
-    float4 color;
-    float detail_alpha;
-};
-
-struct LightReach
-{
-    bool reaches;
-    float3 direction;
-    float strength;
-};
-
-struct Light
-{
-    float3 diffuse;
-    float3 specular;
-};
-
-#ifndef SPIRV_CROSS_CONSTANT_ID_901
-#define SPIRV_CROSS_CONSTANT_ID_901 3
-#endif
-static const int SBX_FAMILY = SPIRV_CROSS_CONSTANT_ID_901;
-
-static const float2 _458[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
-static const Light _733 = { 0.0f.xxx, 0.0f.xxx };
-static const float _944[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-static const float4 _1125[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _131_scene_lights[90] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _259_scene_material[8] : packoffset(c0);
-};
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _329_scene_pass[13] : packoffset(c0);
-};
-
-Texture2DArray<float4> tx0_view : register(t0);
-SamplerState tx0_sampler : register(s6);
-Texture2DArray<float4> tx1_view : register(t1);
-SamplerState tx1_sampler : register(s7);
-Texture2DArray<float4> plmask00_view : register(t5);
-SamplerState plmask00_sampler : register(s11);
-Texture2DArray<float4> plshd00_view : register(t2);
-SamplerState plshd00_sampler : register(s8);
-Texture2DArray<float4> prjtx0_view : register(t3);
-SamplerState prjtx0_sampler : register(s9);
-Texture2DArray<float4> prjtx1_view : register(t4);
-SamplerState prjtx1_sampler : register(s10);
-
-static float4 xe_layers;
-static float4 uv0;
-static float4 uv1;
-static float4 v_mask[4];
-static float4 v_normal;
-static float4 v_position;
-static float4 v_shadow;
-static float4 v_color;
-static float4 v_projector0;
-static float4 v_projector1;
-static float4 out_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 out_color : SV_Target0;
-};
-
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
-{
-    uint3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
-bool in_light_frustum(float4 coords, out float2 uv, out float depth)
-{
-    float3 p = coords.xyz * (1.0f / coords.w);
-    uv = float2((p.x * 0.5f) + 0.5f, 1.0f - ((p.y * 0.5f) + 0.5f));
-    depth = p.z;
-    bool _361 = abs(p.x) < 1.0f;
-    bool _368;
-    if (_361)
-    {
-        _368 = abs(p.y) < 1.0f;
-    }
-    else
-    {
-        _368 = _361;
-    }
-    bool _374;
-    if (_368)
-    {
-        _374 = p.z < 1.0f;
-    }
-    else
-    {
-        _374 = _368;
-    }
-    bool _380;
-    if (_374)
-    {
-        _380 = p.z > 0.0f;
-    }
-    else
-    {
-        _380 = _374;
-    }
-    return _380;
-}
-
-float xe_layer(uint stage)
-{
-    float _166;
-    if (stage == 0u)
-    {
-        _166 = xe_layers.x;
-    }
-    else
-    {
-        float _178;
-        if (stage == 1u)
-        {
-            _178 = xe_layers.y;
-        }
-        else
-        {
-            _178 = 0.0f;
-        }
-        _166 = _178;
-    }
-    return _166;
-}
-
-float4 scene_texture_result(inout float4 texel, uint stage)
-{
-    if ((stage >= 8u) && (stage <= 11u))
-    {
-        float reader_scale = _131_scene_lights[89][stage - 8u];
-        if (reader_scale > 0.0f)
-        {
-            texel = clamp(texel * reader_scale, 0.0f.xxxx, 1.0f.xxxx);
-        }
-        else
-        {
-            if (reader_scale < 0.0f)
-            {
-                texel *= (-reader_scale);
-            }
-        }
-    }
-    return texel;
-}
-
-float4 xe_tfetch2d(Texture2DArray<float4> view, SamplerState s, uint stage, float2 uv, float2 offset, float bias, bool computed_lod)
-{
-    uint _197_dummy_parameter;
-    precise float2 _201 = offset / float2(int3(spvTextureSize(view, uint(0), _197_dummy_parameter)).xy);
-    precise float2 _202 = uv + _201;
-    float2 c = _202;
-    if (computed_lod)
-    {
-        float gradient_scale = exp2(bias);
-        precise float2 _213 = ddx_coarse(c) * gradient_scale;
-        float2 dx = _213;
-        precise float2 _218 = ddy_coarse(c) * gradient_scale;
-        float2 dy = _218;
-        uint param = stage;
-        float4 param_1 = view.SampleGrad(s, float3(c, xe_layer(param)), dx, dy);
-        uint param_2 = stage;
-        float4 _235 = scene_texture_result(param_1, param_2);
-        return _235;
-    }
-    uint param_3 = stage;
-    float4 param_4 = view.SampleLevel(s, float3(c, xe_layer(param_3)), bias);
-    uint param_5 = stage;
-    float4 _252 = scene_texture_result(param_4, param_5);
-    return _252;
-}
-
-float shadow_taps(Texture2DArray<float4> view, SamplerState s, uint fetch_constant, float4 coords, float map_size)
-{
-    float4 param = coords;
-    float2 param_1;
-    float param_2;
-    bool _390 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _390;
-    float texel = 1.0f / map_size;
-    float count = 0.0f;
-    for (int k = 0; k < 16; k++)
-    {
-        uint param_3 = fetch_constant;
-        float2 param_4 = uv + (_458[k] * texel);
-        float2 param_5 = 0.00146484375f.xx;
-        float param_6 = 0.0f;
-        bool param_7 = true;
-        float stored = xe_tfetch2d(view, s, param_3, param_4, param_5, param_6, param_7).x;
-        if (stored < depth)
-        {
-            count += 1.0f;
-        }
-    }
-    float _488;
-    if (inside)
-    {
-        _488 = count / 16.0f;
-    }
-    else
-    {
-        _488 = 1.0f;
-    }
-    return _488;
-}
-
-float light_mask(int i)
-{
-    float4 param = v_mask[i];
-    float2 param_1;
-    float param_2;
-    bool _712 = in_light_frustum(param, param_1, param_2);
-    float2 uv = param_1;
-    float depth = param_2;
-    bool inside = _712;
-    uint param_3 = 11u;
-    float2 param_4 = uv;
-    float2 param_5 = 0.00146484375f.xx;
-    float param_6 = 0.0f;
-    bool param_7 = true;
-    float mask = xe_tfetch2d(plmask00_view, plmask00_sampler, param_3, param_4, param_5, param_6, param_7).x;
-    return inside ? mask : 0.0f;
-}
-
-bool course_light_on(int i)
-{
-    return _131_scene_lights[42 + i].w > 0.5f;
-}
-
-LightReach course_light_reach(int i, float3 position)
-{
-    float3 to_light = _131_scene_lights[3 + i].xyz - position;
-    float distance2 = dot(to_light, to_light);
-    float3 direction = to_light * rsqrt(distance2);
-    float3 falloff = _131_scene_lights[11 + i].xyz;
-    float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-    float4 cone = _131_scene_lights[27 + i];
-    float cosine = dot(direction, _131_scene_lights[19 + i].xyz);
-    float _679;
-    if (cosine > cone.x)
-    {
-        _679 = 1.0f;
-    }
-    else
-    {
-        _679 = (cosine - cone.y) * cone.z;
-    }
-    float spot = _679;
-    LightReach _697 = { spot > 0.0f, direction, spot * attenuation };
-    return _697;
-}
-
-float times(float a, float b)
-{
-    float _516;
-    if ((a == 0.0f) || (b == 0.0f))
-    {
-        _516 = 0.0f;
-    }
-    else
-    {
-        _516 = a * b;
-    }
-    return _516;
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _534 = color * factor;
-    bool3 _537 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_537.x ? 0.0f.xxx.x : _534.x, _537.y ? 0.0f.xxx.y : _534.y, _537.z ? 0.0f.xxx.z : _534.z);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-Light gather_light(float3 position, float3 normal, float3 reflection, float shadowing[4])
-{
-    Light light = _733;
-    for (int i = 0; i < 4; i++)
-    {
-        int param = i;
-        if (!course_light_on(param))
-        {
-            continue;
-        }
-        int param_1 = i;
-        float3 param_2 = position;
-        LightReach reach = course_light_reach(param_1, param_2);
-        if (!reach.reaches)
-        {
-            continue;
-        }
-        float param_3 = reach.strength;
-        float param_4 = shadowing[i];
-        float strength = times(param_3, param_4);
-        float3 param_5 = _131_scene_lights[42 + i].xyz;
-        float param_6 = max(dot(normal, reach.direction), 0.0f);
-        float3 diffuse = scale_color(param_5, param_6);
-        float3 param_7 = diffuse;
-        float param_8 = strength;
-        light.diffuse += scale_color(param_7, param_8);
-        float param_9 = dot(reflection, reach.direction);
-        float param_10 = 30.0f;
-        float3 param_11 = _131_scene_lights[50 + i].xyz * _259_scene_material[4].xyz;
-        float param_12 = specular_power(param_9, param_10);
-        float3 highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = strength;
-        light.specular += scale_color(param_13, param_14);
-    }
-    return light;
-}
-
-Surface course_surface(float3 shade, float vertex_alpha)
-{
-    uint param = 0u;
-    float2 param_1 = uv0.xy;
-    float2 param_2 = 0.00146484375f.xx;
-    float param_3 = 0.0f;
-    bool param_4 = true;
-    float4 base = xe_tfetch2d(tx0_view, tx0_sampler, param, param_1, param_2, param_3, param_4);
-    float3 color = base.xyz * _259_scene_material[5].x;
-    float alpha_scale = 1.0f;
-    uint param_5 = 1u;
-    float2 param_6 = uv1.xy;
-    float2 param_7 = 0.00146484375f.xx;
-    float param_8 = 0.0f;
-    bool param_9 = true;
-    float4 detail = xe_tfetch2d(tx1_view, tx1_sampler, param_5, param_6, param_7, param_8, param_9);
-    float3 detail_color = detail.xyz * _259_scene_material[5].y;
-    float coverage = detail.w * alpha_scale;
-    color = lerp(color, detail_color, coverage.xxx);
-    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
-    color *= shade;
-    Surface _607 = { float4(color, alpha), detail.w };
-    return _607;
-}
-
-float projector_reach(float4 coords, float4 projection, out float2 uv)
-{
-    float facing = dot(v_normal.xyz, projection.xyz);
-    float fade = 1.0f - clamp(abs(projection.w - v_position.y) / 3.0f, 0.0f, 1.0f);
-    float inverse_w = 1.0f / coords.w;
-    float2 p = ((coords.xy * 0.5f) * inverse_w) + 0.5f.xx;
-    uv = float2(p.x, 1.0f - p.y);
-    bool _874 = (coords.z * inverse_w) < 1.0f;
-    bool _880;
-    if (_874)
-    {
-        _880 = coords.z > 0.0f;
-    }
-    else
-    {
-        _880 = _874;
-    }
-    bool _886 = (_880 && (facing > 0.0f)) && (fade > 0.0f);
-    bool _894;
-    if (_886)
-    {
-        _894 = all(bool2(p.x > 0.0f.xx.x, p.y > 0.0f.xx.y));
-    }
-    else
-    {
-        _894 = _886;
-    }
-    bool _901;
-    if (_894)
-    {
-        _901 = all(bool2(p.x < 1.0f.xx.x, p.y < 1.0f.xx.y));
-    }
-    else
-    {
-        _901 = _894;
-    }
-    bool inside = _901;
-    float _903;
-    if (inside)
-    {
-        _903 = facing * fade;
-    }
-    else
-    {
-        _903 = 0.0f;
-    }
-    return _903;
-}
-
-bool xe_alpha_test_passes(float alpha)
-{
-    uint function = uint(_259_scene_material[7].x) & 7u;
-    float reference = _259_scene_material[7].y;
-    if (function == 7u)
-    {
-        return true;
-    }
-    if (function == 5u)
-    {
-        return !(alpha == reference);
-    }
-    bool _287 = alpha < reference;
-    bool _293;
-    if (_287)
-    {
-        _293 = (function & 1u) != 0u;
-    }
-    else
-    {
-        _293 = _287;
-    }
-    bool _307;
-    if (!_293)
-    {
-        bool _299 = alpha == reference;
-        bool _306;
-        if (_299)
-        {
-            _306 = (function & 2u) != 0u;
-        }
-        else
-        {
-            _306 = _299;
-        }
-        _307 = _306;
-    }
-    else
-    {
-        _307 = _293;
-    }
-    bool _320;
-    if (!_307)
-    {
-        bool _313 = alpha > reference;
-        bool _319;
-        if (_313)
-        {
-            _319 = (function & 4u) != 0u;
-        }
-        else
-        {
-            _319 = _313;
-        }
-        _320 = _319;
-    }
-    else
-    {
-        _320 = _307;
-    }
-    return _320;
-}
-
-float4 xe_color_output(float4 color, int target)
-{
-    precise float4 _333 = color * _329_scene_pass[12].x;
-    float4 c = _333;
-    return c;
-}
-
-void frag_main()
-{
-    float3 position = v_position.xyz;
-    float3 normal = normalize(v_normal.xyz);
-    float3 to_eye = normalize(_329_scene_pass[8].xyz - position);
-    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
-    bool projected = _329_scene_pass[10].x != 0.0f;
-    float shadowing[4] = _944;
-    if (projected)
-    {
-        uint param = 8u;
-        float4 param_1 = v_shadow;
-        float param_2 = _131_scene_lights[88].x;
-        shadowing[0] = shadow_taps(plshd00_view, plshd00_sampler, param, param_1, param_2);
-        for (int i = 0; i < 4; i++)
-        {
-            int param_3 = i;
-            shadowing[i] *= light_mask(param_3);
-        }
-    }
-    float3 param_4 = position;
-    float3 param_5 = normal;
-    float3 param_6 = reflection;
-    float param_7[4] = shadowing;
-    Light light = gather_light(param_4, param_5, param_6, param_7);
-    float3 param_8 = v_color.xyz + light.diffuse;
-    float param_9 = v_color.w;
-    Surface surface = course_surface(param_8, param_9);
-    float4 color = surface.color;
-    float4 _1006 = color;
-    float3 _1008 = _1006.xyz + light.specular;
-    color.x = _1008.x;
-    color.y = _1008.y;
-    color.z = _1008.z;
-    if (projected)
-    {
-        float4 param_10 = v_projector0;
-        float4 param_11 = _131_scene_lights[86];
-        float2 param_12;
-        float _1028 = projector_reach(param_10, param_11, param_12);
-        float2 shade_uv = param_12;
-        float shade = _1028;
-        float4 param_13 = v_projector1;
-        float4 param_14 = _131_scene_lights[87];
-        float2 param_15;
-        float _1040 = projector_reach(param_13, param_14, param_15);
-        float2 light_uv = param_15;
-        float lit = _1040;
-        uint param_16 = 9u;
-        float2 param_17 = shade_uv;
-        float2 param_18 = 0.00146484375f.xx;
-        float param_19 = 0.0f;
-        bool param_20 = true;
-        float4 shade_texel = xe_tfetch2d(prjtx0_view, prjtx0_sampler, param_16, param_17, param_18, param_19, param_20);
-        uint param_21 = 10u;
-        float2 param_22 = light_uv;
-        float2 param_23 = 0.00146484375f.xx;
-        float param_24 = 0.0f;
-        bool param_25 = true;
-        float4 light_texel = xe_tfetch2d(prjtx1_view, prjtx1_sampler, param_21, param_22, param_23, param_24, param_25);
-        if (shade != 0.0f)
-        {
-            float4 _1073 = color;
-            float3 _1076 = _1073.xyz - (dot(shade_texel, 1.0f.xxxx) * shade).xxx;
-            color.x = _1076.x;
-            color.y = _1076.y;
-            color.z = _1076.z;
-        }
-        float3 _1086;
-        if (lit != 0.0f)
-        {
-            _1086 = (light_texel.xyz * lit) * 3.0f;
-        }
-        else
-        {
-            _1086 = 0.0f.xxx;
-        }
-        float3 added = _1086;
-        float4 _1096 = color;
-        float3 _1101 = max(_1096.xyz + added, 0.0f.xxx);
-        color.x = _1101.x;
-        color.y = _1101.y;
-        color.z = _1101.z;
-    }
-    float param_26 = color.w;
-    if (!xe_alpha_test_passes(param_26))
-    {
-        discard;
-    }
-    float4 param_27 = color;
-    int param_28 = 0;
-    out_color = xe_color_output(param_27, param_28);
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-#if XE_SLOT_15_ON
-    xe_layers = stage_input.XE_SLOT_15;
-#else
-    xe_layers = 0.0f.xxxx;
-#endif
-#if XE_SLOT_2_ON
-    uv0 = stage_input.XE_SLOT_2;
-#else
-    uv0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_3_ON
-    uv1 = stage_input.XE_SLOT_3;
-#else
-    uv1 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_7_ON
-    v_mask[0] = stage_input.XE_SLOT_7;
-#else
-    v_mask[0] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_8_ON
-    v_mask[1] = stage_input.XE_SLOT_8;
-#else
-    v_mask[1] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_9_ON
-    v_mask[2] = stage_input.XE_SLOT_9;
-#else
-    v_mask[2] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_10_ON
-    v_mask[3] = stage_input.XE_SLOT_10;
-#else
-    v_mask[3] = 0.0f.xxxx;
-#endif
-#if XE_SLOT_1_ON
-    v_normal = stage_input.XE_SLOT_1;
-#else
-    v_normal = 0.0f.xxxx;
-#endif
-#if XE_SLOT_0_ON
-    v_position = stage_input.XE_SLOT_0;
-#else
-    v_position = 0.0f.xxxx;
-#endif
-#if XE_SLOT_4_ON
-    v_shadow = stage_input.XE_SLOT_4;
-#else
-    v_shadow = 0.0f.xxxx;
-#endif
-#if XE_SLOT_11_ON
-    v_color = stage_input.XE_SLOT_11;
-#else
-    v_color = 0.0f.xxxx;
-#endif
-#if XE_SLOT_5_ON
-    v_projector0 = stage_input.XE_SLOT_5;
-#else
-    v_projector0 = 0.0f.xxxx;
-#endif
-#if XE_SLOT_6_ON
-    v_projector1 = stage_input.XE_SLOT_6;
-#else
-    v_projector1 = 0.0f.xxxx;
-#endif
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.out_color = out_color;
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vs_0AA13C6A33820C28[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _309[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _38_scene_pass[13] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _299_scene_material[8] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _308_scene_lights[90] : packoffset(c0);
+    float4 _95_material_slots[8] : packoffset(c0);
 };
 
 
 static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
 static float4 in_position;
-static float4 in_normal;
-static float2 in_uv0;
-static float2 in_uv1;
+static float4 out_color;
 static float4 in_color;
+static float4 out_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static float2 in_uv1;
+static uint2 out_layers;
+static uint2 in_layers;
 
 struct SPIRV_Cross_Input
 {
     float4 in_position : TEXCOORD0;
-    float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
     uint2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 out_color : TEXCOORD0;
+    float4 out_uv : TEXCOORD1;
+    nointerpolation uint2 out_layers : TEXCOORD2;
     float4 gl_Position : SV_Position;
 };
 
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
-    float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
-    out_interpolators[0].x = world_position.xyz.x;
-    out_interpolators[0].y = world_position.xyz.y;
-    out_interpolators[0].z = world_position.xyz.z;
-    float3 normal = mul(in_normal.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    out_interpolators[1].x = normal.x;
-    out_interpolators[1].y = normal.y;
-    out_interpolators[1].z = normal.z;
-    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _278.x;
-    out_interpolators[2].y = _278.y;
-    float2 _288 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[3].x = _288.x;
-    out_interpolators[3].y = _288.y;
-    out_interpolators[4] = in_color * _299_scene_material[0];
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
-    precise float2 _52 = p.xy + _49;
-    p.x = _52.x;
-    p.y = _52.y;
-    return p;
-}
-
 void vert_main()
 {
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
+    float4x4 view_projection = float4x4(float4(_16_pass_slots[0]), float4(_16_pass_slots[1]), float4(_16_pass_slots[2]), float4(_16_pass_slots[3]));
+    float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    out_color = in_color * _95_material_slots[0];
+    float2 _107 = in_uv0 + in_offsets01.xy;
+    out_uv.x = _107.x;
+    out_uv.y = _107.y;
+    float2 _117 = in_uv1 + in_offsets01.zw;
+    out_uv.z = _117.x;
+    out_uv.w = _117.y;
+    out_layers = in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
     in_position = stage_input.in_position;
-    in_normal = stage_input.in_normal;
+    in_color = stage_input.in_color;
     in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
     in_uv1 = stage_input.in_uv1;
-    in_color = stage_input.in_color;
+    in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
+    stage_output.out_color = out_color;
+    stage_output.out_uv = out_uv;
+    stage_output.out_layers = out_layers;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vs_1DA94D62376538E1[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _455[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
+inline constexpr char k_hlsl_scene_vertex_color_vs_1[] = R"hlsl(cbuffer CoursePass : register(b0)
 {
-    float4 _38_scene_pass[13] : packoffset(c0);
+    float4 _16_pass_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
+cbuffer CourseMaterial : register(b3)
 {
-    float4 _289_scene_material[8] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _298_scene_lights[90] : packoffset(c0);
+    float4 _95_material_slots[8] : packoffset(c0);
 };
 
 
 static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
 static float4 in_position;
-static float4 in_normal;
-static float2 in_uv0;
+static float4 out_color;
 static float4 in_color;
+static float4 out_uv;
+static float2 in_uv0;
+static float4 in_offsets01;
+static uint2 out_layers;
+static uint2 in_layers;
 
 struct SPIRV_Cross_Input
 {
     float4 in_position : TEXCOORD0;
-    float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     uint2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float4 out_color : TEXCOORD0;
+    float4 out_uv : TEXCOORD1;
+    nointerpolation uint2 out_layers : TEXCOORD2;
     float4 gl_Position : SV_Position;
 };
 
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
-    float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
-    out_interpolators[0].x = world_position.xyz.x;
-    out_interpolators[0].y = world_position.xyz.y;
-    out_interpolators[0].z = world_position.xyz.z;
-    float3 normal = mul(in_normal.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    out_interpolators[1].x = normal.x;
-    out_interpolators[1].y = normal.y;
-    out_interpolators[1].z = normal.z;
-    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _278.x;
-    out_interpolators[2].y = _278.y;
-    out_interpolators[10] = in_color * _289_scene_material[0];
-    out_interpolators[3] = mul(world_position, float4x4(float4(_298_scene_lights[66]), float4(_298_scene_lights[67]), float4(_298_scene_lights[68]), float4(_298_scene_lights[69])));
-    for (int i = 0; i < 2; i++)
-    {
-        out_interpolators[4 + i] = mul(world_position, float4x4(float4(_298_scene_lights[58 + (4 * i)]), float4(_298_scene_lights[58 + ((4 * i) + 1)]), float4(_298_scene_lights[58 + ((4 * i) + 2)]), float4(_298_scene_lights[58 + ((4 * i) + 3)])));
-    }
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        out_interpolators[6 + i_1] = mul(world_position, float4x4(float4(_298_scene_lights[70 + (4 * i_1)]), float4(_298_scene_lights[70 + ((4 * i_1) + 1)]), float4(_298_scene_lights[70 + ((4 * i_1) + 2)]), float4(_298_scene_lights[70 + ((4 * i_1) + 3)])));
-    }
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
-    precise float2 _52 = p.xy + _49;
-    p.x = _52.x;
-    p.y = _52.y;
-    return p;
-}
-
 void vert_main()
 {
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
+    float4x4 view_projection = float4x4(float4(_16_pass_slots[0]), float4(_16_pass_slots[1]), float4(_16_pass_slots[2]), float4(_16_pass_slots[3]));
+    float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    out_color = in_color * _95_material_slots[0];
+    float2 _107 = in_uv0 + in_offsets01.xy;
+    out_uv.x = _107.x;
+    out_uv.y = _107.y;
+    out_uv.z = 0.0f;
+    out_uv.w = 0.0f;
+    out_layers = in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
     in_position = stage_input.in_position;
-    in_normal = stage_input.in_normal;
-    in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
+    in_uv0 = stage_input.in_uv0;
+    in_offsets01 = stage_input.in_offsets01;
+    in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
+    stage_output.out_color = out_color;
+    stage_output.out_uv = out_uv;
+    stage_output.out_layers = out_layers;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vs_4044B298F90682EF[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _465[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_0[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _38_scene_pass[13] : packoffset(c0);
+    float4 material_block_slots[8] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
+cbuffer CoursePass : register(b0)
 {
-    float4 _299_scene_material[8] : packoffset(c0);
+    float4 pass_block_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneLights : register(b2)
+cbuffer CourseLights : register(b2)
 {
-    float4 _308_scene_lights[90] : packoffset(c0);
+    float4 lights_block_slots[89] : packoffset(c0);
 };
 
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
 
-static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
-static float4 in_position;
-static float4 in_normal;
-static float2 in_uv0;
-static float2 in_uv1;
-static float4 in_color;
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
 
 struct SPIRV_Cross_Input
 {
-    float4 in_position : TEXCOORD0;
-    float4 in_normal : TEXCOORD1;
-    float4 in_color : TEXCOORD3;
-    float2 in_uv0 : TEXCOORD4;
-    float2 in_uv1 : TEXCOORD5;
-    uint2 in_layers : TEXCOORD7;
-    float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-    float4 gl_Position : SV_Position;
+    float4 out_color : SV_Target0;
 };
 
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
-    float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
-    out_interpolators[0].x = world_position.xyz.x;
-    out_interpolators[0].y = world_position.xyz.y;
-    out_interpolators[0].z = world_position.xyz.z;
-    float3 normal = mul(in_normal.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    out_interpolators[1].x = normal.x;
-    out_interpolators[1].y = normal.y;
-    out_interpolators[1].z = normal.z;
-    float2 _278 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[2].x = _278.x;
-    out_interpolators[2].y = _278.y;
-    float2 _288 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[3].x = _288.x;
-    out_interpolators[3].y = _288.y;
-    out_interpolators[11] = in_color * _299_scene_material[0];
-    out_interpolators[4] = mul(world_position, float4x4(float4(_308_scene_lights[66]), float4(_308_scene_lights[67]), float4(_308_scene_lights[68]), float4(_308_scene_lights[69])));
-    for (int i = 0; i < 2; i++)
-    {
-        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_308_scene_lights[58 + (4 * i)]), float4(_308_scene_lights[58 + ((4 * i) + 1)]), float4(_308_scene_lights[58 + ((4 * i) + 2)]), float4(_308_scene_lights[58 + ((4 * i) + 3)])));
-    }
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_308_scene_lights[70 + (4 * i_1)]), float4(_308_scene_lights[70 + ((4 * i_1) + 1)]), float4(_308_scene_lights[70 + ((4 * i_1) + 2)]), float4(_308_scene_lights[70 + ((4 * i_1) + 3)])));
-    }
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
-    precise float2 _52 = p.xy + _49;
-    p.x = _52.x;
-    p.y = _52.y;
-    return p;
-}
-
-void vert_main()
-{
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
-    gl_Position.y = -gl_Position.y;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
-    in_position = stage_input.in_position;
-    in_normal = stage_input.in_normal;
-    in_uv0 = stage_input.in_uv0;
-    in_uv1 = stage_input.in_uv1;
-    in_color = stage_input.in_color;
-    vert_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vs_6B79546EE6E18088[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _496[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _65_scene_pass[13] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _330_scene_material[8] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _339_scene_lights[90] : packoffset(c0);
-};
-
-
-static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
-static float4 in_position;
-static float4 in_normal;
-static float4 in_tangent;
-static float2 in_uv0;
-static float4 in_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 in_position : TEXCOORD0;
-    float4 in_normal : TEXCOORD1;
-    float4 in_tangent : TEXCOORD2;
-    float4 in_color : TEXCOORD3;
-    float2 in_uv0 : TEXCOORD4;
-    uint2 in_layers : TEXCOORD7;
-    float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-    float4 gl_Position : SV_Position;
-};
-
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-float3 normalized(float3 v)
+float3 unit(float3 v)
 {
     float length_squared = dot(v, v);
-    float3 _32;
-    if (length_squared == 0.0f)
+    float3 _26;
+    if (length_squared > 0.0f)
     {
-        _32 = 0.0f.xxx;
+        _26 = v * rsqrt(length_squared);
     }
     else
     {
-        _32 = v * rsqrt(abs(length_squared));
+        _26 = 0.0f.xxx;
     }
-    return _32;
+    return _26;
 }
 
-void vertex_shader(float vertex_index)
+bool alpha_test_passes(float alpha)
 {
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_65_scene_pass[0]), float4(_65_scene_pass[1]), float4(_65_scene_pass[2]), float4(_65_scene_pass[3])));
-    float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
-    out_interpolators[0].x = world_position.xyz.x;
-    out_interpolators[0].y = world_position.xyz.y;
-    out_interpolators[0].z = world_position.xyz.z;
-    float3 normal = mul(in_normal.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    float3 param = normal;
-    normal = normalized(param);
-    out_interpolators[1].x = normal.x;
-    out_interpolators[1].y = normal.y;
-    out_interpolators[1].z = normal.z;
-    float4 tangent = in_tangent;
-    float3 param_1 = mul(tangent.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    out_interpolators[2] = float4(normalized(param_1), tangent.w);
-    float2 _319 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[3].x = _319.x;
-    out_interpolators[3].y = _319.y;
-    out_interpolators[11] = in_color * _330_scene_material[0];
-    out_interpolators[4] = mul(world_position, float4x4(float4(_339_scene_lights[66]), float4(_339_scene_lights[67]), float4(_339_scene_lights[68]), float4(_339_scene_lights[69])));
-    for (int i = 0; i < 2; i++)
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
     {
-        out_interpolators[5 + i] = mul(world_position, float4x4(float4(_339_scene_lights[58 + (4 * i)]), float4(_339_scene_lights[58 + ((4 * i) + 1)]), float4(_339_scene_lights[58 + ((4 * i) + 2)]), float4(_339_scene_lights[58 + ((4 * i) + 3)])));
+        return true;
     }
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
     {
-        out_interpolators[7 + i_1] = mul(world_position, float4x4(float4(_339_scene_lights[70 + (4 * i_1)]), float4(_339_scene_lights[70 + ((4 * i_1) + 1)]), float4(_339_scene_lights[70 + ((4 * i_1) + 2)]), float4(_339_scene_lights[70 + ((4 * i_1) + 3)])));
+        _79 = (function & 1u) != 0u;
     }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
 }
 
-float4 scene_host_position(float4 guest)
+void frag_main()
 {
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _76 = _65_scene_pass[11].xy * guest.w;
-    precise float2 _79 = p.xy + _76;
-    p.x = _79.x;
-    p.y = _79.y;
-    return p;
-}
-
-void vert_main()
-{
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
     {
-        out_interpolators[i] = 0.0f.xxxx;
+        color = max(color, 0.0f.xxx);
     }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
-    gl_Position.y = -gl_Position.y;
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
-    in_position = stage_input.in_position;
-    in_normal = stage_input.in_normal;
-    in_tangent = stage_input.in_tangent;
-    in_uv0 = stage_input.in_uv0;
-    in_color = stage_input.in_color;
-    vert_main();
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
     SPIRV_Cross_Output stage_output;
-    stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
+    stage_output.out_color = out_color;
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_hlsl_scene_vs_6C30284CE74E8A43[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _506[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_1[] = R"hlsl(cbuffer CourseMaterial : register(b3)
 {
-    float4 _65_scene_pass[13] : packoffset(c0);
+    float4 material_block_slots[8] : packoffset(c0);
 };
 
-cbuffer SceneMaterial : register(b3)
+cbuffer CoursePass : register(b0)
 {
-    float4 _340_scene_material[8] : packoffset(c0);
+    float4 pass_block_slots[12] : packoffset(c0);
 };
 
-cbuffer SceneLights : register(b2)
+cbuffer CourseLights : register(b2)
 {
-    float4 _349_scene_lights[90] : packoffset(c0);
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_2[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    color *= shade;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_3[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_4[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_5[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s3);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s4);
+TextureCube<float4> environment_texture : register(t2);
+SamplerState environment_sampler : register(s5);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float4 uvs;
+static uint2 layers;
+static float3 world_position;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _26;
+    if (length_squared > 0.0f)
+    {
+        _26 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _26 = 0.0f.xxx;
+    }
+    return _26;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _73 = alpha < reference;
+    bool _79;
+    if (_73)
+    {
+        _79 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _79 = _73;
+    }
+    bool _93;
+    if (!_79)
+    {
+        bool _85 = alpha == reference;
+        bool _92;
+        if (_85)
+        {
+            _92 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _92 = _85;
+        }
+        _93 = _92;
+    }
+    else
+    {
+        _93 = _79;
+    }
+    bool _107;
+    if (!_93)
+    {
+        bool _99 = alpha > reference;
+        bool _106;
+        if (_99)
+        {
+            _106 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _106 = _99;
+        }
+        _107 = _106;
+    }
+    else
+    {
+        _107 = _93;
+    }
+    return _107;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    detail_color *= shade;
+    float coverage = detail.w * vertex_color.w;
+    color = lerp(color, detail_color, coverage.xxx);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    color *= shade;
+    float3 to_eye = normalize(pass_block_slots[8].xyz - world_position);
+    float3 reflection = (normal * (2.0f * dot(to_eye, normal))) - to_eye;
+    float3 environment = environment_texture.Sample(environment_sampler, reflection).xyz;
+    color += ((environment * material_block_slots[2].y) * (1.0f - detail.w));
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_1 = alpha;
+    if (!alpha_test_passes(param_1))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    world_position = stage_input.world_position;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_ps_6[] = R"hlsl(cbuffer CourseLights : register(b2)
+{
+    float4 lights_block_slots[89] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+Texture2DArray<float4> base_texture : register(t0);
+SamplerState base_sampler : register(s2);
+Texture2DArray<float4> detail_texture : register(t1);
+SamplerState detail_sampler : register(s3);
+
+static float3 world_normal;
+static float4 vertex_color;
+static float3 world_position;
+static float4 uvs;
+static uint2 layers;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float3 world_position : TEXCOORD0;
+    float3 world_normal : TEXCOORD1;
+    float4 uvs : TEXCOORD2;
+    float4 vertex_color : TEXCOORD3;
+    nointerpolation uint2 layers : TEXCOORD4;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+float3 unit(float3 v)
+{
+    float length_squared = dot(v, v);
+    float3 _36;
+    if (length_squared > 0.0f)
+    {
+        _36 = v * rsqrt(length_squared);
+    }
+    else
+    {
+        _36 = 0.0f.xxx;
+    }
+    return _36;
+}
+
+float3 scaled(float3 color, float factor)
+{
+    if (factor == 0.0f)
+    {
+        return 0.0f.xxx;
+    }
+    float3 _55 = color * factor;
+    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
+    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
+}
+
+float3 point_lights(float3 position, float3 normal)
+{
+    float3 light = 0.0f.xxx;
+    float _162;
+    for (int i = 0; i < 4; i++)
+    {
+        float4 color = lights_block_slots[42 + i];
+        if (color.w <= 0.5f)
+        {
+            continue;
+        }
+        float3 to_light = lights_block_slots[3 + i].xyz - position;
+        float distance2 = dot(to_light, to_light);
+        float3 direction = to_light * rsqrt(distance2);
+        float3 falloff = lights_block_slots[11 + i].xyz;
+        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float4 cone = lights_block_slots[27 + i];
+        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
+        if (cosine > cone.x)
+        {
+            _162 = 1.0f;
+        }
+        else
+        {
+            _162 = (cosine - cone.y) * cone.z;
+        }
+        float spot = _162;
+        if (spot <= 0.0f)
+        {
+            continue;
+        }
+        float3 param = color.xyz;
+        float param_1 = max(dot(normal, direction), 0.0f);
+        float3 diffuse = scaled(param, param_1);
+        float3 param_2 = diffuse;
+        float param_3 = spot * attenuation;
+        light += scaled(param_2, param_3);
+    }
+    return light;
+}
+
+bool alpha_test_passes(float alpha)
+{
+    float4 test = material_block_slots[7];
+    uint function = uint(test.x) & 7u;
+    float reference = test.y;
+    if (function == 7u)
+    {
+        return true;
+    }
+    bool _231 = alpha < reference;
+    bool _237;
+    if (_231)
+    {
+        _237 = (function & 1u) != 0u;
+    }
+    else
+    {
+        _237 = _231;
+    }
+    bool _250;
+    if (!_237)
+    {
+        bool _243 = alpha == reference;
+        bool _249;
+        if (_243)
+        {
+            _249 = (function & 2u) != 0u;
+        }
+        else
+        {
+            _249 = _243;
+        }
+        _250 = _249;
+    }
+    else
+    {
+        _250 = _237;
+    }
+    bool _264;
+    if (!_250)
+    {
+        bool _256 = alpha > reference;
+        bool _263;
+        if (_256)
+        {
+            _263 = (function & 4u) != 0u;
+        }
+        else
+        {
+            _263 = _256;
+        }
+        _264 = _263;
+    }
+    else
+    {
+        _264 = _250;
+    }
+    return _264;
+}
+
+void frag_main()
+{
+    float3 param = world_normal;
+    float3 normal = unit(param);
+    float3 shade = vertex_color.xyz;
+    float3 param_1 = world_position;
+    float3 param_2 = normal;
+    shade += point_lights(param_1, param_2);
+    float2 texture_scale = material_block_slots[5].xy;
+    float4 base = base_texture.Sample(base_sampler, float3(uvs.xy, float(layers.x)));
+    float4 detail = detail_texture.Sample(detail_sampler, float3(uvs.zw, float(layers.y)));
+    float3 color = base.xyz * texture_scale.x;
+    color *= shade;
+    float3 detail_color = detail.xyz * texture_scale.y;
+    float coverage = detail.w;
+    color += (detail_color * coverage);
+    float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
+    if (pass_block_slots[10].x != 0.0f)
+    {
+        color = max(color, 0.0f.xxx);
+    }
+    float param_3 = alpha;
+    if (!alpha_test_passes(param_3))
+    {
+        discard;
+    }
+    out_color = float4(color, alpha) * pass_block_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    world_normal = stage_input.world_normal;
+    vertex_color = stage_input.vertex_color;
+    world_position = stage_input.world_position;
+    uvs = stage_input.uvs;
+    layers = stage_input.layers;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_vertex_color_world_vs_0[] = R"hlsl(cbuffer CoursePass : register(b0)
+{
+    float4 pass_block_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 material_block_slots[8] : packoffset(c0);
 };
 
 
 static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
 static float4 in_position;
+static float3 out_world_position;
+static float3 out_normal;
 static float4 in_normal;
-static float4 in_tangent;
+static float4 out_uvs;
 static float2 in_uv0;
+static float4 in_offsets;
 static float2 in_uv1;
+static float4 out_color;
 static float4 in_color;
+static uint2 out_layers;
+static uint2 in_layers;
 
 struct SPIRV_Cross_Input
 {
     float4 in_position : TEXCOORD0;
     float4 in_normal : TEXCOORD1;
-    float4 in_tangent : TEXCOORD2;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
     uint2 in_layers : TEXCOORD7;
-    float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
+    float4 in_offsets : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
+    float3 out_world_position : TEXCOORD0;
+    float3 out_normal : TEXCOORD1;
+    float4 out_uvs : TEXCOORD2;
+    float4 out_color : TEXCOORD3;
+    nointerpolation uint2 out_layers : TEXCOORD4;
     float4 gl_Position : SV_Position;
 };
 
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-float3 normalized(float3 v)
-{
-    float length_squared = dot(v, v);
-    float3 _32;
-    if (length_squared == 0.0f)
-    {
-        _32 = 0.0f.xxx;
-    }
-    else
-    {
-        _32 = v * rsqrt(abs(length_squared));
-    }
-    return _32;
-}
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_65_scene_pass[0]), float4(_65_scene_pass[1]), float4(_65_scene_pass[2]), float4(_65_scene_pass[3])));
-    float4 world_position = mul(position, float4x4(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f)));
-    out_interpolators[0].x = world_position.xyz.x;
-    out_interpolators[0].y = world_position.xyz.y;
-    out_interpolators[0].z = world_position.xyz.z;
-    float3 normal = mul(in_normal.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    float3 param = normal;
-    normal = normalized(param);
-    out_interpolators[1].x = normal.x;
-    out_interpolators[1].y = normal.y;
-    out_interpolators[1].z = normal.z;
-    float4 tangent = in_tangent;
-    float3 param_1 = mul(tangent.xyz, float3x3(float3(1.0f, 0.0f, 0.0f), float3(0.0f, 1.0f, 0.0f), float3(0.0f, 0.0f, 1.0f)));
-    out_interpolators[2] = float4(normalized(param_1), tangent.w);
-    float2 _319 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[3].x = _319.x;
-    out_interpolators[3].y = _319.y;
-    float2 _329 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[4].x = _329.x;
-    out_interpolators[4].y = _329.y;
-    out_interpolators[12] = in_color * _340_scene_material[0];
-    out_interpolators[5] = mul(world_position, float4x4(float4(_349_scene_lights[66]), float4(_349_scene_lights[67]), float4(_349_scene_lights[68]), float4(_349_scene_lights[69])));
-    for (int i = 0; i < 2; i++)
-    {
-        out_interpolators[6 + i] = mul(world_position, float4x4(float4(_349_scene_lights[58 + (4 * i)]), float4(_349_scene_lights[58 + ((4 * i) + 1)]), float4(_349_scene_lights[58 + ((4 * i) + 2)]), float4(_349_scene_lights[58 + ((4 * i) + 3)])));
-    }
-    for (int i_1 = 0; i_1 < 4; i_1++)
-    {
-        out_interpolators[8 + i_1] = mul(world_position, float4x4(float4(_349_scene_lights[70 + (4 * i_1)]), float4(_349_scene_lights[70 + ((4 * i_1) + 1)]), float4(_349_scene_lights[70 + ((4 * i_1) + 2)]), float4(_349_scene_lights[70 + ((4 * i_1) + 3)])));
-    }
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _76 = _65_scene_pass[11].xy * guest.w;
-    precise float2 _79 = p.xy + _76;
-    p.x = _79.x;
-    p.y = _79.y;
-    return p;
-}
-
 void vert_main()
 {
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
+    float4x4 view_projection = float4x4(float4(pass_block_slots[0]), float4(pass_block_slots[1]), float4(pass_block_slots[2]), float4(pass_block_slots[3]));
+    float4 clip = mul(in_position, view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    out_world_position = in_position.xyz;
+    out_normal = in_normal.xyz;
+    out_uvs = float4(in_uv0 + in_offsets.xy, in_uv1 + in_offsets.zw);
+    out_color = in_color * material_block_slots[0];
+    out_layers = in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_tangent = stage_input.in_tangent;
     in_uv0 = stage_input.in_uv0;
+    in_offsets = stage_input.in_offsets;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
-    vert_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vs_86F28F82FA50FE98[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _278[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _38_scene_pass[13] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _264_scene_material[8] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _273_scene_lights[90] : packoffset(c0);
-};
-
-
-static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
-static float4 in_position;
-static float2 in_uv0;
-static float2 in_uv1;
-static float4 in_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 in_position : TEXCOORD0;
-    float4 in_color : TEXCOORD3;
-    float2 in_uv0 : TEXCOORD4;
-    float2 in_uv1 : TEXCOORD5;
-    uint2 in_layers : TEXCOORD7;
-    float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-    float4 gl_Position : SV_Position;
-};
-
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
-    float2 _242 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[1].x = _242.x;
-    out_interpolators[1].y = _242.y;
-    float2 _253 = in_uv1 + xe_vertex_offsets[1].xy;
-    out_interpolators[2].x = _253.x;
-    out_interpolators[2].y = _253.y;
-    out_interpolators[3] = in_color * _264_scene_material[0];
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
-    precise float2 _52 = p.xy + _49;
-    p.x = _52.x;
-    p.y = _52.y;
-    return p;
-}
-
-void vert_main()
-{
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
-    gl_Position.y = -gl_Position.y;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
     in_layers = stage_input.in_layers;
-    in_position = stage_input.in_position;
-    in_uv0 = stage_input.in_uv0;
-    in_uv1 = stage_input.in_uv1;
-    in_color = stage_input.in_color;
     vert_main();
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
-    return stage_output;
-}
-)hlsl";
-inline constexpr char k_hlsl_scene_vs_E76C7F598230D74B[] = R"hlsl(// The interpolator slots (to_hlsl in compile_game.py): interpolator n in
-// slot XE_SLOT_n if XE_SLOT_n_ON, as the renderer defines them.
-#ifndef XE_SLOT_0
-#define XE_SLOT_0 xe_slot_0
-#define XE_SLOT_0_ON 1
-#endif
-#ifndef XE_SLOT_1
-#define XE_SLOT_1 xe_slot_1
-#define XE_SLOT_1_ON 1
-#endif
-#ifndef XE_SLOT_2
-#define XE_SLOT_2 xe_slot_2
-#define XE_SLOT_2_ON 1
-#endif
-#ifndef XE_SLOT_3
-#define XE_SLOT_3 xe_slot_3
-#define XE_SLOT_3_ON 1
-#endif
-#ifndef XE_SLOT_4
-#define XE_SLOT_4 xe_slot_4
-#define XE_SLOT_4_ON 1
-#endif
-#ifndef XE_SLOT_5
-#define XE_SLOT_5 xe_slot_5
-#define XE_SLOT_5_ON 1
-#endif
-#ifndef XE_SLOT_6
-#define XE_SLOT_6 xe_slot_6
-#define XE_SLOT_6_ON 1
-#endif
-#ifndef XE_SLOT_7
-#define XE_SLOT_7 xe_slot_7
-#define XE_SLOT_7_ON 1
-#endif
-#ifndef XE_SLOT_8
-#define XE_SLOT_8 xe_slot_8
-#define XE_SLOT_8_ON 1
-#endif
-#ifndef XE_SLOT_9
-#define XE_SLOT_9 xe_slot_9
-#define XE_SLOT_9_ON 1
-#endif
-#ifndef XE_SLOT_10
-#define XE_SLOT_10 xe_slot_10
-#define XE_SLOT_10_ON 1
-#endif
-#ifndef XE_SLOT_11
-#define XE_SLOT_11 xe_slot_11
-#define XE_SLOT_11_ON 1
-#endif
-#ifndef XE_SLOT_12
-#define XE_SLOT_12 xe_slot_12
-#define XE_SLOT_12_ON 1
-#endif
-#ifndef XE_SLOT_13
-#define XE_SLOT_13 xe_slot_13
-#define XE_SLOT_13_ON 1
-#endif
-#ifndef XE_SLOT_14
-#define XE_SLOT_14 xe_slot_14
-#define XE_SLOT_14_ON 1
-#endif
-#ifndef XE_SLOT_15
-#define XE_SLOT_15 xe_slot_15
-#define XE_SLOT_15_ON 1
-#endif
-static const float4 _268[4] = { float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), float4(0.0f, 0.0f, 1.0f, 0.0f), float4(0.0f, 0.0f, 0.0f, 1.0f) };
-
-cbuffer ScenePass : register(b0)
-{
-    float4 _38_scene_pass[13] : packoffset(c0);
-};
-
-cbuffer SceneMaterial : register(b3)
-{
-    float4 _254_scene_material[8] : packoffset(c0);
-};
-
-cbuffer SceneLights : register(b2)
-{
-    float4 _263_scene_lights[90] : packoffset(c0);
-};
-
-
-static float4 gl_Position;
-static float4 xe_out_interpolator_0;
-static float4 xe_out_interpolator_1;
-static float4 xe_out_interpolator_2;
-static float4 xe_out_interpolator_3;
-static float4 xe_out_interpolator_4;
-static float4 xe_out_interpolator_5;
-static float4 xe_out_interpolator_6;
-static float4 xe_out_interpolator_7;
-static float4 xe_out_interpolator_8;
-static float4 xe_out_interpolator_9;
-static float4 xe_out_interpolator_10;
-static float4 xe_out_interpolator_11;
-static float4 xe_out_interpolator_12;
-static float4 xe_out_interpolator_13;
-static float4 xe_out_interpolator_14;
-static float4 xe_out_interpolator_15;
-static float4 in_offsets01;
-static float4 in_offsets23;
-static uint2 in_layers;
-static float4 in_position;
-static float2 in_uv0;
-static float4 in_color;
-
-struct SPIRV_Cross_Input
-{
-    float4 in_position : TEXCOORD0;
-    float4 in_color : TEXCOORD3;
-    float2 in_uv0 : TEXCOORD4;
-    uint2 in_layers : TEXCOORD7;
-    float4 in_offsets01 : TEXCOORD8;
-    float4 in_offsets23 : TEXCOORD9;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 xe_slot_0 : TEXCOORD0;
-    float4 xe_slot_1 : TEXCOORD1;
-    float4 xe_slot_2 : TEXCOORD2;
-    float4 xe_slot_3 : TEXCOORD3;
-    float4 xe_slot_4 : TEXCOORD4;
-    float4 xe_slot_5 : TEXCOORD5;
-    float4 xe_slot_6 : TEXCOORD6;
-    float4 xe_slot_7 : TEXCOORD7;
-    float4 xe_slot_8 : TEXCOORD8;
-    float4 xe_slot_9 : TEXCOORD9;
-    float4 xe_slot_10 : TEXCOORD10;
-    float4 xe_slot_11 : TEXCOORD11;
-    float4 xe_slot_12 : TEXCOORD12;
-    float4 xe_slot_13 : TEXCOORD13;
-    float4 xe_slot_14 : TEXCOORD14;
-    float4 xe_slot_15 : TEXCOORD15;
-    float4 gl_Position : SV_Position;
-};
-
-static float4 out_position;
-static float4 out_interpolators[16];
-static float4 xe_vertex_offsets[4];
-
-void vertex_shader(float vertex_index)
-{
-    float4 offsets_a = in_offsets01;
-    float4 offsets_b = in_offsets23;
-    xe_vertex_offsets[0] = float4(offsets_a.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[1] = float4(offsets_a.zw, 0.0f, 0.0f);
-    xe_vertex_offsets[2] = float4(offsets_b.xy, 0.0f, 0.0f);
-    xe_vertex_offsets[3] = float4(offsets_b.zw, 0.0f, 0.0f);
-    out_interpolators[15] = float4(float2(in_layers), 0.0f, 0.0f);
-    float4 position = in_position;
-    out_position = mul(position, float4x4(float4(_38_scene_pass[0]), float4(_38_scene_pass[1]), float4(_38_scene_pass[2]), float4(_38_scene_pass[3])));
-    float2 _242 = in_uv0 + xe_vertex_offsets[0].xy;
-    out_interpolators[1].x = _242.x;
-    out_interpolators[1].y = _242.y;
-    out_interpolators[2] = in_color * _254_scene_material[0];
-}
-
-float4 scene_host_position(float4 guest)
-{
-    float4 p = float4(guest.x, -guest.y, guest.z, guest.w);
-    precise float2 _49 = _38_scene_pass[11].xy * guest.w;
-    precise float2 _52 = p.xy + _49;
-    p.x = _52.x;
-    p.y = _52.y;
-    return p;
-}
-
-void vert_main()
-{
-    out_position = 0.0f.xxxx;
-    for (int i = 0; i < 16; i++)
-    {
-        out_interpolators[i] = 0.0f.xxxx;
-    }
-    float param = 0.0f;
-    vertex_shader(param);
-    float4 param_1 = out_position;
-    gl_Position = scene_host_position(param_1);
-    xe_out_interpolator_0 = out_interpolators[0];
-    xe_out_interpolator_1 = out_interpolators[1];
-    xe_out_interpolator_2 = out_interpolators[2];
-    xe_out_interpolator_3 = out_interpolators[3];
-    xe_out_interpolator_4 = out_interpolators[4];
-    xe_out_interpolator_5 = out_interpolators[5];
-    xe_out_interpolator_6 = out_interpolators[6];
-    xe_out_interpolator_7 = out_interpolators[7];
-    xe_out_interpolator_8 = out_interpolators[8];
-    xe_out_interpolator_9 = out_interpolators[9];
-    xe_out_interpolator_10 = out_interpolators[10];
-    xe_out_interpolator_11 = out_interpolators[11];
-    xe_out_interpolator_12 = out_interpolators[12];
-    xe_out_interpolator_13 = out_interpolators[13];
-    xe_out_interpolator_14 = out_interpolators[14];
-    xe_out_interpolator_15 = out_interpolators[15];
-    gl_Position.y = -gl_Position.y;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    in_offsets01 = stage_input.in_offsets01;
-    in_offsets23 = stage_input.in_offsets23;
-    in_layers = stage_input.in_layers;
-    in_position = stage_input.in_position;
-    in_uv0 = stage_input.in_uv0;
-    in_color = stage_input.in_color;
-    vert_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.gl_Position = gl_Position;
-#if XE_SLOT_0_ON
-    stage_output.XE_SLOT_0 = xe_out_interpolator_0;
-#endif
-#if XE_SLOT_1_ON
-    stage_output.XE_SLOT_1 = xe_out_interpolator_1;
-#endif
-#if XE_SLOT_2_ON
-    stage_output.XE_SLOT_2 = xe_out_interpolator_2;
-#endif
-#if XE_SLOT_3_ON
-    stage_output.XE_SLOT_3 = xe_out_interpolator_3;
-#endif
-#if XE_SLOT_4_ON
-    stage_output.XE_SLOT_4 = xe_out_interpolator_4;
-#endif
-#if XE_SLOT_5_ON
-    stage_output.XE_SLOT_5 = xe_out_interpolator_5;
-#endif
-#if XE_SLOT_6_ON
-    stage_output.XE_SLOT_6 = xe_out_interpolator_6;
-#endif
-#if XE_SLOT_7_ON
-    stage_output.XE_SLOT_7 = xe_out_interpolator_7;
-#endif
-#if XE_SLOT_8_ON
-    stage_output.XE_SLOT_8 = xe_out_interpolator_8;
-#endif
-#if XE_SLOT_9_ON
-    stage_output.XE_SLOT_9 = xe_out_interpolator_9;
-#endif
-#if XE_SLOT_10_ON
-    stage_output.XE_SLOT_10 = xe_out_interpolator_10;
-#endif
-#if XE_SLOT_11_ON
-    stage_output.XE_SLOT_11 = xe_out_interpolator_11;
-#endif
-#if XE_SLOT_12_ON
-    stage_output.XE_SLOT_12 = xe_out_interpolator_12;
-#endif
-#if XE_SLOT_13_ON
-    stage_output.XE_SLOT_13 = xe_out_interpolator_13;
-#endif
-#if XE_SLOT_14_ON
-    stage_output.XE_SLOT_14 = xe_out_interpolator_14;
-#endif
-#if XE_SLOT_15_ON
-    stage_output.XE_SLOT_15 = xe_out_interpolator_15;
-#endif
+    stage_output.out_world_position = out_world_position;
+    stage_output.out_normal = out_normal;
+    stage_output.out_uvs = out_uvs;
+    stage_output.out_color = out_color;
+    stage_output.out_layers = out_layers;
     return stage_output;
 }
 )hlsl";
 
 // By kPrograms' vertex_hlsl and pixel_hlsl.
 inline constexpr const char* kHlsl[] = {
-    k_hlsl_scene_ps_02E137445D415E82,
-    k_hlsl_scene_ps_0FC44A2B3333CB61,
-    k_hlsl_scene_ps_197CCCA2D2748351,
-    k_hlsl_scene_ps_1D294C09E07EEED7,
-    k_hlsl_scene_ps_33AE995D552BA7E8,
-    k_hlsl_scene_ps_3D74C039B92C9A15,
-    k_hlsl_scene_ps_4C302AE01D306FF7,
-    k_hlsl_scene_ps_53C20517319EB8FE,
-    k_hlsl_scene_ps_654A188A1FB15D27,
-    k_hlsl_scene_ps_794AB03BE0B770F4,
-    k_hlsl_scene_ps_7D9889AF739804C8,
-    k_hlsl_scene_ps_87D87FF305829A05,
-    k_hlsl_scene_ps_92355BEBF0E0C743,
-    k_hlsl_scene_ps_959EB72BB94E0226,
-    k_hlsl_scene_ps_A38DF64E59CB943C,
-    k_hlsl_scene_ps_A479B633DDE45E6F,
-    k_hlsl_scene_ps_A79C043EB585A204,
-    k_hlsl_scene_ps_A88B5308CB429EB7,
-    k_hlsl_scene_ps_AF8C30E46F0F278A,
-    k_hlsl_scene_ps_B6BE65E9A178357D,
-    k_hlsl_scene_ps_B6F76A9071E1A15B,
-    k_hlsl_scene_ps_B9876682F784223B,
-    k_hlsl_scene_ps_BCE303B3AB695944,
-    k_hlsl_scene_ps_D81F95EF99CDCE7A,
-    k_hlsl_scene_ps_E4790209FE04D555,
-    k_hlsl_scene_ps_F1E007F29B8A84AE,
-    k_hlsl_scene_ps_F785BBAF1CB0FC6D,
-    k_hlsl_scene_ps_FB2B0F39180042D3,
-    k_hlsl_scene_vs_0AA13C6A33820C28,
-    k_hlsl_scene_vs_1DA94D62376538E1,
-    k_hlsl_scene_vs_4044B298F90682EF,
-    k_hlsl_scene_vs_6B79546EE6E18088,
-    k_hlsl_scene_vs_6C30284CE74E8A43,
-    k_hlsl_scene_vs_86F28F82FA50FE98,
-    k_hlsl_scene_vs_E76C7F598230D74B,
+    k_hlsl_scene_lit_projected_bump_ps_0,
+    k_hlsl_scene_lit_projected_bump_ps_1,
+    k_hlsl_scene_lit_projected_bump_ps_2,
+    k_hlsl_scene_lit_projected_bump_ps_3,
+    k_hlsl_scene_lit_projected_bump_ps_4,
+    k_hlsl_scene_lit_projected_bump_ps_5,
+    k_hlsl_scene_lit_projected_bump_ps_6,
+    k_hlsl_scene_lit_projected_bump_vs_0,
+    k_hlsl_scene_lit_projected_bump_vs_1,
+    k_hlsl_scene_lit_projected_ps_0,
+    k_hlsl_scene_lit_projected_ps_1,
+    k_hlsl_scene_lit_projected_ps_2,
+    k_hlsl_scene_lit_projected_ps_3,
+    k_hlsl_scene_lit_projected_ps_4,
+    k_hlsl_scene_lit_projected_ps_5,
+    k_hlsl_scene_lit_projected_ps_6,
+    k_hlsl_scene_lit_projected_vs_0,
+    k_hlsl_scene_lit_projected_vs_1,
+    k_hlsl_scene_vertex_color_ps_0,
+    k_hlsl_scene_vertex_color_ps_1,
+    k_hlsl_scene_vertex_color_ps_2,
+    k_hlsl_scene_vertex_color_ps_3,
+    k_hlsl_scene_vertex_color_ps_4,
+    k_hlsl_scene_vertex_color_ps_5,
+    k_hlsl_scene_vertex_color_ps_6,
+    k_hlsl_scene_vertex_color_vs_0,
+    k_hlsl_scene_vertex_color_vs_1,
+    k_hlsl_scene_vertex_color_world_ps_0,
+    k_hlsl_scene_vertex_color_world_ps_1,
+    k_hlsl_scene_vertex_color_world_ps_2,
+    k_hlsl_scene_vertex_color_world_ps_3,
+    k_hlsl_scene_vertex_color_world_ps_4,
+    k_hlsl_scene_vertex_color_world_ps_5,
+    k_hlsl_scene_vertex_color_world_ps_6,
+    k_hlsl_scene_vertex_color_world_vs_0,
 };
 #endif
 

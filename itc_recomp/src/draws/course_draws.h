@@ -1,8 +1,11 @@
 // The course's merged group draws through our renderer (docs/shader-rework.md,
 // step 3): a group SceneryModel::RecordShape would draw with the 360 command
 // list's marker and draw commands is drawn from our list instead, its mesh
-// range (course_meshes), program (scene_programs), and blocks (course_frame's
-// pass and lights, a material block a group) given here.
+// range (course_meshes), program (draws/course.h's kind and variant, from the
+// record's shared shader pair), render state (the record's), textures (the
+// group's layer classes, the game's textures, course_frame's projection
+// textures) and blocks (course_frame's pass and lights, a material block a
+// group) given here.
 //
 // Behind --scene_course_draws (off: the replay draws them as before). Game
 // thread only.
@@ -27,6 +30,15 @@ struct GroupDraw {
   const scenery_batches::Group* group = nullptr;
   // The shader objects it sets (0: none set by the shape: not drawn here).
   uint32_t vertex_object = 0, pixel_object = 0;
+  // The shared pair they are (rec.shared_pair() + the pass's pair offset;
+  // 0: the model's own pair, none of ours).
+  uint32_t pair = 0;
+  // Render state 56 (bits 0-1 the faces culled, bit 2 front is clockwise)
+  // and the blend control command 3 sets for target 0 (the blend table's
+  // word: source color bits 0-4, color op 5-7, destination color 8-12,
+  // source alpha 16-20, alpha op 21-23, destination alpha 24-28).
+  uint32_t cull = 0;
+  uint32_t blend_control = 0;
   // Vertex c13 (MatColorVS), pixel c63-c67 (20 words), pixel c76 (when set),
   // all float bits in host order.
   uint32_t c13[4] = {};
@@ -43,12 +55,19 @@ struct GroupDraw {
   uint32_t environment = 0;
   uint32_t address_u[4] = {}, address_v[4] = {};
   uint32_t mip_filter = 0, filter = 0;
+  // Stages 0-3's MaxAnisotropy and MipMapLodBias (the shape's, float bits).
+  uint32_t max_anisotropy = 0, lod_bias = 0;
 };
 
 // The list whose marker stands in for the group's marker and draw, or none
 // (the replay draws it: no program known for its shaders yet, no pass set
 // up, no mesh).
 std::optional<uint32_t> Record(const GroupDraw& draw);
+
+// At the frame's hand-over, after course_frame::HandOver: the projection
+// textures (samplers 8-11) of the lit kinds' draws recorded this frame, as
+// the queue leaves them at their pass's key.
+void HandOver();
 
 // A group's material block no longer used (its group reset or freed): kept
 // for the next group made.

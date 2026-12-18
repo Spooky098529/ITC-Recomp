@@ -369,13 +369,15 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
   Command(s.state16, sampler, 16, state);
   Command(s.state24, sampler, 24, 2);
   Command(s.texture, 4, 1, 0);
+  uint32_t texture = 0;
   {
     const uint32_t slot = Allocate(1, s.sampler);
     if (s.sampler_spill != 0) {
       Store(f_ + s.sampler_spill, slot);
     }
     command_list::Store(slot + 0, sampler);
-    command_list::Store(slot + 4, RenderTarget(target));
+    texture = RenderTarget(target);
+    command_list::Store(slot + 4, texture);
   }
   uint32_t pixel_slot = 0;
   if (s.pixel != 0) {
@@ -387,7 +389,8 @@ uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t 
   Close(s.close);
   Submit(chunk, key, s.submit);
   // Our draws' copy of the chunk's values at its key (draws/course_frame.h).
-  draws::course_frame::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot);
+  draws::course_frame::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot, sampler,
+                                         state, texture);
   return chunk;
 }
 
@@ -712,6 +715,7 @@ void SceneDraw::SharedTextures(uint32_t record) {
   Store(f_ + 80, provider);
   command_list::Store(chunk + 4, 0);
   Store(f_ + 84, 11);
+  uint32_t mask = 0;  // sampler 11's texture, for our course draws (plmask00)
   // Samplers 11 to 15 (the frame's +84; the count left at +96): states 20,
   // 16 and 24 = 1, and the provider's texture where there is one.
   uint32_t left;
@@ -738,7 +742,11 @@ void SceneDraw::SharedTextures(uint32_t record) {
         const models::Provider* q =
             provider_again != 0 ? models::ProviderAt(provider_again) : nullptr;
         const uint32_t again = ProviderGet(q, provider_again, 0x820C7038);
-        command_list::Store(Load(f_ + 92) + 4, uint32_t(XprTexture(q, again)));
+        const uint32_t texture = uint32_t(XprTexture(q, again));
+        command_list::Store(Load(f_ + 92) + 4, texture);
+        if (sampler == 11) {
+          mask = texture;
+        }
       }
     }
     left = Load(f_ + 96) - 1;
@@ -747,7 +755,11 @@ void SceneDraw::SharedTextures(uint32_t record) {
   } while (left != 0);
   Command(0x820C7078, 36, 0, 0);
   Close(0x820C70B0);
-  Submit(chunk, Record(record).shared_textures_key(), 0x820C70D8);
+  const uint32_t key = Record(record).shared_textures_key();
+  Submit(chunk, key, 0x820C70D8);
+  if (mask != 0) {
+    draws::course_frame::OnTextureChunk(key, 11, mask, 1, 1);
+  }
 }
 
 uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) {

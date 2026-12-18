@@ -37,10 +37,13 @@ using Vec4 = std::array<float, 4>;
 
 // The keyed values: the lights block's slots from kTextureProjection to
 // kShadowMapSize (VS c70-c77, c87-c90, c119-c134, PS c68, c69, c77, in that
-// order, as course.h lays them out), then UseProjTex.
+// order, as course.h lays them out), then UseProjTex, then the textures at
+// samplers 8-11 (the words of a ProjectionTexture in a vec4's bits).
 constexpr uint32_t kKeyedFirst = light_slots::kTextureProjection;
 constexpr uint32_t kKeyedSlots = light_slots::kShadowMapSize + 1 - kKeyedFirst;  // 31
 constexpr uint32_t kUseProjTex = kKeyedSlots;  // the flag's index
+constexpr uint32_t kTextureFirst = kUseProjTex + 1;
+constexpr uint32_t kKeyedAll = kTextureFirst + kProjectionSamplers;
 static_assert(light_slots::kProjector == kKeyedFirst + 8);
 static_assert(light_slots::kProjectorMasks == kKeyedFirst + 12);
 static_assert(light_slots::kProjectionPos == kKeyedFirst + 28);
@@ -70,7 +73,7 @@ int32_t PixelIndex(uint32_t c) {
 // The keyed values as the constant array holds them at some point of the
 // queue.
 struct Keyed {
-  Vec4 slots[kKeyedSlots + 1] = {};
+  Vec4 slots[kKeyedAll] = {};
 };
 
 // A chunk's value at its key, in the order the chunks were made (the queue
@@ -90,12 +93,13 @@ struct PassData {
   bool sent = false;  // the blocks' first updates made
   Vec4 sent_pass[pass_slots::kSlots] = {};
   Vec4 sent_lights[light_slots::kSlots] = {};
+  ProjectionTexture textures[kProjectionSamplers] = {};  // resolved at the hand-over
 };
 
 PassData g_passes[kCameraPasses];
 uint32_t g_current = UINT32_MAX;
 std::vector<Event> g_events;
-int32_t g_last_event[kKeyedSlots + 1];  // each index's last event this frame
+int32_t g_last_event[kKeyedAll];  // each index's last event this frame
 bool g_last_event_set = false;
 Keyed g_end;  // after every chunk of the frames handed over
 bool g_logged_differed = false, g_logged_keys = false;
@@ -197,6 +201,13 @@ Blocks BlocksFor(uint32_t camera_pass) {
 
 Blocks Current() { return BlocksFor(g_current); }
 
+uint32_t CurrentPass() { return g_current < kCameraPasses ? g_current : kCameraPasses; }
+
+const ProjectionTexture* ProjectionTextures(uint32_t camera_pass) {
+  static const ProjectionTexture kNone[kProjectionSamplers] = {};
+  return camera_pass < kCameraPasses ? g_passes[camera_pass].textures : kNone;
+}
+
 void OnPass(uint32_t description, uint32_t view_projection) {
   if (!course_draws::Enabled()) {
     return;  // only for our course draws
@@ -223,13 +234,11 @@ void OnPass(uint32_t description, uint32_t view_projection) {
   LoadVec4s(G::view_address(), 4, &pass[pass_slots::kView]);
   LoadVec4s(G::camera_position_address(), 1, &pass[pass_slots::kEye]);
   LoadVec4s(schema::FramePassesGlobals::vertex_c86_address(), 1, &pass[pass_slots::kRange]);
-  // The course's passes draw into targets without an exponent bias, and
-  // the half-pixel offset is the viewport's (Passes::DrawSceneList shifts
-  // it as the replay's shaders shift positions), so these are fixed.
+  // The course's passes draw into targets without an exponent bias: the
+  // color as it is.
   pass[pass_slots::kColorScale] = ITC_FLAG(scene_course_draws_black)
                                       ? Vec4{0.0f, 0.0f, 0.0f, 0.0f}
                                       : Vec4{1.0f, 1.0f, 1.0f, 1.0f};
-  pass[pass_slots::kNdcOffset] = {0.0f, 0.0f, 0.0f, 0.0f};
 
   // Block 2's pixel part, as SceneLights::RecordDirections and
   // RecordProjectors copy it for every shape (PS c5-c62). The keyed part
@@ -247,9 +256,6 @@ void OnPass(uint32_t description, uint32_t view_projection) {
   LoadVec4s(G::projector_rows_b_address(), 3, at(44));
   LoadVec4s(G::headlight_colors_a_address(), 8, at(47));
   LoadVec4s(G::headlight_colors_b_address(), 8, at(55));
-  // The projection images are read as they are (the replay's reader scale
-  // is 1 for every texture the game has: passes.cpp logs any other).
-  lights[light_slots::kReaderScales] = {1.0f, 1.0f, 1.0f, 1.0f};
 
   // A pass is set up once for each visible area (Scenery::DrawArea), and
   // RecordHeadlightProjectors depends only on the pass, so its values should
@@ -297,7 +303,8 @@ void OnPixelChunk(uint32_t key, uint32_t c, const float values[4]) {
 }
 
 void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32_t pixel_reg,
-                       uint32_t pixel_slot) {
+                       uint32_t pixel_slot, uint32_t sampler, uint32_t filter,
+                       uint32_t texture) {
   if (!course_draws::Enabled()) {
     return;  // only for our course draws
   }
@@ -312,6 +319,22 @@ void OnProjectionChunk(uint32_t key, uint32_t reg, uint32_t matrix_slots, uint32
     command_list::LoadWords(pixel_slot, v, 4);
     OnPixelChunk(key, pixel_reg, v);
   }
+  OnTextureChunk(key, sampler, texture, filter, 2);
+}
+
+void OnTextureChunk(uint32_t key, uint32_t sampler, uint32_t texture, uint32_t filter,
+                    uint32_t mip_filter) {
+  if (!course_draws::Enabled()) {
+    return;  // only for our course draws
+  }
+  if (sampler < kProjectionSamplerFirst ||
+      sampler >= kProjectionSamplerFirst + kProjectionSamplers) {
+    return;  // not read by the course (7: the cars' shadow map)
+  }
+  const uint32_t words[4] = {texture, filter, mip_filter, 0};
+  Vec4 v;
+  std::memcpy(v.data(), words, 16);
+  Push(key, kTextureFirst + sampler - kProjectionSamplerFirst, v);
 }
 
 void OnUseProjTex(uint32_t key, bool on) {
@@ -346,6 +369,11 @@ void HandOver() {
     }
     std::copy(k.slots, k.slots + kKeyedSlots, p.lights + kKeyedFirst);
     p.pass[pass_slots::kFlags] = k.slots[kUseProjTex];
+    for (uint32_t i = 0; i < kProjectionSamplers; i++) {
+      uint32_t words[4];
+      std::memcpy(words, k.slots[kTextureFirst + i].data(), 16);
+      p.textures[i] = {words[0], words[1], words[2]};
+    }
 
     const bool pass_changed = !p.sent || std::memcmp(p.pass, p.sent_pass, sizeof(p.pass)) != 0;
     const bool lights_changed =

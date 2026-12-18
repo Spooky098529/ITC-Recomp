@@ -24,13 +24,9 @@ constexpr uint32_t kView = 4;            // 4 slots: the view (PS c0-c3)
 constexpr uint32_t kEye = 8;             // 1 slot: the eye (VS c8, PS c4 EyePos), 0x8265ECE0
 constexpr uint32_t kRange = 9;           // 1 slot: VS c86 (near, far, 1/(far-near), 0)
 constexpr uint32_t kFlags = 10;          // 1 slot: x UseProjTex (PS b0) as 0 or 1
-// The replay's half-pixel offset (DrawConstants::ndc_offset): xy added to
-// the clip position times w.
-constexpr uint32_t kNdcOffset = 11;
-// The target's exponent bias as a factor on the color (x; passes.cpp's
-// draw constants), 1 for the main view.
-constexpr uint32_t kColorScale = 12;
-constexpr uint32_t kSlots = 13;
+// A factor on the color (x): 1, or 0 for --scene_course_draws_black.
+constexpr uint32_t kColorScale = 11;
+constexpr uint32_t kSlots = 12;
 }  // namespace pass
 
 // --- Block 2: the lights and projections (per pass; updated once a tick) ---
@@ -46,10 +42,7 @@ constexpr uint32_t kProjector = 66;          // 4 slots: matPLVPVS (VS c87-c90)
 constexpr uint32_t kProjectorMasks = 70;     // 16 slots: matPLMVPVS (VS c119-c134)
 constexpr uint32_t kProjectionPos = 86;      // 2 slots: ProjectionPos[2] (PS c68-c69)
 constexpr uint32_t kShadowMapSize = 88;      // 1 slot: shadowMapSize (PS c77)
-// The projection images' reader scales (stages 8-11 in x-w; the replay's
-// per-texture scale), 1 when they're read as they are.
-constexpr uint32_t kReaderScales = 89;
-constexpr uint32_t kSlots = 90;
+constexpr uint32_t kSlots = 89;
 }  // namespace lights
 
 // --- Block 3: the material (a merged group's: set once at the group's
@@ -89,5 +82,169 @@ constexpr uint32_t kLayers = 48;    // R32G32Uint: stages 0 and 1's layers, loca
 constexpr uint32_t kOffsets01 = 56; // R32G32B32A32Float: TexOffsetVS c9.xy, c10.xy, location 8
 constexpr uint32_t kOffsets23 = 72; // R32G32B32A32Float: TexOffsetVS c11.xy, c12.xy, location 9
 }  // namespace vertex
+
+// --- The programs: our hand-written course shaders (step 3) ---
+// Four kinds, each with variants (switches compiled in). The game thread
+// picks a group's from the shared shader pair its record sets
+// (ProgramOfPair: the pair's index, rec.shared_pair() + the pass's pair
+// offset); the render thread makes the shaders for a kind and variant.
+enum class Kind : uint8_t {
+  kVertexColor,       // no normal, no lights: textures times the vertex color
+  kVertexColorWorld,  // the same with a world position and normal: an
+                      // environment cube or the point lights
+  kLitProjected,      // the point lights (diffuse, specular), the shadow and
+                      // the projection textures
+  kLitProjectedBump,  // kLitProjected with a tangent-space normal map
+  kNone,              // no program: the group stays with the replay
+};
+
+// The variant's switches (bits), as the game's shaders have them.
+namespace variant {
+constexpr uint16_t kTwoTextures = 1 << 0;  // tx1 at stage 1 (uv1); else tx0 only
+constexpr uint16_t kDetailBlend = 1 << 1;  // tx1 mixed over tx0 (else added)
+constexpr uint16_t kShadeBase = 1 << 2;    // the shade on tx0's color
+constexpr uint16_t kShadeDetail = 1 << 3;  // the shade on tx1's color
+constexpr uint16_t kShadeResult = 1 << 4;  // the shade on the result
+constexpr uint16_t kVertexAlpha = 1 << 5;  // the vertex color's alpha scales coverage
+constexpr uint16_t kColor = 1 << 6;        // the vertex color is read (the lit kinds
+                                           // without it: shade 1, diffuse dropped)
+constexpr uint16_t kEnvCube = 1 << 7;      // kVertexColorWorld: the environment cube
+constexpr uint16_t kPointLights = 1 << 8;  // kVertexColorWorld: the 4 point lights' diffuse
+}  // namespace variant
+
+struct Program {
+  Kind kind = Kind::kNone;
+  uint16_t variant = 0;
+  bool operator==(const Program&) const = default;
+};
+
+// The course's shared pairs (Shaders::LoadAll's third run: assets 24258-24368,
+// the course's files 1247-1358, pair 2000 + (file - 1247) / 2), from their
+// shaders (game/shaders.json's found_in, materials/variants.txt's defines).
+// Pairs 2000-2026 draw the main passes, 2028 on (+28) the mirrored ones;
+// those whose vertex shader isn't known (2027, 2031-2035, 2037-2054) have
+// none and stay with the replay.
+constexpr Program ProgramOfPair(uint32_t pair) {
+  using namespace variant;
+  constexpr uint16_t kVc = kColor | kVertexAlpha | kTwoTextures;  // vertex_color's two-texture ones
+  switch (pair) {
+    case 2000:
+    case 2028:
+    case 2055:
+      return {Kind::kVertexColor, kColor | kVertexAlpha | kShadeResult};
+    case 2001:
+    case 2029:
+      return {Kind::kVertexColor, kVc | kShadeBase};
+    case 2002:
+    case 2030:
+      return {Kind::kVertexColor, kVc | kDetailBlend | kShadeResult};
+    case 2003: return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail | kShadeResult};
+    case 2004: return {Kind::kVertexColor, kVc};
+    case 2005: return {Kind::kVertexColor, kVc | kDetailBlend | kShadeDetail};
+    case 2006: return {Kind::kVertexColor, kVc | kDetailBlend};
+
+    case 2007: return {Kind::kLitProjected, kColor | kShadeResult};
+    case 2008: return {Kind::kLitProjected, kTwoTextures | kColor | kShadeBase};
+    case 2009: return {Kind::kLitProjected, kTwoTextures | kDetailBlend | kColor | kShadeResult};
+    case 2010:
+      return {Kind::kLitProjected,
+              kTwoTextures | kDetailBlend | kColor | kShadeDetail | kShadeResult};
+    case 2011: return {Kind::kLitProjected, kTwoTextures};
+    case 2012: return {Kind::kLitProjected, kTwoTextures | kDetailBlend | kColor | kShadeDetail};
+    case 2013: return {Kind::kLitProjected, kTwoTextures | kDetailBlend};
+
+    // 2014's normal map is at stage 1 (no tx1), the others' at stage 2.
+    case 2014: return {Kind::kLitProjectedBump, kColor | kShadeResult};
+    case 2015: return {Kind::kLitProjectedBump, kTwoTextures | kColor | kShadeBase};
+    case 2016:
+      return {Kind::kLitProjectedBump, kTwoTextures | kDetailBlend | kColor | kShadeResult};
+    case 2017:
+      return {Kind::kLitProjectedBump,
+              kTwoTextures | kDetailBlend | kColor | kShadeDetail | kShadeResult};
+    case 2018: return {Kind::kLitProjectedBump, kTwoTextures};
+    case 2019:
+      return {Kind::kLitProjectedBump, kTwoTextures | kDetailBlend | kColor | kShadeDetail};
+    case 2020: return {Kind::kLitProjectedBump, kTwoTextures | kDetailBlend};
+
+    case 2021: return {Kind::kVertexColorWorld, kVc | kShadeBase | kEnvCube};
+    case 2022: return {Kind::kVertexColorWorld, kVc | kDetailBlend | kShadeResult | kEnvCube};
+    case 2023:
+      return {Kind::kVertexColorWorld,
+              kVc | kDetailBlend | kShadeDetail | kShadeResult | kEnvCube};
+    case 2024: return {Kind::kVertexColorWorld, kVc | kEnvCube};
+    case 2025: return {Kind::kVertexColorWorld, kVc | kDetailBlend | kShadeDetail | kEnvCube};
+    case 2026: return {Kind::kVertexColorWorld, kVc | kDetailBlend | kEnvCube};
+    case 2036:
+      return {Kind::kVertexColorWorld, kTwoTextures | kColor | kShadeBase | kPointLights};
+    default: return {};
+  }
+}
+
+// A program's pixel textures in binding order (views at bindings 0..n-1 of
+// set 3, then a sampler each): the game sampler stage each binding reads
+// (draws::Draw::textures[i] is stage stages[i]'s texture). Stages 0 and 1
+// are the group's layer class arrays (2D arrays, sampled at the vertex's
+// layers); 2 the normal map (a game texture); 6 the environment cube;
+// 8 the headlight projector's depth (plshd00), 9 and 10 the projection
+// images (prjtx0, prjtx1), 11 the projectors' mask (plmask00).
+struct TextureStages {
+  uint32_t count = 0;
+  uint8_t stages[8] = {};
+  uint16_t cube = 0;  // bit i: binding i is a cube
+};
+constexpr TextureStages TexturesOf(Program p) {
+  TextureStages t;
+  auto add = [&](uint8_t stage) { t.stages[t.count++] = stage; };
+  const bool two = (p.variant & variant::kTwoTextures) != 0;
+  switch (p.kind) {
+    case Kind::kVertexColor:
+      add(0);
+      if (two) add(1);
+      break;
+    case Kind::kVertexColorWorld:
+      add(0);
+      if (two) add(1);
+      if (p.variant & variant::kEnvCube) {
+        t.cube |= uint16_t(1u << t.count);
+        add(6);
+      }
+      break;
+    case Kind::kLitProjected:
+    case Kind::kLitProjectedBump:
+      add(0);
+      if (p.kind == Kind::kLitProjectedBump) {
+        add(1);  // tx1, or the normal map for the one-texture variant
+        if (two) add(2);
+      } else if (two) {
+        add(1);
+      }
+      add(8);
+      add(9);
+      add(10);
+      add(11);
+      break;
+    case Kind::kNone:
+      break;
+  }
+  return t;
+}
+
+constexpr const char* KindName(Kind kind) {
+  switch (kind) {
+    case Kind::kVertexColor: return "vertex_color";
+    case Kind::kVertexColorWorld: return "vertex_color_world";
+    case Kind::kLitProjected: return "lit_projected";
+    case Kind::kLitProjectedBump: return "lit_projected_bump";
+    default: return "none";
+  }
+}
+
+// The fixed state of the course's group draws (not the record's): the
+// FramePasses state head before every course key (head 1, the key before
+// each pass's group keys; record_part1.cpp) sets Z test and write on, Z
+// function 6 (greater or equal, gpu::CompareOp), the alpha function 4
+// (greater), color write 0xF and no depth bias.
+constexpr uint8_t kZFunc = 6;
+constexpr uint8_t kAlphaFunc = 4;
 
 }  // namespace draws::course

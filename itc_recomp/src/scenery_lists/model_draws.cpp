@@ -2101,8 +2101,10 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
           slot = s.Take();
           s.Word(slot, ours.pixel_object);
         } else {
-          ours.vertex_object = models::SharedVertexShader(rec.shared_pair() + pair_offset);
-          ours.pixel_object = models::SharedPixelShader(rec.shared_pair() + pair_offset);
+          // Our draws pick their program by the pair (draws/course.h).
+          ours.pair = rec.shared_pair() + pair_offset;
+          ours.vertex_object = models::SharedVertexShader(ours.pair);
+          ours.pixel_object = models::SharedPixelShader(ours.pair);
           s.Command(8, 1, 0);
           slot = s.Take();
           s.Word(slot, ours.vertex_object);
@@ -2163,8 +2165,8 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
       // (`group`, the function's; a merged group is `merged`).
       s.Command(3, 1, 0);
       slot = s.Take();
-      s.Put2(slot, 0,
-             guest::LoadU32((fw.Load(80) << 2) + G::blend_states_address()));
+      ours.blend_control = guest::LoadU32((fw.Load(80) << 2) + G::blend_states_address());
+      s.Put2(slot, 0, ours.blend_control);
       ours.alpha_test = rec.render_state_96() != 0;
       ours.alpha_ref = ours.alpha_test ? 64 : rec.render_state_100();
       if (group == 0) {
@@ -2179,7 +2181,8 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         }
       }
       s.Command(1, 1, 0);
-      s.Head(56, rec.cull_mode());
+      ours.cull = rec.cull_mode();
+      s.Head(56, ours.cull);
       // The textures and their sampler states.
       const uint32_t provider = m.texture_provider();
       if (provider != 0 && rec.texture_count() != 0) {
@@ -2231,6 +2234,8 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         }
         ours.mip_filter = state24;
         ours.filter = 4;  // stages 0-3's Min/MagFilter, set above
+        ours.max_anisotropy = 3;  // and MaxAnisotropy
+        ours.lod_bias = sh.sampler_state_28();  // and MipMapLodBias
       } else {
         s.Command(4, 4, 0);
         for (uint32_t k = 0; k < 4; k++) {
@@ -2253,6 +2258,7 @@ uint32_t RecordShapeCheckedAt(const DrawCalls& calls, uint32_t frame,
         });
         s.Command(4, 1, 0);
         s.Head(6, texture);
+        ours.environment = texture;  // bit 4's after bit 2's: the last wins
       }
       // Vertex c86 from the range and pixel c76.
       if (range != 0) {

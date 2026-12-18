@@ -3,14 +3,7 @@
 #include "native/scene_programs.h"
 
 #include <cstddef>
-#include <format>
-#include <mutex>
-#include <string>
-#include <unordered_map>
 
-#include "base/log.h"
-#include "draws/course.h"
-#include "guest.h"
 #include "native/generated_scene_course.h"
 #include "native/generated_scene_course_hlsl.h"
 
@@ -18,28 +11,39 @@ namespace native::scene_programs {
 
 namespace {
 
+namespace course = draws::course;
 namespace vertex = draws::course::vertex;
 
-// The first course program's place in draws::Program; kPrograms follows the
-// enum's order from there.
-constexpr size_t kFirst = size_t(draws::Program::kCourse1684090C_197CCCA2);
-constexpr size_t kCount = std::size(scene_course::kPrograms);
+constexpr const scene_course::Program* Get(course::Program program) {
+  for (const scene_course::Program& p : scene_course::kPrograms) {
+    if (p.kind == program.kind && p.variant == program.variant) {
+      return &p;
+    }
+  }
+  return nullptr;
+}
 
-constexpr bool InOrder() {
-  for (size_t i = 0; i < kCount; i++) {
-    if (size_t(scene_course::kPrograms[i].program) != kFirst + i) {
+// Every program the game thread can pick is compiled, and its pixel shader's
+// textures are what course.h's TexturesOf binds.
+constexpr bool AllCompiled() {
+  for (uint32_t pair = 2000; pair < 2100; pair++) {
+    const course::Program program = course::ProgramOfPair(pair);
+    if (program.kind == course::Kind::kNone) {
+      continue;
+    }
+    const scene_course::Program* p = Get(program);
+    if (!p) {
+      return false;
+    }
+    const course::TextureStages t = course::TexturesOf(program);
+    if (t.count != p->texture_count || t.cube != p->cube_textures) {
       return false;
     }
   }
-  return kFirst + kCount <= size_t(draws::Program::kCount);
+  return true;
 }
-static_assert(InOrder(), "draws::Program's course entries differ from generated_scene_course.h's "
-                         "(compile_scene.py --list)");
-
-const scene_course::Program* Get(draws::Program program) {
-  const size_t n = size_t(program);
-  return n >= kFirst && n < kFirst + kCount ? &scene_course::kPrograms[n - kFirst] : nullptr;
-}
+static_assert(AllCompiled(), "draws/course.h's programs differ from generated_scene_course.h's "
+                             "(run native/glsl/scene/compile_scene.py)");
 
 // draws::course::vertex's attributes by location (course.h's comments).
 struct Attribute {
@@ -61,68 +65,7 @@ constexpr Attribute kAttributes[] = {
 
 }  // namespace
 
-namespace {
-std::mutex g_learned_mutex;
-std::unordered_map<uint64_t, draws::Program> g_learned;  // objects -> program
-uint64_t ObjectsKey(uint32_t vertex_object, uint32_t pixel_object) {
-  return uint64_t(vertex_object) << 32 | pixel_object;
-}
-}  // namespace
-
-void Learn(uint32_t vertex_object, uint32_t pixel_object, uint64_t vertex_port_hash,
-           uint64_t pixel_port_hash) {
-  const draws::Program program = Find(vertex_port_hash, pixel_port_hash);
-  std::lock_guard lock(g_learned_mutex);
-  if (program != draws::Program::kCount &&
-      !g_learned.contains(ObjectsKey(vertex_object, pixel_object))) {
-    // Which usage and usage index each of the vertex shader's fetches reads
-    // (the object's +60 count, +64 records: bits 12-15 the usage, 16-19
-    // the index): our programs assume TEXCOORD n for UVn.
-    static int logged = 0;
-    if (logged++ < 40) {
-      std::string fetches;
-      const uint32_t count = guest::LoadU32(vertex_object + 60);
-      for (uint32_t j = 0; j < count && j < 32; j++) {
-        const uint32_t w = guest::LoadU32(vertex_object + 64 + 4 * j);
-        fetches += std::format(" {}.{}", (w >> 12) & 0xF, (w >> 16) & 0xF);
-      }
-      ITC_LOG_INFO("scene_programs: {} (objects {:08X} {:08X}): fetches (usage.index){}",
-                   Name(program), vertex_object, pixel_object, fetches);
-    }
-  }
-  g_learned[ObjectsKey(vertex_object, pixel_object)] = program;
-}
-
-draws::Program Learned(uint32_t vertex_object, uint32_t pixel_object) {
-  std::lock_guard lock(g_learned_mutex);
-  auto it = g_learned.find(ObjectsKey(vertex_object, pixel_object));
-  return it == g_learned.end() ? draws::Program::kCount : it->second;
-}
-
-draws::Program Find(uint64_t vertex_port_hash, uint64_t pixel_port_hash) {
-  for (const scene_course::Program& p : scene_course::kPrograms) {
-    if (p.vertex_hash == vertex_port_hash && p.pixel_hash == pixel_port_hash) {
-      return p.program;
-    }
-  }
-  return draws::Program::kCount;
-}
-
-bool IsCourse(draws::Program program) { return Get(program) != nullptr; }
-
-Textures TexturesOf(draws::Program program) {
-  Textures t;
-  if (const scene_course::Program* p = Get(program)) {
-    t.count = p->texture_count;
-    for (uint32_t i = 0; i < p->texture_count; i++) {
-      t.stages[i] = p->texture_stages[i];
-    }
-    t.cube = p->cube_textures;
-  }
-  return t;
-}
-
-bool Describe(draws::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps) {
+bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps) {
   const scene_course::Program* p = Get(program);
   if (!p) {
     return false;
@@ -154,7 +97,7 @@ bool Describe(draws::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps) 
   return true;
 }
 
-const char* Name(draws::Program program) {
+const char* Name(course::Program program) {
   const scene_course::Program* p = Get(program);
   return p ? p->name : nullptr;
 }

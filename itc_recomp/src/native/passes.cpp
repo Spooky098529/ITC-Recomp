@@ -29,7 +29,6 @@
 #include "draw_registers.h"
 #include "draw_constants.h"
 #include "native/scene_draws.h"
-#include "native/scene_programs.h"
 
 #include <algorithm>
 #include <bit>
@@ -3019,10 +3018,6 @@ void Passes::State::Draw(uint32_t device,
     if (pixel_object) {
       r.pixel = s.shaders->Get(ShaderStage::kPixel, pixel_ucode, pixel_size, r.pixel_hash,
                                r.interface);
-    }
-    if (r.vertex && r.pixel) {
-      scene_programs::Learn(vertex_object, pixel_object, r.vertex->port_hash,
-                            r.pixel->port_hash);
     }
     if (ITC_FLAG(log_vertex_declarations) && declaration && r.vertex) [[unlikely]] {
       LogVertexDeclaration(r.vertex->port_hash, r.pixel ? r.pixel->port_hash : 0, declaration,

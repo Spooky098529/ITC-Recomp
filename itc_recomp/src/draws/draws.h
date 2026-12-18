@@ -19,55 +19,31 @@
 #include <span>
 #include <vector>
 
+#include "draws/course.h"
+
 namespace draws {
 
 // The programs: our hand-written shader pairs (native/scene_draws.cpp).
 enum class Program : uint8_t {
   kTest,  // --scene_test_draw: a colored quad (glsl/scene/test.*)
-  // The course's shader pairs (native/scene_programs.h): kCourse<the vertex
-  // shader's port hash>_<the pixel shader's>, their first 8 digits; written
-  // by native/glsl/scene/compile_scene.py --list.
-  kCourse1684090C_197CCCA2,
-  kCourse1684090C_1D294C09,
-  kCourse1684090C_53C20517,
-  kCourse1684090C_959EB72B,
-  kCourse1684090C_AF8C30E4,
-  kCourse1684090C_B9876682,
-  kCourse188488AB_A38DF64E,
-  kCourse36FEF714_BCE303B3,
-  kCourse44ED2F69_92355BEB,
-  kCourse4EFF1B39_654A188A,
-  kCourse4EFF1B39_7D9889AF,
-  kCourse4EFF1B39_87D87FF3,
-  kCourse4EFF1B39_A79C043E,
-  kCourse4EFF1B39_D81F95EF,
-  kCourse4EFF1B39_FB2B0F39,
-  kCourse7DD79DCA_02E13744,
-  kCourse7DD79DCA_0FC44A2B,
-  kCourse7DD79DCA_3D74C039,
-  kCourse7DD79DCA_A479B633,
-  kCourse7DD79DCA_A88B5308,
-  kCourse7DD79DCA_E4790209,
-  kCourse7DD79DCA_F785BBAF,
-  kCourseE3F7CF8B_33AE995D,
-  kCourseE3F7CF8B_4C302AE0,
-  kCourseE3F7CF8B_794AB03B,
-  kCourseE3F7CF8B_B6BE65E9,
-  kCourseE3F7CF8B_B6F76A90,
-  kCourseE3F7CF8B_F1E007F2,
+  // The course's hand-written shaders (glsl/scene/course_*), the kind and
+  // variant in Draw::course (draws/course.h).
+  kCourse,
   kCount,
 };
 
 // A draw's fixed-function state.
 struct RenderState {
-  uint8_t cull = 0;        // gpu::CullMode
+  uint8_t cull = 0;             // gpu::CullMode
+  uint8_t front_clockwise = 1;  // front faces wind clockwise
   uint8_t z_enable = 0, z_write = 0;
-  uint8_t z_func = 7;      // gpu::CompareOp (7 always)
-  uint8_t blend = 0;       // 0 opaque, 1 alpha blended
-  // The bridge (step 3): the cull, depth, blend and write mask the replay
-  // has set when the list's marker is reached (the game's state commands
-  // around the marker), the fields above ignored.
-  bool from_replay = false;
+  uint8_t z_func = 7;           // gpu::CompareOp (7 always)
+  // 0 opaque; 1 blended with the factors below (gpu::BlendFactor, BlendOp;
+  // One, Zero, Add for both halves is opaque).
+  uint8_t blend = 0;
+  uint8_t src_color = 1, dst_color = 0, color_op = 0;
+  uint8_t src_alpha = 1, dst_alpha = 0, alpha_op = 0;
+  uint8_t write_mask = 0xF;     // the color target's channels
   bool operator==(const RenderState&) const = default;
 };
 
@@ -81,9 +57,6 @@ enum class TextureKind : uint8_t {
   kLayerClass,   // value: a texture class's array (native/texture_layers.h)
   kGameTexture,  // value: a game texture object's address (a resolve
                  // destination too: the projector and shadow maps)
-  kReplayStage,  // the bridge (step 3): what the replay has bound at stage
-                 // `value` when the marker is reached, with its sampler (the
-                 // projector and shadow images the cameras' chunks set)
 };
 struct Texture {
   TextureKind kind = TextureKind::kNone;
@@ -92,11 +65,17 @@ struct Texture {
   // addressing; the texture_layers/replay's own decoding applies).
   uint32_t min_filter = 0, mag_filter = 0, mip_filter = 0;
   uint32_t address_u = 0, address_v = 0, address_w = 0;
+  // MaxAnisotropy (the game's table's index; used when a filter is
+  // anisotropic, 4) and MipMapLodBias (float bits, in levels).
+  uint32_t max_anisotropy = 0;
+  uint32_t lod_bias = 0;
 };
 constexpr uint32_t kMaxTextures = 12;
 
 struct Draw {
   Program program;
+  // Program::kCourse's kind and variant (draws/course.h).
+  course::Program course;
   RenderState state;
   uint32_t mesh;  // MakeMesh's number
   uint32_t first_index = 0, index_count = 0;
@@ -169,6 +148,9 @@ uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);
+// A draw already added to this frame's packet, to finish values known only
+// at the hand-over (the course's projection textures); null when not there.
+Draw* AddedDraw(uint32_t list, uint32_t index);
 // The marker's command 7 item: stage 1, type 0x44 (render/state.cpp), one
 // vec4 whose x is the list's number.
 constexpr uint32_t kMarkerType = 0x44;

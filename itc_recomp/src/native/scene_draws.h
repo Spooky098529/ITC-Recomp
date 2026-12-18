@@ -63,26 +63,13 @@ class SceneDraws {
     std::vector<gpu::ImageType> textures;
     uint32_t samplers = 0;
     // Each binding's game sampler stage (its fetch words' and sampler
-    // state's; scene_programs::TexturesOf), else the binding's own number.
+    // state's; draws::course::TexturesOf), else the binding's own number.
     uint8_t stages[draws::kMaxTextures] = {};
   };
-  const Program* GetProgram(draws::Program program);
+  // The draw's program (made the first time; null if it can't be).
+  const Program* GetProgram(const draws::Draw& draw);
   gpu::View* const* placeholders_ = nullptr;
-  // The replay's alpha test seen at markers, logged when it changes.
-  struct AlphaSeen {
-    bool test = false;
-    gpu::CompareOp func = gpu::CompareOp::kAlways;
-    float ref = 0.0f;
-  };
-  AlphaSeen last_alpha_;
-  uint32_t alpha_logged_ = 0;
   uint64_t texture_skips_total_ = 0, other_skips_total_ = 0;
-  // --scene_check_blocks: the blocks' contents as last sent, and the counts.
-  void CheckBlocks(const draws::Draw& d);
-  std::unordered_map<uint32_t, std::vector<float>> block_copies_;
-  uint64_t check_draws_ = 0;
-  uint64_t check_differs_[16] = {};
-  uint32_t check_logged_[16] = {};
   // A draw's pixel texture set (null with no bindings); false if a texture
   // it needs can't be had.
   bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);
@@ -97,8 +84,10 @@ class SceneDraws {
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;
   std::unordered_map<uint32_t, Mesh> meshes_;
-  std::array<Program, size_t(draws::Program::kCount)> programs_{};
-  std::array<bool, size_t(draws::Program::kCount)> programs_made_{};
+  Program test_program_;
+  bool test_program_made_ = false;
+  // The course's, by kind << 16 | variant.
+  std::unordered_map<uint32_t, Program> course_programs_;
   // Staging buffers, destroyed a few frames after their uploads.
   struct Staging {
     gpu::Buffer* buffer;

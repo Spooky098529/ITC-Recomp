@@ -7,11 +7,14 @@
 #include <unordered_map>
 #include <string>
 #include <format>
+#include <bit>
 #include <cmath>
 
 #include "base/flags.h"
 #include "base/log.h"
 #include "draws/course.h"
+#include "guest.h"
+#include "schema/device_state.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
 #include "native/scene_programs.h"
@@ -21,13 +24,6 @@
 #include "native/generated_scene_test_frag_hlsl.h"
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
-
-ITC_FLAG_BOOL(scene_check_blocks, false, "ITC",
-              "A debugging aid for --scene_course_draws: each course draw's blocks compared "
-              "with the replay's constants at its marker, differences logged");
-ITC_FLAG_BOOL(scene_layer_samplers_from_replay, false, "ITC",
-              "An experiment for --scene_course_draws: stages 0 and 1 sampled with the "
-              "replay's stage state and texture words");
 
 namespace native {
 
@@ -49,8 +45,8 @@ gpu::AddressMode AddressMode(uint32_t mode) {
 
 // A draw texture's sampler states as a stage's sampler (render/state.cpp's
 // ApplySamplerState and MapSampler): a filter is linear when it's linear or
-// anisotropic (4). The Texture carries no MaxAnisotropy, so anisotropic
-// filters are plain linear here.
+// anisotropic (4); anisotropic filters take their anisotropy from the
+// game's table by MaxAnisotropy.
 render::SamplerState SamplerFrom(const draws::Texture& t) {
   render::SamplerState m;
   m.address[0] = AddressMode(t.address_u);
@@ -63,6 +59,13 @@ render::SamplerState SamplerFrom(const draws::Texture& t) {
   m.min_filter = linear(t.min_filter) ? gpu::Filter::kLinear : gpu::Filter::kNearest;
   m.mip_mode = (t.mip_filter & 3) == 1 ? gpu::MipMode::kLinear : gpu::MipMode::kNearest;
   m.base_level_only = (t.mip_filter & 3) == 2;
+  if ((t.min_filter >> 2) != 0 || (t.mag_filter >> 2) != 0) {
+    const uint32_t aniso =
+        guest::LoadU32(schema::DeviceStateGlobals::anisotropy_table_address() +
+                       4 * (t.max_anisotropy & 0xFF)) & 7;
+    m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
+  }
+  m.mip_lod_bias = std::bit_cast<float>(t.lod_bias);
   return m;
 }
 }  // namespace
@@ -104,12 +107,6 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
-    {
-      // Kept for --scene_check_blocks.
-      std::vector<float>& copy = block_copies_[u.block];
-      copy.resize(u.size / 4);
-      std::memcpy(copy.data(), bytes, u.size & ~3u);
-    }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
       gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
@@ -244,58 +241,64 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
 }
 
-const SceneDraws::Program* SceneDraws::GetProgram(draws::Program program) {
-  const size_t n = size_t(program);
-  if (n >= programs_.size()) {
-    return nullptr;
-  }
-  if (!programs_made_[n]) {
-    programs_made_[n] = true;
-    Program& p = programs_[n];
-    switch (program) {
-      case draws::Program::kTest: {
-        gpu::ShaderDesc vs;
-        vs.stage = gpu::ShaderStage::kVertex;
-        vs.spirv = k_scene_test_vert;
-        vs.spirv_words = std::size(k_scene_test_vert);
-        vs.hlsl = k_hlsl_scene_test_vert;
-        vs.bindings = {{0, 16, false}};
-        vs.attributes = {{0, 0, gpu::Format::kR32G32B32A32Float, 0}};
-        gpu::ShaderDesc ps;
-        ps.stage = gpu::ShaderStage::kPixel;
-        ps.spirv = k_scene_test_frag;
-        ps.spirv_words = std::size(k_scene_test_frag);
-        ps.hlsl = k_hlsl_scene_test_frag;
-        p.vertex = backend_.CreateShader(vs);
-        p.pixel = backend_.CreateShader(ps);
-        p.textures = ps.textures;
-        p.samplers = ps.samplers;
+const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
+  Program* p = nullptr;
+  if (draw.program == draws::Program::kTest) {
+    p = &test_program_;
+    if (!test_program_made_) {
+      test_program_made_ = true;
+      gpu::ShaderDesc vs;
+      vs.stage = gpu::ShaderStage::kVertex;
+      vs.spirv = k_scene_test_vert;
+      vs.spirv_words = std::size(k_scene_test_vert);
+      vs.hlsl = k_hlsl_scene_test_vert;
+      vs.bindings = {{0, 16, false}};
+      vs.attributes = {{0, 0, gpu::Format::kR32G32B32A32Float, 0}};
+      gpu::ShaderDesc ps;
+      ps.stage = gpu::ShaderStage::kPixel;
+      ps.spirv = k_scene_test_frag;
+      ps.spirv_words = std::size(k_scene_test_frag);
+      ps.hlsl = k_hlsl_scene_test_frag;
+      p->vertex = backend_.CreateShader(vs);
+      p->pixel = backend_.CreateShader(ps);
+      p->textures = ps.textures;
+      p->samplers = ps.samplers;
+      for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+        p->stages[i] = uint8_t(i);
+      }
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: the scene test program wasn't made");
+      }
+    }
+  } else if (draw.program == draws::Program::kCourse) {
+    // The course's programs by kind and variant (draws/course.h), made the
+    // first time a draw needs one.
+    const uint32_t key = uint32_t(draw.course.kind) << 16 | draw.course.variant;
+    auto [it, made] = course_programs_.try_emplace(key);
+    p = &it->second;
+    if (made) {
+      gpu::ShaderDesc vs, ps;
+      if (scene_programs::Describe(draw.course, vs, ps)) {
+        p->vertex = backend_.CreateShader(vs);
+        p->pixel = backend_.CreateShader(ps);
+        p->textures = ps.textures;
+        p->samplers = ps.samplers;
+        const draws::course::TextureStages t = draws::course::TexturesOf(draw.course);
         for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
-          p.stages[i] = uint8_t(i);
+          p->stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
         }
-        break;
       }
-      default: {
-        gpu::ShaderDesc vs, ps;
-        if (scene_programs::Describe(program, vs, ps)) {
-          p.vertex = backend_.CreateShader(vs);
-          p.pixel = backend_.CreateShader(ps);
-          p.textures = ps.textures;
-          p.samplers = ps.samplers;
-          const scene_programs::Textures t = scene_programs::TexturesOf(program);
-          for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
-            p.stages[i] = i < t.count ? t.stages[i] : uint8_t(i);
-          }
-        }
-        break;
+      if (!p->vertex || !p->pixel) {
+        ITC_LOG_ERROR("native renderer: the course program {} variant {:03X} wasn't made",
+                      draws::course::KindName(draw.course.kind), draw.course.variant);
+      } else {
+        ITC_LOG_INFO("native renderer: course program made: {} variant {:03X}: {}",
+                     draws::course::KindName(draw.course.kind), draw.course.variant,
+                     scene_programs::Name(draw.course));
       }
-    }
-    if (!p.vertex || !p.pixel) {
-      ITC_LOG_ERROR("native renderer: scene program {} wasn't made", n);
     }
   }
-  const Program& p = programs_[n];
-  return p.vertex && p.pixel ? &p : nullptr;
+  return p && p->vertex && p->pixel ? p : nullptr;
 }
 
 uint32_t SceneDraws::ClassObject(uint32_t id) {
@@ -332,23 +335,8 @@ gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t bindi
       if (!object) {
         return nullptr;
       }
-      if (ITC_FLAG(scene_layer_samplers_from_replay)) {
-        const uint32_t* words = render::TextureDescriptor(stage);
-        std::copy(words, words + 6, fetch_[binding]);
-      } else {
-        render::TextureFetchWords(stage, object, fetch_[binding]);
-      }
+      render::TextureFetchWords(stage, object, fetch_[binding]);
       return layer_arrays_->View(texture.value, stage, end_pass_);
-    }
-    case draws::TextureKind::kReplayStage: {
-      // The replay's stage as it is now (the bridge): its descriptor, looked
-      // up as the replay's own bind would.
-      if (texture.value >= 26) {
-        return nullptr;
-      }
-      const uint32_t* words = render::TextureDescriptor(texture.value);
-      std::copy(words, words + 6, fetch_[binding]);
-      return textures_->GetView(fetch_[binding], type, texture.value);
     }
     case draws::TextureKind::kGameTexture:
       // The object's fetch words as SetTexture would give a stage, looked up
@@ -368,13 +356,7 @@ gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t
   // fetch_[binding] was set by ResolveView for the binding's texture (its
   // level range; a cube clamps to the edge).
   render::SamplerState& state = sampler_states_[binding];
-  state = texture.kind == draws::TextureKind::kReplayStage && texture.value < 26
-              ? render::StageSampler(texture.value)
-              : SamplerFrom(texture);
-  if (texture.kind == draws::TextureKind::kLayerClass &&
-      ITC_FLAG(scene_layer_samplers_from_replay)) {
-    state = render::StageSampler(binding);  // an experiment: stages 0, 1 bind 0, 1
-  }
+  state = SamplerFrom(texture);
   return textures_->GetSampler(state, fetch_[binding]);
 }
 
@@ -398,8 +380,8 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
     views_[i] = ResolveView(draw.textures[i], i, program.stages[i], program.textures[i]);
     if (!views_[i] && placeholders_ && draw.textures[i].kind != draws::TextureKind::kNone &&
         draw.textures[i].kind != draws::TextureKind::kLayerClass) {
-      // A game texture or the replay's stage that can't be had: the
-      // replay's placeholder (white), as its own draws bind.
+      // A game texture that can't be had: the replay's placeholder
+      // (white), as its own draws bind.
       const gpu::ImageType type = program.textures[i];
       views_[i] = placeholders_[type == gpu::ImageType::k3D     ? 1
                                 : type == gpu::ImageType::kCube ? 2
@@ -455,7 +437,7 @@ void SceneDraws::PrepareList(uint32_t list) {
   sets_.assign(list_draws.size(), nullptr);
   resolved_.assign(list_draws.size(), false);
   for (size_t i = 0; i < list_draws.size(); i++) {
-    const Program* program = GetProgram(list_draws[i].program);
+    const Program* program = GetProgram(list_draws[i]);
     if (program) {
       resolved_[i] = MakeTextureSet(*program, list_draws[i], sets_[i]);
     }
@@ -472,108 +454,6 @@ bool SceneDraws::Wants(uint32_t list, const PassInfo& pass) const {
   }
 }
 
-void SceneDraws::CheckBlocks(const draws::Draw& d) {
-  // Each of the course blocks' slots against the replay's constants at the
-  // marker (what its own draw would have read): which parts differ.
-  namespace c = draws::course;
-  const render::Constants& k = render::ShaderConstants();
-  struct Part {
-    const char* name;
-    uint32_t block;      // d.blocks index
-    uint32_t slot;       // first slot in the block
-    uint32_t stage;      // 0 vertex, 1 pixel
-    uint32_t constant;   // first constant
-    uint32_t count;      // slots
-  };
-  static constexpr Part kParts[] = {
-      {"matWVPVS", 0, c::pass::kViewProjection, 0, 0, 4},
-      {"EyePos", 0, c::pass::kEye, 1, 4, 1},
-      {"lights c5-c62", 2, c::lights::kPixelFirst, 1, 5, 58},
-      {"matTXVPVS", 2, c::lights::kTextureProjection, 0, 70, 8},
-      {"matPLVPVS", 2, c::lights::kProjector, 0, 87, 4},
-      {"matPLMVPVS", 2, c::lights::kProjectorMasks, 0, 119, 16},
-      {"ProjectionPos", 2, c::lights::kProjectionPos, 1, 68, 2},
-      {"shadowMapSize", 2, c::lights::kShadowMapSize, 1, 77, 1},
-      {"MatColorVS", 3, c::material::kMatColorVS, 0, 13, 1},
-      {"PS c63-c67", 3, c::material::kBaseColor, 1, 63, 5},
-  };
-  check_draws_++;
-  for (size_t i = 0; i < std::size(kParts); i++) {
-    const Part& p = kParts[i];
-    auto it = block_copies_.find(d.blocks[p.block]);
-    if (it == block_copies_.end()) {
-      continue;
-    }
-    bool same = true;
-    float ours = 0, theirs = 0;
-    uint32_t at = 0;
-    for (uint32_t n = 0; n < p.count * 4 && same; n++) {
-      const size_t o = size_t(p.slot) * 4 + n;
-      ours = o < it->second.size() ? it->second[o] : 0.0f;
-      theirs = k.floats[p.stage][p.constant + n / 4][n % 4];
-      if (std::abs(ours - theirs) > 1e-4f * std::max(1.0f, std::abs(theirs))) {
-        same = false;
-        at = n;
-      }
-    }
-    if (!same) {
-      check_differs_[i]++;
-      if (check_logged_[i]++ < 4) {
-        ITC_LOG_INFO("native renderer: our draws' check: {} differs ({} {}: component {}: ours "
-                     "{}, the replay's {})",
-                     p.name, p.stage ? "PS c" : "VS c", p.constant + at / 4, at, ours, theirs);
-      }
-    }
-  }
-  // UseProjTex (PS b0) against the pass block's flag.
-  if (auto it = block_copies_.find(d.blocks[0]); it != block_copies_.end()) {
-    const bool ours = it->second.size() > c::pass::kFlags * 4 &&
-                      it->second[c::pass::kFlags * 4] != 0.0f;
-    const bool theirs = (k.bool_loop.bools[1][0] & 1u) != 0;
-    if (ours != theirs) {
-      check_differs_[14]++;
-      if (check_logged_[14]++ < 4) {
-        ITC_LOG_INFO("native renderer: our draws' check: UseProjTex ours {}, the replay's {}",
-                     ours, theirs);
-      }
-    }
-  }
-  // Each binding's texture words against the replay stage's (stages other
-  // than the layer classes').
-  {
-    const Program* program = GetProgram(d.program);
-    for (uint32_t i = 0; program && i < program->textures.size(); i++) {
-      const uint32_t stage = program->stages[i];
-      if (d.textures[i].kind == draws::TextureKind::kLayerClass) {
-        continue;
-      }
-      uint32_t ours[6];
-      if (d.textures[i].kind == draws::TextureKind::kGameTexture) {
-        render::TextureFetchWords(stage, d.textures[i].value, ours);
-      } else {
-        std::copy(render::TextureDescriptor(stage), render::TextureDescriptor(stage) + 6, ours);
-      }
-      const uint32_t* theirs = render::TextureDescriptor(stage);
-      if (std::memcmp(ours, theirs, sizeof(ours)) != 0) {
-        check_differs_[15]++;
-        if (check_logged_[15]++ < 6) {
-          ITC_LOG_INFO("native renderer: our draws' check: stage {}'s texture (kind {}) words "
-                       "{:08X} {:08X}, the replay's {:08X} {:08X}",
-                       stage, uint32_t(d.textures[i].kind), ours[0], ours[1], theirs[0], theirs[1]);
-        }
-      }
-    }
-  }
-  if (check_draws_ % 20000 == 0) {
-    std::string line;
-    for (size_t i = 0; i < std::size(kParts); i++) {
-      line += std::format(" {} {}", kParts[i].name, check_differs_[i]);
-    }
-    line += std::format(" UseProjTex {} textures {}", check_differs_[14], check_differs_[15]);
-    ITC_LOG_INFO("native renderer: our draws' check: {} draws; differing:{}", check_draws_, line);
-  }
-}
-
 void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   if (!Wants(list, pass)) {
     return;
@@ -585,7 +465,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     resolved_.assign(packet_->lists[list].draws.size(), false);
     sets_.assign(resolved_.size(), nullptr);
     for (size_t i = 0; i < resolved_.size(); i++) {
-      const Program* program = GetProgram(packet_->lists[list].draws[i].program);
+      const Program* program = GetProgram(packet_->lists[list].draws[i]);
       resolved_[i] = program && program->textures.empty() && !program->samplers;
     }
     prepared_list_ = list;
@@ -602,7 +482,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       texture_skips_total_++;
       continue;
     }
-    const Program* program = GetProgram(d.program);
+    const Program* program = GetProgram(d);
     auto mesh = meshes_.find(d.mesh);
     if (!program || mesh == meshes_.end() || !mesh->second.vertices || !mesh->second.indices) {
       other_skips_total_++;
@@ -617,58 +497,30 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     desc.vertex = program->vertex;
     desc.pixel = program->pixel;
     desc.topology = uint32_t(gpu::Topology::kTriangleList);
+    // The draw's state, as the game thread gives it (depth only in passes
+    // with a depth target).
     desc.cull_mode = d.state.cull;
-    desc.front_clockwise = 1;
+    desc.front_clockwise = d.state.front_clockwise;
     desc.z_enable = pass.depth && d.state.z_enable;
     desc.z_write = pass.depth && d.state.z_write;
-    desc.z_func = d.state.z_func;
+    desc.z_func = pass.depth ? d.state.z_func : 0;
     desc.blend_enable = d.state.blend;
-    desc.src_color = uint32_t(d.state.blend ? gpu::BlendFactor::kSrcAlpha : gpu::BlendFactor::kOne);
-    desc.dst_color =
-        uint32_t(d.state.blend ? gpu::BlendFactor::kOneMinusSrcAlpha : gpu::BlendFactor::kZero);
-    desc.color_op = uint32_t(gpu::BlendOp::kAdd);
-    desc.src_alpha = uint32_t(gpu::BlendFactor::kOne);
-    desc.dst_alpha = uint32_t(gpu::BlendFactor::kZero);
-    desc.alpha_op = uint32_t(gpu::BlendOp::kAdd);
-    desc.write_mask = 0xF;
-    if (d.state.from_replay) {
-      // The bridge: the replay's state at the marker, as its own draws map
-      // it (Passes' pipeline key).
-      const render::RenderStates& states = render::States();
-      desc.cull_mode = uint32_t(states.cull);
-      desc.front_clockwise = states.front_clockwise;
-      bool z_enable = pass.depth && states.z_enable;
-      const bool z_write = pass.depth && states.z_write;
-      if (z_enable && !z_write && states.z_func == gpu::CompareOp::kAlways) {
-        z_enable = false;
-      }
-      desc.z_enable = z_enable;
-      desc.z_write = z_write;
-      desc.z_func = pass.depth ? uint32_t(states.z_func) : 0;
-      const render::BlendState& blend = states.blend[0];
-      desc.src_color = uint32_t(blend.src_color);
-      desc.dst_color = uint32_t(blend.dst_color);
-      desc.color_op = uint32_t(blend.color_op);
-      desc.src_alpha = uint32_t(blend.src_alpha);
-      desc.dst_alpha = uint32_t(blend.dst_alpha);
-      desc.alpha_op = uint32_t(blend.alpha_op);
-      desc.blend_enable =
-          !(blend.src_color == gpu::BlendFactor::kOne && blend.dst_color == gpu::BlendFactor::kZero &&
-            blend.color_op == gpu::BlendOp::kAdd && blend.src_alpha == gpu::BlendFactor::kOne &&
-            blend.dst_alpha == gpu::BlendFactor::kZero && blend.alpha_op == gpu::BlendOp::kAdd);
-      desc.write_mask = states.color_write[0] & 0xF;
-      if (alpha_logged_ < 8 && (states.alpha_test != last_alpha_.test ||
-                                states.alpha_func != last_alpha_.func ||
-                                states.alpha_ref != last_alpha_.ref)) {
-        // What the material block's alpha test should agree with (step 3:
-        // the game thread writes it from the record; its function assumed).
-        alpha_logged_++;
-        last_alpha_ = {states.alpha_test, states.alpha_func, states.alpha_ref};
-        ITC_LOG_INFO("native renderer: our draws: the replay's alpha test at a marker: {} "
-                     "(function {}, reference {})",
-                     states.alpha_test, uint32_t(states.alpha_func), states.alpha_ref);
-      }
+    if (d.state.blend) {
+      desc.src_color = d.state.src_color;
+      desc.dst_color = d.state.dst_color;
+      desc.color_op = d.state.color_op;
+      desc.src_alpha = d.state.src_alpha;
+      desc.dst_alpha = d.state.dst_alpha;
+      desc.alpha_op = d.state.alpha_op;
+    } else {
+      desc.src_color = uint32_t(gpu::BlendFactor::kOne);
+      desc.dst_color = uint32_t(gpu::BlendFactor::kZero);
+      desc.color_op = uint32_t(gpu::BlendOp::kAdd);
+      desc.src_alpha = uint32_t(gpu::BlendFactor::kOne);
+      desc.dst_alpha = uint32_t(gpu::BlendFactor::kZero);
+      desc.alpha_op = uint32_t(gpu::BlendOp::kAdd);
     }
+    desc.write_mask = d.state.write_mask & 0xF;
     desc.color_format = uint32_t(pass.color_format);
     desc.depth = pass.depth;
     desc.samples = pass.samples;
@@ -682,9 +534,6 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
         auto it = blocks_.find(d.blocks[b]);
         blocks[b] = it != blocks_.end() ? it->second : nullptr;
       }
-    }
-    if (ITC_FLAG(scene_check_blocks) && d.state.from_replay) [[unlikely]] {
-      CheckBlocks(d);
     }
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
