@@ -55,6 +55,11 @@ struct RenderState {
   uint8_t src_color = 1, dst_color = 0, color_op = 0;
   uint8_t src_alpha = 1, dst_alpha = 0, alpha_op = 0;
   uint8_t write_mask = 0xF;     // the color target's channels
+  // A depth bias of the draw's own (else the pass's, as the replay has it
+  // at the marker): the game's render states 208 (DepthBias) and 204
+  // (SlopeScaleDepthBias, times 16: render::RenderStates' units).
+  uint8_t own_depth_bias = 0;
+  float depth_bias_constant = 0.0f, depth_bias_slope = 0.0f;
   bool operator==(const RenderState&) const = default;
 };
 

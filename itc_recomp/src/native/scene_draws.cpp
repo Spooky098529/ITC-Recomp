@@ -716,12 +716,18 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       }
       backend_.SetScissor(r);
     }
-    // The draw's own depth bias, else the pass's.
+    // The draw's own depth bias (draws::Draw::depth_bias: the game's units,
+    // the slope a render state's; or RenderState::own_depth_bias: the slope
+    // already in D3D's slope-scale units), else the pass's.
     if (pass.depth) {
-      const float constant = d.depth_bias.set ? d.depth_bias.constant * pass.bias_constant_scale
-                                              : pass.bias_constant;
-      const float slope =
-          d.depth_bias.set ? d.depth_bias.slope * pass.bias_slope_scale : pass.bias_slope;
+      float constant = pass.bias_constant, slope = pass.bias_slope;
+      if (d.depth_bias.set) {
+        constant = d.depth_bias.constant * pass.bias_constant_scale;
+        slope = d.depth_bias.slope * pass.bias_slope_scale;
+      } else if (d.state.own_depth_bias) {
+        constant = d.state.depth_bias_constant * pass.bias_constant_scale;
+        slope = d.state.depth_bias_slope * (pass.bias_slope_scale / 16.0f);
+      }
       if (constant != bias_constant || slope != bias_slope) {
         backend_.SetDepthBias(constant, slope);
         bias_constant = constant;

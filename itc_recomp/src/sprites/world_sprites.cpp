@@ -11,6 +11,9 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/sprites/sprites.h"
+#include "gpu/types.h"
+#include "render/state.h"
 #include "hooks/lifted_call.h"
 #include "interpolation/blend_state.h"
 #include "lifted/originals.h"
@@ -20,6 +23,9 @@
 #include <bit>
 #include <cstring>
 #include <initializer_list>
+#include <optional>
+#include <span>
+#include <vector>
 
 // AllocateSlots' entry's (src/interpolation/blend_state.cpp): its native
 // allocation and its diagnostics.
@@ -410,6 +416,104 @@ void Copy64(uint32_t to, uint32_t from) {
   guest::StoreWords(to, 16, words);
 }
 
+
+// What the overlays' chunks leave to the pass (the states in effect where
+// the render queue replays them, the same at every overlay chunk; read from
+// the replay's state at their draws, docs/shader-rework-step4-sprites.md).
+constexpr uint8_t kOverlayZFunc = 6;      // gpu::CompareOp: greater or equal
+constexpr uint32_t kOverlayCull = 0;      // render state 56 when +72 is 3 or above
+constexpr uint32_t kOverlayMipFilter = 1;  // sampler state 24
+constexpr uint32_t kOverlayAddress = 0;    // sampler states 0, 4, 8
+
+// --scene_sprites_draws (docs/shader-rework-step4-sprites.md): the sprite or
+// list drawn by our renderer. The object's states as OpenAndRecordStates
+// records them (its +72 the cull mode, its +68 the blend), the states the
+// recording leaves to the pass as they are where its chunk is replayed
+// (z test on, greater or equal; the blend's operation add; the sampler's
+// mip filter and addressing: see the notes), the transform its object's
+// matrix times the camera pass's view-projection (as OpenAndRecordStates'
+// Multiply), and a chunk holding only the list's marker handed to the render
+// queue at the layer and key (minus the transform's c3.z) the chunk had.
+uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t camera,
+                    uint32_t layer, std::span<const draws::sprites::Vertex> vertices) {
+  const schema::OverlaySprite o(object);
+  uint32_t a[16], b[16], product[16];
+  guest::LoadWords(object, 16, a);
+  guest::LoadWords(schema::CameraPass(camera).view_projection_address(), 16, b);
+  matrix_math::MultiplyWords(product, a, b);
+  lifted::VectorFloatMode();
+  draws::sprites::Sprite sprite;
+  sprite.transform = reinterpret_cast<const float*>(product);
+  draws::RenderState& st = sprite.state;
+  st.z_enable = 1;
+  st.z_write = 0;
+  st.z_func = kOverlayZFunc;
+  // Render state 56 by +72: none, 2 or 6 (the 360's cull numbers: bits 0-1
+  // the faces culled, bit 2 the front clockwise); 3 and above leave it.
+  const uint32_t cull_mode = o.address_mode();
+  const uint32_t cull = cull_mode == 0 ? 0 : cull_mode == 1 ? 2 : cull_mode == 2 ? 6 : kOverlayCull;
+  st.cull = uint8_t(cull & 3);
+  st.front_clockwise = (cull & 4) != 0;
+  // Render states 72 and 76 by +68 (the 360's blend factor numbers).
+  uint32_t src = 6, dst = 1;
+  switch (o.blend_mode()) {
+    case 0: case 1: case 3: src = 6; dst = 7; break;
+    case 4: src = 1; dst = 1; break;
+    default: break;
+  }
+  st.blend = 1;
+  st.src_color = st.src_alpha = uint8_t(render::BlendFactor(src));
+  st.dst_color = st.dst_alpha = uint8_t(render::BlendFactor(dst));
+  st.color_op = st.alpha_op = uint8_t(gpu::BlendOp::kAdd);
+  sprite.texture.kind = draws::TextureKind::kGameTexture;
+  sprite.texture.value = texture;
+  sprite.texture.min_filter = sprite.texture.mag_filter = 1;  // sampler states 20, 16
+  sprite.texture.mip_filter = kOverlayMipFilter;
+  sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
+      kOverlayAddress;
+  const uint32_t list = draws::sprites::Add(sprite, vertices);
+  // The render and sampler states OpenAndRecordStates records, left to the
+  // chunks after it (its end states come after command 36: never run).
+  using Slot = draws::sprites::Slot;
+  Slot before[16];
+  uint32_t n = 0;
+  const uint32_t blend_mode = o.blend_mode();
+  const uint32_t pairs = 3 + (cull_mode < 3 ? 1 : 0) + (blend_mode == 0 ? 4 : 2);
+  before[n++] = {1, pairs, 0, 0};
+  before[n++] = {96, 0, 0, 0};
+  before[n++] = {60, 1, 0, 0};
+  before[n++] = {48, 0, 0, 0};
+  if (cull_mode < 3) {
+    before[n++] = {56, cull, 0, 0};
+  }
+  if (blend_mode == 0) {
+    before[n++] = {72, 1, 0, 0};
+    before[n++] = {76, 0, 0, 0};
+  }
+  before[n++] = {72, src, 0, 0};
+  before[n++] = {76, dst, 0, 0};
+  before[n++] = {2, 2, 0, 0};
+  before[n++] = {0, 20, 1, 0};
+  before[n++] = {0, 16, 1, 0};
+  const std::optional<uint32_t> header =
+      draws::sprites::RecordMarker(r.List(), list, std::span<const Slot>(before, n));
+  if (!header) {
+    return 0;
+  }
+  const uint32_t queue = G::render_queue();
+  const uint32_t submit = schema::RenderQueue(queue).vtable().add();
+  return r.Submit(submit, queue, *header, layer, -double(std::bit_cast<float>(product[14])));
+}
+
+// A vertex for our draws: x, y, z from `position` (360 order), the packed
+// color, u and v (as Vertex moves them).
+draws::sprites::Vertex OurVertex(uint32_t position, uint32_t color, double u, double v) {
+  uint32_t p[3];
+  guest::LoadWords(position, 3, p);
+  auto moved = [](uint32_t bits) { return float(double(std::bit_cast<float>(bits))); };
+  return {moved(p[0]), moved(p[1]), moved(p[2]), color, float(u), float(v)};
+}
+
 }  // namespace
 
 uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camera,
@@ -417,6 +521,22 @@ uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camer
   ITC_NATIVE_RUNNING("sub_821281A8 Sprite::Record");
   const uint32_t frame = lifted_call::PushFrame(sp, 272);
   Recorder r(frame, r13);
+  if (draws::sprites::Enabled()) {
+    // The quad as two triangles in its strip's order and winding (0, 1, 2
+    // and 2, 1, 3), as the merged lists draw theirs.
+    const uint32_t corners = schema::OverlaySprite(sprite).corners_address();
+    const double u0 = double(guest::LoadFloat(sprite + 208));
+    const double v0 = double(guest::LoadFloat(sprite + 212));
+    const double u1 = double(guest::LoadFloat(sprite + 216));
+    const double v1 = double(guest::LoadFloat(sprite + 220));
+    const draws::sprites::Vertex q[4] = {
+        OurVertex(corners, Pack(sprite + 144), u0, v0),
+        OurVertex(corners + 16, Pack(sprite + 160), u1, v0),
+        OurVertex(corners + 32, Pack(sprite + 176), u0, v1),
+        OurVertex(corners + 48, Pack(sprite + 192), u1, v1)};
+    const draws::sprites::Vertex tri[6] = {q[0], q[1], q[2], q[2], q[1], q[3]};
+    return SubmitOurs(r, sprite, guest::LoadU32(sprite + 224), camera, layer, tri);
+  }
   const Opened opened =
       OpenAndRecordStates(r, sprite, guest::LoadU32(sprite + 224), camera);
   const uint32_t vertices = QuadStates(r);
@@ -443,11 +563,34 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
     count = kMaxSprites;
   }
   Recorder r(frame, r13);
-  const Opened opened =
-      OpenAndRecordStates(r, list, guest::LoadU32(list + kListState), camera);
   const double end = double(G::size_scale());
   const double zero = double(G::zero());
   const double one = double(G::one());
+  if (draws::sprites::Enabled()) {
+    // Each sprite's quad as two triangles in its strip's order and winding,
+    // as the merged lists draw them (an empty list draws nothing, as the
+    // original's chunk with no draw).
+    if (count == 0) {
+      return 0;
+    }
+    static std::vector<draws::sprites::Vertex> vertices;
+    vertices.clear();
+    for (uint32_t i = 0; i < count; i++) {
+      const uint32_t corners = schema::OverlaySprite(list).corners_address() + 64 * i;
+      const Coordinates c =
+          ListCoordinates(guest::LoadU32(list + 66080 + 4 * i),
+                          guest::LoadU32(list + 64080 + 4 * i), one, end, zero);
+      const draws::sprites::Vertex q[4] = {
+          OurVertex(corners, Pack(corners + 32000), c.f0, c.f12),
+          OurVertex(corners + 16, Pack(corners + 32016), c.f13, c.f12),
+          OurVertex(corners + 32, Pack(corners + 32032), c.f0, c.f11),
+          OurVertex(corners + 48, Pack(corners + 32048), c.f13, c.f11)};
+      vertices.insert(vertices.end(), {q[0], q[1], q[2], q[2], q[1], q[3]});
+    }
+    return SubmitOurs(r, list, guest::LoadU32(list + kListState), camera, layer, vertices);
+  }
+  const Opened opened =
+      OpenAndRecordStates(r, list, guest::LoadU32(list + kListState), camera);
   // The list (on its overlay's stack, up to its count word) and the frame's
   // +80 to +208 translated once, not word by word for each sprite; nullptr
   // where not plain (then as before). The frame never overlaps the list.
