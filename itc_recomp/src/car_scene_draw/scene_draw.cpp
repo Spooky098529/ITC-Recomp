@@ -3,9 +3,8 @@
 // its 1,696-byte frame with the original's temporaries at their offsets
 // (frame interpolation pairs the matrices it builds by guest address), its
 // callees' plain C++ inside the checks their diagnostics' wraps put around
-// the originals, and the command list chunks recorded with the original's
-// calls (the render manager's getters before every command list call, as
-// the original makes them).
+// the originals. Its projection and shared texture chunks aren't recorded
+// (step 5, docs/shader-rework.md): their values go straight to our draws.
 //
 // Part 4a: the set-up and both paths' records. Part 4b: the pass loop and
 // the end (marked below).
@@ -122,8 +121,9 @@ class SceneDraw {
 
   void SetUp(uint32_t matrix);
   // Each returns the original's r24 at loc_820C7C50 (Car::DrawUpdate's
-  // callees get it): the last record's chunk where it was drawn, else its
-  // scene model (first path) or its camera pass (second path).
+  // callees get it, and ignore it): 0 where the last record's projection
+  // was handed over (the original's chunk, not recorded), else its scene
+  // model (first path) or its camera pass (second path).
   uint64_t FirstPath();
   uint64_t SecondPath();
   // Part 4b: the pass descriptions' loop (loc_820C7C50) and the end.
