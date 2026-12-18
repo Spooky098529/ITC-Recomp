@@ -22,6 +22,11 @@ ITC_FLAG_BOOL(scene_course_draws, false, "ITC",
               "programs and blocks instead of the 360 command list's replay (needs "
               "--merge_draws)");
 
+ITC_FLAG_BOOL(scene_course_no_alpha_test, false, "ITC",
+              "A debugging aid for --scene_course_draws: our draws' alpha test off");
+ITC_FLAG_INT32(scene_course_z_func, -1, "ITC",
+               "A debugging aid for --scene_course_draws: our draws' depth function (a "
+               "gpu::CompareOp; -1 the pass's)");
 ITC_FLAG_STRING(scene_course_draws_only, "", "ITC",
                 "A debugging aid for --scene_course_draws: only programs whose name "
                 "(\"<kind> pair <n>\", the kind as draws/course.h's KindName, e.g. "
@@ -128,6 +133,9 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
                                         ? float(draws::course::kAlphaFunc)
                                         : 7.0f;
   m[material::kAlphaTest * 4 + 1] = float(in.alpha_ref & 0xFF) * (1.0f / 255.0f);
+  if (ITC_FLAG(scene_course_no_alpha_test)) [[unlikely]] {
+    m[material::kAlphaTest * 4 + 0] = 7.0f;  // always
+  }
   const scenery_batches::Group& g = *in.group;
   if (!g.material_block) {
     if (!g_spare_blocks.empty()) {
@@ -153,7 +161,8 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
   d.state.front_clockwise = uint8_t((in.cull >> 2) & 1);
   d.state.z_enable = 1;
   d.state.z_write = 1;
-  d.state.z_func = draws::course::kZFunc;
+  d.state.z_func = ITC_FLAG(scene_course_z_func) >= 0 ? uint8_t(ITC_FLAG(scene_course_z_func))
+                                                     : draws::course::kZFunc;
   {
     // The blend table's word, laid out as a blend control (render/state.cpp's
     // Decode): the 360's factor and operation numbers, made the renderer's.
