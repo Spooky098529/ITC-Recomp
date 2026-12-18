@@ -885,7 +885,7 @@ in-between frames from it with interpolation's blends patched in. Since the
 shader rework's step 5 (2026-12-18, on `merged-objects`) the kept frame,
 interpolation's draw-state code and their flags (`--tick_replay`,
 `--interpolate_draw_state`, `--force_even_frame_pace`) are gone: frames above
-30 fps repeat the tick's frame until step 6's new interpolation.
+30 fps repeat the tick's frame until step 7's new interpolation.
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).
@@ -1093,7 +1093,7 @@ on by default (marked experimental in `itc.toml`, which also turns logging
 off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
 since the shader rework's step 5 (2026-12-18), interpolation's draw-state
 code is deleted with the replay it was built on (`interpolate_draw_state`
-is gone): frames above 30 fps repeat the tick's frame until step 6.
+is gone): frames above 30 fps repeat the tick's frame until step 7.
 Our renderer always draws the glow (`--glow`, the emulated GPU's switch
 from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
 defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in

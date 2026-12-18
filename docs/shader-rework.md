@@ -133,7 +133,11 @@ them. No patches inside recorded blocks.
 4. **The other systems one at a time:** cars, shadows, sprites and
    billboards, the HUD and UI movies, post effects.
 5. **The queue and its replay removed** once nothing records into it.
-6. **A new interpolation** for the new path, possibly in the shaders
+6. **Fewer uploads a frame** (the user's call, 2026-12-18, before the new
+   interpolation): measure what our renderer uploads each frame, by system,
+   against step 0's ~1.45 MB (~215 KB of it new), and make every system
+   keep its data on the GPU, re-sent only when its owner changes it.
+7. **A new interpolation** for the new path, possibly in the shaders
    (previous and current values, a per-frame amount; "The design").
 
 ### Step 3 in detail (2026-12-18)
@@ -741,7 +745,7 @@ Two parts:
 2. **The queue removed** (after the merge): the command list, the render
    queue, the 0x44 marker, the replay and their flags deleted; the render
    thread walks the packet's passes and draws their lists. Interpolation's
-   draw-state code goes with the replay (step 6 makes a new one).
+   draw-state code goes with the replay (step 7 makes a new one).
 
 The check: an attract race's 150 frames from tick 300 against the
 baseline before the swarm (`--merge_draws=true --max_fps=30`), and the
@@ -772,7 +776,7 @@ render queue's command handling and the replay are deleted.
   `--force_even_frame_pace`, the blend state's and glow's flags (gone from
   `itc.toml`, the launcher and the tools). Races still pace to `--max_fps`
   with render-only passes; frames above 30 fps repeat the tick's frame
-  until step 6. `--tick_replay_dump_frames` now dumps each drawn frame.
+  until step 7. `--tick_replay_dump_frames` now dumps each drawn frame.
 - **The replay** (f98ad993, f533dc15): the queue's chunk walk and pass list
   sorting, the command handlers and single commands
   (`graphics/replay_commands.*`, `hooks/replay_commands.*`,
@@ -869,7 +873,8 @@ Left:
 - **Docs:** the README's interpolation bullet is out of date; the
   `docs/functions/` rows for the functions moved, ported or made named
   stops are not yet written (for the user's review).
-- **Step 6**, the new interpolation, when the user asks: until then frames
+- **Step 6**, fewer uploads a frame (measured first), then **step 7**, the
+  new interpolation, when the user asks: until then frames
   above 30 fps repeat the tick's frame.
 
 ### Step 4's state (2026-12-18)
