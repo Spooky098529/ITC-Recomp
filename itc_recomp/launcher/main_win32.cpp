@@ -590,7 +590,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 8 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 9 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -602,6 +602,8 @@ class Window {
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
     Check(page, "motion_blur", "Motion blur", true, field, y);
+    y += kRow;
+    Check(page, "hdr", "HDR (the glow's brightest lights)", true, field, y);
     y += kRow;
     Check(page, "car_reflections", "Car reflections", true, field, y);
     y += kRow;

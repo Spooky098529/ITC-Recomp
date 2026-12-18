@@ -51,7 +51,8 @@ namespace {
 constexpr gpu::Format kDepthFormat = gpu::Format::kD32FloatS8Uint;
 
 // The main view, which is shown: its surface (the scene target's, at the
-// screen's 1280 x 720: pitch 1280, 2x MSAA, 7e3 color, drawn as RGBA16F).
+// screen's 1280 x 720: pitch 1280, 2x MSAA, 7e3 color drawn as RGBA16F, or
+// 8-bit color with --hdr=false).
 constexpr uint32_t kMainViewPitch = 1280;
 // What's shown is copied into an image of this size.
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
@@ -1328,8 +1329,8 @@ void Passes::DrawSceneList(uint32_t list) {
   pass.color_format = color ? color->format : gpu::Format::kUndefined;
   pass.depth = depth != nullptr;
   pass.samples = color ? color->samples : depth->samples;
-  pass.main_view = color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1 &&
-                   color->format == gpu::Format::kR16G16B16A16Float;
+  // (Its color float, or 8-bit with --hdr=false.)
+  pass.main_view = color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1;
   if (!s.scene->Wants(list, pass)) {
     return;
   }

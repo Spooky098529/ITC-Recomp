@@ -52,6 +52,12 @@ renderer = "vulkan"
 # slower PCs). The glow around lights is always drawn.
 motion_blur = true
 
+# HDR: the 3D view drawn in floating point, as the game does, keeping the
+# brightest lights above white for the glow and the motion blur. false
+# draws it in plain 8-bit color, as the screen: lighter on the GPU, the
+# glow a little dimmer around the brightest lights.
+hdr = true
+
 # The chase camera moves in and out with the car's speed changes. At high
 # speed the speed wobbles a little every tick, and the game's camera moves in
 # and out with it (the game's own behavior). true smooths that wobble out;

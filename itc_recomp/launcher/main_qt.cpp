@@ -304,6 +304,7 @@ class Window : public QWidget {
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
+    form->addRow("", Check("hdr", "HDR (the glow's brightest lights)", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
     form->addRow("HUD and menu filter",
