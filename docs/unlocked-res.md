@@ -47,10 +47,12 @@ cockpit view).
 - Each target is drawn at its guest size times a scale
   (`Target::scale`); viewports, scissors, resolve rectangles and the depth
   bias slope are scaled by it.
-- The 3D view (1024x576 in the game, 80% of the frame) gets 1.25 times the
-  frame's scale at any size other than the default, so it's drawn at the
-  frame's resolution and the game's upscale draw becomes a one-to-one
-  copy. At the default size it's the console's 1024x576, upscaled.
+- The 3D view is the frame's size (since 2026-12-18, on `merged-objects`:
+  the game's scene target is made at 1280x720 instead of the 360's
+  1024x576, its post effects with it, and its last draw copies it one to
+  one, texture coordinates 1.0 instead of 0.8; "Later: a more native
+  approach" below). Before, it was 1024x576 and upscaled, and drawn 1.25
+  times the frame's scale at other sizes so the upscale became a copy.
 - Resolve destinations are made at the scale of the target resolved into
   them, one image per scale (the upscale's source `1ECB9000` is also where
   the menus resolve their frame, at the frame's scale); draws sample the
@@ -124,6 +126,17 @@ reads) stays as the game has it.
 - The README and release notes for players.
 
 ## Later: a more native approach
+
+Done in part (2026-12-18, `merged-objects`): no upscale. The scene target
+(`SceneTarget::SceneTarget`, `app_start_up/scene_target.cpp`) is 1280x720,
+the single view's post effects (`PostEffects::Create`'s table entries 0 to
+3) too, and `SceneTarget::RecordPasses` resolves the whole view and draws
+it over the frame one to one; the renderer's 1.25 scale for the main view
+is gone. What's left is that copy: the 3D view's samples averaged and its
+float color put into the 8-bit frame before the HUD. `--hdr=false`
+(`hdr` in `itc.toml`) makes the view in the game's 8-bit format instead
+(the glow loses the parts above white; an attract race looked the same).
+The rest of this section is from before.
 
 The game builds its frame in two images: the 3D view (HDR, 2x MSAA, where
 the post-processing runs) and the 1280x720 frame (8-bit, where the HUD is
