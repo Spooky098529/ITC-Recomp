@@ -8,6 +8,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <unordered_map>
 #include <vector>
 
@@ -87,6 +88,9 @@ class SceneDraws {
     // Each binding's game sampler stage (its fetch words' and sampler
     // state's; draws::course::TexturesOf), else the binding's own number.
     uint8_t stages[draws::kMaxTextures] = {};
+    // FamilyProgram::texture_scales_block: the binding given the textures'
+    // reader scales, -1 none.
+    int8_t texture_scales_block = -1;
   };
   // The draw's program (made the first time; null if it can't be).
   const Program* GetProgram(const draws::Draw& draw);
@@ -150,6 +154,11 @@ class SceneDraws {
   uint64_t prepared_frame_ = 0;
   std::vector<gpu::TextureSet*> sets_;
   std::vector<bool> resolved_;
+  // Each draw's reader scales block (Program::texture_scales_block), and the
+  // blocks made for them by their 12 floats' bits (set once, kept).
+  std::vector<gpu::Block*> scale_blocks_;
+  std::map<std::array<uint32_t, 12>, gpu::Block*> scale_block_cache_;
+  gpu::Block* ScaleBlock(const Program& program);
   // The last set made this frame, reused by draws binding the same.
   struct LastSet {
     gpu::Shader* shader = nullptr;
