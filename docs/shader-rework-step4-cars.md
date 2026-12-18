@@ -42,31 +42,60 @@ Checked: an attract race, 150 frames from tick 300 against the baseline
 frames differ, by at most 6 pixels (scattered dots). Not checked: the
 menus (the user's).
 
-## Step 5: what's left (still recorded into the command list)
+## Step 5 (part 1, the cars' last draws, 2026-12-18): what moved
 
-- **Groups with a blended material** (render state 3 not one, zero: the
-  lamps' lenses and glows, the glass, the plate's additive layer; group 1
-  mostly, key 270, and key 14): recorded as before with the object's
-  constants and the lights, in the same `Model::Draw`. Drawn ours, the
-  lamps' and plate's surfaces came out ~0.6 as bright as the replay's (the
-  same blend, depth and alpha states as the replay's draws in `draws.txt`;
-  the cause not found yet).
-- **The depth pre-pass** (`RecordShapeDepth` at `key_depth`, bucket 163):
-  the replay's; its shaders are the pass head's, not yet known.
-- **The morphed (skinned) shapes** (the wheels' and cockpit's morph,
-  `car_draw/morph.cpp`: `Model::QueueJobRelease`'s command 22 too) and any
-  part whose mesh can't be made: the whole `Model::Draw` recorded as before,
-  with step 4's merged plans.
-- **The merged plans** (`part_batches.cpp`) now only take parts of a
-  `Model::Draw` that falls back to its recording, so a car draws a draw a
-  material: more draws than step 4's runs (not measured). Joining our
-  part draws again is for later.
-- **`CarScene::Draw`'s chunks** (`car_scene_draw/scene_draw.cpp`: the
-  projection and light chunks, the shared textures): frame state read by
-  the course and the cars through their keyed values; left for the frame's
-  structure.
-- **The light kit's LEDs and spots** (lifted, never seen in play), and the
-  cars' depth draws for shadows (`DrawShapeDepth`: the shadows unit).
+Nothing of a car's `Model::Draw` is recorded into the command list any
+more; each list's marker chunk is still handed to the render queue.
+
+- **Blended groups** (the lamps' lenses and glows, the glass, the plate's
+  additive layer; group 1 at key 270, and key 14) drawn ours. The ~0.6
+  brightness was a naming bug in `compile_scene.py`: shaders were named
+  `<stem>_<stage>_<n>` with `n` counted per source file, so `unlit.frag`'s
+  and `lit.frag`'s first two pixel shaders were both `car_ps_0` and
+  `car_ps_1`, and the lit one (compiled last) stood in for the unlit
+  programs (B0F0, F3C0, 806B): the additive lamp and plate layers were
+  multiplied by the lighting. A name already taken now takes the next
+  free number (the other systems' names unchanged); the cars' programs
+  regenerated (`generated_scene_cars*.h`, 33 shaders). Group 1 takes the
+  frame's alpha test at its key (the frame heads' state, `StateAtKey`),
+  group 0 the material's; sampler 6 as the last material left it.
+- **The depth pre-pass** (`RecordShapeDepth` at `key_depth`, bucket 163)
+  drawn ours (`RecordPartDepth`): group 0's materials without render state
+  96, our `part.vert` (the same vertex shader as the color draws, the
+  course's lesson against depth fighting), no color written, Z written,
+  the record's cull.
+- **Skinned shapes**: `Model::MorphShape` and `SkinShape` always blend in
+  place (no job queued), and the shape's blended streams are drawn as a
+  frame mesh rebuilt each draw (`PartMesh::skinned`). `Model::QueueJobRelease`
+  records no command 22: it does the command's work itself (unless the job
+  says released: wait, mark, then delete it at a release a packet later,
+  `draws::PacketSerial`).
+- **No fallback**: `Model::Draw` no longer records anything itself. A part
+  ours can't take (no program or mesh) isn't drawn, with a warning (none
+  in an attract race); a material that sets no textures (`kNone`) takes
+  the textures the last car material set. `ModelDrawRecorded` and the
+  merged plans' use from it are gone: `part_batches.cpp` builds no runs
+  any more (dead code, to remove with step 4's leftovers).
+- **`CarScene::Draw`'s chunks**: already recorded nothing (its projection
+  chunk and shared textures are values the lists read).
+- **The light kit's LEDs, spots and `LightKit::ChaseLevel`** (never seen
+  in play) ported by reading their lifted code (`car_draw/light_kit.cpp`,
+  `LightPointsDrawLeds`, `LightPointsDrawSpots`; `blink.cpp`,
+  `LightKitChaseLevel`, `LightKitPhase`): `SetAlpha`, then `CarPart::Draw`
+  ours, so they record nothing either.
+
+Checked: an attract race, 150 frames from tick 300 against the baseline:
+61 frames differ, the largest by 272 pixels (scattered dots on the
+course, none around the cars' lamps or plate); no part not drawn; the
+replay's draws at tick 300 (`draws.txt`) hold none of the cars' (27 left,
+none a car's). Not
+checked: the menus (the user's), the LEDs and spots (never in a race).
+
+## Step 5: what's left
+
+- The cars' depth draws for shadows (`DrawShapeDepth`: the shadows unit).
+- `part_batches.cpp`, dead since the fallback went; joining our part
+  draws again (a draw a material now) is for later.
 - **D3D11:** the HLSL is generated, not built or run on Windows.
 
 ## What moved: the merged car parts

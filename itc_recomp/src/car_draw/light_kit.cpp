@@ -1,12 +1,13 @@
 // The light kit's draw as plain C++ (docs/functions/car-draw.md:
 // SceneLights::Draw, LightPoints::DrawFront, DrawSides, DrawRear and their
-// neons); see car_draw.h. The LEDs and spots (never seen in play) are guest
-// calls from the original's frames. Built with -ffp-model=strict
+// neons, LEDs and spots); see car_draw.h. The LEDs and spots, never seen in
+// play, ported by reading their lifted code. Built with -ffp-model=strict
 // (CMakeLists.txt): the floats are stored as the translated code's single
 // to double to single.
 
 #include "car_draw/car_draw.h"
 
+#include "base/fmadds.h"
 #include "base/log.h"
 #include "guest.h"
 #include "interpolation/blend_state.h"
@@ -66,20 +67,17 @@ struct GroupSites {
   float (Record::*fade)() const;
   float (Record::*rate)() const;
   uint32_t last;  // the spots' last mode + 1
-  uint32_t leds, spots;
-  uint32_t spots_copy, spots_call, leds_copy, leds_call, neon_copy;
+  uint32_t spots_copy, leds_copy, neon_copy;
   uint32_t neon_draw;  // the neon's CarPart::Draw call's return address
+  uint32_t leds_draw, spots_draw;  // the LEDs' and spots' CarPart::Draw calls' (one each)
 };
 constexpr GroupSites kSites[3] = {
     {&Record::front_mode, &Record::front_on, &Record::front_fade, &Record::front_rate, 10,
-     0x820DCC70, 0x820DCF98, 0x820DDB34, 0x820DDB48, 0x820DDB58, 0x820DDB6C,
-     0x820DDB7C, 0x820DCC64},
+     0x820DDB34, 0x820DDB58, 0x820DDB7C, 0x820DCC64, 0x820DCD80, 0x820DD028},
     {&Record::sides_mode, &Record::sides_on, &Record::sides_fade, &Record::sides_rate, 12,
-     0x820DD110, 0x820DD438, 0x820DDBE4, 0x820DDBF8, 0x820DDC08, 0x820DDC1C,
-     0x820DDC2C, 0x820DD104},
+     0x820DDBE4, 0x820DDC08, 0x820DDC2C, 0x820DD104, 0x820DD220, 0x820DD4CC},
     {&Record::rear_mode, &Record::rear_on, &Record::rear_fade, &Record::rear_rate, 10,
-     0x820DD620, 0x820DD948, 0x820DDC94, 0x820DDCA8, 0x820DDCB8, 0x820DDCCC,
-     0x820DDCDC, 0x820DD614},
+     0x820DDC94, 0x820DDCB8, 0x820DDCDC, 0x820DD614, 0x820DD730, 0x820DD9D8},
 };
 
 const GroupSites& Sites(LightGroup which) {
@@ -132,6 +130,161 @@ Left LightPointsDrawNeon(const Calls& calls, LightGroup which, uint32_t stack,
   return left;
 }
 
+// --- The LEDs and spots ---
+
+namespace {
+
+constexpr uint32_t kLedsFrame = 160;
+constexpr uint32_t kSpotsFrame = 144;
+constexpr uint32_t kLedCount = 11;
+constexpr uint32_t kSpotCount = 6;
+constexpr uint32_t kRecordSize = 240;
+constexpr uint32_t kLedRecords = 256;    // records 1 to 11: +4 the model, +228 the shape
+constexpr uint32_t kSpotRecords = 2896;  // records 12 to 17
+
+// CarPart::Draw(record, view_projection, block + 16, 0, 0) ours, else its
+// original from `frame`; what it leaves into `left`.
+void DrawPoint(const Calls& calls, uint32_t frame, uint32_t record, uint32_t view_projection,
+               uint32_t block, uint32_t lr, Left& left) {
+  const auto draw = CarPartDraw(calls, frame, record, view_projection, block + 16, 0, 0, 0, 0);
+  if (!draw) {
+    const uint64_t regs[5] = {record, view_projection, block + 16, 0, 0};
+    calls.call(kCarPartDraw, regs, 5, frame, lr);
+    left = Left{true, 0};
+  } else if (draw->queued) {
+    left = Left{true, 0};
+  } else {
+    left = Left{false, draw->r3};
+  }
+}
+
+// PartModel::SetAlpha on a point record's model and shape, then its draw.
+void DrawPointAt(const Calls& calls, uint32_t frame, uint32_t record, double level,
+                 uint32_t view_projection, uint32_t block, uint32_t lr, Left& left) {
+  material_passes::SetAlpha(Load(record + 4), Load(record + 228), level, frame);
+  DrawPoint(calls, frame, record, view_projection, block, lr, left);
+}
+
+}  // namespace
+
+Left LightPointsDrawLeds(const Calls& calls, LightGroup which, uint32_t stack, uint32_t group,
+                         uint64_t counter, uint32_t block, uint32_t view_projection) {
+  switch (which) {
+    case LightGroup::kFront: {
+      ITC_NATIVE_RUNNING("sub_820DCC70 LightPoints::DrawFrontLeds");
+      break;
+    }
+    case LightGroup::kSides: {
+      ITC_NATIVE_RUNNING("sub_820DD110 LightPoints::DrawSidesLeds");
+      break;
+    }
+    case LightGroup::kRear: {
+      ITC_NATIVE_RUNNING("sub_820DD620 LightPoints::DrawRearLeds");
+      break;
+    }
+  }
+  const GroupSites& sites = Sites(which);
+  const uint32_t frame = Frame(stack, kLedsFrame);
+  const Record record = schema::LightPoints(group).record();
+  const uint32_t mode = (record.*sites.mode)();
+  const double t = LightKitPhase(counter, double((record.*sites.rate)()));
+  const uint32_t first = group + kLedRecords;
+  Left left;
+  left.r3 = group;
+  // Modes 4 to 6: a chase, LED k at ChaseLevel's index k + 1 (up) or 10 - k
+  // (down), the record's rate read again for each.
+  const auto chase = [&](bool up) {
+    for (uint32_t k = 0; k < kLedCount; k++) {
+      const double rate = double((record.*sites.rate)());
+      const int32_t index = up ? int32_t(k + 1) : int32_t(kLedCount - 1 - k);
+      const double level = LightKitChaseLevel(counter, rate, int32_t(kLedCount), index);
+      DrawPointAt(calls, frame, first + k * kRecordSize, level, view_projection, block,
+                  sites.leds_draw, left);
+    }
+  };
+  // Modes 2 and 3: every LED at one level.
+  const auto all = [&](double level) {
+    for (uint32_t k = 0; k < kLedCount; k++) {
+      DrawPointAt(calls, frame, first + k * kRecordSize, level, view_projection, block,
+                  sites.leds_draw, left);
+    }
+  };
+  const double half = Lfs(0x82001BE4);
+  switch (mode) {
+    case 2:
+      all(Lfs(kOne));
+      break;
+    case 3: {
+      const double scale = Lfs(0x820021E8);
+      all(t < half ? double(float(t * scale))
+                   : base::FmaddsNegated(double(float(t - half)), scale, -Lfs(kOne)));
+      break;
+    }
+    case 4:
+      chase(t < half);
+      break;
+    case 5:
+      chase(true);
+      break;
+    case 6:
+      chase(false);
+      break;
+    default:
+      break;
+  }
+  return left;
+}
+
+Left LightPointsDrawSpots(const Calls& calls, LightGroup which, uint32_t stack, uint32_t group,
+                          uint32_t block, uint32_t view_projection) {
+  switch (which) {
+    case LightGroup::kFront: {
+      ITC_NATIVE_RUNNING("sub_820DCF98 LightPoints::DrawFrontSpots");
+      break;
+    }
+    case LightGroup::kSides: {
+      ITC_NATIVE_RUNNING("sub_820DD438 LightPoints::DrawSidesSpots");
+      break;
+    }
+    case LightGroup::kRear: {
+      ITC_NATIVE_RUNNING("sub_820DD948 LightPoints::DrawRearSpots");
+      break;
+    }
+  }
+  const GroupSites& sites = Sites(which);
+  const uint32_t frame = Frame(stack, kSpotsFrame);
+  const uint32_t first = group + kSpotRecords;
+  const double one = Lfs(kOne);
+  Left left;
+  for (uint32_t k = 0; k < kSpotCount; k++) {
+    const uint32_t record = first + k * kRecordSize;
+    left.r3 = material_passes::SetAlpha(Load(record + 4), Load(record + 228), one, frame);
+  }
+  const uint32_t mode = (schema::LightPoints(group).record().*sites.mode)();
+  // The spots each mode draws, in the original's order.
+  static constexpr uint8_t kAll[] = {0, 1, 2, 3, 4, 5};
+  static constexpr uint8_t kFour[] = {0, 1, 4, 5};
+  static constexpr uint8_t kOuter[] = {0, 5};
+  static constexpr uint8_t kFirstTwo[] = {0, 1};
+  static constexpr uint8_t kFirstThree[] = {0, 1, 2};
+  const uint8_t* spots = nullptr;
+  uint32_t count = 0;
+  const bool sides = which == LightGroup::kSides;
+  switch (mode) {
+    case 7: spots = kAll; count = 6; break;
+    case 8: spots = kFour; count = 4; break;
+    case 9: spots = kOuter; count = 2; break;
+    case 10: if (sides) { spots = kFirstTwo; count = 2; } break;
+    case 11: if (sides) { spots = kFirstThree; count = 3; } break;
+    default: break;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    DrawPoint(calls, frame, first + spots[i] * kRecordSize, view_projection, block,
+              sites.spots_draw, left);
+  }
+  return left;
+}
+
 // --- LightPoints::DrawFront, DrawSides, DrawRear ---
 
 Left LightPointsDraw(const Calls& calls, LightGroup which, uint32_t stack,
@@ -164,16 +317,12 @@ Left LightPointsDraw(const Calls& calls, LightGroup which, uint32_t stack,
     return LightPointsDrawNeon(calls, which, frame, group, counter, block, frame + 208,
                                caller_r24, caller_r28);
   }
-  // The LEDs (modes 2 to 6) and spots (7 up), never seen in play: their
-  // originals from this frame.
+  // The LEDs (modes 2 to 6) and spots (7 up), never seen in play.
   const bool leds = mode < 7;
   const uint32_t copy = frame + (leds ? 80 : 144);
   Memcpy(calls, copy, view_projection, 64, frame, leds ? sites.leds_copy : sites.spots_copy);
-  const uint64_t regs[4] = {group, counter, block, copy};
-  calls.call(leds ? sites.leds : sites.spots, regs, 4, frame,
-             leds ? sites.leds_call : sites.spots_call);
-  left.in_ctx = true;
-  return left;
+  return leds ? LightPointsDrawLeds(calls, which, frame, group, counter, block, copy)
+              : LightPointsDrawSpots(calls, which, frame, group, block, copy);
 }
 
 // --- SceneLights::Draw ---

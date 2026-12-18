@@ -51,7 +51,7 @@ ITC_FLAG_BOOL(native_car_draw, true, "ITC",
               "BlinkTimers::Advance as --per_tick_blink_timers says) with LightPoints::DrawFront "
               "sub_820DDAE8, DrawSides sub_820DDB98, DrawRear sub_820DDC48 and their neons "
               "sub_820DCC10, sub_820DD0B0 and sub_820DD5C0 (no adapters: only it calls them; the "
-              "LEDs and spots guest calls), the parts' small draws "
+              "LEDs, spots and LightKit::ChaseLevel natively too), the parts' small draws "
               "(PartsPoints::DrawFrontBumperLights sub_820DE1C8, DrawRearBumperLights "
               "sub_820DE3C0, DrawLeftDoorPanel sub_820DE6E0, DrawDoorWindows02 sub_820DE760, "
               "DrawRightDoorPanel sub_820DE8C8, DrawDoorWindows01 sub_820DE948, DrawDoorsBody "
