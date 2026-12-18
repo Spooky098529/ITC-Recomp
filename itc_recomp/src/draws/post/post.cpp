@@ -124,6 +124,27 @@ void Add(uint32_t list, uint64_t site, const Quad& quad) {
   draws::Add(list, d);
 }
 
+void AddVertices(uint32_t list, uint64_t site, const Vertices& vertices) {
+  if (Skipped(vertices.kind) || vertices.vertex_count == 0) [[unlikely]] {
+    return;
+  }
+  Draw d;
+  d.program = Program::kPost;
+  d.variant = vertices.kind;
+  d.state = vertices.state;
+  d.mesh = FrameMesh({vertices.vertices, size_t(vertices.vertex_count) * vertex::kStride},
+                     vertex::kStride);
+  d.vertex_count = vertices.vertex_count;
+  d.topology = vertices.topology;
+  for (uint32_t i = 0; i < vertices.texture_count && i < 5; i++) {
+    d.textures[i] = vertices.textures[i];
+  }
+  if (vertices.constants) {
+    d.blocks[kDrawBlock] = BlockFor(site, *vertices.constants);
+  }
+  draws::Add(list, d);
+}
+
 void RecordMarker(uint32_t command_list, uint32_t list) {
   // The ops before the draw first (draws/frame/frame.h's pending chain).
   frame::FlushPending(command_list);
