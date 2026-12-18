@@ -111,9 +111,9 @@ def defines_of(kind, variant, bits):
             pixel.append("VERTEX_ALPHA")
         pixel += shades
     elif kind == "kVertexColorWorld":
-        if not on("kTwoTextures"):
-            raise SystemExit("vertex_color_world has two textures in every variant")
-        pixel += detail
+        if on("kTwoTextures"):
+            vertex.append("TWO_TEXTURES")
+            pixel += ["TWO_TEXTURES"] + detail
         if on("kVertexAlpha"):
             pixel.append("VERTEX_ALPHA")
         pixel += shades

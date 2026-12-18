@@ -2,9 +2,10 @@
 // (docs/shader-rework.md, step 3: the kind "vertex_color_world"). See
 // course_vertex_color_world.vert.
 //
-// Two textures from the group's layer arrays: a base (texture 0) and a
-// detail (texture 1) over it, each scaled by its ModTexAlpha component and
-// shaded by the vertex color. On top, one of:
+// A base texture (texture 0) and, with TWO_TEXTURES, a detail (texture 1)
+// over it, each scaled by its ModTexAlpha component and shaded by the
+// vertex color (the group's layer arrays, or a lone material's own
+// textures at layer 0). On top, one of:
 //   ENV_CUBE      a reflection from a cube map, by MatParam.y, where the
 //                 detail doesn't cover it (pairs 2021-2026)
 //   POINT_LIGHTS  the course's four point lights, diffuse only, added to
@@ -15,17 +16,23 @@
 //   SHADE_BASE, SHADE_DETAIL, SHADE_RESULT   what the shade multiplies:
 //                                the base, the detail, the result (any set)
 //   VERTEX_ALPHA                 the vertex alpha scales the detail's
-//                                coverage
+//                                coverage (the alpha with the base alone)
+//   TWO_TEXTURES                 the detail is there
 // The pairs: 2021 DETAIL_ADD VERTEX_ALPHA SHADE_BASE ENV_CUBE;
 // 2022 DETAIL_BLEND VERTEX_ALPHA SHADE_RESULT ENV_CUBE;
 // 2023 DETAIL_BLEND VERTEX_ALPHA SHADE_DETAIL SHADE_RESULT ENV_CUBE;
 // 2024 DETAIL_ADD VERTEX_ALPHA ENV_CUBE;
 // 2025 DETAIL_BLEND VERTEX_ALPHA SHADE_DETAIL ENV_CUBE;
 // 2026 DETAIL_BLEND VERTEX_ALPHA ENV_CUBE;
-// 2036 and 2043 DETAIL_ADD SHADE_BASE POINT_LIGHTS.
+// 2027 VERTEX_ALPHA SHADE_RESULT ENV_CUBE (one texture);
+// 2035 and 2042 SHADE_RESULT POINT_LIGHTS (one texture);
+// 2036 and 2043 DETAIL_ADD SHADE_BASE POINT_LIGHTS;
+// 2037 and 2044 DETAIL_BLEND SHADE_RESULT POINT_LIGHTS;
+// 2038 and 2045 DETAIL_BLEND SHADE_DETAIL SHADE_RESULT POINT_LIGHTS;
+// 2040 and 2047 DETAIL_BLEND SHADE_DETAIL POINT_LIGHTS.
 #version 450
 
-#if defined(DETAIL_ADD) == defined(DETAIL_BLEND)
+#if defined(TWO_TEXTURES) && defined(DETAIL_ADD) == defined(DETAIL_BLEND)
 #error "define one of DETAIL_ADD and DETAIL_BLEND"
 #endif
 #if defined(ENV_CUBE) && defined(POINT_LIGHTS)
@@ -47,7 +54,7 @@ layout(set = 1, binding = 2, std140) uniform CourseLights {
 // (x the compare function, gpu::CompareOp, 7 always passing; y the
 // reference, 0-1).
 layout(set = 1, binding = 3, std140) uniform CourseMaterial {
-  vec4 slots[8];
+  vec4 slots[COURSE_MATERIAL_SLOTS];
 } material_block;
 
 const int kPassEye = 8;
@@ -64,6 +71,7 @@ const int kLightSpotCone = 27;     // c32: full inside the cosine x, (cosine - y
 const int kLightColor = 42;        // c47: rgb, w over 0.5 when the light is on
 
 // --- Textures (set 3: the views, then a sampler for each) ---
+#ifdef TWO_TEXTURES
 layout(set = 3, binding = 0) uniform texture2DArray base_texture;    // stage 0
 layout(set = 3, binding = 1) uniform texture2DArray detail_texture;  // stage 1
 #ifdef ENV_CUBE
@@ -74,6 +82,16 @@ layout(set = 3, binding = 5) uniform sampler environment_sampler;
 #else
 layout(set = 3, binding = 2) uniform sampler base_sampler;
 layout(set = 3, binding = 3) uniform sampler detail_sampler;
+#endif
+#else
+layout(set = 3, binding = 0) uniform texture2DArray base_texture;    // stage 0
+#ifdef ENV_CUBE
+layout(set = 3, binding = 1) uniform textureCube environment_texture;  // stage 6
+layout(set = 3, binding = 2) uniform sampler base_sampler;
+layout(set = 3, binding = 3) uniform sampler environment_sampler;
+#else
+layout(set = 3, binding = 1) uniform sampler base_sampler;
+#endif
 #endif
 
 // --- From the vertex stage ---
@@ -143,12 +161,13 @@ void main() {
   // The surface: the base, the detail over it.
   vec2 texture_scale = material_block.slots[kMaterialTextureScale].xy;
   vec4 base = texture(sampler2DArray(base_texture, base_sampler), vec3(uvs.xy, float(layers.x)));
-  vec4 detail =
-      texture(sampler2DArray(detail_texture, detail_sampler), vec3(uvs.zw, float(layers.y)));
   vec3 color = base.rgb * texture_scale.x;
 #ifdef SHADE_BASE
   color *= shade;
 #endif
+#ifdef TWO_TEXTURES
+  vec4 detail =
+      texture(sampler2DArray(detail_texture, detail_sampler), vec3(uvs.zw, float(layers.y)));
   vec3 detail_color = detail.rgb * texture_scale.y;
 #ifdef SHADE_DETAIL
   detail_color *= shade;
@@ -165,6 +184,16 @@ void main() {
 #endif
   // The alpha is the two textures' alphas, unscaled by the vertex's.
   float alpha = clamp(base.a + detail.a, 0.0, 1.0);
+#else
+  // The base alone: nothing covers the reflection; the vertex alpha scales
+  // the alpha.
+  vec4 detail = vec4(0.0);
+#ifdef VERTEX_ALPHA
+  float alpha = clamp(base.a * vertex_color.a, 0.0, 1.0);
+#else
+  float alpha = clamp(base.a, 0.0, 1.0);
+#endif
+#endif
 #ifdef SHADE_RESULT
   color *= shade;
 #endif

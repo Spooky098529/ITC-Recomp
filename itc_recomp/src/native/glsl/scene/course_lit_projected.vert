@@ -15,13 +15,15 @@
 // --- blocks (set 1; draws/course.h) ---------------------------------------------
 layout(set = 1, binding = 0, std140) uniform ScenePass { vec4 scene_pass[COURSE_PASS_SLOTS]; };
 layout(set = 1, binding = 2, std140) uniform SceneLights { vec4 scene_lights[COURSE_LIGHTS_SLOTS]; };
-layout(set = 1, binding = 3, std140) uniform SceneMaterial { vec4 scene_material[8]; };
+layout(set = 1, binding = 3, std140) uniform SceneMaterial { vec4 scene_material[COURSE_MATERIAL_SLOTS]; };
 
 const int kPassViewProjection = 0;       // pass::kViewProjection, 4 rows
 const int kLightsTextureProjection = 58; // lights::kTextureProjection, 2 x 4 rows
 const int kLightsProjector = 66;         // lights::kProjector, 4 rows
 const int kLightsProjectorMasks = 70;    // lights::kProjectorMasks, 4 x 4 rows
 const int kMaterialColor = 0;            // material::kMatColorVS
+const int kMaterialTexOffsets = COURSE_MATERIAL_TEX_OFFSETS;  // a lone material's offsets
+const int kMaterialAlone = COURSE_MATERIAL_ALONE;  // x: drawn alone
 
 // --- the vertex (draws/course.h, vertex::) ---------------------------------------
 layout(location = 0) in vec4 in_position;  // w 1
@@ -63,9 +65,13 @@ void main() {
 
   v_world = world.xyz;
   v_normal = in_normal.xyz;
-  v_uv.xy = in_uv0 + in_offsets01.xy;
+  // A material drawn alone: its own textures (layer 0) and offsets (its
+  // vertices' words aren't its own).
+  bool alone = scene_material[kMaterialAlone].x != 0.0;
+  vec4 offsets = alone ? scene_material[kMaterialTexOffsets] : in_offsets01;
+  v_uv.xy = in_uv0 + offsets.xy;
 #ifdef HAS_TX1
-  v_uv.zw = in_uv1 + in_offsets01.zw;
+  v_uv.zw = in_uv1 + offsets.zw;
 #else
   v_uv.zw = vec2(0.0);
 #endif
@@ -75,5 +81,5 @@ void main() {
   v_projector0 = lights_matrix(kLightsTextureProjection) * world;
   v_projector1 = lights_matrix(kLightsTextureProjection + 4) * world;
   for (int i = 0; i < 4; i++) v_mask[i] = lights_matrix(kLightsProjectorMasks + 4 * i) * world;
-  v_layers = in_layers;
+  v_layers = alone ? uvec2(0u) : in_layers;
 }

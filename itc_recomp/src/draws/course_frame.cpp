@@ -22,7 +22,7 @@
 #include "schema/scenery_lists.h"
 
 ITC_FLAG_BOOL(scene_course_draws_black, false, "ITC",
-              "A debugging aid for --scene_course_draws: our course draws drawn black, to "
+              "A debugging aid: our course draws drawn black, to "
               "see where their geometry lands");
 
 namespace draws::course_frame {
@@ -202,6 +202,15 @@ Blocks BlocksFor(uint32_t camera_pass) {
 Blocks Current() { return BlocksFor(g_current); }
 
 uint32_t CurrentPass() { return g_current < kCameraPasses ? g_current : kCameraPasses; }
+
+bool MatchesCurrent(uint32_t view_projection) {
+  if (g_current >= kCameraPasses) {
+    return false;
+  }
+  Vec4 m[4];
+  LoadVec4s(view_projection, 4, m);
+  return std::memcmp(m, &g_passes[g_current].pass[pass_slots::kViewProjection], sizeof(m)) == 0;
+}
 
 const ProjectionTexture* ProjectionTextures(uint32_t camera_pass) {
   static const ProjectionTexture kNone[kProjectionSamplers] = {};

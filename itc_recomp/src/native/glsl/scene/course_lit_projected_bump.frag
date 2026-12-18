@@ -28,7 +28,7 @@
 // --- blocks (draws/course.h; set 1, bindings 0, 2 and 3) ---------------------
 const int kPassSlots = COURSE_PASS_SLOTS;     // pass::kSlots
 const int kLightsSlots = COURSE_LIGHTS_SLOTS;   // lights::kSlots
-const int kMaterialSlots = 8;  // material::kSlots
+const int kMaterialSlots = COURSE_MATERIAL_SLOTS;  // material::kSlots
 
 layout(set = 1, binding = 0, std140) uniform CoursePass { vec4 pass_slots[kPassSlots]; };
 layout(set = 1, binding = 2, std140) uniform CourseLights { vec4 light_slots[kLightsSlots]; };

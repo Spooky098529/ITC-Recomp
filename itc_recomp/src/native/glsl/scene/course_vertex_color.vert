@@ -18,7 +18,9 @@ const int kPassSlots = COURSE_PASS_SLOTS;
 layout(set = 1, binding = 0, std140) uniform CoursePass { vec4 pass_slots[kPassSlots]; };
 // Block 3: the material.
 const int kMaterialColor = 0;  // MatColorVS
-const int kMaterialSlots = 8;
+const int kMaterialSlots = COURSE_MATERIAL_SLOTS;
+const int kMaterialTexOffsets = COURSE_MATERIAL_TEX_OFFSETS;  // a lone material's offsets
+const int kMaterialAlone = COURSE_MATERIAL_ALONE;  // x: drawn alone
 layout(set = 1, binding = 3, std140) uniform CourseMaterial {
   vec4 material_slots[kMaterialSlots];
 };
@@ -49,11 +51,15 @@ void main() {
   gl_Position = vec4(clip.x, -clip.y, clip.z, clip.w);
 
   out_color = in_color * material_slots[kMaterialColor];
-  out_uv.xy = in_uv0 + in_offsets01.xy;
+  // A material drawn alone: its own textures (layer 0) and offsets (its
+  // vertices' words aren't its own).
+  bool alone = material_slots[kMaterialAlone].x != 0.0;
+  vec4 offsets = alone ? material_slots[kMaterialTexOffsets] : in_offsets01;
+  out_uv.xy = in_uv0 + offsets.xy;
 #ifdef TWO_TEXTURES
-  out_uv.zw = in_uv1 + in_offsets01.zw;
+  out_uv.zw = in_uv1 + offsets.zw;
 #else
   out_uv.zw = vec2(0.0);
 #endif
-  out_layers = in_layers;
+  out_layers = alone ? uvec2(0u) : in_layers;
 }

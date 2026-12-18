@@ -82,7 +82,7 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
 }
 
 ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
-              "A debugging aid for --scene_course_draws: a CPU copy of our meshes, each "
+              "A debugging aid for our course draws: a CPU copy of our meshes, each "
               "update checked against it (vertex updates may change only the layer words and "
               "offsets, indices must be below the vertex count), and the updates counted");
 

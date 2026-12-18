@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstring>
+#include <unordered_map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -17,21 +18,19 @@
 #include "render/state.h"
 #include "scenery_lists/batches.h"
 
-ITC_FLAG_BOOL(scene_course_draws, false, "ITC",
-              "docs/shader-rework.md, step 3: the course's merged groups drawn by our own "
-              "programs and blocks instead of the 360 command list's replay (needs "
-              "--merge_draws)");
+ITC_FLAG_DECLARE(bool, merge_draws);
+ITC_FLAG_DECLARE(bool, scenery_batches);
 
 ITC_FLAG_BOOL(scene_course_no_alpha_test, false, "ITC",
-              "A debugging aid for --scene_course_draws: our draws' alpha test off");
+              "A debugging aid for our course draws: their alpha test off");
 ITC_FLAG_INT32(scene_course_z_func, -1, "ITC",
-               "A debugging aid for --scene_course_draws: our draws' depth function (a "
+               "A debugging aid for our course draws: their depth function (a "
                "gpu::CompareOp; -1 the pass's)");
 ITC_FLAG_STRING(scene_course_draws_only, "", "ITC",
-                "A debugging aid for --scene_course_draws: only programs whose name "
+                "A debugging aid for our course draws: only programs whose name "
                 "(\"<kind> pair <n>\", the kind as draws/course.h's KindName, e.g. "
-                "\"lit_projected pair 2008\") contains this text are drawn by ours; the "
-                "others stay with the replay");
+                "\"lit_projected pair 2008\") contains this text are drawn; the others "
+                "aren't drawn at all");
 
 namespace draws::course_draws {
 
@@ -42,19 +41,41 @@ using draws::course::Kind;
 
 std::vector<uint32_t> g_spare_blocks;
 
+// A lone material's block (by its record; a record's words are the same in
+// every pass, and a model loaded again over the address finds its bytes
+// differing and sends them).
+struct LoneBlock {
+  uint32_t block = 0;
+  bool sent = false;
+  float bytes[material::kSlots * 4] = {};
+};
+std::unordered_map<uint32_t, LoneBlock> g_lone_blocks;
+
 // This frame's draws whose projection textures (samplers 8-11) are filled
-// at the hand-over: their list, camera pass and first projection binding.
+// at the hand-over: their list and index, camera pass and first projection
+// binding.
 struct Pending {
-  uint32_t list, camera_pass, binding;
+  uint32_t list, index, camera_pass, binding;
 };
 std::vector<Pending> g_pending;
 
 // Each shared pair's program logged once, with its shader objects.
 bool g_pair_logged[64] = {};
 
-struct Counts {
-  uint64_t drawn = 0, no_program = 0, no_blocks = 0, no_mesh = 0;
-} g_counts;
+Counts g_counts;
+
+// A draw's first binding of samplers 8-11 (UINT32_MAX: none).
+uint32_t ProjectionBinding(const draws::Draw& d) {
+  const draws::course::TextureStages t = draws::course::TexturesOf(d.course);
+  for (uint32_t i = 0; i < t.count && i < draws::kMaxTextures; i++) {
+    const uint32_t stage = t.stages[i];
+    if (stage >= course_frame::kProjectionSamplerFirst &&
+        stage < course_frame::kProjectionSamplerFirst + course_frame::kProjectionSamplers) {
+      return i;
+    }
+  }
+  return UINT32_MAX;
+}
 
 float Float(uint32_t bits) {
   float f;
@@ -64,7 +85,9 @@ float Float(uint32_t bits) {
 
 }  // namespace
 
-bool Enabled() { return ITC_FLAG(scene_course_draws); }
+bool Enabled() { return ITC_FLAG(merge_draws) && ITC_FLAG(scenery_batches); }
+
+const Counts& CountsSoFar() { return g_counts; }
 
 void ReleaseBlock(uint32_t block) {
   if (block) {
@@ -72,17 +95,23 @@ void ReleaseBlock(uint32_t block) {
   }
 }
 
-std::optional<uint32_t> Record(const GroupDraw& in) {
-  if (!in.vertex_object || !in.pixel_object) {
+std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
+  auto refuse = [&](Refusal r, uint64_t& count) -> std::optional<draws::Draw> {
+    count++;
+    if (why) {
+      *why = r;
+    }
     return std::nullopt;
+  };
+  if (!in.vertex_object || !in.pixel_object) {
+    return refuse(Refusal::kNoShaders, g_counts.no_shaders);
   }
   // The program: the kind of shader and its variant, by the shared pair the
   // record sets (a merged group's materials share it: it's in the group's
   // key).
   const draws::course::Program program = draws::course::ProgramOfPair(in.pair);
   if (program.kind == Kind::kNone) {
-    g_counts.no_program++;
-    return std::nullopt;
+    return refuse(Refusal::kNoProgram, g_counts.no_program);
   }
   if (in.pair >= 2000 && in.pair < 2000 + std::size(g_pair_logged) &&
       !g_pair_logged[in.pair - 2000]) [[unlikely]] {
@@ -95,23 +124,23 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
     const std::string name =
         std::string(draws::course::KindName(program.kind)) + " pair " + std::to_string(in.pair);
     if (name.find(only) == std::string::npos) {
-      return std::nullopt;
+      return refuse(Refusal::kNoProgram, g_counts.no_program);
     }
   }
   const course_frame::Blocks frame = course_frame::Current();
   if (!frame.pass || !frame.lights) {
-    g_counts.no_blocks++;
-    return std::nullopt;
+    return refuse(Refusal::kNoBlocks, g_counts.no_blocks);
   }
-  const auto range = scenery_batches::GroupMesh(*in.shape, *in.group);
+  const auto range = in.group ? scenery_batches::GroupMesh(*in.shape, *in.group)
+                     : in.copy ? scenery_batches::MaterialMesh(*in.copy, in.record)
+                               : std::nullopt;
   if (!range) {
-    g_counts.no_mesh++;
-    return std::nullopt;
+    return refuse(Refusal::kNoMesh, g_counts.no_mesh);
   }
 
-  // The group's material block: made once, sent again only when its bytes
-  // change (a material's animated color; the group is remade when its
-  // layers or offsets move).
+  // The material block (a group's, or a lone material's): made once, sent
+  // again only when its bytes change (a material's animated color; a group
+  // is remade when its layers or offsets move).
   std::array<float, material::kSlots * 4> m{};
   auto put = [&](uint32_t slot, const uint32_t words[4]) {
     for (uint32_t i = 0; i < 4; i++) {
@@ -136,21 +165,42 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
   if (ITC_FLAG(scene_course_no_alpha_test)) [[unlikely]] {
     m[material::kAlphaTest * 4 + 0] = 7.0f;  // always
   }
-  const scenery_batches::Group& g = *in.group;
-  if (!g.material_block) {
-    if (!g_spare_blocks.empty()) {
-      g.material_block = g_spare_blocks.back();
-      g_spare_blocks.pop_back();
-    } else {
-      g.material_block = draws::NewBlock();
-    }
-    g.material_sent = false;
+  // A lone material's own offsets, and the shaders told to read them.
+  if (!in.group) {
+    put(material::kTexOffsets, in.offsets);
+    m[material::kAlone * 4 + 0] = 1.0f;
   }
-  static_assert(sizeof(g.material_bytes) == sizeof(m));
-  if (!g.material_sent || std::memcmp(g.material_bytes, m.data(), sizeof(m)) != 0) {
-    draws::UpdateBlock(g.material_block, m.data(), uint32_t(sizeof(m)));
-    std::memcpy(g.material_bytes, m.data(), sizeof(m));
-    g.material_sent = true;
+  uint32_t material_block = 0;
+  if (in.group) {
+    const scenery_batches::Group& g = *in.group;
+    if (!g.material_block) {
+      if (!g_spare_blocks.empty()) {
+        g.material_block = g_spare_blocks.back();
+        g_spare_blocks.pop_back();
+      } else {
+        g.material_block = draws::NewBlock();
+      }
+      g.material_sent = false;
+    }
+    static_assert(sizeof(g.material_bytes) == sizeof(m));
+    if (!g.material_sent || std::memcmp(g.material_bytes, m.data(), sizeof(m)) != 0) {
+      draws::UpdateBlock(g.material_block, m.data(), uint32_t(sizeof(m)));
+      std::memcpy(g.material_bytes, m.data(), sizeof(m));
+      g.material_sent = true;
+    }
+    material_block = g.material_block;
+  } else {
+    LoneBlock& b = g_lone_blocks[in.record];
+    if (!b.block) {
+      b.block = draws::NewBlock();
+    }
+    static_assert(sizeof(b.bytes) == sizeof(m));
+    if (!b.sent || std::memcmp(b.bytes, m.data(), sizeof(m)) != 0) {
+      draws::UpdateBlock(b.block, m.data(), uint32_t(sizeof(m)));
+      std::memcpy(b.bytes, m.data(), sizeof(m));
+      b.sent = true;
+    }
+    material_block = b.block;
   }
 
   draws::Draw d{};
@@ -190,10 +240,9 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
   d.base_vertex = range->base_vertex;
   d.blocks[0] = frame.pass;
   d.blocks[2] = frame.lights;
-  d.blocks[3] = g.material_block;
+  d.blocks[3] = material_block;
   // The textures in the program's binding order (course.h's TexturesOf).
   const draws::course::TextureStages t = draws::course::TexturesOf(program);
-  uint32_t projections = UINT32_MAX;  // the first binding of samplers 8-11
   for (uint32_t i = 0; i < t.count && i < draws::kMaxTextures; i++) {
     const uint32_t stage = t.stages[i];
     draws::Texture& x = d.textures[i];
@@ -207,10 +256,12 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
       x.max_anisotropy = in.max_anisotropy;
       x.lod_bias = in.lod_bias;
     }
-    if (stage < 2) {
-      x.kind = g.classes[stage] ? draws::TextureKind::kLayerClass : draws::TextureKind::kNone;
-      x.value = g.classes[stage];
+    if (stage < 2 && in.group) {
+      x.kind = in.group->classes[stage] ? draws::TextureKind::kLayerClass
+                                        : draws::TextureKind::kNone;
+      x.value = in.group->classes[stage];
     } else if (stage < 4) {
+      // (A lone material's stages 0 and 1 too: its own textures, layer 0.)
       x.kind = draws::TextureKind::kGameTexture;
       x.value = in.textures[stage];
     } else if (stage == 6) {
@@ -227,27 +278,40 @@ std::optional<uint32_t> Record(const GroupDraw& in) {
       // The projection textures: filled at the hand-over (HandOver), when
       // the queue's chunks at the pass's key are known.
       x.kind = draws::TextureKind::kGameTexture;
-      if (projections == UINT32_MAX) {
-        projections = i;
-      }
     }
   }
-  const uint32_t list = draws::OpenList(draws::Target::kAny);
-  draws::Add(list, d);
-  if (projections != UINT32_MAX) {
-    g_pending.push_back({list, course_frame::CurrentPass(), projections});
-  }
   if (++g_counts.drawn % 200000 == 1) {
-    ITC_LOG_INFO("course_draws: {} group draws ours; refused: {} no program, {} no pass "
-                 "blocks, {} no mesh",
-                 g_counts.drawn, g_counts.no_program, g_counts.no_blocks, g_counts.no_mesh);
+    ITC_LOG_INFO("course_draws: {} draws ours; refused: {} no shaders, {} no program, {} no "
+                 "pass blocks, {} no mesh",
+                 g_counts.drawn, g_counts.no_shaders, g_counts.no_program, g_counts.no_blocks,
+                 g_counts.no_mesh);
+  }
+  return d;
+}
+
+uint32_t RecordList(std::span<const draws::Draw> list_draws) {
+  const uint32_t list = draws::OpenList(draws::Target::kAny);
+  const uint32_t camera_pass = course_frame::CurrentPass();
+  for (uint32_t i = 0; i < list_draws.size(); i++) {
+    draws::Add(list, list_draws[i]);
+    if (const uint32_t binding = ProjectionBinding(list_draws[i]); binding != UINT32_MAX) {
+      g_pending.push_back({list, i, camera_pass, binding});
+    }
   }
   return list;
 }
 
+std::optional<uint32_t> Record(const GroupDraw& in) {
+  const std::optional<draws::Draw> d = Make(in);
+  if (!d) {
+    return std::nullopt;
+  }
+  return RecordList({&*d, 1});
+}
+
 void HandOver() {
   for (const Pending& p : g_pending) {
-    draws::Draw* d = draws::AddedDraw(p.list, 0);
+    draws::Draw* d = draws::AddedDraw(p.list, p.index);
     if (!d) {
       continue;
     }
