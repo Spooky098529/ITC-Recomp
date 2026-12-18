@@ -817,6 +817,17 @@ render queue's command handling and the replay are deleted.
   `8217A758`) and debug text (`8258BFA0`, `8258C0B8`), and
   `FramePasses::RecordConstants`/`RecordSamplers`. A live draw refusing a
   material logs "not drawn" (first 10).
+  Since 2026-12-18 (on `accessory-draw`), `Accessory::DrawShapes` is no
+  longer a stop. It was reached on a save with a car that has interior
+  accessories, through `SceneInterior::Draw` and `Accessory::Draw`. It is
+  now ours (`hooks/scenery_lists.cpp`,
+  `scenery_lists::AccessoryDrawShapes` in `model_draws.cpp`), and each
+  shape goes through `AccessoryDrawShape`: the group keys are raised by the
+  shape's +436 (each at most 682), and the groups are drawn through
+  `Model::DrawShape`'s path (`ModelDrawShapeGroups`), from the
+  view-projection and world matrix `RecordObject` and `RecordSceneLights`
+  used to read. There is no depth pre-pass. `Accessory::DrawShape` and
+  `RecordEntry` stay stops, but nothing calls them now.
 
 Left: `schema/command_list.h` (the lifted originals and batch_020 use it);
 the pass lists the render queue makes and destroys; the shader port tools
