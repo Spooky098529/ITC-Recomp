@@ -66,11 +66,16 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    and `OwnCopyOf`'s meshes keep no CPU copy of their vertices (nothing
    writes layer words into them). Attract race: process ~620 -> ~580 MB, the
    scenery lists' resident physical memory 35.9 -> 2.4 MB, frames
-   byte-identical. The plan meshes' CPU copies (`ShapeMesh::vertices`) are
-   still dropped only at the freeze, which the scenery lists' (+528) path
-   never reaches (`AfterDraw` is only called from `draw_area.cpp`); sending
-   only the layer words would let them go at load (not done yet). What
-   follows is the history.
+   byte-identical. Then the course meshes' own CPU copies
+   (`ShapeMesh::vertices`, ~40-48 MB, kept until a freeze the scenery
+   lists' path never reached) went too: `WriteLayers` sends only each
+   vertex's last 40 bytes as a strided update (`draws::UpdateMeshStrided`,
+   `gpu::Backend::UploadBufferStrided`: Vulkan one copy with a region a
+   vertex, D3D11 a box a vertex). Rewrites are rare (`--log_memory_use`'s
+   `course_meshes` line: a load burst of ~850 calls, then a few frames in
+   every 750, no scrolling ones). Anon ~437 -> ~360 MB; a dump at tick 450
+   pixel-exact against the build before; D3D11 and Vulkan under Wine ran
+   clean, no stall seen at the load burst. What follows is the history.
    Done 2026-12-17 (the first part): **the vertex copies' memory.** A
    course plan's copies go to the GPU alone (`AfterDraw`,
    `VertexArena_GpuOnlyBlock`) once every segment's groups are made or
