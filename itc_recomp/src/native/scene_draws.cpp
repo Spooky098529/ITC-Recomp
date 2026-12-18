@@ -557,8 +557,8 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
       // A game texture that can't be had: the replay's placeholder
       // (white), as its own draws bind.
       const gpu::ImageType type = program.textures[i];
-      static uint32_t placeholders_logged = 0;
-      if (placeholders_logged++ < 20) {
+      static uint32_t placeholders_logged[32] = {};  // by program family
+      if (placeholders_logged[uint32_t(draw.program) & 31]++ < 20) {
         ITC_LOG_INFO("native renderer: our draw's texture {} (program {:03X} variant {:X}, stage "
                      "{}, kind {}, value {:08X}) not had: the placeholder (binding type {}, fetch "
                      "words {:08X} {:08X} {:08X} {:08X} {:08X} {:08X})",

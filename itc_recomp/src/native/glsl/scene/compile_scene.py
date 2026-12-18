@@ -119,7 +119,7 @@ def compile_system(system, check_hlsl, list_only):
         for (source, defines), name in sorted(shaders.items(), key=lambda s: s[1]):
             code = open(os.path.join(HERE, source)).read()
             head = ["// Made from scene/%s by scene/compile_scene.py." % source] + contract + \
-                ["#define %s" % d for d in defines]
+                ["#define %s" % d.replace("=", " ", 1) for d in defines]  # NAME=VALUE too
             code, n = re.subn(r"^#version 450\n", lambda m: m.group(0) + "\n".join(head) + "\n",
                               code, count=1, flags=re.M)
             if not n:

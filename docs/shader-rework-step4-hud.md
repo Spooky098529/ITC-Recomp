@@ -77,6 +77,16 @@ Step 5 (2026-12-18), attract races with `--merge_draws=true
   wasn't compared with a baseline, which covers only tick 300 on.
 - The menus aren't checked yet: that's for the user.
 
+## The font's programs (2026-12-18)
+
+The text drew as solid boxes (the menus, the loading screens): the four font
+programs were compiled as the colored one, with no texture. Their define,
+`FONT_CHANNEL=0`, went into the shader as `#define FONT_CHANNEL=0`, which
+glslang doesn't take as `FONT_CHANNEL`. `compile_scene.py` now writes
+`NAME=VALUE` defines as `#define NAME VALUE`; the generated table's font
+programs have their texture. Checked on an attract race's loading screen
+(its tip text and "NOW LOADING" draw).
+
 ## What's left
 
 - The other drawer draws (`DrawerDraw`, `DrawVerticesUP` in
