@@ -209,14 +209,6 @@ uint32_t ScreenBlock() {
 
 }  // namespace
 
-namespace {
-uint32_t g_mirror_texture = 0;
-// The race's scene target, the mirror quad's coordinates.
-constexpr float kSceneTargetWidth = 1024.0f, kSceneTargetHeight = 576.0f;
-}  // namespace
-
-void SetMirrorTexture(uint32_t texture) { g_mirror_texture = texture; }
-
 void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   const schema::UiMovieQuad q(quad);
   const uint32_t mode = q.blend_mode();
@@ -256,25 +248,6 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
       const schema::UiMovieQuadCoord uv(q.coords() + 16 * i);
       v.u = uv.u();
       v.v = uv.v();
-    }
-  }
-  {  // temporary: the quads near the mirror's drawn place
-    static std::vector<uint32_t> seen;
-    if (n >= 3 && strip[0].x > 250.0f && strip[0].x < 450.0f && strip[0].y > 40.0f &&
-        strip[0].y < 100.0f && seen.size() < 20 &&
-        std::find(seen.begin(), seen.end(), texture) == seen.end()) {
-      seen.push_back(texture);
-      ITC_LOG_WARN("draws::ui: quad {:08X} texture {:08X} (mirror {:08X}) at ({} {}) ({} {}) "
-                   "({} {}), {} vertices", quad, texture, g_mirror_texture, strip[0].x,
-                   strip[0].y, strip[1].x, strip[1].y, strip[2].x, strip[2].y, n);
-    }
-  }
-  if (texture != 0 && texture == g_mirror_texture) {
-    const float sx = float(kScreenWidth) / kSceneTargetWidth;
-    const float sy = float(kScreenHeight) / kSceneTargetHeight;
-    for (uint32_t i = 0; i < n; i++) {
-      strip[i].x *= sx;
-      strip[i].y *= sy;
     }
   }
   PutStrip(list, d, strip, n);
