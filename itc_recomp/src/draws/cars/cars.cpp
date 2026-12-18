@@ -10,6 +10,7 @@
 #include <unordered_map>
 
 #include "base/flags.h"
+#include "base/hash.h"
 #include "base/log.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
@@ -90,45 +91,64 @@ Keyed Resolve(uint32_t key) {
   return k;
 }
 
-// Blocks reused frame to frame by their place in the frame's order (the
-// same runs come in the same order), each sent again only when its bytes
-// change.
+// Blocks kept by their bytes (docs/shader-rework.md, step 6): a draw whose
+// bytes a block holds already takes that block, so nothing is sent again
+// when the frame's order shifts; new bytes go into a block no draw has taken
+// for kUnusedFrames hand-overs, else a new one.
 struct PooledBlock {
   uint32_t block = 0;
-  bool sent = false;
+  uint64_t hash = 0;
+  uint64_t used = 0;  // the hand-over it was last taken in
   std::vector<float> bytes;
 };
 struct Pool {
+  static constexpr uint64_t kUnusedFrames = 8;
   std::vector<PooledBlock> blocks;
-  size_t used = 0;
-  // The next block of the frame, given `data` (sent when it differs).
+  std::unordered_map<uint64_t, uint32_t> by_hash;  // bytes' hash: index in blocks
+  std::vector<uint32_t> free;                      // indexes not in by_hash
+  uint64_t frame = 0;
   uint32_t Take(const float* data, size_t floats) {
-    if (used == blocks.size()) {
+    const size_t size = floats * 4;
+    const uint64_t hash = base::Hash64(data, size, size);
+    if (auto it = by_hash.find(hash); it != by_hash.end()) {
+      PooledBlock& b = blocks[it->second];
+      if (b.bytes.size() == floats && std::memcmp(b.bytes.data(), data, size) == 0) {
+        b.used = frame;
+        return b.block;
+      }
+      // Another's bytes under the same hash: that block keeps them.
+    }
+    uint32_t index;
+    if (!free.empty()) {
+      index = free.back();
+      free.pop_back();
+    } else {
+      index = uint32_t(blocks.size());
       blocks.emplace_back().block = draws::NewBlock();
     }
-    PooledBlock& b = blocks[used++];
-    if (!b.sent || b.bytes.size() != floats ||
-        std::memcmp(b.bytes.data(), data, floats * 4) != 0) {
-      draws::UpdateBlock(b.block, data, uint32_t(floats * 4));
-      b.bytes.assign(data, data + floats);
-      b.sent = true;
-    }
+    PooledBlock& b = blocks[index];
+    draws::UpdateBlock(b.block, data, uint32_t(size));
+    b.bytes.assign(data, data + floats);
+    b.hash = hash;
+    b.used = frame;
+    by_hash.try_emplace(hash, index);
     return b.block;
   }
-  // A block to be filled at the hand-over (Fill).
-  size_t Reserve() {
-    if (used == blocks.size()) {
-      blocks.emplace_back().block = draws::NewBlock();
+  // At the hand-over: blocks no draw took for a while given back.
+  void EndFrame() {
+    frame++;
+    if (frame % kUnusedFrames != 0) {
+      return;
     }
-    return used++;
-  }
-  void Fill(size_t i, const float* data, size_t floats) {
-    PooledBlock& b = blocks[i];
-    if (!b.sent || b.bytes.size() != floats ||
-        std::memcmp(b.bytes.data(), data, floats * 4) != 0) {
-      draws::UpdateBlock(b.block, data, uint32_t(floats * 4));
-      b.bytes.assign(data, data + floats);
-      b.sent = true;
+    for (uint32_t i = 0; i < blocks.size(); i++) {
+      PooledBlock& b = blocks[i];
+      if (b.used + kUnusedFrames < frame && !b.bytes.empty()) {
+        if (auto it = by_hash.find(b.hash); it != by_hash.end() && it->second == i) {
+          by_hash.erase(it);
+        }
+        b.bytes.clear();
+        free.push_back(i);
+      }
     }
   }
 };
@@ -138,7 +158,7 @@ Pool g_scene_blocks, g_object_blocks, g_material_blocks;
 // hand-over.
 struct Pending {
   uint32_t list = 0, key = 0;
-  size_t scene = 0;  // its index in g_scene_blocks
+  uint32_t draws = 0;  // its list's draws, given the scene block at the hand-over
   std::array<Vec4, scene::kSlots> values{};  // the lights part (0-62) filled
   std::vector<std::pair<uint32_t, uint32_t>> shadow_bindings;  // (draw, binding)
 };
@@ -466,7 +486,6 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
       pending.values[c] = {};
     }
   }
-  pending.scene = g_scene_blocks.Reserve();
   const uint32_t object_block = g_object_blocks.Take(parts[0].data(), parts.size() * 4);
 
   const uint32_t list = draws::OpenList(draws::Target::kAny);
@@ -554,7 +573,7 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     d.mesh = g.mesh;
     d.first_index = g.first_index;
     d.index_count = g.index_count;
-    d.blocks[0] = g_scene_blocks.blocks[pending.scene].block;
+    d.blocks[0] = 0;  // the scene block, at the hand-over
     d.blocks[1] = object_block;
     d.blocks[3] = material_block;
     // The environment: the material's own, else the one sampler 6 still
@@ -601,6 +620,7 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     draws::Add(list, d);
   }
   pending.list = list;
+  pending.draws = uint32_t(draws.size());
   g_pending.push_back(std::move(pending));
   return list;
 }
@@ -944,7 +964,12 @@ void HandOver() {
     for (uint32_t i = 0; i < 6; i++) {
       p.values[scene::kShadowMatrix + i] = k.slots[i];
     }
-    g_scene_blocks.Fill(p.scene, p.values[0].data(), p.values.size() * 4);
+    const uint32_t scene_block = g_scene_blocks.Take(p.values[0].data(), p.values.size() * 4);
+    for (uint32_t i = 0; i < p.draws; i++) {
+      if (draws::Draw* d = draws::AddedDraw(p.list, i)) {
+        d->blocks[0] = scene_block;
+      }
+    }
     uint32_t words[4];
     std::memcpy(words, k.slots[kKeyedTexture].data(), 16);
     for (const auto& [draw, binding] : p.shadow_bindings) {
@@ -959,7 +984,9 @@ void HandOver() {
   }
   g_pending.clear();
   Fold();
-  g_scene_blocks.used = g_object_blocks.used = g_material_blocks.used = 0;
+  g_scene_blocks.EndFrame();
+  g_object_blocks.EndFrame();
+  g_material_blocks.EndFrame();
   // The parts' meshes not drawn for a while (their car gone) freed.
   if (++g_part_frame % 600 == 0) {
     for (auto it = g_part_meshes.begin(); it != g_part_meshes.end();) {
