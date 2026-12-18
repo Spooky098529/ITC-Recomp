@@ -58,6 +58,10 @@ struct PassState {
   draws::Draw::DepthBias bias;
 };
 bool IsGroundKey(uint32_t key) { return key >= 5 && key <= 11 && key % 2 == 1; }
+// The motion blur's velocity pass (Scenery::DrawArea's kDepths: 116 for pass
+// types 0 and 1, 119 for 2): the targets, Z states and clear set by the
+// motion blur's chunk (post_effects/record.cpp, a pass list) before them.
+bool IsVelocityKey(uint32_t key) { return key == 116 || key == 119; }
 bool IsProjectorKey(uint32_t key) { return key > 16 && key < 20; }
 bool IsSelfShadowKey(uint32_t key) { return key > 21 && key < 24; }
 
@@ -76,6 +80,11 @@ std::optional<PassState> PassOfKey(uint32_t key) {
   }
   if (IsSelfShadowKey(key)) {
     return PassState{true, 0, {true, 0.0f, 0.0f}};  // the self-shadow depth: head 8's 0
+  }
+  if (IsVelocityKey(key)) {
+    // The motion blur's chunk: Z enable and write (render states 40, 48), Z
+    // function 6; every channel written; the pass's depth bias.
+    return PassState{true, 0xF, {}};
   }
   return std::nullopt;
 }
@@ -270,6 +279,11 @@ uint32_t g_last_object[draws::shadows::object::kSlots * 4] = {};
 uint32_t g_last_object_block = 0;
 // The material blocks by reference value (made once).
 std::unordered_map<uint32_t, uint32_t> g_material_blocks;
+// The velocity pass's block (contract.h's velocity::): the previous
+// view-projection, as the motion blur last uploaded it.
+uint32_t g_velocity_block = 0;
+uint32_t g_velocity_words[velocity::kSlots * 4] = {};
+bool g_velocity_sent = false;
 
 uint32_t MaterialBlock(uint32_t ref) {
   auto [it, made] = g_material_blocks.try_emplace(ref, 0);
@@ -391,7 +405,19 @@ void Log() {
 }  // namespace
 
 bool IsShadowKey(uint32_t key) {
-  return IsGroundKey(key) || IsProjectorKey(key) || IsSelfShadowKey(key);
+  return IsGroundKey(key) || IsProjectorKey(key) || IsSelfShadowKey(key) || IsVelocityKey(key);
+}
+
+void SetOldViewProjection(const uint32_t words[16]) {
+  if (!g_velocity_block) {
+    g_velocity_block = draws::NewBlock();
+  }
+  if (g_velocity_sent && std::memcmp(words, g_velocity_words, sizeof(g_velocity_words)) == 0) {
+    return;
+  }
+  std::memcpy(g_velocity_words, words, sizeof(g_velocity_words));
+  draws::UpdateBlock(g_velocity_block, g_velocity_words, sizeof(g_velocity_words), true);
+  g_velocity_sent = true;
 }
 
 void HandOver() {
@@ -478,11 +504,19 @@ Recorded RecordDepth(const DepthCall& c) {
   if (runs.empty()) {
     return out;
   }
+  const bool velocity = IsVelocityKey(c.key);
+  if (velocity && !g_velocity_sent) {
+    // No previous view-projection uploaded yet (the motion blur records
+    // later in the frame): the identity until it does.
+    const uint32_t one = 0x3F800000u;
+    const uint32_t identity[16] = {one, 0, 0, 0, 0, one, 0, 0, 0, 0, one, 0, 0, 0, 0, one};
+    SetOldViewProjection(identity);
+  }
   const uint32_t object_block = ObjectBlock(words);
   for (const Run& r : runs) {
     draws::Draw d;
     d.program = draws::Program::kShadows;
-    d.variant = kDepth;
+    d.variant = velocity ? kVelocity : kDepth;
     d.state.cull = uint8_t(r.cull & 3);
     d.state.front_clockwise = uint8_t((r.cull >> 2) & 1);
     d.state.z_enable = pass->depth;
@@ -494,7 +528,11 @@ Recorded RecordDepth(const DepthCall& c) {
     d.first_index = r.first_index;
     d.index_count = r.index_count;
     d.blocks[1] = object_block;
-    d.blocks[3] = MaterialBlock(r.state_100);
+    if (velocity) {
+      d.blocks[2] = g_velocity_block;
+    } else {
+      d.blocks[3] = MaterialBlock(r.state_100);
+    }
     draws::Add(out.list, d);
   }
   g_counts.draws += runs.size();

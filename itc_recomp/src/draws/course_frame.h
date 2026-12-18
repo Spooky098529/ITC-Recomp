@@ -71,6 +71,17 @@ uint32_t CurrentPass();
 // no blocks of ours.
 bool MatchesCurrent(uint32_t view_projection);
 
+// A pass block for a draw that isn't a course pass's own (another
+// view-projection: the minimap's top view; a world other than the identity:
+// the point lists, the course set's model; a range of its own): the current
+// pass's values (none: zeros, the color scale 1) with the view-projection
+// slots `world_view_projection` (16 floats, the game's rows: world x
+// view-projection) and the range `range` (VS c86). This frame's (blocks
+// reused frame to frame in the order asked, sent when their bytes differ).
+uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4]);
+// The current pass's lights block, or an empty one (no pass set up).
+uint32_t LightsBlockOrEmpty();
+
 // The textures the course's lit kinds read at samplers 8-11 (the projector's
 // depth, the two projection images, the projectors' mask) as the queue
 // leaves them at a camera pass's key, resolved by the last HandOver for the

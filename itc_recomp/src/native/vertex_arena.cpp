@@ -26,7 +26,6 @@
 #include "schema/models.h"
 #include "state.h"
 
-ITC_FLAG_DECLARE(bool, merge_draws);
 
 namespace native {
 
@@ -37,11 +36,11 @@ namespace {
 constexpr uint32_t kInlineSlotBytes = 16u << 20;
 // A range key's address bits (its top two: the endian mode, Place).
 constexpr uint32_t kAddressBits = 0x3FFFFFFFu;
-constexpr uint32_t kRangeBytes = 192u << 20;
-// With --merge_draws: more, for the course's vertex copies the arena holds
-// (scenery_batches::AfterDraw: ~100 MB of the course's at a time).
-constexpr uint32_t kMergedRangeBytes = 320u << 20;
-uint32_t RangeBytes() { return ITC_FLAG(merge_draws) ? kMergedRangeBytes : kRangeBytes; }
+// With room for the course's vertex copies the arena holds (merged objects,
+// made whatever --merge_draws is; scenery_batches::AfterDraw: ~100 MB of the
+// course's at a time).
+constexpr uint32_t kRangeBytes = 320u << 20;
+uint32_t RangeBytes() { return kRangeBytes; }
 // Staging: a chunk a frame slot, more while one frame needs more (a load),
 // given back when the slot comes round again.
 constexpr uint32_t kStagingChunk = 16u << 20;

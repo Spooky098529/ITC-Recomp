@@ -29,7 +29,9 @@
 #include "c_runtime/math.h"
 #include "car_scene_draw/ops.h"
 #include "command_list/command_list.h"
+#include "draws/frame/frame.h"
 #include "draws/post/post.h"
+#include "draws/shadows/shadows.h"
 #include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/model.h"
@@ -174,15 +176,6 @@ uint32_t Header(uint32_t list) {
   command_list::StoreU16(s + 2, 5);
   SlotStore(s + 4, 0);
   return s;
-}
-// The shared shader pair `pair`: commands 8 and 9, each with its slot. (Only
-// the velocity pass's pair 32 now: the course's velocity draws, still the
-// replay's, draw with it.)
-void ShaderPair(uint32_t list, uint32_t pair) {
-  Slot3(list, 8, 1, 0);
-  SlotStore(Slot(list), models::SharedVertexShader(pair));
-  Slot3(list, 9, 1, 0);
-  SlotStore(Slot(list), models::SharedPixelShader(pair));
 }
 // Command 2 with sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
 void SamplerStates(uint32_t list) {
@@ -404,25 +397,17 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   ITC_NATIVE_RUNNING("sub_821363F0 MotionBlur::Record");
   const schema::MotionBlur mb(blur);
   // --- The upload chunk: vertex c100 x4, the previous view-projection ---
-  const uint32_t upload = Slot(list);  // its header, before the chunk opens
-  list = r.Get(4, 0x82136454, 0x82136464);
-  command_list::OpenChunk(list);
-  list = r.Get(4, 0x8213647C, 0x8213648C);
-  Header(list);
-  list = r.Get(4, 0x821364B8, 0x821364C8);
-  Slot3(list, 7, 4, 0x16404);
-  list = r.Get(4, 0x82136500, 0x82136510);
-  const uint32_t matrix = command_list::AllocateSlots(list, 4);
-  // This tick's view-projection on a logic pass (+48 set) with history
-  // (+44 clear), else the previous tick's (frame interpolation notes the
-  // copy).
+  // Read only by the velocity pass's shader: our velocity draws' block
+  // instead (draws/shadows/shadows.h), nothing recorded. This tick's
+  // view-projection on a logic pass (+48 set) with history (+44 clear), else
+  // the previous tick's.
   const bool logic = mb.updated() != 0 && mb.no_history() == 0;
-  interpolation::BlendState_MotionBlurCopy(blur, matrix,
-      logic ? mb.view_projection_address() : mb.previous_view_projection_address());
-  list = r.Get(4, 0x82136550, 0x82136560);
-  Slot3(list, 36, 0, 0);
-  list = r.Get(4, 0x8213658C, 0x8213659C);
-  command_list::CloseChunk(list);
+  {
+    uint32_t words[16];
+    guest::LoadWords(logic ? mb.view_projection_address() : mb.previous_view_projection_address(),
+                     16, words);
+    draws::shadows::SetOldViewProjection(words);
+  }
   // On a logic pass with its camera pass active: the pair moved on (+8144 =
   // +8080, +8080 = the pass's view-projection at +144).
   if (logic) {
@@ -439,30 +424,27 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   // --- The blur's chunk ---
   list = r.Get(4, 0x82136608, 0x82136618);
   command_list::OpenChunk(list);
-  const uint32_t draw = Header(list);
-  // The velocities drawn into +8072 (with +8076's depth): shader pair 32
-  // and 280 bytes of constants.
-  RecordTargets(list, mb.velocity_surface().address, mb.depth_surface().address);
-  Slot3(list, 1, 3, 0);
-  Slot2(list, 40, 1);
-  Slot2(list, 48, 1);
-  Slot2(list, 44, 6);
-  Slot3(list, 26, 1, 0);
-  // The clear item (schema::ClearItem's words, in the list's host order).
-  const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
+  // The velocities drawn into +8072 (with +8076's depth): a pass list of
+  // ours (draws/frame/frame.h): the targets, Z enable and write with
+  // function 6, the clear to 0x80808000 (target 0, Z, stencil); the
+  // velocity draws (keys +12 - 2 to +12: Scenery::DrawArea's, ours,
+  // draws/shadows/shadows.h) carry their own program, so shader pair 32
+  // isn't set. Then resolved into +8064's texture (a pass list too).
   const double zero = Lfs(kZero);
-  command_list::StoreFloat(clear.depth_address(), float(zero));
-  SlotStore(clear.stencil_address(), 0);
-  SlotStore(clear.color_address(), 0x80808000);
-  SlotStore(clear.rects_address(), 0);
-  SlotStore(clear.flags_address(), 49);
-  SlotStore(clear.rect_count_address(), 0);
-  ShaderPair(list, 32);
-  Slot3(list, 36, 0, 0);
-  // Resolved into +8064's texture; the frame into +8068's.
-  const uint32_t velocities = Header(list);
-  RecordResolve(blur, list, HeaderOf(mb.velocity_texture()), 0, 0, false);
-  Slot3(list, 36, 0, 0);
+  draws::frame::Chain velocity_pass;
+  for (uint32_t target = 0; target < 4; target++) {
+    velocity_pass.RenderTarget(target, mb.velocity_surface().address);
+  }
+  velocity_pass.DepthTarget(mb.depth_surface().address);
+  velocity_pass.RenderStates({{40, 1}, {48, 1}, {44, 6}});
+  velocity_pass.Clear(49, 0x80808000, float(zero), 0);
+  draws::frame::Chain velocity_resolve;
+  {
+    const float no_color[4] = {};
+    velocity_resolve.Resolve(0, HeaderOf(mb.velocity_texture()), false, no_color, float(zero),
+                             0);
+  }
+  // The frame into +8068's.
   const uint32_t scene = Header(list);
   RecordResolve(blur, list, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);
   // The blur over the view: shader pair 33 with the two textures.
@@ -519,14 +501,19 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   RecordEndStates(list);
   Slot3(list, 36, 0, 0);
   command_list::CloseChunk(list);
-  // The four chunks to the render queue: the upload and the velocities
-  // with the key +12 - 2, the velocities' resolve with +12, the blur with
-  // +8.
+  // The chunks to the render queue: the velocities' pass list with the key
+  // +12 - 2, its resolve with +12 (their markers), the blur with +8. (The
+  // upload chunk's isn't recorded: above.)
   // (+12 - 2 as the original's 64-bit subtraction from the word.)
-  r.Submit(upload, uint64_t(mb.second_sort_key()) - 2, zero, 0x82136CC0, 0x82136CD0,
-           0x82136CF0);
-  r.Submit(draw, uint64_t(mb.second_sort_key()) - 2, zero, 0x82136D04, 0x82136D14, 0x82136D34);
-  r.Submit(velocities, mb.second_sort_key(), zero, 0x82136D48, 0x82136D58, 0x82136D74);
+  const std::optional<uint32_t> pass_marker = velocity_pass.Marker(list);
+  const std::optional<uint32_t> resolve_marker = velocity_resolve.Marker(list);
+  if (pass_marker) {
+    r.Submit(*pass_marker, uint64_t(mb.second_sort_key()) - 2, zero, 0x82136D04, 0x82136D14,
+             0x82136D34);
+  }
+  if (resolve_marker) {
+    r.Submit(*resolve_marker, mb.second_sort_key(), zero, 0x82136D48, 0x82136D58, 0x82136D74);
+  }
   const uint32_t r3 = r.Submit(scene, mb.sort_key(), zero, 0x82136D88, 0x82136D98, 0x82136DB4);
   mb.set_reset(0);
   return r3;

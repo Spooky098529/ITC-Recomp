@@ -26,7 +26,7 @@ constexpr const scene_course::Program* Get(course::Program program) {
 // Every program the game thread can pick is compiled, and its pixel shader's
 // textures are what course.h's TexturesOf binds.
 constexpr bool AllCompiled() {
-  for (uint32_t pair = 2000; pair < 2100; pair++) {
+  for (uint32_t pair = 2000; pair <= course::kFogPair; pair++) {
     const course::Program program = course::ProgramOfPair(pair);
     if (program.kind == course::Kind::kNone) {
       continue;

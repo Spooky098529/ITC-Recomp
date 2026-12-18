@@ -22,6 +22,9 @@
 #include "memory/owner_fields.h"
 #include "models/model.h"
 #include "models/texture_provider.h"
+#include "memory/heap.h"
+#include "native/shaders.h"
+#include "native/state.h"
 #include "native/texture_layers.h"
 #include "schema/command_list.h"
 #include "schema/device_shaders.h"
@@ -39,6 +42,7 @@
 #include <map>
 #include <optional>
 #include <tuple>
+#include <unordered_map>
 #include <cstdlib>
 #include <cstring>
 
@@ -2472,19 +2476,135 @@ struct GatherRefusals {
 };
 GatherRefusals g_gather;
 
-bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t at,
-                      int32_t group, uint32_t c76, uint32_t pair_offset,
-                      const scenery_batches::Shape* joined, std::vector<draws::Draw>& out) {
+// A shader object's microcode hash (`address_at` and `size_at` its
+// microcode's address and size words: a pixel shader's 24 and 64, a vertex
+// shader's 48 and 600), as the shader ports are keyed; 0 when unreadable.
+uint64_t ShaderObjectHash(uint32_t object, uint32_t address_at, uint32_t size_at) {
+  if (!object) {
+    return 0;
+  }
+  const uint32_t address = guest::LoadU32(object + address_at);
+  const uint32_t size = guest::LoadU32(object + size_at);
+  static std::unordered_map<uint64_t, uint64_t> hashes;  // by object and address
+  const uint64_t key = uint64_t(object) << 32 | address;
+  if (auto it = hashes.find(key); it != hashes.end()) {
+    return it->second;
+  }
+  const uint32_t physical = native::GpuPhysicalAddress(address);
+  uint64_t hash = 0;
+  if (size != 0 && size <= native::kPhysicalMemorySize &&
+      physical <= native::kPhysicalMemorySize - size) {
+    hash = native::MicrocodeHash(native::PhysicalHostAddress(physical), size);
+  }
+  if (hashes.size() > 65536) {
+    hashes.clear();
+  }
+  hashes.emplace(key, hash);
+  return hash;
+}
+
+// A model's own shader pair (a material whose shared pair is 0, `pairs` the
+// model's +24): the pseudo pair of ours standing for its shaders
+// (draws/course.h's PairOfShaders; 0 none) and its shader objects.
+uint32_t OwnPair(uint32_t pairs, uint32_t index, uint32_t& vertex_object,
+                 uint32_t& pixel_object) {
+  const schema::ModelShaderPair pair((index << 4) + pairs);
+  vertex_object = pair.vertex_shader();
+  pixel_object = pair.pixel_shader();
+  return draws::course::PairOfShaders(ShaderObjectHash(vertex_object, 48, 600),
+                                      ShaderObjectHash(pixel_object, 24, 64));
+}
+
+// The model's per-draw hook (vtable slot 1) for a material our draws take,
+// when it isn't the empty function (none seen in play): called as the
+// recorders call it, with the material's c13 color (`c13`, host words) in a
+// block of ours in the 360's order and its blend mode at the frame's +80;
+// both read back after.
+void CallDrawHook(const DrawCalls& calls, uint32_t frame, uint32_t hook, uint32_t lr,
+                  uint32_t model, uint32_t shape, uint32_t index, uint32_t c13[4],
+                  uint32_t& blend_mode) {
+  static uint32_t scratch = 0;
+  if (!scratch) {
+    scratch = memory::Alloc(16, memory::kHeapZeroMemory);
+  }
+  guest::StoreWords(scratch, 4, c13);
+  guest::StoreU32(frame + 80, blend_mode);
+  const uint32_t args[5] = {model, shape, index, scratch, frame + 80};
+  calls.call(calls.user, hook, args, 5, frame, lr);
+  guest::LoadWords(scratch, 4, c13);
+  blend_mode = guest::LoadU32(frame + 80);
+}
+
+bool IsIdentity(uint32_t address);
+
+// Where a shape that isn't a course pass's own is drawn (SceneryDrawShape,
+// ModelDrawShape; draws/course_draws.h's GroupDraw): its pass and lights
+// blocks (0: the current pass's) and whether its world is the identity.
+struct LooseView {
+  uint32_t pass_block = 0, lights_block = 0;
+  bool world_identity = true;
+  uint32_t keys[2] = {};  // the groups' queue keys (a loose view's)
+};
+
+// The pass block for a draw with this view-projection, world and range
+// (guest addresses; range 0: VS c86 as the recorders leave it), or the
+// current pass's (`view` left as it is) when it's a course pass's own.
+LooseView LooseViewOf(uint32_t view_projection, uint32_t world, uint32_t range) {
+  LooseView view;
+  view.world_identity = IsIdentity(world);
+  if (range == 0 && view.world_identity &&
+      draws::course_frame::MatchesCurrent(view_projection)) {
+    return view;
+  }
+  // World x view-projection, as RecordObject's product.
+  vector_library::Mat4 w, product;
+  matrix_math::Copy(w, MatrixAt(world));
+  matrix_math::Multiply(product, w, MatrixAt(view_projection));
+  float wvp[16];
+  static_assert(sizeof(product) == sizeof(wvp));
+  std::memcpy(wvp, &product, sizeof(wvp));
+  // VS c86 as the recorders set it from the range (near, far, 1 / (far -
+  // near), 0), else as they put it back.
+  float c86[4];
+  if (range != 0) {
+    const double one = Lfs(G::one_address());
+    const double zero = Lfs(G::zero_address());
+    const double near = Lfs(range);
+    const double far = Lfs(range + 4);
+    const double span = double(float(far - near));
+    c86[0] = float(near);
+    c86[1] = float(far);
+    c86[2] = float(double(float(one / span)));
+    c86[3] = float(zero);
+  } else {
+    uint32_t words[4];
+    guest::LoadWords(G::range_after_address(), 4, words);
+    std::memcpy(c86, words, sizeof(c86));
+  }
+  view.pass_block = draws::course_frame::LoosePassBlock(wvp, c86);
+  view.lights_block = draws::course_frame::LightsBlockOrEmpty();
+  view.keys[0] = guest::LoadU32(G::group0_key_address());
+  view.keys[1] = guest::LoadU32(G::group1_key_address());
+  return view;
+}
+
+bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
+                      uint32_t at, int32_t group, uint32_t c76, uint32_t pair_offset,
+                      const scenery_batches::Shape* joined, const LooseView& view,
+                      std::vector<draws::Draw>& out) {
   const SceneryModelWords m(model);
   const PlainShape sh(at);
-  if (m.vtable().draw_hook() != kEmptyFunction) {
-    g_gather.hook++;
-    return false;  // a hook may change the c13 color: recorded as before
+  const uint32_t hook = m.vtable().draw_hook();
+  if (hook != kEmptyFunction) {
+    g_gather.hook++;  // (counted: called for each material below)
   }
   const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
   std::shared_ptr<const scenery_batches::Plan> copy_plan;
   if (!copy && sh.skinned() != 1) {
     copy_plan = scenery_batches::CopyOf(at, &copy);
+    if (!copy) {
+      copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+    }
   }
   if (!copy) {
     g_gather.no_copy++;
@@ -2519,13 +2639,23 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       }
     }
     draws::course_draws::GroupDraw ours;
+    ours.pass_block = view.pass_block;
+    ours.lights_block = view.lights_block;
+    ours.world_identity = view.world_identity;
+    ours.key = view.pass_block ? view.keys[group != 0] : 0;
     if (rec.shared_pair() == 0) {
-      g_gather.own_pair++;
-      return false;  // the model's own pair: none of our programs
+      // The model's own pair: ours when its shaders are one of our kinds.
+      ours.pair = OwnPair(m.shader_pairs(), rec.shader_pair(), ours.vertex_object,
+                          ours.pixel_object);
+      if (ours.pair == 0) {
+        g_gather.own_pair++;
+        return false;
+      }
+    } else {
+      ours.pair = rec.shared_pair() + pair_offset;
+      ours.vertex_object = models::SharedVertexShader(ours.pair);
+      ours.pixel_object = models::SharedPixelShader(ours.pair);
     }
-    ours.pair = rec.shared_pair() + pair_offset;
-    ours.vertex_object = models::SharedVertexShader(ours.pair);
-    ours.pixel_object = models::SharedPixelShader(ours.pair);
     for (uint32_t k = 0; k < 4; k++) {
       fwords[k] = one_bits;
     }
@@ -2555,6 +2685,13 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       }
     }
     rec.Words(0, 4, ours.c13);
+    uint32_t blend_mode = rec.blend_mode();
+    if (hook != kEmptyFunction) {
+      provider_vtable.Forget();
+      provider_slots.Forget();
+      CallDrawHook(calls, frame, hook, 0x82147170, model, shape,
+                   (material - first_material) / 512, ours.c13, blend_mode);
+    }
     {
       uint32_t* w = ours.pixel;
       rec.Words(64, 4, w + 0);
@@ -2565,7 +2702,7 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       rec.Words(32, 4, w + 12);
       std::copy(fwords, fwords + 4, w + 16);
     }
-    ours.blend_control = guest::LoadU32((rec.blend_mode() << 2) + G::blend_states_address());
+    ours.blend_control = guest::LoadU32((blend_mode << 2) + G::blend_states_address());
     ours.alpha_test = rec.render_state_96() != 0;
     ours.alpha_ref = ours.alpha_test ? 64 : rec.render_state_100();
     ours.cull = rec.cull_mode();
@@ -2616,10 +2753,10 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
         return function_slot == 24 ? vtable.xpr_texture_6() : vtable.xpr_texture_5();
       });
     }
-    if (c76 != 0) {
-      ours.has_c76 = true;
-      guest::LoadWords(c76, 4, ours.c76);
-    }
+    // Pixel c76: the shape's, else as the recorders leave it (the frame's,
+    // put back after each draw that sets one: the fog kind's fogColor).
+    ours.has_c76 = true;
+    guest::LoadWords(c76 != 0 ? c76 : G::pixel_c76_after_address(), 4, ours.c76);
     ours.shape = joined;
     ours.group = merged;
     if (!merged) {
@@ -2805,22 +2942,25 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     draw.r3 = 0;
     return draw;
   }
-  // The course's draws (docs/shader-rework.md, step 5): a course pass's
-  // shape (its view-projection the pass's, the identity world) drawn by our
-  // lists, a marker entry a group where its entry would go; nothing else of
-  // it reaches the command list, its depth pre-pass neither (our color
-  // draws write the depth). A shape with a material we can't draw is
-  // recorded as before.
-  if (draws::course_draws::Enabled() && c76 == 0 &&
-      draws::course_frame::MatchesCurrent(view_projection) && IsIdentity(world)) {
+  // The course's draws (docs/shader-rework.md, step 5): the shape drawn by
+  // our lists, a marker entry a group where its entry would go; nothing else
+  // of it reaches the command list, its depth pre-pass neither (our color
+  // draws write the depth). A course pass's shape (its view-projection the
+  // pass's, the identity world, no range) takes the pass's blocks; others
+  // (the minimap's map, the point lists' objects) a pass block of their own
+  // (LooseViewOf). A shape with a material we can't draw is recorded as
+  // before.
+  if (draws::course_draws::Enabled()) {
     const uint32_t record_frame = frame - kRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
     const uint32_t at = ShapeAt(model, shape);
+    const LooseView view = LooseViewOf(view_projection, world, range);
     std::vector<draws::Draw> ours[2];
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
       all = models::MaterialCount(model, shape, g) == 0 ||
-            GatherShapeDraws(calls, record_frame, model, at, g, c76, pair_offset, joined, ours[g]);
+            GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
+                             view, ours[g]);
     }
     g_gather.shapes++;
     if (g_gather.shapes % 100000 == 1) {
@@ -3291,6 +3431,164 @@ std::optional<uint32_t> ModelRecordShape(const DrawCalls& calls, uint32_t frame,
                                  range);
 }
 
+namespace {
+
+// Model::DrawShape's shape as our draws (docs/shader-rework.md, step 5): each
+// material of `group` a draw alone from the shape's copy (batches.h,
+// ShapeCopy), what ModelRecordShapeChecked records for it gathered (its
+// shaders' kind, c13 and its hook, pixel c63-c67, the blend from the models'
+// table, the alpha test and cull, the provider's textures and sampler
+// states, the environment textures, c76), no command written. False when a
+// material can't be drawn so (no copy, a model's own pair that isn't one of
+// our kinds, no mesh): the shape is then recorded as before.
+bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
+                           uint32_t shape, int32_t group, uint32_t c76, const LooseView& view,
+                           std::vector<draws::Draw>& out) {
+  const uint32_t at = ShapeAt(model, shape);
+  const int32_t count = CountAt(at, group);
+  if (count <= 0) {
+    return true;
+  }
+  const scenery_batches::ShapeCopy* copy = nullptr;
+  const std::shared_ptr<const scenery_batches::Plan> copy_plan =
+      Shape(at).skinned() == 1 ? nullptr : scenery_batches::CopyOf(at, &copy);
+  if (!copy && Shape(at).skinned() != 1) {
+    copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+  }
+  if (!copy) {
+    g_gather.no_copy++;
+    return false;
+  }
+  ProviderSlots slots(calls, frame, [] {});
+  const ModelView mv(model);
+  const uint32_t hook = mv.vtable().draw_hook();
+  const uint32_t provider = mv.texture_provider().address;
+  const uint32_t float4_values = mv.float4_values();
+  const double one = Lfs(G::one_address());
+  const double zero = Lfs(G::zero_address());
+  const uint32_t one_bits = std::bit_cast<uint32_t>(float(one));
+  const uint32_t zero_bits = std::bit_cast<uint32_t>(float(zero));
+  const uint32_t first = FirstAt(at, group);
+  for (int32_t i = 0; i < count; i++) {
+    const uint32_t material = first + 512 * uint32_t(i);
+    const PlainRecord rec(material);
+    const scenery_batches::MaterialCopy* mc = copy->Of(material);
+    if (!mc || mc->primitives == 0) {
+      continue;  // nothing drawn (the recorder's copy draw draws nothing)
+    }
+    draws::course_draws::GroupDraw ours;
+    ours.pass_block = view.pass_block;
+    ours.lights_block = view.lights_block;
+    ours.world_identity = view.world_identity;
+    ours.key = view.pass_block ? view.keys[group != 0] : 0;
+    if (rec.shared_pair() == 0) {
+      ours.pair = OwnPair(mv.shader_pairs().address, rec.shader_pair(), ours.vertex_object,
+                          ours.pixel_object);
+      if (ours.pair == 0) {
+        g_gather.own_pair++;
+        return false;
+      }
+    } else {
+      ours.pair = rec.shared_pair();
+      ours.vertex_object = models::SharedVertexShader(ours.pair);
+      ours.pixel_object = models::SharedPixelShader(ours.pair);
+    }
+    // Vertex c9-c12 (the textures' offsets, x and y) and the textures'
+    // third floats (pixel c67, ones where no texture).
+    uint32_t thirds[4] = {one_bits, one_bits, one_bits, one_bits};
+    for (uint32_t j = 0; j < rec.texture_count() && j < 4; j++) {
+      const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
+      uint32_t xy[2];
+      if (index != -1) {
+        uint32_t c[3];
+        guest::LoadWords((uint32_t(index) << 4) + float4_values, 3, c);
+        xy[0] = CopiedFloat(c[0]);
+        xy[1] = CopiedFloat(c[1]);
+        thirds[j] = CopiedFloat(c[2]);
+      } else {
+        xy[0] = xy[1] = zero_bits;
+        thirds[j] = CopiedFloat(rec.At(rec.texture_float_address() + 4 * j));
+      }
+      if (j < 2) {
+        ours.offsets[2 * j] = xy[0];
+        ours.offsets[2 * j + 1] = xy[1];
+      }
+    }
+    rec.Words(0, 4, ours.c13);
+    uint32_t blend_mode = rec.blend_mode();
+    if (hook != kEmptyFunction) {
+      slots.Forget();
+      CallDrawHook(calls, frame, hook, 0x82595A9C, model, shape, uint32_t(i), ours.c13,
+                   blend_mode);
+    }
+    // Pixel c63-c67 as ModelRecordShapeChecked copies them.
+    {
+      uint32_t* w = ours.pixel;
+      rec.Words(64, 4, w + 0);
+      rec.Words(80, 4, w + 4);
+      w[7] = CopiedFloat(rec.At(material + 92));
+      rec.Words(16, 4, w + 8);
+      w[11] = CopiedFloat(rec.At(rec.pixel_c64_z_address()));
+      rec.Words(32, 4, w + 12);
+      std::copy(thirds, thirds + 4, w + 16);
+    }
+    ours.blend_control = guest::LoadU32((blend_mode << 2) + G::model_blend_states_address());
+    if (group == 0) {
+      ours.alpha_test = rec.render_state_96() != 0;
+      ours.alpha_ref = ours.alpha_test ? 64 : rec.render_state_100();
+    } else {
+      // Group 1's records set no alpha test: the state head's (reference 0).
+      ours.alpha_test = draws::course_draws::HeadBefore(view.keys[1]).alpha_test;
+      ours.alpha_ref = 0;
+    }
+    ours.cull = rec.cull_mode();
+    if (provider != 0 && rec.texture_count() != 0) {
+      for (uint32_t k = 0; k < rec.texture_count() && k < 4; k++) {
+        const uint32_t args[3] = {provider, rec.At(rec.xpr_index_address() + 4 * k),
+                                  rec.At(rec.texture_index_address() + 4 * k)};
+        ours.textures[k] = slots.XprTexture(args, 0x82595CBC, [provider] {
+          return schema::TextureProvider(provider).vtable().xpr_texture_5();
+        });
+        ours.address_u[k] = rec.At(rec.sampler_state_0_address() + 4 * k);
+        ours.address_v[k] = rec.At(rec.sampler_state_4_address() + 4 * k);
+      }
+      // (The model's recorder sets only the samplers' LOD bias; the filters
+      // are the state head's: min, mag and mip 1.)
+      ours.mip_filter = 1;
+      ours.filter = 1;
+      ours.max_anisotropy = 0;
+      ours.lod_bias = guest::LoadU32(Shape(at).sampler_state_28_address());
+    }
+    for (const auto& [bit, function_slot, lr] :
+         {std::tuple<uint32_t, uint32_t, uint32_t>{2, 24, 0x82595E18},
+          std::tuple<uint32_t, uint32_t, uint32_t>{4, 20, 0x82595E88}}) {
+      if ((rec.flags() & bit) == 0 || int32_t(rec.environment_arg_1()) == -1 ||
+          int32_t(rec.environment_arg_0()) == -1) {
+        continue;
+      }
+      const uint32_t args[3] = {provider, rec.environment_arg_1(), rec.environment_arg_0()};
+      ours.environment = slots.XprTexture(args, lr, [provider, function_slot] {
+        return function_slot == 24 ? schema::TextureProvider(provider).vtable().xpr_texture_6()
+                                   : schema::TextureProvider(provider).vtable().xpr_texture_5();
+      });
+    }
+    ours.has_c76 = true;
+    guest::LoadWords(c76 != 0 ? c76 : G::pixel_c76_after_address(), 4, ours.c76);
+    ours.copy = copy;
+    ours.record = material;
+    draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
+    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
+    if (!d) {
+      g_gather.refused[uint32_t(why) % 5]++;
+      return false;
+    }
+    out.push_back(*d);
+  }
+  return true;
+}
+
+}  // namespace
+
 std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame,
                                           uint32_t model, uint32_t view_projection,
                                           uint32_t world, uint32_t shape, uint32_t depth_too,
@@ -3320,6 +3618,55 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
   if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
+  }
+  // Our draws (docs/shader-rework.md, step 5: the course set's model and the
+  // other models drawn so), as SceneryDrawShape's: a marker entry a group
+  // where its entry would go, nothing else recorded (no depth pre-pass: our
+  // color draws write the depth).
+  if (draws::course_draws::Enabled()) {
+    const uint32_t record_frame = frame - kModelRecordShapeFrame;
+    guest::StoreU32(record_frame, frame);  // its back chain, as stwu
+    const LooseView view = LooseViewOf(view_projection, world, range);
+    std::vector<draws::Draw> ours[2];
+    bool all = true;
+    for (int32_t g = 0; g < 2 && all; g++) {
+      all = models::MaterialCount(model, shape, g) == 0 ||
+            GatherModelShapeDraws(calls, record_frame, model, shape, g, c76, view, ours[g]);
+    }
+    if (all) {
+      vector_library::Mat4 copy, product;
+      matrix_math::Copy(copy, MatrixAt(world));
+      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
+      float depth_bits[16];
+      static_assert(sizeof(product) == sizeof(depth_bits));
+      std::memcpy(depth_bits, &product, sizeof(depth_bits));
+      const double depth = double(depth_bits[14]);
+      struct Group {
+        int32_t group;
+        uint32_t key;
+        bool negate;
+        uint32_t lr;
+      };
+      const Group groups[2] = {{0, G::group0_key_address(), true, 0x82596C38},
+                               {1, G::group1_key_address(), false, 0x82596CA8}};
+      draw.queued = false;
+      draw.r3 = 0;
+      for (const Group& g : groups) {
+        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+          continue;
+        }
+        const uint32_t our_list = draws::course_draws::RecordList(ours[g.group]);
+        const std::optional<uint32_t> entry = SceneListEntry(our_list);
+        if (!entry) {
+          ITC_LOG_ERROR("Model::DrawShape: no room for our list's marker");
+          continue;
+        }
+        draw.r3 = calls.submit(calls.user, *entry, guest::LoadU32(g.key),
+                               g.negate ? -depth : depth, frame, g.lr);
+        draw.queued = true;
+      }
+      return draw;
+    }
   }
   command_list::OpenChunk(list);
   const uint32_t entry0 = Take(list, 3);

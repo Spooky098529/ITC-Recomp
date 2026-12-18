@@ -254,8 +254,8 @@ races, frame dumps), then measured on the Windows 7 PC through the runner.
 
 Part 1's course unit: every course shape a course pass draws goes through
 our lists; nothing of it reaches the command list. `--scene_course_draws`
-is gone: our course draws are on whenever the meshes exist
-(`--merge_draws=true` with `--scenery_batches`, `course_draws::Enabled()`).
+is gone: our course draws are on whenever the meshes exist (since the
+course's last draws, below, always).
 
 - **What moved:**
   - `SceneryModel::DrawShape` (`scenery_lists/model_draws.cpp`): a shape
@@ -299,25 +299,87 @@ is gone: our course draws are on whenever the meshes exist
   (below) on surfaces that are now ours, so their depth differs in the
   last bits (the same cause as in "The flicker"; it was 11 frames when only
   the groups were ours). The same in two runs (deterministic).
-- **Left (still recorded into the command list):**
-  - Shapes whose world isn't the identity: the course set's point list
-    (`PointListDraw`: the barrier's reflectors and other placed objects,
-    pair 2000 with its own vertex format, no copies). They need a world
-    transform in our draws and meshes of their own; moving them removes the
-    dots above.
-  - Shapes drawn under a view-projection that isn't a course pass's (the
-    minimap's, the sprites unit's: ~7% of `SceneryModel::DrawShape`'s
-    calls in a race), and, when met, shapes with a pixel c76, shapes
-    without a copy (skinned), materials with a model's own shader pair and
-    models with a draw hook: recorded as before (none of the last four in
-    the races checked).
-  - `Model::DrawShape` (the course set's model, `course_scenery/draw.cpp`,
-    and the cars' and other models') isn't touched.
-  - With `--merge_draws=false` (the default) there are no meshes: the
-    whole course is recorded as before. Part 2 has to make the meshes
-    unconditional (or draw from the shapes' own buffers) before the queue
-    goes.
-  - The menus weren't checked (not allowed to this unit).
+- **Left after this unit:** see "Step 5, the course's last draws" below:
+  every item listed here then has moved.
+
+### Step 5, the course's last draws (2026-12-18)
+
+Part 1's unit for what the course unit left. Nothing of the course's
+shapes, the course set's model, the minimap's map or the velocity pass
+reaches the command list.
+
+- **Meshes whatever `--merge_draws` is** (the user's call: grouping is the
+  default now): `scenery_batches::Build`, `CopyOf` and `Find` no longer
+  check `--merge_draws` (and `--scenery_batches` is gone);
+  `course_draws::Enabled()` is always true; the vertex arena always has the
+  merged range (320 MB). `--merge_draws` now switches only the cars' parts
+  and the light trails. With `--merge_draws=false` the dump's `draws.txt`
+  holds the same draws as with it on.
+- **Shapes that aren't a course pass's own** (`SceneryModel::DrawShape`,
+  `Model::DrawShape`): a shape under another view-projection, with a world
+  other than the identity, or with a range of its own gets a pass block of
+  its own (`course_frame::LoosePassBlock`: the current pass's values, or
+  zeros and a color scale of 1 when no pass is set up, with world x
+  view-projection as the view-projection and VS c86 from the range, as the
+  recorders set it, or as they put it back from `0x8265ED20`), and the
+  current pass's lights or an empty lights block. Its Z, alpha blend and
+  alpha function are the state head's that comes before its key
+  (`course_draws::HeadBefore`: `FramePasses::Record`'s heads 1, 2, 5, 6,
+  16 and 17). Kinds that read the vertex's position as a world position
+  (lights, reflections) take only an identity world (none met). This
+  covers the point lists (`PointListDraw`, pair 2000), the minimap's map
+  and the course set's model.
+- **Pixel c76:** every draw carries it in `material::kPixelC76`: the
+  shape's, else the value the recorders put back (`0x8265ED30`).
+- **A model's own shader pair:** its shaders' microcode hashes pick a pair
+  of ours (`course::PairOfShaders`). The one met is the minimap's map
+  (VS `0F5D4997`, PS `7436AD1E`, the step 4 notes' "fog"): `Kind::kFog`,
+  pair 3000, `course_fog.vert` and `.frag` written by hand (the clip
+  position, a fade `(far - w) / (far - near)` raised to at least
+  `fogColor.w`, the vertex color times c13 mixed toward `fogColor`).
+- **Shapes without a plan's copy** (a model not loaded as the course's):
+  `scenery_batches::OwnCopyOf` makes a mesh from the shape's own streams
+  and its material block's triangles at its first draw, kept while its
+  streams and block stay the same, dropped with its model. Skinned shapes
+  are still refused: their positions are written per draw.
+- **Draw hooks** (vtable slot 1, never anything but the empty function in
+  play): called as the recorders call them, with c13 in a scratch block and
+  the blend mode at the frame's +80, read back after.
+- **`Model::DrawShape`:** `GatherModelShapeDraws` reads what
+  `ModelRecordShapeChecked` records (c13, c63-c67, the models' blend table,
+  the alpha test, the provider's textures, the environment textures) into
+  lone-material draws from the shape's copy; both groups handed to the
+  queue as markers at the recorder's keys and depths.
+- **The velocity pass** (keys 116 and 119, pair 32, VS `77CF7A54`, PS
+  `ECCA4F5E`): `Scenery::DrawArea`'s depth draws there take the shadows
+  system's path (`IsShadowKey`) with the `kVelocity` variant
+  (`shadows/velocity.vert` and `.frag`: the position now and under the
+  last frame's view-projection, written as the screen motion times 0.25
+  plus 0.5). The motion blur's chunk (`post_effects/record.cpp`) no longer
+  records the VS c100 upload (`shadows::SetOldViewProjection`) nor pair 32;
+  its targets, Z states, clear to `0x80808000` and resolve are
+  `draws::frame::Chain` passes at the same keys.
+- **Checked:** attract races (`--merge_draws=true
+  --interpolate_draw_state=false --max_fps=30`, and one with
+  `--merge_draws=false`): 0 error lines; at tick 300 `draws.txt` holds 30
+  draws (57 before this unit), none with PS `ECCA4F5E`, `7436AD1E` or
+  `92355BEB`, nor any course shape; a log of every shape still recorded
+  by `SceneryModel::DrawShape` and `Model::DrawShape` showed none. 150
+  frames from tick 300 against the baseline: no frame differs by more
+  than 7 scattered pixels.
+- **Not moved here: the replay draws PS `B0F0ACD4` (`00000141.part`),
+  `0E7B2A6B` (`00022805.xpu`) and `F3C0D413` (`00000893.part`)**: they are
+  the cars' parts' blended groups (lamps and glass, blend `0x0106`
+  additive and `0x0706` alpha), recorded by `car_draw`'s
+  `ModelDrawRecorded` and `ModelDrawOurs` ("a group with a blended
+  material is still recorded"), with car programs already. They're the
+  cars' unit's files (`car_draw/car_draw.cpp`, `draws/cars/cars.cpp`),
+  edited by it at the same time, so they were left to it. The other draws
+  left in `draws.txt` (PS `76DEE068`, `BDEC67D7`, `ADC9112A`) are blended
+  too, outside the course.
+- The point lists' own vertex format and the paths a race doesn't take
+  (the front end's models, skinned shapes) were judged by reading: a point
+  list's object is a scenery shape with a copy, drawn as above.
 
 ## Step 2's design
 

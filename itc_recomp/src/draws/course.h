@@ -101,6 +101,12 @@ enum class Kind : uint8_t {
   kLitProjected,      // the point lights (diffuse, specular), the shadow and
                       // the projection textures
   kLitProjectedBump,  // kLitProjected with a tangent-space normal map
+  // The minimap's map (the course set's +1064 list drawn from above,
+  // minimap/draw.cpp): a model's own pair, vs_0F5D4997 and ps_7436AD1E: the
+  // vertex color times MatColorVS, faded to fogColor (pixel c76, the
+  // material block's kPixelC76) by the distance (VS c86, the pass block's
+  // kRange). No textures.
+  kFog,
   kNone,              // no program: the group stays with the replay
 };
 
@@ -228,8 +234,23 @@ constexpr Program ProgramOfPair(uint32_t pair) {
     case 2047:
       return {Kind::kVertexColorWorld,
               kTwoTextures | kDetailBlend | kColor | kShadeDetail | kPointLights};
+    // Not shared pairs: a model's own pair's shaders, named by
+    // ProgramOfShaders' pseudo pair numbers.
+    case 3000: return {Kind::kFog, 0};
     default: return {};
   }
+}
+
+// A model's own shader pair (a material whose shared pair is 0) by its
+// shaders' microcode hashes: the pseudo pair ProgramOfPair takes for it, or
+// 0 (none of ours).
+constexpr uint32_t kFogPair = 3000;
+constexpr uint32_t PairOfShaders(uint64_t vertex_shader, uint64_t pixel_shader) {
+  if (pixel_shader == 0x7436AD1E3A817843ull) {
+    static_cast<void>(vertex_shader);  // vs_0F5D4997 (its draws' hash differs by patching)
+    return kFogPair;
+  }
+  return 0;
 }
 
 // A program's pixel textures in binding order (views at bindings 0..n-1 of
@@ -275,6 +296,7 @@ constexpr TextureStages TexturesOf(Program p) {
       add(10);
       add(11);
       break;
+    case Kind::kFog:
     case Kind::kNone:
       break;
   }
@@ -287,6 +309,7 @@ constexpr const char* KindName(Kind kind) {
     case Kind::kVertexColorWorld: return "vertex_color_world";
     case Kind::kLitProjected: return "lit_projected";
     case Kind::kLitProjectedBump: return "lit_projected_bump";
+    case Kind::kFog: return "fog";
     default: return "none";
   }
 }

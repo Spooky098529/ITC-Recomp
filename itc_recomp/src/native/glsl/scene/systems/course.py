@@ -44,6 +44,7 @@ SOURCES = {
     "kVertexColorWorld": "course_vertex_color_world",
     "kLitProjected": "course_lit_projected",
     "kLitProjectedBump": "course_lit_projected_bump",
+    "kFog": "course_fog",
 }
 
 
@@ -72,7 +73,8 @@ def read_contract(text):
 def evaluate(expr, names):
     value = 0
     for term in expr.split("|"):
-        value |= names[term.strip()]
+        term = term.strip()
+        value |= int(term, 0) if term[0].isdigit() else names[term]
     return value
 
 
@@ -135,6 +137,8 @@ def defines_of(kind, variant, bits):
         if on("kColor"):
             pixel.append("VERTEX_COLOR")
         pixel += shades
+    elif kind == "kFog":
+        pass
     else:
         raise SystemExit("no shaders for kind %s" % kind)
     return vertex, pixel

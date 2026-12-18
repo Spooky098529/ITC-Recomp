@@ -70,7 +70,26 @@ struct GroupDraw {
   uint32_t mip_filter = 0, filter = 0;
   // Stages 0-3's MaxAnisotropy and MipMapLodBias (the shape's, float bits).
   uint32_t max_anisotropy = 0, lod_bias = 0;
+  // Not a course pass's own draw (course_frame::LoosePassBlock: another
+  // view-projection, world or range): its pass and lights blocks (0: the
+  // current pass's), and whether its world is the identity (the kinds that
+  // place lights or reflections by the vertex's position take only that).
+  uint32_t pass_block = 0, lights_block = 0;
+  bool world_identity = true;
+  // Such a draw's queue key: its Z, alpha blend and alpha function are the
+  // state head's before it (HeadBefore), not the course's (0: the course's).
+  uint32_t key = 0;
 };
+
+// The state FramePasses' heads leave for the draws after them (heads 1 and
+// 2 before the course's keys, 5 and 6, 16 and 17: frame_passes/record_part*):
+// Z test and write (function 6), alpha blend on, the alpha test on (its
+// reference 0) and its function.
+struct HeadState {
+  bool z = true, blend = false, alpha_test = false;
+  uint8_t alpha_func = 4;
+};
+HeadState HeadBefore(uint32_t key);
 
 // Why a draw wasn't made (Make's refusals, counted and logged).
 enum class Refusal : uint8_t { kNone, kNoShaders, kNoProgram, kNoBlocks, kNoMesh };
