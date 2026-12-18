@@ -28,7 +28,7 @@
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "car_scene_draw/ops.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "draws/frame/frame.h"
 #include "draws/shadows/shadows.h"
 #include "draws/post/post.h"
@@ -911,7 +911,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   // (Its original would write the list's slots in 360 order, command_list.h:
   // the program stops. Not reached: the room was checked for both.)
   if (!GlowRecordStar(frame, glow, calls)) {
-    command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
+    base::Unreached("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
   }
   scene_target::RecordBoundTargets(list);
   Ops().SamplerState(2, 16, 1);

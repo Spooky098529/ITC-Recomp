@@ -10,7 +10,7 @@
 #include <bit>
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/guest_call.h"
 #include "sprites/sprites.h"
 #include "lifted/sdk.h"
@@ -119,7 +119,7 @@ bool RecordScreenRect(lifted::Regs& ctx) {
 // diagnostics) the program stops, named, instead.
 ITC_NATIVE_ENTRY_ALWAYS(82128E70) {
   if (!ITC_FLAG(native_sprites) || SlotDiagnostics() || !RecordScreenRect(ctx)) {
-    command_list::HostOrderStop("ScreenRect::Record's original (sub_82128E70)");
+    base::Unreached("ScreenRect::Record's original (sub_82128E70)");
   }
 }
 
@@ -128,7 +128,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82128E70) {
 // Its original stops the program as Record's does (see above).
 ITC_NATIVE_ENTRY_ALWAYS(82129280) {
   if (!ITC_FLAG(native_sprites) || SlotDiagnostics()) {
-    command_list::HostOrderStop("ScreenRect::Draw's original (sub_82129280)");
+    base::Unreached("ScreenRect::Draw's original (sub_82129280)");
   }
   // (r11 and cr6 as the original leaves them: leftovers for recompiled
   // callers, none now)
@@ -136,6 +136,6 @@ ITC_NATIVE_ENTRY_ALWAYS(82129280) {
     return;
   }
   if (!RecordScreenRect(ctx)) {
-    command_list::HostOrderStop("ScreenRect::Record's original (sub_82128E70)");
+    base::Unreached("ScreenRect::Record's original (sub_82128E70)");
   }
 }

@@ -19,7 +19,7 @@
 
 #include "base/flags.h"
 #include "cameras/cameras.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/cameras.h"
 #include "hooks/app_start_up.h"
 #include "hooks/c_runtime.h"
@@ -84,7 +84,7 @@ ITC_FLAG_DECLARE(bool, native_graphics_resources);
 #define ITC_CAMERAS_RECORDER_FALLBACK(address)                              \
   REX_FUNC_PROLOGUE();                                                      \
   if (!ITC_FLAG(native_cameras)) {                                          \
-    command_list::HostOrderStop("sub_" #address " with --native_cameras off"); \
+    base::Unreached("sub_" #address " with --native_cameras off"); \
   }
 
 // Camera::SetFieldOfView: r3 = the camera, f1 = degrees.
@@ -691,14 +691,14 @@ Route EndRoute(uint32_t type) {
 ITC_NATIVE_ENTRY_ALWAYS(820A0CC0) {
   ITC_CAMERAS_RECORDER_FALLBACK(820A0CC0)
   if (!hooks::CameraPassRecordBegin(ctx)) {
-    command_list::HostOrderStop("sub_820A0CC0 CameraPass::RecordBegin's original");
+    base::Unreached("sub_820A0CC0 CameraPass::RecordBegin's original");
   }
 }
 
 ITC_NATIVE_ENTRY_ALWAYS(820A1C30) {
   ITC_CAMERAS_RECORDER_FALLBACK(820A1C30)
   if (!hooks::CameraPassRecordEnd(ctx)) {
-    command_list::HostOrderStop("sub_820A1C30 CameraPass::RecordEnd's original");
+    base::Unreached("sub_820A1C30 CameraPass::RecordEnd's original");
   }
 }
 
@@ -756,7 +756,7 @@ ITC_REGS_STEP(RecordClear) {
   if (!RecordAndSubmit(ctx, 160, kReturns, ctx.r4.u32, [&](uint32_t list) {
         return cameras::RecordClear(list, flags, color, depth);
       })) {
-    command_list::HostOrderStop("sub_8209FA38 RecordClear's original");
+    base::Unreached("sub_8209FA38 RecordClear's original");
   }
 }
 
@@ -798,7 +798,7 @@ ITC_REGS_STEP(CameraPassesRecordBegins) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F8D4;
       if (!ITC_FLAG(native_cameras) || !CameraPassRecordBegin(ctx)) {
-        command_list::HostOrderStop("sub_820A0CC0 CameraPass::RecordBegin's original");
+        base::Unreached("sub_820A0CC0 CameraPass::RecordBegin's original");
       }
     });
   });
@@ -812,7 +812,7 @@ ITC_REGS_STEP(CameraPassesRecordEnds) {
       ctx.r3.u64 = pass;
       ctx.lr = 0x8209F934;
       if (!ITC_FLAG(native_cameras) || !CameraPassRecordEnd(ctx)) {
-        command_list::HostOrderStop("sub_820A1C30 CameraPass::RecordEnd's original");
+        base::Unreached("sub_820A1C30 CameraPass::RecordEnd's original");
       }
     });
   });
@@ -823,7 +823,7 @@ ITC_REGS_STEP(CameraPassRecordViewport) {
   const uint32_t pass = ctx.r3.u32;
   const uint64_t key = ctx.r4.u64;
   if (!RecordViewportCalls(ctx, pass, uint32_t(key))) {
-    command_list::HostOrderStop("sub_820A0978 CameraPass::RecordViewport's original");
+    base::Unreached("sub_820A0978 CameraPass::RecordViewport's original");
   }
 }
 
@@ -838,7 +838,7 @@ bool CameraPassUpdate(lifted::Regs& ctx) {
     ctx.fpscr.disableFlushMode();
     done = cameras::PassUpdate(pass, frame, [&](uint32_t key) {
       if (!RecordViewportCalls(ctx, pass, key)) {
-        command_list::HostOrderStop("sub_820A0978 CameraPass::RecordViewport's original");
+        base::Unreached("sub_820A0978 CameraPass::RecordViewport's original");
       }
     });
   });

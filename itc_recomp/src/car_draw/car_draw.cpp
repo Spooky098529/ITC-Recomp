@@ -6,7 +6,6 @@
 #include "action_mappers/action_mappers.h"
 #include "base/log.h"
 #include "car_physics/vehicle_host.h"
-#include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
 #include "draws/cars/cars.h"
 #include "guest.h"
@@ -34,7 +33,6 @@ namespace {
 
 namespace sl = scenery_lists;
 
-constexpr uint32_t kRecordList = schema::FrameDriverGlobals::scene_list_address();
 using G = schema::CarDrawGlobals;
 
 constexpr uint32_t kOne = 0x82000A30;   // 1.0
@@ -49,21 +47,6 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
   const uint32_t frame = stack - bytes;
   guest::StoreU32(frame, stack);
   return frame;
-}
-
-// A slot, which the checks before made sure of.
-uint32_t Take(uint32_t list, uint32_t count) {
-  const uint32_t slot = command_list::AllocateSlots(list, count);
-  if (slot == 0) {
-    ITC_LOG_ERROR("car_draw: the command list refused a slot after its checks");
-    std::abort();
-  }
-  return slot;
-}
-
-[[noreturn]] void Declined(const char* what) {
-  ITC_LOG_ERROR("car_draw: {} declined after its checks", what);
-  std::abort();
 }
 
 }  // namespace
@@ -173,17 +156,10 @@ Draw NotDrawn(uint32_t model, uint32_t shape, const char* why) {
 // entry had; the depth pre-pass (`depth_too`) the same way at the depth key
 // (RecordPartDepth). Nothing else is recorded. Where a part can't be drawn
 // ours (a shader without a program of ours, a mesh that can't be made: none
-// in an attract race), it isn't drawn, logged. nullopt, with nothing done,
-// where the list has no room for the markers.
+// in an attract race), it isn't drawn, logged.
 std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t model,
                                   uint32_t view_projection, uint32_t world, uint32_t shape,
                                   uint32_t depth_too) {
-  const uint32_t list = guest::LoadU32(kRecordList);
-  // Room for the entries and their markers' chunks (1 slot and 3 each),
-  // checked before anything is done.
-  if (!sl::CommandListHasRoom(list, 3 * (3 + 1))) {
-    return std::nullopt;
-  }
   const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
   if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
@@ -230,11 +206,8 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   // Our list's chunk, handed to the render queue at `key` with the entry's
   // depth.
   auto submit = [&](uint32_t our_list, uint32_t key, uint32_t lr) {
-    const auto marker = sl::RecordSceneListMarker(our_list);
-    if (!marker) {
-      Declined("Model::Draw's marker");
-    }
-    return calls.draw.submit(calls.draw.user, *marker, key, depth, frame, lr);
+    return calls.draw.submit(calls.draw.user, sl::RecordSceneListMarker(our_list), key, depth,
+                             frame, lr);
   };
   const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
   for (int32_t g = 0; g < 2; g++) {

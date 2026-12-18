@@ -9,7 +9,6 @@
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "draws/draws.h"
 #include "gpu/types.h"
 #include "render/state.h"
@@ -299,7 +298,7 @@ void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t c
   }
 }
 
-std::optional<uint32_t> MarkerFor(uint32_t) {
+std::optional<uint32_t> MarkerFor() {
   if (!g_marker_list) {
     return std::nullopt;
   }

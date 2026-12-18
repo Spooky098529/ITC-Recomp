@@ -26,7 +26,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/app_start_up.h"
 #include "hooks/archive.h"
 #include "hooks/guest_call.h"
@@ -239,7 +239,7 @@ bool SlotDiagnostics() {
 // pass 1 (the second pass) or rotated text. None is seen in play. Font::Draw's and Text::Draw's originals reach
 // DrawPass through this adapter, so they stop here too.
 [[noreturn]] void DrawPassOriginalStop() {
-  command_list::HostOrderStop("Font::DrawPass's original (sub_82109EF0)");
+  base::Unreached("Font::DrawPass's original (sub_82109EF0)");
 }
 
 // Font::DrawPass for pass 0, drawn by our renderer

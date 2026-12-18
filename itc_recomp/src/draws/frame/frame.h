@@ -65,10 +65,9 @@ class Chain {
   void MovieFrame(uint32_t movie);
   bool empty() const;
 
-  // The marker chunk to hand to the render queue in place of the chain's,
-  // recorded in `command_list` (the list the chain's chunk would have gone
-  // into); none when it hasn't the room (MarkerFits).
-  std::optional<uint32_t> Marker(uint32_t command_list) const;
+  // The chunk of ours (draws/draws.h) to hand to the render queue in place
+  // of the chain's.
+  uint32_t Marker() const;
 
  private:
   void Put(const PassOp& op);
@@ -78,32 +77,22 @@ class Chain {
 
 // Ops recorded inside a chunk the game keeps open (the post effects' and
 // the scene target's chunks, which hold our draws' markers too): Pending()
-// is the chain they go into, opened on first use; FlushPending writes its
-// marker (two slots, draws::post::RecordMarker's) into the open chunk of
-// `command_list` and starts a new chain, so ops and draws keep the order
+// is the chain they go into, opened on first use; FlushPending puts its
+// list into the open chunk of ours and starts a new chain, so ops and draws keep the order
 // the game recorded them in. Every chunk with pending ops flushes them
 // before a draw's marker and before its end. Main thread.
 Chain& Pending();
-void FlushPending(uint32_t command_list);
-// A marker (two slots) into the open chunk of `command_list`, for `list`.
-void InlineMarker(uint32_t command_list, uint32_t list);
+void FlushPending();
+// `list` put into the open chunk of ours.
+void InlineMarker(uint32_t list);
 
-// A chunk of markers for `lists` (in order), recorded on `command_list`
-// (none when it hasn't the room), to hand to the render queue.
-std::optional<uint32_t> Markers(uint32_t command_list, std::initializer_list<uint32_t> lists);
-
-// The slots a marker chunk takes.
-constexpr uint32_t kMarkerSlots = 4;
-// Whether `markers` marker chunks fit on `command_list` with no message from
-// its calls: no other chunk open, and the room.
-bool MarkersFit(uint32_t command_list, uint32_t markers);
+// A chunk of ours holding `lists` (in order), to hand to the render queue.
+uint32_t Markers(std::initializer_list<uint32_t> lists);
 
 // A flat rectangle (the screen fades' ColorRect::RecordFlat): its four
 // corners in the 1280x720 screen's pixels, z, the color (D3DCOLOR), blended
 // with its alpha when `blend` (else opaque), as the drawer's colored quad
-// (draws::ui's colored program). The marker chunk recorded in
-// `command_list`; none when it hasn't the room.
-std::optional<uint32_t> FlatRect(uint32_t command_list, const float corners[4][2], float z,
-                                 uint32_t color, bool blend);
+// (draws::ui's colored program). The chunk to hand to the render queue.
+uint32_t FlatRect(const float corners[4][2], float z, uint32_t color, bool blend);
 
 }  // namespace draws::frame

@@ -4,7 +4,7 @@
 // Swarm unit 42's shims that need nothing private to an area's hooks file.
 
 #include "hooks/native_entry.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
@@ -19,7 +19,7 @@
 // draws the billboards, sprites/billboard_record.cpp); only an original
 // Billboards::Record (never run) would call it, so the program stops.
 ITC_DIRECT_ENTRY(8209C1A0) {
-  command_list::HostOrderStop("sub_8209C1A0 Billboards::RecordState (no longer recorded)");
+  base::Unreached("sub_8209C1A0 Billboards::RecordState (no longer recorded)");
 }
 
 // LightGroups::Draw: r3 = the set, r4 = the groups, r5 = the XPR, r6 = the

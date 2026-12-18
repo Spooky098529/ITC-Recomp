@@ -35,24 +35,9 @@
 
 namespace scenery_batches {
 
-// Whether the cars' plans are made (merged objects' cars, car_draw.h,
-// PartBatch; docs/scenery-batches.md).
-constexpr bool kRendererMerges = true;
-
-// The marker the recorder puts before a group's draw (Groups), after its
-// first material's state: a command 7 of stage 1 and this type, one slot
-// holding the group's stage 0 and 1 classes (native/texture_layers.h; 0
-// none). The renderer draws the next draw with the shaders' layer versions
-// and the classes' arrays for stages 0 and 1.
-constexpr uint32_t kMaterialMarkerType = 0x40;
 // The words after each vertex of a segment's stream 0 copy: the layers of
 // stages 0 and 1, then vertex c9-c12's x and y (floats).
 constexpr uint32_t kLayerWords = 10;
-// A car part's (car_draw.h, PartBatch: --merged_car_parts).
-constexpr uint32_t kCarMaterialMarkerType = 0x41;
-// A car part's marker: its matrices (vertex c0-c7 now) are part `number`'s
-// of the merged draw that follows.
-constexpr uint32_t kCarPartMarkerType = 0x42;
 constexpr uint32_t kMaxSegmentMaterials = 255;
 // The shader pairs' offsets the passes draw with (Scenery::DrawArea: 0 for
 // pass types 0-2, 28 for the others but the shadows'), a plan each: their

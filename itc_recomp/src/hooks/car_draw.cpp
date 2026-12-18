@@ -9,7 +9,7 @@
 #include "hooks/car_draw.h"
 #include "hooks/native_entry.h"
 #include "lifted/originals.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 
 #include "base/flags.h"
 #include "frame_pacing/game_messages.h"
@@ -112,8 +112,7 @@ ITC_FLAG_BOOL(native_car_draw, true, "ITC",
 namespace hooks {
 
 bool CarDrawModelCalleesNative() {
-  return ITC_FLAG(native_scenery_lists) && ITC_FLAG(native_models) &&
-         !SceneryListsSlotDiagnostics();
+  return ITC_FLAG(native_scenery_lists) && ITC_FLAG(native_models);
 }
 
 bool CarDrawLightingCalleesNative() {
@@ -127,7 +126,7 @@ bool CarDrawHeightCalleesNative() {
 }
 
 bool CarDrawMorphCalleesNative() {
-  return !SceneryListsSlotDiagnostics() && ITC_FLAG(native_second_set) &&
+  return ITC_FLAG(native_second_set) &&
          ITC_FLAG(native_models) && ITC_FLAG(native_c_runtime);
 }
 
@@ -658,7 +657,7 @@ ITC_DIRECT_ENTRY(820D04E8) {
                                ctx.r6.u32, ctx.r7.u32, 0);
   }
   if (!draw) {
-    command_list::HostOrderStop("Model::Draw sub_820D04E8 (its plain C++ declined)");
+    base::Unreached("Model::Draw sub_820D04E8 (its plain C++ declined)");
   }
   ctx.lr = lr;
   hooks::LeaveDraw(ctx, *draw);

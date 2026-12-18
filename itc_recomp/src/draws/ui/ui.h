@@ -84,10 +84,10 @@ void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t c
 void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect);
 
 // After AddQuad, AddText or AddColorRect: the chunk to hand to the render queue at its
-// bucket (key 0), recorded in `command_list` (a chunk holding only our
-// list's marker), when a new list was opened; none when the draws went into
+// bucket (key 0), a chunk of ours holding only the list, when a new list
+// was opened; none when the draws went into
 // the run already open. Then MarkerHanded once it's in the queue.
-std::optional<uint32_t> MarkerFor(uint32_t command_list);
+std::optional<uint32_t> MarkerFor();
 // The marker (or one of the replay's chunks this system hands on, as the
 // clip and state resets) added to `queue`: the run stays open while the
 // queue's sequence stays where this left it.

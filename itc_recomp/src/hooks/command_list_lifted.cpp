@@ -24,7 +24,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/log.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "draws/frame/frame.h"
 #include "draws/post/post.h"
 #include "guest.h"
@@ -364,5 +364,5 @@ ITC_NATIVE_ENTRY_ALWAYS(821356B0) {
 // directly, so this takes over only once lift.py emits that call to this
 // entry (entries.h lists it after tools/entry_list.py).
 ITC_NATIVE_ENTRY_ALWAYS(8258C3A8) {
-  command_list::HostOrderStop("DebugText's draw (sub_8258C3A8, lifted, never seen in play)");
+  base::Unreached("DebugText's draw (sub_8258C3A8, lifted, never seen in play)");
 }

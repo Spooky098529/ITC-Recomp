@@ -2,7 +2,6 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
-#include "command_list/command_list.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"

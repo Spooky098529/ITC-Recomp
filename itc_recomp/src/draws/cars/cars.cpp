@@ -11,7 +11,6 @@
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "command_list/command_list.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
 #include "guest.h"
@@ -807,75 +806,6 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
 std::vector<uint64_t> g_part_unknown_logged;
 
 }  // namespace
-
-std::optional<uint32_t> RecordRun(const RunDraw& run) {
-  if (run.groups.empty() || !run.lights) {
-    return std::nullopt;
-  }
-  // Every group's program first: a run is drawn ours whole, or left whole.
-  std::vector<ProgramInfo> programs;
-  programs.reserve(run.groups.size());
-  for (const GroupDraw& g : run.groups) {
-    if (!g.mesh) {
-      g_counts.no_mesh++;
-      return std::nullopt;
-    }
-    const auto p = ProgramFor(g.pixel_shader, Normalizes(g.vertex_shader));
-    if (!p) {
-      g_counts.no_program++;
-      if (std::find(g_unknown_logged.begin(), g_unknown_logged.end(), g.pixel_shader) ==
-          g_unknown_logged.end()) {
-        g_unknown_logged.push_back(g.pixel_shader);
-        ITC_LOG_INFO("car draws: pixel shader {:016X} (vertex shader {:016X}) isn't one of ours: "
-                     "its runs stay with the replay",
-                     g.pixel_shader, g.vertex_shader);
-      }
-      return std::nullopt;
-    }
-    programs.push_back(*p);
-    if (std::find(g_programs_logged.begin(), g_programs_logged.end(), p->variant) ==
-        g_programs_logged.end()) {
-      g_programs_logged.push_back(p->variant);
-      ITC_LOG_INFO("car draws: pixel shader {:016X} with vertex shader {:016X}: our program "
-                   "{:03X}",
-                   g.pixel_shader, g.vertex_shader, p->variant);
-    }
-  }
-  std::vector<OurDraw> draws;
-  draws.reserve(run.groups.size());
-  for (size_t i = 0; i < run.groups.size(); i++) {
-    const GroupDraw& g = run.groups[i];
-    OurDraw& d = draws.emplace_back();
-    d.mesh = g.mesh;
-    d.first_index = g.first_index;
-    d.index_count = g.index_count;
-    d.program = programs[i];
-    d.model = g.model;
-    d.record = g.record;
-    std::copy(std::begin(g.textures), std::end(g.textures), d.textures);
-    d.environment = g.environment;
-    d.classes[0] = g.classes[0];
-    d.classes[1] = g.classes[1];
-  }
-  // The run's lights as RecordSceneLights recorded them (pixel c0-c62, host
-  // order in the slots after the chunk's header) and each part's matrices
-  // as RecordObject recorded them (c0-c7 after its header).
-  float lights[63 * 4];
-  command_list::LoadWords(run.lights + 16, lights, 63 * 4);
-  std::array<Vec4, object::kSlots> parts{};
-  for (uint32_t p = 0; p < object::kParts; p++) {
-    if (run.part_constants[p]) {
-      command_list::LoadWords(run.part_constants[p] + 16,
-                              parts[p * object::kPartSlots].data(), 8 * 4);
-    }
-  }
-  const uint32_t list = RecordList(run.key, lights, parts, draws);
-  if (++g_counts.runs % 20000 == 1) {
-    ITC_LOG_INFO("car draws: {} runs ours; refused: {} no program, {} no mesh", g_counts.runs,
-                 g_counts.no_program, g_counts.no_mesh);
-  }
-  return list;
-}
 
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count) {
   const PartMesh* mesh = PartMeshFor(model, shape);

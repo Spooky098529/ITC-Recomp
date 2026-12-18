@@ -5,7 +5,6 @@
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
-#include "command_list/command_list.h"
 #include "guest.h"
 #include "memory/heap.h"
 #include "schema/command_list.h"

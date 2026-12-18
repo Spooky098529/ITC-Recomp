@@ -4,7 +4,7 @@
 // Swarm unit 45's shims that need nothing private to an area's hooks file.
 
 #include "hooks/native_entry.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "lifted/originals.h"
 
 #include "accessories/accessories.h"
@@ -287,7 +287,7 @@ ITC_DIRECT_ENTRY(8209AE48) {
   if (!r3) {
     // The original would write the command list's slots in 360 order (host
     // order since 2026-12-14, command_list.h).
-    command_list::HostOrderStop("sub_8209AE48 SceneTarget::RecordTargets's original");
+    base::Unreached("sub_8209AE48 SceneTarget::RecordTargets's original");
   }
   ctx.r3.u64 = *r3;
 }
@@ -296,7 +296,7 @@ ITC_DIRECT_ENTRY(8209AF40) {
   if (!r3) {
     // The original would write the command list's slots in 360 order (host
     // order since 2026-12-14, command_list.h).
-    command_list::HostOrderStop("sub_8209AF40 SceneTarget::RecordTileTargets's original");
+    base::Unreached("sub_8209AF40 SceneTarget::RecordTileTargets's original");
   }
   ctx.r3.u64 = *r3;
 }
@@ -306,7 +306,7 @@ ITC_DIRECT_ENTRY(8209B058) {
   if (!r3) {
     // The original would write the command list's slots in 360 order (host
     // order since 2026-12-14, command_list.h).
-    command_list::HostOrderStop("sub_8209B058 SceneTarget::RecordBoundTargets's original");
+    base::Unreached("sub_8209B058 SceneTarget::RecordBoundTargets's original");
   }
   ctx.r3.u64 = *r3;
 }

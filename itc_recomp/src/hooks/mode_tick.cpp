@@ -10,7 +10,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "draws/ui/ui.h"
 #include "hooks/app_start_up.h"
 #include "hooks/c_runtime.h"
@@ -191,7 +191,7 @@ void RecordScissor(lifted::Regs& ctx, uint32_t key) {
     // The original would record its chunks in 360 order into the host-order
     // slots (command_list.h): never seen in play (a chunk open, the list
     // full).
-    command_list::HostOrderStop("ScreenFades::RecordScissor's original (sub_8209CE68)");
+    base::Unreached("ScreenFades::RecordScissor's original (sub_8209CE68)");
   }
 }
 
@@ -222,7 +222,7 @@ void hooks::ModeTickScreenFadesUpdate(lifted::Regs& ctx) {
       ITC_FLAG(log_recording_by_pass)) {
     // The original records its chunks in 360 order: the slots are host
     // order (command_list.h).
-    command_list::HostOrderStop("ScreenFades::Update's original (sub_8209D130) with the slot diagnostics");
+    base::Unreached("ScreenFades::Update's original (sub_8209D130) with the slot diagnostics");
   }
   const uint64_t lr = ctx.lr;
   uint32_t r3 = 0;
@@ -291,7 +291,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9518) {
 ITC_DIRECT_ENTRY(8209CE68) {
   if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
-    command_list::HostOrderStop("ScreenFades::RecordScissor's original (sub_8209CE68) with the slot diagnostics");
+    base::Unreached("ScreenFades::RecordScissor's original (sub_8209CE68) with the slot diagnostics");
   }
   const uint64_t lr = ctx.lr;
   RecordScissor(ctx, ctx.r3.u32);
@@ -300,7 +300,7 @@ ITC_DIRECT_ENTRY(8209CE68) {
 ITC_DIRECT_ENTRY(8217A370) {
   if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
-    command_list::HostOrderStop("ColorRect::RecordFlat's original (sub_8217A370) with the slot diagnostics");
+    base::Unreached("ColorRect::RecordFlat's original (sub_8217A370) with the slot diagnostics");
   }
   const uint64_t lr = ctx.lr;
   RecordColorRect(ctx, ctx.r3.u32, ctx.r5.u32);

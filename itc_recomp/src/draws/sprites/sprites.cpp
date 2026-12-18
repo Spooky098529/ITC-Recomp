@@ -6,7 +6,6 @@
 #include <initializer_list>
 #include <vector>
 
-#include "command_list/command_list.h"
 
 namespace draws::sprites {
 
@@ -97,7 +96,7 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   return list;
 }
 
-std::optional<uint32_t> RecordMarker(uint32_t, uint32_t list) { return NewChunk({list}); }
+uint32_t RecordMarker(uint32_t list) { return NewChunk({list}); }
 
 void HandOver() {
   Frame& f = g_frame;

@@ -53,6 +53,7 @@ set(ITC_SOURCES
     src/base/log.cpp
     src/base/os_memory.cpp
     src/base/fma.cpp
+    src/base/unreached.cpp
     src/audio/native_audio.cpp
     src/audio/render_driver.cpp
     src/audio/output_mix.cpp
@@ -165,7 +166,6 @@ set(ITC_SOURCES
     src/load_poll/load_poll.cpp
     src/hooks/car_draw.cpp
     src/car_draw/car_draw.cpp
-    src/car_draw/part_batches.cpp
     src/car_draw/lighting.cpp
     src/car_draw/blink.cpp
     src/car_draw/morph.cpp
@@ -792,7 +792,6 @@ set(ITC_SOURCES
     src/xact/tracks.cpp
     src/hooks/command_list.cpp
     src/hooks/command_list_lifted.cpp
-    src/command_list/command_list.cpp
     src/hooks/c_runtime.cpp
     src/hooks/math.cpp
     src/c_runtime/math.cpp

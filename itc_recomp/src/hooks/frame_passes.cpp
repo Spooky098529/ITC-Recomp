@@ -15,7 +15,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "frame_passes/frame_passes.h"
 #include "hooks/frame_passes.h"
 #include "hooks/guest_call.h"
@@ -80,11 +80,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82096350) {
 ITC_NATIVE_ENTRY_ALWAYS(82096360) {
   REX_FUNC_PROLOGUE();
   if (!hooks::NativeFramePasses()) {
-    command_list::HostOrderStop("FramePasses::RecordConstants' original (sub_82096360)");
+    base::Unreached("FramePasses::RecordConstants' original (sub_82096360)");
   }
   const auto last = fp::RecordConstants(ctx.r4.u32);
   if (!last) {
-    command_list::HostOrderStop(
+    base::Unreached(
         "FramePasses::RecordConstants' original (sub_82096360, the list without room)");
   }
   ctx.r3.u64 = *last;
@@ -94,11 +94,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82096360) {
 ITC_NATIVE_ENTRY_ALWAYS(82096030) {
   REX_FUNC_PROLOGUE();
   if (!hooks::NativeFramePasses()) {
-    command_list::HostOrderStop("FramePasses::RecordSamplers' original (sub_82096030)");
+    base::Unreached("FramePasses::RecordSamplers' original (sub_82096030)");
   }
   const auto last = fp::RecordSamplers(ctx.r4.u32);
   if (!last) {
-    command_list::HostOrderStop(
+    base::Unreached(
         "FramePasses::RecordSamplers' original (sub_82096030, the list without room)");
   }
   ctx.r3.u64 = *last;
@@ -128,7 +128,7 @@ void hooks::FramePassesRecordPrimitiveReset(lifted::Regs& ctx) {
   ctx.lr = lr;
   if (!done) {
     // The original would write the host-order slots in 360 order.
-    command_list::HostOrderStop(
+    base::Unreached(
         "FramePasses::RecordPrimitiveReset's original (sub_82589990, a chunk open or the "
         "list without room)");
   }
@@ -262,7 +262,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82098630) {
 void hooks::FramePassesRecord(lifted::Regs& ctx) {
   if (!hooks::NativeFramePasses()) {
     // The original would write the host-order slots in 360 order.
-    command_list::HostOrderStop("FramePasses::Record's original (sub_82096418)");
+    base::Unreached("FramePasses::Record's original (sub_82096418)");
   }
   const uint32_t passes = ctx.r3.u32;
   const uint64_t lr = ctx.lr;
@@ -305,7 +305,7 @@ void hooks::FramePassesRecord(lifted::Regs& ctx) {
     // The original (a chunk open, the list without room, or this's slots 5
     // and 6 not the recorders) would write the host-order slots in 360
     // order.
-    command_list::HostOrderStop(
+    base::Unreached(
         "FramePasses::Record's original (sub_82096418, declined: a chunk open, the list "
         "without room or other recorders)");
   }

@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
 #include "render/state.h"
 
 ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
@@ -155,10 +154,10 @@ void AddVertices(uint32_t list, uint64_t site, const Vertices& vertices) {
   draws::Add(list, d);
 }
 
-void RecordMarker(uint32_t command_list, uint32_t list) {
+void RecordMarker(uint32_t list) {
   // The ops before the draw first (draws/frame/frame.h's pending chain).
-  frame::FlushPending(command_list);
-  frame::InlineMarker(command_list, list);
+  frame::FlushPending();
+  frame::InlineMarker(list);
 }
 
 RenderState StateFrom(bool blend_enable, uint32_t blend_control) {

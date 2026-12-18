@@ -8,7 +8,7 @@
 
 #include "base/flags.h"
 #include "car_scene_draw/car_scene_draw.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/car_draw.h"
 #include "lifted/sdk.h"
 
@@ -284,7 +284,7 @@ car_scene_draw::SceneDrawCalls CarSceneDrawRootCalls(lifted::Regs& ctx) {
     } else {
       // The original records into the list's slots in 360 order (they're
       // host order since 2026-12-14).
-      command_list::HostOrderStop("Car::DrawUpdate's original (sub_820DAC68, "
+      base::Unreached("Car::DrawUpdate's original (sub_820DAC68, "
                                   "--native_car_draw off)");
     }
     ctx.r1.u64 = stack;
@@ -301,7 +301,7 @@ ITC_REGS_STEP(CarSceneDrawRoot) {
   // (its slots then aren't attributed to the root's call sites).
   if (!ITC_FLAG(native_models) || !ITC_FLAG(native_matrix_math) ||
       !ITC_FLAG(native_vehicle_accessors)) {
-    command_list::HostOrderStop("CarScene::Draw's original (sub_820C5DE8: --native_models, "
+    base::Unreached("CarScene::Draw's original (sub_820C5DE8: --native_models, "
                                 "--native_matrix_math or --native_vehicle_accessors off)");
   }
   ctx.fpscr.disableFlushMode();

@@ -15,7 +15,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/car_makers.h"
 #include "hooks/direct_slots.h"
 #include "hooks/front_end_car_draw.h"
@@ -122,7 +122,7 @@ void hooks::PowerGraphDraw(lifted::Regs& ctx) {
     // the slots in 360 order, but they're host order (command_list.h): the
     // program stops, named. Never seen in play.
     calls.original = [](uint32_t, uint32_t) {
-      command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original (PowerGraph::Draw)");
+      base::Unreached("Line::RecordFlat sub_8217B508's original (PowerGraph::Draw)");
     };
     pg::Draw(frame, x, y, car, calls);
   });
@@ -286,5 +286,5 @@ ITC_DIRECT_ENTRY(8217B508) {
   }
   // The original would store the slots in 360 order, but they're host order
   // (command_list.h): the program stops, named. Never seen in play.
-  command_list::HostOrderStop("Line::RecordFlat sub_8217B508's original");
+  base::Unreached("Line::RecordFlat sub_8217B508's original");
 }

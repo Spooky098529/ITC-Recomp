@@ -18,7 +18,7 @@
 #include "lifted/originals.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/direct_slots.h"
 #include "hooks/guest_call.h"
 #include "hooks/scene_target.h"
@@ -88,7 +88,7 @@ bool RecordFlatAndSubmit(lifted::Regs& ctx) {
 
 void hooks::SceneTargetTexturedRect(lifted::Regs& ctx) {
   if (!RecordFlatAndSubmit(ctx)) {
-    command_list::HostOrderStop("TexturedRect::Record's original (sub_8217C368)");
+    base::Unreached("TexturedRect::Record's original (sub_8217C368)");
   }
 }
 
@@ -134,7 +134,7 @@ void hooks::SceneTargetRecordPasses(lifted::Regs& ctx) {
       });
   ctx.lr = lr;
   if (!done) {
-    command_list::HostOrderStop("SceneTarget::RecordPasses' original (sub_8209B3D0)");
+    base::Unreached("SceneTarget::RecordPasses' original (sub_8209B3D0)");
   }
 }
 
@@ -144,7 +144,7 @@ void hooks::SceneTargetRecordPasses(lifted::Regs& ctx) {
 // adapter calls this.
 void hooks::SceneTargetRecordPassesOrOriginal(lifted::Regs& ctx) {
   if (!Native()) {
-    command_list::HostOrderStop("SceneTarget::RecordPasses' original (sub_8209B3D0)");
+    base::Unreached("SceneTarget::RecordPasses' original (sub_8209B3D0)");
   }
   hooks::SceneTargetRecordPasses(ctx);
 }
@@ -154,6 +154,6 @@ void hooks::SceneTargetRecordPassesOrOriginal(lifted::Regs& ctx) {
 // bucket; its chunk handed to the render queue (r3 as that call leaves it).
 ITC_DIRECT_ENTRY(8217AA98) {
   if (!RecordFlatAndSubmit(ctx)) {
-    command_list::HostOrderStop("TexturedRect::RecordFlat's original (sub_8217AA98)");
+    base::Unreached("TexturedRect::RecordFlat's original (sub_8217AA98)");
   }
 }

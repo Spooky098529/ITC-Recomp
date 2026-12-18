@@ -78,8 +78,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8209C6E0) {
 // --- The recording (src/sprites/billboard_record.cpp) ---
 
 bool hooks::BillboardsNative() {
-  return ITC_FLAG(native_billboards) && ITC_FLAG(native_matrix_math) &&
-         !hooks::SceneryListsSlotDiagnostics();
+  return ITC_FLAG(native_billboards) && ITC_FLAG(native_matrix_math);
 }
 
 void hooks::BillboardsRecord(lifted::Regs& ctx) {

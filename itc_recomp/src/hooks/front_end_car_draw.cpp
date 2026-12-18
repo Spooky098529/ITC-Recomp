@@ -209,10 +209,8 @@ void FrontEndCarDrawFloorDraw(lifted::Regs& ctx) {
   FrontEndCarDrawFloorDraw(ctx, 0);
 }
 void FrontEndCarDrawFloorDraw(lifted::Regs& ctx, uint32_t caller_r24) {
-  // Model::DrawShape's plain C++ only with its flag and without the command
-  // list's diagnostics (as its adapter).
-  if (!FrontEndCarDrawCalleesNative() || !ITC_FLAG(native_scenery_lists) ||
-      SceneryListsSlotDiagnostics()) {
+  // Model::DrawShape's plain C++ only with its flag (as its adapter).
+  if (!FrontEndCarDrawCalleesNative() || !ITC_FLAG(native_scenery_lists)) {
     lifted::original::c820C8480(ctx);
     return;
   }
@@ -256,7 +254,7 @@ fe::DrawCallees FrontEndCarDrawDrawCallees(uint32_t caller_r24) {
   // them.
   callees.pose_native = ITC_FLAG(native_matrix_math) && ITC_FLAG(native_accessories) &&
                         native::Buffers_NativeMemcpy();
-  callees.floor_native = ITC_FLAG(native_scenery_lists) && !SceneryListsSlotDiagnostics();
+  callees.floor_native = ITC_FLAG(native_scenery_lists);
   callees.caller_r24 = caller_r24;
   return callees;
 }

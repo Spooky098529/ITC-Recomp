@@ -16,7 +16,7 @@
 #include "hooks/c_runtime.h"
 #include "hooks/guest_call.h"
 #include "hooks/ui_movies.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "draws/ui/ui.h"
 #include "debug/movie_blink_log.h"
 #include "ui_movies/game.h"
@@ -176,7 +176,7 @@ bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
 ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
   
   if (!RecordQuad(ctx, true, 0x8259E090)) {
-    command_list::HostOrderStop("UiMovie's textured quad recorder's original (sub_8259DAD0)");
+    base::Unreached("UiMovie's textured quad recorder's original (sub_8259DAD0)");
   }
 }
 
@@ -184,7 +184,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8259DAD0) {
 ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
   
   if (!RecordQuad(ctx, false, 0x8259E618)) {
-    command_list::HostOrderStop("UiMovie's untextured quad recorder's original (sub_8259E098)");
+    base::Unreached("UiMovie's untextured quad recorder's original (sub_8259E098)");
   }
 }
 
@@ -196,7 +196,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
 ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
   if (!ITC_FLAG(native_ui_movies) || SlotDiagnostics()) {
     // The original stores the slots in 360 order (command_list.h).
-    command_list::HostOrderStop("UiMovie's clip and state reset recorder's original (sub_8259D7B0)");
+    base::Unreached("UiMovie's clip and state reset recorder's original (sub_8259D7B0)");
   }
 }
 

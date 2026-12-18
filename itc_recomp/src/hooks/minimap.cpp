@@ -13,7 +13,7 @@
 
 #include "base/flags.h"
 #include "car_scene_draw/car_scene_draw.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/c_runtime.h"
 #include "hooks/car_scene_draw.h"
 #include "hooks/guest_call.h"
@@ -47,8 +47,6 @@ ITC_FLAG_BOOL(native_minimap, true, "ITC",
 // with any of them on, the original ran; since the slots are in host order
 // (2026-12-14, command_list.h) the originals, which store 360 order, can't
 // write them, so the recorders stop the program there instead.
-ITC_FLAG_DECLARE(bool, log_slot_callers);
-ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_car_physics);
 ITC_FLAG_DECLARE(bool, native_c_runtime);
 ITC_FLAG_DECLARE(bool, native_math);
@@ -108,14 +106,10 @@ ITC_REGS_STEP(MinimapRecordTransform) {
   // Its slots are recorded no more (our draws take the transform,
   // minimap::PrimitiveTransform); only the lifted Triangle::Record kind 1
   // (sub_8217C4C0, stopped before it, never seen in play) calls it.
-  command_list::HostOrderStop("Primitive::RecordTransform (sub_8217AEA8, no longer recorded)");
+  base::Unreached("sub_8217AEA8 Primitive::RecordTransform (no longer recorded)");
 }
 
 ITC_REGS_STEP(MinimapTriangleRecordFlat) {
-  if (ITC_FLAG(log_slot_callers) ||
-      ITC_FLAG(log_recording_by_pass)) {
-    command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370)");
-  }
   const uint32_t key = ctx.r5.u32;
   ctx.fpscr.disableFlushMode();
   const auto chunk = minimap::TriangleRecordFlat(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - minimap::kRecordFlatFrame);
@@ -142,7 +136,7 @@ ITC_REGS_STEP(MinimapTriangleRecord) {
     // The original (sub_8217DAA0) records through the lifted
     // Triangle::RecordFlat, 360 order.
     if (minimap::TriangleRecord(ctx.r3.u32) != minimap::TriangleRecording::kNone) {
-      command_list::HostOrderStop("Triangle::Record's original (sub_8217DAA0)");
+      base::Unreached("Triangle::Record's original (sub_8217DAA0)");
     }
     return;
   }
@@ -153,7 +147,7 @@ ITC_REGS_STEP(MinimapTriangleRecord) {
     case minimap::TriangleRecording::kOther:
       // Kind 1 (sub_8217C4C0, lifted, never seen in play) writes its slots
       // and inline vertices 360 order.
-      command_list::HostOrderStop("Triangle::Record's kind 1 (sub_8217C4C0)");
+      base::Unreached("Triangle::Record's kind 1 (sub_8217C4C0)");
     case minimap::TriangleRecording::kNone:
       return;
   }
@@ -218,8 +212,7 @@ void DrawMarker(lifted::Regs& ctx, MarkerDraw draw, uint32_t frame_bytes,
 bool MinimapDrawNative() {
   return ITC_FLAG(native_minimap) && hooks::NativeAtexit() && ITC_FLAG(native_scenery_lists) &&
          ITC_FLAG(native_matrix_math) && ITC_FLAG(native_vehicle_accessors) &&
-         ITC_FLAG(native_car_physics) && ITC_FLAG(native_math) && ITC_FLAG(native_c_runtime) &&
-         !hooks::SceneryListsSlotDiagnostics();
+         ITC_FLAG(native_car_physics) && ITC_FLAG(native_math) && ITC_FLAG(native_c_runtime);
 }
 
 void MinimapDraw(lifted::Regs& ctx) {

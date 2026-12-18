@@ -31,7 +31,7 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "hooks/guest_call.h"
 #include "hooks/direct_slots.h"
 #include "hooks/heap.h"
@@ -178,7 +178,7 @@ ITC_POST_EFFECTS(82135148, ctx.fpscr.disableFlushMode();
       r3 = __VA_ARGS__;                                       \
     }                                                         \
     if (!r3) {                                                \
-      command_list::HostOrderStop("sub_" #address "'s original (post effects)"); \
+      base::Unreached("sub_" #address "'s original (post effects)"); \
     }                                                         \
     ctx.r3.u64 = *r3;                                         \
   }
@@ -443,7 +443,7 @@ RecordCalls PostEffectsRecordCalls(lifted::Regs& ctx) {
       ctx.r3.u64 = effect;                                                             \
     }                                                                                  \
     if (!r3) {                                                                         \
-      command_list::HostOrderStop("sub_" #address "'s original (post effects)");       \
+      base::Unreached("sub_" #address "'s original (post effects)");       \
     }                                                                                  \
     ctx.r3.u64 = *r3;                                                                  \
   }
@@ -460,7 +460,7 @@ void hooks::PostEffectsGlowRecord(lifted::Regs& ctx) {
   }
   if (!r3) {
     // The original would write the list's slots in 360 order.
-    command_list::HostOrderStop("sub_821379D8's original (Glow::Record)");
+    base::Unreached("sub_821379D8's original (Glow::Record)");
   }
   ctx.r3.u64 = *r3;
 }
@@ -552,7 +552,7 @@ ITC_DIRECT_ENTRY(82133070) {
 ITC_DIRECT_ENTRY(82133D70) {
   const std::optional<uint32_t> r3 = RecordPixelBool(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32);
   if (!r3) {
-    command_list::HostOrderStop("sub_82133D70's original (PostEffect::RecordPixelBool)");
+    base::Unreached("sub_82133D70's original (PostEffect::RecordPixelBool)");
   }
   ctx.r3.u64 = *r3;
 }
@@ -625,7 +625,7 @@ ITC_DIRECT_ENTRY(82136FA8) {
       GlowRecordStar(ctx.r1.u32, ctx.r3.u32, hooks::PostEffectsRecordCalls(ctx));
   ctx.lr = lr;
   if (!r3) {
-    command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar)");
+    base::Unreached("sub_82136FA8's original (Glow::RecordStar)");
   }
   ctx.r3.u64 = *r3;
 }

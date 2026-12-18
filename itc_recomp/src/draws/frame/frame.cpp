@@ -191,15 +191,7 @@ void Chain::MovieFrame(uint32_t movie) {
 
 bool Chain::empty() const { return ops_ == 0; }
 
-bool MarkersFit(uint32_t, uint32_t) { return true; }
-
 namespace {
-
-// A chunk of our lists (draws/draws.h), handed to the render queue where
-// the chain's chunk went.
-std::optional<uint32_t> MarkerChunk(uint32_t, std::initializer_list<uint32_t> our_lists) {
-  return NewChunk(our_lists);
-}
 
 // The screen block of the flat rectangles (draws/ui/ui.h's contract: the
 // colored program's), made with the first.
@@ -207,15 +199,11 @@ uint32_t g_screen_block = 0;
 
 }  // namespace
 
-std::optional<uint32_t> Chain::Marker(uint32_t command_list) const {
-  return MarkerChunk(command_list, {list_});
-}
+uint32_t Chain::Marker() const { return NewChunk({list_}); }
 
-std::optional<uint32_t> Markers(uint32_t command_list, std::initializer_list<uint32_t> lists) {
-  return MarkerChunk(command_list, lists);
-}
+uint32_t Markers(std::initializer_list<uint32_t> lists) { return NewChunk(lists); }
 
-void InlineMarker(uint32_t, uint32_t list) { ChunkAdd(list); }
+void InlineMarker(uint32_t list) { ChunkAdd(list); }
 
 namespace {
 
@@ -233,19 +221,18 @@ Chain& Pending() {
   return *g_pending;
 }
 
-void FlushPending(uint32_t command_list) {
+void FlushPending() {
   if (!g_pending || g_pending_serial != PacketSerial()) {
     g_pending.reset();
     return;
   }
   if (!g_pending->empty()) {
-    InlineMarker(command_list, g_pending->list());
+    InlineMarker(g_pending->list());
   }
   g_pending.reset();
 }
 
-std::optional<uint32_t> FlatRect(uint32_t command_list, const float corners[4][2], float z,
-                                 uint32_t color, bool blend) {
+uint32_t FlatRect(const float corners[4][2], float z, uint32_t color, bool blend) {
   if (!g_screen_block) {
     g_screen_block = NewBlock();
     const float slots[4] = {2.0f / float(ui::kScreenWidth), 2.0f / float(ui::kScreenHeight),
@@ -294,7 +281,7 @@ std::optional<uint32_t> FlatRect(uint32_t command_list, const float corners[4][2
     states.RenderState(72, 6);  // source blend
     states.RenderState(76, 7);  // destination blend
   }
-  return MarkerChunk(command_list, {list, states.list()});
+  return NewChunk({list, states.list()});
 }
 
 }  // namespace draws::frame

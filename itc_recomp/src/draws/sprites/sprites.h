@@ -84,12 +84,9 @@ void ScreenTransform(float out[16]);
 // the list's number (for RecordMarker).
 uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices);
 
-// A chunk on command list `command_list` holding only `list`'s marker (the
-// 0x44 command, draws::kMarkerCommand), laid out as the render queue runs a
-// chunk handed to it (kind 5: the commands inline after the header, up to
-// command 36); its header for RenderQueue::Add, none with no room. The
-// ordering's bridge until the queue goes (docs/shader-rework.md, step 5).
-std::optional<uint32_t> RecordMarker(uint32_t command_list, uint32_t list);
+// A chunk of ours (draws/draws.h) holding only `list`, to hand to the
+// render queue (RenderQueue::Add).
+uint32_t RecordMarker(uint32_t list);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: the frame's vertices made a frame mesh and given to its

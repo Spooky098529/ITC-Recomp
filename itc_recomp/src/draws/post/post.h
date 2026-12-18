@@ -134,9 +134,8 @@ uint32_t OpenList();
 void Add(uint32_t list, uint64_t site, const Quad& quad);
 // The same for `vertices`.
 void AddVertices(uint32_t list, uint64_t site, const Vertices& vertices);
-// The 0x44 marker for `list` into the open chunk of `command_list` (two
-// slots).
-void RecordMarker(uint32_t command_list, uint32_t list);
+// `list` into the open chunk of ours, after the pending ops.
+void RecordMarker(uint32_t list);
 // The draw state from the game's: render state 60 (AlphaBlendEnable) and the
 // blend control word (command 3's: 360 factor numbers).
 RenderState StateFrom(bool blend_enable, uint32_t blend_control);

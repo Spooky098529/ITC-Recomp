@@ -6,7 +6,7 @@
 // on render-only passes. Found with --find_per_frame_state.
 
 #include "base/int_hash.h"
-#include "command_list/command_list.h"
+#include "base/unreached.h"
 #include "game_messages.h"
 #include "frame_pacing/per_frame_logic.h"
 #include "lifted/names.h"
@@ -628,7 +628,7 @@ namespace {
 lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                                 uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    command_list::HostOrderStop(
+    base::Unreached(
         "SpriteList::Record's original (sub_82128750) with --native_world_sprites off");
   }
   return {sprites::SpriteListRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)),
@@ -637,7 +637,7 @@ lifted::Result RecordSpriteList(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t
 lifted::Result RecordSprite(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5,
                             uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   if (!ITC_FLAG(native_world_sprites)) {
-    command_list::HostOrderStop(
+    base::Unreached(
         "Sprite::Record's original (sub_821281A8) with --native_world_sprites off");
   }
   return {sprites::SpriteRecord(uint32_t(r1), r13, uint32_t(r3), uint32_t(r4), uint32_t(r5)), f1};
