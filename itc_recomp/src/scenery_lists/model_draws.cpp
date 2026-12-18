@@ -1662,8 +1662,14 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   // The model's +28 and +40 read once (the original reads +40 four times).
   const ModelWords words(model);
   const uint32_t at = ShapeIn(words.shapes(), shape);
+  // In a shadow pass (draws/shadows/shadows.h) our draws are the only path:
+  // the object's constants and the shape's depth recording aren't recorded,
+  // a 1-slot entry (+2 = 4, +4 our list's marker) stands for them.
+  const uint32_t key = G::depth_key();
+  const bool shadow = draws::shadows::IsShadowKey(key);
   // Every slot it would take, checked before anything is done.
-  if (!CanRecord(list, 11 + 2 + RecordShapeDepthSlotsAt(at, which, mask, with_flagged))) {
+  if (!CanRecord(list, shadow ? 1 + 3
+                              : 11 + 2 + RecordShapeDepthSlotsAt(at, which, mask, with_flagged))) {
     return std::nullopt;
   }
   DepthDraw draw;
@@ -1673,6 +1679,33 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   }
   if ((ShapeVisible(words.shapes(), view_projection, world, shape, frame - 96) & 0xFF) == 0) {
     draw.r3 = 0;
+    return draw;
+  }
+  if (shadow) {
+    if (CountAt(at, which) == 0) {
+      draw.r3 = list;
+      return draw;
+    }
+    draws::shadows::DepthCall call;
+    call.model = model;
+    call.shape_at = at;
+    call.group = which;
+    call.mask = mask;
+    call.with_flagged = with_flagged;
+    call.view_projection = view_projection;
+    call.world = world;
+    call.key = key;
+    const draws::shadows::Recorded ours = draws::shadows::RecordDepth(call);
+    command_list::OpenChunk(list);
+    const uint32_t entry = command_list::AllocateSlots(list, 1);
+    command_list::CloseChunk(list);
+    const std::optional<uint32_t> marker = RecordSceneListMarker(ours.list);
+    command_list::Store(entry + 4, marker.value_or(0));
+    command_list::StoreU16(entry + 2, 4);
+    draw.submit = true;
+    draw.entry = entry;
+    draw.key = key;
+    draw.depth = -double(ours.depth);
     return draw;
   }
   interpolation::BlendState_BeforeRecordObject(view_projection, world);
@@ -1696,30 +1729,11 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
   command_list::Store(entry + 4, *constants);
   command_list::StoreU16(entry + 2, 3);
   command_list::StoreU16(entry + 18, 4);
-  // --scene_shadows_draws (draws/shadows/shadows.h): in a shadow pass, our
-  // list's marker in place of the shape's depth recording.
-  std::optional<uint32_t> shadow_marker;
-  if (draws::shadows::Enabled()) {
-    draws::shadows::DepthCall call;
-    call.model = model;
-    call.shape_at = at;
-    call.group = which;
-    call.mask = mask;
-    call.with_flagged = with_flagged;
-    call.view_projection = view_projection;
-    call.world = world;
-    call.key = G::depth_key();
-    if (const std::optional<uint32_t> ours = draws::shadows::RecordDepth(call)) {
-      shadow_marker = RecordSceneListMarker(*ours);
-    }
-  }
   command_list::Store(entry + 16 + 4,
-                      shadow_marker ? *shadow_marker
-                                    : RecordShapeDepthCheckedAt(at, which, mask, with_flagged,
-                                                                joined));
+                      RecordShapeDepthCheckedAt(at, which, mask, with_flagged, joined));
   draw.submit = true;
   draw.entry = entry;
-  draw.key = G::depth_key();
+  draw.key = key;
   draw.depth = -RecordedDepth(*constants);
   return draw;
 }

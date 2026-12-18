@@ -84,7 +84,7 @@ void FreeIfAny(uint32_t block) {
 uint32_t Release(uint32_t model) {
   const schema::Model m(model);
   scenery_batches::Release(model);
-  draws::shadows::OnModelReleased(model);  // --scene_shadows_draws' meshes
+  draws::shadows::OnModelReleased(model);  // the shadow passes' meshes
   FreeIfAny(m.header_block().address);
   FreeIfAny(m.vertex_data());
   for (uint32_t i = 0; i < m.shader_pair_count(); i++) {

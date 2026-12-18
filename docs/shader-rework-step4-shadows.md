@@ -1,9 +1,10 @@
 # Shader rework, step 4: the shadows
 
 The shadow passes moved to our renderer (`docs/shader-rework.md`, step 4,
-"Step 4's groundwork"), behind `--scene_shadows_draws` (off by default). It
-works with or without `--merge_draws` and `--scene_course_draws`. Paths are
-under `itc_recomp/src/`.
+"Step 4's groundwork"), first behind `--scene_shadows_draws`; since step 5
+(below, "Step 5: off the command list") our draws are the only path and the
+flag is gone. It works with or without `--merge_draws` and
+`--scene_course_draws`. Paths are under `itc_recomp/src/`.
 
 ## What moved
 
@@ -109,7 +110,101 @@ folders and of the sequence frame by frame.
 `--scene_shadows_log=true` logs the counts every 300 frames: depth calls,
 ours, keys, fallbacks by reason, meshes made.
 
-## Left
+## Step 5: off the command list (2026-12-18)
+
+Part 1 of step 5 (`docs/shader-rework.md`, "Step 5 in detail"): nothing of
+the shadow passes' draws or the projections reaches the command list but the
+0x44 marker the render queue orders.
+
+### What moved
+
+- **`--scene_shadows_draws` removed.** `Model::DrawShapeDepth`
+  (`scenery_lists/model_draws.cpp`) asks `draws::shadows::IsShadowKey(key)`
+  first. In a shadow pass it records neither `RecordObject`'s constants nor
+  the shape's depth recording. It takes a 1-slot entry (kind 4, out of line
+  last) whose link is our list's marker (`RecordSceneListMarker`) and queues
+  it where the 2-slot entry went, at the same key. The queue's sort depth is
+  minus our world x view-projection's row 3 z (`Recorded::depth`): the same
+  product and bits as `RecordObject`'s +72. The interpolation's
+  `RecordObject` hooks aren't called there.
+- **No fallback to the replay.** A shape our meshes can't hold (skinned, a
+  stream or declaration we can't read, an unreadable material's indices, a
+  held model's shape not read at load) gets an empty list and is logged the
+  first four times ("shadow draws: the shape at ... isn't drawn"). None was
+  seen. `--scene_shadows_log` counts them by reason.
+- **The front end** uses the same keys: its descriptions (`0x82002EF8`, mask
+  0x119: the ground set at key 5, the parts' self-shadow at 23;
+  `0x82002F38`, mask 1, no shadows) are read from the image. Split screen's
+  keys (30-36, 42) stay unreachable and aren't drawn.
+- **The projections** (`car_scene_draw/scene_draw.cpp`):
+  `SceneDraw::ProjectionChunk` records nothing. The headlight projector
+  (vertex c87-90, pixel c77, sampler 8), the two fits (c70-73 with c68 on
+  sampler 9, c74-77 with c69 on sampler 10), the light's (c14-17, sampler 7)
+  and the front end's ortho (c14-17, c77, sampler 7) go straight to
+  `draws::course_frame::OnProjectionChunk` and
+  `draws::cars::OnProjectionChunk` at the chunk's key. Those now take the
+  values (16 and 4 host floats), not command list slots. Pass +144's
+  matrices are still written as before.
+- **`SceneDraw::SharedTextures`** records nothing. Its chunk bound texture
+  provider 145's texture to samplers 11-15 (the same one for all five). Only
+  sampler 11 (`plmask00`) is read by ours, and it's handed to
+  `course_frame::OnTextureChunk` as before.
+- **`Scenery::RecordHeadlightProjectors`** (`course_scenery/headlights.cpp`)
+  records nothing. Each projector's matrix (vertex c119 + 4 x slot) goes to
+  `course_frame::OnVertexChunk` at key 150 (371 for the second camera pass).
+  Its command list helpers are gone.
+- The scene draw's and the headlights' command list helpers (Open,
+  Allocate, Command, Close, Submit, the render manager's getters) are
+  removed, along with their uses.
+
+### Check
+
+Every run was an attract race under `attract_race.sh 25` with
+`--merge_draws=true --interpolate_draw_state=false --max_fps=30`. The frames
+were compared with the baseline before the swarm, 150 frames from tick 300.
+
+- **The depth draws alone** (the projections' commit taken out): 12 of 150
+  frames differ, by at most 272 scattered pixels. That is the known noise.
+  The log has 0 error lines and no dropped shapes.
+- **With the projections too:** every frame differs (55k-96k pixels, and
+  1.8k-30k after the camera moves). The headlights' light pools and the
+  cars' neon glow are missing on the course. That's expected while the
+  replay still draws the course's materials without a kind (the
+  point-light and projected-texture shaders, the course unit's): they read
+  c70-90, c119+ and samplers 7-11 from the chunks no longer recorded. Our
+  course and car draws read the same values from their receivers. After
+  the merge no replay draw reads them, and part 2 removes the replay.
+- **A single dump at tick 300** (`draws.txt`, the replay's 744 remaining
+  draws) holds no shader pair 0 (`vs_B2BD800956768112`,
+  `ps_4B65AAC8168F306F`), the shadow passes' shaders.
+
+### What's left (recording into the command list, not this unit's files)
+
+- **The passes' set-up:** `CameraPass::RecordBegin` and `RecordEnd`
+  (`cameras/cameras.cpp`: targets, clears and resolves of passes 10, 11, 12
+  and 20, and UseProjTex, the pixel bool b0, at keys 161 and 603), and
+  FramePasses' state heads 7-14 (`frame_passes/`). These belong to the
+  frame's structure. b0 already reaches our receivers
+  (`course_frame::OnUseProjTex`, `cars::OnUseProjTex`).
+- **Depth draws outside the shadow passes** still record through
+  `Model::DrawShapeDepth`'s old path: the course's depth into the main
+  views at keys 116 and 119 (`Scenery::DrawArea`'s `kDepths`). The step 4
+  notes call it the bloom targets' depth. `docs/shader-rework-systems.md`
+  calls it the velocity depth, drawn with shader pair 32 (bound by
+  `MotionBlur::Record`) while post effect 3, 7 or 11 is on. Pair 32 isn't in
+  the tick 300 dump. It goes with the course or the post effects. `Model::Draw`'s and `SceneryDrawShape`'s `depth_too`
+  (the main view's pre-pass) go with the cars and the course.
+- **The light kit into pass 12** (key 14): the cars' color draws.
+- **`SceneLights::RecordProjectors`** (`model_draws.cpp`) writes into
+  `RecordSceneLights`' chunk, the color draws' per-shape lights. It goes
+  when the course's and the cars' color draws stop calling
+  `RecordSceneLights` (their units). Its values are already in
+  `course_frame`'s block 2.
+- `lifted/originals.cpp` still holds the originals of `CarScene::Draw` and
+  `RecordHeadlightProjectors`, with their command list calls. They aren't
+  reached: the native ports have no fallback to them.
+
+## Left (from step 4)
 
 - **The passes' set-up stays in the replay:** `CameraPass::RecordBegin` and
   `RecordEnd` (targets, clears, resolves), FramePasses' state heads (now
@@ -117,8 +212,8 @@ ours, keys, fallbacks by reason, meshes made.
   - The projections' cameras and the receivers are untouched. They sample
     the same targets: the course through `course_frame`'s stages 8-11, the
     cars through `dlshd00`.
-  - `RecordObject`'s constant chunk is still recorded for each call. The
-    replay uploads it, and our draws don't read it.
+  - (`RecordObject`'s constant chunk is no longer recorded for these
+    draws, since step 5.)
 - **Not shadows':**
   - the bloom targets' depth (key 116, `DrawArea`'s `kDepths`) is a depth
     draw outside the shadow passes. It stays with the replay and goes with
@@ -126,8 +221,8 @@ ours, keys, fallbacks by reason, meshes made.
   - the light kit into pass 12 is the cars' color draws.
   - `Model::Draw`'s depth_too (the cars' main-view pre-pass) goes with the
     cars' color draws.
-- The skinned shapes' depth, if one turns up: it needs the morph job's
-  output (command 22 waits on it).
+- The skinned shapes' depth, if one turns up (dropped and logged since step
+  5): it needs the morph job's output (command 22 waits on it).
 - Split screen's passes, if it is ever reachable.
 - **D3D11:** built only for Linux here. The HLSL compiles, but D3D11 is not
   run.

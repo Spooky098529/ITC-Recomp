@@ -241,7 +241,10 @@ struct DepthDraw {
 // with nothing done, where a recorder would decline (a chunk open on
 // another list, or no room for all the slots). `joined`
 // (--scenery_batches, scenery_lists/batches.h): the shape's depth groups,
-// each recorded as one draw.
+// each recorded as one draw. In a shadow pass (draws::shadows::IsShadowKey)
+// nothing of the object or shape is recorded: our draws
+// (draws/shadows/shadows.h), a 1-slot entry (+2 = 4, +4 our list's marker)
+// queued in their place, the depth our product's.
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,

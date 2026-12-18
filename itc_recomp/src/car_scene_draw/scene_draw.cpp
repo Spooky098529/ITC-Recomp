@@ -3,9 +3,8 @@
 // its 1,696-byte frame with the original's temporaries at their offsets
 // (frame interpolation pairs the matrices it builds by guest address), its
 // callees' plain C++ inside the checks their diagnostics' wraps put around
-// the originals, and the command list chunks recorded with the original's
-// calls (the render manager's getters before every command list call, as
-// the original makes them).
+// the originals. Its projection and shared texture chunks aren't recorded
+// (step 5, docs/shader-rework.md): their values go straight to our draws.
 //
 // Part 4a: the set-up and both paths' records. Part 4b: the pass loop and
 // the end (marked below).
@@ -16,14 +15,11 @@
 #include "car_scene_draw/ops.h"
 #include "guest.h"
 
-#include "app_start_up/start_up.h"
 #include "base/log.h"
 #include "cameras/cameras.h"
-#include "command_list/command_list.h"
 #include "debug/frame_state_diff.h"
 #include "draws/cars/cars.h"
 #include "draws/course_frame.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/texture_provider.h"
 #include "models/xpr.h"
@@ -80,8 +76,6 @@ constexpr uint32_t kStagesCopy = 0x820FFD88;  // its adapter's wrap does the sam
 constexpr uint32_t kCarDrawUpdate = 0x820DAC68;
 // The command list's (their adapters run the originals where the plain C++
 // declines).
-constexpr uint32_t kOpenChunk = 0x8258C9D0;
-constexpr uint32_t kAllocateSlots = 0x8258CAA0;
 
 int32_t LoadS(uint32_t address) { return int32_t(Load(address)); }
 
@@ -127,8 +121,9 @@ class SceneDraw {
 
   void SetUp(uint32_t matrix);
   // Each returns the original's r24 at loc_820C7C50 (Car::DrawUpdate's
-  // callees get it): the last record's chunk where it was drawn, else its
-  // scene model (first path) or its camera pass (second path).
+  // callees get it, and ignore it): 0 where the last record's projection
+  // was handed over (the original's chunk, not recorded), else its scene
+  // model (first path) or its camera pass (second path).
   uint64_t FirstPath();
   uint64_t SecondPath();
   // Part 4b: the pass descriptions' loop (loc_820C7C50) and the end.
@@ -168,17 +163,6 @@ class SceneDraw {
     FlushOff();
     return uint32_t(r3);
   }
-  // The render manager's getters (slot 8, then `slot` of its answer) with
-  // the return addresses x and x + 16: the command list (1) or the render
-  // queue (2).
-  // Slot 8's plain C++ called directly where it's the game's
-  // (app_start_up::RenderManagerScene).
-  uint32_t Get(uint32_t slot, uint32_t x) {
-    const uint32_t manager = G::render_manager().address;
-    const auto scene = app_start_up::RenderManagerScene(manager);
-    const uint32_t object = scene ? *scene : VtableCall(manager, 8, x);
-    return VtableCall(object, slot, x + 16);
-  }
   // The texture provider's slot 3 (r4 = 0), its plain C++ called directly
   // where it's the game's (models::CallGet).
   uint32_t ProviderGet(uint32_t provider, uint32_t lr) {
@@ -191,41 +175,6 @@ class SceneDraw {
     return p ? p->Get(0) : ProviderGet(provider, lr);
   }
 
-  // --- The command list (each step's getters at x, x + 16; the call at
-  // x + 0x14, or x + 0x18 after AllocateSlots's li r4) ---
-  void Open(uint32_t x) {
-    const uint32_t list = Get(1, x);
-    if (command_list::OpenChunk(list) == command_list::OpenResult::kNested) {
-      Call(kOpenChunk, {list}, x + 0x14);
-    }
-  }
-  uint32_t Allocate(uint32_t count, uint32_t x) {
-    const uint32_t list = Get(1, x);
-    const uint32_t first = command_list::AllocateSlots(list, count);
-    if (first != 0) {
-      return first;
-    }
-    // A full list: the original prints its message and returns 0 (the
-    // root then writes at 0, as the original does).
-    return uint32_t(Call(kAllocateSlots, {list, count}, x + 0x18));
-  }
-  void Close(uint32_t x) { command_list::CloseChunk(Get(1, x)); }
-  // The chunk to the render queue (its slot 4: r4 = the chunk, r5 = the
-  // key, f1 = 0.0), the getters at x and x + 16, the call at x + 0x2C.
-  void Submit(uint32_t chunk, uint32_t key, uint32_t x) {
-    const uint32_t queue = Get(2, x);
-    const uint32_t function = Load(schema::RenderQueue(queue).vtable().add_address());
-    Call(function, {queue, chunk, key}, x + 0x2C, {zero_});
-  }
-  // One slot's three words (the list's slots are host order:
-  // command_list's helpers, never guest stores or schema views).
-  void Command(uint32_t x, uint32_t w0, uint32_t w1, uint32_t w2) {
-    const uint32_t slot = Allocate(1, x);
-    command_list::Store(slot + 0, w0);
-    command_list::Store(slot + 4, w1);
-    command_list::Store(slot + 8, w2);
-  }
-
   // --- Callees ---
   void Memcpy(uint32_t to, uint32_t from, uint32_t bytes, uint32_t lr) {
     if (!native::Buffers_Memcpy(to, from, bytes, lr)) {
@@ -235,18 +184,6 @@ class SceneDraw {
   }
   void CopyMatrix(uint32_t to, uint32_t from, uint32_t lr) {
     car_draw::CopyNoted(to, from, lr);
-    FlushOff();
-  }
-  // Matrix::Copy into slots of the list (host order) from the 360-order
-  // matrix at `from` (a frame's, a pass's): its 16 words swapped at the
-  // copy, then noted as CopyNoted notes it (the destination's floats are
-  // the source's: the copy's).
-  void CopyMatrixToSlots(uint32_t to, uint32_t from, uint32_t lr) {
-    command_list::CopyFromGuest(to, from, 16);
-    // The copy's value (the slot's host floats) handed over for both.
-    float fs[16];
-    command_list::LoadWords(to, fs, 16);
-    interpolation::BlendState_OnCopy({to, fs}, {from, fs}, lr);
     FlushOff();
   }
   void Transform(uint32_t out, uint32_t m, uint32_t v) {
@@ -298,29 +235,23 @@ class SceneDraw {
   void Fit(uint32_t out, uint32_t pass, uint32_t direction, double high, double low,
            double far_cut, double min_distance, double distance_scale, uint32_t lr);
 
-  // --- The projected texture chunks ---
-  struct ChunkSteps {
-    uint32_t open, header, matrix_command, matrix, states, state20, state16, state24, texture,
-        sampler;
-    uint32_t pixel_command, pixel;  // 0: no pixel constant
-    uint32_t end, close, submit;
-    uint32_t copy_lr, render_target_lr;
-    uint32_t sampler_spill;  // the frame word the sampler slot is kept in (0: none)
-  };
-  // A header, command 7 vertex c<reg> x4 = the matrix, command 2 with the
-  // sampler's states 20, 16 = `state` and 24 = 2, command 4 with the sampler
-  // = RenderTarget(`target`), then `pixel(slot)` after command 7 pixel
-  // c<pixel_reg> when steps.pixel isn't 0, command 36; closed and handed to
-  // the queue with `key`. Returns the chunk (the original's r24 after it).
+  // --- The projected textures ---
+  // What the original's projection chunk set at `key` (vertex c<reg> x4 =
+  // the matrix; the sampler's states 20, 16 = `state` and 24 = 2, its
+  // texture RenderTarget(`target`); `pixel(words)` into pixel c<pixel_reg>
+  // when `has_pixel`) handed straight to our draws' receivers
+  // (draws/course_frame.h, draws/cars/cars.h): nothing is recorded (step 5,
+  // docs/shader-rework.md). Returns 0 (the original's r24 after it, the
+  // chunk, which nothing reads).
   template <typename Pixel>
-  uint32_t ProjectionChunk(const ChunkSteps& steps, uint32_t reg, uint32_t matrix, uint32_t sampler,
-                       uint32_t state, uint32_t target, uint32_t pixel_reg, Pixel pixel,
-                       uint32_t key);
+  uint32_t ProjectionChunk(uint32_t reg, uint32_t matrix, uint32_t sampler, uint32_t state,
+                           uint32_t target, bool has_pixel, uint32_t pixel_reg, Pixel pixel,
+                           uint32_t key);
   // The pass's size (+504, +508) as floats, 0.0, 0.0 (through `temp` and
-  // the frame's +240 and +256, as fcfid's), copied to the slot.
-  void SizeConstant(uint32_t slot, uint32_t pass, uint32_t temp);
+  // the frame's +240 and +256, as fcfid's), into `words` (host order).
+  void SizeConstant(uint32_t* words, uint32_t pass, uint32_t temp);
   // The direction at +304 (0, 1, 0) with w = the height at `height`.
-  void HeightConstant(uint32_t slot, uint32_t height);
+  void HeightConstant(uint32_t* words, uint32_t height);
 
   // --- The second path's records ---
   void HeadlightProjector(uint32_t record, uint32_t model);
@@ -355,49 +286,26 @@ void SceneDraw::Fit(uint32_t out, uint32_t pass, uint32_t direction, double high
 }
 
 template <typename Pixel>
-uint32_t SceneDraw::ProjectionChunk(const ChunkSteps& s, uint32_t reg, uint32_t matrix,
-                                uint32_t sampler, uint32_t state, uint32_t target,
-                                uint32_t pixel_reg, Pixel pixel, uint32_t key) {
-  Open(s.open);
-  const uint32_t chunk = Allocate(1, s.header);
-  command_list::StoreU16(chunk + 2, 5);
-  command_list::Store(chunk + 4, 0);
-  Command(s.matrix_command, 7, 4, 0x10004u | (reg << 8));
-  const uint32_t matrix_slots = Allocate(4, s.matrix);
-  CopyMatrixToSlots(matrix_slots, matrix, s.copy_lr);
-  Command(s.states, 2, 3, 0);
-  Command(s.state20, sampler, 20, state);
-  Command(s.state16, sampler, 16, state);
-  Command(s.state24, sampler, 24, 2);
-  Command(s.texture, 4, 1, 0);
-  uint32_t texture = 0;
-  {
-    const uint32_t slot = Allocate(1, s.sampler);
-    if (s.sampler_spill != 0) {
-      Store(f_ + s.sampler_spill, slot);
-    }
-    command_list::Store(slot + 0, sampler);
-    texture = RenderTarget(target);
-    command_list::Store(slot + 4, texture);
+uint32_t SceneDraw::ProjectionChunk(uint32_t reg, uint32_t matrix, uint32_t sampler,
+                                    uint32_t state, uint32_t target, bool has_pixel,
+                                    uint32_t pixel_reg, Pixel pixel, uint32_t key) {
+  // The matrix as the chunk's slots held it (host order).
+  float m[16];
+  guest::LoadWords(matrix, 16, reinterpret_cast<uint32_t*>(m));
+  const uint32_t texture = RenderTarget(target);
+  float pixel_words[4] = {};
+  if (has_pixel) {
+    uint32_t w[4];
+    pixel(w);
+    std::memcpy(pixel_words, w, 16);
   }
-  uint32_t pixel_slot = 0;
-  if (s.pixel != 0) {
-    Command(s.pixel_command, 7, 1, 0x01010001u | (pixel_reg << 8));
-    pixel_slot = Allocate(1, s.pixel);
-    pixel(pixel_slot);
-  }
-  Command(s.end, 36, 0, 0);
-  Close(s.close);
-  Submit(chunk, key, s.submit);
-  // Our draws' copy of the chunk's values at its key (draws/course_frame.h).
-  draws::course_frame::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot, sampler,
-                                         state, texture);
-  draws::cars::OnProjectionChunk(key, reg, matrix_slots, pixel_reg, pixel_slot, sampler, state,
-                                 texture);
-  return chunk;
+  const float* p = has_pixel ? pixel_words : nullptr;
+  draws::course_frame::OnProjectionChunk(key, reg, m, pixel_reg, p, sampler, state, texture);
+  draws::cars::OnProjectionChunk(key, reg, m, pixel_reg, p, sampler, state, texture);
+  return 0;
 }
 
-void SceneDraw::SizeConstant(uint32_t slot, uint32_t pass, uint32_t temp) {
+void SceneDraw::SizeConstant(uint32_t* words, uint32_t pass, uint32_t temp) {
   Stfs(temp + 8, zero_);
   Stfs(temp + 12, zero_);
   const int32_t width = LoadS(CameraPass(pass).viewport_width_address());
@@ -406,21 +314,15 @@ void SceneDraw::SizeConstant(uint32_t slot, uint32_t pass, uint32_t temp) {
   StoreDoubleword(f_ + 256, uint64_t(int64_t(height)));
   Stfs(temp + 0, Frsp(double(int64_t(width))));
   Stfs(temp + 4, Frsp(double(int64_t(height))));
-  // Copy16 into the slot (host order).
-  uint32_t w[4];
-  Load4(temp, w);
-  command_list::StoreWords(slot, w, 4);
+  Load4(temp, words);
 }
 
-void SceneDraw::HeightConstant(uint32_t slot, uint32_t height) {
-  // Copy16Interleaved into the slot (host order), then the stfs.
-  for (uint32_t half = 0; half < 16; half += 8) {
-    const uint32_t a = Load(f_ + 304 + half);
-    const uint32_t b = Load(f_ + 304 + half + 4);
-    command_list::Store(slot + half, a);
-    command_list::Store(slot + half + 4, b);
-  }
-  command_list::StoreFloat(slot + 12, float(Lfs(height)));
+void SceneDraw::HeightConstant(uint32_t* words, uint32_t height) {
+  words[0] = Load(f_ + 304);
+  words[1] = Load(f_ + 308);
+  words[2] = Load(f_ + 312);
+  const float w = float(Lfs(height));
+  std::memcpy(&words[3], &w, 4);
 }
 
 // --- The set-up ---
@@ -483,10 +385,6 @@ uint64_t SceneDraw::FirstPath() {
   NormalizeInPlace(f_ + 128);
   zero_ = double(G::zero());
 
-  static constexpr ChunkSteps kSteps = {
-      0x820C611C, 0x820C6144, 0x820C617C, 0x820C61BC, 0x820C61F0, 0x820C6228,
-      0x820C6260, 0x820C6298, 0x820C62D0, 0x820C6308, 0x820C6348, 0x820C6388,
-      0x820C6410, 0x820C6448, 0x820C6470, 0x820C61DC, 0x820C6330, 0};
   uint64_t r24 = 0;
   for (uint32_t r = 0; r < 3; r++) {
     const Record record = RecordAt(r);
@@ -538,8 +436,8 @@ uint64_t SceneDraw::FirstPath() {
       const uint32_t light_pass = Pass(record.light_pass());  // w4
       CopyMatrix(CameraPass(light_pass).view_projection_address(), out, 0x820C6108);
       r24 = ProjectionChunk(
-          kSteps, 14, out, 7, 0, record.light_target(), 77,
-          [&](uint32_t slot) { SizeConstant(slot, light_pass, f_ + 144); },
+          14, out, 7, 0, record.light_target(), true, 77,
+          [&](uint32_t* w) { SizeConstant(w, light_pass, f_ + 144); },
           record.light_key());
     }
     Store(f_ + 80, 2 - r);
@@ -699,69 +597,30 @@ void SceneDraw::HeadlightProjector(uint32_t record, uint32_t model) {
   const Record rec(record);
   const uint32_t pass = Pass(rec.headlight_pass());  // w1
   CopyMatrix(CameraPass(pass).view_projection_address(), out, 0x820C6A48);
-  static constexpr ChunkSteps kSteps = {
-      0x820C6A5C, 0x820C6A84, 0x820C6ABC, 0x820C6AFC, 0x820C6B30, 0x820C6B68,
-      0x820C6BA4, 0x820C6BE0, 0x820C6C1C, 0x820C6C54, 0x820C6C9C, 0x820C6CDC,
-      0x820C6D68, 0x820C6DA0, 0x820C6DC8, 0x820C6B1C, 0x820C6C80, 96};
   ProjectionChunk(
-      kSteps, 87, out, 8, 0, rec.headlight_target(), 77,
-      [&](uint32_t slot) { SizeConstant(slot, pass, f_ + 208); }, rec.headlight_key());
+      87, out, 8, 0, rec.headlight_target(), true, 77,
+      [&](uint32_t* w) { SizeConstant(w, pass, f_ + 208); }, rec.headlight_key());
 }
 
 void SceneDraw::SharedTextures(uint32_t record) {
-  Open(0x820C6E08);
-  const uint32_t chunk = Allocate(1, 0x820C6E30);
+  // The original's chunk set samplers 11 to 15's states 20, 16 and 24 to 1
+  // and bound the scene's texture provider 145's texture (the same for all
+  // five, where there is one). Only our course draws read one of them
+  // (sampler 11, plmask00): handed to them at the chunk's key, nothing
+  // recorded (step 5, docs/shader-rework.md).
   const uint32_t provider =
       schema::CarScene(Load(f_ + 1716)).texture_provider_145_address();
-  Store(f_ + 96, 5);
-  command_list::StoreU16(chunk + 2, 5);
-  Store(f_ + 80, provider);
-  command_list::Store(chunk + 4, 0);
-  Store(f_ + 84, 11);
-  uint32_t mask = 0;  // sampler 11's texture, for our course draws (plmask00)
-  // Samplers 11 to 15 (the frame's +84; the count left at +96): states 20,
-  // 16 and 24 = 1, and the provider's texture where there is one.
-  uint32_t left;
-  do {
-    const uint32_t sampler = Load(f_ + 84);
-    Command(0x820C6E80, 2, 3, 0);
-    Command(0x820C6EB8, sampler, 20, 1);
-    Command(0x820C6EF4, sampler, 16, 1);
-    Command(0x820C6F30, sampler, 24, 1);
-    const uint32_t textures = Load(f_ + 80);
-    // The provider's copy, looked up once here (the Commands above make
-    // guest calls) and used up to the next one; null keeps the slot's guest
-    // call (which then leaves it null).
-    const models::Provider* p = textures != 0 ? models::ProviderAt(textures) : nullptr;
-    if (textures != 0 && ProviderGet(p, textures, 0x820C6F7C) != 0) {
-      const uint32_t xpr = ProviderGet(p, Load(f_ + 80), 0x820C6F9C);
-      if (uint32_t(XprTexture(p, xpr)) != 0) {
-        Command(0x820C6FC0, 4, 1, 0);
-        const uint32_t slot = Allocate(1, 0x820C6FF8);
-        Store(f_ + 92, slot);
-        command_list::Store(slot + 0, Load(f_ + 84));
-        // Looked up again after the Command's and Allocate's guest calls.
-        const uint32_t provider_again = Load(f_ + 80);
-        const models::Provider* q =
-            provider_again != 0 ? models::ProviderAt(provider_again) : nullptr;
-        const uint32_t again = ProviderGet(q, provider_again, 0x820C7038);
-        const uint32_t texture = uint32_t(XprTexture(q, again));
-        command_list::Store(Load(f_ + 92) + 4, texture);
-        if (sampler == 11) {
-          mask = texture;
-        }
-      }
+  uint32_t mask = 0;
+  if (provider != 0) {
+    // The provider's copy (null keeps the slot's guest call).
+    const models::Provider* p = models::ProviderAt(provider);
+    if (ProviderGet(p, provider, 0x820C6F7C) != 0) {
+      const uint32_t xpr = ProviderGet(p, provider, 0x820C6F9C);
+      mask = uint32_t(XprTexture(p, xpr));
     }
-    left = Load(f_ + 96) - 1;
-    Store(f_ + 96, left);
-    Store(f_ + 84, Load(f_ + 84) + 1);
-  } while (left != 0);
-  Command(0x820C7078, 36, 0, 0);
-  Close(0x820C70B0);
-  const uint32_t key = Record(record).shared_textures_key();
-  Submit(chunk, key, 0x820C70D8);
+  }
   if (mask != 0) {
-    draws::course_frame::OnTextureChunk(key, 11, mask, 1, 1);
+    draws::course_frame::OnTextureChunk(Record(record).shared_textures_key(), 11, mask, 1, 1);
   }
 }
 
@@ -807,13 +666,9 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     Fit(f_ + 752, pass, f_ + 304, high, low, cut, least, far1, 0x820C7174);
     CopyMatrix(CameraPass(Pass(rec.fit_down_pass())).view_projection_address(),
                f_ + 752, 0x820C7190);
-    static constexpr ChunkSteps kSteps = {
-        0x820C71A4, 0x820C71CC, 0x820C7204, 0x820C7244, 0x820C7278, 0x820C72B0,
-        0x820C72E8, 0x820C7320, 0x820C7358, 0x820C7390, 0x820C73D4, 0x820C7414,
-        0x820C745C, 0x820C7494, 0x820C74BC, 0x820C7264, 0x820C73B8, 92};
     ProjectionChunk(
-        kSteps, 70, f_ + 752, 9, 1, rec.fit_down_target(), 68,
-        [&](uint32_t slot) { HeightConstant(slot, f_ + 356); }, rec.fit_down_key());
+        70, f_ + 752, 9, 1, rec.fit_down_target(), true, 68,
+        [&](uint32_t* w) { HeightConstant(w, f_ + 356); }, rec.fit_down_key());
   }
   // (4) Between the height ± [0x820021F4] into pass w3.
   {
@@ -828,13 +683,9 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     Fit(f_ + 944, pass, f_ + 304, high, low, cut, least, far2, 0x820C7558);
     CopyMatrix(CameraPass(Pass(rec.fit_band_pass())).view_projection_address(),
                f_ + 944, 0x820C7574);
-    static constexpr ChunkSteps kSteps = {
-        0x820C7588, 0x820C75B0, 0x820C75E8, 0x820C7628, 0x820C765C, 0x820C7694,
-        0x820C76CC, 0x820C7704, 0x820C773C, 0x820C7774, 0x820C77B8, 0x820C77F8,
-        0x820C7840, 0x820C7878, 0x820C78A0, 0x820C7648, 0x820C779C, 92};
     ProjectionChunk(
-        kSteps, 74, f_ + 944, 10, 1, rec.fit_band_target(), 69,
-        [&](uint32_t slot) { HeightConstant(slot, f_ + 324); }, rec.fit_band_key());
+        74, f_ + 944, 10, 1, rec.fit_band_target(), true, 69,
+        [&](uint32_t* w) { HeightConstant(w, f_ + 324); }, rec.fit_band_key());
   }
   // (5) Along the light (+176) into pass w4, the description's light set
   // first.
@@ -851,12 +702,8 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     Fit(f_ + 880, pass, f_ + 176, high, low, cut, least, far3, 0x820C7950);
     CopyMatrix(CameraPass(Pass(rec.light_pass())).view_projection_address(),
                f_ + 880, 0x820C796C);
-    static constexpr ChunkSteps kSteps = {
-        0x820C7980, 0x820C79A8, 0x820C79E0, 0x820C7A20, 0x820C7A54, 0x820C7A8C,
-        0x820C7AC4, 0x820C7AFC, 0x820C7B34, 0x820C7B6C, 0,          0,
-        0x820C7BAC, 0x820C7BE4, 0x820C7C0C, 0x820C7A40, 0x820C7B94, 0};
     return ProjectionChunk(
-        kSteps, 14, f_ + 880, 7, 0, rec.light_target(), 0, [](uint32_t) {},
+        14, f_ + 880, 7, 0, rec.light_target(), false, 0, [](uint32_t*) {},
         rec.light_key());
   }
 }

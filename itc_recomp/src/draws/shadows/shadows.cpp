@@ -27,14 +27,9 @@
 #include "scenery_lists/scenery_lists.h"
 #include "vehicle_accessors/vectors.h"
 
-ITC_FLAG_BOOL(scene_shadows_draws, false, "ITC",
-              "docs/shader-rework-step4-shadows.md: Model::DrawShapeDepth's draws into the "
-              "shadow passes (the headlight projector's depth, the ground shadows, the car's "
-              "self-shadow depth) drawn by our own program, meshes and blocks instead of the 360 "
-              "command list's replay");
 ITC_FLAG_BOOL(scene_shadows_log, false, "ITC",
-              "with --scene_shadows_draws: log the shadow passes' draws (keys, ours and the "
-              "replay's, meshes) every 300 frames");
+              "docs/shader-rework-step4-shadows.md: log the shadow passes' draws (keys, the "
+              "shapes dropped, meshes) every 300 frames");
 
 namespace draws::shadows {
 
@@ -53,20 +48,25 @@ namespace {
 //   0x82000F1C and 0x82000F18: -0.0001 and -8.0), head 8 at 20 (the biases
 //   0), head 9 at 21 (the targets restored): the headlight projector's
 //   depth (10) at keys 17-19, the car's self-shadow depth (20) at 22-23.
-// Records 1 and 2's (split screen: passes 13-18, heads at 29-46) are left to
-// the replay: the game's split screen isn't reachable (multiplayer's menu
-// items do nothing).
+// The front end's descriptions (0x82002EF8, 0x82002F38) use the same keys.
+// Records 1 and 2's (split screen: passes 13-18, heads at 29-46) aren't
+// drawn: the game's split screen isn't reachable (multiplayer's menu items
+// do nothing).
 struct PassState {
   bool depth = false;      // Z test and write (function 6); else Z off
   uint8_t write_mask = 0;  // the color channels written (none in the depth passes)
   draws::Draw::DepthBias bias;
 };
+bool IsGroundKey(uint32_t key) { return key >= 5 && key <= 11 && key % 2 == 1; }
+bool IsProjectorKey(uint32_t key) { return key > 16 && key < 20; }
+bool IsSelfShadowKey(uint32_t key) { return key > 21 && key < 24; }
+
 std::optional<PassState> PassOfKey(uint32_t key) {
-  if (key >= 5 && key <= 11 && key % 2 == 1) {
+  if (IsGroundKey(key)) {
     // A ground shadow set: its channel by the head before it.
     return PassState{false, uint8_t(1u << ((key - 5) / 2)), {true, 0.0f, 0.0f}};
   }
-  if (key > 16 && key < 20) {
+  if (IsProjectorKey(key)) {
     // The headlight projector's depth: head 7's biases (as the head loads
     // them: a float converted to a double and back).
     using FG = schema::FramePassesGlobals;
@@ -74,7 +74,7 @@ std::optional<PassState> PassOfKey(uint32_t key) {
     const float slope = float(double(guest::LoadFloat(FG::slope_bias_address())));
     return PassState{true, 0, {true, constant, slope}};
   }
-  if (key > 21 && key < 24) {
+  if (IsSelfShadowKey(key)) {
     return PassState{true, 0, {true, 0.0f, 0.0f}};  // the self-shadow depth: head 8's 0
   }
   return std::nullopt;
@@ -299,11 +299,19 @@ uint32_t ObjectBlock(const uint32_t (&words)[object::kSlots * 4]) {
 
 // --- Counts for --scene_shadows_log ---
 struct Counts {
-  uint64_t calls = 0, ours = 0, draws = 0, not_shadow = 0, unreadable = 0, held_missing = 0;
+  uint64_t calls = 0, draws = 0, unreadable = 0, held_missing = 0;
   uint64_t fails[size_t(Fail::kCount)] = {};
   uint64_t meshes_made = 0, mesh_bytes = 0;
-  std::unordered_map<uint32_t, uint64_t> keys, other_keys;
+  std::unordered_map<uint32_t, uint64_t> keys;
 } g_counts;
+// The shapes dropped (no mesh or an unreadable material: never seen), logged
+// the first few times.
+std::atomic<int> g_dropped_logged = 0;
+void LogDropped(uint32_t shape, uint32_t key, const char* why) {
+  if (g_dropped_logged++ < 4) {
+    ITC_LOG_WARN("shadow draws: the shape at {:08X} (key {}) isn't drawn: {}", shape, key, why);
+  }
+}
 uint64_t g_frames = 0;
 
 // The made mesh for the shape at `at` (main thread, g_mutex held), else null.
@@ -362,13 +370,6 @@ void Log() {
   for (auto [k, n] : keys) {
     ks += std::format(" {}:{}", k, n);
   }
-  std::vector<std::pair<uint32_t, uint64_t>> others(g_counts.other_keys.begin(),
-                                                    g_counts.other_keys.end());
-  std::sort(others.begin(), others.end());
-  std::string os;
-  for (auto [k, n] : others) {
-    os += std::format(" {}:{}", k, n);
-  }
   std::string fails;
   for (size_t i = 1; i < size_t(Fail::kCount); i++) {
     fails += std::format(" {} {}", kFailNames[i], g_counts.fails[i]);
@@ -378,24 +379,22 @@ void Log() {
     std::lock_guard lock(g_mutex);
     shapes = g_shapes.size();
   }
-  ITC_LOG_INFO("shadow draws (300 frames): {} depth calls, {} ours ({} draws; keys{}), {} not a "
-               "shadow pass's (keys{}), the replay's:{}, {} unreadable materials, {} held "
-               "shapes not read (data given back); {} meshes made ({:.1f} MB), {} shapes kept, "
-               "{} object blocks",
-               g_counts.calls, g_counts.ours, g_counts.draws, ks, g_counts.not_shadow, os, fails,
-               g_counts.unreadable, g_counts.held_missing, g_counts.meshes_made,
+  ITC_LOG_INFO("shadow draws (300 frames): {} depth calls ({} draws; keys{}), dropped:{}, {} "
+               "unreadable materials, {} held shapes not read (data given back); {} meshes "
+               "made ({:.1f} MB), {} shapes kept, {} object blocks",
+               g_counts.calls, g_counts.draws, ks, fails, g_counts.unreadable,
+               g_counts.held_missing, g_counts.meshes_made,
                double(g_counts.mesh_bytes) / (1 << 20), shapes, g_object_blocks.size());
   g_counts = {};
 }
 
 }  // namespace
 
-bool Enabled() { return ITC_FLAG(scene_shadows_draws); }
+bool IsShadowKey(uint32_t key) {
+  return IsGroundKey(key) || IsProjectorKey(key) || IsSelfShadowKey(key);
+}
 
 void HandOver() {
-  if (!Enabled()) {
-    return;
-  }
   g_handovers++;
   g_objects_used = 0;
   g_last_object_block = 0;
@@ -411,21 +410,34 @@ void HandOver() {
   }
 }
 
-std::optional<uint32_t> RecordDepth(const DepthCall& c) {
-  if (!Enabled()) {
-    return std::nullopt;
-  }
+Recorded RecordDepth(const DepthCall& c) {
   g_counts.calls++;
   const std::optional<PassState> pass = PassOfKey(c.key);
+  // The object block: world x view-projection (RecordObject's product, the
+  // same steps and bits), the layer weight (the recorder's pixel constant
+  // 43, read when the draw is recorded). The product's row 3 z is the depth
+  // the queue sorts by.
+  uint32_t words[object::kSlots * 4];
+  {
+    vector_library::Mat4 world, view_projection, product;
+    guest::LoadWords(c.world, 16, reinterpret_cast<uint32_t*>(&world));
+    guest::LoadWords(c.view_projection, 16, reinterpret_cast<uint32_t*>(&view_projection));
+    matrix_math::Multiply(product, world, view_projection);
+    std::memcpy(words + 4 * object::kWorldViewProjection, &product, 64);
+    guest::LoadWords(schema::SceneryListsGlobals::depth_constant_address(), 4,
+                     words + 4 * object::kWeight);
+  }
+  Recorded out;
+  std::memcpy(&out.depth, words + 4 * object::kWorldViewProjection + 14, 4);
+  out.list = draws::OpenList(draws::Target::kAny);
   if (!pass) {
-    g_counts.not_shadow++;
-    g_counts.other_keys[c.key]++;
-    return std::nullopt;
+    return out;  // (not a shadow key: the caller checks IsShadowKey)
   }
   std::lock_guard lock(g_mutex);
   ShapeMesh* s = MeshFor(c.model, c.shape_at);
   if (!s) {
-    return std::nullopt;
+    LogDropped(c.shape_at, c.key, "its depth data can't be read");
+    return out;
   }
   // The group's records the recorder picks (DepthRecords: the record's +404
   // shares the mask when it isn't 0; +388 is 0, or with_flagged's byte set),
@@ -448,7 +460,8 @@ std::optional<uint32_t> RecordDepth(const DepthCall& c) {
     const MaterialRange& m = s->materials[i];
     if (!m.readable) {
       g_counts.unreadable++;
-      return std::nullopt;
+      LogDropped(c.shape_at, c.key, "a material's indices can't be read");
+      return out;
     }
     if (m.index_count == 0) {
       continue;
@@ -462,21 +475,10 @@ std::optional<uint32_t> RecordDepth(const DepthCall& c) {
       runs.push_back({m.first_index, m.index_count, state_100, cull});
     }
   }
-  // The object block: world x view-projection (RecordObject's product, the
-  // same steps and bits), the layer weight (the recorder's pixel constant
-  // 43, read when the draw is recorded).
-  uint32_t words[object::kSlots * 4];
-  {
-    vector_library::Mat4 world, view_projection, product;
-    guest::LoadWords(c.world, 16, reinterpret_cast<uint32_t*>(&world));
-    guest::LoadWords(c.view_projection, 16, reinterpret_cast<uint32_t*>(&view_projection));
-    matrix_math::Multiply(product, world, view_projection);
-    std::memcpy(words + 4 * object::kWorldViewProjection, &product, 64);
-    guest::LoadWords(schema::SceneryListsGlobals::depth_constant_address(), 4,
-                     words + 4 * object::kWeight);
+  if (runs.empty()) {
+    return out;
   }
   const uint32_t object_block = ObjectBlock(words);
-  const uint32_t list = draws::OpenList(draws::Target::kAny);
   for (const Run& r : runs) {
     draws::Draw d;
     d.program = draws::Program::kShadows;
@@ -493,16 +495,15 @@ std::optional<uint32_t> RecordDepth(const DepthCall& c) {
     d.index_count = r.index_count;
     d.blocks[1] = object_block;
     d.blocks[3] = MaterialBlock(r.state_100);
-    draws::Add(list, d);
+    draws::Add(out.list, d);
   }
-  g_counts.ours++;
   g_counts.draws += runs.size();
   g_counts.keys[c.key]++;
-  return list;
+  return out;
 }
 
 void OnModelLoaded(uint32_t model) {
-  if (!Enabled() || model == 0) {
+  if (model == 0) {
     return;
   }
   const schema::Model m(model);
@@ -538,9 +539,6 @@ void OnModelLoaded(uint32_t model) {
 }
 
 void OnModelReleased(uint32_t model) {
-  if (!Enabled()) {
-    return;
-  }
   std::lock_guard lock(g_mutex);
   g_held_models.erase(model);
   auto it = g_model_shapes.find(model);
