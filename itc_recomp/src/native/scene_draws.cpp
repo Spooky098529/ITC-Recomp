@@ -79,6 +79,96 @@ void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_ar
   end_pass_ = std::move(end_pass);
 }
 
+ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
+              "A debugging aid for --scene_course_draws: a CPU copy of our meshes, each "
+              "update checked against it (vertex updates may change only the layer words and "
+              "offsets, indices must be below the vertex count), and the updates counted");
+
+void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
+  namespace V = draws::course::vertex;
+  const uint8_t* bytes = packet.bytes.data();
+  for (const draws::MeshData& m : packet.meshes) {
+    MeshCopy& c = mesh_copies_[m.mesh];
+    c.stride = m.vertex_stride;
+    c.vertices.assign(bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes);
+    c.indices.assign(bytes + m.indices_at, bytes + m.indices_at + m.index_bytes);
+  }
+  uint64_t vertex_updates = 0, index_updates = 0, update_bytes = 0;
+  for (const draws::MeshUpdate& u : packet.mesh_updates) {
+    update_bytes += u.size;
+    auto it = mesh_copies_.find(u.mesh);
+    if (it == mesh_copies_.end()) {
+      if (mesh_check_logged_++ < 20) {
+        ITC_LOG_WARN("scene mesh check: an update to mesh {} with no copy", u.mesh);
+      }
+      continue;
+    }
+    MeshCopy& c = it->second;
+    const uint8_t* from = bytes + u.bytes_at;
+    if (u.indices) {
+      index_updates++;
+      const uint32_t vertex_count = c.stride ? uint32_t(c.vertices.size() / c.stride) : 0;
+      if (u.offset % 4 || u.size % 4 || u.offset + uint64_t(u.size) > c.indices.size()) {
+        if (mesh_check_logged_++ < 20) {
+          ITC_LOG_WARN("scene mesh check: mesh {}'s index update {}+{} outside its {} bytes",
+                       u.mesh, u.offset, u.size, c.indices.size());
+        }
+        continue;
+      }
+      for (uint32_t i = 0; i < u.size / 4; i++) {
+        uint32_t index;
+        std::memcpy(&index, from + 4 * i, 4);
+        if (index >= vertex_count && mesh_check_logged_++ < 20) {
+          ITC_LOG_WARN("scene mesh check: mesh {}'s index {} (at byte {}) is {}, of {} vertices",
+                       u.mesh, u.offset / 4 + i, u.offset + 4 * i, index, vertex_count);
+        }
+      }
+      std::memcpy(c.indices.data() + u.offset, from, u.size);
+      continue;
+    }
+    vertex_updates++;
+    if (c.stride != V::kStride || u.offset % c.stride || u.size % c.stride ||
+        u.offset + uint64_t(u.size) > c.vertices.size()) {
+      if (mesh_check_logged_++ < 20) {
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex update {}+{} not whole vertices of its "
+                     "{} bytes (stride {})",
+                     u.mesh, u.offset, u.size, c.vertices.size(), c.stride);
+      }
+      continue;
+    }
+    for (uint32_t v = 0; v < u.size / c.stride; v++) {
+      const uint8_t* now = from + size_t(v) * c.stride;
+      const uint8_t* was = c.vertices.data() + u.offset + size_t(v) * c.stride;
+      // Everything before the layer words must stay as made.
+      if (std::memcmp(now, was, V::kLayers) != 0 && mesh_check_logged_++ < 20) {
+        float a[3], b[3];
+        std::memcpy(a, was, 12);
+        std::memcpy(b, now, 12);
+        ITC_LOG_WARN("scene mesh check: mesh {}'s vertex {} changed outside its layers: "
+                     "position ({} {} {}) -> ({} {} {})",
+                     u.mesh, u.offset / c.stride + v, a[0], a[1], a[2], b[0], b[1], b[2]);
+      }
+    }
+    std::memcpy(c.vertices.data() + u.offset, from, u.size);
+  }
+  for (uint32_t mesh : packet.destroyed_meshes) {
+    mesh_copies_.erase(mesh);
+  }
+  mesh_check_frames_++;
+  mesh_check_vertex_updates_ += vertex_updates;
+  mesh_check_index_updates_ += index_updates;
+  mesh_check_bytes_ += update_bytes;
+  mesh_check_meshes_made_ += packet.meshes.size();
+  if (mesh_check_frames_ % 300 == 0) {
+    ITC_LOG_INFO("scene mesh check: last 300 packets: {} meshes made, {} vertex and {} index "
+                 "updates ({} KB), {} problems logged so far",
+                 mesh_check_meshes_made_, mesh_check_vertex_updates_, mesh_check_index_updates_,
+                 mesh_check_bytes_ / 1024, mesh_check_logged_);
+    mesh_check_meshes_made_ = mesh_check_vertex_updates_ = mesh_check_index_updates_ = 0;
+    mesh_check_bytes_ = 0;
+  }
+}
+
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (packet_ && !drawn_.empty() && (frame_ % 300) == 0) {
     // How the last packet's lists went (a debugging aid for step 3).
@@ -158,6 +248,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
                         {bytes + m.indices_at, bytes + m.indices_at + m.index_bytes}});
     }
     meshes_[m.mesh] = mesh;
+  }
+  if (ITC_FLAG(scene_check_mesh_updates)) [[unlikely]] {
+    CheckMeshUpdates(*packet);
   }
   std::unordered_map<gpu::Buffer*, std::vector<const draws::MeshUpdate*>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {

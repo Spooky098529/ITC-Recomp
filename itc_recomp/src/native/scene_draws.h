@@ -50,6 +50,15 @@ class SceneDraws {
   void DrawList(uint32_t list, const PassInfo& pass);
 
  private:
+  // --scene_check_mesh_updates (scene_draws.cpp).
+  struct MeshCopy {
+    uint32_t stride = 0;
+    std::vector<uint8_t> vertices, indices;
+  };
+  void CheckMeshUpdates(const draws::Packet& packet);
+  std::unordered_map<uint32_t, MeshCopy> mesh_copies_;
+  uint64_t mesh_check_frames_ = 0, mesh_check_vertex_updates_ = 0, mesh_check_index_updates_ = 0;
+  uint64_t mesh_check_bytes_ = 0, mesh_check_meshes_made_ = 0, mesh_check_logged_ = 0;
   struct Mesh {
     gpu::Buffer* vertices = nullptr;
     gpu::Buffer* indices = nullptr;

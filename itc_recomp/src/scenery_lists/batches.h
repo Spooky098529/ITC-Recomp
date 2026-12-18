@@ -92,6 +92,9 @@ struct Groups {
   std::vector<std::array<uint32_t, 2>> layers;  // by material: stages 0 and 1's
   std::vector<uint32_t> textures;  // acquired (TextureLayers_Acquire)
   uint32_t data = 0, headers = 0;
+  // The packet (draws::PacketSerial) its groups were last drawn in: groups
+  // drawn this frame aren't remade until the next (model_draws.cpp).
+  uint32_t drawn_in = 0;
 };
 struct Segment {
   uint32_t index_buffer = 0;      // its header (32 bytes)
