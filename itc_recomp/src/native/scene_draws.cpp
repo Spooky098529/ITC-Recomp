@@ -72,8 +72,10 @@ render::SamplerState SamplerFrom(const draws::Texture& t) {
 
 void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
                                    std::function<void()> end_pass,
-                                   gpu::View* const* placeholders) {
+                                   gpu::View* const* placeholders,
+                                   gpu::View* const* zeros) {
   placeholders_ = placeholders;
+  zeros_ = zeros;
   textures_ = textures;
   layer_arrays_ = layer_arrays;
   end_pass_ = std::move(end_pass);
@@ -540,7 +542,16 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
   views_.resize(texture_count);
   samplers_.resize(sampler_count);
   for (uint32_t i = 0; i < texture_count; i++) {
+    const uint64_t mismatched_before = textures_ ? textures_->mismatched_total() : 0;
     views_[i] = ResolveView(draw.textures[i], i, program.stages[i], program.textures[i]);
+    if (!views_[i] && zeros_ && textures_ && textures_->mismatched_total() != mismatched_before) {
+      // Another dimension than the binding's (the car trim's cube given the
+      // mirrors' 2D reflection): transparent black, as the replay binds.
+      const gpu::ImageType type = program.textures[i];
+      views_[i] = zeros_[type == gpu::ImageType::k3D     ? 1
+                         : type == gpu::ImageType::kCube ? 2
+                                                         : 0];
+    }
     if (!views_[i] && placeholders_ && draw.textures[i].kind != draws::TextureKind::kNone &&
         draw.textures[i].kind != draws::TextureKind::kLayerClass) {
       // A game texture that can't be had: the replay's placeholder
@@ -549,9 +560,12 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
       static uint32_t placeholders_logged = 0;
       if (placeholders_logged++ < 20) {
         ITC_LOG_INFO("native renderer: our draw's texture {} (program {:03X} variant {:X}, stage "
-                     "{}, kind {}, value {:08X}) not had: the placeholder",
+                     "{}, kind {}, value {:08X}) not had: the placeholder (binding type {}, fetch "
+                     "words {:08X} {:08X} {:08X} {:08X} {:08X} {:08X})",
                      i, uint32_t(draw.program), uint32_t(draw.variant), program.stages[i],
-                     uint32_t(draw.textures[i].kind), draw.textures[i].value);
+                     uint32_t(draw.textures[i].kind), draw.textures[i].value, uint32_t(type),
+                     fetch_[i][0], fetch_[i][1], fetch_[i][2], fetch_[i][3], fetch_[i][4],
+                     fetch_[i][5]);
       }
       views_[i] = placeholders_[type == gpu::ImageType::k3D     ? 1
                                 : type == gpu::ImageType::kCube ? 2

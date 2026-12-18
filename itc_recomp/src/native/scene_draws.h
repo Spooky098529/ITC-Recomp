@@ -27,9 +27,12 @@ class SceneDraws {
   // Where draws' textures come from (Passes' texture cache and the merged
   // objects' arrays), and how to end the pass open before an array's copies.
   // `placeholders`: the replay's white 1x1 views (2D array, 3D, cube), read
-  // when a texture can't be had, as the replay binds them.
+  // when a texture can't be had, as the replay binds them; `zeros` its
+  // transparent black ones, for a texture of another dimension than the
+  // binding's (the replay's choice too).
   void SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
-                         std::function<void()> end_pass, gpu::View* const* placeholders);
+                         std::function<void()> end_pass, gpu::View* const* placeholders,
+                         gpu::View* const* zeros);
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
   // The pass a list is drawn in: its target's format and samples, whether
@@ -95,6 +98,7 @@ class SceneDraws {
   // The draw's program (made the first time; null if it can't be).
   const Program* GetProgram(const draws::Draw& draw);
   gpu::View* const* placeholders_ = nullptr;
+  gpu::View* const* zeros_ = nullptr;
   uint64_t texture_skips_total_ = 0, other_skips_total_ = 0;
   // A draw's pixel texture set (null with no bindings); false if a texture
   // it needs can't be had.

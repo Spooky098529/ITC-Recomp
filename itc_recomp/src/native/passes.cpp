@@ -2676,7 +2676,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   }
   s.layer_arrays.Init(&backend, &s.textures);
   s.scene->SetTextureSources(&s.textures, &s.layer_arrays, [&s] { s.EndRendering(); },
-                             s.dummy_views);
+                             s.dummy_views, s.zero_views);
   s.depth_filterable = backend.CanFilter(kDepthFormat);
   ITC_LOG_INFO("native renderer: depth targets {} handed to their resolves' textures (linear "
                "filtering of the depth format {})",
