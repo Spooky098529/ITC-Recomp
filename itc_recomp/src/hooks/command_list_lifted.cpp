@@ -1,32 +1,20 @@
-// The lifted functions that wrote the command list's slots, made native over
-// their dispatch entries now that the slots are host order
-// (src/command_list/command_list.h, "The slots in host byte order"): a
-// lifted (recompiled) function stores 360 order, so none may write a slot.
-// Each body here is its lifted body (src/lifted/batch_*.cpp, written by
-// tools/lift.py from generated/) step for step, with the same calls and the
-// same registers passed on, and only the slot stores changed to the
-// command_list helpers: words with command_list::Store, the chunk kinds'
-// and the DrawVerticesUP item's halfwords with command_list::StoreU16 (the
-// 360 layout's offsets). Everything else (the stack frames' back chains, the
-// game objects read) stays as the lifted body has it.
+// Lifted functions that recorded into the 360 command list (gone,
+// docs/shader-rework.md, step 5), made native over their dispatch entries:
+// Movie::OnTick (seen in play: it draws the playing movie's frame through a
+// pass list of ours), and named stops for those never seen in play
+// (Accessory::RecordEntry, sub_821356B0, DebugText's draw).
 //
 // For these entries to run, the lifted functions must leave the batches'
-// registration tables (as "Host-order plan, last pass" did for others: the
-// registration lines taken out of the batch, `tools/lift.py reemit`, then
-// `tools/entry_list.py` after a build): until then a batch registers the
-// same address, and lifted::RegisterEntry keeps the first.
-//
-// Never seen in play, so the frame's paths are unchanged: Movie::OnTick
-// runs while a movie plays, Accessory::RecordEntry from the native
-// AccessoryDrawShape (src/hooks/render_queue.cpp), sub_821356B0 never ran
-// (a post effect's record), DebugText's draw (sub_8258C3A8) never ran.
+// registration tables (the registration lines taken out of the batch,
+// `tools/lift.py reemit`, then `tools/entry_list.py` after a build): until
+// then a batch registers the same address, and lifted::RegisterEntry keeps
+// the first.
 
 #include "hooks/native_entry.h"
 
 #include "base/log.h"
 #include "base/unreached.h"
 #include "draws/frame/frame.h"
-#include "draws/post/post.h"
 #include "guest.h"
 #include "lifted/entries.h"
 #include "lifted/lifted.h"
@@ -36,11 +24,8 @@
 #include "schema/movies.h"
 
 #include <cstdint>
-#include <initializer_list>
 
 namespace {
-
-namespace cl = command_list;
 
 // The lifted bodies' call arguments (LIFTED_ARGS in src/lifted/batch_*.cpp):
 // every argument register, the return address and r31.
@@ -68,7 +53,7 @@ lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
                            uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10,
                            double f1) {
   ITC_NATIVE_RUNNING("sub_820AE688 Movie::OnTick");
-  uint64_t r11 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
+  uint64_t r11 = 0, r28 = 0, r29 = 0, r31 = 0, ctr = 0;
   const double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0,
                f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   // stwu r1,-128(r1)
@@ -78,18 +63,15 @@ lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
   r29 = r3;
   r11 = schema::Movie(uint32_t(r29)).state_bits();
   if (int32_t(r11) == 2 || int32_t(r11) == 3) {
-    // The framework's interface's slot 3, its slot 1 (the command list) and
-    // slot 2 (the queue).
+    // The framework's interface's slot 3, its slot 2 (the queue). (Its slot
+    // 1, the command list the original recorded into, is no longer asked
+    // for: the list is gone.)
     r3 = schema::Movie(uint32_t(r29)).framework_interface_bits();
     r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 12);
     ctr = r11;
     { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x820AE6C0, r31)); r3 = o.r3; f1 = o.f1; }
     r31 = r3;
-    r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r31)) + 4);
-    ctr = r11;
-    { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x820AE6D4, r31)); r3 = o.r3; f1 = o.f1; }
     r11 = lifted::VtableWord(uint32_t(r31));
-    r30 = r3;
     r3 = r31;
     r11 = guest::LoadU32(uint32_t(r11) + 8);
     ctr = r11;
@@ -103,11 +85,7 @@ lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
     // player was opened, and the movie ends at once.
     draws::frame::Chain chain;
     chain.MovieFrame(uint32_t(r29));
-    const std::optional<uint32_t> chunk = chain.Marker(uint32_t(r30));
-    if (!chunk) {
-      return {r3, f1};  // no room: the original's message, nothing queued
-    }
-    r31 = *chunk;
+    r31 = chain.Marker();
     r10 = uint64_t(int64_t(-2113929216));  // lis r10,-32256
     r5 = 168;
     r4 = r31;
@@ -117,215 +95,6 @@ lifted::Result MovieOnTick(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
     ctr = r11;
     { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x820AE778, r31)); r3 = o.r3; f1 = o.f1; }
   }
-  return {r3, f1};
-}
-
-// sub_820EF4E8 Accessory::RecordEntry (r4, r5, r6: three chunks' first
-// slots; the list [0x8296B918]): three chunk heads back to back, kinds 3, 3
-// and 4 (out of line, the last one last) linking to r4, r5 and r6; r3 the
-// first head.
-lifted::Result AccessoryRecordEntry(uint64_t r1, uint64_t r13, uint64_t r4, uint64_t r5,
-                                    uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9,
-                                    double f1) {
-  ITC_NATIVE_RUNNING("sub_820EF4E8 Accessory::RecordEntry");
-  uint64_t r3 = 0, r10 = 0, r11 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  const double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0,
-               f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // stwu r1,-144(r1)
-  const uint32_t ea = uint32_t(r1) - 144;
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | ea;
-  r31 = uint64_t(int64_t(-2104033280));  // lis r31,-32105
-  r29 = r4;
-  r28 = r5;
-  r27 = r6;
-  r3 = guest::LoadU32(uint32_t(r31) + -18152);
-  { const lifted::Result o = game::CommandList::OpenChunk(CL_LIFTED_ARGS(0x820EF50C, r31)); r3 = o.r3; f1 = o.f1; }
-  r4 = 1;
-  r3 = guest::LoadU32(uint32_t(r31) + -18152);
-  { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x820EF518, r31)); r3 = o.r3; f1 = o.f1; }
-  r30 = r3;
-  r26 = 3;
-  r4 = 1;
-  cl::Store(uint32_t(r30) + 4, uint32_t(r29));
-  cl::StoreU16(uint32_t(r30) + 2, uint16_t(r26));
-  r3 = guest::LoadU32(uint32_t(r31) + -18152);
-  { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x820EF534, r31)); r3 = o.r3; f1 = o.f1; }
-  r4 = 1;
-  cl::StoreU16(uint32_t(r3) + 2, uint16_t(r26));
-  cl::Store(uint32_t(r3) + 4, uint32_t(r28));
-  r3 = guest::LoadU32(uint32_t(r31) + -18152);
-  { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x820EF548, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = 4;
-  cl::Store(uint32_t(r3) + 4, uint32_t(r27));
-  cl::StoreU16(uint32_t(r3) + 2, uint16_t(r11));
-  r3 = guest::LoadU32(uint32_t(r31) + -18152);
-  { const lifted::Result o = game::CommandList::CloseChunk(CL_LIFTED_ARGS(0x820EF55C, r31)); r3 = o.r3; f1 = o.f1; }
-  r3 = r30;
-  return {r3, f1};
-}
-
-// sub_821356B0 (a post effect's record, a slot of a vtable in the image's
-// .rdata; never seen in play; r3 = the effect): one chunk of
-// the effect's resolve, its states, the shared shader pair 7 over its quad
-// (in the effect's own vertex buffer, outside the list; drawn by our
-// renderer, a marker in the chunk: docs/shader-rework.md, step 5), its end
-// states and the end command 36, handed to the queue (slot 4, f1 =
-// [0x82000A34], key the effect's +8); the effect's +40 = 0.
-lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
-                                  uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
-                                  uint64_t r9, uint64_t r10) {
-  ITC_NATIVE_RUNNING("sub_821356B0 (a post effect's record)");
-  uint64_t r11 = 0, r23 = 0, r24 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0,
-           r31 = 0, ctr = 0;
-  double f1 = 0.0;
-  const double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0,
-               f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // stwu r1,-160(r1)
-  const uint32_t ea = uint32_t(r1) - 160;
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | ea;
-  r25 = uint64_t(int64_t(-2106851328));  // lis r25,-32148
-  r28 = r3;
-  r3 = guest::LoadU32(uint32_t(r25) + -21600);
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 32);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x821356D8, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 4);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x821356E8, r31)); r3 = o.r3; f1 = o.f1; }
-  r31 = r3;  // the command list
-  { const lifted::Result o = game::CommandList::OpenChunk(CL_LIFTED_ARGS(0x821356F0, r31)); r3 = o.r3; f1 = o.f1; }
-
-  // One slot (allocated with r4 = 1 and r3 = the list, its address in r3).
-  auto allocate = [&](uint32_t lr) {
-    r4 = 1;
-    r3 = r31;
-    const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(lr, r31));
-    r3 = o.r3;
-    f1 = o.f1;
-    return uint32_t(r3);
-  };
-  // A command slot's words (host order), in the lifted body's store order.
-  struct Word {
-    uint32_t offset, value;
-  };
-  auto words = [&](uint32_t slot, std::initializer_list<Word> list) {
-    for (const Word& w : list) {
-      cl::Store(slot + w.offset, w.value);
-    }
-  };
-
-  r4 = 1;
-  r3 = r31;
-  { const lifted::Result o = game::CommandList::AllocateSlots(CL_LIFTED_ARGS(0x821356FC, r31)); r3 = o.r3; f1 = o.f1; }
-  r27 = r3;  // the chunk's head
-  r11 = 5;
-  r30 = 0;
-  r8 = 0;
-  r7 = 0;
-  r6 = 0;
-  cl::StoreU16(uint32_t(r27) + 2, uint16_t(r11));  // kind 5 (inline, last)
-  r4 = r31;
-  cl::Store(uint32_t(r27) + 4, uint32_t(r30));
-  r3 = r28;
-  r11 = guest::LoadU32(uint32_t(r28) + 8064);
-  r5 = guest::LoadU32(uint32_t(r11) + 24);
-  { const lifted::Result o = game::PostEffect::RecordResolve(CL_LIFTED_ARGS(0x82135730, r31)); r3 = o.r3; f1 = o.f1; }
-
-  r29 = 1;
-  // The saved targets back (command 29, mask 143): an op of the chunk's
-  // pending chain (draws/frame/frame.h).
-  r30 = 0;
-  draws::frame::Pending().RestoreTargets(143);
-  // (The vertex declaration, command 10, isn't recorded: the draw is our
-  // renderer's.)
-  r4 = r31;
-  r3 = r28;
-  { const lifted::Result o = game::PostEffect::RecordBeginStates(CL_LIFTED_ARGS(0x821357B4, r31)); r3 = o.r3; f1 = o.f1; }
-
-  // (The texture, command 4, isn't recorded.) Sampler 0's min and mag
-  // filters 1 and its mip filter 2 (the replay's later draws inherit
-  // them), ops of the pending chain.
-  draws::frame::Pending().SamplerState(0, 20, 1);
-  draws::frame::Pending().SamplerState(0, 16, 1);
-  draws::frame::Pending().SamplerState(0, 24, 2);
-  // (Alpha blend off, blend control 0x10001 and the shared shader pair 7
-  // aren't recorded: the draw carries its own state, and RecordEndStates
-  // puts the same render state and blend control back.)
-
-  r26 = uint64_t(int64_t(-2107179008));  // lis r26,-32153
-  r3 = guest::LoadU32(uint32_t(r26) + -12152);
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 28);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x8213597C, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 12);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x8213598C, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = r3;
-  r3 = guest::LoadU32(uint32_t(r26) + -12152);
-  r26 = guest::LoadU32(uint32_t(r11) + 300);
-  r10 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 28);
-  ctr = r10;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x821359A8, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 12);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x821359B8, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = r3;
-  r10 = uint64_t(int64_t(-2113863680));  // lis r10,-32255
-  r7 = 0;
-  r5 = r26;
-  r3 = r28;
-  r4 = guest::LoadU32(uint32_t(r11) + 296);
-  f1 = LoadSingle(uint32_t(r10) + -30676);
-  { const lifted::Result o = game::PostEffect::AddQuad(CL_LIFTED_ARGS(0x821359D8, r31)); r3 = o.r3; f1 = o.f1; }
-  r26 = r3;  // the quad's vertices (the effect's buffer, host order)
-
-  // Pair 7 over the quad, drawn by our renderer (draws/post/post.h): the
-  // effect's +8064 render texture times the vertex color, opaque, sampled
-  // as the chunk sets sampler 0; a marker in its place.
-  {
-    namespace post = draws::post;
-    post::Quad q;
-    q.kind = post::kTexturedColor;
-    q.corners = guest::Pointer(uint32_t(r26));
-    q.state = post::StateFrom(false, 0x10001);
-    q.texture_count = 1;
-    q.textures[0] = post::GameTexture(
-        guest::LoadU32(guest::LoadU32(uint32_t(r28) + 8064) + 24), 1, 1, 2);
-    const uint32_t ours = post::OpenList();
-    post::Add(ours, uint64_t(uint32_t(r28)) << 16 | 0x70, q);
-    post::RecordMarker(uint32_t(r31), ours);
-  }
-  r4 = r31;
-  r3 = r28;
-  { const lifted::Result o = game::PostEffect::RecordEndStates(CL_LIFTED_ARGS(0x82135A2C, r31)); r3 = o.r3; f1 = o.f1; }
-
-  // The pending ops' marker, then the end.
-  draws::frame::FlushPending(uint32_t(r31));
-  r11 = allocate(0x82135A38);
-  r10 = 36;  // the end
-  r3 = r31;
-  words(uint32_t(r11), {{4, uint32_t(r30)}, {0, uint32_t(r10)}, {8, uint32_t(r30)}});
-  { const lifted::Result o = game::CommandList::CloseChunk(CL_LIFTED_ARGS(0x82135A54, r31)); r3 = o.r3; f1 = o.f1; }
-
-  // The queue (the same global's slot 8, its slot 2), slot 4: Add(head,
-  // the effect's +8, f1 = [0x82000A34]).
-  r3 = guest::LoadU32(uint32_t(r25) + -21600);
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 32);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x82135A68, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 8);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x82135A78, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = uint64_t(int64_t(-2113929216));  // lis r11,-32256
-  r5 = guest::LoadU32(uint32_t(r28) + 8);
-  r4 = r27;
-  f1 = LoadSingle(uint32_t(r11) + 2612);
-  r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 16);
-  ctr = r11;
-  { const lifted::Result o = lifted::Call(uint32_t(ctr), CL_LIFTED_ARGS(0x82135A98, r31)); r3 = o.r3; f1 = o.f1; }
-  guest::StoreU32(uint32_t(r28) + 40, uint32_t(r30));
   return {r3, f1};
 }
 
@@ -341,26 +110,18 @@ ITC_NATIVE_ENTRY_ALWAYS(820AE688) {
                         a.r[7], a.f[0]));
 }
 
-// Also called straight by the native AccessoryDrawShape
-// (src/hooks/render_queue.cpp), which must call this entry
-// (lifted::entry::e820EF4E8) instead of the lifted lifted::f820EF4E8.
-ITC_NATIVE_ENTRY_ALWAYS(820EF4E8) {
-  const lifted::Args a = ctx.ToArgs();
-  ctx.Apply(AccessoryRecordEntry(a.r1, a.r13, a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6],
-                                 a.f[0]));
-}
-
-ITC_NATIVE_ENTRY_ALWAYS(821356B0) {
-  const lifted::Args a = ctx.ToArgs();
-  ctx.Apply(PostEffect821356B0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5],
-                               a.r[6], a.r[7]));
-}
+// sub_820EF4E8 Accessory::RecordEntry (three chunk heads into the command
+// list; its only caller Accessory::DrawShape, never seen in play) and
+// sub_821356B0 (a post effect's record, a slot of a vtable in the image's
+// .rdata; never ran): stops, named.
+ITC_NATIVE_ENTRY_ALWAYS(820EF4E8) { base::Unreached("sub_820EF4E8 Accessory::RecordEntry"); }
+ITC_NATIVE_ENTRY_ALWAYS(821356B0) { base::Unreached("sub_821356B0 (a post effect's record)"); }
 
 // sub_8258C3A8, DebugText's draw (from DebugText's vtable slot 1,
 // sub_82090F88, a printf drawn with the debug font when its job's state is
-// 3: never ran): it records its text's quads through the lifted
-// sub_8258BFA0 and sub_8258C0B8 in 360 order. Not ported: the program
-// stops, named, rather than break the frame. sub_82090F88 (lifted) calls it
+// 3: never ran): it recorded its text's quads into the command list
+// through the lifted sub_8258BFA0 and sub_8258C0B8. Not ported: the
+// program stops, named. sub_82090F88 (lifted) calls it
 // directly, so this takes over only once lift.py emits that call to this
 // entry (entries.h lists it after tools/entry_list.py).
 ITC_NATIVE_ENTRY_ALWAYS(8258C3A8) {
