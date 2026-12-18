@@ -883,15 +883,19 @@ in-between frames from it with interpolation's blends patched in. Since the
 shader rework's step 5 (2026-12-18, on `merged-objects`) the kept frame,
 interpolation's draw-state code and their flags (`--tick_replay`,
 `--interpolate_draw_state`, `--force_even_frame_pace`) are gone: frames above
-30 fps repeat the tick's frame until step 7, delta time.
-`docs/delta-time.md` is that step's plan (2026-12-18, not started): the
+30 fps repeat the tick's frame unless step 7, delta time, is on.
+`docs/delta-time.md` is that step (2026-12-18, merged into `main` the same
+day; `--delta_time`, off by default; fixes on `delta-time-fixes`): the
 race simulation (car physics, collision, vehicles, race cameras) stepped
 every frame by `GetTimeDelta()`, the rest kept at the 30 Hz tick by an
 accumulator that replaces the frame pacer, and (its last section) where
 the fixed-step timers in the simulation are: the full list, by area, in
-`docs/delta-time-timers.md`.
+`docs/delta-time-timers.md`. Steps 1 to 3, a physics audit and the unit
+tests' fixes are done; the user's drive at 144 fps (2026-12-18) found the
+handling correct, with three things left stepping at 30 Hz (the cockpit
+look on the right stick, the light trails, the cars in rival intros).
 `docs/unit-tests.md` is the physics' unit tests (`itc_recomp/unit_tests/`,
-2026-12-18, on `merged-objects`): the car physics called without the game on
+2026-12-18, merged into `main`): the car physics called without the game on
 cars made from scratch, comparing delta time's forms with the old 1/60 s step
 (`CompareForms`), with coverage reports; run
 `itc_recomp/tools/unit_tests.sh [build dir] [filter]` (its own build folder,
@@ -1103,8 +1107,9 @@ on by default (marked experimental in `itc.toml`, which also turns logging
 off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
 since the shader rework's step 5 (2026-12-18), interpolation's draw-state
 code is deleted with the replay it was built on (`interpolate_draw_state`
-is gone): frames above 30 fps repeat the tick's frame until step 7 steps
-the race simulation by delta time (`docs/delta-time.md`).
+is gone): frames above 30 fps repeat the tick's frame unless step 7's
+`--delta_time` (off by default) steps the race simulation every frame
+(`docs/delta-time.md`; merged into `main` 2026-12-18).
 Our renderer always draws the glow (`--glow`, the emulated GPU's switch
 from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
 defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in

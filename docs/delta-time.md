@@ -1,7 +1,8 @@
 # Delta time: the race simulation stepped every frame
 
-The plan (2026-12-18, on `merged-objects`; steps 1 and 2 done, see their
-states below) for the shader rework's step 7 (`docs/shader-rework.md`), which replaced a new
+The plan (2026-12-18, on `merged-objects`, merged into `main` the same day;
+steps 1 to 3, the physics audit and the unit tests' fixes done, see their
+states below; `--delta_time`, off by default) for the shader rework's step 7 (`docs/shader-rework.md`), which replaced a new
 interpolation by the user's call: instead of drawing in-between frames by
 blending two ticks, the race's simulation runs every frame, stepped by
 the frame's time, and the rest of the game keeps its fixed 30 Hz tick. The user's call (2026-12-18): the "no
@@ -794,7 +795,13 @@ release under 2× idle while locked wheels drag the engine down, the rev
 limiter's expiry, nitrous, the turbo's switch), ABS's and the low-speed
 front wheels' limit-cycle phases, the first tick's turn-in. Untested: the
 mesh-backed track queries (a synthetic mesh file needed) and `VehicleTick`
-(a route needed). A drive with `--delta_time` is next.
+(a route needed).
+
+**The user's drive** (2026-12-18, after the unit tests' fixes,
+`--delta_time=true` at 144 fps): the handling feels correct. Left, worked
+on `delta-time-fixes`: the cockpit view's look on the right stick is
+choppy (its angle set from the tick's input record), the light trails
+step at 30 Hz, and the cars judder in animations such as the rival intro.
 
 ## Left for later
 
