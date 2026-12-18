@@ -28,15 +28,11 @@
 
 ITC_FLAG_BOOL(merge_draws, false, "ITC",
               "Draw merging (opt in): fewer draws a frame, for the driver's cost on older PCs. "
-              "For now the course's sections (merged objects, docs/scenery-batches.md), the light "
-              "trails and the depth passes' groups; the cars' parts wait "
-              "(scenery_batches::kRendererMerges). Its parts' own switches (--scenery_batches, "
-              "--merged_car_parts, --merged_light_trails) apply only with it on");
+              "For now the light trails and the cars' parts (--merged_car_parts, "
+              "--merged_light_trails apply only with it on). The course's plans and copies "
+              "(merged objects, docs/scenery-batches.md) are made whatever it is: our course "
+              "draws are made from them (docs/shader-rework.md, step 5)");
 
-ITC_FLAG_BOOL(scenery_batches, true, "ITC",
-              "Draw each of the course's sections (a stretch of road with its buildings) in one "
-              "draw, its materials picked per pixel, instead of a draw a material (~800 fewer "
-              "draws a frame: the driver's cost on older PCs)");
 
 ITC_FLAG_BOOL(scenery_batches_main, true, "ITC",
               "--scenery_batches for the main passes' color draws (pass types 0-2)");
@@ -164,9 +160,6 @@ bool Joinable(const uint8_t* r) {
 }  // namespace
 
 void Build(uint32_t model) {
-  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
-    return;
-  }
   const uint32_t vertex_data = guest::LoadU32(model + 20);
   const uint32_t shapes = guest::LoadU32(model + 40);
   const uint32_t count = guest::LoadU32(model + 412);
@@ -691,9 +684,6 @@ void Build(uint32_t model) {
 
 std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy) {
   *copy = nullptr;
-  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
-    return nullptr;
-  }
   std::lock_guard lock(g_mutex);
   auto owner = g_shape_models.find(shape_address);
   if (owner == g_shape_models.end()) {
@@ -755,9 +745,6 @@ const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
 }
 
 std::shared_ptr<const Plan> Find(uint32_t model) {
-  if (!ITC_FLAG(merge_draws) || !ITC_FLAG(scenery_batches)) {
-    return nullptr;
-  }
   std::lock_guard lock(g_mutex);
   auto it = g_plans.find(model);
   if (it == g_plans.end()) {
@@ -771,7 +758,121 @@ std::shared_ptr<const Plan> Find(uint32_t model) {
   return it->second;
 }
 
+namespace {
+
+// OwnCopyOf's copies by shape address (main thread), with what they were
+// read from.
+struct OwnCopy {
+  uint32_t words[3][2] = {};  // the streams' headers' +24 and +28
+  uint32_t block = 0;         // the shape's material block
+  bool failed = false;
+  ShapeCopy copy;
+};
+std::unordered_map<uint32_t, OwnCopy> g_own_copies;
+std::mutex g_own_mutex;  // Release may come from the loader thread
+
+}  // namespace
+
+const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape) {
+  const auto info = scenery_lists::PartShapeInfo(model, shape, 0);
+  if (!info || info->skinned || info->streams < 2 || info->streams > 3) {
+    return nullptr;
+  }
+  const uint32_t at = guest::LoadU32(model + 40) + shape * kShapeBytes;
+  uint32_t words[3][2] = {};
+  for (uint32_t k = 0; k < info->streams; k++) {
+    if (!info->buffers[k]) {
+      return nullptr;
+    }
+    words[k][0] = guest::LoadU32(info->buffers[k] + 24);
+    words[k][1] = guest::LoadU32(info->buffers[k] + 28);
+  }
+  const uint32_t block = guest::LoadU32(at + 396);
+  std::lock_guard lock(g_own_mutex);
+  auto it = g_own_copies.find(at);
+  if (it != g_own_copies.end()) {
+    OwnCopy& c = it->second;
+    if (c.block == block && std::memcmp(c.words, words, sizeof(words)) == 0) {
+      return c.failed ? nullptr : &c.copy;
+    }
+    if (c.copy.mesh) {
+      draws::course_meshes::Release(c.copy.mesh);
+    }
+    g_own_copies.erase(it);
+  }
+  OwnCopy& c = g_own_copies[at];
+  std::memcpy(c.words, words, sizeof(words));
+  c.block = block;
+  c.failed = true;
+  // The streams.
+  draws::course_meshes::Stream streams[3];
+  uint32_t vertices = UINT32_MAX;
+  for (uint32_t k = 0; k < info->streams; k++) {
+    const uint32_t stride = info->strides[k];
+    const uint32_t size = (words[k][1] >> 2 & 0xFFFFFF) * 4;
+    const uint8_t* bytes = stride ? guest::PlainRange(words[k][0] & ~3u, size) : nullptr;
+    if (!bytes || stride % 4 != 0) {
+      return nullptr;
+    }
+    streams[k] = {bytes, stride, words[k][1] & 3};
+    vertices = std::min(vertices, size / stride);
+  }
+  // Every material's triangles.
+  const uint8_t* head = guest::PlainRange(block, kBlockHead);
+  if (!head || vertices == 0 || vertices == UINT32_MAX) {
+    return nullptr;
+  }
+  const uint32_t materials = Word(head, 8);
+  const uint32_t records = block + kBlockHead;
+  if (materials == 0 || materials > 0x1000 || info->first != records) {
+    return nullptr;
+  }
+  std::vector<uint32_t> indices, triangles;
+  c.copy.materials.assign(materials, {});
+  for (uint32_t j = 0; j < materials; j++) {
+    const uint8_t* r = guest::PlainRange(records + j * kRecordBytes, kRecordBytes);
+    triangles.clear();
+    if (!r || !ReadTriangles(r, triangles) ||
+        std::any_of(triangles.begin(), triangles.end(),
+                    [&](uint32_t v) { return v >= vertices; })) {
+      return nullptr;
+    }
+    c.copy.materials[j].primitives = uint32_t(triangles.size() / 3);
+    c.copy.materials[j].mesh_first = uint32_t(indices.size());
+    indices.insert(indices.end(), triangles.begin(), triangles.end());
+  }
+  std::vector<uint8_t> converted;
+  if (!draws::course_meshes::ConvertVertices(info->declaration, streams, info->streams, vertices,
+                                             converted)) {
+    return nullptr;
+  }
+  if (indices.empty()) {
+    indices.push_back(0);  // a mesh needs an index buffer
+  }
+  c.copy.streams = info->streams;
+  c.copy.records = records;
+  c.copy.mesh = std::make_shared<draws::course_meshes::ShapeMesh>();
+  draws::course_meshes::Queue(c.copy.mesh, std::move(converted), std::move(indices));
+  c.failed = false;
+  return &c.copy;
+}
+
 void Release(uint32_t model) {
+  // OwnCopyOf's copies of the model's shapes dropped.
+  if (const uint32_t shapes = guest::LoadU32(model + 40); shapes != 0) {
+    std::lock_guard lock(g_own_mutex);
+    const uint32_t end = shapes + guest::LoadU32(model + 412) * kShapeBytes;
+    for (auto it = g_own_copies.begin(); it != g_own_copies.end();) {
+      if (it->first >= shapes && it->first < end) {
+        if (it->second.copy.mesh) {
+          draws::course_meshes::Release(it->second.copy.mesh);
+        }
+        it = g_own_copies.erase(it);
+      } else {
+        ++it;
+      }
+    }
+  }
   std::shared_ptr<const Plan> plan;
   {
     std::lock_guard lock(g_mutex);

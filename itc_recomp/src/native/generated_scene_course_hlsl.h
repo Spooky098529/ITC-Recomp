@@ -5,6 +5,103 @@
 namespace native::scene_course {
 
 #if defined(_WIN32)
+inline constexpr char k_hlsl_scene_fog_ps_0[] = R"hlsl(cbuffer CourseMaterial : register(b3)
+{
+    float4 _15_material_slots[10] : packoffset(c0);
+};
+
+cbuffer CoursePass : register(b0)
+{
+    float4 _63_pass_slots[12] : packoffset(c0);
+};
+
+
+static float in_fade;
+static float4 in_color;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_color : TEXCOORD0;
+    float in_fade : TEXCOORD1;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+void frag_main()
+{
+    float4 fog = _15_material_slots[6];
+    float fade = min(max(in_fade, fog.w), 1.0f);
+    float3 color = ((in_color.xyz - fog.xyz) * fade) + fog.xyz;
+    out_color = float4(color, clamp(in_color.w, 0.0f, 1.0f)) * _63_pass_slots[11].x;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_fade = stage_input.in_fade;
+    in_color = stage_input.in_color;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_fog_vs_0[] = R"hlsl(cbuffer CoursePass : register(b0)
+{
+    float4 _16_pass_slots[12] : packoffset(c0);
+};
+
+cbuffer CourseMaterial : register(b3)
+{
+    float4 _93_material_slots[10] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float out_fade;
+static float4 out_color;
+static float4 in_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+    float4 in_color : TEXCOORD3;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : TEXCOORD0;
+    float out_fade : TEXCOORD1;
+    float4 gl_Position : SV_Position;
+};
+
+void vert_main()
+{
+    float4x4 view_projection = float4x4(float4(_16_pass_slots[0]), float4(_16_pass_slots[1]), float4(_16_pass_slots[2]), float4(_16_pass_slots[3]));
+    float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
+    float4 range = _16_pass_slots[9];
+    out_fade = (range.y - clip.w) * range.z;
+    out_color = in_color * _93_material_slots[0];
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    in_color = stage_input.in_color;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.out_fade = out_fade;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_bump_ps_0[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
@@ -9687,6 +9784,8 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 
 // By kPrograms' vertex_hlsl and pixel_hlsl.
 inline constexpr const char* kHlsl[] = {
+    k_hlsl_scene_fog_ps_0,
+    k_hlsl_scene_fog_vs_0,
     k_hlsl_scene_lit_projected_bump_ps_0,
     k_hlsl_scene_lit_projected_bump_ps_1,
     k_hlsl_scene_lit_projected_bump_ps_2,

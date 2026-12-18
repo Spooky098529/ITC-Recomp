@@ -51,4 +51,11 @@ def programs():
         "pixel": ("shadows/depth.frag", []),
         "suffix": " (the shadow passes' depth)",
         "list": "depth (variant 0)",
+    }, {
+        "key": "1",
+        "stem": "shadows_velocity",
+        "vertex": ("shadows/velocity.vert", []),
+        "pixel": ("shadows/velocity.frag", []),
+        "suffix": " (the motion blur's velocity pass)",
+        "list": "velocity (variant 1)",
     }]

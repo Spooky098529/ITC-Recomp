@@ -150,18 +150,15 @@ Attract races, `--merge_draws=true --interpolate_draw_state=false
 
 ### What's left
 
-- **The fog** (the game's PS `7436AD1E3A817843`, from `E734B171BD4C407C.xpu`,
-  `fogColor` at PS c76; VS `AF323353AC62902D`, not in `game/shaders.json`):
-  it is the course set's model, `Scenery::Draw`'s mask 0x10
-  (`course_scenery/draw.cpp`, the set's +96 with the eye's translation),
-  drawn per shape through `Model::DrawShape` / `Model::RecordShape`
-  (`scenery_lists/model_draws.cpp`) with the material's own shaders, VS c86
-  the range (near, far) and PS c76 the frame default from
-  `FramePasses::RecordConstants`. 4 draws a race frame, Z off, two vertex
-  streams, a vertex-colored mesh faded to the fog color. Not moved: it is a
-  model draw in the course's files (a mesh from the model's streams, a
-  program for its vertex shader, which has to be read first: no port of it
-  is in the repo), not a screen pass.
+- **The fog** (PS `7436AD1E3A817843`): moved by the course's last draws
+  (`docs/shader-rework.md`, "Step 5, the course's last draws"). It wasn't
+  the course set's model: a log of every shape `Model::DrawShape` and
+  `SceneryModel::DrawShape` still recorded showed these 4 draws are the
+  minimap's map (`minimap/draw.cpp`, `Drawer::Map`: four scenery models
+  with their own shader pair, VS `0F5D4997`, under the minimap's top
+  view-projection, key 104). The course set's model (`course_scenery/draw.cpp`,
+  the set's +96) is `Model::DrawShape`'s 4 draws of pair 2000
+  (`vertex_color`, PS `92355BEB`) at key 158.
 - The chunks still record into the command list what isn't a draw: their
   targets (commands 23, 24, 29), resolves (25), clears (26), the menus'
   tiling (32, 33), the begin and end states (34, 35 and their render
@@ -170,7 +167,10 @@ Attract races, `--merge_draws=true --interpolate_draw_state=false
   upload, and the markers. The frame structure unit's passes take the
   targets, clears and resolves; part 2 the rest with the command list.
 - The motion blur's velocity chunk (pair 32, Z states, the clear to
-  `0x80808000`) serves the course's velocity draws (still replayed).
+  `0x80808000`): moved with the course's velocity draws (step 5, the
+  course's last draws): a `draws::frame::Chain` pass (targets, Z states,
+  the clear) and a resolve chain, and the VS c100 upload is now the
+  shadows system's velocity block.
 
 Older items, from step 4:
 
@@ -180,8 +180,8 @@ Older items, from step 4:
   our draws.
 - The front end's other screen draws through the primitive drawer (quad
   lists, `DrawerDraw`) are the UI system's, not moved here.
-- The velocity pass (pair 32) stays the game's, in the shadows and course
-  system.
+- The velocity pass (pair 32): ours since step 5's course's last draws
+  (the shadows system's `kVelocity` variant).
 - The rect's alpha blend writes the same factors to alpha as to color. The
   game sets only the color factors (render states 72 and 76) and leaves the
   alpha factors as the frame leaves them. The frames match, but alpha

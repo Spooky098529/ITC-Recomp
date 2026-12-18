@@ -37,9 +37,22 @@ constexpr uint32_t kPosition = 0;  // location 0: float4
 constexpr uint32_t kStride = 16;
 }  // namespace vertex
 
+// The velocity pass (the motion blur's: Model::DrawShapeDepth's draws at
+// keys 116 and 119, Scenery::DrawArea's kDepths; the game's shared pair 32,
+// vs_13D2A485 and ps_ECCA4F5E): the object block's world x view-projection
+// places the vertex; block 2 holds the previous view-projection the motion
+// blur uploads (vertex c100-c103, matOldWVPVS), applied to the shape's own
+// position as the game's shader does (no world). Out: the screen motion,
+// (now - before) x 0.25 + 0.5 in x and y, 0, 1.
+namespace velocity {
+constexpr uint32_t kOldViewProjection = 0;  // 4 slots, rows
+constexpr uint32_t kSlots = 4;
+}  // namespace velocity
+
 // The programs (Draw::variant).
 enum Variant : uint32_t {
   kDepth = 0,  // the position placed; out the weight, the alpha test "greater or equal"
+  kVelocity = 1,  // the velocity pass (velocity:: above)
 };
 
 }  // namespace draws::shadows

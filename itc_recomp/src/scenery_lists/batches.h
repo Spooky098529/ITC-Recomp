@@ -237,9 +237,18 @@ void AfterDraw(const Plan& plan);
 // written there.
 std::optional<draws::course_meshes::Range> GroupMesh(const Shape& shape, const Group& group);
 std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, uint32_t record);
+// A shape no plan copied (a model not loaded as the course's: the front
+// end's, ...): a copy of ours from its own buffers, made at its first draw
+// (its streams converted and every material's triangles read then; main
+// thread) and kept while its streams and material block stay the same, for
+// our draws (draws/course_draws.h, MaterialMesh). Its `streams`, `records`,
+// `materials` (primitives, mesh_first) and `mesh` only. Null when it can't
+// be read (skinned: its positions written per draw; a format or index
+// buffer the readers don't take).
+const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
-// The model's plan, or null (none, or --scenery_batches=false). Main thread.
+// The model's plan, or null (none). Main thread.
 std::shared_ptr<const Plan> Find(uint32_t model);
 // Before Model::Load on a course model: a plan still kept for it (the
 // model loaded again without Model::Release) dropped.

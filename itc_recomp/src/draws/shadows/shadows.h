@@ -27,8 +27,14 @@
 namespace draws::shadows {
 
 // Whether a depth draw queued at `key` (the render queue's bucket) falls in
-// one of record 0's shadow passes (ours draw it).
+// one of record 0's shadow passes, or the motion blur's velocity pass (keys
+// 116 and 119, contract.h's velocity::): ours draw it.
 bool IsShadowKey(uint32_t key);
+
+// The motion blur's previous view-projection (vertex c100-c103 as its
+// upload chunk had them: 16 floats' bits, rows), for the velocity pass's
+// draws (MotionBlur::Record, post_effects/record.cpp). Main thread.
+void SetOldViewProjection(const uint32_t words[16]);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: meshes made or freed, the frame's blocks taken again.

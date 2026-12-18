@@ -201,6 +201,57 @@ Blocks BlocksFor(uint32_t camera_pass) {
 
 Blocks Current() { return BlocksFor(g_current); }
 
+namespace {
+// The loose pass blocks (LoosePassBlock): taken in order each frame.
+struct LooseBlock {
+  uint32_t block = 0;
+  bool sent = false;
+  Vec4 slots[pass_slots::kSlots] = {};
+};
+std::vector<LooseBlock> g_loose;
+uint32_t g_loose_used = 0;
+uint32_t g_empty_lights = 0;
+}  // namespace
+
+uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4]) {
+  Vec4 slots[pass_slots::kSlots] = {};
+  if (g_current < kCameraPasses) {
+    std::copy(std::begin(g_passes[g_current].pass), std::end(g_passes[g_current].pass), slots);
+  } else {
+    slots[pass_slots::kColorScale] = ITC_FLAG(scene_course_draws_black)
+                                         ? Vec4{0.0f, 0.0f, 0.0f, 0.0f}
+                                         : Vec4{1.0f, 1.0f, 1.0f, 1.0f};
+  }
+  for (uint32_t row = 0; row < 4; row++) {
+    std::copy(world_view_projection + 4 * row, world_view_projection + 4 * row + 4,
+              slots[pass_slots::kViewProjection + row].begin());
+  }
+  std::copy(range, range + 4, slots[pass_slots::kRange].begin());
+  if (g_loose_used == g_loose.size()) {
+    g_loose.emplace_back();
+    g_loose.back().block = draws::NewBlock();
+  }
+  LooseBlock& b = g_loose[g_loose_used++];
+  if (!b.sent || std::memcmp(b.slots, slots, sizeof(slots)) != 0) {
+    draws::UpdateBlock(b.block, slots, sizeof(slots));
+    std::memcpy(b.slots, slots, sizeof(slots));
+    b.sent = true;
+  }
+  return b.block;
+}
+
+uint32_t LightsBlockOrEmpty() {
+  if (g_current < kCameraPasses && g_passes[g_current].lights_block) {
+    return g_passes[g_current].lights_block;
+  }
+  if (!g_empty_lights) {
+    g_empty_lights = draws::NewBlock();
+    const Vec4 lights[light_slots::kSlots] = {};
+    draws::UpdateBlock(g_empty_lights, lights, sizeof(lights), false);
+  }
+  return g_empty_lights;
+}
+
 uint32_t CurrentPass() { return g_current < kCameraPasses ? g_current : kCameraPasses; }
 
 bool MatchesCurrent(uint32_t view_projection) {
@@ -393,6 +444,7 @@ void HandOver() {
   Fold();
   g_handed_over = true;
   g_current = UINT32_MAX;
+  g_loose_used = 0;
 }
 
 }  // namespace draws::course_frame

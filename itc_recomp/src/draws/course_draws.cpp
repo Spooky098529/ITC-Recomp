@@ -18,8 +18,6 @@
 #include "render/state.h"
 #include "scenery_lists/batches.h"
 
-ITC_FLAG_DECLARE(bool, merge_draws);
-ITC_FLAG_DECLARE(bool, scenery_batches);
 
 ITC_FLAG_BOOL(scene_course_no_alpha_test, false, "ITC",
               "A debugging aid for our course draws: their alpha test off");
@@ -85,7 +83,38 @@ float Float(uint32_t bits) {
 
 }  // namespace
 
-bool Enabled() { return ITC_FLAG(merge_draws) && ITC_FLAG(scenery_batches); }
+HeadState HeadBefore(uint32_t key) {
+  // FramePasses::Record's adds of heads 1, 2, 5, 6, 16 and 17 (kAdds in
+  // frame_passes/record.cpp): the key and the state the head sets.
+  struct Head {
+    uint32_t key;
+    HeadState state;
+  };
+  static constexpr HeadState kOne{true, false, false, 4};    // head 1
+  static constexpr HeadState kTwo{true, true, true, 4};      // head 2
+  static constexpr HeadState kFive{false, true, false, 4};   // heads 5 and 6
+  static constexpr HeadState kSixteen{false, false, false, 6};  // heads 16 and 17
+  static constexpr Head kHeads[] = {
+      {50, kOne},      {52, kTwo},      {56, kOne},      {58, kTwo},  {62, kOne},
+      {64, kTwo},      {68, kOne},      {70, kTwo},      {74, kOne},  {76, kTwo},
+      {80, kOne},      {82, kTwo},      {86, kOne},      {88, kTwo},  {92, kOne},
+      {94, kTwo},      {98, kOne},      {100, kTwo},     {103, kSixteen},
+      {123, kFive},    {151, kOne},     {153, kTwo},     {155, kFive}, {157, kSixteen},
+      {161, kOne},     {167, kOne},     {269, kTwo},     {372, kOne}, {374, kTwo},
+      {376, kFive},    {378, kSixteen}, {382, kOne},     {388, kOne}, {490, kTwo},
+      {597, kFive},    {603, kFive},
+  };
+  HeadState state = kOne;
+  for (const Head& h : kHeads) {
+    if (h.key > key) {
+      break;
+    }
+    state = h.state;
+  }
+  return state;
+}
+
+bool Enabled() { return true; }
 
 const Counts& CountsSoFar() { return g_counts; }
 
@@ -127,7 +156,12 @@ std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
       return refuse(Refusal::kNoProgram, g_counts.no_program);
     }
   }
-  const course_frame::Blocks frame = course_frame::Current();
+  if (!in.world_identity && program.kind != Kind::kVertexColor && program.kind != Kind::kFog) {
+    return refuse(Refusal::kNoProgram, g_counts.no_program);
+  }
+  const course_frame::Blocks frame = in.pass_block
+                                         ? course_frame::Blocks{in.pass_block, in.lights_block}
+                                         : course_frame::Current();
   if (!frame.pass || !frame.lights) {
     return refuse(Refusal::kNoBlocks, g_counts.no_blocks);
   }
@@ -158,8 +192,10 @@ std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
   }
   // The alpha test: on and its reference from the record (render states 96
   // and 100), its function the pass's (course.h's kAlphaFunc).
+  const HeadState head = in.key ? HeadBefore(in.key) : HeadState{};
   m[material::kAlphaTest * 4 + 0] = in.alpha_test
-                                        ? float(draws::course::kAlphaFunc)
+                                        ? float(in.key ? head.alpha_func
+                                                       : draws::course::kAlphaFunc)
                                         : 7.0f;
   m[material::kAlphaTest * 4 + 1] = float(in.alpha_ref & 0xFF) * (1.0f / 255.0f);
   if (ITC_FLAG(scene_course_no_alpha_test)) [[unlikely]] {
@@ -232,6 +268,13 @@ std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
                       d.state.src_alpha == uint8_t(F::kOne) &&
                       d.state.dst_alpha == uint8_t(F::kZero) &&
                       d.state.alpha_op == uint8_t(O::kAdd));
+  }
+  if (in.key) {
+    // Not a course pass's own: the state head's Z and alpha blend.
+    d.state.z_enable = d.state.z_write = head.z;
+    if (!head.blend) {
+      d.state.blend = 0;
+    }
   }
   d.state.write_mask = 0xF;
   d.mesh = range->mesh;

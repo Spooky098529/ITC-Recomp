@@ -77,11 +77,96 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
+inline constexpr char k_hlsl_scene_shadows_velocity_ps_0[] = R"hlsl(static float4 in_now;
+static float4 in_before;
+static float4 out_color;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_now : TEXCOORD0;
+    float4 in_before : TEXCOORD1;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_color : SV_Target0;
+};
+
+void frag_main()
+{
+    float2 now = in_now.xy * (1.0f / in_now.w);
+    float2 before = in_before.xy * (1.0f / in_before.w);
+    out_color = float4(((now - before) * 0.25f) + 0.5f.xx, 0.0f, 1.0f);
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_now = stage_input.in_now;
+    in_before = stage_input.in_before;
+    frag_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.out_color = out_color;
+    return stage_output;
+}
+)hlsl";
+inline constexpr char k_hlsl_scene_shadows_velocity_vs_0[] = R"hlsl(cbuffer ShadowObject : register(b1)
+{
+    float4 _16_object_slots[5] : packoffset(c0);
+};
+
+cbuffer Velocity : register(b2)
+{
+    float4 _59_velocity_slots[4] : packoffset(c0);
+};
+
+
+static float4 gl_Position;
+static float4 in_position;
+static float4 out_now;
+static float4 out_before;
+
+struct SPIRV_Cross_Input
+{
+    float4 in_position : TEXCOORD0;
+};
+
+struct SPIRV_Cross_Output
+{
+    float4 out_now : TEXCOORD0;
+    float4 out_before : TEXCOORD1;
+    float4 gl_Position : SV_Position;
+};
+
+void vert_main()
+{
+    float4x4 world_view_projection = float4x4(float4(_16_object_slots[0]), float4(_16_object_slots[1]), float4(_16_object_slots[2]), float4(_16_object_slots[3]));
+    float4x4 old_view_projection = float4x4(float4(_59_velocity_slots[0]), float4(_59_velocity_slots[1]), float4(_59_velocity_slots[2]), float4(_59_velocity_slots[3]));
+    float4 position = float4(in_position.xyz, 1.0f);
+    float4 clip = mul(position, world_view_projection);
+    out_now = clip;
+    out_before = mul(position, old_view_projection);
+    gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
+    gl_Position.y = -gl_Position.y;
+}
+
+SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
+{
+    in_position = stage_input.in_position;
+    vert_main();
+    SPIRV_Cross_Output stage_output;
+    stage_output.gl_Position = gl_Position;
+    stage_output.out_now = out_now;
+    stage_output.out_before = out_before;
+    return stage_output;
+}
+)hlsl";
 
 // By kPrograms' vertex_hlsl and pixel_hlsl.
 inline constexpr const char* kHlsl[] = {
     k_hlsl_scene_shadows_depth_ps_0,
     k_hlsl_scene_shadows_depth_vs_0,
+    k_hlsl_scene_shadows_velocity_ps_0,
+    k_hlsl_scene_shadows_velocity_vs_0,
 };
 #endif
 
