@@ -13,6 +13,10 @@
 // whole record is declined (nothing done but the getters) when the list
 // hasn't room for all its slots or a chunk is open, where the original
 // prints its messages: left to it.
+//
+// The draws are our renderer's (draws/post/post.h, docs/shader-rework.md
+// step 5): the chunks keep only the targets, resolves, clears, sampler
+// states, begin and end states and a marker for each draw.
 
 #include "base/float_mode.h"
 #include "base/fmadds.h"
@@ -171,15 +175,14 @@ uint32_t Header(uint32_t list) {
   SlotStore(s + 4, 0);
   return s;
 }
-// The vertex declaration: command 10, then its slot.
-void Declaration(uint32_t list) {
-  Slot3(list, 10, 1, 0);
-  SlotStore(Slot(list), G::vertex_declaration<schema::View>().address);
-}
-// Sampler 0's texture: command 4, then [0, texture].
-void Texture(uint32_t list, uint32_t texture) {
-  Slot3(list, 4, 1, 0);
-  Slot2(list, 0, texture);
+// The shared shader pair `pair`: commands 8 and 9, each with its slot. (Only
+// the velocity pass's pair 32 now: the course's velocity draws, still the
+// replay's, draw with it.)
+void ShaderPair(uint32_t list, uint32_t pair) {
+  Slot3(list, 8, 1, 0);
+  SlotStore(Slot(list), models::SharedVertexShader(pair));
+  Slot3(list, 9, 1, 0);
+  SlotStore(Slot(list), models::SharedPixelShader(pair));
 }
 // Command 2 with sampler 0's three states (20 = 0, 16 = 0, 24 = 2).
 void SamplerStates(uint32_t list) {
@@ -188,56 +191,17 @@ void SamplerStates(uint32_t list) {
   Slot3(list, 0, 16, 0);
   Slot3(list, 0, 24, 2);
 }
-// The shared shader pair `pair`: commands 8 and 9, each with its slot.
-void ShaderPair(uint32_t list, uint32_t pair) {
-  Slot3(list, 8, 1, 0);
-  SlotStore(Slot(list), models::SharedVertexShader(pair));
-  Slot3(list, 9, 1, 0);
-  SlotStore(Slot(list), models::SharedPixelShader(pair));
-}
-// Command 19, then its slot (a quad: [8, 3, 40] as a word and two
-// halfwords) with PostEffect::AddQuad's vertices in +8 (the effect's own
-// buffer, outside the list: 360 order, as the renderer reads it).
-void Quad(uint32_t list, uint32_t effect, double value, bool at_view) {
-  Slot3(list, 19, 1, 0);
-  const uint32_t s = Slot(list);
-  SlotStore(s + 0, 8);
-  command_list::StoreU16(s + 4, 3);
-  command_list::StoreU16(s + 6, 40);
-  const PostEffect e(effect);
-  SlotStore(s + 8, AddQuad(effect, e.width(), e.height(), value, at_view));
-}
-// Command 19 and a quad at a quarter of the effect's size (+16 >> 2, +20
-// >> 2), not at the view.
-void QuarterQuad(uint32_t list, uint32_t effect, double value) {
-  Slot3(list, 19, 1, 0);
-  const uint32_t s = Slot(list);
-  SlotStore(s + 0, 8);
-  command_list::StoreU16(s + 4, 3);
-  command_list::StoreU16(s + 6, 40);
-  const PostEffect e(effect);
-  SlotStore(s + 8, AddQuad(effect, e.width() >> 2, e.height() >> 2, value, false));
-}
-// The texel size from the effect's size. (The original keeps the two words
-// in its frame for the conversion; nothing reads them there: not written,
-// E5 step 6.)
-void TexelSize(uint32_t list, uint32_t effect) {
-  const PostEffect e(effect);
-  const uint32_t height = e.height();
-  const uint32_t width = e.width();
-  RecordTexelSize(list, double(float(double(int64_t(width)))),
-                  double(float(double(int64_t(height)))));
-}
-
-// --- Our draws (draws/post/post.h, --scene_post_draws) ---
-// With them on, a record keeps what isn't a draw (its targets, resolves,
-// clears and the render and sampler states the replay's later draws
-// inherit) and puts a marker where each draw was: the draw's shader pair,
-// textures, constants and quad are given to our renderer instead.
+// --- Our draws (draws/post/post.h) ---
+// A record keeps what isn't a draw (its targets, resolves, clears, the
+// sampler states the replay's later draws inherit, and the begin and end
+// states around them) and puts a marker where each draw was: the draw's
+// shader pair, textures, constants and quad are given to our renderer. The
+// render states and blend controls the game set only for its own draws
+// between RecordBeginStates and RecordEndStates (alpha blend, 308-320, the
+// blend control) aren't recorded: RecordEndStates puts the same values back
+// before the chunk ends, and our draws carry their own state.
 
 namespace post = draws::post;
-
-bool Ours() { return post::Enabled(); }
 
 // The site of a draw in an effect's record (its constants' block).
 uint64_t Site(uint32_t effect, uint32_t place) { return uint64_t(effect) << 16 | place; }
@@ -296,18 +260,11 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   }
   ITC_NATIVE_RUNNING("sub_821351F0 ColorFilter::Record");
   const schema::ColorFilter f(filter);
-  const bool ours = Ours();
   post::Constants constants;
   command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordResolve(filter, list, HeaderOf(f.frame_texture()), 0, 0, true);
-  if (!ours) {
-    Declaration(list);
-  }
   RecordBeginStates(list);
-  if (!ours) {
-    Texture(list, HeaderOf(f.frame_texture()));
-  }
   SamplerStates(list);
   // The strength (+8112) clamped to the two constants (a NaN stays), times
   // tan(the constant at 0x82002CD8).
@@ -327,11 +284,7 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   }
   const double scale = double(float(tangent));
   const uint32_t c = frame + 96;
-  if (ours) {
-    EffectTexelSizeInto(constants, filter);
-  } else {
-    TexelSize(list, filter);
-  }
+  EffectTexelSizeInto(constants, filter);
   const double one = Lfs(kOne);
   const double zero = Lfs(kZero);
   // c37: the inverses of +8080 to +8088.
@@ -339,53 +292,32 @@ std::optional<uint32_t> ColorFilterRecord(uint32_t stack, uint32_t filter,
   Stfs(c + 4, double(float(one / double(f.color0_g()))));
   Stfs(c + 8, double(float(one / double(f.color0_b()))));
   Stfs(c + 12, zero);
-  if (ours) {
-    SlotFrom(constants, post::slots::kGamma, c);
-  } else {
-    RecordPixelConstants(list, c, 37, 1);
-  }
+  SlotFrom(constants, post::slots::kGamma, c);
   // c38: +8120, (strength + 1) times the tangent, +8116, 0.
   const double sum = double(float(strength + one));
   Stfs(c + 0, double(f.c38_x()));
   Stfs(c + 8, double(f.c38_z()));
   Stfs(c + 12, zero);
   Stfs(c + 4, double(float(sum * scale)));
-  if (ours) {
-    SlotFrom(constants, post::slots::kCalibrate, c);
-  } else {
-    RecordPixelConstants(list, c, 38, 1);
-  }
+  SlotFrom(constants, post::slots::kCalibrate, c);
   // c39: +8096 to +8104, 0.
   Stfs(c + 0, double(f.color1_r()));
   Stfs(c + 4, double(f.color1_g()));
   Stfs(c + 8, double(f.color1_b()));
   Stfs(c + 12, zero);
-  if (ours) {
-    SlotFrom(constants, post::slots::kHsvScale, c);
-    // b0 and b1: their low bits (USE_GAMMA, USE_HSV_SCALE).
-    constants.slots[post::slots::kFlags][0] = float(f.bool_0() & 1);
-    constants.slots[post::slots::kFlags][1] = float(f.bool_1() & 1);
-  } else {
-    RecordPixelBool(list, f.bool_0(), 0);
-    RecordPixelBool(list, f.bool_1(), 1);
-  }
-  Slot3(list, 1, 1, 0);
-  Slot2(list, 60, 0);
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10001);
-  if (ours) {
-    // Pair 31 over the view, the frame copy point-sampled.
-    post::Quad q;
-    q.kind = post::kFinalColor;
-    q.state = post::StateFrom(false, 0x10001);
-    q.texture_count = 1;
-    q.textures[0] = post::GameTexture(HeaderOf(f.frame_texture()), 0, 0, 2);
-    q.constants = &constants;
-    OurQuad(list, Site(filter, 0), q, FullQuad(filter, one, true));
-  } else {
-    ShaderPair(list, 31);
-    Quad(list, filter, one, true);
-  }
+  SlotFrom(constants, post::slots::kHsvScale, c);
+  // b0 and b1: their low bits (USE_GAMMA, USE_HSV_SCALE).
+  constants.slots[post::slots::kFlags][0] = float(f.bool_0() & 1);
+  constants.slots[post::slots::kFlags][1] = float(f.bool_1() & 1);
+  // Pair 31 over the view (alpha blend off, blend control 0x10001), the
+  // frame copy point-sampled.
+  post::Quad q;
+  q.kind = post::kFinalColor;
+  q.state = post::StateFrom(false, 0x10001);
+  q.texture_count = 1;
+  q.textures[0] = post::GameTexture(HeaderOf(f.frame_texture()), 0, 0, 2);
+  q.constants = &constants;
+  OurQuad(list, Site(filter, 0), q, FullQuad(filter, one, true));
   RecordEndStates(list);
   Slot3(list, 36, 0, 0);
   command_list::CloseChunk(list);
@@ -430,35 +362,24 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
   command_list::OpenChunk(list);
   const uint32_t header = Header(list);
   RecordBeginStates(list);
-  const bool ours = Ours();
-  if (!ours) {
-    Declaration(list);
-  }
   SamplerStates(list);
   const double one = Lfs(kOne);
   // Drawn into +8064 and resolved into the target, twice (pairs 28 and 29
   // for bit 1, 24 and 25 for bit 0).
   for (uint32_t pass = 0; pass < 2; pass++) {
     RecordTargets(list, f.surface().address, 0);
-    if (ours) {
-      // The blur along y, then x (5 taps for bit 1, 9 for bit 0), the
-      // target point-sampled.
-      post::Constants constants;
-      EffectTexelSizeInto(constants, filter);
-      post::Quad q;
-      q.kind = second ? (pass == 0 ? post::kGaussian5V : post::kGaussian5H)
-                      : (pass == 0 ? post::kGaussian9V : post::kGaussian9H);
-      q.state = post::StateFrom(false, 0x10001);
-      q.texture_count = 1;
-      q.textures[0] = post::GameTexture(target, 0, 0, 2);
-      q.constants = &constants;
-      OurQuad(list, Site(filter, pass), q, FullQuad(filter, one, false));
-    } else {
-      TexelSize(list, filter);
-      Texture(list, target);
-      ShaderPair(list, (second ? 28 : 24) + pass);
-      Quad(list, filter, one, false);
-    }
+    // The blur along y, then x (5 taps for bit 1, 9 for bit 0), the target
+    // point-sampled.
+    post::Constants constants;
+    EffectTexelSizeInto(constants, filter);
+    post::Quad q;
+    q.kind = second ? (pass == 0 ? post::kGaussian5V : post::kGaussian5H)
+                    : (pass == 0 ? post::kGaussian9V : post::kGaussian9H);
+    q.state = post::StateFrom(false, 0x10001);
+    q.texture_count = 1;
+    q.textures[0] = post::GameTexture(target, 0, 0, 2);
+    q.constants = &constants;
+    OurQuad(list, Site(filter, pass), q, FullQuad(filter, one, false));
     RecordResolve(filter, list, target, 0, 0, false);
   }
   RecordEndStates(list);
@@ -545,23 +466,8 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   const uint32_t scene = Header(list);
   RecordResolve(blur, list, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);
   // The blur over the view: shader pair 33 with the two textures.
-  const bool ours = Ours();
   post::Constants constants;
-  if (!ours) {
-    Declaration(list);
-  }
   RecordBeginStates(list);
-  Slot3(list, 1, 5, 0);
-  Slot2(list, 60, 1);
-  Slot2(list, 308, 1);
-  Slot2(list, 312, 1);
-  Slot2(list, 316, 1);
-  Slot2(list, 320, 1);
-  if (!ours) {
-    Slot3(list, 4, 2, 0);
-    Slot2(list, 0, HeaderOf(mb.frame_texture()));
-    Slot2(list, 1, HeaderOf(mb.velocity_texture()));
-  }
   Slot3(list, 2, 8, 0);
   Slot3(list, 0, 0, 2);
   Slot3(list, 0, 4, 2);
@@ -577,11 +483,7 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   Stfs(c + 0, double(mb.c40_x()));
   Stfs(c + 4, double(mb.c40_y()));
   Stfs(c + 8, double(mb.c40_z()));
-  if (ours) {
-    SlotFrom(constants, post::slots::kPostBlur, c);
-  } else {
-    RecordPixelConstants(list, c, 40, 1);
-  }
+  SlotFrom(constants, post::slots::kPostBlur, c);
   // c41: ((1 / width)^2 x +8220) x +8220, 0, 0, 0.
   const double scale = double(mb.scale());
   const uint32_t width = mb.width();
@@ -596,38 +498,23 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
   v = double(float(v * scale));
   v = double(float(v * scale));
   Stfs(frame + 96, v);
-  if (ours) {
-    SlotFrom(constants, post::slots::kPostBlur2, frame + 96);
-  } else {
-    RecordPixelConstants(list, frame + 96, 41, 1);
-  }
+  SlotFrom(constants, post::slots::kPostBlur2, frame + 96);
   // The texel size. (The original converts the height and width through
   // its frame's +80, and the width above: not written, E5 step 6.)
   const uint32_t height = mb.height();
-  if (ours) {
-    TexelSizeInto(constants, double(float(double(int64_t(width)))),
-                  double(float(double(int64_t(height)))));
-  } else {
-    RecordTexelSize(list, double(float(double(int64_t(width)))),
-                    double(float(double(int64_t(height)))));
-  }
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10706);
-  if (ours) {
-    // Pair 33 over the view, blended by its alpha (render state 60 on).
-    post::Quad q;
-    q.kind = post::kMotionBlur;
-    q.state = post::StateFrom(true, 0x10706);
-    q.texture_count = 2;
-    q.textures[0] = post::GameTexture(HeaderOf(mb.frame_texture()), 1, 1, 2);
-    q.textures[1] = post::GameTexture(HeaderOf(mb.velocity_texture()), 1, 1, 2);
-    q.constants = &constants;
-    if (ITC_FLAG(motion_blur)) {
-      OurQuad(list, Site(blur, 0), q, FullQuad(blur, one, true));
-    }
-  } else {
-    ShaderPair(list, 33);
-    Quad(list, blur, one, true);
+  TexelSizeInto(constants, double(float(double(int64_t(width)))),
+                double(float(double(int64_t(height)))));
+  // Pair 33 over the view, blended by its alpha (render state 60 on, blend
+  // control 0x10706).
+  post::Quad q;
+  q.kind = post::kMotionBlur;
+  q.state = post::StateFrom(true, 0x10706);
+  q.texture_count = 2;
+  q.textures[0] = post::GameTexture(HeaderOf(mb.frame_texture()), 1, 1, 2);
+  q.textures[1] = post::GameTexture(HeaderOf(mb.velocity_texture()), 1, 1, 2);
+  q.constants = &constants;
+  if (ITC_FLAG(motion_blur)) {
+    OurQuad(list, Site(blur, 0), q, FullQuad(blur, one, true));
   }
   RecordEndStates(list);
   Slot3(list, 36, 0, 0);
@@ -730,7 +617,7 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
   // c0 and c16 (pixel floats, 16 registers each), copied from the frame
   // (360 order) into the list's host order: the original's memcpy
   // (sub_825A7410), each word swapped at the copy.
-  if (Ours()) {
+  {
     // Pair 17 into the quarter surface: the 8 taps the shader reads (c0-c7,
     // c16-c23 of the 16 built).
     post::Constants constants;
@@ -746,14 +633,6 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
     q.constants = &constants;
     OurQuad(list, uint64_t(dest) << 32 | uint64_t(pass) << 8 | 0x17, q,
             QuarterQuadVertices(glow, Lfs(0x82008828)));
-  } else {
-    Slot3(list, 7, 16, 0x01010010);
-    command_list::CopyFromGuest(command_list::AllocateSlots(list, 16), frame + 112, 64);
-    Slot3(list, 7, 16, 0x01011010);
-    command_list::CopyFromGuest(command_list::AllocateSlots(list, 16), frame + 368, 64);
-    Texture(list, texture);
-    ShaderPair(list, 17);
-    QuarterQuad(list, glow, Lfs(0x82008828));
   }
   return RecordResolve(glow, list, dest, 256, 0xFFFFFFFDu, false).value_or(0);
 }
@@ -815,8 +694,7 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   const schema::Glow g(glow);
   const uint32_t lines = g.star_line_count();
   ITC_NATIVE_RUNNING("sub_82136FA8 Glow::RecordStar");
-  Slot3(list, 1, 1, 0);
-  Slot2(list, 60, 0);
+  // (Alpha blend off first: Glow::Record's chunk has it off already.)
   Slot3(list, 26, 1, 0);
   // The clear item (schema::ClearItem's words, in the list's host order).
   const schema::ClearItem clear(command_list::AllocateBytes(list, 280, false));
@@ -948,12 +826,11 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
   }
   // --- The lines merged: shader pair 18 over the four line textures into
   // +8384's, then pairs 23 and 22 over it ---
-  const bool ours = Ours();
   Slot3(list, 2, 5, 0);
   for (uint32_t s = 0; s < 5; s++) {
     Slot3(list, s, 16, 1);
   }
-  if (ours) {
+  {
     // Pair 18: the four lines (samplers 0 and 1 linear from the bright pass,
     // 2 and 3 point-minified: their min filter as the frame passes leave
     // it; magnified linear), with c33 as the bright pass left it (its
@@ -970,52 +847,31 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
     }
     q.constants = &constants;
     OurQuad(list, Site(glow, 50), q, QuarterQuadVertices(glow, Lfs(0x82008828)));
-  } else {
-    Slot3(list, 4, 4, 0);
-    for (uint32_t s = 0; s < 4; s++) {
-      Slot2(list, s,
-            HeaderOf(RenderTexture(Load(g.line_texture_0_address() + 4 * s))));
-    }
-    ShaderPair(list, 18);
-    QuarterQuad(list, glow, Lfs(0x82008828));
   }
   RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
-  if (!ours) {
-    Texture(list, HeaderOf(g.star_texture()));
-  }
   Slot3(list, 2, 3, 0);
   Slot3(list, 0, 20, 1);
   Slot3(list, 0, 16, 1);
   Slot3(list, 0, 24, 2);
   const uint32_t quarter_h = g.height() >> 2;
   const uint32_t quarter_w = g.width() >> 2;
-  if (ours) {
-    // Pairs 23 and 22 over the star texture: along x, then y.
-    post::Constants constants;
-    TexelSizeInto(constants, WordToSingle(quarter_w), WordToSingle(quarter_h));
-    for (uint32_t step = 0; step < 2; step++) {
-      post::Quad q;
-      q.kind = step == 0 ? post::kGaussian5H : post::kGaussian5V;
-      q.state = post::StateFrom(false, 0x10001);
-      q.texture_count = 1;
-      q.textures[0] = post::GameTexture(HeaderOf(g.star_texture()), 1, 1, 2);
-      q.constants = &constants;
-      OurQuad(list, Site(glow, 51 + step), q, QuarterQuadVertices(glow, one));
-      RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
-    }
-  } else {
-    ShaderPair(list, 23);
-    RecordTexelSize(list, WordToSingle(quarter_w), WordToSingle(quarter_h));
-    QuarterQuad(list, glow, one);
-    RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
-    ShaderPair(list, 22);
-    QuarterQuad(list, glow, one);
-    RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false);
+  // Pairs 23 and 22 over the star texture: along x, then y.
+  post::Constants constants;
+  TexelSizeInto(constants, WordToSingle(quarter_w), WordToSingle(quarter_h));
+  uint32_t r3 = 0;
+  for (uint32_t step = 0; step < 2; step++) {
+    post::Quad q;
+    q.kind = step == 0 ? post::kGaussian5H : post::kGaussian5V;
+    q.state = post::StateFrom(false, 0x10001);
+    q.texture_count = 1;
+    q.textures[0] = post::GameTexture(HeaderOf(g.star_texture()), 1, 1, 2);
+    q.constants = &constants;
+    OurQuad(list, Site(glow, 51 + step), q, QuarterQuadVertices(glow, one));
+    r3 = RecordResolve(glow, list, HeaderOf(g.star_texture()), 0, 0, false).value_or(0);
   }
-  Slot3(list, 1, 1, 0);
-  Slot2(list, 60, 1);
-  Slot3(list, 3, 1, 0);
-  return Slot2(list, 0, 0x10101);
+  // (Then alpha blend on and blend control 0x10101 for Glow::Record's add:
+  // its chunk puts both back at its end.)
+  return r3;
 }
 
 std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
@@ -1036,26 +892,13 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   RecordBeginStates(list);
   // The frame resolved into +8352's texture (by the view).
   RecordResolve(glow, list, HeaderOf(g.frame_texture()), 0, 0xFFFFFFFDu, true);
-  Slot3(list, 1, 1, 0);
-  Slot2(list, 60, 0);
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10001);
-  // c34: +8444, +8448, 0, 0 (the bright pass).
+  // (c34, +8444, +8448, 0, 0, is read by the star's merge only: its draw
+  // takes it, StarMergeConstants.)
   const double zero = Lfs(kZero);
   const uint32_t c = frame + 96;
-  Stfs(c + 8, zero);
-  Stfs(c + 12, zero);
-  Stfs(c + 0, double(g.c34_x()));
-  Stfs(c + 4, double(g.c34_y()));
-  RecordPixelConstants(list, c, 34, 1);
   // Drawn into +8412 with shader pair 10 twice, c33 from +8440, then
   // +8436, with +8452, +8456 and +8476.
-  const bool ours = Ours();
   RecordTargets(list, g.quarter_surface().address, 0);
-  if (!ours) {
-    Declaration(list);
-    Texture(list, HeaderOf(g.frame_texture()));
-  }
   Slot3(list, 2, 6, 0);
   for (uint32_t sampler = 0; sampler < 2; sampler++) {
     Slot3(list, sampler, 20, 1);
@@ -1064,48 +907,25 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   }
   const double quarter = Lfs(0x82008828);
   for (uint32_t pass = 0; pass < 2; pass++) {
-    if (pass == 1 && !ours) {
-      Texture(list, HeaderOf(g.frame_texture()));
-    }
-    if (!ours) {
-      ShaderPair(list, 10);
-      TexelSize(list, glow);
-    }
     Stfs(c + 0, double(pass == 0 ? g.c33_x_first() : g.c33_x_second()));
     Stfs(c + 4, double(g.strength()));
     Stfs(c + 8, double(g.c33_z()));
     Stfs(c + 12, double(g.c33_w()));
-    if (ours) {
-      // Pair 10 over the frame copy, linear, into the quarter surface.
-      post::Constants constants;
-      EffectTexelSizeInto(constants, glow);
-      SlotFrom(constants, post::slots::kParam0, c);
-      post::Quad q;
-      q.kind = post::kBrightPass;
-      q.state = post::StateFrom(false, 0x10001);
-      q.texture_count = 1;
-      q.textures[0] = post::GameTexture(HeaderOf(g.frame_texture()), 1, 1, 2);
-      q.constants = &constants;
-      OurQuad(list, Site(glow, pass), q, QuarterQuadVertices(glow, quarter));
-    } else {
-      RecordPixelConstants(list, c, 33, 1);
-      QuarterQuad(list, glow, quarter);
-    }
+    // Pair 10 over the frame copy, linear, into the quarter surface (alpha
+    // blend off, blend control 0x10001).
+    post::Constants constants;
+    EffectTexelSizeInto(constants, glow);
+    SlotFrom(constants, post::slots::kParam0, c);
+    post::Quad q;
+    q.kind = post::kBrightPass;
+    q.state = post::StateFrom(false, 0x10001);
+    q.texture_count = 1;
+    q.textures[0] = post::GameTexture(HeaderOf(g.frame_texture()), 1, 1, 2);
+    q.constants = &constants;
+    OurQuad(list, Site(glow, pass), q, QuarterQuadVertices(glow, quarter));
   }
   // The history (+8408) blended over it with shader pair 7, weighted by
   // +8460 (or 1 - 0 when +40, the reset, is set).
-  if (!ours) {
-    Texture(list, HeaderOf(g.history()));
-  }
-  Slot3(list, 1, 5, 0);
-  for (const uint32_t state : {60u, 308u, 312u, 316u, 320u}) {
-    Slot2(list, state, 1);
-  }
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10706);
-  if (!ours) {
-    ShaderPair(list, 7);
-  }
   const uint32_t vertices =
       AddQuad(glow, g.width() >> 2, g.height() >> 2, Lfs(kOne), false);
   const bool reset = g.reset() != 0;
@@ -1130,29 +950,17 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   set(104, quarter);  // v2 b, g, r
   set(100, quarter);
   set(96, quarter);
-  if (ours) {
+  {
     // Pair 7: the history blended over the bright pass by the quad's alpha
-    // (render state 60 on).
+    // (render states 60 and 308-320 on, blend control 0x10706, then off and
+    // 0x10001 again).
     post::Quad q;
     q.kind = post::kTexturedColor;
     q.state = post::StateFrom(true, 0x10706);
     q.texture_count = 1;
     q.textures[0] = post::GameTexture(HeaderOf(g.history()), 1, 1, 2);
     OurQuad(list, Site(glow, 2), q, vertices);
-  } else {
-    Slot3(list, 19, 1, 0);
-    const uint32_t s = Slot(list);
-    SlotStore(s + 0, 8);
-    command_list::StoreU16(s + 4, 3);
-    command_list::StoreU16(s + 6, 40);
-    SlotStore(s + 8, vertices);
   }
-  Slot3(list, 1, 5, 0);
-  for (const uint32_t state : {60u, 308u, 312u, 316u, 320u}) {
-    Slot2(list, state, 0);
-  }
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10001);
   // The history resolved when +48 is set and +44 isn't.
   if (g.updated() != 0 && g.no_history() == 0) {
     RecordResolve(glow, list, HeaderOf(g.history()), 0, 0xFFFFFFFDu, false);
@@ -1165,16 +973,13 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     command_list::HostOrderStop("sub_82136FA8's original (Glow::RecordStar, from Glow::Record)");
   }
   scene_target::RecordBoundTargets(list);
-  Slot3(list, 3, 1, 0);
-  Slot2(list, 0, 0x10001);
   Slot3(list, 2, 1, 0);
   Slot3(list, 2, 16, 1);
   // Shader pair 21 over the frame with +8352's, +8404's and +8384's
-  // textures.
-  if (ours) {
-    // Its shader reads stages 0 and 2 (the frame copy, linear; the star,
-    // point-minified, magnified linear) and c33.w as the bright pass left
-    // it.
+  // textures (blend control 0x10001): its shader reads stages 0 and 2 (the
+  // frame copy, linear; the star, point-minified, magnified linear) and
+  // c33.w as the bright pass left it.
+  {
     post::Constants constants;
     StarMergeConstants(glow, constants);
     post::Quad q;
@@ -1185,13 +990,6 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.textures[1] = post::GameTexture(HeaderOf(g.star_texture()), 0, 1, 2);
     q.constants = &constants;
     OurQuad(list, Site(glow, 53), q, FullQuad(glow, quarter, true));
-  } else {
-    Slot3(list, 4, 3, 0);
-    Slot2(list, 0, HeaderOf(g.frame_texture()));
-    Slot2(list, 1, HeaderOf(g.final_texture_1()));
-    Slot2(list, 2, HeaderOf(g.star_texture()));
-    ShaderPair(list, 21);
-    Quad(list, glow, quarter, true);
   }
   RecordEndStates(list);
   Slot3(list, 36, 0, 0);

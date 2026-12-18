@@ -13,16 +13,10 @@
 #include "command_list/command_list.h"
 #include "render/state.h"
 
-ITC_FLAG_BOOL(scene_post_draws, false, "ITC",
-              "docs/shader-rework.md, step 4: the post effects (the glow, the motion blur's "
-              "composite, the color filter, the target filter) and the scene target's screen "
-              "rectangles (the race's upscale, the menus' frame) drawn by our own programs and "
-              "blocks instead of the 360 command list's replay");
-
 ITC_FLAG_DECLARE(std::string, ui_sprite_filter);
 
 ITC_FLAG_STRING(scene_post_draws_skip, "", "ITC",
-                "A debugging aid for --scene_post_draws: our draws of these kinds (numbers of "
+                "A debugging aid: the post effects' draws (draws/post/post.h) of these kinds (numbers of "
                 "draws::post::Kind, comma-separated; \"all\") left out, their markers kept, to "
                 "see which pixels are ours");
 
@@ -95,8 +89,6 @@ uint32_t BlockFor(uint64_t site, const Constants& constants) {
 }
 
 }  // namespace
-
-bool Enabled() { return ITC_FLAG(scene_post_draws); }
 
 void HandOver() {}
 

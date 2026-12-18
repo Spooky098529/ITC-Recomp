@@ -138,17 +138,11 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   if (!Ready(list, 24)) {
     return std::nullopt;
   }
-  // Drawn by our renderer (draws/post/post.h, --scene_post_draws): the
-  // chunk keeps its render and sampler states, the draw a marker.
-  const bool ours = draws::post::Enabled();
+  // Drawn by our renderer (draws/post/post.h): the chunk keeps its render
+  // and sampler states (the replay's later draws inherit them), the draw a
+  // marker.
   command_list::OpenChunk(list);
   const uint32_t chunk = Header(list);
-  if (!ours) {
-    Slot3(list, 4, 1, 0);
-    const uint32_t s = Slot(list);
-    Put(s + 0, 0);
-    Put(s + 4, rect.texture());
-  }
   Slot3(list, 1, 5, 0);
   const bool blend = rect.blend() != 0;
   Slot2(list, 56, 6);
@@ -159,13 +153,6 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   Slot3(list, 2, 2, 0);
   Slot3(list, 0, 20, 1);
   Slot3(list, 0, 16, 1);
-  uint32_t vertex = 0;
-  if (!ours) {
-    Slot3(list, 13, 1, 0);
-    Slot3(list, 6, 1, 2);
-    Slot3(list, 5, 4, 0);
-    vertex = command_list::AllocateVertices(list, 4, false);
-  }
 
   // 1.0 four times in the frame (never read), as the original's loop.
   const float one = G::one();
@@ -185,7 +172,7 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
   const float fy[2] = {float(double(top)), float(double(bottom))};
   // Texture coordinates copied as floats (lfs, stfs).
   auto coordinate = [](float value) { return float(double(value)); };
-  if (ours) {
+  {
     // The drawer's [triangle strip, VS 1, PS 2] over the rectangle: its
     // first three corners as a rectangle list's, white, z 1; the viewport
     // transform off for it as the drawer's draw sets it (render state 304),
@@ -217,22 +204,7 @@ std::optional<uint32_t> TexturedRectRecordFlat(uint32_t rect_address,
     Slot3(list, 1, 1, 0);
     Slot2(list, 304, 1);
     Slot3(list, 36, 0, 0);
-    command_list::CloseChunk(list);
-    return chunk;
   }
-  for (uint32_t corner = 0; corner < 4; corner++) {
-    const uint32_t v = vertex + 24 * corner;
-    const uint32_t right_side = corner & 1, bottom_side = corner >> 1;
-    command_list::StoreFloat(v + 0, fx[right_side]);
-    command_list::StoreFloat(v + 4, fy[bottom_side]);
-    command_list::StoreFloat(v + 8, one);
-    Put(v + 12, 0xFFFFFFFFu);
-    command_list::StoreFloat(v + 16, coordinate(right_side ? rect.u1() : rect.u0()));
-    command_list::StoreFloat(v + 20, coordinate(bottom_side ? rect.v1() : rect.v0()));
-  }
-  Slot3(list, 15, 1, 0);
-  Slot(list);
-  Slot3(list, 36, 0, 0);
   command_list::CloseChunk(list);
   return chunk;
 }

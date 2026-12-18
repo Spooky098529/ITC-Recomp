@@ -25,6 +25,7 @@
 
 #include "base/log.h"
 #include "command_list/command_list.h"
+#include "draws/post/post.h"
 #include "guest.h"
 #include "lifted/entries.h"
 #include "lifted/lifted.h"
@@ -180,11 +181,11 @@ lifted::Result AccessoryRecordEntry(uint64_t r1, uint64_t r13, uint64_t r4, uint
 
 // sub_821356B0 (a post effect's record, a slot of a vtable in the image's
 // .rdata; never seen in play; r3 = the effect): one chunk of
-// the effect's resolve, its states, the shared shader pair 7, its quad (in
-// the effect's own vertex buffer: 360 order, outside the list) drawn by
-// DrawVerticesUP, its end states and the end command 36, handed to the
-// queue (slot 4, f1 = [0x82000A34], key the effect's +8); the effect's +40
-// = 0.
+// the effect's resolve, its states, the shared shader pair 7 over its quad
+// (in the effect's own vertex buffer, outside the list; drawn by our
+// renderer, a marker in the chunk: docs/shader-rework.md, step 5), its end
+// states and the end command 36, handed to the queue (slot 4, f1 =
+// [0x82000A34], key the effect's +8); the effect's +40 = 0.
 lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
                                   uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8,
                                   uint64_t r9, uint64_t r10) {
@@ -247,34 +248,25 @@ lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   { const lifted::Result o = game::PostEffect::RecordResolve(CL_LIFTED_ARGS(0x82135730, r31)); r3 = o.r3; f1 = o.f1; }
 
   r29 = 1;
+  // The saved targets back (command 29, mask 143).
   r11 = allocate(0x8213573C);
   r10 = 29;
   words(uint32_t(r11), {{8, uint32_t(r30)}, {0, uint32_t(r10)}, {4, uint32_t(r29)}});
   r11 = allocate(0x82135760);
   r10 = 143;
   words(uint32_t(r11), {{0, uint32_t(r10)}});
-  r11 = allocate(0x82135778);
-  r10 = 10;
-  words(uint32_t(r11), {{4, uint32_t(r29)}, {0, uint32_t(r10)}, {8, uint32_t(r30)}});
-  r11 = allocate(0x82135798);
-  r10 = uint64_t(int64_t(-2106851328));
+  // (The vertex declaration, command 10, isn't recorded: the draw is our
+  // renderer's.)
   r4 = r31;
   r3 = r28;
-  r10 = guest::LoadU32(uint32_t(r10) + 23996);
-  words(uint32_t(r11), {{0, uint32_t(r10)}});
   { const lifted::Result o = game::PostEffect::RecordBeginStates(CL_LIFTED_ARGS(0x821357B4, r31)); r3 = o.r3; f1 = o.f1; }
 
-  r11 = allocate(0x821357C0);
-  r10 = 4;
-  words(uint32_t(r11), {{4, uint32_t(r29)}, {0, uint32_t(r10)}, {8, uint32_t(r30)}});
-  r11 = allocate(0x821357E0);
-  cl::Store(uint32_t(r11) + 0, uint32_t(r30));
-  r10 = guest::LoadU32(uint32_t(r28) + 8064);
-  r10 = guest::LoadU32(uint32_t(r10) + 24);
-  cl::Store(uint32_t(r11) + 4, uint32_t(r10));
-  r11 = allocate(0x82135800);
+  // (The texture, command 4, isn't recorded.) Command 2: sampler 0's min
+  // and mag filters 1 and its mip filter 2 (the replay's later draws
+  // inherit them).
   r26 = 2;
   r24 = 3;
+  r11 = allocate(0x82135800);
   words(uint32_t(r11), {{8, uint32_t(r30)}, {0, uint32_t(r26)}, {4, uint32_t(r24)}});
   r11 = allocate(0x82135824);
   r10 = 20;
@@ -285,36 +277,10 @@ lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   r11 = allocate(0x82135864);
   r10 = 24;
   words(uint32_t(r11), {{0, uint32_t(r30)}, {4, uint32_t(r10)}, {8, uint32_t(r26)}});
-  r11 = allocate(0x82135884);
-  words(uint32_t(r11), {{0, uint32_t(r29)}, {4, uint32_t(r29)}, {8, uint32_t(r30)}});
-  r11 = allocate(0x821358A0);
-  r10 = 60;
-  words(uint32_t(r11), {{4, uint32_t(r30)}, {0, uint32_t(r10)}});
-  r11 = allocate(0x821358BC);
-  words(uint32_t(r11), {{0, uint32_t(r24)}, {4, uint32_t(r29)}, {8, uint32_t(r30)}});
-  allocate(0x821358D8);
-  r11 = 65536 | 1;
-  cl::Store(uint32_t(r3) + 0, uint32_t(r30));
-  cl::Store(uint32_t(r3) + 4, uint32_t(r11));
-  r4 = 1;
-  r11 = allocate(0x821358F4);
-  r23 = 8;
-  words(uint32_t(r11), {{4, uint32_t(r29)}, {0, uint32_t(r23)}, {8, uint32_t(r30)}});
-  r26 = allocate(0x82135914);
-  r3 = 7;
-  { const lifted::Result o = lifted::entry::e825896D8(CL_LIFTED_ARGS(0x82135920, r31)); r3 = o.r3; f1 = o.f1; }
-  r11 = r3;
-  cl::Store(uint32_t(r26) + 0, uint32_t(r11));  // the shared vertex shader 7
-  r11 = allocate(0x82135934);
-  r10 = 9;
-  words(uint32_t(r11), {{0, uint32_t(r10)}, {4, uint32_t(r29)}, {8, uint32_t(r30)}});
-  r26 = allocate(0x82135954);
-  r3 = 7;
-  { const lifted::Result o = lifted::entry::e82589700(CL_LIFTED_ARGS(0x82135960, r31)); r3 = o.r3; f1 = o.f1; }
-  cl::Store(uint32_t(r26) + 0, uint32_t(r3));  // the shared pixel shader 7
+  // (Alpha blend off, blend control 0x10001 and the shared shader pair 7
+  // aren't recorded: the draw carries its own state, and RecordEndStates
+  // puts the same render state and blend control back.)
 
-  // The quad's two sizes from the global [0x82E6D088]'s slot 7, slot 3
-  // (+300, +296), then PostEffect::AddQuad into the effect's own buffer.
   r26 = uint64_t(int64_t(-2107179008));  // lis r26,-32153
   r3 = guest::LoadU32(uint32_t(r26) + -12152);
   r11 = guest::LoadU32(lifted::VtableWord(uint32_t(r3)) + 28);
@@ -340,20 +306,26 @@ lifted::Result PostEffect821356B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64
   r4 = guest::LoadU32(uint32_t(r11) + 296);
   f1 = LoadSingle(uint32_t(r10) + -30676);
   { const lifted::Result o = game::PostEffect::AddQuad(CL_LIFTED_ARGS(0x821359D8, r31)); r3 = o.r3; f1 = o.f1; }
-  r26 = r3;  // the quad's vertices (the effect's buffer, 360 order)
+  r26 = r3;  // the quad's vertices (the effect's buffer, host order)
 
-  r11 = allocate(0x821359E8);
-  r10 = 19;
-  words(uint32_t(r11), {{4, uint32_t(r29)}, {0, uint32_t(r10)}, {8, uint32_t(r30)}});
-  // Command 19's item: [type 8, u16 count 3, u16 stride 40, the vertices].
-  r11 = allocate(0x82135A08);
-  r10 = 40;
+  // Pair 7 over the quad, drawn by our renderer (draws/post/post.h): the
+  // effect's +8064 render texture times the vertex color, opaque, sampled
+  // as the chunk sets sampler 0; a marker in its place.
+  {
+    namespace post = draws::post;
+    post::Quad q;
+    q.kind = post::kTexturedColor;
+    q.corners = guest::Pointer(uint32_t(r26));
+    q.state = post::StateFrom(false, 0x10001);
+    q.texture_count = 1;
+    q.textures[0] = post::GameTexture(
+        guest::LoadU32(guest::LoadU32(uint32_t(r28) + 8064) + 24), 1, 1, 2);
+    const uint32_t ours = post::OpenList();
+    post::Add(ours, uint64_t(uint32_t(r28)) << 16 | 0x70, q);
+    post::RecordMarker(uint32_t(r31), ours);
+  }
   r4 = r31;
   r3 = r28;
-  cl::Store(uint32_t(r11) + 0, uint32_t(r23));
-  cl::StoreU16(uint32_t(r11) + 4, uint16_t(r24));
-  cl::StoreU16(uint32_t(r11) + 6, uint16_t(r10));
-  cl::Store(uint32_t(r11) + 8, uint32_t(r26));
   { const lifted::Result o = game::PostEffect::RecordEndStates(CL_LIFTED_ARGS(0x82135A2C, r31)); r3 = o.r3; f1 = o.f1; }
 
   r11 = allocate(0x82135A38);
