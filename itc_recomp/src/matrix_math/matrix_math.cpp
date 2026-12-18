@@ -7,7 +7,6 @@
 #include "c_runtime/math.h"
 #include "command_list/command_list.h"
 #include "camera_modes/camera_modes.h"
-#include "interpolation/blend_state.h"
 #include "schema/matrix_math.h"
 #include "schema/scene_models.h"
 #include "schema/vehicle_accessors.h"
@@ -772,9 +771,8 @@ void Rotate(uint32_t out, uint32_t in, uint32_t angle, uint32_t turn) {
   for (uint32_t i = 0; i < 4; i++) {
     StoreVector(at + 16 * i, F(rows[i]));
   }
-  // out = in * the turn, noted for interpolation as the original's call.
+  // out = in * the turn.
   Multiply(out, in, turn);
-  interpolation::BlendState_OnMultiply(out, in, turn, kRotateReturn<kAxis>);
 }
 
 // The same on host-order matrices: the turn built in `turn` (a host Mat4
@@ -793,8 +791,6 @@ void Rotate(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,
     std::memcpy(&turn.r[i], w, 16);
   }
   Multiply(out, in, turn);
-  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.in, in}, {ids.turn, turn},
-                                       kRotateReturn<kAxis>);
 }
 
 }  // namespace
@@ -843,16 +839,7 @@ void Multiply(uint32_t out, uint32_t a, uint32_t b) {
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& ids, uint32_t caller) {
   bool found;
-  const Operands at = MultiplyFound(out, a, b, &found);
-  if (found) [[likely]] {
-    // The bytes as they are after the product (an operand that is out holds
-    // it), read where they are when interpolation reads them.
-    interpolation::BlendState_OnMultiply(interpolation::NotedMatrix::Guest(ids.out, at.out),
-                                         interpolation::NotedMatrix::Guest(ids.a, at.a),
-                                         interpolation::NotedMatrix::Guest(ids.b, at.b), caller);
-  } else {
-    interpolation::BlendState_OnMultiply(ids.out, ids.a, ids.b, caller);
-  }
+  MultiplyFound(out, a, b, &found);
 }
 
 namespace {
@@ -878,10 +865,6 @@ void MultiplyIntoList(uint32_t out, uint32_t a, uint32_t b, const MultiplyIds& i
                       uint32_t caller) {
   uint32_t aw[16], bw[16], product[16];
   ListProduct(out, a, b, aw, bw, product);
-  interpolation::BlendState_OnMultiply(
-      interpolation::NotedMatrix(ids.out, reinterpret_cast<const float*>(product)),
-      interpolation::NotedMatrix(ids.a, reinterpret_cast<const float*>(aw)),
-      interpolation::NotedMatrix(ids.b, reinterpret_cast<const float*>(bw)), caller);
 }
 
 uint8_t* MatrixBytes(uint32_t address, uint32_t size) {
@@ -1705,7 +1688,6 @@ void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b) {
 void Multiply(vl::Mat4& out, const vl::Mat4& a, const vl::Mat4& b, const MultiplyIds& ids,
               uint32_t caller) {
   Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply({ids.out, out}, {ids.a, a}, {ids.b, b}, caller);
 }
 
 void Copy(vl::Mat4& dst, const vl::Mat4& src) {
@@ -1717,7 +1699,6 @@ void Copy(vl::Mat4& dst, const vl::Mat4& src) {
 
 void Copy(vl::Mat4& dst, const vl::Mat4& src, const CopyIds& ids, uint32_t caller) {
   Copy(dst, src);
-  interpolation::BlendState_OnCopy({ids.dst, dst}, {ids.src, src}, caller);
 }
 
 void RotateX(vl::Mat4& out, const vl::Mat4& in, float angle, vl::Mat4& turn,

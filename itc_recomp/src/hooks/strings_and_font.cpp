@@ -71,12 +71,11 @@ using namespace strings_and_font;
 
 hooks::GuestStandIn hooks::g_text_draw_stand_in = nullptr;
 
-// The command list's diagnostics (blend_state.cpp) see the slots the
+// The command list's diagnostics (hooks/command_list.cpp) see the slots the
 // originals allocate through AllocateSlots: with any of them on, the
 // originals ran. Since the slots are host order (2026-12-14,
 // command_list.h), Font::DrawPass's original would write them 360 order:
 // those paths stop the program instead (DrawPassOriginalStop).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
@@ -231,7 +230,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9590) {
 namespace {
 
 bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  return ITC_FLAG(log_slot_callers) ||
          ITC_FLAG(log_recording_by_pass);
 }
 

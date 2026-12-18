@@ -15,7 +15,6 @@
 #include "base/log.h"
 #include "command_list/command_list.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
 #include "matrix_math/matrix_math.h"
@@ -898,8 +897,6 @@ std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world) {
   matrix_math::Multiply(product, copy, view_projection_matrix,
                         {constants, world, view_projection}, kObjectMultiplyReturn);
   command_list::StoreWords(constants, &product, 16);
-  interpolation::BlendState_OnCopy({constants + 64, copy}, {world, world_matrix},
-                                   kObjectCopyReturn);
   command_list::CopyFromGuest(constants + 128, G::camera_position_address(), 4);
   EndRecord(list);
   return header;
@@ -923,8 +920,6 @@ std::optional<uint32_t> RecordSceneLights() {
     vector_library::Mat4 copy;
     matrix_math::Copy(copy, view);
     command_list::StoreWords(constants, &copy, 16);
-    interpolation::BlendState_OnCopy({constants, copy}, {G::view_address(), view},
-                                     kLightsCopyReturn);
   }
   command_list::CopyFromGuest(constants + 64, G::camera_position_address(), 4);
   SceneLightsRecordDirections(constants + 80);
@@ -1706,11 +1701,7 @@ std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection
     draw.depth = -double(ours.depth);
     return draw;
   }
-  interpolation::BlendState_BeforeRecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext(context);
   const auto constants = RecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({});
-  interpolation::BlendState_AfterRecordObject();
   if (!constants) {
     ITC_LOG_ERROR("Model::DrawShapeDepth: RecordObject declined after its checks");
     std::abort();
@@ -2995,12 +2986,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   const uint32_t entry0 = Take(list, 3);
   const uint32_t entry1 = Take(list, 3);
   command_list::CloseChunk(list);
-  interpolation::BlendState_BeforeRecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({0x82147E10, caller_r24, world, 0x82960000u, shape,
-                                              view_projection, entry1, entry0, model});
   const auto constants = RecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({});
-  interpolation::BlendState_AfterRecordObject();
   const auto lights = RecordSceneLights();
   if (!constants || !lights) {
     ITC_LOG_ERROR("SceneryModel::DrawShape: a recorder declined after its checks");
@@ -3656,13 +3642,7 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
   // The recorder's wrapper's context: the return address and r24-r31 there
   // (the caller's r24, the world matrix, the shape, the view-projection,
   // 0x82970000, the second and first entries, the model).
-  interpolation::BlendState_BeforeRecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({0x82596BA0, caller_r24, world, shape,
-                                              view_projection, 0x82970000u, entry1, entry0,
-                                              model});
   const auto constants = RecordObject(view_projection, world);
-  interpolation::BlendState_SetRecordContext({});
-  interpolation::BlendState_AfterRecordObject();
   const auto lights = RecordSceneLights();
   if (!constants || !lights) {
     ITC_LOG_ERROR("Model::DrawShape: a recorder declined after its checks");

@@ -18,7 +18,7 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   timeout "$SECONDS_TO_RUN" "$B/itc" \
   --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false --log_fps=true \
-  --interpolate_draw_state=true --log_level=info --skip_intro --attract_after_s=1 --replay_filters=false "$@" \
+  --log_level=info --skip_intro --attract_after_s=1 --replay_filters=false "$@" \
   >/dev/null 2>&1
 status=$?
 L=$(ls -t $B/logs/itc_*.log | head -1)

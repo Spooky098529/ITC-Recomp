@@ -118,10 +118,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8209EEC8) {
 
 // --- ScreenFades::Update and its recording ---
 
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
+// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
 // with any of them on, the original would run; it writes 360 order, the
 // slots are host order (command_list.h), so the program stops instead.
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
@@ -219,7 +218,7 @@ void RecordColorRect(lifted::Regs& ctx, uint32_t rect, uint32_t key) {
 }  // namespace
 
 void hooks::ModeTickScreenFadesUpdate(lifted::Regs& ctx) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     // The original records its chunks in 360 order: the slots are host
     // order (command_list.h).
@@ -290,7 +289,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9518) {
 // C++ declines, the program stops: the originals would write the host-order
 // slots in 360 order (command_list.h).
 ITC_DIRECT_ENTRY(8209CE68) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     command_list::HostOrderStop("ScreenFades::RecordScissor's original (sub_8209CE68) with the slot diagnostics");
   }
@@ -299,7 +298,7 @@ ITC_DIRECT_ENTRY(8209CE68) {
   ctx.lr = lr;
 }
 ITC_DIRECT_ENTRY(8217A370) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     command_list::HostOrderStop("ColorRect::RecordFlat's original (sub_8217A370) with the slot diagnostics");
   }

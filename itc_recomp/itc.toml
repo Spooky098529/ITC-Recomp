@@ -10,19 +10,8 @@
 # Run itcconfig yourself to change the settings again.
 first_time_launch = true
 
-# Frame interpolation (experimental): game logic stays at 30 Hz and races
-# are drawn up to max_fps, each frame blended between the last two ticks.
-# Menus stay at 30 fps. For the original 30 fps, set
-# interpolate_draw_state = false and max_fps = 30.
-interpolate_draw_state = true
-
 # Frame rate cap; 0 for unlimited.
 max_fps = 144
-
-# Even frame pacing in races: the frames drawn between game ticks are timed
-# from when the last frame was shown, so they come evenly even when a
-# tick's frame takes longer to draw. Try false if races look worse.
-force_even_frame_pace = true
 
 # Each frame waits for its own screen refresh, so none is lost. Try true if
 # races look like they drop to 30 fps for a few seconds at a time.

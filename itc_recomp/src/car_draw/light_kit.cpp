@@ -10,7 +10,6 @@
 #include "base/fmadds.h"
 #include "base/log.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
@@ -352,7 +351,7 @@ Left SceneLightsDraw(const Calls& calls, uint32_t stack, uint32_t kit,
     // The front end: camera pass 0's view-projection, the copy's world y
     // (+68) the float at 0x820029D8, its world the identity first with the
     // block's +724 set.
-    CopyNoted(view_projection, schema::CameraPass(kCameraPasses).view_projection_address(), 0x820DDED4);
+    matrix_math::Copy(view_projection, schema::CameraPass(kCameraPasses).view_projection_address());
     const double y = Lfs(kFrontEndY);
     Stfs(frame + 276, y);
     if (int32_t(Load(frame + 932)) != 0) {
@@ -369,7 +368,7 @@ Left SceneLightsDraw(const Calls& calls, uint32_t stack, uint32_t kit,
     if (pass == 0 || int32_t(schema::CameraPass(pass).enabled()) == 0) {
       pass = 0;
     }
-    CopyNoted(view_projection, schema::CameraPass(pass).view_projection_address(), 0x820DDF7C);
+    matrix_math::Copy(view_projection, schema::CameraPass(pass).view_projection_address());
   }
   if (int32_t(schema::SceneLightKit(kit).scene().blink_timers_held()) == 0 &&
       advance_blink) {

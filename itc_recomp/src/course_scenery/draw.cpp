@@ -19,7 +19,6 @@
 #include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "model_animation/model_animation.h"
 #include "scenery_lists/batches.h"
@@ -140,7 +139,6 @@ void Draw(const scenery_lists::DrawCalls& draws,
   };
   auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) {
     matrix_math::Copy(to, from);
-    interpolation::BlendState_OnCopy(to, from, lr);
     FlushOff();
   };
   // The identity at +128 and its copy at `world` (ld and std).

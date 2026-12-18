@@ -20,8 +20,8 @@ struct SceneryDrawGuest {
   lifted::Regs& ctx;
 };
 scenery_lists::DrawCalls SceneryListsDrawCalls(SceneryDrawGuest* guest);
-// Whether the command list's diagnostics are on (--log_overlay_uploads,
-// --log_slot_callers, --log_recording_by_pass): the recorders' originals run
+// Whether the command list's diagnostics are on (--log_slot_callers,
+// --log_recording_by_pass): the recorders' originals run
 // then, and so do their native callers'.
 bool SceneryListsSlotDiagnostics();
 
@@ -66,8 +66,7 @@ void SceneryListsIsShapeVisible(lifted::Regs& ctx);
 // Recorder::RecordObject (sub_825953D0): r4 = the view-projection, r5 = the
 // world matrix; r3 = the header slot. False, with nothing done, where the
 // original must run (--native_scenery_lists off, the command list's
-// diagnostics on, or the plain C++ declines). Called from its wrapper
-// (src/interpolation/blend_state.cpp), inside the interpolation's hooks.
+// diagnostics on, or the plain C++ declines). Called from its entry.
 bool SceneryListsRecordObject(lifted::Regs& ctx);
 // The same without the flag (the harness's steps): the original runs where
 // the plain C++ declines.

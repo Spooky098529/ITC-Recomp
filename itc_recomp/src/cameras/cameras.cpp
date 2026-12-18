@@ -14,7 +14,6 @@
 #include "draws/course_frame.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
 #include "schema/camera_modes.h"
@@ -486,10 +485,7 @@ void Update(uint32_t camera, uint32_t frame) {
   // Copied to +208, then +208 to +16 (Matrix::Copy twice, apart: the words
   // stored), noted with the matrices' data under their addresses.
   StoreMatrix(c.view_built_address(), m);
-  interpolation::BlendState_OnCopy({c.view_built_address(), m}, {m_id, m}, 0x825936C4);
   StoreMatrix(c.view_address(), m);
-  interpolation::BlendState_OnCopy({c.view_address(), m}, {c.view_built_address(), m},
-                                   0x825936D4);
   Stfs(c.aspect_address(), Fdivs(Lfs(c.width_address()), Lfs(c.height_address())));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
@@ -499,9 +495,6 @@ void Update(uint32_t camera, uint32_t frame) {
     vl::Mat4 product;
     matrix_math::Multiply(product, m, projection);
     StoreMatrix(c.view_projection_address() & ~0xFu, product);
-    interpolation::BlendState_OnMultiply({c.view_projection_address(), product},
-                                         {c.view_address(), m},
-                                         {c.projection_address(), projection}, 0x82593798);
   }
   // +372: the half field of view's polynomials, as BuildProjection's (the
   // translation's steps in its order; the original's stack words held here).
@@ -1457,7 +1450,6 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   // addresses they had.
   const uint32_t view_out = p.view_address();
   StoreMatrix(view_out, view);
-  interpolation::BlendState_OnCopy({view_out, view}, {view_id, view}, 0x820A3D18);
   vl::Mat4 turn;
   matrix_math::RotateZ(view, view, guest::LoadFloat(p.roll_address()), turn,
                        {view_out, view_out, frame - 80});
@@ -1476,9 +1468,6 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   vl::Mat4 product;
   matrix_math::Multiply(product, view, projection);
   StoreMatrix(p.view_projection_address() & ~0xFu, product);
-  interpolation::BlendState_OnMultiply({p.view_projection_address(), product},
-                                       {view_out, view}, {p.projection_address(), projection},
-                                       0x820A3D90);
   return true;
 }
 

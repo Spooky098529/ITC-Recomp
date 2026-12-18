@@ -2,9 +2,8 @@
 // Billboards::Record (sub_8209CC38) and Billboards::Draw (sub_8209CDB0), and
 // the light groups' draw above them. Each keeps the original's frame (its
 // back chain written as stwu does) and runs its guest calls from it with the
-// original's return addresses. The vertices are built inside frame
-// interpolation's camera blend (interpolation::BlendState_BuildBillboardVertices)
-// into the game's vertex ring, and drawn through our renderer
+// original's return addresses. The vertices are built
+// (sprites::BuildBillboardVertices) into the game's vertex ring, and drawn through our renderer
 // (draws/sprites/sprites.h); Record runs inside the checks its diagnostics'
 // wrap puts around the original (src/debug/frame_state_diff.cpp).
 
@@ -23,7 +22,6 @@
 #include "draws/sprites/sprites.h"
 #include "gpu/types.h"
 #include "render/state.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/xpr.h"
 #include "scenery_lists/scenery_lists.h"
@@ -55,8 +53,7 @@ using Pass = schema::BillboardPass;
 // written only when flushing is on (the same mode either way; the adapters'
 // disableFlushMode does the same). Called after each guest call, which may
 // leave flushing on. Not after the native callees below (the command list's
-// allocations, the native memcpy, the matrix multiply, frame interpolation's
-// notes and camera blend, the vertex builder): none leaves the mode other
+// allocations, the native memcpy, the matrix multiply, the vertex builder): none leaves the mode other
 // than it found it (the multiply's and the builder's flushing is put back
 // at their end; the others never write MXCSR), so after one of them flushing
 // is still off, and a FlushOff there would only read MXCSR (stmxcsr, slow on
@@ -103,8 +100,8 @@ constexpr uint32_t kBillboardMode2Src = 6, kBillboardMode2Dst = 7;
 constexpr bool kBillboardMode2Blend = true;
 
 // The billboards drawn by our renderer (docs/shader-rework-step4-sprites.md):
-// their quads built into the game's vertex ring as before (inside frame
-// interpolation's camera blend, no commands recorded), the states the
+// their quads built into the game's vertex ring as before (no commands
+// recorded), the states the
 // original's RecordState recorded by the material's alpha and blend modes,
 // the transform its identity times the camera pass's view times its
 // projection, and a chunk holding only the list's marker on `list` handed to
@@ -135,7 +132,7 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material, uint32_t list,
   const uint32_t first_vertex =
       ((G::ring_half() << 12) + G::ring_count()) * 28 + G::ring_vertices_address();
   const uint32_t counted =
-      interpolation::BlendState_BuildBillboardVertices(set, material, sprites::SlotAllocator{});
+      sprites::BuildBillboardVertices(set, material, sprites::SlotAllocator{});
   if (counted == 0) {
     return list;  // the original's CloseChunk's r3
   }

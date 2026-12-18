@@ -17,7 +17,6 @@
 #include "draws/course_frame.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "post_effects/post_effects.h"
 #include "scenery_lists/batches.h"
@@ -120,8 +119,6 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
   }
   const uint32_t view_projection = f + 144, world = f + 208;
   matrix_math::Copy(view_projection, pass.view_projection_address());
-  interpolation::BlendState_OnCopy(view_projection, pass.view_projection_address(),
-                                   0x820F3C3C);
   FlushOff();
   // The depth buckets' key 163 here; the draws' keys the description's.
   G::set_key_depth(163);
@@ -130,7 +127,6 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
   G::set_key_a(key_a);
   G::set_key_b(key_b);
   matrix_math::Copy(kViewCopy, pass.view_address());
-  interpolation::BlendState_OnCopy(kViewCopy, pass.view_address(), 0x820F3C70);
   FlushOff();
   draws::course_frame::OnPass(description, view_projection);  // our draws' blocks
 

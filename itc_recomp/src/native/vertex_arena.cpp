@@ -224,9 +224,9 @@ struct VertexArena::State {
     uint64_t placed = 0, copied = 0, copied_bytes = 0, recopied = 0, inline_bytes = 0;
     uint64_t full = 0, inline_full = 0, freed = 0, writes = 0, writes_hit = 0;
     // The uploads by kind (each one the backend's call): ranges (and the
-    // held models' buffers), a frame's inline vertices, a kept frame's.
-    uint64_t inline_copies = 0, kept_inline_copies = 0, kept_inline_bytes = 0;
-    uint32_t frames = 0, kept_frames = 0;
+    // held models' buffers), a frame's inline vertices.
+    uint64_t inline_copies = 0;
+    uint32_t frames = 0;
   } stats;
   bool logged_full = false;
 
@@ -710,39 +710,6 @@ gpu::Buffer* VertexArena::object() const {
   return state_->object;
 }
 
-void VertexArena::BeginKeptFrame(uint32_t frame) {
-  State& s = *state_;
-  s.frame = frame;
-  s.inline_used = 0;
-  s.stats.kept_frames++;
-  State::Frame& f = s.frames[frame];
-  if (!s.recording) {
-    while (f.staging.size() > 1) {
-      s.DestroyStaging(f.staging.back());
-      f.staging.pop_back();
-    }
-    f.chunk = 0;
-    f.chunk_used = 0;
-    s.recording_slot = frame;
-  }
-}
-
-uint32_t VertexArena::PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset) {
-  State& s = *state_;
-  if (slot_offset + size > kInlineSlotBytes) {
-    return UINT32_MAX;
-  }
-  s.inline_used = std::max<uint32_t>(s.inline_used, uint32_t(slot_offset + size));
-  const uint32_t offset = s.inline_start + s.frame * kInlineSlotBytes + uint32_t(slot_offset);
-  s.Copy(data, size, offset, 0);
-  s.stats.kept_inline_copies++;
-  s.stats.kept_inline_bytes += size;
-  return offset;
-}
-
-uint64_t VertexArena::inline_start() const { return state_->inline_start; }
-uint64_t VertexArena::inline_slot_bytes() { return kInlineSlotBytes; }
-
 void VertexArena::EndUploads() {
   state_->recording = false;
 }
@@ -762,15 +729,10 @@ std::string VertexArena::TakeStats() {
       st.inline_bytes / frames / 1048576.0, st.writes / frames, st.writes_hit / frames, st.freed,
       st.full, st.inline_full, s.held.size(), s.held_bytes / 1048576.0, s.held_blocks.size(),
       s.given_back_bytes / 1048576.0) +
-         std::format("; uploads over {} frames and {} kept: {:.1f} ranges, {:.1f} inline ({:.0f} "
-                     "bytes each), a kept frame {:.1f} inline ({:.0f} bytes each)",
-                     st.frames, st.kept_frames,
-                     double(st.copied - st.inline_copies - st.kept_inline_copies) /
-                         std::max<uint32_t>(st.frames + st.kept_frames, 1),
+         std::format("; uploads over {} frames: {:.1f} ranges, {:.1f} inline ({:.0f} bytes each)",
+                     st.frames, double(st.copied - st.inline_copies) / frames,
                      st.inline_copies / frames,
-                     st.inline_bytes / double(std::max<uint64_t>(st.inline_copies, 1)),
-                     st.kept_inline_copies / double(std::max<uint32_t>(st.kept_frames, 1)),
-                     st.kept_inline_bytes / double(std::max<uint64_t>(st.kept_inline_copies, 1)));
+                     st.inline_bytes / double(std::max<uint64_t>(st.inline_copies, 1)));
 }
 
 }  // namespace native

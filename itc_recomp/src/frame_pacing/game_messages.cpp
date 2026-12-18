@@ -23,7 +23,6 @@
 #include "hooks/framework.h"
 #include "hooks/input_update.h"
 #include "hooks/lifted_call.h"
-#include "interpolation/blend_state.h"
 #include "native/textures.h"
 #include "race_update/draw_step.h"
 #include "schema/app_states.h"
@@ -442,7 +441,6 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     debug::FrameStateDiff_Before();
     debug::IdleTimerScan_Before();
     debug::MenuSelectionScan_Before();
-    interpolation::BlendState_SetHandler(target);
     g_current_handler = target;
     g_current_message = guest::LoadU32(message);
     InputLog_Run(kMessageRun, g_current_message, target);
@@ -465,7 +463,6 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
     InputWatch_After(kMessageRun, target);
     g_current_handler = 0;
     g_current_message = ~0u;
-    interpolation::BlendState_SetHandler(0);
     debug::MenuSelectionScan_After("message handler", target);
     debug::IdleTimerScan_After("message handler", target);
     debug::FrameStateDiff_After("message handler", target);
@@ -580,9 +577,7 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
     } else if (id == kDraw) {
       counts.draws++;
       debug::phases::Scope phase(debug::phases::kMainDrawStep);
-      interpolation::BlendState_BeforeDraw(g_render_only_pass);
       Deliver(ctx, dispatcher, message);
-      interpolation::BlendState_AfterDraw();
       continue;
     } else {
       counts.others++;
@@ -930,9 +925,6 @@ ITC_NATIVE_ENTRY_ALWAYS(82099A98) {
     lifted::original::c82099A98(ctx);
   }
   frame_pacing::g_current_tick = 0;
-  if (target == 0x82091A58) {  // FrameDriver::StartFrame: the list handed over
-    frame_pacing::Renderer_AfterStartFrame();
-  }
   frame_pacing::InputWatch_After(frame_pacing::kTickRun, target);
   debug::MenuSelectionScan_After("tick handler", target);
   debug::IdleTimerScan_After("tick handler", target);

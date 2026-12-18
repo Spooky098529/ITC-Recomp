@@ -12,7 +12,6 @@
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/handles.h"
@@ -203,14 +202,6 @@ void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from) {
   matrix_math::Copy(to, from);
 }
 
-void NoteMultiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  NoteMultiply(out, MatrixAt(m, out), a, MatrixAt(m, a), b, MatrixAt(m, b), lr);
-}
-
-void NoteCopy(const BlockMatrices& m, uint32_t dst, uint32_t src, uint32_t lr) {
-  NoteCopy(dst, MatrixAt(m, dst), src, MatrixAt(m, src), lr);
-}
-
 namespace {
 
 using G = schema::CarDrawGlobals;
@@ -280,24 +271,21 @@ void FreshIdentity(uint32_t to, uint32_t at) {
 
 // Matrix::Multiply and Matrix::Copy, noted as their wrappers note the
 // originals' calls returning to `lr`; r3 their out.
-// (The notes with the operands' data: noted_matrices.h.)
 Left Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  MultiplyNoted(out, a, b, lr);
+  matrix_math::Multiply(out, a, b);
   return Left{false, out};
 }
 Left CopyMatrix(uint32_t to, uint32_t from, uint32_t lr) {
-  CopyNoted(to, from, lr);
+  matrix_math::Copy(to, from);
   return Left{false, to};
 }
 // The same with the block's matrices (its world) read typed.
 Left Multiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
   MultiplyMatrices(m, out, a, b);
-  NoteMultiply(m, out, a, b, lr);
   return Left{false, out};
 }
 Left CopyMatrix(const BlockMatrices& m, uint32_t to, uint32_t from, uint32_t lr) {
   CopyMatrixFrom(m, to, from);
-  NoteCopy(m, to, from, lr);
   return Left{false, to};
 }
 

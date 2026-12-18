@@ -43,11 +43,10 @@ ITC_FLAG_BOOL(native_minimap, true, "ITC",
               "of through the translated code (the same writes; checked by "
               "--run_harnesses=minimap)");
 
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
+// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
 // with any of them on, the original ran; since the slots are in host order
 // (2026-12-14, command_list.h) the originals, which store 360 order, can't
 // write them, so the recorders stop the program there instead.
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_car_physics);
@@ -113,7 +112,7 @@ ITC_REGS_STEP(MinimapRecordTransform) {
 }
 
 ITC_REGS_STEP(MinimapTriangleRecordFlat) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     command_list::HostOrderStop("Triangle::RecordFlat's original (sub_8217C370)");
   }

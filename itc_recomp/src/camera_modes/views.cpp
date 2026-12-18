@@ -19,7 +19,6 @@
 #include "data_tables/data_tables.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "race_overlays/race_overlays.h"
 #include "track_collision/track_collision.h"
@@ -175,7 +174,6 @@ void TargetTrack(uint32_t tracker, uint32_t vehicle, uint32_t frame) {
   copy64(48, 32);  // last_point <- point
   copy64(56, 40);  // its z and w
   matrix_math::Copy(t.last_turn_address(), turn);
-  interpolation::BlendState_OnCopy(t.last_turn_address(), turn, 0x821532E4);
   CopyWords(t.last_rotation_address(), t.rotation_address(), 4);
   CopyDoublewords(t.last_rotation_address(), t.rotation_address(), 2);
   // The body's matrix on the stack; its fourth row the position.

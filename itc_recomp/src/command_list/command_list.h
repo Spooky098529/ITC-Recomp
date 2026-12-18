@@ -3,8 +3,7 @@
 // docs/functions/command-list.md). The list is a guest object (the scene's,
 // at scene + 8) that recompiled recorders write into and the render thread
 // replays, so these work on guest memory (level 1 of "The boundary rule").
-// Adapters: src/hooks/command_list.cpp (and AllocateSlots's in
-// src/interpolation/blend_state.cpp).
+// Adapters: src/hooks/command_list.cpp.
 //
 // The list's fields (`list` is its guest address) are schema::CommandList's
 // (itc_recomp/schema/command-list.toml).

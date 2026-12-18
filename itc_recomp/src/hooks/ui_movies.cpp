@@ -52,17 +52,16 @@ ITC_FLAG_BOOL(native_ui_movies, true, "ITC",
               "natively instead of through the translated code (same results; checked by "
               "--run_harnesses=ui_movies)");
 
-// AllocateSlots's diagnostics (blend_state.cpp) note each slot's caller: with
+// AllocateSlots's diagnostics (hooks/command_list.cpp) note each slot's caller: with
 // any of them on, the recorders ran the originals, which store the slots in
 // 360 order; since the slots are host order (command_list.h) those paths
 // stop the program instead (command_list::HostOrderStop).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 namespace {
 bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  return ITC_FLAG(log_slot_callers) ||
          ITC_FLAG(log_recording_by_pass);
 }
 }  // namespace

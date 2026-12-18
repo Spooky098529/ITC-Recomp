@@ -179,12 +179,9 @@ uint32_t IsShapeVisible(uint32_t model, uint32_t view_projection, uint32_t world
                         uint32_t shape, uint32_t product);
 
 // Recorder::RecordObject (sub_825953D0): the header (7, 9, 0x00010009),
-// c0-c3 = world x view-projection (Matrix::Multiply, noted for
-// interpolation with the original's return address), c4-c7 the world
-// matrix (Matrix::Copy, noted), c8 the 16 bytes at 0x8265ECE0, command 36,
-// the chunk closed. Returns the header slot. The interpolation's hooks
-// around it (BlendState_BeforeRecordObject and After, the caller's
-// context) are its adapter's.
+// c0-c3 = world x view-projection (Matrix::Multiply), c4-c7 the world
+// matrix (Matrix::Copy), c8 the 16 bytes at 0x8265ECE0, command 36, the
+// chunk closed. Returns the header slot.
 std::optional<uint32_t> RecordObject(uint32_t view_projection, uint32_t world);
 
 // Recorder::RecordSceneLights (sub_82595490, probably): the header (7, 63,

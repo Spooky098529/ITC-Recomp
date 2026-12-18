@@ -4,7 +4,6 @@
 
 #include "base/log.h"
 #include "car_physics/float_ops.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
@@ -528,7 +527,6 @@ bool BaseFreeable(uint32_t skeleton) {
 // interpolation with the return address of the call it replaces.
 void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
   matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, caller);
 }
 
 // Two doublewords from `from` to `to` (ld, std, ld, std).

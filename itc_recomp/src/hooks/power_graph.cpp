@@ -24,7 +24,6 @@
 #include "schema/app_start_up.h"
 #include "lifted/sdk.h"
 
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_car_makers);
@@ -231,8 +230,7 @@ void hooks::CarListDrawCarPowerGraph(lifted::Regs& ctx) {
 
 ITC_NATIVE_ENTRY_ALWAYS(8217C708) {
   
-  if (!ITC_FLAG(native_power_graph) || ITC_FLAG(log_overlay_uploads) ||
-      ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
+  if (!ITC_FLAG(native_power_graph) || ITC_FLAG(log_slot_callers) || ITC_FLAG(log_recording_by_pass)) {
     lifted::original::c8217C708(ctx);
     return;
   }

@@ -433,61 +433,6 @@ const uint32_t* TextureDescriptor(uint32_t stage) {
   return g_stages[stage < kStages ? stage : 0].words;
 }
 
-namespace {
-// Each register's source; which are set is g_constant_source_any (state.h).
-uint32_t g_source[2][256] = {};
-}  // namespace
-
-void SetConstantSource(uint32_t stage, uint32_t reg, uint32_t source) {
-  if (stage > 1 || reg >= 256) {
-    return;
-  }
-  g_source[stage][reg] = source;
-  if (source) {
-    g_constant_source_any[stage][reg >> 6] |= uint64_t(1) << (reg & 63);
-    g_constant_sources_used = true;
-  } else {
-    g_constant_source_any[stage][reg >> 6] &= ~(uint64_t(1) << (reg & 63));
-  }
-}
-
-bool AnyConstantSource(uint32_t stage, uint32_t first, uint32_t count) {
-  if (!g_constant_sources_used || stage > 1 || first >= 256) {
-    return false;
-  }
-  bool any = false;
-  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
-    any |= (g_constant_source_any[stage][word] & mask) != 0;
-  });
-  return any;
-}
-
-// The sources set in the range cleared, a word of registers at a time.
-void ClearConstantSources(uint32_t stage, uint32_t first, uint32_t count) {
-  if (!g_constant_sources_used || stage > 1 || first >= 256) {
-    return;
-  }
-  ForEachConstantWord(first, count, [&](uint32_t word, uint64_t mask) {
-    uint64_t& any = g_constant_source_any[stage][word];
-    for (uint64_t bits = any & mask; bits; bits &= bits - 1) {
-      g_source[stage][64 * word + uint32_t(std::countr_zero(bits))] = 0;
-    }
-    any &= ~mask;
-  });
-}
-
-void ResetConstantSources() {
-  if (g_constant_sources_used) {
-    std::memset(g_source, 0, sizeof(g_source));
-    std::memset(g_constant_source_any, 0, sizeof(g_constant_source_any));
-    g_constant_sources_used = false;
-  }
-}
-
-uint32_t ConstantSource(uint32_t stage, uint32_t reg) {
-  return stage < 2 && reg < 256 ? g_source[stage][reg] : 0;
-}
-
 void SetConstantsFromHost(bool vertex, uint32_t type, uint32_t first, uint32_t count,
                           const uint32_t* words) {
   switch (type) {
@@ -501,10 +446,6 @@ void SetConstantsFromHost(bool vertex, uint32_t type, uint32_t first, uint32_t c
       }
       break;
     case 1: {  // floats: a vec4 a register, as SetConstants' host order
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(vertex ? 0 : 1, first, count);
-      }
-      MarkConstantsWritten(vertex ? 0 : 1, first, count);
       const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
       if (n != 0) {
         std::memcpy(&g_constants.floats[vertex ? 0 : 1][first][0], words, size_t(n) * 16);
@@ -541,10 +482,6 @@ void SetConstants(bool vertex, uint32_t type, uint32_t first, uint32_t count, ui
       }
       break;
     case 1: {  // floats: a vec4 a register
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(vertex ? 0 : 1, first, count);
-      }
-      MarkConstantsWritten(vertex ? 0 : 1, first, count);
       const uint32_t n = first < 256 ? std::min(count, 256 - first) : 0;
       if (n == 0) {
         break;
@@ -645,17 +582,9 @@ void ApplyLiterals(uint32_t header) {
   auto put = [](uint32_t offset, uint32_t value) {
     if (offset >= 768 && offset < 768 + 4096) {  // vertex floats (device +1792)
       uint32_t i = (offset - 768) >> 2;
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(0, i >> 2, 1);
-      }
-      MarkConstantsWritten(0, i >> 2, 1);
       g_constants.floats[0][i >> 2][i & 3] = std::bit_cast<float>(value);
     } else if (offset >= 4864 && offset < 4864 + 4096) {  // pixel floats (+5888)
       uint32_t i = (offset - 4864) >> 2;
-      if (g_constant_sources_used) [[unlikely]] {
-        ClearConstantSources(1, i >> 2, 1);
-      }
-      MarkConstantsWritten(1, i >> 2, 1);
       g_constants.floats[1][i >> 2][i & 3] = std::bit_cast<float>(value);
     } else if (offset >= 8960 && offset < 8960 + 160) {  // bools and loops (+9984)
       SetBoolLoopWord((offset - 8960) >> 2, value);
@@ -686,16 +615,6 @@ void ApplyLiterals(uint32_t header) {
     const uint8_t* p = guest::PlainRange(from, 4 * count);
     if (!p) {
       return false;
-    }
-    if (g_constant_sources_used) [[unlikely]] {
-      const bool vertex_floats = offset < 4864;
-      const uint32_t word = (offset - (vertex_floats ? 768 : 4864)) >> 2;
-      ClearConstantSources(vertex_floats ? 0 : 1, word >> 2, ((word + count + 3) >> 2) - (word >> 2));
-    }
-    {
-      const bool vertex_floats = offset < 4864;
-      const uint32_t word = (offset - (vertex_floats ? 768 : 4864)) >> 2;
-      MarkConstantsWritten(vertex_floats ? 0 : 1, word >> 2, ((word + count + 3) >> 2) - (word >> 2));
     }
     uint8_t* out = reinterpret_cast<uint8_t*>(to);
     for (uint32_t i = guest::SwapWords(p, out, count); i < count; i++) {

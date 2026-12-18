@@ -291,8 +291,6 @@ class Window : public QWidget {
     max_fps->setValue(GetInt("max_fps", 144));
     saves_.push_back([this, max_fps] { config_.SetInt("", "max_fps", max_fps->value()); });
     form->addRow("Frame rate cap", max_fps);
-    form->addRow("", Check("interpolate_draw_state", "Frame interpolation", true));
-    form->addRow("", Check("force_even_frame_pace", "Even frame pacing", true));
     layout->addWidget(rate);
 
     // Picture.

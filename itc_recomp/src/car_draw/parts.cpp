@@ -11,7 +11,6 @@
 
 #include "base/log.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "memory/owner_fields.h"
 #include "matrix_math/matrix_math.h"
@@ -503,9 +502,9 @@ Left PartsDrawBonnet(const Calls& calls, uint32_t stack, uint32_t group,
       }
     };
     auto multiply = [&](uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-      MultiplyNoted(out, a, b, lr);
+      matrix_math::Multiply(out, a, b);
     };
-    auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) { CopyNoted(to, from, lr); };
+    auto copy = [&](uint32_t to, uint32_t from, uint32_t lr) { matrix_math::Copy(to, from); };
     ws(frame + 96);
     multiply(frame + 96, frame + 352, frame + 160, 0x820E0AB8);
     ws(frame + 224);
@@ -550,10 +549,10 @@ void Ws(uint32_t m, double one) {
 // Matrix::Multiply and Matrix::Copy, noted as their wrappers note the
 // originals' calls returning to `lr`.
 void NotedMultiply(uint32_t out, uint32_t a, uint32_t b, uint32_t lr) {
-  MultiplyNoted(out, a, b, lr);
+  matrix_math::Multiply(out, a, b);
 }
 void NotedCopy(uint32_t to, uint32_t from, uint32_t lr) {
-  CopyNoted(to, from, lr);
+  matrix_math::Copy(to, from);
 }
 
 // The doors' call sites (the right door's code is the left's with an fneg
@@ -767,8 +766,8 @@ Left PartsDrawShadowed(const Calls& calls, bool mirror, uint32_t stack,
     Stfs(frame + at, one);
   }
   const uint32_t light_matrix = scene.pass_light_matrix_address();
-  MultiplyNoted(frame + 80, light_matrix, frame + 144, sites.multiply);
-  CopyNoted(frame + 144, frame + 80, sites.copy);
+  matrix_math::Multiply(frame + 80, light_matrix, frame + 144);
+  matrix_math::Copy(frame + 144, frame + 80);
   const uint32_t key = scene.pass_parts_shadow_key();
   scene.set_pass_saved_depth_key(G::depth_key());
   scene.set_pass_saved_other_key(G::other_key());

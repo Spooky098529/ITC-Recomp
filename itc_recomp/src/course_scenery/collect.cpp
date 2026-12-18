@@ -13,7 +13,6 @@
 #include "cameras/cameras.h"
 #include "draws/course_frame.h"
 #include "game_data/data_file.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/camera_modes.h"
@@ -510,7 +509,6 @@ uint32_t DrawSetLists(const scenery_lists::DrawCalls& calls, uint32_t stack,
   G::set_key_a(p.key_a());
   G::set_key_b(p.key_b());
   matrix_math::Copy(kViewCopy, camera_pass.view_address());
-  interpolation::BlendState_OnCopy(kViewCopy, camera_pass.view_address(), 0x820F5368);
   uint32_t r3 = kViewCopy;
   const uint32_t view_projection = camera_pass.view_projection_address();  // the original's r24
   const uint32_t world = frame + 80;

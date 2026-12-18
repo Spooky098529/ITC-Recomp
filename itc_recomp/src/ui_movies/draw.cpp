@@ -11,7 +11,6 @@
 #include "base/log.h"
 #include "car_physics/float_ops.h"
 #include "debug/frame_state_diff.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "ui_movies/game.h"
 
@@ -60,7 +59,6 @@ void Identity(uint32_t m) {
 // ctx = local * ctx, noted as the original's call returning to `caller`.
 void MultiplyInto(uint32_t context, uint32_t local, uint32_t caller) {
   matrix_math::Multiply(context, local, context);
-  interpolation::BlendState_OnMultiply(context, local, context, caller);
 }
 
 // (x > 0.0 ? x : -x) > the threshold, as the original's compares (a NaN
@@ -199,7 +197,6 @@ uint32_t CopyDrawContext(uint32_t context, uint32_t parent) {
   to.set_matrix_11(one);
   to.set_matrix_15(one);
   matrix_math::Copy(to.matrix_address(), from.matrix_address());
-  interpolation::BlendState_OnCopy(to.matrix_address(), from.matrix_address(), 0x8259DA30);
   // The clip, the color, +96..+108, word by word.
   for (uint32_t at = 0; at < 48; at += 4) {
     guest::StoreU32(to.clip_left_address() + at,
@@ -213,7 +210,6 @@ uint32_t CopyQueuedText(uint32_t to, uint32_t from) {
   const schema::UiMovieTextItem t(to), f(from);
   t.set_node(f.node());
   matrix_math::Copy(t.matrix_address(), f.matrix_address());
-  interpolation::BlendState_OnCopy(t.matrix_address(), f.matrix_address(), 0x8259E650);
   CopyWord(f.depth_address(), t.depth_address());  // lfs then stfs: its bits
   for (uint32_t at = 0; at < 32; at += 4) {  // the color and the clip
     guest::StoreU32(t.red_address() + at, guest::LoadU32(f.red_address() + at));
@@ -255,7 +251,6 @@ bool QueueText(uint32_t context, uint32_t node, uint32_t layer, uint32_t frame,
   MakeTextItem(item.address);
   item.set_node(node);
   matrix_math::Copy(item.matrix_address(), c.matrix_address());
-  interpolation::BlendState_OnCopy(item.matrix_address(), c.matrix_address(), 0x8259F7B4);
   uint32_t color[4], clip[4];
   for (uint32_t i = 0; i < 4; i++) {
     color[i] = guest::LoadU32(c.red_address() + 4 * i);

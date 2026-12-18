@@ -6,7 +6,6 @@
 #include "base/log.h"
 #include "car_physics/float_ops.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
@@ -190,7 +189,6 @@ uint32_t PartsFindMufflers(uint32_t group, uint32_t model, uint32_t stack,
     }
     const uint32_t matrix = group + 64 * i;
     matrix_math::Copy(matrix, sp + 80);
-    interpolation::BlendState_OnCopy(matrix, sp + 80, 0x820E00CC);
     calls.flush = false;
   }
   return ModelPointFindShape(records + 4 * R, model, sp);

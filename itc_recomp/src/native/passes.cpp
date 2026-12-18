@@ -3,12 +3,10 @@
 #include "native/scene/frame.h"
 #include "base/int_hash.h"
 #include "base/round.h"
-#include "debug/constant_churn.h"
 #include "debug/render_phases.h"
 #include <cstdlib>
 #include <optional>
 #include "vertex_arena.h"
-#include "kept_frame.h"
 #include "shader_ports.h"
 #include "graphics/shader_patch.h"
 #include "render/state.h"
@@ -908,8 +906,6 @@ struct Passes::State {
   std::vector<const draws::Place*> queue_order;
   gpu::Backend* backend = nullptr;
   std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
-  KeepingBackend* keeper = nullptr;  // --tick_replay
-  std::array<KeptPatch, 256> kept_patches;  // a block's, the first kept_patch_count
   uint32_t frames_in_flight = 0;
 
   // Resolution scaling (see "Resolution" in docs/native-renderer.md): every
@@ -1086,8 +1082,6 @@ struct Passes::State {
   // constant). A draw repeats the last when both shaders and the fetch
   // constants they read do.
   bool log_texture_bindings = false;
-  // --tick_replay=check: unwritten registers noted as patches too (its counts).
-  bool keep_leftover_patches = false;
   struct TextureBindingCounts {
     uint64_t frames = 0, draws = 0, draws_textured = 0, draws_same = 0, draws_same_words = 0,
              vertex_same = 0, pixel_same = 0, views = 0, view_same_slot = 0,
@@ -1300,11 +1294,10 @@ struct Passes::State {
   bool layer_pending = false;
   bool layer_parts = false;  // a car's group
   uint32_t layer_classes[2] = {};
-  // A car's parts (TakeCarPart): each part's c0-c7 and their sources (the
-  // kept frame's patches), and which were taken in the current run.
+  // A car's parts (TakeCarPart): each part's c0-c7, and which were taken in
+  // the current run.
   static constexpr uint32_t kCarParts = 16;
   float car_parts[kCarParts][8][4] = {};
-  uint32_t car_part_sources[kCarParts][8] = {};
   uint32_t car_parts_taken = 0;
   uint64_t layer_draws = 0, layer_unmatched = 0, layer_frames = 0;
   std::chrono::steady_clock::time_point layer_logged{};
@@ -1529,8 +1522,6 @@ struct Passes::State {
     uint32_t views_at, view_count, samplers_at, sampler_count;
     gpu::TextureSet* sets[kSlots];
     uint64_t set_generations[kSlots];
-    // The keeper's recording when last made or noted to it (recording_serial).
-    uint64_t noted_recording;
   };
   struct HeldTextureSets {
     std::vector<int32_t> table;  // open-addressed, at most half full: entries' indices
@@ -1780,10 +1771,6 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
         if (set_generation && frame < HeldTextureSet::kSlots &&
             e.set_generations[frame] == set_generation && e.sets[frame]) {
           set = e.sets[frame];
-          if (keeper && e.noted_recording != keeper->recording_serial()) {
-            keeper->NoteTextureSet(set, GetShader(shader), backend_stage, views, e.view_count,
-                                   samplers, e.sampler_count);
-          }
         } else {
           set = backend->MakeTextureSet(GetShader(shader), backend_stage, views, e.view_count,
                                         samplers, e.sampler_count);
@@ -1792,7 +1779,6 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
             e.set_generations[frame] = set_generation;
           }
         }
-        e.noted_recording = keeper ? keeper->recording_serial() : 0;
         if (set) {
           built_resolved = e.resolved;
           if (check_held_texture_sets) [[unlikely]] {
@@ -1826,7 +1812,6 @@ gpu::TextureSet* Passes::State::GetTextureSet(const TranslatedShader* shader, ui
         e.sets[frame] = set;
         e.set_generations[frame] = backend->TextureSetGeneration();
       }
-      e.noted_recording = keeper ? keeper->recording_serial() : 0;
     }
   }
   const uint32_t at = texture_set_next[stage];
@@ -2083,8 +2068,6 @@ gpu::Shader* Passes::State::GetShader(const TranslatedShader* shader) {
     ScopedCost cost(g_frame_costs.shader_ns);
     g_frame_costs.shaders++;
     const_cast<TranslatedShader*>(shader)->gpu = backend->CreateShader(desc);
-    debug::ConstantChurn_Shader(shader->gpu, shader->stage == ShaderStage::kVertex,
-                                shader->port_hash, shader->float_first);
   }
   return shader->gpu;
 }
@@ -2688,46 +2671,6 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   s.shaders = std::make_unique<ShaderCache>();
   backend.OpenDiskCache(DiskCacheDirectory());
   return true;
-}
-
-void Passes::SetKeeper(KeepingBackend* keeper) {
-  State& s = *state_;
-  s.keeper = keeper;
-  if (keeper) {
-    keeper->SetInlineRegion(s.arena.object(), s.arena.inline_start(),
-                            VertexArena::inline_slot_bytes());
-  }
-}
-
-void Passes::BeginKeptFrame(uint32_t frame_index) {
-  State& s = *state_;
-  s.frame = frame_index;
-  s.ring_offset = 0;
-  s.rings[frame_index].block = 0;
-  std::fill(std::begin(s.last_constants.valid), std::end(s.last_constants.valid), false);
-  s.arena.BeginKeptFrame(frame_index);
-}
-
-bool Passes::ReserveKeptConstants(uint32_t range, gpu::Buffer*& buffer, uint32_t& offset,
-                                  uint8_t*& data) {
-  State& s = *state_;
-  if (!s.Reserve(range, offset, data)) {
-    State::Ring& ring = s.rings[s.frame];
-    if (ring.block + 1 == ring.blocks.size() && !s.CreateConstantBlock(ring)) {
-      return false;
-    }
-    ring.block++;
-    s.ring_offset = 0;
-    if (!s.Reserve(range, offset, data)) {
-      return false;
-    }
-  }
-  buffer = s.constant_block().object;
-  return true;
-}
-
-uint32_t Passes::PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset) {
-  return state_->arena.PlaceKeptInline(data, size, slot_offset);
 }
 
 void Passes::BeginFrame(uint32_t frame_index) {
@@ -3412,66 +3355,11 @@ void Passes::State::Draw(uint32_t device,
         same = false;
       }
     }
-    const uint64_t reused_before = s.stats.constants_reused[1 + stage];
     if (!s.PlaceConstants(1 + stage, copy, 16 * packed, kFloatConstantsRange,
                           offsets[1 + stage], true, same)) {
       s.stats.failed++;
       s.stats.failed_by[4]++;
       return;
-    }
-    // A kept frame (the tick replay): the registers interpolation blended
-    // in a block placed anew, as patches.
-    // Registers not written yet this frame (what an earlier frame left) are
-    // noted too under --tick_replay=check, for its counts (DrawKept skips
-    // them).
-    if (s.keeper && packed && s.stats.constants_reused[1 + stage] == reused_before &&
-        s.keeper->keeping()) [[unlikely]] {
-      // The registers with a source, or not written (a word of registers'
-      // bits at a time: most have neither), from the lowest.
-      const uint32_t first = shader->float_first;
-      uint32_t count = 0;
-      if (shader->part_matrices) [[unlikely]] {
-        // c0-c127 by their sources, then the parts' c0-c7 by theirs.
-        for (uint32_t reg = 0; reg < 128 && count < s.kept_patches.size(); reg++) {
-          if (uint32_t source = render::ConstantSource(stage, reg)) {
-            s.kept_patches[count++] = {16 * reg, source};
-          } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
-            s.kept_patches[count++] = {16 * reg, kKeptLeftover};
-          }
-        }
-        for (uint32_t k = 0; k < State::kCarParts; k++) {
-          for (uint32_t r = 0; r < 8 && (s.car_parts_taken >> k & 1); r++) {
-            if (const uint32_t source = s.car_part_sources[k][r];
-                source && count < s.kept_patches.size()) {
-              s.kept_patches[count++] = {16 * (128 + 8 * k + r), source};
-            }
-          }
-        }
-      } else if (first + packed <= 256) [[likely]] {
-        render::ForEachConstantWord(first, packed, [&](uint32_t word, uint64_t mask) {
-          const uint64_t leftover =
-              s.keep_leftover_patches ? ~render::g_written_constants[stage][word] : 0;
-          const uint64_t bits = (render::g_constant_source_any[stage][word] | leftover) & mask;
-          for (uint64_t b = bits; b; b &= b - 1) {
-            const uint32_t reg = 64 * word + uint32_t(std::countr_zero(b));
-            const uint32_t source = render::ConstantSource(stage, reg);
-            s.kept_patches[count++] = {16 * (reg - first), source ? source : kKeptLeftover};
-          }
-        });
-      } else {
-        for (uint32_t r = 0; r < packed && count < s.kept_patches.size(); r++) {
-          const uint32_t reg = first + r;
-          if (uint32_t source = render::ConstantSource(stage, reg)) {
-            s.kept_patches[count++] = {16 * r, source};
-          } else if (s.keep_leftover_patches && !render::ConstantWritten(stage, reg)) {
-            s.kept_patches[count++] = {16 * r, kKeptLeftover};
-          }
-        }
-      }
-      if (count) {
-        s.keeper->NotePatches(s.constant_block().object, offsets[1 + stage],
-                              std::span<const KeptPatch>(s.kept_patches.data(), count));
-      }
     }
   }
   // The draw's vertex streams and indices in the vertex arena: each stream
@@ -4005,9 +3893,6 @@ void Passes::State::Draw(uint32_t device,
     const uint8_t* constant_sources[kConstantBlocks];
     for (uint32_t b = 0; b < kConstantBlocks; b++) {
       constant_sources[b] = s.last_constants.bytes[b];
-    }
-    if (s.keeper && s.keeper->keeping()) [[unlikely]] {
-      s.keeper->NoteBlockBytes(constant_sources);
     }
     debug::phases::Scope resources_phase(debug::phases::kRenderBackendResources);
     backend.BindResources(pipeline_object, vertex_textures, pixel_textures,
@@ -4544,9 +4429,6 @@ void Passes::set_reuse_texture_sets(bool reuse) {
   state_->reuse_texture_sets = reuse;
 }
 
-void Passes::set_keep_leftover_patches(bool keep) {
-  state_->keep_leftover_patches = keep;
-}
 
 void Passes::set_log_texture_bindings(bool log) {
   state_->log_texture_bindings = log;
@@ -4847,13 +4729,6 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
   return extent;
 }
 
-void Passes::DumpShown(gpu::Extent2D extent, const std::string& name) {
-  State& s = *state_;
-  const bool ids = std::exchange(s.id_drawn, false);
-  s.RecordDump(extent, name, false);
-  s.id_drawn = ids;
-}
-
 size_t Passes::frame_resolve_count() const {
   return state_->last_frame_resolves;
 }
@@ -4940,16 +4815,6 @@ void ToRgb(gpu::Format format, const uint8_t* p, float out[3]) {
 void Passes::State::RecordDump(gpu::Extent2D shown_extent,
                                const std::string& prefix, bool with_resolves) {
   dumped.clear();
-  // Not part of a frame the tick replay keeps.
-  struct Unkept {
-    KeepingBackend* keeper;
-    ~Unkept() {
-      if (keeper) keeper->PauseRecording(false);
-    }
-  } unkept{keeper};
-  if (keeper) {
-    keeper->PauseRecording(true);
-  }
   uint64_t size = 0;
   auto add = [&](std::string name, gpu::Format format, gpu::Extent2D extent) {
     dumped.push_back({std::move(name), format, extent, size});
@@ -5113,9 +4978,6 @@ void Passes::TakeCarPart(uint32_t number) {
   }
   std::memcpy(s.car_parts[number], render::ShaderConstants().floats[0][0],
               sizeof(s.car_parts[number]));
-  for (uint32_t r = 0; r < 8; r++) {
-    s.car_part_sources[number][r] = render::ConstantSource(0, r);
-  }
   s.car_parts_taken |= 1u << number;
 }
 

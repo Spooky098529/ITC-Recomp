@@ -22,15 +22,14 @@ ITC_FLAG_BOOL(native_sprites, true, "ITC",
               "and Draw, sub_82128E70 and sub_82129280) natively instead of through the "
               "translated code (same results; checked by --run_harnesses=sprites)");
 
-// AllocateSlots's diagnostics (blend_state.cpp) note each slot's caller: with
+// AllocateSlots's diagnostics (hooks/command_list.cpp) note each slot's caller: with
 // any of them on, the recorders run the originals.
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
 namespace {
 bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  return ITC_FLAG(log_slot_callers) ||
          ITC_FLAG(log_recording_by_pass);
 }
 

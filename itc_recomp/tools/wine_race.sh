@@ -17,7 +17,7 @@ export WINEPREFIX=$PWD/itc_recomp/out/wineprefix WINEDLLOVERRIDES="mscoree,mshtm
 B=itc_recomp/out/build/win-amd64-cross-release-compat
 G="Z:$(pwd | tr / '\\')\\itc\\Import Tuner Challenge (USA)"
 timeout "$SECS" wine "$B/${ITC_EXE:-itc-compat.exe}" --native_audio=true --game_data_root="$G" \
-  --fullscreen=false --log_fps=true --interpolate_draw_state=true --log_level=info --skip_intro \
+  --fullscreen=false --log_fps=true --log_level=info --skip_intro \
   --attract_after_s=1 --replay_filters=false --renderer=d3d11 --d3d11_as_windows_7=true "$@" >/dev/null 2>&1
 sleep 2; wineserver -k 2>/dev/null
 L=$(ls -t "$B"/logs/itc_*.log | head -1); echo "log: $L"

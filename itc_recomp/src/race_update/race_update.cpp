@@ -11,7 +11,6 @@
 #include "car_physics/car_physics.h"
 #include "car_physics/vehicle_host.h"
 #include "hooks/vehicle.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "native/buffers.h"
 #include "post_effects/post_effects.h"
@@ -321,7 +320,6 @@ void MultiplyInto(uint32_t out, const vector_library::Mat4& a, uint32_t a_id,
   uint32_t w[16];
   std::memcpy(w, &product, sizeof(w));
   guest::StoreWords(out & ~0xFu, 16, w);
-  interpolation::BlendState_OnMultiply({out, product}, {a_id, a}, {b_id, b}, lr);
 }
 
 }  // namespace

@@ -10,7 +10,6 @@
 
 #include "base/log.h"
 #include "c_runtime/math.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "strings_and_font/steps.h"
 #include "schema/car_physics.h"
@@ -72,7 +71,6 @@ void MultiplyTranslationWords(uint32_t out, uint32_t m, uint32_t x, uint32_t y, 
                              0, 0, kOneBits, 0, x, y, z, kOneBits};
   guest::StoreWords(frame + 112, 16, rows);
   mm::Multiply(out, m, frame + 112);
-  interpolation::BlendState_OnMultiply(out, m, frame + 112, 0x820B0E00);
 }
 
 void RunMultiplyTranslation() {
@@ -150,7 +148,6 @@ void MatrixMultiplyTranslation(uint32_t out, const vl::Mat4& m, uint32_t m_id,
   uint32_t w[16];
   std::memcpy(w, &product, sizeof(w));
   guest::StoreWords(out & ~0xFu, 16, w);
-  interpolation::BlendState_OnMultiply({out, product}, {m_id, m}, {frame + 112, t}, 0x820B0E00);
 }
 
 void VehicleTractionControl(schema::VehicleData* h, uint32_t frame) {

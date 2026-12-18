@@ -44,7 +44,7 @@ start_game() {
     timeout "$SECONDS_TO_RUN" "$B/itc" \
     --native_audio=true \
     --game_data_root="$G" --max_fps=144 --fullscreen=false --log_fps=true \
-    --interpolate_draw_state=true --log_level=info --skip_intro "$@" \
+    --log_level=info --skip_intro "$@" \
     >/dev/null 2>&1 &
   GAME=$!
   L=""

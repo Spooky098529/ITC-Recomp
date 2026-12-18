@@ -16,7 +16,7 @@ EXE=${1:?usage: render_thread_stat.sh <executable> <name>}; NAME=${2:?name}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME
 XDG_DATA_DIRS=/usr/local/share:/usr/share timeout 32 "$B/$EXE" --native_audio=true \
-  --game_data_root="$G" --max_fps=60 --log_fps=true --log_level=info --interpolate_draw_state=true \
+  --game_data_root="$G" --max_fps=60 --log_fps=true --log_level=info \
   --skip_intro --attract_after_s=1 --fullscreen=false --log_render_phases=true ${ITC_ARGS:-} >/dev/null 2>&1 &
 sleep 14
 P=$(pgrep -n -x "$EXE")

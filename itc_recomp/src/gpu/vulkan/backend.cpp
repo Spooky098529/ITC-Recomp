@@ -11,7 +11,6 @@
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "debug/in_between_log.h"
 #include "debug/render_phases.h"
 #include "base/hash.h"
 #include "native/disk_cache.h"
@@ -65,23 +64,6 @@ ITC_FLAG_INT32(swapchain_images, 0, "ITC",
                "Swapchain images to ask Vulkan for (0: 2 with vsync, else 4). Fewer than 4 made "
                "frames wait for a free image where the compositor holds some (gamescope on "
                "the AYN Thor: 4-6 ms an in-between frame, frames in ~3 / ~30 ms pairs)");
-
-// --log_in_between_frames: a wait's time.
-struct WaitTimer {
-  debug::InBetweenWait what;
-  std::chrono::steady_clock::time_point start;
-  explicit WaitTimer(debug::InBetweenWait w)
-      : what(w),
-        start(debug::InBetweenLog_On() ? std::chrono::steady_clock::now()
-                                        : std::chrono::steady_clock::time_point{}) {}
-  ~WaitTimer() {
-    if (start != std::chrono::steady_clock::time_point{}) [[unlikely]] {
-      debug::InBetweenLog_Wait(what, std::chrono::duration_cast<std::chrono::nanoseconds>(
-                                         std::chrono::steady_clock::now() - start)
-                                         .count());
-    }
-  }
-};
 
 struct CallTimer {
   int kind;
@@ -637,7 +619,6 @@ void Backend::DestroySwapchain() {
 uint32_t Backend::BeginFrame() {
   Frame& frame = frames_[frame_index_];
   {
-    WaitTimer wait(debug::InBetweenWait::kFence);
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
   }
   blocks_.BeginFrame();
@@ -710,7 +691,6 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   if ((!swapchain_stale_ && swapchain_) || CreateSwapchain()) {
     VkResult result;
     {
-      WaitTimer wait(debug::InBetweenWait::kAcquire);
       result = vk::vkAcquireNextImageKHR(device_, swapchain_, 100'000'000, frame.image_ready,
                                          VK_NULL_HANDLE, &image_index);
     }
@@ -803,7 +783,6 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   submit.pCommandBuffers = before_.data();
   VkResult submitted;
   {
-    WaitTimer wait(debug::InBetweenWait::kSubmit);
     submitted = vk::vkQueueSubmit(queue_, 1, &submit, frame.done);
   }
   if (VkResult result = submitted; result != VK_SUCCESS) {
@@ -819,7 +798,6 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     present.pImageIndices = &image_index;
     VkResult result;
     {
-      WaitTimer wait(debug::InBetweenWait::kPresent);
       result = vk::vkQueuePresentKHR(queue_, &present);
     }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {

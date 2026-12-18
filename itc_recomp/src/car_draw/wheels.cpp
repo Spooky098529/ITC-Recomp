@@ -17,7 +17,6 @@
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "material_passes/material_passes.h"
 #include "memory/owner_fields.h"
 #include "matrix_math/matrix_math.h"
@@ -168,19 +167,17 @@ uint32_t Chain(std::initializer_list<uint32_t> factors, const uint32_t* outs,
       Stfs(out + at, one);
     }
     MultiplyMatrices(block, out, left, f[i]);
-    NoteMultiply(block, out, left, f[i], lrs[i - 1]);
     left = out;
   }
   return left;
 }
 
 void NotedCopy(uint32_t to, uint32_t from, uint32_t lr) {
-  CopyNoted(to, from, lr);
+  matrix_math::Copy(to, from);
 }
 // The same with `from` read through the block's matrices (its world).
 void NotedCopy(const BlockMatrices& block, uint32_t to, uint32_t from, uint32_t lr) {
   CopyMatrixFrom(block, to, from);
-  NoteCopy(block, to, from, lr);
 }
 
 // The second rear tire's (and rim's) shift: T's x (at `x`) +=

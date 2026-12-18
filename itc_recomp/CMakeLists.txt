@@ -836,7 +836,6 @@ set(ITC_SOURCES
     src/frame_pacing/frame_pacer.cpp
     src/frame_pacing/renderer_hooks.cpp
     src/debug/state_capture.cpp
-    src/debug/constant_churn.cpp
     src/debug/state_digest.cpp
     src/debug/frame_state_diff.cpp
     src/debug/idle_timer_scan.cpp
@@ -854,7 +853,6 @@ set(ITC_SOURCES
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
-    src/debug/in_between_log.cpp
     src/debug/nan_key_log.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
@@ -864,7 +862,6 @@ set(ITC_SOURCES
     src/native/layer_arrays.cpp
     src/native/texture_layers.cpp
     src/native/vertex_arena.cpp
-    src/native/kept_frame.cpp
     src/native/shader_ports.cpp
     src/native/port_spirv.cpp
     src/native/refcount.cpp
@@ -890,8 +887,6 @@ set(ITC_SOURCES
     src/interpolation/transform.cpp
     src/frame_pacing/game_messages.cpp
     src/frame_pacing/per_frame_logic.cpp
-    src/interpolation/blend_state.cpp
-    src/interpolation/glow.cpp
 )
 
 # The C runtime's math (src/c_runtime/math.cpp) must give the translated

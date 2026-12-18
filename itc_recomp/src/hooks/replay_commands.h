@@ -1,6 +1,5 @@
 // The render command handlers' adapters (src/hooks/replay_commands.cpp): the
-// guest calls their plain C++ (src/graphics/replay_commands.h) makes, shared
-// with command 7's in src/interpolation/blend_state.cpp.
+// guest calls their plain C++ (src/graphics/replay_commands.h) makes.
 
 #pragma once
 

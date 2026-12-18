@@ -245,8 +245,7 @@ std::optional<uint32_t> TargetFilterRecord(uint32_t stack, uint32_t filter,
 
 // MotionBlur::Record (sub_821363F0, the motion blur's vtable slot 0): its
 // vertex c100 x4 upload chunk
-// (its previous view-projection, the copy frame interpolation notes:
-// interpolation::BlendState_MotionBlurCopy), the pair moved on (+8144 =
+// (its previous view-projection), the pair moved on (+8144 =
 // +8080, +8080 = its camera pass's +144) on logic passes, then the blur's
 // chunk (velocities into +8072 with shader pair 32, resolved into +8064's
 // texture, the frame into +8068's, shader pair 33 over the view with c40
@@ -283,8 +282,7 @@ uint32_t GlowRecordStarPass(uint32_t stack, uint32_t glow, uint32_t texture,
 // than 64 lines (never in the game: 4 lines of 2 passes).
 std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
                                        const RecordCalls& calls);
-// Glow::Record (sub_821379D8, the glow's vtable slot 0; frame interpolation's
-// wrap around it, src/interpolation/glow.cpp): its chunk on the scene's
+// Glow::Record (sub_821379D8, the glow's vtable slot 0): its chunk on the scene's
 // list: the frame resolved into +8352's texture, c34 (+8444, +8448), drawn
 // into +8412 with shader pair 10 twice (c33 from +8440, then +8436, with
 // +8452, +8456, +8476), the history (+8408) blended over it with pair 7

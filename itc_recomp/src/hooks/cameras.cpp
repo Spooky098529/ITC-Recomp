@@ -496,11 +496,10 @@ ITC_NATIVE_ENTRY_ALWAYS(820AA2D0) {
 
 // --- CameraPass::Update and its viewport recording ---
 
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
+// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
 // with any of them on, the recording would run the original, which writes
 // the slots in 360 order (host order since 2026-12-14, command_list.h): the
 // program stops instead (command_list::HostOrderStop).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
@@ -546,7 +545,7 @@ void VtableCall(lifted::Regs& ctx, uint32_t slot, uint32_t return_address) {
 bool RecordAndSubmit(lifted::Regs& ctx, uint32_t frame_bytes,
                      const uint32_t (&returns)[5], uint32_t key,
                      base::FunctionRef<std::optional<uint32_t>(uint32_t list)> record) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     return false;
   }
@@ -616,7 +615,7 @@ void Submit(lifted::Regs& ctx, const cameras::Submissions& subs, const Route& ro
 bool RecordPass(lifted::Regs& ctx, const uint32_t (&list_returns)[2],
                 const Route& route,
                 base::FunctionRef<std::optional<cameras::Submissions>(uint32_t list)> record) {
-  if (ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  if (ITC_FLAG(log_slot_callers) ||
       ITC_FLAG(log_recording_by_pass)) {
     return false;
   }

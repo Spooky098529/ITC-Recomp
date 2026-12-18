@@ -12,7 +12,6 @@
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "accessories/accessories.h"
 #include "material_passes/material_passes.h"
 #include "matrix_math/matrix_math.h"
@@ -143,7 +142,7 @@ Left InteriorDrawReadouts(const Calls& calls, uint32_t stack, uint64_t group64,
   const schema::InteriorDials dials(group);
   if (dials.tachometer_model() != 0) {
     // Dash::PoseTachometer (src/hooks/cockpit_dials.cpp: the needles posed
-    // from the tick, BlendState_SetLivePose around their CarPart::Draw).
+    // from the tick).
     const uint64_t regs[3] = {group64, block, pass};
     calls.call_r24_r28(kPoseTachometer, regs, 3, frame, 0x820E51F8, caller_r24, caller_r28);
     left = Left{true, 0};
@@ -270,8 +269,8 @@ void SeatWorld(uint32_t frame, uint32_t m, uint32_t out, uint32_t position,
     FlushToZero ftz;
     Stvx(m + 48, simde_mm_add_ps(VectorOf(0, 0, 0, kOneBits), seat));
   }
-  MultiplyNoted(out, m, world, multiply_lr);
-  CopyNoted(m, out, copy_lr);
+  matrix_math::Multiply(out, m, world);
+  matrix_math::Copy(m, out);
 }
 
 }  // namespace
@@ -434,7 +433,6 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
 Left SceneInteriorDraw(const Calls& calls, uint32_t stack, uint64_t interior64,
                        uint32_t block, uint32_t caller_r24, uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E53F0 SceneInterior::Draw");
-  const interpolation::DiagnosticTagScope tag(0x820E53F0);  // --log_in_car_blend
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
   const uint32_t interior = uint32_t(interior64);
   const schema::SceneInterior object(interior);

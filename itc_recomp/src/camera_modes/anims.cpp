@@ -13,7 +13,6 @@
 #include "c_runtime/strings.h"
 #include "game_modes/game_modes.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/handles.h"
 #include "memory/heap.h"
@@ -466,7 +465,6 @@ void AnimMatrix(uint32_t object, uint32_t out, uint32_t time, uint32_t frame,
     matrix_math::Multiply(product, product, m);
     std::memcpy(w, &product, sizeof(w));
     guest::StoreWords(out & ~0xFu, 16, w);
-    interpolation::BlendState_OnMultiply({out, product}, {out, product}, {m_id, m}, 0x821507B0);
   }
   to.set_m30(float(x));
   to.set_m31(float(y));

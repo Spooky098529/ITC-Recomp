@@ -17,7 +17,6 @@
 #include "schema/front_end_car_draw.h"
 #include "schema/stand_models.h"
 #include "schema/type6_type7_modes.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -63,7 +62,6 @@ void Copy64(uint32_t to, uint32_t from) {
 
 void Multiply(uint32_t out, uint32_t a, uint32_t b, uint32_t caller) {
   matrix_math::Multiply(out, a, b);
-  interpolation::BlendState_OnMultiply(out, a, b, caller);
 }
 
 }  // namespace

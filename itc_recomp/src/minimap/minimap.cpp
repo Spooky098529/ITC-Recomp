@@ -10,7 +10,6 @@
 #include "gpu/types.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/career.h"
 #include "schema/minimap.h"
@@ -252,7 +251,6 @@ uint32_t List80Insert(uint32_t list, uint32_t matrix, uint32_t position) {
   List80Link(list, int16_t(position));
   const uint32_t to = DataAt(list, NodeAt(list, position));
   matrix_math::Copy(to, matrix);
-  interpolation::BlendState_OnCopy(to, matrix, 0x820F529C);
   return to;
 }
 
@@ -277,7 +275,6 @@ void PrimitiveTransform(uint32_t pass, uint32_t primitive, uint32_t product) {
     guest::StoreU32(product + offset, one);
   }
   matrix_math::Multiply(product, primitive, pass + 144);
-  interpolation::BlendState_OnMultiply(product, primitive, pass + 144, 0x8217AEDC);
 }
 
 uint32_t AddColored(const float transform[16], std::span<const draws::sprites::Vertex> vertices,

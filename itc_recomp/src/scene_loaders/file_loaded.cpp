@@ -11,7 +11,6 @@
 #include "game_data/data_file.h"
 #include "guest.h"
 #include "memory/heap.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "model_animation/model_animation.h"
 #include "models/part_model.h"
@@ -369,7 +368,6 @@ std::optional<uint64_t> TrafficFileLoaded(uint32_t request, uint32_t traffic,
           const uint32_t to = traffic + 7136 + 64 * k;
           const uint32_t from = sk.matrices() + 64 * n;
           matrix_math::Copy(to, from);
-          interpolation::BlendState_OnCopy(to, from, kTireReturns[k]);
         }
       }
     }

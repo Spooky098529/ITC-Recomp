@@ -23,7 +23,6 @@
 #include "hooks/guest_call.h"
 #include "lifted/sdk.h"
 #include "hooks/single_commands.h"
-#include "interpolation/blend_state.h"
 #include "render/state.h"
 
 #include <iterator>
@@ -31,7 +30,6 @@
 #include <utility>
 
 ITC_FLAG_DECLARE(bool, native_single_commands);
-ITC_FLAG_DECLARE(bool, log_frame_times);
 ITC_FLAG_DECLARE(bool, native_device_shaders);
 ITC_FLAG_BOOL(native_replay_commands, true, "ITC",
               "Run the render command replay's command handlers (the table 0x8265EDE0, "
@@ -81,7 +79,7 @@ rc::GuestCall hooks::ReplayCall(lifted::Regs& ctx) {
 }
 
 // Command handlers, wrapped so the stats logger and the native renderer
-// see every command. Command 7 (sub_8258FD48) is wrapped in blend_state.cpp.
+// see every command. Command 7 (sub_8258FD48) has its own entry below.
 // Ids 0, 36 and 37 (sub_82304258) aren't wrapped: that function is also
 // used elsewhere, and they do nothing. Inside the wrap, the handler's work
 // is its plain C++ (src/graphics/replay_commands.h) with
@@ -174,6 +172,22 @@ ITC_NATIVE_ENTRY_ALWAYS(825BDDA0) {
   lifted::original::c825BDDA0(ctx);
 }
 
+// Command 7, set shader constants (render thread): r3 = payload, r4 =
+// register count, r5 = packed stage/type/start/count. The upload is
+// Command::SetShaderConstants' plain C++ (src/graphics/replay_commands.h)
+// with --native_replay_commands; without it the program stops (the slots
+// are host order, command_list.h).
+ITC_NATIVE_ENTRY_ALWAYS(8258FD48) {
+  const uint32_t payload = ctx.r3.u32, count = ctx.r4.u32, packed = ctx.r5.u32;
+  debug::ReplayStats_OnCommand(7, payload, count, packed);
+  native::Renderer_OnCommand(7, payload, count, packed);
+  if (!ITC_FLAG(native_replay_commands)) {
+    command_list::HostOrderStop("Command::SetShaderConstants' original (sub_8258FD48)");
+  }
+  ctx.fpscr.disableFlushMode();
+  ctx.r3.u64 = rc::SetShaderConstants(payload, count, packed, ctx.r1.u32, hooks::ReplayCall(ctx));
+}
+
 REPLAY_COUNTED_HANDLER(8258FBD0, 1, rc::SetRenderStates(payload, arg1, sp, call))
 REPLAY_COUNTED_HANDLER(8258FC30, 2, rc::SetSamplerStates(payload, arg1, sp, call))
 REPLAY_COUNTED_HANDLER(8258FC90, 3, rc::SetBlendControls(payload, arg1))
@@ -255,8 +269,7 @@ const rc::GuestCall kNoCalls;
 // is `function`: its handler is the original's in the table (kDirectHandlers),
 // --native_replay_commands is on (else the guest call, which stops),
 // command 8 only with --native_device_shaders (else its call runs the
-// recompiled SetVertexShader with refcount.cpp's skip), command 7 only
-// without --log_frame_times (its entry's variant then, in blend_state.cpp).
+// recompiled SetVertexShader with refcount.cpp's skip).
 bool TakesDirect(uint32_t id, uint32_t function) {
   if (id >= std::size(kDirectHandlers) || kDirectHandlers[id] != function || function == 0) {
     return false;
@@ -265,9 +278,6 @@ bool TakesDirect(uint32_t id, uint32_t function) {
     return false;
   }
   if (id == 8 && !ITC_FLAG(native_device_shaders)) {
-    return false;
-  }
-  if (id == 7 && ITC_FLAG(log_frame_times)) {
     return false;
   }
   return true;
@@ -280,20 +290,14 @@ inline uint64_t RunDirect(const lifted::Regs& ctx, uint32_t id, uint32_t payload
                           uint32_t arg1, uint32_t arg2, uint32_t sp, bool scalar, double& f1) {
   uint64_t r3 = 0;
   if (id == 7) {
-    // Command 7, Command::SetShaderConstants: its entry's steps
-    // (blend_state.cpp) without the frame times' variant: the hooks, then
-    // interpolation's replay around the upload; r3 the payload unless the
-    // upload runs.
+    // Command 7, Command::SetShaderConstants: its entry's steps without the
+    // frame times' variant: the hooks, then the upload.
     debug::ReplayStats_OnCommand(7, payload, arg1, arg2);
     native::Renderer_OnCommand(7, payload, arg1, arg2);
-    r3 = payload;
-    interpolation::BlendState_ReplayConstants(payload, arg2, [&] {
-      if (!scalar) {
-        lifted::ScalarFloatMode();
-      }
-      r3 = rc::SetShaderConstants(payload, arg1, arg2, sp, kNoCalls);
-    });
-    return r3;
+    if (!scalar) {
+      lifted::ScalarFloatMode();
+    }
+    return rc::SetShaderConstants(payload, arg1, arg2, sp, kNoCalls);
   }
   // REPLAY_COUNTED_HANDLER's steps, in its order.
   debug::ReplayStats_OnCommand(id, payload, arg1, arg2);

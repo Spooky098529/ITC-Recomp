@@ -22,7 +22,7 @@
 
 #pragma once
 
-#include "car_draw/noted_matrices.h"
+#include "matrix_math/matrix_math.h"
 #include "scenery_lists/scenery_lists.h"
 
 #include <array>
@@ -988,11 +988,6 @@ void MultiplyMatrices(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t
 // matrix_math::Copy(to, from) with `from` read through `m` (an overlapping
 // copy goes to matrix_math::Copy); not noted.
 void CopyMatrixFrom(const BlockMatrices& m, uint32_t to, uint32_t from);
-// noted_matrices.h's notes with the operands' guest-order bytes found
-// through `m` (the block's from its host bytes, the rest by address), after
-// the work (lamps.cpp).
-void NoteMultiply(const BlockMatrices& m, uint32_t out, uint32_t a, uint32_t b, uint32_t lr);
-void NoteCopy(const BlockMatrices& m, uint32_t dst, uint32_t src, uint32_t lr);
 
 // TrafficPoints::DrawBody (sub_820E55A0, 144): r3 = the body's records (the
 // point block + 16), r4 = the block, r5 = the camera pass: records 0 to 3

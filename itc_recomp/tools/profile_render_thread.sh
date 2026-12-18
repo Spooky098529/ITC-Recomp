@@ -25,7 +25,7 @@ mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME.data
 # As players get it: our audio and a window, not
 # fullscreen (the SDK's --fullscreen defaults to true).
 defaults=(--native_audio=true
-  --game_data_root="$G" --max_fps=0 --log_fps=true --interpolate_draw_state=true
+  --game_data_root="$G" --max_fps=0 --log_fps=true
   --skip_intro --attract_after_s=1 --fullscreen=false)
 read -ra extra <<< "${ITC_ARGS:-}"
 flags=()

@@ -3,8 +3,7 @@
 // The material and its lights live on the guest stack and in level data, and
 // the vertices go to the game's vertex ring, all read by recompiled code, so
 // these work on guest memory (level 1 of "The boundary rule"). Adapters:
-// src/hooks/billboards.cpp, and the vertex builder's in
-// src/interpolation/blend_state.cpp (its camera blend around it).
+// src/hooks/billboards.cpp.
 
 #pragma once
 
@@ -62,8 +61,7 @@ uint32_t BuildBillboardVertices(uint32_t set, uint32_t material,
 // original's return addresses). Flush-to-zero off at entry and exit.
 
 // Billboards::Record (sub_8209CC38): the vertices built into the game's
-// vertex ring (BuildVertices inside frame interpolation's camera blend, no
-// commands recorded) and drawn through our renderer (draws/sprites/
+// vertex ring (BuildVertices, no commands recorded) and drawn through our renderer (draws/sprites/
 // sprites.h): the states the original's RecordState (sub_8209C1A0) recorded
 // by the material's alpha mode (+0) and blend mode (+4), the transform the
 // camera pass's (`[set]`) view (+16) x projection (+80), the texture (+12) in

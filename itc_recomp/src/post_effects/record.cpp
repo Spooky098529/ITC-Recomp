@@ -32,7 +32,6 @@
 #include "draws/frame/frame.h"
 #include "draws/shadows/shadows.h"
 #include "draws/post/post.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "models/model.h"
 #include "scene_target/scene_target.h"
@@ -401,9 +400,7 @@ std::optional<uint32_t> MotionBlurRecord(uint32_t stack, uint32_t blur,
       const uint32_t current = mb.view_projection_address();
       const uint32_t previous = mb.previous_view_projection_address();
       matrix_math::Copy(previous, current);
-      interpolation::BlendState_OnCopy(previous, current, 0x821365E8);
       matrix_math::Copy(current, pass.view_projection_address());
-      interpolation::BlendState_OnCopy(current, pass.view_projection_address(), 0x821365F4);
     }
   }
   // --- The blur's chunk ---

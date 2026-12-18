@@ -29,7 +29,6 @@
 #include <optional>
 #include "lifted/sdk.h"
 
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 
@@ -48,8 +47,7 @@ ITC_FLAG_BOOL(native_scene_target, true, "ITC",
 namespace {
 
 bool Native() {
-  return ITC_FLAG(native_scene_target) && !ITC_FLAG(log_overlay_uploads) &&
-         !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass);
+  return ITC_FLAG(native_scene_target) && !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass);
 }
 
 }  // namespace

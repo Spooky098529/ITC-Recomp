@@ -22,8 +22,6 @@ struct Packet;
 
 namespace native {
 
-class KeepingBackend;
-
 class Passes {
  public:
   Passes();
@@ -34,23 +32,6 @@ class Passes {
   // in docs/native-renderer.md).
   bool Init(gpu::Backend& backend, uint32_t frames_in_flight,
             float resolution_scale);
-
-  // The tick replay (native/kept_frame.h): the backend wrapper keeping
-  // frames, told the constant blocks' interpolated registers and bytes.
-  void SetKeeper(KeepingBackend* keeper);
-
-  // The tick replay's in-between frame (native/kept_frame.h), in slot
-  // `frame_index`: its constant ring and inline vertices start empty; room
-  // for a constant block of `range` bytes in the ring (its buffer, offset and
-  // memory; false if there's none); kept inline vertices copied in (their
-  // arena offset, UINT32_MAX if they don't fit).
-  void BeginKeptFrame(uint32_t frame_index);
-  bool ReserveKeptConstants(uint32_t range, gpu::Buffer*& buffer, uint32_t& offset,
-                            uint8_t*& data);
-  uint32_t PlaceKeptInline(const void* data, uint32_t size, uint64_t slot_offset);
-  // An in-between frame's shown image, for WriteDump once it's done (a
-  // debugging aid: --tick_replay_dump_frames).
-  void DumpShown(gpu::Extent2D extent, const std::string& name);
 
   // Render thread. Before a frame's first command.
   void BeginFrame(uint32_t frame_index);
@@ -151,9 +132,6 @@ class Passes {
   // (to judge caching it); TakeTextureBindings describes it since it was
   // last called.
   void set_log_texture_bindings(bool log);
-  // --tick_replay=check: note the constant registers not written this frame
-  // as patches too (only its counts read them).
-  void set_keep_leftover_patches(bool keep);
   // Reuse each stage's last texture set when nothing it was built from
   // changed (on by default).
   void set_reuse_texture_sets(bool reuse);

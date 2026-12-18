@@ -322,9 +322,6 @@ void RecordEnds(base::FunctionRef<void(uint32_t pass)> record);
 // by the roll (+448, Matrix::RotateZ, its turn at `frame` - 80); +480 the
 // up recomputed (the forward at +464 crossed with +432, normalized); the
 // view-projection +144 = view (+16) x projection (+80) (Matrix::Multiply).
-// The copy and the multiply are noted for frame interpolation as the
-// original's calls (interpolation::BlendState_OnCopy and OnMultiply, with
-// their return addresses 0x820A3D18 and 0x820A3D90; the turn notes its own).
 // False, with nothing done, where slot 0 isn't Camera::SetViewportSize
 // (never so in play). The view built and the turn are host matrices (the
 // host-order plan's wave D), noted under their frame addresses; nothing in

@@ -7,7 +7,6 @@
 
 #pragma once
 
-#include <atomic>
 #include <chrono>
 
 namespace frame_pacing {
@@ -45,16 +44,11 @@ class FramePacer {
   // due, not when it ran).
   Clock::time_point TickGridTime() const { return next_tick_ - kTickPeriod; }
 
-  // The tick replay (docs/tick-replay.md): the frame cap's period (zero
-  // uncapped), a precise sleep, and a frame drawn by the render thread alone
-  // (counted for --log_fps). Any thread.
+  // The frame cap's period (zero uncapped), and a precise sleep. Any thread.
   Clock::duration FramePeriod() const;
   static void SleepUntil(Clock::time_point until);
-  void OnRenderThreadFrame() { render_thread_frames_.fetch_add(1, std::memory_order_relaxed); }
 
  private:
-  std::atomic<int> render_thread_frames_{0};
-
   Clock::time_point next_tick_{};
   Clock::time_point last_tick_{};
   Clock::time_point last_frame_{};
@@ -69,13 +63,5 @@ class FramePacer {
 };
 
 FramePacer& GetFramePacer();
-
-// --tick_replay=on (renderer_hooks.cpp): after FrameDriver::StartFrame has
-// handed the render thread the list just recorded, the wait for the tick
-// the coming pass runs (main thread, from the tick handlers' hook).
-void Renderer_AfterStartFrame();
-// --tick_replay=on: the frames the last tick was shown in (its own and its
-// in-between frames; 1 until there are any). Any thread.
-int Renderer_FramesPerTick();
 
 }  // namespace frame_pacing

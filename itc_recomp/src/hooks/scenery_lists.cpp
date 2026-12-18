@@ -29,13 +29,12 @@
 #include <optional>
 #include "lifted/sdk.h"
 
-// The command list's diagnostics (blend_state.cpp) see who allocates slots:
+// The command list's diagnostics (hooks/command_list.cpp) see who allocates slots:
 // with any of them on, the recorders' originals would run; they write the
 // command list's slots in 360 order (host order since 2026-12-14,
 // command_list.h), so the program stops instead (command_list::
 // HostOrderStop), as where ours declines (a full list, a case it leaves to
 // the original: never seen in play).
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_models);
@@ -54,12 +53,10 @@ ITC_FLAG_BOOL(native_scenery_lists, true, "ITC",
               "sub_82147B18, PassDescription::SetBillboardPass sub_82148650 (with sub_8209BD40; no adapter), "
               "VertexDeclarations::ForDepth sub_82589970 (no adapter: only RecordShapeDepth's plain "
               "C++ calls it), Model::IsShapeVisible sub_825951E0, "
-              "Recorder::RecordObject sub_825953D0 (inside its interpolation wrapper, "
-              "src/interpolation/blend_state.cpp), Recorder::RecordSceneLights sub_82595490 "
+              "Recorder::RecordObject sub_825953D0, Recorder::RecordSceneLights sub_82595490 "
               "(with SceneLights::RecordDirections sub_8258B980 and RecordProjectors "
               "sub_82589B58, no adapters: only it calls them), Model::RecordShapeDepth "
-              "sub_825960D0, Model::DrawShapeDepth sub_82596D48 (no adapter; RecordObject with the "
-              "interpolation's hooks; the render queue's slot 4 a guest call), "
+              "sub_825960D0, Model::DrawShapeDepth sub_82596D48 (no adapter; RecordObject; the render queue's slot 4 a guest call), "
               "SceneryModel::RecordShape sub_82146BD0, SceneryModel::DrawShape sub_82147D88 (no adapter) and "
               "Model::DrawShape sub_82596B18 (no adapter; with Model::RecordShape sub_82595550's plain C++; "
               "that one's adapter under --native_models) "
@@ -240,7 +237,7 @@ ITC_REGS_STEP(SceneryListsTextureProviderSet) {
 namespace {
 
 bool SlotDiagnostics() {
-  return ITC_FLAG(log_overlay_uploads) || ITC_FLAG(log_slot_callers) ||
+  return ITC_FLAG(log_slot_callers) ||
          ITC_FLAG(log_recording_by_pass);
 }
 
@@ -609,6 +606,15 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // B7 loop): their callers in play (Scenery::Draw, DrawArea, DrawSetLists,
 // Minimap::Draw, PointList::Draw, Floor::Draw) call their plain C++; their
 // register steps stay as the harness's.
+
+// Recorder::RecordObject: r4 = camera view-projection, r5 = the object's
+// world matrix (~150 calls a pass in a race).
+ITC_NATIVE_ENTRY_ALWAYS(825953D0) {
+  if (!hooks::SceneryListsRecordObject(ctx)) {
+    lifted::original::c825953D0(ctx);
+  }
+}
+
 // AnimationSet::CurrentFrame: always native (the set is host order).
 ITC_NATIVE_ENTRY_ALWAYS(82146B80) { hooks::SceneryListsAnimationCurrentFrame(ctx); }
 ITC_SCENERY_LISTS(8228F408, SceneryListsCourseLayout)

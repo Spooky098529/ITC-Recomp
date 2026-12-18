@@ -1,7 +1,5 @@
 // The light glows' billboards natively: adapters in front of
-// src/sprites/billboards.cpp (docs/functions/sprites.md). The vertex
-// builder's adapter (sub_8209C6E0) is in src/interpolation/blend_state.cpp,
-// with the camera blend around it.
+// src/sprites/billboards.cpp (docs/functions/sprites.md).
 
 #include "guest.h"
 #include "hooks/native_entry.h"
@@ -11,6 +9,9 @@
 #include "car_scene_draw/car_scene_draw.h"
 #include "hooks/billboards.h"
 #include "hooks/car_scene_draw.h"
+#include "hooks/guest_call.h"
+#include "lifted/entries.h"
+#include "lifted/names.h"
 #include "hooks/scenery_lists.h"
 #include "sprites/billboards.h"
 
@@ -35,6 +36,43 @@ ITC_NATIVE_ENTRY(8209F5A0, ITC_FLAG(native_billboards)) {
 // the lights.
 ITC_NATIVE_ENTRY(8209F5C8, ITC_FLAG(native_billboards)) {
   sprites::SetBillboardLights(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+}
+
+// Billboards::BuildVertices: r3 = billboard set (its +0 is the camera pass it
+// faces), r4 = command list, r5 = the sprites. Writes each light's quad,
+// turned to face that camera; returns the vertices counted. Always natively:
+// the lights are host order since the host-order plan's wave C, which the
+// original can't read.
+namespace {
+struct BillboardSlots {
+  lifted::Regs& ctx;
+  uint32_t list;
+};
+
+// CommandList::AllocateSlots (ours, with its diagnostics) from a frame made
+// as the original's (304 bytes), with its return address.
+uint32_t AllocateBillboardSlots(void* user, uint32_t count, uint32_t return_address) {
+  auto& s = *static_cast<BillboardSlots*>(user);
+  uint32_t first = 0;
+  guest_call::InFrame(s.ctx, 304, return_address, [&](uint32_t) {
+    s.ctx.r3.u64 = s.list;
+    s.ctx.r4.u64 = count;
+    lifted::Enter(s.ctx, game::CommandList::AllocateSlots);
+    first = s.ctx.r3.u32;
+  });
+  return first;
+}
+}  // namespace
+
+ITC_NATIVE_ENTRY_ALWAYS(8209C6E0) {
+  const uint32_t set = ctx.r3.u32, material = ctx.r5.u32;
+  const uint64_t lr = ctx.lr;
+  BillboardSlots user{ctx, ctx.r4.u32};
+  ctx.fpscr.disableFlushMode();
+  const uint32_t counted =
+      sprites::BuildBillboardVertices(set, material, {AllocateBillboardSlots, &user});
+  ctx.lr = lr;
+  ctx.r3.u64 = counted;
 }
 
 // --- The recording (src/sprites/billboard_record.cpp) ---

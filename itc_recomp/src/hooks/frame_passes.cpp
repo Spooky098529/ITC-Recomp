@@ -25,7 +25,6 @@
 #include "schema/device_shaders.h"
 #include "schema/frame_passes.h"
 
-ITC_FLAG_DECLARE(bool, log_overlay_uploads);
 ITC_FLAG_DECLARE(bool, log_slot_callers);
 ITC_FLAG_DECLARE(bool, log_recording_by_pass);
 ITC_FLAG_DECLARE(bool, native_video_output);
@@ -49,8 +48,7 @@ ITC_FLAG_BOOL(native_frame_passes, true, "ITC",
 namespace fp = frame_passes;
 
 bool hooks::NativeFramePasses() {
-  return ITC_FLAG(native_frame_passes) && !ITC_FLAG(log_overlay_uploads) &&
-         !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass);
+  return ITC_FLAG(native_frame_passes) && !ITC_FLAG(log_slot_callers) && !ITC_FLAG(log_recording_by_pass);
 }
 
 #define ITC_FRAME_PASSES_FALLBACK(address) \

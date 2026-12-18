@@ -12,7 +12,6 @@
 
 #include "base/log.h"
 #include "c_runtime/math.h"
-#include "interpolation/blend_state.h"
 #include "matrix_math/matrix_math.h"
 #include "schema/car_physics.h"
 #include "vehicle_accessors/vectors.h"
