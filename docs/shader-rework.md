@@ -744,8 +744,89 @@ Two parts:
    draw-state code goes with the replay (step 6 makes a new one).
 
 The check: an attract race's 150 frames from tick 300 against the
-baseline before the swarm (`--merge_draws=true
---interpolate_draw_state=false --max_fps=30`), and the menus by the user.
+baseline before the swarm (`--merge_draws=true --max_fps=30`), and the
+menus by the user.
+
+### Step 5's state (2026-12-18)
+
+Part 2 done: the renderer draws each frame from our packet alone. Nothing
+records into the 360 command list any more, and the command list, the
+render queue's command handling and the replay are deleted.
+
+- **The frame's order in the packet** (22de2ed2): where a list's marker
+  chunk went to the render queue, the game thread opens a chunk of our
+  lists (`draws::NewChunk`, `OpenChunk`, `ChunkAdd`, `CloseChunk`), and
+  `RenderQueue::Add` records its place (queue, bucket, key, sequence:
+  `draws::AddPlace`; refused at buckets of 1024 and up, as the game's pass
+  lists have; no cap on places, as the old Add had none, which the first
+  try got wrong: a cap of 4,096 dropped the course's reflector dots).
+  `RenderQueue::Replay` calls `render::DrawQueue`, and the render thread
+  sorts the queue's places by bucket, key and sequence as the queue did
+  (`Passes::DrawQueue`) and draws their lists. The release list loop stays
+  (game object lifetimes). Measured before: every chunk handed to the queue
+  was all 0x44 markers or one link to such a run; 0x40 and 0x42 never.
+- **Interpolation's draw-state code** (10913d32), built on the replay:
+  `native/kept_frame.*`, `interpolation/blend_state.*`,
+  `interpolation/glow.cpp`, the in-between frame log, the constant churn
+  log, and the flags `--interpolate_draw_state`, `--tick_replay`,
+  `--force_even_frame_pace`, the blend state's and glow's flags (gone from
+  `itc.toml`, the launcher and the tools). Races still pace to `--max_fps`
+  with render-only passes; frames above 30 fps repeat the tick's frame
+  until step 6. `--tick_replay_dump_frames` now dumps each drawn frame.
+- **The replay** (f98ad993, f533dc15): the queue's chunk walk and pass list
+  sorting, the command handlers and single commands
+  (`graphics/replay_commands.*`, `hooks/replay_commands.*`,
+  `graphics/single_commands.*`, `hooks/single_commands.*`,
+  `graphics/inline_draws.*`), the replay stats, `Renderer_OnCommand`,
+  `Buffers_OnCommand`, `render/state`'s shaders, constants, bindings and
+  markers, `native/passes.cpp`'s draw path (5,131 lines to ~1,000: pipelines,
+  constant rings, texture sets, shader lookups, draws.txt, draw IDs, the
+  dump's per-pixel-shader steps), the translated game shaders
+  (`shader_ports`, `port_spirv`, `generated_game_shaders*`,
+  `generated_layer_shaders`, `game_shader_ports.h`, the D3D11 precompile)
+  and the vertex arena (its model page give-back kept as
+  `native/model_pages.*`), with ~25 diagnostic and toggle flags. The
+  library's inline and indexed draws and `PassList::Add` are named stops;
+  the front buffer resolve and `Device::Resolve` moved to
+  `hooks/video_output.cpp` (`--native_front_buffer_resolve`).
+- **The command list** (3c268329, 7e556aea, 1658995d): `src/command_list/`,
+  `hooks/command_list.cpp`'s bodies, `CommandList::AllocateSlots`, the room
+  checks (`MarkersFit`, `ChunksFit`, the post effects' and scene target's
+  `Room`/`Ready`, `CanRecord`...) and their fallbacks, the `command_list`
+  parameter of `draws::frame` and the marker helpers, ~2,600 lines of old
+  recorders in `scenery_lists/model_draws.cpp`, `car_draw/part_batches.cpp`,
+  and `--native_command_list`, `--native_allocate_slots`,
+  `--log_slot_callers`, `--log_recording_by_pass`. `Scene::Scene` no longer
+  allocates the list (its +8 object keeps its vtable and zeros);
+  `Scene::Update` no longer flips it. Functions never reached in play that
+  wrote the list are named stops (`base::Unreached`, logs and aborts): the
+  ten CommandList entries and `CommandList::Init`, `RecordObject`,
+  `RecordSceneLights`, `Model::RecordShape`, `RecordShapeDepth`,
+  `SceneryModel::RecordShape`, `Model::RecordMaterials`, the scene lights'
+  projectors and directions, `Accessory::RecordEntry`, `DrawShape` and
+  `DrawShapes`, `821356B0`, the lifted kind-1 primitives (`8217C4C0`,
+  `8217A758`) and debug text (`8258BFA0`, `8258C0B8`), and
+  `FramePasses::RecordConstants`/`RecordSamplers`. A live draw refusing a
+  material logs "not drawn" (first 10).
+
+Left: `schema/command_list.h` (the lifted originals and batch_020 use it);
+the pass lists the render queue makes and destroys; the shader port tools
+(`glsl/compile_game.py`, `tools/shader_port/`) still write the deleted
+generated headers; `scene_frame::Apply` ignores the vertex shader, pixel
+shader and constants ops whose recorders stay; `Buffers_OnDrawnRange` has
+no callers; the D3D11 backend's `SetShaderListener` and `generated_id_frag*`
+are unused.
+
+The check, an attract race's 150 frames from tick 300
+(`--merge_draws=true --max_fps=30 --native_renderer_dump_at_tick=300
+--tick_replay_dump_frames=150`) against the flicker baseline
+(`out/flicker/base`), pixels whose largest channel differs by more than 0.1:
+the build before part 2 gives 51 frames differing, at most 39 scattered
+pixels; after each of the four parts the same 51 frames with the same
+counts, 0 error lines, the race at 30 ticks/s. One run of the last build
+gave 11 more frames (the off-ramp chevron's flash out of phase, a band
+~30 px tall); the next run gave the 51 again, so that one is timing (the
+flipbook steps a tick counter), not the change.
 
 ### Step 4's state (2026-12-18)
 
@@ -969,3 +1050,7 @@ projector and fit matrices over +144.
   program, state and textures from the game thread, the replay bridges and
   the ported shaders removed; frames match the replay's (0.00% and 0.01% of
   pixels differing by more than 0.02 at ticks 240 and 450).
+- 2026-12-18: step 5's part 2 done ("Step 5's state (2026-12-18)"): the
+  frame's order in the packet, the command list, the render queue's command
+  handling, the replay, the translated game shaders and interpolation's
+  draw-state code deleted; the 150 frames from tick 300 as before.

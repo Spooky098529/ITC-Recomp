@@ -878,15 +878,14 @@ game through a virtual pad (`pad_record.py`, `scripted_run.sh`), for test
 runs past the title screen, and (since 2026-11-22) by tick with a state
 digest (`tick_replay.sh`: the same game tick for tick, compared with a
 baseline).
-`docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04;
-`--tick_replay=on`, on by default since 2026-12-04 on `speedup-misc`,
-`off` for the old per-frame passes; made for 60 fps on a low-end test PC): in
-races the main thread runs only logic passes, and the render thread draws
-each tick's frame once, keeps it at the `gpu::Backend` boundary
-(`native/kept_frame.*`), and draws the in-between frames from it alone,
-with interpolation's blends, the glow's weight, the needles' poses and the
-sprites' corners patched in at each frame's amount (`check` compares
-instead).
+`docs/tick-replay.md` is the tick replay (on `tick-replay`, 2026-12-04):
+in races the main thread runs only logic passes, and the render thread drew
+each tick's frame once, kept it at the `gpu::Backend` boundary and drew the
+in-between frames from it with interpolation's blends patched in. Since the
+shader rework's step 5 (2026-12-18, on `merged-objects`) the kept frame,
+interpolation's draw-state code and their flags (`--tick_replay`,
+`--interpolate_draw_state`, `--force_even_frame_pace`) are gone: frames above
+30 fps repeat the tick's frame until step 6's new interpolation.
 `docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
 the hot paths without byte swapping: the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).
@@ -917,7 +916,12 @@ per-material table) is superseded, kept as history.
 2026-12-17) for the game logic drawing through our renderer instead of the
 360's command queue: data kept on the GPU (uploaded once, re-sent when its
 owner changes it), conventional hand-written shaders, system by system, the
-course first; step 0 measured what doesn't need re-sending.
+course first; step 0 measured what doesn't need re-sending. Since step 5
+(2026-12-18) the game draws only through our packet (`src/draws/`): the
+command list (`src/command_list/`, `CommandList::AllocateSlots`), the render
+queue's chunk walk, the replay (`graphics/replay_commands.*`,
+`native/passes.cpp`'s draw path), the translated game shaders and the
+vertex arena are deleted ("Step 5's state" there).
 Read the relevant section before changing anything, and keep it up to
 date as you learn things.
 
@@ -985,7 +989,7 @@ G="$PWD/itc/Import Tuner Challenge (USA)"; B=itc_recomp/out/build/linux-amd64-re
 XDG_DATA_DIRS=/usr/local/share:/usr/share \
   $B/itc --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false \
-  --log_fps=true --interpolate_draw_state=true <diagnostic flags>
+  --log_fps=true <diagnostic flags>
 ```
 
 - Test runs use the command above (the docs' "standard flags"), which
@@ -1086,8 +1090,10 @@ texture animations (flashing lights, signs, the off-ramp chevron), the
 minimap triangle's flashing, the car's reflections, buildings' lighting,
 play time and the glow (bloom; `src/interpolation/glow.cpp`, v0.3.9) are all done. Interpolation is
 on by default (marked experimental in `itc.toml`, which also turns logging
-off); `interpolate_draw_state = false` and `max_fps = 30` there give the
-original 30 fps.
+off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
+since the shader rework's step 5 (2026-12-18), interpolation's draw-state
+code is deleted with the replay it was built on (`interpolate_draw_state`
+is gone): frames above 30 fps repeat the tick's frame until step 6.
 Our renderer always draws the glow (`--glow`, the emulated GPU's switch
 from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
 defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in
