@@ -8,6 +8,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 
 #include "base/log.h"
 #include "c_runtime/arrays.h"
@@ -176,6 +177,8 @@ bool VehicleDestroyPhysics(uint32_t vehicle, uint32_t* r3) {
     return false;
   }
   ITC_NATIVE_RUNNING("sub_820B0E70 Vehicle::DestroyPhysics");
+  // Delta time's per-vehicle state (step_scale.h) goes with the physics.
+  EraseDeltaStepState(HVehicle(vehicle));
   if (object != 0) {
     uint32_t ignored = 0;
     CollisionWorldRemoveObject(object, &ignored);

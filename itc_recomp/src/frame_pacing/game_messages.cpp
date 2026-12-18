@@ -580,6 +580,13 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
           return list;
         }();
         if (!only.empty()) {
+          // Delta time (step 3b): the pass's simulation step, camera,
+          // camera passes and pose copy before the handlers that record
+          // (the race overlays), not only before Draw; the step runs once a
+          // pass (sim_step.cpp).
+          if (DeltaTimeOn()) {
+            SimStep_BeforeDraw(ctx, dispatcher);
+          }
           Deliver(ctx, dispatcher, message, &only);
         }
         continue;

@@ -5,6 +5,7 @@
 #include "car_physics/vehicle_host.h"
 
 #include "car_physics/float_ops.h"
+#include "car_physics/step_scale.h"
 
 #include "base/log.h"
 #include "c_runtime/math.h"
@@ -257,8 +258,18 @@ void VehicleTurnWheels(schema::VehicleData* h, [[maybe_unused]] uint32_t frame) 
     // The angle (+28) turned by the spin (+248).
     double d = Fmuls(double(hw->spin), double(h->dt));
     d = Fneg(d);
-    // The step reshaped past the limits.
-    if (d > high_limit) {
+    // The step reshaped past the limits (radians a 1/60 s step: with delta
+    // time's step, reshaped as the 1/60 s step's and given back its share).
+    if (DeltaStep()) {
+      const double share = StepScale(h);
+      double d60 = d / share;
+      if (d60 > high_limit) {
+        d60 = high_limit - d60 * high_slope;
+      } else if (d60 < low_limit) {
+        d60 = d60 * low_slope - high_limit;
+      }
+      d = d60 * share;
+    } else if (d > high_limit) {
       d = Fnmsubs(d, high_slope, high_limit);
     } else if (d < low_limit) {
       d = Fmsubs(d, low_slope, high_limit);

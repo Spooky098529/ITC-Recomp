@@ -285,6 +285,134 @@ consumer of the car's pose computed on the tick for drawing moved to every
 pass after the step (to be listed first: the timers swarm covered only the
 simulation).
 
+### Step 3a's state
+
+Done 2026-12-18 (not yet built or driven): the handling's per-step values
+without dt scale with the step. With `--delta_time=false` nothing changes:
+`VehicleSimStep` (run only with the flag on) opens a
+`car_physics::DeltaStepScope` around the physics step
+(`src/car_physics/step_scale.h`), and each conversion takes the original's
+constants and arithmetic unless `DeltaStep()` (so the flag on's fixed-step
+runs, `Settle` and the placement steps, keep them too). The scale is
+`StepScale()` = dt × 60 a physics step (1.0 at 1/60, ~0.42 at 144 fps, at
+most 1), `SubstepScale()` = `substep_dt` × 600 a substep (`substep_dt` is
+dt / 10 with the flag on, set by `VehicleSimStep`).
+
+- **Traction control** (`TractionControl`): the counter is a float kept
+  beside the vehicle (`DeltaStepState`), moved by ± the scale and kept to
+  0 .. 30; the field (a `u32` the replay snapshots copy) holds its whole
+  part, and a field that no longer matches (a snapshot's restore) is taken
+  back; the cut is 1 - the float / 30. `DeltaStepState` is kept by the
+  vehicle's address and erased by `Vehicle::DestroyPhysics`, so a vehicle
+  made later at that address doesn't inherit it.
+- **The clutch's** +0.05 a step (`UpdateGearbox`, both ramps): 0.05 × the
+  scale. **The CVT's** slew bounds (×0.99654 and ×1.00347 a step):
+  raised to the scale.
+- **The nitrous drain** (`UpdateEngineTorque`): the throttle × the scale.
+- **The turbo** (`UpdateTurbo`): the spool's 0.1 and the cap's 0.4 (also
+  the cap's pull after the blow-off's cut) as 1 - pow(1 - k, scale); the
+  blow-off's cut, a factor of boost a step (1 + (factor - 1) × 0.4: its
+  target moves with boost), raised to the scale; the blow-off's -3.0 and
+  + throttle × the scale; its opening test still looks two 1/60 s steps
+  ahead (a threshold).
+- **`steering_smoothed`** (`UpdateSteering`): pow(0.5, scale) kept, the
+  rest the clamped steering.
+- **The engine shake** (`UpdateAero`): the original's shake runs once each
+  whole 1/60 s step owed (a float of steps owed beside the vehicle), its
+  push × 1 / the scale (a force over the shorter step: the same impulse).
+- **`TurnWheels`' limit**: the step's angle reshaped as a 1/60 s step's
+  (divided by the scale, reshaped, multiplied back).
+- **The tire wear's cap** (`UpdateTireWear`): 0.05 × the scale (the wear
+  itself has dt).
+- **`unknown_2224`** (`UpdateDrivetrain`, a substep's): pow(0.2, the
+  substep scale) kept, the rest +2220.
+- **`UpdateTireForces`' minimum slip** (0.0006 / `substep_dt`): 0.0006 /
+  (1/600) = 0.36 m/s, as at the fixed step (shorter substeps raised it to
+  ~0.86 m/s at 144 fps and ~8.6 uncapped).
+- **`UpdateBackfire`'s cap** (5 + 4 × dt × count): 1/60 s in place of dt
+  (the charge runs down by dt a step, so its hold above 5 kept 4 × count
+  steps, not seconds).
+- **`UpdateBrakeHeat`'s fade build-up** (dead state): × the scale.
+- **The automatic gearbox's request 0x2000** is cleared from the input
+  record with the other edge flags after the tick's first step
+  (`VehicleSimStep` only; `VehicleTick` keeps it on both steps).
+- **`dt` and `inverse_dt`** stay pinned back to 1/60 and 60 after each
+  step: `AiDriver::ReadVehicle` keeps its fixed 60 for the yaw, and nothing
+  else reads them between steps (`ApplyInput` takes the step's dt).
+
+Left: `SolvePairs`' vertical push-out quarter (the collision world, now
+once a step: 1 - 0.75^(dt × 30) would keep a tick's); the pulse flags'
+latching (backfire, `blow_off_open`, `unknown_2281`/`2282`/`2248`); the
+edge flags below 30 fps (two ticks before one step); `brake_efficiency`
+and `oil_factor` on the tick; the physics step's lifted fallback (taken
+only when the collision world's callback isn't known) runs unscaled.
+
+### Step 3b's state
+
+Done 2026-12-18 (not yet built or driven): what's drawn from the cars'
+pose follows them on every pass. Most of it already did: `Car::TickUpdate`
+rewrites the draw block (+16's world, the wheels, +696 to +720) on every
+pass, and every car part, the headlight projectors, the car lighting's
+slots, the shadows and the minimap's markers are built from it at draw
+time. What lagged was the camera and the race overlays. With
+`--delta_time=false` nothing changes (each change is behind
+`DeltaTimeOn()`, or runs only from delta time's own per-pass code).
+
+- **The camera passes** (the likeliest cause of the interior's judder):
+  they were set from the viewports only by `Scenery::Update` (logic passes,
+  in `RaceScene::Update`) and `RecordHeadlightProjectors` (inside
+  `Scenery::Draw`, after `CarScene::Draw`), so on render-only passes the
+  cars (every part's matrices, the lamps' glows, the paint's view and eye,
+  the mirror's pass 3, the reflection map's 4 to 9) were drawn with the
+  last Draw's camera, one pass behind. `SimStep_BeforeDraw` now runs
+  `Scenery::Update`'s pass loop alone after the camera's step
+  (`course_scenery::RefreshCameraPasses`, split out of `Update` unchanged,
+  behind `hooks::CourseSceneryRefreshCameraPasses`; the table at
+  `0x82602F80` covers passes 0 to 10, 13, 16 and 19), also on passes whose
+  delta is banked (no step).
+- **The race overlays' order**: on a render-only pass their recording runs
+  in Update, before Draw, so `SimStep_BeforeDraw` is also called before
+  the render-only Update's handlers (`game_messages.cpp`; once a pass:
+  Draw's call finds it ran).
+- **The overlays' camera**: on a render-only pass that stepped, the passes
+  just set are kept for the recording instead of the logic pass's
+  (`SimStep_CurrentCameraPasses`, a bit a pass; the rest still put back as
+  the logic pass had them, then everything as Draw left it).
+- **The marker above opponents**: moved for the recording by its car's
+  body movement since the logic pass (`OverlayTick`, the cars' positions
+  noted after the logic pass's updates), its camera position (+272) by the
+  followed car's, then put back (`per_frame_logic.cpp`).
+- **The light trails** (`ParticlesB`, the head and tail lights' particles,
+  points 4-7): `ParticlesB::Update` moves each particle by its velocity
+  (+16) once a tick; for a render-only recording every particle is moved by
+  that times the tick's share simulated so far (`SimStep_TickFraction`),
+  then put back. No emission, `rand` or counter on render-only passes.
+- **The motion blur's previous view-projection**: on a render-only pass
+  that stepped (no history reset), taken between the pair (+8144 at 0,
+  +8080 at 1) by the tick's share, so the blur stays a tick long instead
+  of growing to two through each tick (`post_effects/record.cpp`).
+- **The cockpit dials' gauges** read on every pass (`InputsFor`), since
+  `TickUpdate` writes them on every pass.
+- **The look-back**: `DirectorCameraUpdate` sets view 0's state again when
+  the latest `DirectorUpdate` did (the tick's button 0x80), so holding it
+  no longer flickers at 30 Hz.
+
+Left (ranked by what's seen):
+
+1. Check it in a drive and with `--log_camera_pass_records`: which passes
+   are set where (a pass outside the table that the cars use, if any, would
+   still be one Draw old).
+2. The light sprites (`UpdateLightSprites`, points 4-7) aren't moved:
+   `LightSprite::Show` never ran in play (the vehicle's +2504 stays 0).
+   The skid-mark `Trail` and the exhausts' `ParticlesC` keep their tick
+   positions (rare, and small).
+3. The marker and the trails are moved by translation only (the car's
+   turn within a tick isn't applied to the marker's offset).
+4. The glow's and the screen objects' speed (`RaceScene::Update`'s
+   follow) are set once a tick; not checked whether they step.
+5. The intro (view 3) and cutscene (view 5) cameras stay at 30 Hz by
+   design; `Scenery::Update`'s visible lists use the tick's eye.
+
 ## Left for later
 
 - **Recorded inputs** (the user's call, 2026-12-18: fix later): attract

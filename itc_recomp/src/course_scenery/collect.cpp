@@ -320,15 +320,9 @@ uint32_t CollectModels(uint32_t stack, uint32_t manager, uint32_t view,
   return r3;
 }
 
-uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
-                const UpdateRegisters& registers, bool native_queue) {
-  ITC_NATIVE_RUNNING("sub_820F4558 Scenery::Update");
+uint32_t RefreshCameraPasses(const Calls& calls, uint32_t frame) {
   constexpr uint32_t kCameraPassUpdate = 0x820A3978;
-  const uint32_t frame = stack - 208;
-  guest::StoreU32(frame, stack);
-  const Manager m(manager);
-  const uint32_t list_a = m.list_a_pool_address(), list_b = m.list_b_pool_address();
-  const double far = Viewport(ViewportOf(0)).far_distance();
+  uint32_t set = 0;
   // The camera passes the table names, set from their viewports when enabled.
   for (uint32_t i = 0; i < 14; i++) {
     const schema::SceneryViewMask record = ViewMaskAt(i);
@@ -341,7 +335,20 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
     guest::StoreU32(from_viewport, frame);
     const uint32_t args[1] = {pass};
     calls.call(calls.user, kCameraPassUpdate, args, 1, from_viewport, 0x820AA534);
+    set |= 1u << (record.camera_pass() & 31);
   }
+  return set;
+}
+
+uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
+                const UpdateRegisters& registers, bool native_queue) {
+  ITC_NATIVE_RUNNING("sub_820F4558 Scenery::Update");
+  const uint32_t frame = stack - 208;
+  guest::StoreU32(frame, stack);
+  const Manager m(manager);
+  const uint32_t list_a = m.list_a_pool_address(), list_b = m.list_b_pool_address();
+  const double far = Viewport(ViewportOf(0)).far_distance();
+  RefreshCameraPasses(calls, frame);
   ListClear(list_a);
   ListClear(list_b);
   // A list sorted and cut to its cap when above 1 item; `limit` before the

@@ -712,6 +712,10 @@ void DirectorResume(uint32_t director, uint32_t frame,
 
 namespace {
 
+// Whether the latest DirectorUpdate set view 0's state for the look-back
+// (DirectorCameraUpdate sets it again; delta time only, step 3b).
+bool g_look_back = false;
+
 // DirectorUpdate's end, the cameras' own update (DirectorCameraUpdate), with
 // `first` viewport 0 as DirectorUpdate read it at its start.
 void CameraUpdate(const Director& d, const schema::Viewport& first,
@@ -778,7 +782,8 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
   if (int32_t(mode) != int32_t(d.view())) {
     calls.set_mode(mode);
   }
-  if ((buttons & 0x80) && d.view() == 0) {
+  g_look_back = (buttons & 0x80) && d.view() == 0;
+  if (g_look_back) {
     d.set_view0_state(1);
   }
   if (d.view() == 1) {
@@ -795,7 +800,14 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
 }
 
 void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls) {
-  CameraUpdate(Director(director), G::viewports().first(), calls);
+  const Director d(director);
+  // The look-back held as of the tick's buttons: view 0's state set again
+  // (the chase camera clears it at each use), so the view looks back on
+  // every pass, not only on logic passes.
+  if (g_look_back && d.view() == 0) {
+    d.set_view0_state(1);
+  }
+  CameraUpdate(d, G::viewports().first(), calls);
 }
 
 }  // namespace camera_modes

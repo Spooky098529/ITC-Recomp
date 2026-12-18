@@ -306,6 +306,25 @@ void hooks::CourseSceneryUpdate(lifted::Regs& ctx) {
 }
 ITC_COURSE_SCENERY(820F4558, hooks::CourseSceneryUpdate(ctx))
 
+uint32_t hooks::CourseSceneryRefreshCameraPasses(lifted::Regs& ctx) {
+  ctx.fpscr.disableFlushMode();
+  const uint64_t lr = ctx.lr;
+  const uint32_t stack = ctx.r1.u32;
+  const uint32_t frame = stack - 208;
+  guest::StoreU32(frame, stack);
+  GuestCalls call{&ctx};
+  const Calls calls{&call, [](void* user, uint32_t function, const uint32_t* args, int count,
+                              uint32_t frame, uint32_t back) {
+                      const uint32_t r3 = CallGuest(user, function, args, count, frame, back);
+                      static_cast<GuestCalls*>(user)->ctx->fpscr.disableFlushMode();
+                      return r3;
+                    },
+                    SceneryLoads()};
+  const uint32_t set = course_scenery::RefreshCameraPasses(calls, frame);
+  ctx.lr = lr;
+  return set;
+}
+
 // AnimationSet::FindByTexture (sub_82146A38) has no adapter (removed
 // 2026-11-13, B7 loop): its only caller in play, LightGroups::Draw, calls
 // its plain C++.

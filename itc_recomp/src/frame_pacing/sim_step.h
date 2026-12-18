@@ -42,9 +42,21 @@ void SimStep_NoteDirector(uint32_t director);
 // RaceScene::Update ran on this logic pass.
 void SimStep_NoteScene(uint32_t scene);
 
-// GameMessages' dispatch, before delivering Draw on `dispatcher`: on a
-// render-only pass in a simulating race, the pass's simulation steps, the
-// camera's update (views 0, 1, 2 and 4) and the pose's copy.
+// GameMessages' dispatch, before delivering Draw on `dispatcher` (and,
+// since step 3b, before a render-only pass's Update handlers, so the race
+// overlays record after the step; once a pass either way): on a render-only
+// pass in a simulating race, the pass's simulation steps, the camera's
+// update (views 0, 1, 2 and 4), the camera passes set from the viewports
+// and the pose's copy.
 void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher);
+
+// On a render-only pass whose camera passes SimStep_BeforeDraw has set from
+// the viewports after its steps, those passes (bit n: pass n; the race
+// overlays then record with them instead of the logic pass's); else 0.
+uint32_t SimStep_CurrentCameraPasses();
+// How far into the next tick the simulation is: the simulated time since the
+// latest logic pass's steps, in ticks (0 to 1). Meaningful on a render-only
+// pass that stepped (SimStep_CurrentCameraPasses not 0).
+double SimStep_TickFraction();
 
 }  // namespace frame_pacing

@@ -42,6 +42,11 @@ void CourseSceneryDraw(lifted::Regs& ctx);
 // saves made, then the plain C++ (its guest calls putting flush-to-zero back
 // off); r3 as the original leaves it, lr put back.
 void CourseSceneryUpdate(lifted::Regs& ctx);
+// Delta time's render-only passes (frame_pacing/sim_step.cpp): Scenery::
+// Update's camera passes alone (course_scenery::RefreshCameraPasses), from a
+// 208-byte frame below r1; lr and r1 put back. Returns the passes set, a bit
+// each.
+uint32_t CourseSceneryRefreshCameraPasses(lifted::Regs& ctx);
 
 // The calls the course scenery's plain C++ makes into code that takes the
 // context, as its adapters make them (for native callers elsewhere: the

@@ -9,6 +9,8 @@
 #include "base/unreached.h"
 #include "game_messages.h"
 #include "frame_pacing/per_frame_logic.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "lifted/originals.h"
@@ -30,7 +32,9 @@
 #include "race_overlays/race_overlays.h"
 #include "race_overlays/updates.h"
 #include "schema/game_modes.h"
+#include "schema/car_physics.h"
 #include "schema/race_overlays.h"
+#include "vehicle_accessors/vehicle_accessors.h"
 #include "sprites/world_sprites.h"
 
 #include "base/flags.h"
@@ -469,6 +473,127 @@ std::vector<uint8_t> g_overlay_cameras;  // as of the logic pass's overlays
 // (kept from pass to pass rather than allocated on each).
 std::vector<uint8_t> g_overlay_cameras_current;
 
+// Delta time (docs/delta-time.md, step 3b; only with --delta_time). The car
+// overlays place their children on the tick (CarOverlays::Update, logic
+// passes only), while the cars move on every pass. On a render-only pass
+// that stepped, the recording moves what follows a car to this pass and puts
+// it back after, so no tick state changes: the marker above opponents by its
+// car's body movement since the logic pass (its camera position, +272, by
+// the followed car's), and the light trails' particles (ParticlesB) by the
+// share of their per-tick velocity the next tick would give them.
+struct OverlayTick {
+  uint32_t overlay = 0;
+  bool has_own = false, has_followed = false;
+  float own[3] = {};       // its car's body position (view slot +128)
+  float followed[3] = {};  // the followed car's (view slot 0)
+};
+std::array<OverlayTick, 25> g_overlay_ticks;
+// The words moved for a recording, put back after it (address, old bits).
+std::vector<std::pair<uint32_t, uint32_t>> g_overlay_moved;
+
+// The body position of the car of `overlays`' view `slot`; false without one.
+bool OverlayBodyPosition(uint32_t overlays, uint32_t slot, float out[3]) {
+  const uint32_t view = race_overlays::View(overlays, slot);
+  if (view == 0) {
+    return false;
+  }
+  const uint32_t vehicle = schema::OverlayView(view).vehicle();
+  if (vehicle == 0) {
+    return false;
+  }
+  const uint32_t body = schema::Vehicle(vehicle).body().address;
+  if (body == 0) {
+    return false;
+  }
+  const uint32_t position = vehicle_accessors::RigidBodyPosition(body);
+  for (uint32_t k = 0; k < 3; k++) {
+    out[k] = guest::LoadFloat(position + 4 * k);
+  }
+  return true;
+}
+
+// `address`'s three floats moved by `by` (each kept to put back).
+void MoveForRecording(uint32_t address, const float by[3]) {
+  for (uint32_t k = 0; k < 3; k++) {
+    const uint32_t at = address + 4 * k;
+    const uint32_t bits = guest::LoadU32(at);
+    g_overlay_moved.emplace_back(at, bits);
+    guest::StoreFloat(at, std::bit_cast<float>(bits) + by[k]);
+  }
+}
+
+// On a logic pass, after the updates: each car overlay's cars' positions.
+void NoteOverlayTick(uint32_t index, uint32_t overlay, const schema::CarOverlaysData* car) {
+  OverlayTick& tick = g_overlay_ticks[index];
+  tick = {};
+  if (car == nullptr) {
+    return;
+  }
+  tick.overlay = overlay;
+  tick.has_own = OverlayBodyPosition(overlay, schema::CarOverlays(overlay).view_slot(), tick.own);
+  tick.has_followed = OverlayBodyPosition(overlay, 0, tick.followed);
+}
+
+// On a render-only pass that stepped, before the recordings: the car
+// overlay's marker and light trails moved to this pass.
+void MoveOverlayForRecording(uint32_t index, uint32_t overlay, double fraction) {
+  const OverlayTick& tick = g_overlay_ticks[index];
+  if (tick.overlay != overlay) {
+    return;
+  }
+  const schema::CarOverlays self(overlay);
+  float now[3];
+  const uint32_t marker = self.marker_bits();
+  if (marker != 0) {
+    const schema::Marker m(marker);
+    if (tick.has_own && OverlayBodyPosition(overlay, self.view_slot(), now)) {
+      const float by[3] = {now[0] - tick.own[0], now[1] - tick.own[1], now[2] - tick.own[2]};
+      MoveForRecording(schema::OverlaySpriteEntry(m.sprite_address()).position_address(), by);
+    }
+    if (tick.has_followed && OverlayBodyPosition(overlay, 0, now)) {
+      const float by[3] = {now[0] - tick.followed[0], now[1] - tick.followed[1],
+                           now[2] - tick.followed[2]};
+      MoveForRecording(m.camera_position_address(), by);
+    }
+  }
+  // The light trails: ParticlesB::Update moves each particle by its velocity
+  // (+16) once a tick; here by that times the tick's share simulated so far.
+  const uint8_t* effects = self.particles_b();
+  for (uint32_t i = 0; i < 4; i++) {
+    uint32_t effect;
+    std::memcpy(&effect, effects + 4 * i, 4);
+    effect = __builtin_bswap32(effect);
+    if (effect == 0) {
+      continue;
+    }
+    const schema::ParticlesB b(effect);
+    const int32_t capacity = int32_t(b.capacity());
+    const int32_t count = int32_t(b.count());
+    const int32_t oldest = int32_t(b.oldest());
+    constexpr int32_t kMostEntries =
+        int32_t((schema::ParticlesB::kSize - 128) / schema::ParticlesBEntry::kSize);
+    if (capacity <= 0 || capacity > kMostEntries || count <= 0 || count > capacity ||
+        oldest < 0 || oldest >= capacity) {
+      continue;
+    }
+    for (int32_t n = 0; n < count; n++) {
+      const schema::ParticlesBEntry entry(b.entries_address() +
+                                          uint32_t((oldest + n) % capacity) *
+                                              schema::ParticlesBEntry::kSize);
+      // One particle fits in an entry (48 bytes from +128 of 176).
+      if (entry.particle_count() == 0) {
+        continue;
+      }
+      const schema::OverlayParticle particle(entry.particle_address());
+      const uint32_t velocity = particle.velocity_address();
+      const float by[3] = {float(guest::LoadFloat(velocity + 0) * fraction),
+                           float(guest::LoadFloat(velocity + 4) * fraction),
+                           float(guest::LoadFloat(velocity + 8) * fraction)};
+      MoveForRecording(particle.position_address(), by);
+    }
+  }
+}
+
 // An overlay's slot 4 or 5 by its address: the car overlays' update and
 // recording (CarOverlays::Update sub_82126220, CarOverlays::Record
 // sub_82122958) straight to their plain C++ as their entries
@@ -514,19 +639,32 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
   uint8_t* cameras = guest::Pointer(kCameraPasses);
   std::vector<uint8_t>& current = g_overlay_cameras_current;
+  // Delta time (step 3b): on a render-only pass that stepped, the camera
+  // passes set from the viewports after the step are kept for the
+  // recording (the others put back as the logic pass had them), and the
+  // children that follow a car are moved to this pass (below).
+  const bool delta_time = frame_pacing::DeltaTimeOn();
+  const uint32_t current_passes =
+      delta_time && render_only ? frame_pacing::SimStep_CurrentCameraPasses() : 0;
   if (!render_only) {
     g_overlay_cameras.assign(cameras, cameras + kCameraPassesBytes);
   } else {
     current.assign(cameras, cameras + kCameraPassesBytes);
     if (g_overlay_cameras.size() == kCameraPassesBytes) {
       std::memcpy(cameras, g_overlay_cameras.data(), kCameraPassesBytes);
+      for (uint32_t pass = 0; pass < 21; pass++) {
+        if ((current_passes >> pass) & 1) {
+          std::memcpy(cameras + 592 * pass, current.data() + 592 * pass, 592);
+        }
+      }
     }
   }
   // The original's stack frame (stwu r1,-112(r1)), so the overlays' stack
   // temporaries are at the same addresses on every pass (camera products are
   // keyed by their operands' addresses).
   guest::StackFrame frame(ctx, 112);
-  auto for_each_overlay = [&](uint32_t slot) {
+  // (`step`: what's done for each overlay; the slot calls by default.)
+  auto for_each_overlay = [&](uint32_t slot, auto step) {
     for (uint32_t i = 0; i < kOverlayCount; i++) {
       // The list is RaceMode's +157552 (bytes kept in the guest's order) in
       // play: read in place, the race mode found inline each time (an update
@@ -543,20 +681,43 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
       if (overlay == 0) {
         continue;
       }
-      ctx.r3.u64 = overlay;
       // The car overlays are host objects since E5 step 4: their vtable
       // word their own (a lone member, the host's order), else through the
       // handle.
       const auto* car = static_cast<const schema::CarOverlaysData*>(
           memory::HandleOwn(overlay, &schema::kCarOverlaysLayout));
+      if (slot == 0) {
+        step(i, overlay, car);
+        continue;
+      }
+      ctx.r3.u64 = overlay;
       const uint32_t vtable = car ? car->vtable : guest::VtableWord(overlay);
       CallOverlaySlot(ctx, guest::LoadU32(vtable + slot));
     }
   };
+  const auto none = [](uint32_t, uint32_t, const schema::CarOverlaysData*) {};
   if (!render_only) {
-    for_each_overlay(kUpdateSlot);
+    for_each_overlay(kUpdateSlot, none);
+    if (delta_time) {
+      for_each_overlay(0, [](uint32_t i, uint32_t overlay, const schema::CarOverlaysData* car) {
+        NoteOverlayTick(i, overlay, car);
+      });
+    }
   }
-  for_each_overlay(kRecordSlot);
+  if (current_passes != 0) {
+    g_overlay_moved.clear();
+    const double fraction = frame_pacing::SimStep_TickFraction();
+    for_each_overlay(0, [fraction](uint32_t i, uint32_t overlay, const schema::CarOverlaysData*) {
+      MoveOverlayForRecording(i, overlay, fraction);
+    });
+  }
+  for_each_overlay(kRecordSlot, none);
+  if (current_passes != 0) {
+    for (auto it = g_overlay_moved.rbegin(); it != g_overlay_moved.rend(); ++it) {
+      guest::StoreU32(it->first, it->second);
+    }
+    g_overlay_moved.clear();
+  }
   if (render_only) {
     std::memcpy(cameras, current.data(), kCameraPassesBytes);
   }

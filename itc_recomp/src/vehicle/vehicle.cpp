@@ -7,6 +7,7 @@
 
 #include "car_physics/car_physics.h"
 #include "car_physics/float_ops.h"
+#include "car_physics/step_scale.h"
 
 #include "ai_drivers/ai_drivers.h"
 #include "base/log.h"
@@ -1336,8 +1337,11 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
   };
   VehicleApplyInput(v, input, input_frame, steer, dt);
   {
+    // The edge flags act on the tick's first step: shift up and down, the
+    // nitrous toggle and (unlike VehicleTick, where it acts on both steps)
+    // the automatic gearbox's request 0x2000.
     const schema::CarInput in(input);
-    in.set_flags(in.flags() & 0xFFFFFFFCu & ~0x10000u);
+    in.set_flags(in.flags() & 0xFFFFFFFCu & ~0x10000u & ~0x2000u);
   }
   // The substeps cover this step: substep_dt is dt / substep_count (fixed at
   // 1/600 for 1/60 steps), or the suspension's -dv/dt and the tire forces'
@@ -1346,6 +1350,9 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
   const float substep_dt = h->substep_dt;
   h->substep_dt = float(dt / double(h->substep_count));
   if (cp::CollisionWorldCallbackKnown()) {
+    // The per-step values without dt scale with this step
+    // (car_physics/step_scale.h).
+    const cp::DeltaStepScope scaled;
     cp::VehiclePhysicsStep(h, dt, f - 112, [&](uint32_t address) {
       GuestRegisters r;
       r.r3 = v;
@@ -1359,8 +1366,9 @@ void VehicleSimStep(uint32_t vehicle, uint32_t racer, double dt, uint32_t frame,
   }
   h->substep_dt = substep_dt;
   // BeginStep's dt and 1/dt pinned to the fixed step's: the AI reads
-  // inverse_dt once a tick for its yaw (AiDriver::ReadVehicle), which a
-  // varying step would scale (step 3 gives it a fixed 60).
+  // inverse_dt once a tick for its yaw (AiDriver::ReadVehicle) and keeps the
+  // fixed 60 it was written for; nothing else reads them between steps (the
+  // physics step sets both again, ApplyInput takes `dt`).
   h->dt = G::step_seconds();
   h->inverse_dt = float(Fdivs(Lfs(kOne), double(G::step_seconds())));
   VehicleUpdateTrackPositions(v, f - 112);

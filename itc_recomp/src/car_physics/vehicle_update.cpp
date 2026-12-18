@@ -6,6 +6,7 @@
 
 #include "car_physics/float_ops.h"
 #include "car_physics/host_body.h"
+#include "car_physics/step_scale.h"
 #include "car_physics/vehicle_rdata.h"
 
 #include "base/log.h"
@@ -17,6 +18,7 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstring>
 
@@ -165,29 +167,39 @@ void VehicleTractionControl(schema::VehicleData* h, uint32_t frame) {
   const double limit = double(h->traction_limit);
   const double slip = Fmuls(Fadds(double(b->slip_long), double(a->slip_long)), half);
   const double spin = Fabs(Fadds(double(b->spin), double(a->spin)));
-  bool rising = false;
-  if (slip > limit) {
-    const double threshold = rdata::Float(0x82000D44);
-    if (Fmuls(spin, half) > threshold) {
-      rising = true;
+  const double threshold = rdata::Float(0x82000D44);
+  const bool rising = slip > limit && Fmuls(spin, half) > threshold;
+  double counted;
+  if (DeltaStep()) {
+    // Delta time's step (step_scale.h): the counter a float moved by the
+    // step's share of 1 and kept to 0 .. 30; the field holds its whole part.
+    DeltaStepState& state = DeltaStepStateOf(h);
+    if (h->traction_counter != uint32_t(state.traction)) {
+      state.traction = float(h->traction_counter);
+    }
+    double t = double(state.traction);
+    t = rising ? std::min(t + StepScale(h), 30.0) : std::max(t - StepScale(h), 0.0);
+    state.traction = float(t);
+    h->traction_counter = uint32_t(state.traction);
+    counted = double(state.traction);
+  } else {
+    if (rising) {
       const int32_t count = int32_t(h->traction_counter + 1);
       h->traction_counter = uint32_t(uint32_t(count));
       // The count against the same threshold (as the original).
       if (IntegerFloat(count) > threshold) {
         h->traction_counter = uint32_t(30);
       }
+    } else {
+      const int32_t count = int32_t(h->traction_counter - 1);
+      h->traction_counter = uint32_t(uint32_t(count));
+      if (count < 0) {
+        h->traction_counter = uint32_t(0);
+      }
     }
-  }
-  if (!rising) {
-    const int32_t count = int32_t(h->traction_counter - 1);
-    h->traction_counter = uint32_t(uint32_t(count));
-    if (count < 0) {
-      h->traction_counter = uint32_t(0);
-    }
+    counted = IntegerFloat(int32_t(h->traction_counter));
   }
   const double per = rdata::Float(0x820029EC);
-  const int32_t count = int32_t(h->traction_counter);
-  const double counted = IntegerFloat(count);
   const double one = kOneValue;
   const double rest = Fnmsubs(counted, per, one);
   const double zero = kZeroValue;
@@ -298,7 +310,10 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
       const double left = double(h->nitrous_value);
       if (!(left == zero) && throttle > rdata::Float(0x82001BE4)) {
         const double boost = Fmuls(double(h->nitrous_factor), throttle);
-        const double rest = Fsubs(left, throttle);
+        // The drain: the throttle a 1/60 s step (its share of it with
+        // delta time's step).
+        const double rest =
+            DeltaStep() ? Fsubs(left, throttle * StepScale(h)) : Fsubs(left, throttle);
         h->nitrous_value = float(rest);
         torque = Fmuls(boost, torque);
         if (!(rest > zero)) {
@@ -382,7 +397,10 @@ void VehicleUpdateBrakeHeat(schema::VehicleData* h) {
       continue;
     }
     double fade = Fdivs(Fsubs(t, fade_from), double(HCarData(data)->brake_heat_limit));
-    fade = Fmadds(fade, fade_rate, double(h->brake_fade));
+    // The build-up: 0.2 x the excess a 1/60 s step (no reader of the fade
+    // in src/; scaled anyway with delta time's step).
+    fade = Fmadds(fade, DeltaStep() ? fade_rate * StepScale(h) : fade_rate,
+                  double(h->brake_fade));
     h->brake_fade = float(fade);
     if (fade < zero) {
       fade = zero;
@@ -442,8 +460,11 @@ void VehicleUpdateBackfire(schema::VehicleData* h, uint32_t frame) {
   const int64_t count = int32_t(h->unknown_2524);
   h->backfire_charge = float(charge);
   const double counted = IntegerFloat(count);
-  const double full =
-      Fmadds(Fmuls(dt, counted), rdata::Float(0x820021F8), rdata::Float(0x820021F4));
+  // The cap's margin above 5 is a 1/60 s step's (the charge, which runs
+  // down by dt a step, holds above 5 for 4 x the count steps): 1/60 s in
+  // place of dt with delta time's step.
+  const double full = Fmadds(Fmuls(DeltaStep() ? rdata::Float(0x820029E8) : dt, counted),
+                             rdata::Float(0x820021F8), rdata::Float(0x820021F4));
   const double ready = rdata::Float(0x820021F4);
   if (charge < zero) {
     charge = zero;
@@ -510,7 +531,9 @@ void VehicleUpdateTireWear(schema::VehicleData* h, uint32_t frame) {
     // The four wheels' shares (the original's frame + 80 to + 92, zeroed):
     // host floats.
     float shares[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    const double cap = rdata::Float(0x82002204);
+    // The cap is a 1/60 s step's (0.05): its share with delta time's step.
+    const double cap = DeltaStep() ? rdata::Float(0x82002204) * StepScale(h)
+                                   : rdata::Float(0x82002204);
     const double scale = rdata::Float(0x82001FBC);
     const double mode2 = rdata::Float(0x8200299C);
     const double mode1 = rdata::Float(0x820029A0);
@@ -681,9 +704,16 @@ bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame) {
   if (!(stored < clamped)) {
     clamped = full < stored ? full : stored;
   }
-  const double smoothed = Fadds(double(h->steering_smoothed), clamped);
   const double v384 = double(h->ground_velocity_x);
-  h->steering_smoothed = float(Fmuls(smoothed, rdata::Float(0x82001BE4)));
+  if (DeltaStep()) {
+    // Half kept a 1/60 s step: pow(0.5, the step's share) kept.
+    const double kept = PerStep(rdata::Float(0x82001BE4), StepScale(h));
+    h->steering_smoothed =
+        float(double(h->steering_smoothed) * kept + clamped * (1.0 - kept));
+  } else {
+    const double smoothed = Fadds(double(h->steering_smoothed), clamped);
+    h->steering_smoothed = float(Fmuls(smoothed, rdata::Float(0x82001BE4)));
+  }
   const double k = Fdivs(v384, double(HCarData(h->car_data)->wheelbase));
   h->unknown_3116 = float(Fmuls(k, stored));
   return true;
@@ -852,8 +882,14 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
   pressure = Fmuls(pressure, throttle);
   const double floor = rdata::Float(0x82002A14);
   const double target = throttle == zero ? floor : Fadds(boost, pressure);
-  const double rate = rdata::Float(0x82002A10);
-  double now = Fmadds(Fsubs(target, boost), rdata::Float(0x82001FBC), boost);
+  // The spool's 0.1 and the cap's 0.4 are a 1/60 s step's lerps: with
+  // delta time's step, 1 - pow(1 - k, the step's share) (`rate` too below).
+  const bool scaled = DeltaStep();
+  const double rate = scaled ? 1.0 - PerStep(1.0 - rdata::Float(0x82002A10), StepScale(h))
+                             : rdata::Float(0x82002A10);
+  const double spool = scaled ? 1.0 - PerStep(1.0 - rdata::Float(0x82001FBC), StepScale(h))
+                              : rdata::Float(0x82001FBC);
+  double now = Fmadds(Fsubs(target, boost), spool, boost);
   h->boost = float(now);
   if (now > cap) {
     now = Fmadds(Fsubs(cap, now), rate, now);
@@ -865,11 +901,15 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
   h->blow_off_open = uint8_t(0);
   if (ecd->blow_off != 0) {
     // The blow-off valve.
+    // -3.0 or + the throttle a 1/60 s step (their share with delta time's).
+    const double share = scaled ? StepScale(h) : 1.0;
     double held;
     if (throttle == zero) {
-      held = Fsubs(double(h->blow_off), rdata::Float(0x820021E4));
+      held = scaled ? Fsubs(double(h->blow_off), rdata::Float(0x820021E4) * share)
+                    : Fsubs(double(h->blow_off), rdata::Float(0x820021E4));
     } else {
-      held = Fadds(double(h->blow_off), throttle);
+      held = scaled ? Fadds(double(h->blow_off), throttle * share)
+                    : Fadds(double(h->blow_off), throttle);
     }
     h->blow_off = float(held);
     double clamped;
@@ -888,6 +928,9 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
         Fmuls(Fsubs(max_boost, one), half) < current && throttle == zero &&
         boost > current &&
         !(double(h->unknown_2220) < Fmuls(double(ecd->rev_limit), half))) {
+      // The test looks two 1/60 s steps ahead with delta time's step too
+      // (a threshold, not a rate); the cap's pull below takes the scaled
+      // `rate`.
       const double limit = Fmuls(max_boost, half);
       const double factor = Fmadds(clamped, rdata::Float(0x82002A08), one);
       double grown = current;
@@ -899,7 +942,12 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
         }
       }
       if (h->blow_off_open != 0) {
-        double cut = Fmadds(Fmsubs(factor, current, current), rate, current);
+        // The cut multiplies boost by 1 + (factor - 1) x 0.4 a 1/60 s step
+        // (its target moves with boost): with delta time's step, that
+        // factor raised to the step's share.
+        double cut = scaled ? current * PerStep(1.0 + (factor - 1.0) * rdata::Float(0x82002A10),
+                                                StepScale(h))
+                            : Fmadds(Fmsubs(factor, current, current), rate, current);
         h->boost = float(cut);
         if (cut > cap) {
           cut = Fmadds(Fsubs(cap, cut), rate, cut);
@@ -1069,7 +1117,10 @@ uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame) {
       wr.SetU(kWheelLongitudinalForce2, wr.U(kWheelLongitudinalForce));
       continue;
     }
-    const double low = Fdivs(least, double(h->substep_dt));
+    // 0.0006 / the substep: 0.36 m/s at the 1/600 s substep, kept at that
+    // with delta time's step (shorter substeps would raise it).
+    const double low = Fdivs(least, DeltaStep() ? rdata::Float(0x820029E4)
+                                                : double(h->substep_dt));
     if (low > slip) {
       slip = low;
     }
@@ -1288,6 +1339,20 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   const double c = rdata::Float(0x820021F4);
   const double one = kOneValue;
   double amount = Fmadds(Fsubs(one, peak), c, rdata::Float(0x82001FBC));
+  // With delta time's step (step_scale.h) the shake below, a 1/60 s step's,
+  // runs once each whole 1/60 s step owed, its push x 1 / the step's share
+  // (the push is a force over this shorter step: the same impulse).
+  double push_share = 1.0;
+  if (DeltaStep()) {
+    DeltaStepState& state = DeltaStepStateOf(h);
+    const double owed = double(state.shake_steps) + StepScale(h);
+    if (owed < 1.0) {
+      state.shake_steps = float(owed);
+      return r3;
+    }
+    state.shake_steps = float(owed - 1.0);
+    push_share = 1.0 / StepScale(h);
+  }
   const double phase = Fmadds(rpm, c, double(h->engine_shake));
   h->engine_shake = float(phase);
   amount = Fmuls(amount, per);
@@ -1298,7 +1363,10 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   const int32_t count = h->engine_shake_count;
   const int32_t step = count % 4;
   if (step == 0 || step == 2) {
-    const double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
+    double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
+    if (DeltaStep()) {
+      push *= push_share;
+    }
     const vl::Vector shake = {float(zero), float(push), float(zero), float(one)};
     AddToHVec(h->wheel_accumulators_0_x, shake);
     AddToHVec(h->wheel_accumulators_1_x, shake);

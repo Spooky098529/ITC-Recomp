@@ -28,6 +28,8 @@
 #include "base/unreached.h"
 #include "draws/frame/frame.h"
 #include "draws/shadows/shadows.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "draws/post/post.h"
 #include "matrix_math/matrix_math.h"
 #include "models/model.h"
@@ -350,6 +352,21 @@ uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur, const RecordCalls& call
     uint32_t words[16];
     for (uint32_t i = 0; i < 16; i++) {
       words[i] = Load(source + 4 * i);
+    }
+    // Delta time (docs/delta-time.md, step 3b): on a render-only pass that
+    // stepped, the camera is part of a tick past the logic pass, so the
+    // previous tick's matrix gives a blur up to two ticks long. The matrix a
+    // tick back is taken between the pair instead (the previous tick's at 0,
+    // the tick's at 1), keeping the 30 fps blur's length.
+    if (!logic && mb.no_history() == 0 && frame_pacing::DeltaTimeOn() &&
+        frame_pacing::SimStep_CurrentCameraPasses() != 0) {
+      const float t = float(frame_pacing::SimStep_TickFraction());
+      const uint32_t tick = mb.view_projection_address();
+      for (uint32_t i = 0; i < 16; i++) {
+        const float before = std::bit_cast<float>(words[i]);
+        const float now = std::bit_cast<float>(Load(tick + 4 * i));
+        words[i] = std::bit_cast<uint32_t>(before + (now - before) * t);
+      }
     }
     draws::shadows::SetOldViewProjection(words);
   }

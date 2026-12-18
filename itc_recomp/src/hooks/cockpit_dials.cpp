@@ -259,7 +259,10 @@ PoseInputs InputsFor(uint32_t car) {
   uint64_t logic_passes = 0, render_only_passes = 0;
   frame_pacing::GameMessages_PassCounts(logic_passes, render_only_passes);
   CarDials& dials = g_cars[car];
-  if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0) {
+  // With delta time Car::TickUpdate writes the gauges (+696 to +720) on
+  // every pass (docs/delta-time.md, step 3b): read on every pass too.
+  if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0 ||
+      frame_pacing::DeltaTimeOn()) {
     // +696 to +720 read at once (one lookup of the car's host object), each
     // gauge's word taken from there.
     uint32_t w[(kGaugeOffsets.back() - kGaugeOffsets.front()) / 4 + 1];
@@ -279,7 +282,8 @@ PoseInputs InputsFor(uint32_t car) {
                     dials.has_before};
   if (frame_pacing::DeltaTimeOn()) {
     // Delta time moves the car's draw block on every pass (docs/delta-time.md,
-    // step 2): the needles placed on its pose now, the gauges kept per tick.
+    // step 2): the needles placed on its pose now (and, since step 3b, the
+    // gauges read now, above).
     inputs.world = inputs.tick = LoadMatrix(car + kCarWorld);
   }
   return inputs;

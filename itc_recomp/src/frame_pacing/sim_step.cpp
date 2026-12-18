@@ -7,6 +7,7 @@
 #include "frame_pacing/game_messages.h"
 #include "frame_pacing/time_step.h"
 #include "hooks/camera_modes.h"
+#include "hooks/course_scenery.h"
 #include "hooks/race_update.h"
 #include "hooks/race_world.h"
 #include "schema/camera_modes.h"
@@ -40,6 +41,12 @@ uint32_t g_director = 0;
 uint32_t g_scene = 0;
 // The pass the last steps ran on (so a pass never steps twice).
 uint64_t g_ran_pass = ~uint64_t(0);
+// The render-only pass whose camera passes were last set from their
+// viewports after the steps, and which (SimStep_CurrentCameraPasses).
+uint64_t g_cameras_pass = ~uint64_t(0);
+uint32_t g_cameras_set = 0;
+// The simulated time since the latest logic pass's steps (SimStep_TickFraction).
+double g_since_logic = 0.0;
 
 // --log_sim_steps.
 struct PassStats {
@@ -149,6 +156,7 @@ void SimStep_NoteWorld(uint32_t world, int steps, double step_dt) {
   g_world = world;
   g_world_dispatcher = GameMessages_CurrentDispatcher();
   g_ran_pass = GameMessages_PassNumber();
+  g_since_logic = 0.0;
   Note(false, step_dt * steps, steps);
   LogStats();
 }
@@ -159,6 +167,17 @@ void SimStep_NoteDirector(uint32_t director) {
 
 void SimStep_NoteScene(uint32_t scene) {
   g_scene = scene;
+}
+
+uint32_t SimStep_CurrentCameraPasses() {
+  if (!GameMessages_IsRenderOnlyPass() || g_cameras_pass != GameMessages_PassNumber()) {
+    return 0;
+  }
+  return g_cameras_set;
+}
+
+double SimStep_TickFraction() {
+  return std::clamp(g_since_logic * double(kTicksPerSecond), 0.0, 1.0);
 }
 
 void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
@@ -202,7 +221,14 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
   const double dt = GetTimeDelta();
   const int steps = SimStep_Count(dt);
   if (steps == 0) {
-    // Under the delta's floor: banked for the next pass, nothing moved.
+    // Under the delta's floor: banked for the next pass, nothing moved. The
+    // camera passes still set from the viewports (unchanged since the last
+    // pass's), for the race overlays' recording (step 3b).
+    if (g_scene != 0) {
+      g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
+      g_cameras_pass = GameMessages_PassNumber();
+    }
+    g_ran_pass = GameMessages_PassNumber();
     Note(true, 0.0, 0);
     LogStats();
     return;
@@ -217,9 +243,17 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
     }
   }
   if (g_scene != 0) {
+    // The camera passes from the viewports the camera just moved, as
+    // RaceScene::Update's Scenery::Update sets them on a logic pass (step
+    // 3b): the cars' draws, the race overlays' recordings and everything
+    // else before Scenery::Draw would otherwise use the passes the last
+    // Draw left (a pass behind the car and the camera).
+    g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
+    g_cameras_pass = GameMessages_PassNumber();
     hooks::RaceUpdateSimTickUpdate(ctx, g_scene);
   }
   g_ran_pass = GameMessages_PassNumber();
+  g_since_logic += dt;
   Note(true, dt, steps);
   LogStats();
 }
