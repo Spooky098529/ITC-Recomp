@@ -417,11 +417,8 @@ set(ITC_SOURCES
     src/graphics/resources.cpp
     src/hooks/video_output.cpp
     src/graphics/video_output.cpp
-    src/hooks/device_shaders.cpp
-    src/graphics/device_shaders.cpp
-    src/hooks/render_queue.cpp
+    src/hooks/draw_order.cpp
     src/hooks/direct_calls.cpp
-    src/graphics/render_queue.cpp
     src/hooks/post_effects.cpp
     src/post_effects/post_effects.cpp
     src/post_effects/create.cpp
@@ -742,6 +739,8 @@ set(ITC_SOURCES
     src/models/memory_blocks.cpp
     src/models/xpr.cpp
     src/models/texture_provider.cpp
+    src/hooks/ptr_vector.cpp
+    src/models/ptr_vector.cpp
     src/models/model.cpp
     src/models/shader_pairs.cpp
     src/models/part_model.cpp
@@ -850,7 +849,6 @@ set(ITC_SOURCES
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
-    src/debug/nan_key_log.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
@@ -862,6 +860,7 @@ set(ITC_SOURCES
     src/gpu/frame_time_log.cpp
     src/gpu/block_arena.cpp
     src/draws/draws.cpp
+    src/draws/draw_order.cpp
     src/draws/test_draw.cpp
     src/draws/course_meshes.cpp
     src/draws/course_frame.cpp

@@ -8,6 +8,8 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "debug/menu_selection_scan.h"
+#include "draws/draw_order.h"
 #include "framework/run_loop.h"
 #include "graphics/video_output.h"
 #include "schema/frame_driver.h"
@@ -124,14 +126,12 @@ void FlipPrimitiveWord() {
 
 void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls) {
   ITC_NATIVE_RUNNING("sub_820988C8 Scene::Update");
-  const Scene s(scene);
   FlipPrimitiveWord();
-  const uint32_t queue = s.render_queue_address();
-  calls.set_register(30, scene + 8);  // (the original's r30: the old list's address)
-  calls.set_register(31, queue);
-  calls.call(s.render_queue_vtable().flip(), queue, std::nullopt, std::nullopt, 0x82098910);
-  calls.call(s.render_queue_vtable().clear_recording(), queue, std::nullopt, std::nullopt,
-             0x82098924);
+  // The render queue's Flip (a word nothing read) and ClearRecording: the
+  // draw order's places dropped, inside --find_menu_selection's wrap.
+  debug::MenuSelectionScan_Before();
+  draws::DrawOrder::Get().Clear();
+  debug::MenuSelectionScan_After("call", 0x8258ED78);
 }
 
 uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
@@ -146,10 +146,8 @@ uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
           ? GetVideoOutput(interface)
           : calls.call(target, interface, std::nullopt, std::nullopt, 0x82098968);
   calls.set_register(31, video_output);
-  const Scene s(scene);
-  const uint32_t queue = s.render_queue_address();
-  calls.call(s.render_queue_vtable().replay(), queue, uint64_t(device),
-             uint64_t(video_output), 0x82098994);
+  // The render queue's Replay: the frame's draws.
+  draws::DrawOrder::Draw();
   return video_output;
 }
 

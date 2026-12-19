@@ -13,8 +13,6 @@
 #include "lifted/entries.h"
 #include "lifted/originals.h"
 
-#include "graphics/device_shaders.h"
-#include "graphics/render_queue.h"
 #include "graphics/resources.h"
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
@@ -149,41 +147,6 @@ ITC_DIRECT_ENTRY(8235A720) {
     return;
   }
   ctx.r3.u64 = graphics::XGSetTextureHeaderEx(args);
-}
-
-// --- The render queue's pass lists (docs/functions/device-shaders.md) ---
-
-// PassList::Clear: r3 the list, left as it came.
-ITC_DIRECT_ENTRY(8258EB38) { graphics::device_shaders::PassListClear(ctx.r3.u32); }
-
-// PassList::PassList: r3 the list (returned), r4 the items, r5 the buckets.
-// Its host arrays; where operator new[] would take its error path (counts
-// past the 32-bit sizes, never asked for), the program stops (no fallback
-// original since the host-order plan's last pass).
-ITC_DIRECT_ENTRY(82590B38) {
-  const uint32_t list = ctx.r3.u32;
-  if (!graphics::device_shaders::PassListConstruct(list, ctx.r4.u32, ctx.r5.u32)) {
-    ITC_LOG_ERROR("PassList::PassList: counts past the allocation's size ({}, {})", ctx.r4.u32,
-                  ctx.r5.u32);
-    std::abort();
-  }
-  ctx.r3.u64 = list;
-}
-
-// PtrVector::Insert: r3 the answer's address (returned), r4 the vector, r5
-// where, r6 the value's address; the original where InsertN refuses, or
-// where PushBack's adapter wouldn't allocate (hooks::ModelsNativeLifetime).
-ITC_DIRECT_ENTRY(825911C8) {
-  const std::optional<uint32_t> answer =
-      hooks::ModelsNativeLifetime()
-          ? graphics::render_queue::PtrVectorInsert(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
-                                                    ctx.r6.u32)
-          : std::nullopt;
-  if (!answer) {
-    lifted::original::c825911C8(ctx);
-    return;
-  }
-  ctx.r3.u64 = *answer;
 }
 
 // --- The stand's scene model holders (docs/functions/stand-models.md): their

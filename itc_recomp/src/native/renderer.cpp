@@ -698,10 +698,10 @@ Renderer* GetRenderer() {
 
 }  // namespace native
 
-void render::DrawQueue(uint32_t queue) {
+void render::DrawQueue() {
   native::g_commands_seen = true;
   if (native::Renderer* renderer = native::GetRenderer()) {
-    renderer->passes().DrawQueue(queue);
+    renderer->passes().DrawQueue();
   }
 }
 

@@ -6,6 +6,7 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "draws/draw_order.h"
 #include "frame_driver/frame_driver.h"
 #include "graphics/video_output.h"
 #include "schema/frame_driver.h"
@@ -212,7 +213,9 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
   }
   guest::StoreU8(list + 52, 0);
   calls.set_register(30, queue);
-  calls.render_queue_construct(queue);
+  // The render queue: only its vtable word, for the game's calls through it
+  // (draws/draw_order.h).
+  draws::DrawOrder::Construct(queue);
   const uint32_t interface = init.framework_interface().address;
   s.set_framework_interface(interface);
   const uint32_t driver = calls.vcall(interface, 4, 0, 0, 0x82098AE8);
@@ -232,7 +235,8 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
       G::set_primitive_declaration_ready(1);
     });
   });
-  calls.vcall(queue, 0, Load(frame + 80), 0, 0x82098B2C);
+  // The queue's Init: the device's targets kept for kRestoreTargets.
+  draws::DrawOrder::Get().SaveDefaultTargets(Load(frame + 80));
   ColorRectSetTargets(queue, list);
   DrawGlobalsInit(0x200000, 16384, calls);
   G::set_scene_list(list);

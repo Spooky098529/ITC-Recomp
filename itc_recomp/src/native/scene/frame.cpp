@@ -3,6 +3,7 @@
 #include "native/scene/frame.h"
 
 #include "guest.h"
+#include "draws/draw_order.h"
 #include "hooks/title_screen.h"
 #include "movies/movie.h"
 #include "native/refcount.h"
@@ -15,23 +16,21 @@ namespace native::scene_frame {
 namespace {
 
 constexpr uint32_t kSavedSurfaces = 0x8296BD60;  // the game's saved set (its command 34's)
-constexpr uint32_t kRestoreSet = 0x82970BC0;     // the render targets its command 29 restores
 
 float Float(uint32_t bits) { return std::bit_cast<float>(bits); }
 
 // The game's command 29's work: by the mask's bits 0-3 the render targets
-// 0-3 set from the saved set at [0x82970BC0] (+0 to +12), and by bit 7 the
-// depth surface from its +16.
+// 0-3, and by bit 7 the depth surface, set back to the set the device had at
+// boot (draws::DrawOrder::SaveDefaultTargets; the game's queue kept it).
 void RestoreSurfaceSet(uint32_t mask) {
+  const draws::DrawOrder& order = draws::DrawOrder::Get();
   for (uint32_t target = 0; target < 4; target++) {
     if (mask & (1u << target)) {
-      const uint32_t set = guest::LoadU32(kRestoreSet);
-      render::SetRenderTarget(target, guest::LoadU32(set + 4 * target));
+      render::SetRenderTarget(target, order.DefaultTarget(target));
     }
   }
   if (mask & 0x80) {
-    const uint32_t set = guest::LoadU32(kRestoreSet);
-    render::SetDepthTarget(guest::LoadU32(set + 16));
+    render::SetDepthTarget(order.DefaultDepth());
   }
 }
 

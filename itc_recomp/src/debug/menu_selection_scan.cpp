@@ -239,10 +239,10 @@ void MenuSelectionScanAfter(const char* kind, uint32_t id) {
 
 }  // namespace debug
 
-// Wrapped to name them in --find_menu_selection's log. Scene::Update's two
-// screen calls (slot 6 and slot 2 of the render queue at scene + 64,
-// sub_8258E5E0 and sub_8258ED78) are wrapped in their adapters
-// (src/hooks/render_queue.cpp); others below. Inside the wrap, the work is
+// Wrapped to name them in --find_menu_selection's log. Scene::Update's
+// clear of the draw order (the render queue's slot 2, sub_8258ED78) is
+// wrapped where it's called (src/frame_driver/frame_driver.cpp, and its
+// entry in src/hooks/draw_order.cpp); others below. Inside the wrap, the work is
 // its plain C++ (`step`, src/sound_cues/manager_update.h) with
 // --native_audio_manager_update, else the original.
 #define ITC_MENU_SCAN_WRAP(address, step)                   \
