@@ -875,8 +875,7 @@ bool Passes::State::CreateMovieResources(gpu::Extent2D extent) {
   return true;
 }
 
-void Passes::DrawMovie(uint32_t device,
-                       const MoviePlanes& planes) {
+void Passes::DrawMovie(const MoviePlanes& planes) {
   State& s = *state_;
   if (s.movie_failed || !planes.width || !planes.height) {
     return;
@@ -1150,8 +1149,7 @@ void Passes::EndTiling(uint32_t flags, uint32_t destination,
   s.tiling = false;
 }
 
-void Passes::FrontBufferResolve(uint32_t device,
-                                uint32_t front_buffer) {
+void Passes::FrontBufferResolve(uint32_t front_buffer) {
   debug::phases::Scope phase(debug::phases::kRenderClearsResolves);
   State& s = *state_;
   uint32_t object = render::BoundTargets().color[0];
@@ -1165,12 +1163,10 @@ void Passes::FrontBufferResolve(uint32_t device,
     s.logged_front = true;
     Surface surface = object ? ReadSurface(object) : Surface{};
     uint32_t format = front_buffer ? guest::LoadU32(front_buffer + 28 + 4) & 0x3F : 0;
-    ITC_LOG_INFO("native renderer: front buffer resolve: device {:08X} (ours {:08X}), render "
-                 "target 0 {:08X} (pitch {}, MSAA {}, format {}, EDRAM base {}), into {:08X}: "
-                 "{}x{} format {}",
-                 device, guest::LoadU32(kDevicePointer), object, surface.pitch, surface.msaa,
-                 surface.format, surface.edram_base, front_buffer, s.front_extent.width,
-                 s.front_extent.height, format);
+    ITC_LOG_INFO("native renderer: front buffer resolve: render target 0 {:08X} (pitch {}, "
+                 "MSAA {}, format {}, EDRAM base {}), into {:08X}: {}x{} format {}",
+                 object, surface.pitch, surface.msaa, surface.format, surface.edram_base,
+                 front_buffer, s.front_extent.width, s.front_extent.height, format);
   }
 }
 

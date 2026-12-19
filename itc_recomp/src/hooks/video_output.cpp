@@ -88,7 +88,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8258D998) {
   uint32_t video_output = ctx.r3.u32;
   uint32_t front_buffer =
       guest::LoadU32(video_output + 4 * (68 + guest::LoadU32(video_output + 268)));
-  native::Renderer_FrontBufferResolve(guest::LoadU32(video_output + 140), front_buffer);
+  native::Renderer_FrontBufferResolve(front_buffer);
   if (!ITC_FLAG(native_front_buffer_resolve)) {
     lifted::original::c8258D998(ctx);
     return;

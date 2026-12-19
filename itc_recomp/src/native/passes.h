@@ -64,13 +64,11 @@ class Passes {
     const uint8_t* u = nullptr;
     const uint8_t* v = nullptr;
   };
-  void DrawMovie(uint32_t device,
-                 const MoviePlanes& planes);
-  // The frame's end (sub_8258D998): the game resolves render target 0 of
-  // `device` whole into a front buffer texture (`front_buffer`, its fetch
-  // constant at +28). That target is then shown.
-  void FrontBufferResolve(uint32_t device,
-                          uint32_t front_buffer);
+  void DrawMovie(const MoviePlanes& planes);
+  // The frame's end (sub_8258D998): the game resolves render target 0
+  // whole into a front buffer texture (`front_buffer`, its fetch constant
+  // at +28). That target is then shown.
+  void FrontBufferResolve(uint32_t front_buffer);
   // Ends the frame's drawing and puts what's to be shown into the image
   // `shown()` returns: the frame resolved to the front buffer, or with
   // show_resolve >= 0 that resolve of the frame's destination (a debugging
