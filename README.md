@@ -9,11 +9,9 @@ Uses AI assistance (Claude Code).
 ## Features
 
 - **Native Vulkan and Direct3D 11 renderers.** The game is drawn with
-  Vulkan, or with Direct3D 11 on Windows (`renderer = "d3d11"` in `itc.toml`,
-  for GPUs and drivers where Vulkan doesn't work well).
-- **Frame interpolation in races.** Game logic still runs at its original
-  30 Hz, and frames are blended between ticks, so races play smoothly at an uncapped FPS (`--max_fps=0`), or with a cap set in `itc.toml` (`max_fps`). `max_fps = 30` there gives the original
-  30 fps game. Be aware that the internal game logic is still expecting a consistent 30hz update rate, if your machine cannot keep up, the game will run in slow motion.
+  Vulkan, or with Direct3D 11 on Windows
+- **Unlocked FPS** The game's engine has been reworked to support framerates above 30fps
+- **Broad Hardware Support** Runs on PCs from around 2010 and up + ARM
 
 ## Requirements
 
@@ -92,10 +90,7 @@ game hangs at startup with it; if it does, close it and start it again.
 
 ## Known limitations
 
-- Only races are interpolated; menus run at 30 fps, and HUD animations
-  advance at 30 Hz (including cockpit elements such as the tachometer).
-- Some 2d elements flicker when races are paused when unlocking the framerate, like logos above cars or smoke trails
-- Some timing issues remain, menu music sometimes doesn't play after finishing races that end with a load to the garage/parking area
+- Possible HFR bugs
 
 ## Reporting problems
 
