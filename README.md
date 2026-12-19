@@ -64,7 +64,6 @@ again.
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
-| `merge_draws` | Fewer draws a frame, for older PCs and handhelds (`false` by default; experimental). |
 | `filter_ui_sprites`, `ui_sprite_filter` | Filters the HUD's and menus' 2D elements above 720p (`true`, `"bilinear"` by default; also `"sharp_bilinear"` or `"bicubic"`). |
 | `replay_filters` | The attract mode's and replays' color filters (`true` by default). |
 | `smooth_chase_camera` | Smooths out the chase camera moving in and out at high speed (`false` by default: the game's own camera). |

@@ -923,7 +923,9 @@ code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
 cycles a tick), and the two checks (the tick replay and an attract race's
 state digest, both against a baseline from the build before a change).
 `docs/scenery-batches.md` is fewer draws for low-end PCs' draw-bound
-drivers (`--merge_draws`). The plan is merged objects (on `merged-objects`,
+drivers. The course's and the light trails' draws are always merged (the
+`merge_draws` setting, read by nothing since the shader rework's step 5,
+was removed 2026-12-19); the cars aren't merged since step 5. The plan is merged objects (on `merged-objects`,
 since 2026-12-16, its first section): a section's pieces grouped and drawn
 with the game's own shaders' layer versions, textures in arrays by class,
 each vertex's layers and texture offset in a copy of the streams; the

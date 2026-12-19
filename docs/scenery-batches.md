@@ -560,6 +560,10 @@ Game side (`src/scenery_lists/batches.*`, `model_draws.cpp`,
   in place of its draw: constants of type 0x40, one slot
   `{end_triangle, 0, 0, 0}`. After a segment's markers it records one
   draw of the segment's index buffer.
+- (Since removed: nothing read `merge_draws` after the shader rework's
+  step 5, and the setting went 2026-12-19. The course's and the light
+  trails' draws are always merged; the cars' merged parts went with step
+  5 and weren't redone, as they saved only ~45-60 draws a frame.)
 - `--merge_draws` (`merge_draws` in `itc.toml`, off by default, the
   user's call 2026-12-15) turns on all draw merging: the course's
   sections, the cars' parts and the light trails. Players opt in; it was
@@ -921,6 +925,10 @@ over 1/255, 4 over 32/255); `--tick_replay=check` as with the merge off
 Left: a drive; on by default.
 
 ### Set aside: the Fermi GPU's wrong course textures (2026-12-15)
+
+Obsolete: the table approach's renderer side this was about was removed
+2026-12-16 (b4aa646f); the course is drawn by the shader rework's own
+shaders since. Those haven't been looked at on the Fermi GPU yet.
 
 On the low-end test PC (Windows 7, the Fermi GPU, `--renderer=d3d11`), the
 merged course draws come out wrong. Under Wine with DXVK they look right,

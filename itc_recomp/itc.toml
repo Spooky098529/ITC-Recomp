@@ -117,12 +117,6 @@ msaa = "game"
 car_reflections = true
 hud_mirror = true
 
-# Draw merging (experimental): fewer draws a frame, for older PCs and
-# handhelds whose graphics driver is the limit. For now the course's
-# sections, the light trails and the shadows' and depth passes' pieces; the
-# cars' parts are being redone.
-merge_draws = false
-
 # Xbox 360 gamma: the console sends its picture through a gamma table made
 # for the kind of display it's connected to, so on a TV it looks darker
 # than here.

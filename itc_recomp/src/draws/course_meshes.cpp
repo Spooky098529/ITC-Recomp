@@ -121,7 +121,7 @@ bool g_any = false;              // g_pending not empty (read without the lock f
 }  // namespace
 
 bool Enabled() {
-  // Made for our course draws (with --merge_draws: the shapes' copies).
+  // Made for our course draws (the shapes' copies).
   return course_draws::Enabled();
 }
 

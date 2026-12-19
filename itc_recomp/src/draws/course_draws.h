@@ -9,7 +9,7 @@
 // group or lone material) given here.
 //
 // The only path (the step 3 flag is gone) where the course's meshes are
-// made: with --merge_draws (the shapes' copies, scenery_lists/batches.h).
+// made (the shapes' copies, scenery_lists/batches.h).
 // Game thread only.
 
 #pragma once

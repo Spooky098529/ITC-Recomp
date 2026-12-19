@@ -24,13 +24,6 @@
 #include <mutex>
 #include <unordered_map>
 
-ITC_FLAG_BOOL(merge_draws, false, "ITC",
-              "Draw merging (opt in): fewer draws a frame, for the driver's cost on older PCs. "
-              "For now the light trails (--merged_light_trails applies only with it on). The course's plans and copies "
-              "(merged objects, docs/scenery-batches.md) are made whatever it is: our course "
-              "draws are made from them (docs/shader-rework.md, step 5)");
-
-
 ITC_FLAG_BOOL(scenery_batches_main, true, "ITC",
               "--scenery_batches for the main passes' color draws (pass types 0-2)");
 ITC_FLAG_BOOL(scenery_batches_offset_pairs, true, "ITC",
