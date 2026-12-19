@@ -167,6 +167,19 @@ worth measuring is in [performance.md](performance.md).
 Runs pinned to one CPU (`taskset -c 0`) vary by about 15%. Only do them when
 the user agrees.
 
+## Measuring GPU memory
+
+The driver's per-process count is the figure to compare: on amdgpu,
+`drm-memory-vram` and `drm-memory-gtt` in `/proc/<pid>/fdinfo/*` of the
+`itc` process (summed over distinct `drm-client-id`), read during an
+attract race at 1280x720 (`--width=1280 --height=720`; the build folder's
+`itc.toml` gives another size). Sample it at the same seconds after launch
+in each run (12, 22 and 32 s were used): VRAM creeps ~3 MiB every 10 s in
+a race, and runs vary by 1-2 MiB. A frame dump reads images back and adds
+~50 MiB of GTT around its tick. `--log_memory_use=true` adds the renderer's
+own count by kind and the driver's budget line ([renderer.md](renderer.md),
+"GPU memory"). The measurements of the `less-vram` work are there too.
+
 ## The pad replay
 
 To drive the game past the title screen without the user (menus, a race,

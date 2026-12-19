@@ -373,14 +373,16 @@ image samples the same way. CPU untiling, staging use and the XPR preload
 shrink with the textures. The disk cache holds only shaders, so it doesn't
 interact.
 
-Measured 2026-12-19 (attract race, fdinfo VRAM, the `less-vram` build;
-"before" without the textures stored once in their layers):
+Measured 2026-12-19 (attract races, fdinfo VRAM, the final `less-vram`
+build, with the textures stored once and the smaller staging; `main`
+before the branch measured 461-467 MiB at 1280x720 and 618-625 MiB at
+1920x1080):
 
-| `texture_quality` | 1280x720 | before | 1920x1080 (before) | textures (renderer's count, 720p) |
+| `texture_quality` | 1280x720 | 1920x1080 | textures (renderer's count) | GTT |
 |---|---|---|---|---|
-| `high` | 364-370 MiB | 400-405 MiB | 543-547 MiB | 104 MB (136 before), layer arrays 41 MB |
-| `medium` | 271-276 MiB | 281-286 MiB | 425-429 MiB | 39 MB (48 before), layer arrays 12 MB |
-| `low` | 253-258 MiB | 257-262 MiB | 402-407 MiB | 27 MB (31 before), layer arrays 5 MB |
+| `high` | 363-370 MiB | 507-513 MiB | 104 MB, layer arrays 41 MB | 50 MiB |
+| `medium` | 271-276 MiB | 415-420 MiB | 39 MB, layer arrays 12 MB | 34 MiB |
+| `low` | 254-258 MiB | 397-402 MiB | 27 MB, layer arrays 5 MB | 26 MiB |
 
 The state digest is the same at every setting (the game logic doesn't see
 it); `high`'s frames are identical to before, and each setting's frames

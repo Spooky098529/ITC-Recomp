@@ -2478,7 +2478,11 @@ void TextureCache::MoveArray(gpu::Image* array, gpu::Image* to, uint32_t layers)
       ITC_LOG_WARN("native renderer: a texture in layer {} of a texture array cut to {} layers",
                    layer, layers);
       if (!s.LeaveHome(t, true)) {
+        // Its views are of the old array, destroyed after the frames in
+        // flight: they go with it.
+        s.RetireViews(t);
         t.home = nullptr;
+        t.home_layer = 0;
         t.loaded = false;  // loaded again if its memory still holds it
       }
       continue;

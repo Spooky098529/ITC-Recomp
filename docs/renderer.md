@@ -444,28 +444,53 @@ ships `off`):
 
 ## GPU memory
 
-Measured 2026-12-19 in attract races at 1280x720 with the defaults, from
-amdgpu's per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`): about
-408 MiB of VRAM and 82 MiB of GTT, ~490 MiB in all. The renderer's own
-count (the "GPU memory:" line, `native/gpu_memory.h`) said only ~335 MB
-then: it left out the course's and cars' mesh buffers, the uniform blocks
-and the swapchain, and counted the texture staging as GPU memory.
+### The `less-vram` work (2026-12-19)
 
-After the `less-vram` work (D32 depth without stencil, 16-bit mesh
-indices, layer arrays sized to their used layers, the velocity surfaces
-not made without motion blur, the tiled targets and movie planes freed when
-idle), the same attract race measures about 400-405 MiB of VRAM at
-1280x720 (from 461-467 MiB on the build before, measured beside it) and
-543-547 MiB at 1920x1080 (from 618-625), GTT unchanged at ~82 MiB, with
-the same state digest and frames. The renderer's `GPU` total there is
-~386 MB, against the driver's ~403 MB device-local.
+Measured in attract races (`attract_race.sh 40`, defaults) from amdgpu's
+per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`), sampled 12, 22
+and 32 s after launch; the baseline is `main` before the branch:
 
-Then the course's merged textures were stored once, in their layer arrays
-only ([textures.md](textures.md), "Stored once"), and the texture staging
-went from 32 to 16 MB a frame in flight (8 at `texture_quality = "medium"`,
-4 at `low`; "Uploads and staging" there): about 364-370 MiB of VRAM and
-50 MiB of GTT at 1280x720, the renderer's `GPU` total ~354 MB (textures
-104 MB, from 136), again with the same state digest and frames.
+| Resolution, `texture_quality` | VRAM before | VRAM now | GTT before | GTT now |
+|---|---|---|---|---|
+| 1280x720, `high` (the default) | 461-467 MiB | 363-370 MiB | 82 MiB | 50 MiB |
+| 1280x720, `medium` | | 271-276 MiB | | 34 MiB |
+| 1280x720, `low` | | 254-258 MiB | | 26 MiB |
+| 1920x1080, `high` | 618-625 MiB | 507-513 MiB | 82 MiB | 50 MiB |
+| 1920x1080, `medium` | | 415-420 MiB | | 34 MiB |
+| 1920x1080, `low` | | 397-402 MiB | | 26 MiB |
+
+At every setting the state digest matches the baseline's, and at `high`
+the frames are identical (`medium` and `low` are softer, as meant). What
+changed, by commit:
+
+- Depth targets are `D32Float` without stencil (nothing tests or writes
+  stencil), scene meshes take 16-bit indices where they fit, the velocity
+  surfaces aren't made with `--motion_blur=false`, the menus' tiled
+  targets are freed after 5 s without a tiling and the movies' planes after
+  2 s without a movie, and D3D11's fan index buffer is made only when a
+  fan is drawn. `images` went from ~155 to ~65 MB at 720p.
+- The renderer's "GPU memory:" line counts what it left out (meshes, the
+  block arena, the swapchain) and the driver's own count is logged beside
+  it ("driver memory:").
+- The layer arrays are sized to their used layers plus a quarter (not to
+  powers of two), trimmed when their top layers stay free, and freed when
+  their class empties (its course left).
+- `texture_quality` (`high`, `medium`, `low`; [textures.md](textures.md),
+  "Texture quality") drops the top mip levels of the course's and cars'
+  textures at load.
+- The course's merged textures are stored once, in their layer
+  ([textures.md](textures.md), "Stored once"): textures 136 -> 104 MB.
+- The texture staging is 16 MB a frame in flight (8 at `medium`, 4 at
+  `low`; was 32), with textures bigger than that loaded over several
+  frames.
+
+The renderer's own `GPU` total at 720p `high` is now ~354 MB (textures 104,
+mesh vertices 89, images 65, layer arrays 41, resolved 29, swapchain 14,
+mesh indices 10), against the driver's ~364-370 MiB device-local; before
+the branch its count (~388 MB) counted the staging as GPU memory and left
+out the meshes, the block arena and the swapchain.
+
+### The memory lines in the log
 
 **The "GPU memory:" line** (with `--log_memory_use` or `--log_gpu_memory`)
 counts what the renderer made, by kind, each with its MB and its number of
