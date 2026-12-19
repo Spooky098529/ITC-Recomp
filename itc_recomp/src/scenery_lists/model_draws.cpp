@@ -230,10 +230,12 @@ void LoadRunAt(const uint8_t* p, uint32_t count, uint32_t* out) {
     out[i] = __builtin_bswap32(v);
   }
 }
-uint32_t WordOf(simde__m128 v, int i) {
-  alignas(16) uint32_t lanes[4];
-  simde_mm_store_si128(reinterpret_cast<simde__m128i*>(lanes), simde_mm_castps_si128(v));
-  return lanes[3 - i];
+// The vector's four words in the translated code's order (word 0 from the
+// top lane): the lanes reversed in the register, then one store.
+void WordsOf(simde__m128 v, uint32_t* out) {
+  simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(out),
+                        simde_mm_shuffle_epi32(simde_mm_castps_si128(v),
+                                               SIMDE_MM_SHUFFLE(0, 1, 2, 3)));
 }
 simde__m128 Hi(simde__m128 a, simde__m128 b) {
   return simde_mm_castsi128_ps(
@@ -473,8 +475,8 @@ void NormalizeVectors(uint32_t count, const uint8_t* in, uint8_t* to) {
         simde_mm_andnot_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(scaled)),
         simde_mm_and_si128(simde_mm_castps_si128(is_zero), simde_mm_castps_si128(dot)));
     // The result's words in host order.
-    const simde__m128 r = simde_mm_castsi128_ps(result);
-    const uint32_t w[4] = {WordOf(r, 0), WordOf(r, 1), WordOf(r, 2), WordOf(r, 3)};
+    uint32_t w[4];
+    WordsOf(simde_mm_castsi128_ps(result), w);
     std::memcpy(to + 16 * i, w, 16);
   }
 }
@@ -550,8 +552,11 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
       const simde__m128 c = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
                             : aligned    ? VectorOfWords(corners + 4 * i)
                                          : VectorAt(corner & ~0xFu);
-#if defined(ITC_COMPAT_CPU) && !defined(__SSE4_1__)
-      // itc-compat.exe's dpps (base/simd_compat.h's DotProduct) for the four
+#if !defined(__SSE4_1__)
+      // Without SSE4.1 (itc-compat.exe, and ARM: simde's dp_ps there is a
+      // multiply and vaddvq_f32's pairwise (p0 + p1) + (p2 + p3), the same
+      // sums as dpps, but ~8 instructions a corner more than this), dpps
+      // (base/simd_compat.h's DotProduct on compat) for the four
       // columns at once: the point takes each dot product's lane 3, which
       // DotProduct sums as (p3 + p2) + (p1 + p0); here the four columns'
       // products (c times the column, as DotProduct multiplies) transposed,
@@ -586,12 +591,13 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
     }
   }
   for (int i = 0; i < 8; i++) {
-    const simde__m128 point = points[i];
-    const double w = double(AsFloat(WordOf(point, 3)));
+    uint32_t point[4];
+    WordsOf(points[i], point);
+    const double w = double(AsFloat(point[3]));
     const double scale = double(float(one / w));
-    double x = double(float(double(AsFloat(WordOf(point, 0))) * scale));
-    double y = double(float(double(AsFloat(WordOf(point, 1))) * scale));
-    const double z = double(float(double(AsFloat(WordOf(point, 2))) * scale));
+    double x = double(float(double(AsFloat(point[0])) * scale));
+    double y = double(float(double(AsFloat(point[1])) * scale));
+    const double z = double(float(double(AsFloat(point[2])) * scale));
     if (w < zero) {
       x = double(float(x * minus_one));
       y = double(float(y * minus_one));

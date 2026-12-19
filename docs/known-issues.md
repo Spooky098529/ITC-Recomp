@@ -123,6 +123,11 @@ known. Not looked into yet (log `itc_092.log` of that run).
 
 ## Microstutter while driving (found 2026-12-09)
 
+**Fixed by delta time** (the user, 2026-12-19): the microstutter was frame
+interpolation's, gone with the move to the delta time simulation
+(`docs/delta-time.md`). What follows is history. Minor stalls while assets
+stream in during a drive are a separate issue (the texture batches below).
+
 On the user's Windows 7 machine (Direct3D 11), races are smooth but have
 spells of microstutter while driving, possibly from the game streaming in
 the course. Not yet explained. `--log_slow_frames` (with

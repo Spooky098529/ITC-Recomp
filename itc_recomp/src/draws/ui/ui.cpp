@@ -12,6 +12,7 @@
 #include "base/log.h"
 #include "draws/draws.h"
 #include "gpu/types.h"
+#include "guest.h"
 #include "render/state.h"
 #include "schema/device_shaders.h"
 #include "schema/mode_tick.h"
@@ -234,9 +235,49 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   // triangles as a list.
   V strip[16];
   const uint32_t n = count < 16 ? count : 16;
+  const uint32_t positions = q.positions();
+  const uint32_t colors = q.colors();
+  const uint32_t coords = texture ? q.coords() : 0;
+  // Each array in plain memory (as it is in play): translated once, the
+  // positions' three floats swapped by one 16-byte load (its fourth word
+  // lands in the color, written after), the color's low bytes and the
+  // texture coordinates read from the pointers, the same bits as the views'
+  // LoadU32s below.
+  const uint8_t* pp = guest::PlainRange(positions, 16 * n);
+  const uint8_t* pc = guest::PlainRange(colors, 16 * n);
+  const uint8_t* pt = texture ? guest::PlainRange(coords, 16 * (n - 1) + 8) : nullptr;
+  if (pp && pc && (!texture || pt)) [[likely]] {
+    for (uint32_t i = 0; i < n; i++) {
+      V& v = strip[i];
+      const uint8_t* p = pp + 16 * size_t(i);
+#if defined(__SSE2__)
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(&v.x),
+                       guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))));
+#elif defined(__aarch64__)
+      vst1q_u8(reinterpret_cast<uint8_t*>(&v.x), vrev32q_u8(vld1q_u8(p)));
+#else
+      uint32_t w[3];
+      std::memcpy(w, p, 12);
+      v.x = std::bit_cast<float>(__builtin_bswap32(w[0]));
+      v.y = std::bit_cast<float>(__builtin_bswap32(w[1]));
+      v.z = std::bit_cast<float>(__builtin_bswap32(w[2]));
+#endif
+      const uint8_t* c = pc + 16 * size_t(i);
+      v.color = (uint32_t(c[15]) << 24) | (uint32_t(c[3]) << 16) | (uint32_t(c[7]) << 8) | c[11];
+      v.u = v.v = 0.0f;
+      if (texture) {
+        uint32_t uv[2];
+        std::memcpy(uv, pt + 16 * size_t(i), 8);
+        v.u = std::bit_cast<float>(__builtin_bswap32(uv[0]));
+        v.v = std::bit_cast<float>(__builtin_bswap32(uv[1]));
+      }
+    }
+    PutStrip(list, d, strip, n);
+    return;
+  }
   for (uint32_t i = 0; i < n; i++) {
-    const schema::UiMovieQuadPosition position(q.positions() + 16 * i);
-    const schema::UiMovieQuadColor color(q.colors() + 16 * i);
+    const schema::UiMovieQuadPosition position(positions + 16 * i);
+    const schema::UiMovieQuadColor color(colors + 16 * i);
     V& v = strip[i];
     v.x = position.x();
     v.y = position.y();
@@ -245,7 +286,7 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
               (uint32_t(color.green_low()) << 8) | color.blue_low();
     v.u = v.v = 0.0f;
     if (texture) {
-      const schema::UiMovieQuadCoord uv(q.coords() + 16 * i);
+      const schema::UiMovieQuadCoord uv(coords + 16 * i);
       v.u = uv.u();
       v.v = uv.v();
     }
