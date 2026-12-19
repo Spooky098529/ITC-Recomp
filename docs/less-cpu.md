@@ -19,7 +19,7 @@ Small, local fixes with a likely payoff:
 - The lit course shader's light-space reads behind the uniform branch (GPU 1).
 - D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1).
 - D3D11's per-draw vertex-info update nobody reads (D3D11 2).
-- SDL's 1 ms gamepad polling (Threads 6).
+- SDL's 1 ms gamepad polling (Threads 3; done).
 - `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 2; done).
 
 Larger structural wins:
@@ -480,7 +480,8 @@ timeout), the movie decoder (movies only) and the archive loader.
    inside Unlock (`xma.cpp:392-400`) on the audio threads, against a 42 ms
    queue. Fix: decode 100-200 ms up front and let `DecodeAhead` fill the
    rest; keep the decoder and reset it with `avcodec_flush_buffers`.
-3. **SDL polls every 1 ms while a gamepad is open.** Low-medium, worst on
+3. **Done (2026-12-19): the pads are updated in `Gamepads_Read`.**
+   **SDL polls every 1 ms while a gamepad is open.** Low-medium, worst on
    weak CPUs. `SDL_WaitEvent` (`app/main.cpp:185`) wakes ~1000 times a
    second to update joysticks (`thirdparty/SDL/src/events/SDL_events.c:60,1563`);
    `SDL_HINT_AUTO_UPDATE_JOYSTICKS` isn't set. Fix: set it to `"0"` and call
