@@ -971,9 +971,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
       backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, mesh->index_32bit);
-      backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
+      backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
+                           d.first_instance);
     } else {
-      backend_.Draw(d.vertex_count, 1, uint32_t(d.base_vertex), 0);
+      backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
     }
     drawn++;
     textures_bound += uint32_t(program->textures.size());

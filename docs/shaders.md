@@ -216,6 +216,13 @@ Check a generated header's first comment lines before regenerating it.
   `compile_scene.py cars` would undo this. Running it for another system
   doesn't touch this file.
 
+- **`generated_scene_sprites.h`, `generated_scene_sprites_hlsl.h`**: the
+  billboard program (variant 2, `k_scene_billboard_vs_0`, compiled alone
+  from `sprites/billboard.vert`) and its HLSL (`k_hlsl_scene_billboard_vs_0`,
+  written by hand, not through SPIRV-Cross; `kHlsl`'s 3) were added by
+  hand. `compile_scene.py sprites` would renumber `kHlsl` and replace the
+  HLSL with SPIRV-Cross's, which reads its base vertex from b4.
+
 ## Fixing a shader
 
 1. Find the program. `compile_scene.py --list` maps programs to shaders.

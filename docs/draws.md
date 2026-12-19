@@ -240,9 +240,8 @@ Limits:
 
 ## Light trails and other sprites (`draws/sprites/`)
 
-The light glows' billboards (`sprites/billboard_record.cpp`), the race
-overlays (`sprites/world_sprites.cpp`: the marker above opponents,
-smoke, particles, sparks, light sprites), the minimap's markers
+The race overlays (`sprites/world_sprites.cpp`: the marker above
+opponents, smoke, particles, sparks, light sprites), the minimap's markers
 (`minimap/minimap.cpp`) and the power graph's lines all build their
 vertices on the CPU (a 24-byte vertex: position, D3DCOLOR, UV). They call
 `draws::sprites::Add` with a transform (the object matrix times the pass's
@@ -252,6 +251,21 @@ Each `Add` is its own list, and `RecordMarker` wraps it in a chunk for the
 render queue. At the hand-over, a frame's sprite vertices become one
 frame mesh. The transform and material blocks are shared between draws
 with the same bytes.
+
+**The light glows' billboards are instanced**
+(`sprites/billboard_record.cpp`, `draws::sprites::AddBillboards`,
+`kProgramBillboard`): each light group is one draw of 6 vertices with an
+instance per light. The lights go in as the light file holds them (48
+bytes, host order, copied into the frame's vertices at a multiple of 48 so
+`first_instance` points at them), and block 1 holds the camera's values
+worked out once a draw (the view's right, up and forward times the forward
+scale, the eye, the size scale, the flattened look direction, the draw
+distance squared). `billboard.vert` builds each quad from the vertex index
+and drops a light the way `Billboards::BuildVertices` skipped it (no size,
+beyond the draw distance, behind the look direction) by placing it outside
+the clip volume. The game's vertex ring isn't used, so its room check
+(4,096 vertices a half) no longer drops lights. Its HLSL is written by hand
+(vs_4_0, `SV_VertexID`), for feature level 10_0.
 
 **Light trails are always merged**: `SpriteList::Record` draws a whole
 list (up to 500 sprites) as one triangle list, 6 vertices a sprite, in

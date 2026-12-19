@@ -54,6 +54,7 @@ struct Frame {
   uint64_t number = 0;
   BlockCache<4 * pass::kSlots> transforms;
   BlockCache<4 * material::kSlots> materials;
+  BlockCache<4 * billboard::kSlots> cameras;
   // This frame's vertices, and the draws (their lists) reading them.
   std::vector<Vertex> vertices;
   std::vector<uint32_t> lists;
@@ -91,6 +92,43 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   }
   const uint32_t list = OpenList(Target::kAny);
   f.vertices.insert(f.vertices.end(), vertices.begin(), vertices.end());
+  draws::Add(list, d);
+  f.lists.push_back(list);
+  return list;
+}
+
+uint32_t AddBillboards(const Sprite& sprite, const float* camera, const uint8_t* lights,
+                       uint32_t count) {
+  Frame& f = g_frame;
+  float transform[4 * pass::kSlots];
+  std::memcpy(transform, sprite.transform, sizeof(transform));
+  float material[4 * material::kSlots] = {float(sprite.alpha_func & 7), sprite.alpha_ref, 0, 0};
+  float camera_values[4 * billboard::kSlots];
+  std::memcpy(camera_values, camera, sizeof(camera_values));
+  // The lights at a multiple of their stride in the frame's vertices (a
+  // vertex's padding when needed), so the first instance points at them.
+  constexpr uint32_t kVerticesALight = instance::kStride / vertex::kStride;
+  if (f.vertices.size() % kVerticesALight != 0) {
+    f.vertices.emplace_back();
+  }
+  const size_t at = f.vertices.size();
+  f.vertices.resize(at + size_t(count) * kVerticesALight);
+  std::memcpy(f.vertices.data() + at, lights, size_t(count) * instance::kStride);
+  Draw d{};
+  d.program = Program::kSprites;
+  d.variant = kProgramBillboard;
+  d.state = sprite.state;
+  d.mesh = 0;  // the frame's mesh, given at the hand-over
+  d.base_vertex = 0;
+  d.vertex_count = 6;  // two triangles: the corners from the vertex index
+  d.instance_count = count;
+  d.first_instance = uint32_t(at / kVerticesALight);
+  d.topology = 3;
+  d.blocks[0] = f.transforms.Get(transform, f.number);
+  d.blocks[1] = f.cameras.Get(camera_values, f.number);
+  d.blocks[3] = f.materials.Get(material, f.number);
+  d.textures[0] = sprite.texture;
+  const uint32_t list = OpenList(Target::kAny);
   draws::Add(list, d);
   f.lists.push_back(list);
   return list;
