@@ -142,10 +142,11 @@ The renderer also logs some lines on its own: a stats line every 5 s, and a
 ## Comparing speed
 
 This PC holds the 144 fps cap, which hides differences. Compare frame rates
-**uncapped** (`--max_fps=0`), alternating the builds' runs:
+**uncapped** (`--max_fps=0`, with `--delta_time=true`: without it the game
+sets `max_fps` to 30), alternating the builds' runs:
 
 ```sh
-itc_recomp/tools/attract_race.sh 20 --max_fps=0
+itc_recomp/tools/attract_race.sh 20 --delta_time=true --max_fps=0
 ```
 
 Take the mean `fps` over the race's seconds 3 to 18. Runs vary by about

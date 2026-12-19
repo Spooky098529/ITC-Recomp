@@ -218,6 +218,9 @@ ITC_FLAG_BOOL(first_time_launch, false, "UI",
               "the game; it sets this back to false in itc.toml when it saves "
               "(docs/archived_docs/launcher.md)");
 
+ITC_FLAG_DECLARE(bool, delta_time);
+ITC_FLAG_DECLARE(int32_t, max_fps);
+
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
                 "writes it): log those with no entry in the dispatch table, and exit");
@@ -230,6 +233,12 @@ int main(int argc, char* argv[]) {
   base::flags::LoadConfig(exe_dir / "itc.toml");
   if (ITC_FLAG(first_time_launch) && app::StartLauncher(exe_dir, argc, argv)) {
     return 0;  // Windows: itcconfig runs beside us, and starts the game itself
+  }
+  // Without --delta_time the frames between ticks only redraw the tick's
+  // state, so the frame rate is 30, whatever --max_fps says
+  // (docs/less-threads.md, item 1).
+  if (!ITC_FLAG(delta_time)) {
+    ITC_FLAG(max_fps) = 30;
   }
   const app::Paths paths = app::ResolvePaths(exe_dir);
   app::SetUpLogging(exe_dir, paths, others);

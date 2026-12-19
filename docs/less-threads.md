@@ -56,7 +56,9 @@ tiling worker is gone, item 7).
 
 ## What to cut, by expected win on 2 cores
 
-1. **Races redraw the same tick up to `max_fps`.** High. With `delta_time`
+1. **Done (2026-12-19): without `delta_time`, `max_fps` is set to 30 at
+   start-up (`app/main.cpp`).** The survey's finding:
+   **Races redraw the same tick up to `max_fps`.** High. With `delta_time`
    off (the default) a race still releases render-only passes at the frame
    cap (`frame_pacing/time_step.cpp:152-165`, `FramePeriod` `65-71`). The
    shipped `itc_recomp/itc.toml` sets `max_fps = 144` with

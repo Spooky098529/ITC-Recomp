@@ -141,8 +141,9 @@ CPU-bound in races. Notes that still hold
 ## How to measure
 
 - **Frame rates uncapped and alternating.** This PC holds the 144 cap, so
-  compare with `--max_fps=0`: `itc_recomp/tools/attract_race.sh 20
-  --max_fps=0`, the mean `fps` over the race's seconds 3 to 18, alternating
+  compare with `--delta_time=true --max_fps=0` (without `delta_time` the game
+  sets `max_fps` to 30): `itc_recomp/tools/attract_race.sh 20
+  --delta_time=true --max_fps=0`, the mean `fps` over the race's seconds 3 to 18, alternating
   builds. Runs vary by about ±1.5%.
 - **Profiles for small changes.** For anything under a few percent, use
   `itc_recomp/tools/profile_render_thread.sh <dir holding itc> <name>

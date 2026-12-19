@@ -63,8 +63,8 @@ differs, it's in the table above.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `delta_time` | false | "Unlock FPS": the race's simulation (cars, physics, cameras) steps every frame by the frame's time instead of the fixed 30 Hz tick. Off, races show the game's 30 ticks a second whatever the cap (frames between ticks repeat the tick's picture). Experimental; `docs/delta-time.md` |
-| `max_fps` | 144 | Frame rate cap; 0 for unlimited. Mostly useful with `delta_time` |
+| `delta_time` | false | "Unlock FPS": the race's simulation (cars, physics, cameras) steps every frame by the frame's time instead of the fixed 30 Hz tick. Off, the game runs at 30 fps (`max_fps` set to 30 at start-up). Experimental; `docs/delta-time.md` |
+| `max_fps` | 144 | Frame rate cap; 0 for unlimited. Only with `delta_time`: without it the game sets 30 at start-up |
 | `vsync` | false | Each frame waits for its own screen refresh, so none is replaced before it's shown. Suggested when races look like they drop to 30 fps for seconds at a time |
 
 ### Window and resolution

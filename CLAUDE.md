@@ -132,7 +132,8 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   Frame dumps, the state digest and profiling are in `docs/testing.md`. Never
   screenshot the user's desktop.
 - The user plays: they start a race, drive, quit, then say what they saw.
-- Compare frame rates uncapped (`--max_fps=0`), alternating runs (this PC
+- Compare frame rates uncapped (`--delta_time=true --max_fps=0`: without
+  `delta_time` the game sets `max_fps` to 30), alternating runs (this PC
   holds the 144 cap); for changes under a few percent compare
   `itc_recomp/tools/profile_render_thread.sh` profiles instead
   (`docs/testing.md`).
@@ -179,7 +180,8 @@ couple of bullet points. Linux release zips are fully stripped. Details in
 The game draws through `src/draws/` over `gpu::Backend` (Vulkan; D3D11 on
 Windows with `renderer = "d3d11"`). The course's and light trails' draws are
 always merged; cars are drawn a draw per material. Game logic runs at 30 ticks
-a second; with the defaults frames above 30 fps repeat the tick's frame, and
-`--delta_time` ("Unlock FPS") steps the race simulation every frame. Builds:
+a second; without `--delta_time` ("Unlock FPS") the game runs at 30 fps
+(`max_fps` is set to 30 at start-up), and with it the race simulation steps
+every frame up to `max_fps`. Builds:
 Linux x86-64, Linux ARM64, Windows and Windows compat (`itc-compat.exe`).
 Open issues: `docs/known-issues.md`.

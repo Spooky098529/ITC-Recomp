@@ -49,7 +49,8 @@ clock units, so it never drifts. In races, a tick that's due always runs
 first. Otherwise the pass waits for whichever comes first: the next tick or
 the next frame slot (`--max_fps`, counted from the last pass's start;
 `max_fps` defaults to 0, unlimited, in code, and to 144 in the shipped
-`itc.toml`). At most one tick runs per pass. A backlog of more than one tick
+`itc.toml`; without `--delta_time` it's set to 30 at start-up, `app/main.cpp`).
+At most one tick runs per pass. A backlog of more than one tick
 (a loading screen, say) is dropped, not caught up. `--log_fps` counts these
 drops as "grid restarts", and ticks released more than a quarter tick late
 as "late".
@@ -284,7 +285,7 @@ record.
 | Flag | Default | What |
 |---|---|---|
 | `--delta_time` | false (`itc.toml`: false) | The mode itself |
-| `--max_fps` | 0 (`itc.toml`: 144) | Frame cap; 0 is unlimited |
+| `--max_fps` | 0 (`itc.toml`: 144) | Frame cap; 0 is unlimited; set to 30 at start-up without `--delta_time` |
 | `--log_fps` | false | fps, ticks/s, late ticks and grid restarts, once a second |
 | `--log_sim_steps` | false | Once a second: passes, mean delta and steps by pass type, skipped passes, and the last 6 passes with the followed car's position |
 | `--log_light_trails` | false | The first car's trail head on every race pass |

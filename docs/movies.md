@@ -108,8 +108,7 @@ generated headers: [shaders.md](shaders.md). The rest of the frame:
 [renderer.md](renderer.md).
 
 A movie's frame is drawn once per game tick (30 a second), from the op
-`OnTick` queues. Above 30 fps, frames repeat the tick's frame like the rest
-of the front end.
+`OnTick` queues. The front end runs at 30 fps.
 
 ### The sound
 

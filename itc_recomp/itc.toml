@@ -15,7 +15,7 @@ first_time_launch = true
 # console. Experimental.
 delta_time = false
 
-# Frame rate cap (with delta_time); 0 for unlimited.
+# Frame rate cap, used only with delta_time (without it the game runs at 30 fps); 0 for unlimited.
 max_fps = 144
 
 # Each frame waits for its own screen refresh, so none is lost. Try true if

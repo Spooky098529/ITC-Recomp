@@ -268,13 +268,14 @@ accumulator of real time decides each main-loop pass
 - **In menus.** Every pass is a logic pass at 30 fps. `--skip_intro`
   releases ticks without waiting until the first race.
 
-Without `--delta_time` (off by default), a render-only pass draws the same
-game state again, so above 30 fps the tick's frame is repeated. With
+Without `--delta_time` (off by default), a render-only pass would draw the
+same game state again, so `app/main.cpp` sets `max_fps` to 30 at start-up and
+races run a pass a tick. With
 `--delta_time`, the race simulation steps every pass by `GetTimeDelta()`
 ([delta-time.md](delta-time.md)).
 
-- `--max_fps` (code default `0`, unlimited; `itc.toml` ships `144`) caps
-  the passes and so the frames. On Windows the wait sleeps on a
+- `--max_fps` (code default `0`, unlimited; `itc.toml` ships `144`; set to
+  30 at start-up without `--delta_time`) caps the passes and so the frames. On Windows the wait sleeps on a
   high-resolution waitable timer and spins the last millisecond (2 ms with
   the 1 ms system timer before Windows 10 1803). The compat build yields
   instead of spinning.
@@ -356,7 +357,7 @@ the code's defaults:
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |
 | `--capture_mouse` | `false` | Hide and keep the cursor in the window |
 | `--vsync` | `false` | A refresh per frame |
-| `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited |
+| `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited; 30 without `--delta_time` |
 | `--delta_time` | `false` | The race simulation stepped every frame |
 | `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
 | `--hdr` | `true` | The 3D view in float (false: 8-bit) |
@@ -548,8 +549,8 @@ doesn't count: driver objects, descriptor pools, pipelines, padding.
   into it.
 - Resolves into a mip level or volume slice aren't done (skipped,
   counted). Clear rectangles clear the whole target.
-- Menus run at 30 fps. Without `--delta_time`, races show a new picture
-  only on each 30 Hz tick, whatever `--max_fps` is.
+- Menus run at 30 fps. Without `--delta_time`, so do races (`max_fps` is
+  set to 30 at start-up).
 - The 3D view is still resolved and copied over the frame before the HUD:
   its samples are averaged and its float color goes into the 8-bit frame.
   Drawing it straight into the frame would remove a resolve and an image
