@@ -30,6 +30,10 @@ bool Enabled();
 // hand; 0 on other threads (the main thread, still the SDK's).
 uint32_t CurrentPcr();
 
+// Sets the calling thread's CPU number (its per-thread block's byte at
+// +268, as KeSetAffinityThread does); nothing on a thread not ours.
+void SetCurrentCpu(uint8_t cpu);
+
 // A kernel spin lock (the word at `lock`) taken and released as our
 // KeAcquireSpinLockAtRaisedIrql and KeReleaseSpinLockFromRaisedIrql answer
 // (threads/spin_locks.cpp), for native code that takes the game's locks

@@ -436,6 +436,17 @@ uint32_t CurrentPcr() {
   return t_pcr;
 }
 
+void SetCurrentCpu(uint8_t cpu) {
+  if (t_pcr == 0) {
+    return;
+  }
+  if (const auto thread = ByObject(guest::LoadU32(t_pcr + kPcrCurrentThread))) {
+    SetCpu(*thread, cpu);
+  } else {
+    guest::StoreU8(t_pcr + kPcrCurrentCpu, cpu);
+  }
+}
+
 uint32_t CurrentThreadIdIfOurs() {
   if (t_pcr == 0) {
     return 0;

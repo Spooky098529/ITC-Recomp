@@ -93,11 +93,22 @@ frame, the movie's sound included.
 
 XAudio mixes every playing voice on the CPU: resampling, volume, the output
 matrices, the reverb, and submix stages. The mixer callback runs on our
-thread. XAudio's engine has processor threads too, `XAudio::MasterThread`
-(`sub_8245BE08`) and `XAudio::WorkerThread` (`sub_8245BED0`), made by its set-up
-through `ExCreateThread`. The mix wakes them with the kernel event at
-`0x82954EF8`, waits on `0x82954EE8`, and releases workers through the
-semaphore at `0x82954ED4`. Those kernel objects are the game's own, used
+thread, and by default (`xaudio_inline_mix`, since 2026-12-19) the whole mix
+runs there: the engine is made with no processor threads, so `Mix`
+(`sub_8245BF80`) swaps the stage lists and runs the passes (`sub_8245B808`)
+itself, the barriers return at once (count 0), and the worker semaphore is
+never released. The game's set-up still asks for processors 4 and 5 (mask
+48), and their mix buffers are still made; the native audio thread's CPU
+number (the per-thread block's byte at +268, which the voices, stages,
+effects and mastering pass read) is set to the master's processor, 4, on its
+first mix. This saves two threads and the ~560 handoffs a second between
+them, which a 2-core CPU paid for (`docs/less-threads.md`, item 2).
+
+With `xaudio_inline_mix = false` the engine makes the 360's processor
+threads, `XAudio::MasterThread` (`sub_8245BE08`) and `XAudio::WorkerThread`
+(`sub_8245BED0`), through `ExCreateThread`. The mix wakes them with the kernel
+event at `0x82954EF8`, waits on `0x82954EE8`, and releases workers through
+the semaphore at `0x82954ED4`. Those kernel objects are the game's own, used
 through the kernel imports exactly as the original does; our answers are in
 `src/threads/events.cpp`. The stage barrier sleeps on a condition variable
 until another processor arrives, so it doesn't yield-loop.
@@ -197,6 +208,7 @@ set as a top-level key in `itc.toml`.
 | `xaudio_kernels_native` | true | Native resampler and matrix mix kernels (false: the translated ones) |
 | `reverb_native` | true | Native reverb core (false: the translated one) |
 | `reverb_core_fast` | true | The translated reverb core reads its own regions as plain host memory |
+| `xaudio_inline_mix` | true | XAudio mixes on the native audio thread, with no master or worker thread (false: the 360's two processor threads) |
 | `xaudio_accumulate_mixes` | true | Per-stage sums in the mixing threads (faster on the compat build; not bit for bit) |
 | `native_xaudio`, `native_xaudio_engine`, `native_xaudio_objects`, `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem; false runs the lifted originals at those entries (for comparison only) |
 

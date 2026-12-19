@@ -4,6 +4,7 @@
 #include "xaudio/engine.h"
 #include "xaudio/objects.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "memory/c_runtime_heap.h"
@@ -11,6 +12,7 @@
 #include "schema/xaudio.h"
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
+#include "threads/threads.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <atomic>
@@ -25,9 +27,18 @@
 #include <arm_acle.h>  // __yield
 #endif
 
+ITC_FLAG_BOOL(xaudio_inline_mix, true, "Audio",
+              "XAudio mixes on the native audio thread itself: no master or worker thread, "
+              "no handoffs or barrier waits (false: the game's two processor threads, as on "
+              "the 360)");
+
 namespace xaudio {
 
 namespace {
+
+// The processor whose mix buffers the inline mix uses (--xaudio_inline_mix):
+// the one the game's set-up made the master, 0xFF until the engine is made.
+std::atomic<uint8_t> g_inline_processor{0xFF};
 
 using G = schema::XaudioEngineGlobals;
 using Allocator = schema::XAudioBumpAllocator;
@@ -998,6 +1009,13 @@ uint32_t Mix(uint32_t engine, uint32_t frame, const Thread& thread,
                              Args({2, frame + 80, 1, 3, 1, 0, 0, frame + 96}));
     terminating = int32_t(r3) == 1;
   } else {
+    // With no processor threads (--xaudio_inline_mix) this thread mixes, so
+    // its CPU number must name a processor with mix buffers: the voices, the
+    // stages and the mastering pass below all read it.
+    const uint8_t processor = g_inline_processor.load(std::memory_order_relaxed);
+    if (processor != 0xFF && guest::LoadU8(thread.r13 + kPcrProcessor) != processor) {
+      threads::SetCurrentCpu(processor);
+    }
     SetRegs(call, Args({engine}));
     FrameBelow(frame, kSwapStageListsFrame);
     SwapStageLists(engine, thread.r13, call);
@@ -1167,10 +1185,23 @@ uint64_t EngineInit(uint32_t engine, uint32_t params, bool native_heap,
   SetRegs(call, Args({init.params_processors(), processors}));
   SetUpProcessors(init.params_processors(), processors,
                   FrameBelow(frame, kSetUpProcessorsFrame), call);
+  // --xaudio_inline_mix: the processors' buffers are made as the set-up
+  // asks, but no thread; the count stays 0, so Mix runs the passes on its
+  // caller (native audio's thread) and the barriers return at once.
+  const bool inline_mix = ITC_FLAG(xaudio_inline_mix);
+  if (inline_mix) {
+    for (uint32_t i = 0; i < 6; i++) {
+      if (guest::LoadU8(processors + 2 + i) == 1) {
+        g_inline_processor.store(uint8_t(i));
+        ITC_LOG_INFO("xaudio: mixing on the native audio thread (processor {}), no processor threads", i);
+        break;
+      }
+    }
+  }
   for (uint32_t i = 0; i < 6; i++) {
     guest::StoreU32(frame + 84, 0);
     const uint32_t kind = guest::LoadU8(processors + 2 + i);
-    if ((kind & 3) != 0) {
+    if ((kind & 3) != 0 && !inline_mix) {
       const uint32_t entry = kind == 1 ? kMasterEntry : kWorkerEntry;
       // Suspended (bit 0), on hardware thread i (the top byte's bit i).
       const uint32_t flags = ((1u << i) << 24) | 1u;

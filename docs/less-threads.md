@@ -45,14 +45,14 @@ went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
 | 10 | Render thread (the game's FrameDriver thread, `FrameDriver::Init` `sub_82092358`; loop overridden) | `frame_pacing/renderer_hooks.cpp:228-241` | Busy | Keep |
 | 11 | Worker pool 1, one thread | `framework/framework.cpp:482-520` | Probably taken for good by the archive loader's loop `sub_8209E118` (`hooks/archive_streaming.cpp:289-356`), streaming scenery | Keep |
 | 12-13 | Worker pool 2, two threads | `framework/framework.cpp:482-520` | Idle (morph blends now run inline, `car_draw/morph.cpp:211-216`) | Could be one; no CPU cost |
-| 14 | XAudio master `sub_8245BE08` | `xaudio/engine.cpp:1028-1053` | Busy | Cut (item 2) |
-| 15 | XAudio worker `sub_8245BED0` | `xaudio/engine.cpp:1055-1066` | Busy | Cut (item 2) |
+| 14 | XAudio master `sub_8245BE08` | `xaudio/engine.cpp:1028-1053` | Not made by default | Cut (item 2, done) |
+| 15 | XAudio worker `sub_8245BED0` | `xaudio/engine.cpp:1055-1066` | Not made by default | Cut (item 2, done) |
 | 16 | Predicated tiling worker `sub_822B69A8` | Removed 2026-12-19 (was `graphics/predicated_tiling.cpp`) | None: no longer made | Cut (item 7, done) |
 
 A race needs three busy threads (game main, render, one audio mixer) plus
-light ones (SDL's window and audio, the archive loader). Cuttable: XAudio's
-worker (and master) and the D3D11 submit thread on 2 cores or fewer (the
-tiling worker is gone, item 7).
+light ones (SDL's window and audio, the archive loader). Cuttable: the D3D11
+submit thread on 2 cores or fewer (XAudio's master and worker and the
+tiling worker are gone, items 2 and 7).
 
 ## What to cut, by expected win on 2 cores
 
@@ -75,7 +75,17 @@ tiling worker is gone, item 7).
    passes (the motion blur's history, `post_effects/record.cpp:361`, is
    gated on delta time).
 
-2. **Audio mixes on two game threads it doesn't need.** High.
+2. **Done (2026-12-19), fix (a): XAudio mixes on the native audio thread
+   (`xaudio_inline_mix`, default on; `docs/audio.md`, "XAudio").**
+   `EngineInit` makes the processors' buffers but no thread, so the count
+   at +304 stays 0 and `Mix` runs the passes itself; the native audio
+   thread's CPU byte is set to the master's processor (4) on its first mix
+   (`threads::SetCurrentCpu`), which also fixes the mastering pass's
+   mismatch below. `WaitForVoice` returns for the mixing thread itself, as
+   `Mix` stores it as the engine's mixer thread. An attract race: 21
+   threads instead of 23, no silence fills; not yet measured on 2 cores.
+   The survey's finding:
+   **Audio mixes on two game threads it doesn't need.** High.
    `StartXAudio` `sub_8259CD50` passes processor mask 48
    (`app_start_up/audio_manager.cpp:63`) to `SetUpProcessors` `sub_8245A828`
    (`xaudio/engine.cpp:432-476`): master on hardware thread 4, worker on 5,
@@ -219,6 +229,5 @@ tiling worker is gone, item 7).
 
 ## Suggested order
 
-Items 1 and 2 first, then 3, then 5 and 6 (7 is done, and 6's GPU wait and
-setting).
+Item 3, then 5 and 6 (1, 2 and 7 are done, and 6's GPU wait and setting).
 Check each on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`.
