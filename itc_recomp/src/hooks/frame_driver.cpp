@@ -21,7 +21,6 @@
 #include "schema/frame_driver.h"
 
 ITC_FLAG_DECLARE(bool, native_video_output);
-ITC_FLAG_DECLARE(bool, native_device_state);
 
 ITC_FLAG_BOOL(native_frame_driver, true, "ITC",
               "Run the frame driver at framework + 76 and the app's scene at framework + 80 "

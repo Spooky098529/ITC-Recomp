@@ -77,7 +77,7 @@ set(ITC_SOURCES
     src/hooks/gamma.cpp
     src/hooks/graphics_drops.cpp
     src/hooks/graphics_unreached.cpp
-    src/hooks/graphics_device.cpp
+    src/hooks/graphics_dropped.cpp
     src/hooks/video_mode.cpp
     src/hooks/start_up.cpp
     src/hooks/user.cpp
@@ -411,16 +411,11 @@ set(ITC_SOURCES
     src/graphics/resources.cpp
     src/hooks/video_output.cpp
     src/graphics/video_output.cpp
-    src/hooks/command_buffer.cpp
-    src/graphics/command_buffer.cpp
-    src/hooks/device_state.cpp
-    src/graphics/device_state.cpp
     src/hooks/device_shaders.cpp
     src/graphics/device_shaders.cpp
     src/hooks/render_queue.cpp
     src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
-    src/graphics/resolve.cpp
     src/hooks/post_effects.cpp
     src/post_effects/post_effects.cpp
     src/post_effects/create.cpp
@@ -853,7 +848,6 @@ set(ITC_SOURCES
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
-    src/hooks/draw_packets.cpp
     src/native/passes.cpp
     src/native/layer_arrays.cpp
     src/native/texture_layers.cpp

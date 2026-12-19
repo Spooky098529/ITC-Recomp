@@ -9,11 +9,9 @@
 
 #include "guest.h"
 #include "hooks/native_entry.h"
-#include "lifted/originals.h"
 
 #include "base/flags.h"
 #include "base/log.h"
-#include "graphics/resolve.h"
 #include "graphics/video_output.h"
 #include "native/renderer.h"
 
@@ -42,12 +40,6 @@ ITC_VIDEO_OUTPUT(8258DB18, ctx.r3.u64 = vo::Construct(ctx.r3.u32))
 ITC_VIDEO_OUTPUT(8258D8C8, ctx.r3.u64 = vo::LockDevice(ctx.r3.u32))
 ITC_VIDEO_OUTPUT(8258D908, vo::UnlockDevice(ctx.r3.u32, ctx.r4.u32))
 
-ITC_FLAG_BOOL(native_resolve, true, "ITC",
-              "Run the graphics library's Device::Resolve (sub_822AFA58) natively inside its "
-              "wrap (src/graphics/resolve.h): the copy and clear registers in the register "
-              "shadow, the dirty masks, the flags, the texture's fences and the fence list kept, "
-              "its GPU packets dropped; checked by frame dumps");
-
 // The frame's end (the frame driver's listener 3, sub_82091BC0):
 // sub_8258D998(video output) resolved render target 0 into one of the two
 // front buffer textures (video output + 4 * (68 + *(+268))) with the
@@ -57,21 +49,4 @@ ITC_NATIVE_ENTRY_ALWAYS(8258D998) {
   const uint32_t front_buffer =
       guest::LoadU32(video_output + 4 * (68 + guest::LoadU32(video_output + 268)));
   native::Renderer_FrontBufferResolve(guest::LoadU32(video_output + 140), front_buffer);
-}
-
-// The library's Resolve (r3 device, r4 flags, r5 source rect, r6
-// destination texture, r7 destination point, r8 level, r9 slice, r10 clear
-// color as 4 floats, f1 clear Z): the front buffer's (above). The renderer's
-// resolves are its own (render::Resolve), not this one.
-ITC_NATIVE_ENTRY_ALWAYS(822AFA58) {
-  if (!ITC_FLAG(native_resolve)) {
-    lifted::original::c822AFA58(ctx);
-    return;
-  }
-  lifted::Enter(ctx, [](const lifted::Args& a) -> lifted::Result {
-    graphics::resolve::Resolve(uint32_t(a.r1), a.r13, uint32_t(a.r[0]), uint32_t(a.r[1]),
-                               uint32_t(a.r[2]), uint32_t(a.r[3]), uint32_t(a.r[4]),
-                               uint32_t(a.r[5]), uint32_t(a.r[6]), uint32_t(a.r[7]), a.f[0]);
-    return {a.r[0], a.f[0]};  // r3 not kept (no caller reads it)
-  });
 }

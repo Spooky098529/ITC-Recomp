@@ -22,95 +22,115 @@ namespace {
 
 constexpr uint32_t kOutOfMemory = 0x8007000E;
 
-// The game's constants: the viewport's depth range (82000A34, 82000A30)
-// and the safe area's edges as fractions of the screen (82002204,
-// 82002A34).
-constexpr float kMinZ = 0.0f;
-constexpr float kMaxZ = 1.0f;
+// The safe area's edges as fractions of the screen (the game's constants at
+// 82002204 and 82002A34).
 constexpr float kSafeNear = 0.05f;
 constexpr float kSafeFar = 0.95f;
-
-// The vblank callback the set-up gives the device (+15144, by
-// sub_8229DA20): counts vblanks and signals an event.
-constexpr uint32_t kVblankCallback = 0x8258D4D8;
 
 // The aspect ratios the game picks from (its constants at 8204D2FC and
 // 8204D300).
 constexpr float kAspect4x3 = 4.0f / 3.0f;
 constexpr float kAspect16x9 = 16.0f / 9.0f;
 
+// The 360 graphics library's device: only its address is used now (the
+// game passes it around, and 0 means it couldn't be made), its default
+// render target and depth surface (below) and the copy of the presentation
+// parameters sub_82482B18 reads. Its size as the library allocated it.
+constexpr uint32_t kDeviceBytes = 20480;
+constexpr uint32_t kDeviceParameters = 13188;  // a copy of the 124 bytes
+constexpr uint32_t kDeviceRenderTarget0 = 12184;
+constexpr uint32_t kDeviceDepthSurface = 12200;
+constexpr uint32_t kPresentParameterBytes = 124;
+
+// The kernel's VdGlobalDevice, as the image's import table points to it: the
+// library stored the device there.
+constexpr uint32_t kVdGlobalDeviceImport = 0x820007B0;
+
 }  // namespace
+
+// The default render target and depth surface, made once at boot: the size
+// and formats from the presentation parameters (+8 the render target's
+// format, +16 passed to both, +40 the depth surface's format). Stored where
+// the library kept them (device +12184 and +12200). Returns false when one
+// couldn't be made.
+static bool MakeDefaultSurfaces(lifted::Regs& ctx, const schema::VideoOutput& vo,
+                                uint32_t device) {
+  auto surface = [&](uint32_t format, uint32_t return_address) {
+    ctx.r3.u64 = vo.params_width();
+    ctx.r4.u64 = vo.params_height();
+    ctx.r5.u64 = format;
+    ctx.r6.u64 = vo.params_surface_argument();
+    ctx.r7.u64 = 0;
+    ctx.lr = return_address;
+    lifted::Enter(ctx, game::Device::CreateSurface);
+    return ctx.r3.u32;
+  };
+  const uint32_t render_target = surface(vo.params_render_target_format(), 0x822ACF00);
+  if (!render_target) {
+    return false;
+  }
+  guest::StoreU32(device + kDeviceRenderTarget0, render_target);
+  const uint32_t depth = surface(vo.params_depth_format(), 0x822ACF3C);
+  if (!depth) {
+    return false;
+  }
+  guest::StoreU32(device + kDeviceDepthSurface, depth);
+  return true;
+}
 
 // The graphics library's display set-up, once from FrameDriver::Init: r3 = the
 // video output, r6 = the vblank interval (2). Fills the presentation
-// parameters, makes the device and the two front buffers, sets the viewport
-// and a few states, gives the device its vblank callback, and works out
-// the safe area. Returns the device, or 0 if it couldn't be made. The
-// original also had XGetVideoMode write its answer at +152..+199, which
-// nothing reads (checked by overwriting it); it's left out, the bytes
-// zeroed as the original did before asking.
+// parameters, makes the device (a zeroed block: see kDeviceBytes), its
+// default render target and depth surface and the two front buffers, and
+// works out the safe area. Returns the device, or 0 if it couldn't be made.
+// Left out: the library's Device::Init (its command buffer, ring, worker
+// threads, default state and display mode, which our renderer doesn't use),
+// the physical blocks it was given for its ring and command buffer, the
+// viewport and render states set after it, and the vblank callback.
+// XGetVideoMode's answer at +152..+199, which nothing reads, is zeroed as the
+// original did before asking.
 ITC_NATIVE_ENTRY_ALWAYS(8258D568) {
-  
   const uint32_t object = ctx.r3.u32, interval = ctx.r6.u32;
   const schema::VideoOutput vo(object);
   for (uint32_t i = 0; i < 48; i += 4) {
     guest::StoreU32(vo.video_mode_address() + i, 0);
   }
   const uint32_t parameters = vo.params_width_address();
+  for (uint32_t i = 0; i < kPresentParameterBytes; i += 4) {
+    guest::StoreU32(parameters + i, 0);
+  }
+  vo.set_params_width(display::kWidth);
+  vo.set_params_height(display::kHeight);
+  vo.set_params_render_target_format(0x18280186);
+  vo.set_params_unknown_24(1);
+  vo.set_params_depth_surface(1);
+  vo.set_params_depth_format(0x1A220197);
+  vo.set_params_unknown_52(0x80000000);
+  vo.set_params_no_front_buffer(1);
+  if (interval == 0 || interval == 1) {
+    vo.set_vblank_interval(1);
+  } else if (interval == 2) {
+    vo.set_vblank_interval(2);
+  } else if (interval == 4) {
+    vo.set_vblank_interval(3);
+  } else if (interval == 0x80000000) {
+    vo.set_vblank_interval(0);
+  }
   uint32_t result = 0;
-  InFrame(ctx, 192, 0x8258D5B8, [&](uint32_t frame) {
-    ctx.r3.u64 = parameters;
-    ctx.r4.u64 = 0;
-    ctx.r5.u64 = 124;
-    ctx.lr = 0x8258D5B8;
-    lifted::Enter(ctx, game::memset);  // memset
-    // The parameters (see Device::SetUpDisplay in graphics_device.cpp).
-    vo.set_params_width(display::kWidth);
-    vo.set_params_height(display::kHeight);
-    vo.set_params_render_target_format(0x18280186);
-    vo.set_params_unknown_12(0);
-    vo.set_params_surface_argument(0);
-    vo.set_params_unknown_24(1);
-    vo.set_params_depth_surface(1);
-    vo.set_params_depth_format(0x1A220197);
-    vo.set_params_unknown_52(0x80000000);
-    vo.set_params_no_front_buffer(1);
-    if (interval == 0 || interval == 1) {
-      vo.set_vblank_interval(1);
-    } else if (interval == 2) {
-      vo.set_vblank_interval(2);
-    } else if (interval == 4) {
-      vo.set_vblank_interval(3);
-    } else if (interval == 0x80000000) {
-      vo.set_vblank_interval(0);
+  InFrame(ctx, 192, 0x8258D6C8, [&](uint32_t) {
+    // The library's own allocation (sub_8229D850: zeroed, 128-byte aligned).
+    const uint32_t device = uint32_t(
+        lifted::f8229D850(ctx.r1.u64, ctx.r13.u64, kDeviceBytes, 128, 0, 0, 0, 0, 0, 0.0).r3);
+    if (!device) {
+      vo.set_device(0u);
+      return;
     }
-    auto allocate = [&](uint32_t bytes, uint32_t protection, uint32_t return_address) {
-      ctx.r3.u64 = bytes;
-      ctx.r4.u64 = 0;
-      ctx.r5.u64 = 0xFFFFFFFF;
-      ctx.r6.u64 = 0;
-      ctx.r7.u64 = protection;
-      ctx.lr = return_address;
-      lifted::Enter(ctx, game::XPhysicalAllocEx);  // physical memory
-      return ctx.r3.u32;
-    };
-    const uint32_t small = allocate(65536, 0x404, 0x8258D660);
-    const uint32_t large = allocate(1048576, 0x20000404, 0x8258D680);
-    vo.set_params_ring_unknown_0(0);
-    vo.set_params_ring_size(65536);
-    vo.set_params_ring(small);
-    vo.set_params_command_buffer_size(1048576);
-    vo.set_params_command_buffer(large);
-    vo.set_params_segments(256);
-    ctx.r3.u64 = 0;
-    ctx.r4.u64 = 1;
-    ctx.r5.u64 = 0;
-    ctx.r6.u64 = 0;
-    ctx.r7.u64 = parameters;
-    ctx.r8.u64 = vo.device_address();
-    ctx.lr = 0x8258D6C8;
-    lifted::Enter(ctx, lifted::e8229DB38);  // makes the device (Device::Init)
-    if (ctx.r3.s32 < 0) {
+    vo.set_device(device);
+    guest::StoreU32(guest::LoadU32(kVdGlobalDeviceImport), device);
+    for (uint32_t i = 0; i < kPresentParameterBytes; i += 4) {
+      guest::StoreU32(device + kDeviceParameters + i, guest::LoadU32(parameters + i));
+    }
+    if (!MakeDefaultSurfaces(ctx, vo, device)) {
       vo.set_device(0u);
       return;
     }
@@ -127,42 +147,19 @@ ITC_NATIVE_ENTRY_ALWAYS(8258D568) {
       ctx.r9.u64 = 0;
       ctx.r10.u64 = 3;
       ctx.lr = return_address;
-      lifted::Enter(ctx, game::Device::CreateTexture);  // probably creates a texture
+      lifted::Enter(ctx, game::Device::CreateTexture);
       return ctx.r3.u32;
     };
     vo.set_front_buffer_0(front_buffer(0x8258D718));
     vo.set_front_buffer_1(front_buffer(0x8258D744));
-    auto on_device = [&](uint32_t value, uint32_t return_address, uint32_t function) {
-      ctx.r3.u64 = vo.device<schema::View>().address;
-      ctx.r4.u64 = value;
-      ctx.lr = return_address;
-      lifted::CallFromContext(ctx, function);
-    };
-    on_device(6, 0x8258D754, 0x822A1950);  // the Z function
-    const uint32_t viewport = frame + 112;
-    guest::StoreU32(viewport, 0);
-    guest::StoreU32(viewport + 4, 0);
-    guest::StoreU32(viewport + 8, width);
-    guest::StoreU32(viewport + 12, height);
-    guest::StoreFloat(viewport + 16, kMinZ);
-    guest::StoreFloat(viewport + 20, kMaxZ);
-    on_device(viewport, 0x8258D788, 0x822A3518);  // SetViewport
-    on_device(1, 0x8258D794, 0x822A2480);  // the render targets' format switches
-    on_device(1, 0x8258D7A0, 0x822A2530);
-    on_device(1, 0x8258D7AC, 0x822A25E0);
-    on_device(1, 0x8258D7B8, 0x822A2690);
-    on_device(0, 0x8258D7C4, 0x822A1EE8);
-    on_device(0, 0x8258D7D0, 0x822A1F20);
-    on_device(0, 0x8258D7DC, 0x822A1F58);
-    on_device(kVblankCallback, 0x8258D7EC, 0x8229DA20);
-    const float w = float(vo.params_width()), h = float(vo.params_height());
+    const float w = float(width), h = float(height);
     const int32_t x0 = int32_t(w * kSafeNear), x1 = int32_t(w * kSafeFar);
     const int32_t y0 = int32_t(h * kSafeNear), y1 = int32_t(h * kSafeFar);
     vo.set_safe_x(uint32_t(std::min(x0, x1)));
     vo.set_safe_y(uint32_t(std::min(y0, y1)));
     vo.set_safe_width(uint32_t(std::max(x0, x1) - std::min(x0, x1)));
     vo.set_safe_height(uint32_t(std::max(y0, y1) - std::min(y0, y1)));
-    result = vo.device<schema::View>().address;
+    result = device;
   });
   ctx.r3.u64 = result;
 }
