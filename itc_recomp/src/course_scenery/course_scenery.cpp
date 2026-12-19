@@ -7,6 +7,7 @@
 #include "archive/archive.h"
 #include "base/log.h"
 #include "c_runtime/strings.h"
+#include "draws/sprites/sprites.h"
 #include "game_data/data_file.h"
 #include "memory/c_runtime_heap.h"
 #include "hooks/heap.h"
@@ -1058,6 +1059,9 @@ void FreePhysical(uint32_t block) {
 bool UnloadPools(const Calls& calls, uint32_t stack, uint32_t manager,
                  uint32_t* r3) {
   ITC_NATIVE_RUNNING("sub_820F1D20 Scenery::UnloadPools");
+  // The light files (in the pools' data) freed: their billboards' meshes
+  // dropped (draws/sprites/sprites.h).
+  draws::sprites::ReleaseLightFiles();
   if (!hooks::NativeHeapActive()) {
     return false;
   }
@@ -1856,6 +1860,7 @@ void LightFileToHostOrder(uint32_t file) {
   // but 0's test). Spans that overlap or repeat are swapped once.
   const uint32_t entries = __builtin_bswap32(guest::LoadU32(file));
   std::vector<std::pair<uint32_t, uint32_t>> spans;
+  std::vector<std::pair<uint32_t, uint32_t>> lights;  // each group's: address, count
   for (uint32_t i = 0; i < entries; i++) {
     const uint32_t entry = game_data::GetEntry(file, i, false);
     const uint32_t groups = guest::LoadU32(entry);
@@ -1864,11 +1869,32 @@ void LightFileToHostOrder(uint32_t file) {
     }
     uint32_t end = entry + 16;
     for (uint32_t g = 0; g < groups; g++) {
-      end = guest::LoadU32(end + 44) * 48 + end + 60;
+      const uint32_t count = guest::LoadU32(end + 44);
+      lights.emplace_back(end + 60, count);
+      end = count * 48 + end + 60;
     }
     spans.emplace_back(entry, end);
   }
   SwapWordSpans(spans);
+  // The lights kept on the GPU for the billboards (draws/sprites/sprites.h,
+  // QueueLightFile): never written after this; replaced where a file is
+  // parsed over these bytes, dropped with the pools (UnloadPools). Groups
+  // and entries not in plain memory are left to the per-frame copy.
+  std::vector<std::pair<const uint8_t*, const uint8_t*>> host_spans;
+  for (const auto& [start, end] : spans) {
+    if (const uint8_t* p = guest::PlainRange(start, end - start)) {
+      host_spans.emplace_back(p, p + (end - start));
+    }
+  }
+  std::vector<draws::sprites::LightFileGroup> groups;
+  for (const auto& [address, count] : lights) {
+    if (count != 0 && count <= (1u << 20)) {
+      if (const uint8_t* p = guest::PlainRange(address, count * 48)) {
+        groups.push_back({p, count});
+      }
+    }
+  }
+  draws::sprites::QueueLightFile(host_spans, groups);
 }
 
 uint32_t AreaModelParse(const Calls& calls, uint32_t stack, uint32_t model) {

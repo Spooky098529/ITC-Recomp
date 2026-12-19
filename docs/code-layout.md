@@ -119,7 +119,10 @@ file (`schema/car-physics.toml`).
    the 360 layout hands it over.
 
 Each native function's body starts with `ITC_NATIVE_RUNNING("sub_X Name")`.
-The first time it runs, this logs `native running (game): ...`.
+The first time it runs, this logs `native running (game): ...`. It's
+compiled out of release builds (it ran on every call); debug builds have
+it, and `-DITC_NATIVE_RUNNING_LOG=ON` brings it back to a release build for
+drive checks.
 
 ## The lifted code (`src/lifted/`)
 

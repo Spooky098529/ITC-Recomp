@@ -34,15 +34,37 @@ uint64_t PageSize() {
   return info.dwPageSize;
 }
 
+// Looked up at run time: kernel32's K32QueryWorkingSetEx is Windows 7's, and
+// Vista has the function only in psapi.dll.
+using QueryWorkingSetExFn = BOOL(WINAPI*)(HANDLE, PVOID, DWORD);
+
+QueryWorkingSetExFn FindQueryWorkingSetEx() {
+  if (HMODULE kernel = GetModuleHandleW(L"kernel32.dll")) {
+    if (auto fn = reinterpret_cast<QueryWorkingSetExFn>(
+            reinterpret_cast<void*>(GetProcAddress(kernel, "K32QueryWorkingSetEx")))) {
+      return fn;
+    }
+  }
+  if (HMODULE psapi = LoadLibraryW(L"psapi.dll")) {
+    return reinterpret_cast<QueryWorkingSetExFn>(
+        reinterpret_cast<void*>(GetProcAddress(psapi, "QueryWorkingSetEx")));
+  }
+  return nullptr;
+}
+
 bool ResidentPages(const void* start, uint64_t bytes, std::vector<unsigned char>& resident) {
+  static const QueryWorkingSetExFn query_working_set = FindQueryWorkingSetEx();
+  if (!query_working_set) {
+    return false;
+  }
   const uint64_t page = PageSize();
   const size_t count = size_t((bytes + page - 1) / page);
   std::vector<PSAPI_WORKING_SET_EX_INFORMATION> info(count);
   for (size_t i = 0; i < count; i++) {
     info[i].VirtualAddress = const_cast<uint8_t*>(static_cast<const uint8_t*>(start)) + i * page;
   }
-  if (!K32QueryWorkingSetEx(GetCurrentProcess(), info.data(),
-                            DWORD(count * sizeof(PSAPI_WORKING_SET_EX_INFORMATION)))) {
+  if (!query_working_set(GetCurrentProcess(), info.data(),
+                         DWORD(count * sizeof(PSAPI_WORKING_SET_EX_INFORMATION)))) {
     return false;
   }
   resident.resize(count);

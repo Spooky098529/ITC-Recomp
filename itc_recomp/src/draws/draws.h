@@ -110,6 +110,9 @@ struct Draw {
   uint32_t first_index = 0, index_count = 0;
   int32_t base_vertex = 0;
   uint32_t vertex_count = 0;
+  // Instanced: instance_count instances from first_instance (a binding's
+  // per-instance attributes start at first_instance times its stride).
+  uint32_t instance_count = 1, first_instance = 0;
   uint8_t topology = 3;  // gpu::Topology (3: triangle list)
   Scissor scissor;
   uint32_t blocks[4] = {};  // block numbers (0: none)

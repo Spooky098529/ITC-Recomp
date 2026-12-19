@@ -17,12 +17,17 @@ and later are supported.
 | Zip | Preset | Executable built | CPU baseline |
 |---|---|---|---|
 | `itc-<v>-win-amd64` | `win-amd64-cross-release` | `itc.exe` | `-march=x86-64-v2` (SSSE3, SSE4.1, SSE4.2, POPCNT) |
-| `itc-<v>-win-amd64-compat` | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU=ON`) | `itc-compat.exe`, renamed to `itc.exe` in the zip | `-march=x86-64 -msse3 -mpopcnt -mcx16 -msahf` |
+| `itc-<v>-win-amd64-compat` | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU=ON`) | `itc-compat.exe`, renamed to `itc.exe` in the zip | `-march=x86-64 -msse3` |
 
 The CPU flags are set in `itc_recomp/cmake/windows-cross.cmake`. The compat
-build is for CPUs such as AMD's K10 (Athlon II, Phenom II), which have
-SSE3 and SSE4a but no SSSE3 or SSE4.1. It still needs POPCNT, CMPXCHG16B and
-LAHF/SAHF, so CPUs older than that run neither build. Each zip has its own
+build is for 64-bit CPUs with SSE3 but no SSSE3 or SSE4.1, such as AMD's K10
+(Athlon II, Phenom II) and Intel's Pentium D. It doesn't use POPCNT,
+CMPXCHG16B or LAHF/SAHF: they were left over from x86-64-v2 when K10's
+missing extensions were taken out, nothing needed them (two cold
+`std::popcount` calls; the rest was SDL3 and FFmpeg compiled with the flag),
+and early 64-bit CPUs lack them. Windows 8.1 and newer need CMPXCHG16B and
+LAHF/SAHF themselves, so CPUs without them are limited to Windows 7 x64.
+Not yet run on a Pentium D. Each zip has its own
 `itcconfig.exe` built for the same baseline. Players pick the zip for their
 CPU. There's no start-up check: the wrong zip stops on an illegal
 instruction with no message (the user's call).
@@ -94,6 +99,15 @@ Platform code lives behind `_WIN32`. The main places:
   `clock_cast` through `utc_clock` throws there. Don't use `clock_cast`,
   `utc_clock`, `zoned_time` or `get_tzdb` anywhere.
 - `src/base/crash_log_win.cpp`: the crash logger (below).
+- Windows Vista (x64, SP2 with the Platform Update for D3D11; `renderer =
+  "d3d11"`): the executables import nothing Vista lacks. Microsoft's C++
+  library imports Windows 7's `TryAcquireSRWLockExclusive` in its
+  `std::mutex` code, so `src/base/vista_imports_win.cpp` defines that
+  import's pointer itself: the real function when kernel32 has it, else the
+  same atomic bit-set Windows does. The resident-memory report looks up
+  `K32QueryWorkingSetEx` at run time (psapi's `QueryWorkingSetEx` on Vista),
+  and the frame cap uses `SetWaitableTimer`. Check with `llvm-objdump -p`
+  after adding Windows calls. Not run on Vista itself (no such machine).
 - `src/debug/thread_cpu.cpp`: `--log_thread_cpu` uses `GetThreadTimes`.
 - The D3D11 backend (`src/gpu/d3d11/`) is built only on Windows. It picks
   the flip model and D3D11.1 features by Windows version (`RtlGetVersion`):

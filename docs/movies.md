@@ -141,7 +141,8 @@ the movie before then could stall the old library's player.
 - The log has `movies: <path> opened` (with "(no sound)" when the sound
   isn't usable) or an error for a file it couldn't open, and `native
   renderer: movies drawn from WxH planes` on the first movie.
-  `ITC_NATIVE_RUNNING` lines show each slot's first run.
+  `ITC_NATIVE_RUNNING` lines show each slot's first run (debug builds, or
+  `-DITC_NATIVE_RUNNING_LOG=ON`).
 - A boot without `--skip_intro` plays `UBI_LOGO`, the easy check. The stage
   openings play when a career stage starts. Whether picture, timing and
   sound look and sound right is for the user's eyes and ears.

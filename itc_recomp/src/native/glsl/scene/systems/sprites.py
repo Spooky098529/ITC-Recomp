@@ -4,7 +4,10 @@ billboards and the race overlays (light trails, smoke, particles, sparks,
 light sprites, the marker above opponents), the marker's screen rectangle,
 the minimap's markers and the power graph's lines. Two programs: the
 sprite's texture times its vertex color, or its vertex color alone, with the
-material's alpha test (native/glsl/scene/sprites/sprite.vert and .frag).
+material's alpha test (native/glsl/scene/sprites/sprite.vert and .frag), and the
+light billboards instanced (billboard.vert with sprite.frag's textured one).
+The billboard program was added by hand (compiled alone, its HLSL written by
+hand); a regeneration would renumber kHlsl.
 
 In front of each source's code (after its #version line) go
 draws/sprites/sprites.h's constants as SPRITES_<NAMESPACE>_<NAME>
@@ -42,7 +45,7 @@ def contract():
     text = open(SPRITES_H).read()
     defines = []
     for match in re.finditer(r"namespace (\w+) \{(.*?)\}  // namespace \1", text, re.S):
-        if match.group(1) not in ("pass", "material", "vertex"):
+        if match.group(1) not in ("pass", "billboard", "material", "vertex"):
             continue
         for name, value in re.findall(r"constexpr uint32_t (k\w+) = (\d+);", match.group(2)):
             defines.append("#define SPRITES_%s_%s %s" % (match.group(1).upper(), snake(name),
@@ -67,4 +70,11 @@ def programs():
         "pixel": ("sprites/sprite.frag", ["VERTEX_COLOR_ONLY"]),
         "suffix": "_color",
         "list": "1 (vertex color only, alpha test)",
+    }, {
+        "key": "2",
+        "stem": "billboard",
+        "vertex": ("sprites/billboard.vert", []),
+        "pixel": ("sprites/sprite.frag", []),
+        "suffix": "",
+        "list": "2 (the light billboards, instanced; textured, alpha test)",
     }]

@@ -29,13 +29,18 @@ uint32_t OneThroughDouble() {
 
 }  // namespace
 
-void ResetSprites(uint32_t sprite, uint32_t corners) {
+void ResetSprites(uint32_t sprite, [[maybe_unused]] uint32_t corners) {
   const uint32_t w = OneThroughDouble();
+  // The corners' w = 1.0 (the original's 2,000 stores for a list, 4 for a
+  // sprite) is left out: nothing reads a corner's w (the recorders' OurVertex
+  // reads x, y and z), and most of a list is never used (counted with
+  // --log_sprite_counts, 2026-12-19: at most 19 of a list's 500 sprites;
+  // ~20,000 list resets a second, 2.5% of the process).
   // In plain memory (as sprites and their lists are): the range from the
-  // aligned identity to the last corner translated once, the same stores in
-  // the same order straight into it (a list has 2,000 corners).
+  // aligned identity to the fields translated once, the same stores in the
+  // same order straight into it.
   const uint32_t start = sprite & ~0xFu;
-  const uint32_t end = sprite + 80 + 16 * corners;
+  const uint32_t end = sprite + 80;
   if (uint8_t* base = guest::PlainRange(start, end - start)) [[likely]] {
     auto at = [&](uint32_t address) { return base + (address - start); };
     for (uint32_t row = 0; row < 4; row++) {
@@ -52,10 +57,6 @@ void ResetSprites(uint32_t sprite, uint32_t corners) {
       for (uint32_t column = 0; column < 4; column++) {
         guest::StoreU32At(p + 4 * column, row == column ? kOneBits : 0);
       }
-    }
-    uint8_t* corner = at(sprite + 80) + 12;  // OverlaySprite's corners
-    for (uint32_t i = 0; i < corners; i++, corner += 16) {
-      guest::StoreU32At(corner, w);
     }
     return;
   }
@@ -76,9 +77,6 @@ void ResetSprites(uint32_t sprite, uint32_t corners) {
     for (uint32_t column = 0; column < 4; column++) {
       guest::StoreU32(at + 4 * column, row == column ? kOneBits : 0);
     }
-  }
-  for (uint32_t i = 0; i < corners; i++) {
-    guest::StoreU32(s.corners_address() + 16 * i + 12, w);
   }
 }
 

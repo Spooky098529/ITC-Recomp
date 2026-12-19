@@ -27,6 +27,12 @@ option(ITC_WIN_LTO "Windows: build with ThinLTO (lld-link)" OFF)
 # in cmake/windows-cross.cmake; the SIMD code takes SSE2 paths (simde, and
 # SSE2 byte swaps in guest.h and native/textures.cpp).
 option(ITC_COMPAT_CPU "Windows: build itc-compat for CPUs without SSSE3/SSE4" OFF)
+# ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
+# builds, compiled out of release ones unless this is on (for drive checks).
+option(ITC_NATIVE_RUNNING_LOG "Log each native function's first run in release builds" OFF)
+if(ITC_NATIVE_RUNNING_LOG)
+    add_compile_definitions(ITC_NATIVE_RUNNING_LOG=1)
+endif()
 if(WIN32 AND ITC_WIN_LTO)
     add_compile_options(-flto=thin)
     add_link_options(-flto=thin "LINKER:/lldltocache:${CMAKE_BINARY_DIR}/thinlto-cache")
@@ -1087,7 +1093,7 @@ endif()
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
     target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
-    target_sources(itc PRIVATE src/base/crash_log_win.cpp)
+    target_sources(itc PRIVATE src/base/crash_log_win.cpp src/base/vista_imports_win.cpp)
     # A symbol map beside the executable (not shipped), to name the offsets
     # the crash logger and Event Viewer give (docs/archived_docs/windows.md, "Crash logs").
     target_link_options(itc PRIVATE

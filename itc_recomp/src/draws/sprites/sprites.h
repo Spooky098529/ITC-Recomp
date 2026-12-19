@@ -22,6 +22,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <utility>
 
 #include "draws/draws.h"
 
@@ -32,6 +33,19 @@ namespace pass {
 constexpr uint32_t kTransform = 0;  // 4 slots: matWVP (VS c0-c3), rows as the game's
 constexpr uint32_t kSlots = 4;
 }  // namespace pass
+
+// --- Block 1: the billboards' camera (kProgramBillboard's; shared by draws
+// with the same): what Billboards::BuildVertices read of the camera pass and
+// the globals, worked out once a camera pass and frame ---
+namespace billboard {
+constexpr uint32_t kRight = 0;    // xyz: the view's column 0 (the quad's right)
+constexpr uint32_t kUp = 1;       // xyz: the view's column 1 (its up)
+constexpr uint32_t kForward = 2;  // xyz: the view's column 2 times the forward scale
+constexpr uint32_t kEye = 3;      // xyz: the eye (+400); w: the size scale
+constexpr uint32_t kLook = 4;     // x, z: the look direction flattened and normalized;
+                                  // y: the draw distance squared (capped)
+constexpr uint32_t kSlots = 5;
+}  // namespace billboard
 
 // --- Block 3: the material (shared by draws with the same) ---
 namespace material {
@@ -56,10 +70,26 @@ struct Vertex {
 };
 static_assert(sizeof(Vertex) == vertex::kStride);
 
+// --- The billboards' instance: a light as the light file holds it (host
+// order since its parse: course_scenery::LightFileToHostOrder), 48 bytes, one
+// per instance; kProgramBillboard's quad corners come from the vertex index
+// (0-5, two triangles) ---
+namespace instance {
+constexpr uint32_t kStride = 48;
+constexpr uint32_t kPosition = 0;  // R32G32B32A32Float (x, y, z read), location 0
+constexpr uint32_t kColor = 16;    // R32G32B32A32Float: r, g, b, a as 0-255, location 1
+constexpr uint32_t kSize = 32;     // R32G32Float: width, height, location 2
+}  // namespace instance
+static_assert(instance::kStride == 2 * vertex::kStride);  // in the frame's vertices
+
 // The programs (Draw::variant): the primitive drawer's pixel shaders 2 (the
 // texture times the vertex color) and 0 (the vertex color alone).
 constexpr uint32_t kProgramTextured = 0;
 constexpr uint32_t kProgramColor = 1;
+// The light billboards, instanced: a light an instance, its camera-facing
+// quad and culling in the vertex shader (billboard.vert), the texture times
+// the color as kProgramTextured.
+constexpr uint32_t kProgramBillboard = 2;
 
 // A sprite draw: its vertices (`topology`'s, in the game's winding), the
 // transform (16 host floats, rows as the game's), its program, texture
@@ -83,6 +113,46 @@ void ScreenTransform(float out[16]);
 // Game thread: the draw added to this frame's packet in a list of its own;
 // the list's number (for RecordMarker).
 uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices);
+// The number of the frame being recorded (bumped at HandOver): the blocks
+// BillboardBlocks gives stay this frame's while it's the same.
+uint64_t FrameNumber();
+// Game thread: the light billboards' blocks for a camera pass, the transform
+// (block 0: 16 host floats, rows as the game's) and the camera values (block
+// 1: 4 x billboard::kSlots floats); good for every AddBillboards of this
+// frame (FrameNumber()), so worked out once a camera pass.
+struct BillboardPassBlocks {
+  uint32_t transform = 0;
+  uint32_t camera = 0;
+};
+BillboardPassBlocks BillboardBlocks(const float transform[16], const float camera[20]);
+// Game thread: the light billboards as one instanced draw (kProgramBillboard;
+// sprite.program and sprite.transform are ignored): `count` lights
+// (instance::kStride bytes each) with the pass's blocks (`blocks`, from
+// BillboardBlocks this frame), in a list of its own; the list's number.
+// Lights a light file queued (QueueLightFile) with the same count are drawn
+// from its mesh; others are copied into the frame's vertices.
+uint32_t AddBillboards(const Sprite& sprite, const BillboardPassBlocks& blocks,
+                       const uint8_t* lights, uint32_t count);
+
+// The light files' lights kept on the GPU, so the billboards copy nothing
+// a frame: the lights never change after their file's parse (static level
+// data; the flashing is the groups' animated textures). Keyed by the
+// lights' host pointer (what AddBillboards is given).
+struct LightFileGroup {
+  const uint8_t* lights = nullptr;  // in the file, host order
+  uint32_t count = 0;
+};
+// Any thread, right after a light file is made host order
+// (course_scenery::LightFileToHostOrder): its groups' lights copied now and
+// made one mesh at the next flush (game thread), which first drops every
+// file whose bytes overlap `spans` (the file's entries, host [begin, end)):
+// memory a light file was parsed into again (an area's lights reloaded into
+// its pool object) never draws the old file's lights.
+void QueueLightFile(std::span<const std::pair<const uint8_t*, const uint8_t*>> spans,
+                    std::span<const LightFileGroup> groups);
+// Any thread: every light file's mesh dropped at the next flush (the
+// scenery's pools freed: Scenery::UnloadPools, the course's teardown).
+void ReleaseLightFiles();
 
 // A chunk of ours (draws/draws.h) holding only `list`, to hand to the
 // render queue (RenderQueue::Add).

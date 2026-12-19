@@ -14,6 +14,8 @@
 #include "graphics/video_output.h"
 #include "native/renderer.h"
 
+#include <atomic>
+
 ITC_FLAG_BOOL(native_video_output, true, "ITC",
               "Run the video output's device lock (docs/functions/video-output.md: "
               "VideoOutput::VideoOutput sub_8258DB18, VideoOutput::LockDevice sub_8258D8C8, "
@@ -40,6 +42,12 @@ ITC_VIDEO_OUTPUT(8258D908, vo::UnlockDevice(ctx.r3.u32, ctx.r4.u32))
 // front buffer textures (video output + 4 * (68 + *(+268))) with the
 // library's Resolve; the renderer takes that texture as the frame to show.
 ITC_NATIVE_ENTRY_ALWAYS(8258D998) {
+  // The boot's first draw, logged in every build: tools/scripted_run.sh
+  // waits for it, and a boot without it stalled (docs/testing.md).
+  static std::atomic<bool> first_resolve_logged{false};
+  if (!first_resolve_logged.exchange(true, std::memory_order_relaxed)) {
+    ITC_LOG_INFO("boot: first front buffer resolve (sub_8258D998)");
+  }
   const uint32_t video_output = ctx.r3.u32;
   const uint32_t front_buffer =
       guest::LoadU32(video_output + 4 * (68 + guest::LoadU32(video_output + 268)));

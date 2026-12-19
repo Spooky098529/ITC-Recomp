@@ -23,33 +23,24 @@ void InitBillboardMaterial(uint32_t material);
 // unless count is 0.
 void SetBillboardLights(uint32_t material, uint32_t count, uint32_t lights);
 
-// Billboards::BuildVertices (sub_8209C6E0): for the material's lights (+32
-// count, 48 bytes each at +36: position +0, color +16-+28 as floats 0-255
-// in r, g, b, a order, width +32, height +36), a camera-facing quad of four
-// 28-byte vertices (position, 1.0, ARGB, u, v) in the game's vertex ring,
-// for each light with a size, within the camera pass's draw distance (+548,
-// capped) and in front of its eye (+400, looking at +416, flattened in y),
-// while the ring's count (0x826A509C) leaves room (4 a light for alpha
-// modes 2-2048 that are powers of two, else 1 a light; minus 4 per light
-// skipped). Adds that count to the ring's and returns it (the original also
-// recorded the ring's draw into the 360 command list: gone, our draws read
-// the ring themselves). `set` + 0 is the camera
-// pass. The vector steps run flushing denormals to zero, as the
-// translated code's do.
-uint32_t BuildBillboardVertices(uint32_t set, uint32_t material);
+// Billboards::BuildVertices (sub_8209C6E0): gone since the billboards are
+// instanced (draws/sprites/sprites.h, kProgramBillboard): its quads and its
+// culling (no size, beyond the camera pass's draw distance, behind its
+// flattened look direction) are billboard.vert's; the ring isn't used (its
+// room check, 4,096 vertices a half, no longer drops lights).
 
 // The recording (src/sprites/billboard_record.cpp). Each takes `stack`, the
 // guest r1 at entry, and keeps the original's frame below it (its back chain
 // and temporaries; its guest calls made from it through `calls` with the
 // original's return addresses). Flush-to-zero off at entry and exit.
 
-// Billboards::Record (sub_8209CC38): the vertices built into the game's
-// vertex ring (BuildVertices, no commands recorded) and drawn through our renderer (draws/sprites/
-// sprites.h): the states the original's RecordState (sub_8209C1A0) recorded
+// Billboards::Record (sub_8209CC38): the material's lights drawn through our
+// renderer as one instanced draw (draws/sprites/sprites.h, AddBillboards; no
+// commands recorded, no vertices built): the states the original's RecordState (sub_8209C1A0) recorded
 // by the material's alpha mode (+0) and blend mode (+4), the transform the
 // camera pass's (`[set]`) view (+16) x projection (+80), the texture (+12) in
 // stage 0; a chunk holding only the marker handed to the render queue (layer
-// `set` + 4, depth 0.0) when any vertex was counted. Returns the original's
+// `set` + 4, depth 0.0) when the material has lights. Returns the original's
 // r3 (the list, or the queue call's).
 uint64_t RecordBillboards(const car_scene_draw::SceneDrawCalls& calls,
                           uint32_t stack, uint32_t set, uint32_t material);

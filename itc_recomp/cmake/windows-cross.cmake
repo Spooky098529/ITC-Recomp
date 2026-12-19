@@ -35,10 +35,11 @@ set(CMAKE_RANLIB llvm-ranlib)
 set(CMAKE_LINKER lld-link)
 
 # The CPU baseline: x86-64-v2 (SSE4.2, POPCNT), or for CPUs without SSSE3 and
-# SSE4 (AMD's K10: Athlon II, Phenom II) x86-64 with SSE3, POPCNT, CX16 and
-# LAHF/SAHF (the itc-compat preset, ITC_COMPAT_CPU).
+# SSE4 (AMD's K10, Intel's Pentium D) x86-64 with SSE3 only (the itc-compat
+# preset, ITC_COMPAT_CPU): no POPCNT, CX16 or LAHF/SAHF, which nothing needs
+# and early 64-bit CPUs lack.
 if(ITC_COMPAT_CPU)
-    set(ITC_WIN_MARCH "-march=x86-64 -msse3 -mpopcnt -mcx16 -msahf")
+    set(ITC_WIN_MARCH "-march=x86-64 -msse3")
 else()
     set(ITC_WIN_MARCH "-march=x86-64-v2")
 endif()
