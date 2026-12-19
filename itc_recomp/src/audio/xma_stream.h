@@ -40,8 +40,10 @@ class Stream {
                uint32_t end_subframe, uint32_t count);
 
   // Decodes until `ahead` samples past the position are ready (or the data
-  // ends).
-  void DecodeAhead(uint32_t ahead);
+  // ends), but stops once `budget` more samples a channel are decoded this
+  // call (whole packets: it may overshoot by one packet's samples). Nothing
+  // to do when that much is decoded already.
+  void DecodeAhead(uint32_t ahead, uint32_t budget = UINT32_MAX);
 
   // Samples ready to read in one go from the position (up to the loop end or
   // what's decoded), and in all (past a loop jump too), at most `cap`.

@@ -160,8 +160,15 @@ XAudio's XMA codec reaches its XMA object only through the `XmaObject::*`
 helpers, and `src/hooks/xma.cpp` replaces all of them. The object is an
 opaque handle. Each stream decodes its sound with FFmpeg's `xma2` decoder
 (fed whole 2 KB packets) into one flat buffer of big-endian 16-bit samples
-in game memory, which the voice reads. The decoding keeps about one second
-ahead of the read position (`DecodeAhead`, run in `Unlock`). "Ready" is
+in game memory, which the voice reads. A sound's start (`SetInputBuffer`,
+on the audio thread through the voice's input side) decodes only about 80 ms
+(at least the voice's ring), so starting the music doesn't hold up the mixer
+on a slow CPU; each `Unlock` (once a voice update) then decodes at most 20 ms
+more, building up to about one second ahead of the read position
+(`DecodeAhead` with a budget). The reads (`sub_8245CB38`, `sub_8245CD68`,
+`sub_8245CBB0`) first decode at once whatever of the ring isn't decoded yet,
+so "ready" never comes up short while decoding catches up. A start that
+takes 2 ms or more is logged at info ("xma: start decoded ..."). "Ready" is
 capped at the size of the output ring the voice asked for, so the voice
 never sees more than it would on the 360. Loops are jumps of the read
 position. Loop points come from the game's loop data, which gives bit
@@ -232,7 +239,7 @@ Diagnostics (all off by default):
 
 | Flag | What |
 |---|---|
-| `log_xma` | Each XMA sound's start (data, size, channels, rate, samples, buffer), loop data and jumps, end and reset |
+| `log_xma` | Each XMA sound's start (data, size, channels, rate, samples, buffer, and the start's decode time), loop data and jumps, end and reset |
 | `log_xaudio_waits` | The voice lock's takes and yields and the barrier's waits, every 5 s |
 | `check_xaudio_kernels` | Runs the translated and native kernels on the same memory and logs differences (slow) |
 | `check_reverb_core` | Checks the translated reverb core's fast path against `guest::` loads and stores (slow) |

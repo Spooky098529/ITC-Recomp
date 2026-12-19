@@ -147,12 +147,14 @@ void Stream::Drain() {
   }
 }
 
-void Stream::DecodeAhead(uint32_t ahead) {
+void Stream::DecodeAhead(uint32_t ahead, uint32_t budget) {
   if (!active() || flushed_) {
     return;
   }
-  const uint32_t want = std::min(capacity_, position_ + ahead);
-  while (decoded_ < want && !flushed_) {
+  const uint32_t want =
+      uint32_t(std::min<uint64_t>(capacity_, uint64_t(position_) + ahead));
+  const uint32_t stop = uint32_t(std::min<uint64_t>(want, uint64_t(decoded_) + budget));
+  while (decoded_ < stop && !flushed_) {
     if (fed_ + kPacketSize <= size_) {
       av_new_packet(decoder_->packet, int(kPacketSize));
       std::memcpy(decoder_->packet->data, data_ + fed_, kPacketSize);

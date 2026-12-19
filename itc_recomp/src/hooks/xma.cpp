@@ -8,7 +8,8 @@
 // answers "how many ready, where, how many taken" from a position. "Ready"
 // is capped at the size of the output ring the object would have had, so
 // the voice never sees more than it could on the 360. Lock, wait and unlock
-// have nothing to wait for; unlock decodes ahead.
+// have nothing to wait for; unlock decodes ahead a step at a time, and the
+// reads decode at once only what they'd otherwise lack.
 //
 // --log_xma logs each sound's start, loop and end, and the buffers made.
 
@@ -23,6 +24,8 @@
 #include "base/log.h"
 #include "memory/heap.h"
 
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -33,7 +36,15 @@ ITC_FLAG_BOOL(log_xma, false, "ITC",
 
 namespace {
 
+// How far decoding keeps ahead of the read position, built up a little per
+// Unlock (once a voice update, ~118 a second): each call decodes at most
+// kDecodeStepMs of sound, so a sound's start (SetInputBuffer, on the audio
+// thread) decodes only kStartDecodeMs instead of the whole second at once,
+// which on a slow CPU held up the mixer long enough for a silence fill. At
+// 20 ms a call the second ahead is built up in about half a second of play.
 constexpr uint32_t kDecodeAheadSeconds = 1;
+constexpr uint32_t kStartDecodeMs = 80;
+constexpr uint32_t kDecodeStepMs = 20;
 constexpr uint32_t kBothInUse = 0x80070005;
 
 struct StreamState {
@@ -47,6 +58,13 @@ struct StreamState {
   uint32_t consumed = 0;
   audio::xma::Stream stream;
 };
+
+// Decodes at once whatever a read needs (the ring size the voice asked for,
+// the most "ready" ever answers) that isn't decoded yet; nothing to do while
+// Unlock keeps ahead.
+void DecodeForRead(StreamState& s) {
+  s.stream.DecodeAhead(s.ring_samples);
+}
 
 struct Object {
   std::mutex mutex;
@@ -101,10 +119,19 @@ bool Start(StreamState& s, uint32_t data, uint32_t size) {
     return false;
   }
   s.input = data;
-  s.stream.DecodeAhead(s.sample_rate * kDecodeAheadSeconds);
+  // Only the first mix frames' worth now (and at least a full ring for the
+  // first read); Unlock builds up the rest a step a call.
+  const auto t0 = std::chrono::steady_clock::now();
+  s.stream.DecodeAhead(std::max(s.ring_samples, s.sample_rate * kStartDecodeMs / 1000));
+  const double ms =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
   if (ITC_FLAG(log_xma)) {
     ITC_LOG_INFO("xma: start: data {:08X}, {} bytes, {} channels, {} Hz, {} samples, buffer {:08X}",
                  data, size, s.channels, s.sample_rate, samples, s.buffer);
+  }
+  // On a slow CPU, the time the start held up the audio thread.
+  if (ITC_FLAG(log_xma) || ms >= 2.0) {
+    ITC_LOG_INFO("xma: start decoded {} samples in {:.2f} ms", s.stream.decoded(), ms);
   }
   return true;
 }
@@ -273,7 +300,11 @@ ITC_NATIVE_ENTRY_ALWAYS(8245CAE0) {
 ITC_NATIVE_ENTRY_ALWAYS(8245CB38) {
   
   OnStream(ctx, 0, [&](StreamState& s) -> uint32_t {
-    return s.input ? s.stream.Ready(s.ring_samples) : 0;
+    if (!s.input) {
+      return 0;
+    }
+    DecodeForRead(s);
+    return s.stream.Ready(s.ring_samples);
   });
 }
 
@@ -285,7 +316,11 @@ ITC_NATIVE_ENTRY_ALWAYS(8245CD68) {
   OnStream(ctx, 0, [&](StreamState& s) -> uint32_t {
     schema::XmaReadOut(out).set_read_address(s.buffer +
                                                    s.stream.position() * s.channels * 2);
-    return s.input ? s.stream.Contiguous(s.ring_samples) : 0;
+    if (!s.input) {
+      return 0;
+    }
+    DecodeForRead(s);
+    return s.stream.Contiguous(s.ring_samples);
   });
 }
 
@@ -300,6 +335,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8245CBB0) {
     if (!s.input) {
       return 0;
     }
+    DecodeForRead(s);
     const uint32_t loop_end = s.stream.loop_end();
     const uint32_t before = s.stream.position();
     const uint32_t taken = s.stream.Consume(std::min(count, s.ring_samples));
@@ -370,7 +406,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8245D0E0) {
 }
 
 // XmaObject::Lock, IsLocked, Unlock: nothing to wait for. Unlock decodes
-// ahead and moves finished streams on.
+// ahead (at most kDecodeStepMs a call, toward a second) and moves finished
+// streams on.
 ITC_NATIVE_ENTRY_ALWAYS(8245D208) {
   
   ctx.r3.u64 = 0;
@@ -395,7 +432,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8245D4D0) {
     std::lock_guard lock(object->mutex);
     for (auto& s : object->streams) {
       Advance(*s);
-      s->stream.DecodeAhead(s->sample_rate * kDecodeAheadSeconds);
+      s->stream.DecodeAhead(s->sample_rate * kDecodeAheadSeconds,
+                            s->sample_rate * kDecodeStepMs / 1000);
     }
   }
   ctx.r3.u64 = 0;
