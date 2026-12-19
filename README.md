@@ -95,6 +95,7 @@ game hangs at startup with it; if it does, close it and start it again.
 ## Known limitations
 
 - Possible HFR bugs
+- I have not extensively playtested the entire game
 
 ## Reporting problems
 
