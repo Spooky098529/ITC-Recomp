@@ -809,6 +809,19 @@ An uncapped attract race (one run, seconds 3-18): 300.6 fps mean. **The
 profile is still to take**: `profile_render_thread.sh` (perf) wasn't
 allowed to run in this session.
 
+**GPU memory again (2026-12-19, after the shader rework's step 5).** The
+vertex arena is gone (step 5), so the ~605 MB above no longer holds. Two
+attract races (`attract_race.sh` with `--log_memory_use=true`, 1280x720,
+the defaults), read from amdgpu's per-process count (`/proc/<pid>/fdinfo`,
+`drm-memory-*`) at 12, 22 and 32 s: VRAM ~402-408 MiB, GTT ~82 MiB, so
+**~490 MiB in all**; the process's resident set ~497 MB. The renderer's
+own `GPU memory:` line says only ~335 MB (textures ~137, render targets
+and the course's layer arrays together 120, resolve destinations 14,
+staging 64): the course's and cars' mesh buffers and the uniform blocks
+never report to `gpu_memory`, and its resolve-destination count goes
+negative. The whole card's sysfs figures are no use for this (the
+desktop's own VRAM swung by over 1 GB between runs).
+
 ## Step 2b: XPR textures and the course's models held by the GPU (2026-11-26 and 27)
 
 `--log_memory_use` now also lists the physical memory's live blocks by who
