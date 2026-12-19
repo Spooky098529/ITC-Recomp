@@ -84,8 +84,7 @@ fallback from Vulkan (the user's call).
 ### CPUs
 
 x86-64-v2 for the Linux and main Windows builds. On Windows, the compat
-build needs x86-64 with SSE3, POPCNT, CMPXCHG16B and LAHF/SAHF (AMD K10
-and newer). ARM builds need ARMv8-A ([windows.md](windows.md),
+build needs only x86-64 with SSE3 (AMD K10, Intel's Pentium D and newer). ARM builds need ARMv8-A ([windows.md](windows.md),
 [arm-port.md](arm-port.md)).
 
 ## Plan: Vulkan 1.1/1.2 (not started)
@@ -149,11 +148,11 @@ driver and a GL driver that can keep up with the game's draw count.
 A Direct3D 9 backend would add GPUs older than Direct3D 10 (shader model 3
 parts such as the GeForce 6/7 and Radeon X1000). It isn't worth doing:
 
-- **The CPUs don't qualify.** Machines with those GPUs mostly have CPUs
-  that fail even the compat build's baseline (x86-64 with POPCNT,
-  CMPXCHG16B and LAHF/SAHF): for example 32-bit-only CPUs, early Athlon 64
-  without POPCNT, and Core 2 without POPCNT. They couldn't run the game
-  however it draws.
+- **The CPUs mostly don't qualify or are too slow.** Many machines with
+  those GPUs have CPUs that fail even the compat build's baseline (x86-64
+  with SSE3), such as 32-bit-only CPUs and early Athlon 64s without SSE3.
+  Those that pass (Pentium D, later Athlon 64, early Core 2) are slower
+  than the K10 test PC, which is already CPU-bound in races.
 - **No texture arrays.** Direct3D 9 has none, and the merged course draws
   depend on them. It would need a separate unmerged draw path, or atlases.
 - **A whole shader set for shader model 3.** Every shader would need an SM3

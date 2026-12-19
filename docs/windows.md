@@ -17,12 +17,17 @@ and later are supported.
 | Zip | Preset | Executable built | CPU baseline |
 |---|---|---|---|
 | `itc-<v>-win-amd64` | `win-amd64-cross-release` | `itc.exe` | `-march=x86-64-v2` (SSSE3, SSE4.1, SSE4.2, POPCNT) |
-| `itc-<v>-win-amd64-compat` | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU=ON`) | `itc-compat.exe`, renamed to `itc.exe` in the zip | `-march=x86-64 -msse3 -mpopcnt -mcx16 -msahf` |
+| `itc-<v>-win-amd64-compat` | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU=ON`) | `itc-compat.exe`, renamed to `itc.exe` in the zip | `-march=x86-64 -msse3` |
 
 The CPU flags are set in `itc_recomp/cmake/windows-cross.cmake`. The compat
-build is for CPUs such as AMD's K10 (Athlon II, Phenom II), which have
-SSE3 and SSE4a but no SSSE3 or SSE4.1. It still needs POPCNT, CMPXCHG16B and
-LAHF/SAHF, so CPUs older than that run neither build. Each zip has its own
+build is for 64-bit CPUs with SSE3 but no SSSE3 or SSE4.1, such as AMD's K10
+(Athlon II, Phenom II) and Intel's Pentium D. It doesn't use POPCNT,
+CMPXCHG16B or LAHF/SAHF: they were left over from x86-64-v2 when K10's
+missing extensions were taken out, nothing needed them (two cold
+`std::popcount` calls; the rest was SDL3 and FFmpeg compiled with the flag),
+and early 64-bit CPUs lack them. Windows 8.1 and newer need CMPXCHG16B and
+LAHF/SAHF themselves, so CPUs without them are limited to Windows 7 x64.
+Not yet run on a Pentium D. Each zip has its own
 `itcconfig.exe` built for the same baseline. Players pick the zip for their
 CPU. There's no start-up check: the wrong zip stops on an illegal
 instruction with no message (the user's call).

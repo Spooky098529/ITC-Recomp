@@ -33,7 +33,7 @@ uncapped runs or, for small changes, with profiles.
 | --- | --- | --- | --- |
 | Linux x86-64 | `linux-amd64-release` | `-march=x86-64-v2` | SSE4.2, `pshufb`; no AVX, no F16C |
 | Windows | `win-amd64-cross-release` | `-march=x86-64-v2` | the same baseline |
-| Windows compat | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU`) | `-march=x86-64 -msse3 -mpopcnt -mcx16 -msahf` | no SSSE3 or SSE4.1 |
+| Windows compat | `win-amd64-cross-release-compat` (`ITC_COMPAT_CPU`) | `-march=x86-64 -msse3` | no SSSE3, SSE4.1 or POPCNT |
 | Linux ARM64 | `linux-arm64-release`, `linux-arm64-cross-release` | `-march=armv8-a` | NEON |
 
 - **No `-march=native`**, ever: the builds ship to other machines.

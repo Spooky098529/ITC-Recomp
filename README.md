@@ -18,8 +18,8 @@ Uses AI assistance (Claude Code).
 
 - Linux, or Windows 7 or newer on a 64-bit x86
   CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
-  without it (such as AMD's Athlon II and Phenom II) need the
-  `win-amd64-compat` zip.
+  without it (such as AMD's Athlon II and Phenom II, or Intel's Pentium D)
+  need the `win-amd64-compat` zip, which needs only SSE3.
 - A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
   - AMD Radeon RX 400 series or newer
