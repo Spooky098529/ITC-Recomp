@@ -106,7 +106,11 @@ Platform code lives behind `_WIN32`. The main places:
   import's pointer itself: the real function when kernel32 has it, else the
   same atomic bit-set Windows does. The resident-memory report looks up
   `K32QueryWorkingSetEx` at run time (psapi's `QueryWorkingSetEx` on Vista),
-  and the frame cap uses `SetWaitableTimer`. Check with `llvm-objdump -p`
+  and the frame cap uses `SetWaitableTimer`. Vista's WASAPI refuses the
+  resampling flags SDL sets when the device's rate isn't 48 kHz ("The
+  parameter is incorrect"), so when the device won't open,
+  `src/audio/native_audio.cpp` retries on SDL's DirectSound driver; the
+  endpoint line names the driver in use. Check with `llvm-objdump -p`
   after adding Windows calls. Not run on Vista itself (no such machine).
 - `src/debug/thread_cpu.cpp`: `--log_thread_cpu` uses `GetThreadTimes`.
 - The D3D11 backend (`src/gpu/d3d11/`) is built only on Windows. It picks
