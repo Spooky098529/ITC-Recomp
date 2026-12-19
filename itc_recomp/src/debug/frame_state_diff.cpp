@@ -470,7 +470,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82130978) {
     return;
   }
   debug::FrameStateDiff_Before();
-  // Ours alone (docs/shader-rework.md, step 5): the original recorded into
+  // Ours alone (docs/archived_docs/shader-rework.md, step 5): the original recorded into
   // the command list.
   lifted::Enter(ctx, [](const lifted::Args& a) -> lifted::Result {
     return screen_objects::Record(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5],

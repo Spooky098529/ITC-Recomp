@@ -1,7 +1,7 @@
 # Hot paths in host byte order (step 1 and waves A1 to D done 2026-12-13, merged into `main` cdedb87b)
 
 Written 2026-12-04 on `d3d11-speedup`, after the low-end test PC's runs
-(`docs/windows.md`, round thirteen). The waves and the last pass were done
+(`docs/archived_docs/windows.md`, round thirteen). The waves and the last pass were done
 2026-12-13 on `host-memory`, merged into `main` the same day.
 
 Since the shader rework's step 5 (2026-12-18), frame interpolation's code
@@ -17,7 +17,7 @@ runs every frame in a race reads and writes the game's objects as host-order
 C++ structs, and swaps only where data is loaded from the game's files (and,
 for the saves, where they're read and written).
 
-This is part of what E5 leaves (`docs/e5-native.md`, "What's left of step 10":
+This is part of what E5 leaves (`docs/archived_docs/e5-native.md`, "What's left of step 10":
 1,590 schema types still in the 360's layout, 112,420 guest loads and stores
 in the lifted code, 24,268 in the hand ports). Here only the hot paths'
 types are converted, not all of E5.
@@ -27,7 +27,7 @@ types are converted, not all of E5.
 On the low-end test PC (512 KB L2, no L3) a pair of frames costs the main thread's
 logic pass (~62 M cycles: the game's update ~28, its draw step ~21,
 interpolation ~13) plus a render thread frame (~49), ~111 against the ~100
-60 fps needs (`docs/windows.md`). The same code takes ~5-9x this PC's cycles
+60 fps needs (`docs/archived_docs/windows.md`). The same code takes ~5-9x this PC's cycles
 there, mostly memory latency. The hot paths still reach the game's objects
 by 360 addresses (`guest.h`'s translation) in big-endian layout (`bswap` in
 `Passes::State::Draw`, `guest::LoadWords`, `memory::LoadOverlay`,
@@ -252,7 +252,7 @@ Two small wins need no storage change:
 
 ## Running the waves as swarms (2026-12-13, the user's call)
 
-Each wave runs as a swarm, as E5's steps did (`docs/loops/e5-loop.md`; the
+Each wave runs as a swarm, as E5's steps did (`docs/archived_docs/loops/e5-loop.md`; the
 script `itc_recomp/tools/workflows/e5-step3-swarm.js`), except where a wave
 doesn't split. A wave's workflow starts only when the user asks for it.
 
@@ -277,7 +277,7 @@ How a swarm runs:
   later unit gets the leftovers its work clears.
 - **Size:** under 10 agents per workflow (the session's guideline). A1 and
   B each fit one workflow, C a smaller one.
-- **Records:** each swarm's reports go in `docs/loops/` (as
+- **Records:** each swarm's reports go in `docs/archived_docs/loops/` (as
   `e5-step4-reports.md` did), and each wave's results go here: the types
   moved, the lifted functions rewritten or deleted, and the main thread's
   share before and after (`--log_render_phases`).
@@ -1056,7 +1056,7 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   `DrawState::AfterDraw` 5.7%, `DrawState::Note` 4.4%, `CameraIds::Of` 1.6%,
   `ScaledTransformFromWorldMatrix` 1.4%. Per-draw and per-multiply work on
   the logic passes; see "DrawState::Note and AfterDraw" in
-  `docs/native-renderer.md` for what was done before.
+  `docs/archived_docs/native-renderer.md` for what was done before.
   **Done in part 2026-12-13** (e4464473, d4b50f78): the logic pass's
   outputs find their tick product by their place in the plan (the index
   built only for render-only passes), and

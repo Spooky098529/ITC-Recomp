@@ -1,4 +1,4 @@
-// The world-space sprites (docs/shader-rework-step4-sprites.md): the light
+// The world-space sprites (docs/archived_docs/shader-rework-step4-sprites.md): the light
 // glows' billboards and the race overlays (light trails, smoke, particles,
 // sparks, light sprites, the marker above opponents). Their quads are built
 // facing the camera on the CPU (game thread), so this only places each

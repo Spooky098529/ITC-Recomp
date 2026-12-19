@@ -1,4 +1,4 @@
-// The race scene natively (B7 in docs/rexglue-removal.md; the functions are
+// The race scene natively (B7 in docs/archived_docs/rexglue-removal.md; the functions are
 // in docs/functions/race-scene.md): the race scene's state machine
 // (RaceSceneMachine::, race mode + 87936) and the 31,168-byte object it
 // keeps at [0x826D82D4] (RaceScene::). Plain C++ over guest memory (the

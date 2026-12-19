@@ -1,5 +1,5 @@
 // The scene model's record re-applies as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/scene-models.md,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/scene-models.md,
 // their callers, the stand's setters, in stand-models.md): what the stand's
 // setters call after changing a word of the stage's scene model's record.
 // Guest memory with the originals' loads and stores in their order, each

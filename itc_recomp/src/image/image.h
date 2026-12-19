@@ -1,4 +1,4 @@
-// The game's image data compiled in (docs/e5-native.md, step 8): default.xex's
+// The game's image data compiled in (docs/archived_docs/e5-native.md, step 8): default.xex's
 // .rdata and .data sections (the constants, strings, tables and initialized
 // globals the code reads at 0x82000000 on), written as C++ data by
 // itc_recomp/tools/image_data.py on the developer's machine. default.xex is

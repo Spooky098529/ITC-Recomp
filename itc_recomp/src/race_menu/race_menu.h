@@ -1,4 +1,4 @@
-// The type 2 mode's race menu natively (B7 in docs/rexglue-removal.md; the
+// The type 2 mode's race menu natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/race-menu.md, the machine's words in
 // docs/known-data.md's "race menu"): the machine at the type 2 mode block's
 // +9640, UI movie 1, where the career's races start (the race mode, the

@@ -1,4 +1,4 @@
-// XAudio's sample rate converter as plain C++ (B7 in docs/rexglue-removal.md;
+// XAudio's sample rate converter as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // docs/functions/xaudio-objects.md, "The resampler"): Resampler::Process,
 // which picks a kernel from the table at 0x8204CF08 and calls it, and the six
 // kernels that ran in play (16-bit samples, mono and stereo: any ratio with a

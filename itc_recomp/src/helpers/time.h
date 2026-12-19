@@ -2,7 +2,7 @@
 // calls) as plain C++: the clock, the calendar math, local time and the time
 // zone's daylight saving state. Times are FILETIMEs (100 ns units since
 // 1601-01-01). src/hooks/time.cpp is the adapter for the recompiled callers.
-// See B6 in docs/rexglue-removal.md.
+// See B6 in docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

@@ -1,4 +1,4 @@
-// The race's loading natively (B7 in docs/rexglue-removal.md; the functions
+// The race's loading natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/race-loading.md): the race mode's first state
 // machine (race mode + 848, CourseSetup::), which starts the race's load and
 // posts message 4 once the course and the archive's queue are ready, and the

@@ -1,5 +1,5 @@
 @echo off
-rem Runs test builds dropped on the share, unattended (docs/windows.md,
+rem Runs test builds dropped on the share, unattended (docs/archived_docs/windows.md,
 rem "The Windows 7 runner"). Put this in the game's folder on the test PC
 rem (the one holding the game's files) and start it; it polls the share.
 rem

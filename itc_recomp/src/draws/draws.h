@@ -1,4 +1,4 @@
-// The game drawing through our renderer (docs/shader-rework.md, "Step 2's
+// The game drawing through our renderer (docs/archived_docs/shader-rework.md, "Step 2's
 // design"): what a moved system's draw code submits in place of 360 render
 // commands, and its hand-off to the render thread.
 //
@@ -27,7 +27,7 @@ namespace draws {
 // The program families: our hand-written shader pairs (native/scene_draws.cpp).
 // A draw names its family here and its program within the family in
 // Draw::variant (Draw::course for the course). Step 4's systems
-// (docs/shader-rework.md, "Step 4's groundwork") each own one family: its
+// (docs/archived_docs/shader-rework.md, "Step 4's groundwork") each own one family: its
 // game thread code in draws/<system>/, its shaders in
 // native/glsl/scene/<system>/ (listed by native/glsl/scene/systems/<system>.py),
 // its programs described by native/scene/<system>.cpp.
@@ -123,7 +123,7 @@ struct Draw {
   Texture textures[kMaxTextures] = {};
 };
 
-// The frame's structure (docs/shader-rework-step5-frame.md): what the game's
+// The frame's structure (docs/archived_docs/shader-rework-step5-frame.md): what the game's
 // frame passes, camera passes and screen fades set between the systems'
 // draws, in the game's order. A list holding ops is a pass list: where its
 // marker is met, its ops are applied in order (every time: one chain can be
@@ -201,7 +201,7 @@ struct MeshUpdate {
   uint32_t bytes_at, size;   // in Packet::bytes
 };
 
-// The frame's order (docs/shader-rework.md, "Step 5's state"): where the
+// The frame's order (docs/archived_docs/shader-rework.md, "Step 5's state"): where the
 // game hands a chunk to the render queue (RenderQueue::Add: a bucket, a key,
 // and the queue's count of adds so far), its place; the render thread draws
 // the chunks' lists in the order the queue sorted them: by bucket, then key,

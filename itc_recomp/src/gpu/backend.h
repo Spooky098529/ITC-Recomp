@@ -133,7 +133,7 @@ class Backend {
                              Buffer* constants, const uint32_t offsets[4],
                              const uint32_t sizes[4], const uint8_t* const sources[4]) = 0;
 
-  // Uniform blocks kept on the GPU (docs/shader-rework.md, "Step 2's
+  // Uniform blocks kept on the GPU (docs/archived_docs/shader-rework.md, "Step 2's
   // design"), for the draws that don't come from the replay: made once (with
   // `initial` bytes, or zeros), rewritten only when their owner changes them.
   // `changes`: UpdateBlock may be called (at most once a frame, after

@@ -1,4 +1,4 @@
-// The merged objects' texture arrays (docs/scenery-batches.md, "Merged
+// The merged objects' texture arrays (docs/archived_docs/scenery-batches.md, "Merged
 // objects"): an array a texture class (native/texture_layers.h), each layer
 // a copy of the texture the class gives it, made when the class or the
 // texture changes (the texture cache's serial). Render thread.

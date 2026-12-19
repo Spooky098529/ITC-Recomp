@@ -1,4 +1,4 @@
-// The velocity pass (the motion blur's; docs/shader-rework.md, step 5): the
+// The velocity pass (the motion blur's; docs/archived_docs/shader-rework.md, step 5): the
 // screen motion of the pixel between the previous view-projection and now,
 // (now - before) x 0.25 + 0.5 in x and y (0.5 still), 0, 1. Written by hand;
 // not a port of the game's shader.

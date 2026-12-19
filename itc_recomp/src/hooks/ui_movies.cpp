@@ -132,7 +132,7 @@ constexpr uint32_t kQuadDepth = schema::UiMoviesGlobals::zero_address();
 constexpr uint32_t kClipResetDepth = schema::UiMoviesGlobals::clip_reset_depth_address();
 
 // A quad recorder: r3 = the quad, r4 = the key (f1 isn't read). Drawn by
-// our renderer (docs/shader-rework-step4-hud.md): the quad's vertices to our
+// our renderer (docs/archived_docs/shader-rework-step4-hud.md): the quad's vertices to our
 // list for its bucket, and only that list's marker handed to the render
 // queue when the list is new.
 bool RecordQuad(lifted::Regs& ctx, bool textured, uint32_t return_address) {
@@ -173,7 +173,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8259E098) {
 // reset to the whole screen and the state reset (the scissor test off), each
 // a chunk handed to the render queue. They only put back the replay's
 // scissor state after the quads and texts, which our renderer draws with
-// their own scissors: nothing is recorded (docs/shader-rework-step4-hud.md).
+// their own scissors: nothing is recorded (docs/archived_docs/shader-rework-step4-hud.md).
 ITC_NATIVE_ENTRY_ALWAYS(8259D7B0) {
   if (!ITC_FLAG(native_ui_movies)) {
     // The original recorded into the 360 command list, gone.

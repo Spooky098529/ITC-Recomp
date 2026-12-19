@@ -1264,7 +1264,7 @@ ITC_TUNING_PAGES(821E6950, TuningPagesHandleInput)
 // are the harness's): MarkOwned sub_821CD498, SetCurrentChoice sub_821E1DB0
 // (sub_821F1780, recompiled and not seen in play, calls the original).
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code runs the ports.
 ITC_DIRECT_ENTRY(821F6DD8) { hooks::TuningPagesRestoreStickerMovie(ctx); }
 ITC_DIRECT_ENTRY(822081D8) { hooks::TuningPagesRestoreVinylMovie(ctx); }

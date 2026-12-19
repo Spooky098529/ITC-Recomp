@@ -97,11 +97,11 @@ void TrackCollisionTick(uint32_t frame, const cp::CollisionGuestCall& guest) {
   }
 }
 
-// Delta time's split of TrackCollision::Tick (docs/delta-time.md, step 2).
+// Delta time's split of TrackCollision::Tick (docs/archived_docs/delta-time.md, step 2).
 
 namespace {
 
-// The tick's contacts (docs/delta-time.md, "The physics audit"): every
+// The tick's contacts (docs/archived_docs/delta-time.md, "The physics audit"): every
 // world update throws the contact list away, and with delta time the world
 // runs after every step while the tick's readers (the flags below, the hit
 // sounds, the race states' damage and hit counts, the HUD) read only the

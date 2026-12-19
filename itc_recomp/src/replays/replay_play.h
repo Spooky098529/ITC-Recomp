@@ -1,5 +1,5 @@
 // A race's replay entries recorded and played in the simulation loop
-// (replays/replay_entries.h holds the entries; docs/delta-time.md; only with
+// (replays/replay_entries.h holds the entries; docs/archived_docs/delta-time.md; only with
 // --delta_time, nothing here is called without it).
 //
 // Recording (the race, from RaceReplay::SaveStart to the replay's start or

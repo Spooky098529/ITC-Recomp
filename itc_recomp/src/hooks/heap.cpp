@@ -6,7 +6,7 @@
 // call of 2026-11-06). Below them, every allocation that runs
 // in play (new, malloc, calloc, realloc, LocalAlloc, XMemAlloc, the shader
 // compiler, the game's ~150 VirtualAlloc callers, physical memory). See
-// docs/native-memory.md.
+// docs/archived_docs/native-memory.md.
 
 #include "hooks/heap.h"
 #include "hooks/last_error.h"
@@ -169,7 +169,7 @@ std::optional<uint32_t> hooks::VirtualFree(uint32_t address, uint32_t size, uint
 }
 
 ITC_NATIVE_ENTRY_ALWAYS(82295330) {
-  // VirtualFree(0, ...), plugged in (E2's first step, docs/rexglue-removal.md):
+  // VirtualFree(0, ...), plugged in (E2's first step, docs/archived_docs/rexglue-removal.md):
   // the only frees in play outside the layer (the pad replay: 34, from
   // 0x820E85BC and 0x820F864C). The original asks the kernel, which answers
   // STATUS_MEMORY_NOT_ALLOCATED, sets the last error from it

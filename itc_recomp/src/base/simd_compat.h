@@ -1,4 +1,4 @@
-// Windows' build for older CPUs (itc-compat, ITC_COMPAT_CPU; docs/windows.md
+// Windows' build for older CPUs (itc-compat, ITC_COMPAT_CPU; docs/archived_docs/windows.md
 // "Older CPUs"): SSE4.1 operations whose simde fallback doesn't give the
 // native instruction's result, done with SSE2 the instruction's way. Force-
 // included in that build only (CMakeLists.txt); other builds have SSE4.1.

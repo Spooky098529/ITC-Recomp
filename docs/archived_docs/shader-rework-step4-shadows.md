@@ -1,6 +1,6 @@
 # Shader rework, step 4: the shadows
 
-The shadow passes moved to our renderer (`docs/shader-rework.md`, step 4,
+The shadow passes moved to our renderer (`docs/archived_docs/shader-rework.md`, step 4,
 "Step 4's groundwork"), first behind `--scene_shadows_draws`; since step 5
 (below, "Step 5: off the command list") our draws are the only path and the
 flag is gone. It works with or without `--merge_draws` and
@@ -112,7 +112,7 @@ ours, keys, fallbacks by reason, meshes made.
 
 ## Step 5: off the command list (2026-12-18)
 
-Part 1 of step 5 (`docs/shader-rework.md`, "Step 5 in detail"): nothing of
+Part 1 of step 5 (`docs/archived_docs/shader-rework.md`, "Step 5 in detail"): nothing of
 the shadow passes' draws or the projections reaches the command list but the
 0x44 marker the render queue orders.
 
@@ -189,7 +189,7 @@ were compared with the baseline before the swarm, 150 frames from tick 300.
 - **Depth draws outside the shadow passes** still record through
   `Model::DrawShapeDepth`'s old path: the course's depth into the main
   views at keys 116 and 119 (`Scenery::DrawArea`'s `kDepths`). The step 4
-  notes call it the bloom targets' depth. `docs/shader-rework-systems.md`
+  notes call it the bloom targets' depth. `docs/archived_docs/shader-rework-systems.md`
   calls it the velocity depth, drawn with shader pair 32 (bound by
   `MotionBlur::Record`) while post effect 3, 7 or 11 is on. Pair 32 isn't in
   the tick 300 dump. It goes with the course or the post effects. `Model::Draw`'s and `SceneryDrawShape`'s `depth_too`

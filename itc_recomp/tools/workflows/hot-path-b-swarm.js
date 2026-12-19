@@ -41,7 +41,7 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - Your unit's files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your unit needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
-const READ = `Read first: docs/hot-path-host-order.md (whole: "Step 1: the list" sections 2 and 3 for your unit's row, "Wave A1", "Wave A2" and "Leftovers"), docs/more-native.md, itc_recomp/src/hooks/native_entry.h (ITC_NATIVE_ENTRY: a hand port's entry at an address; see hooks/collision.cpp for examples), itc_recomp/src/lifted/lifted.h (lifted::Call, TryDirect, Regs), itc_recomp/src/vehicle_accessors/vectors.h and matrix_math/matrix_math.h (wave A2's host-order Vector/Mat4 overloads), guest.h and memory/handles.h. For the schema's storage kinds: docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
+const READ = `Read first: docs/archived_docs/hot-path-host-order.md (whole: "Step 1: the list" sections 2 and 3 for your unit's row, "Wave A1", "Wave A2" and "Leftovers"), docs/archived_docs/more-native.md, itc_recomp/src/hooks/native_entry.h (ITC_NATIVE_ENTRY: a hand port's entry at an address; see hooks/collision.cpp for examples), itc_recomp/src/lifted/lifted.h (lifted::Call, TryDirect, Regs), itc_recomp/src/vehicle_accessors/vectors.h and matrix_math/matrix_math.h (wave A2's host-order Vector/Mat4 overloads), guest.h and memory/handles.h. For the schema's storage kinds: docs/archived_docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
 
 How a lifted function is retired (this wave's new step):
 1. You write its typed C++ port in your area's files (host-order data where your type moves; plain parameters, not registers), and an entry at its address: ITC_NATIVE_ENTRY(<address>, true) { ... } in the area's hooks file, a thin adapter from ctx's registers to the port (as the existing entries do). Read the lifted body to find what it reads from its registers and returns.
@@ -76,7 +76,7 @@ const REPORT = {
 
 phase('Convert')
 const results = await schedule(UNITS, unit => agent(
-`You're one of several agents doing wave B of this game port's host-order plan (docs/hot-path-host-order.md) as one swarm, each for one unit. Wave B: types blocked by a few lifted functions; you port those to typed C++, then move the type. Your unit: \`${unit.name}\`.
+`You're one of several agents doing wave B of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md) as one swarm, each for one unit. Wave B: types blocked by a few lifted functions; you port those to typed C++, then move the type. Your unit: \`${unit.name}\`.
 - Types and notes: ${unit.what}
 - Lifted blockers to port and retire: ${unit.lifted}
 - Leftovers from earlier waves your unit should clear: ${unit.leftovers || 'none'}

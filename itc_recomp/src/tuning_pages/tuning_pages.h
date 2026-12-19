@@ -1,4 +1,4 @@
-// The tuning screen's pages natively (B7 in docs/rexglue-removal.md; the
+// The tuning screen's pages natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/tuning-pages.md, the fields in
 // docs/known-data.md's "tuning screen"): the input handler's pages, their
 // movie-side updates and helpers, and the decal images. Plain C++ over guest

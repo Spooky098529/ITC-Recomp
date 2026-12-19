@@ -1,4 +1,4 @@
-// What itcconfig's windows show (docs/launcher.md), shared by the Qt one
+// What itcconfig's windows show (docs/archived_docs/launcher.md), shared by the Qt one
 // (main_qt.cpp, Linux) and the Win32 one (main_win32.cpp): the bindings'
 // actions with the game's defaults (src/input/keyboard.cpp,
 // src/app/hotkeys.cpp), the choices' values and labels, the resolutions.

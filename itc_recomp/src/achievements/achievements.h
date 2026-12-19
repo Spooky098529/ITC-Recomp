@@ -1,4 +1,4 @@
-// The achievements natively (B7 in docs/rexglue-removal.md; the functions
+// The achievements natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/achievements.md): after a race, which of the game's
 // 27 achievements it earned (Achievements::Check, from the game's data
 // only), and their write to the system (Achievements::Write). Plain C++ over

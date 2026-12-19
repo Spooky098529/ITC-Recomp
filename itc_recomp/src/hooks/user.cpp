@@ -1,7 +1,7 @@
 // The game's XDK user wrappers, without their kernel calls: adapters in front
 // of src/user/user.h. And XUserSetContextEx (presence, Xbox-only) and the
 // sign-in dialog dropped.
-// See B5 in docs/rexglue-removal.md.
+// See B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "hooks/native_entry.h"

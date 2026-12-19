@@ -1,4 +1,4 @@
-// itc.toml's first_time_launch (docs/launcher.md): the settings window,
+// itc.toml's first_time_launch (docs/archived_docs/launcher.md): the settings window,
 // itcconfig, started in the game's place.
 
 #pragma once

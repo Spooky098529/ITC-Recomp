@@ -1,13 +1,13 @@
 # Step 4: the world-space sprites through our renderer
 
-Step 4 of `docs/shader-rework.md` for the sprites and billboards system
+Step 4 of `docs/archived_docs/shader-rework.md` for the sprites and billboards system
 (2026-12-18): the light glows' billboards and the race overlays (light
 trails, smoke, particles, sparks, the light sprites, the marker above
 opponents). It was behind `--scene_sprites_draws` (off by default) until
 step 5's part 1 (below), which removed the flag: our draws are the only
 path. It needs nothing else: it works with `--merge_draws` on or off and
 with `--scene_course_draws` on or off. Interpolation isn't kept working. The
-game was mapped in `docs/shader-rework-systems.md`, "Sprites, billboards and
+game was mapped in `docs/archived_docs/shader-rework-systems.md`, "Sprites, billboards and
 particles".
 
 ## What moved
@@ -158,7 +158,7 @@ than 1/255 frame by frame.
 ## Step 5, part 1 (2026-12-18)
 
 The unit "sprites and screen objects" of step 5's part 1
-(`docs/shader-rework.md`, "Step 5 in detail"): every recorder of the system
+(`docs/archived_docs/shader-rework.md`, "Step 5 in detail"): every recorder of the system
 draws through `draws::` lists, so that nothing reaches the command list but
 the marker chunk (the step 4 ordering, `draws::sprites::RecordMarker`, kept
 for part 2 to replace).

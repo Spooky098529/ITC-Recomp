@@ -1,4 +1,4 @@
-// Our threads, sync and TLS for the game (E1: docs/rexglue-removal.md,
+// Our threads, sync and TLS for the game (E1: docs/archived_docs/rexglue-removal.md,
 // "E1: the plan"): what other code needs of src/threads/.
 
 #pragma once

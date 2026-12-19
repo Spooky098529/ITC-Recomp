@@ -1,4 +1,4 @@
-// The import thunks' dispatch table entries (docs/rexglue-removal.md,
+// The import thunks' dispatch table entries (docs/archived_docs/rexglue-removal.md,
 // "Before E1: the rewiring", stage 4): written by
 // itc_recomp/tools/import_entries.py. Don't edit it by hand: run the tool
 // again. A call to an import thunk's address runs the import through

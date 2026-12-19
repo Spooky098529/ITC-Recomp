@@ -1,6 +1,6 @@
 // Hashing for our code: XXH3-64, inlined, from our own xxHash
 // (itc_recomp/thirdparty/xxHash, v0.8.3 as the SDK's; A1 and A2 in
-// docs/rexglue-removal.md).
+// docs/archived_docs/rexglue-removal.md).
 
 #pragma once
 

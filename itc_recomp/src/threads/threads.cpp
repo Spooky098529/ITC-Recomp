@@ -1,4 +1,4 @@
-// The game's threads as host threads (E1, step 4: docs/rexglue-removal.md,
+// The game's threads as host threads (E1, step 4: docs/archived_docs/rexglue-removal.md,
 // "E1: the plan").
 //
 // ExCreateThread makes a host thread (std::thread) and, in guest memory from
@@ -43,7 +43,7 @@
 
 ITC_FLAG_BOOL(native_threads, true, "ITC",
               "Answer the kernel's thread, sync and TLS imports with our own code (E1 in "
-              "docs/rexglue-removal.md: src/threads/) instead of the SDK's; read at start-up");
+              "docs/archived_docs/rexglue-removal.md: src/threads/) instead of the SDK's; read at start-up");
 
 namespace threads {
 

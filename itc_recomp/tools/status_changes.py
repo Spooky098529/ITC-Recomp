@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The functions whose Status changed in docs/functions/ since a commit, as a
-Markdown list (for a B7 loop run's list, docs/loops/b7-loop.md). Reports
+Markdown list (for a B7 loop run's list, docs/archived_docs/loops/b7-loop.md). Reports
 only; changes nothing.
 
 usage: status_changes.py <commit> [<commit>]

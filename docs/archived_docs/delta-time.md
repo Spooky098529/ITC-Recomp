@@ -2,7 +2,7 @@
 
 The plan (2026-12-18, on `merged-objects`, merged into `main` the same day;
 steps 1 to 3, the physics audit and the unit tests' fixes done, see their
-states below; `--delta_time`, off by default) for the shader rework's step 7 (`docs/shader-rework.md`), which replaced a new
+states below; `--delta_time`, off by default) for the shader rework's step 7 (`docs/archived_docs/shader-rework.md`), which replaced a new
 interpolation by the user's call: instead of drawing in-between frames by
 blending two ticks, the race's simulation runs every frame, stepped by
 the frame's time, and the rest of the game keeps its fixed 30 Hz tick. The user's call (2026-12-18): the "no
@@ -11,7 +11,7 @@ behavior change" rule is dropped, so the game may change.
 ## Why
 
 The game never measures time: each pass of `App::Run` is assumed to be
-1/30 s (`docs/frame-interpolation.md`, "Fixed time step"). Above 30 fps the
+1/30 s (`docs/archived_docs/frame-interpolation.md`, "Fixed time step"). Above 30 fps the
 frames between ticks repeat the tick's frame since the shader rework's
 step 5 deleted the old interpolation. Stepping the simulation by the
 frame's time gives a new pose every frame without keeping and blending two
@@ -26,7 +26,7 @@ so they step with them or they judder against them). The rest keeps the
 fixed step and its frame counters: the UI and UI movies, the HUD, the
 menus, the race's state machines (laps, positions, the countdown), the AI
 drivers' decisions, the player's input (the action mappers, already once a
-tick, `docs/pause-menu-fix.md`), the sounds' logic and the scenery's
+tick, `docs/archived_docs/pause-menu-fix.md`), the sounds' logic and the scenery's
 streaming. Those read whatever state the simulation has reached.
 
 The game runs all of a tick as one update, so in races the logic pass is
@@ -752,7 +752,7 @@ wall time, so compare digests by tick). Lines start with `step harness:`.
 
 ### The unit tests
 
-`docs/unit-tests.md` (2026-12-18): the physics called on made-up cars
+`docs/archived_docs/unit-tests.md` (2026-12-18): the physics called on made-up cars
 without the game, each case run in the old form (1/60 s, no scope) and in
 delta time's (the same game time split into steps of 1/120 to 1/1000 s,
 uneven ones, each in a `DeltaStepScope`), compared with stated tolerances.
@@ -1111,7 +1111,7 @@ the AI. Each area was read by one agent and checked by another, which
 confirmed or reclassified every finding (none were refuted) and added what
 the first missed. **The full list, with file, line, function, kind, value,
 what it does and how to convert it, and each area's call tree:
-`docs/delta-time-timers.md`** (155 entries: 133 findings, 22 added by the
+`docs/archived_docs/delta-time-timers.md`** (155 entries: 133 findings, 22 added by the
 checkers). What follows is the summary a plan needs.
 
 ### Where the simulation runs in a tick
@@ -1251,7 +1251,7 @@ step), `0x82617730` 1/30 (`ReactToOthers`), `0x826193A4` 1/30
 
 ### Not covered
 
-Each area's "Not read" in `docs/delta-time-timers.md`: mostly other areas'
+Each area's "Not read" in `docs/archived_docs/delta-time-timers.md`: mostly other areas'
 functions, plus the glow's and screen objects' speed setters fed from
 `RaceScene::Update` (any smoothing in them unknown) and the camera
 director's order against the physics within a tick (unverified).

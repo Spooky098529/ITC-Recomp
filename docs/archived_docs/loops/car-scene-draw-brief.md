@@ -21,10 +21,10 @@ harness. Your prompt names your part's functions.
   adapters, American English, no absolute paths in the repo, stage only
   your own files by path, commit before any revert, find problems with
   logs not guesses).
-- `docs/loops/b7-loop.md`: "The migration agent" (with "Comparing floats"
+- `docs/archived_docs/loops/b7-loop.md`: "The migration agent" (with "Comparing floats"
   and "Removing an adapter"), "The tooling", "Rules that still hold",
   "When to halt", "Precedent first". Follow them exactly.
-- `docs/rexglue-removal.md`: "How a native override is written and
+- `docs/archived_docs/rexglue-removal.md`: "How a native override is written and
   checked" and "Checking with a harness".
 - `docs/functions/car-scene-draw.md`: the intro (the wraps, what outlives
   the draw, frame interpolation's reads) and your functions' rows. The
@@ -32,7 +32,7 @@ harness. Your prompt names your part's functions.
 - The previous migration for the patterns: the car draw (`src/car_draw/`,
   namespace `car_draw`; `src/hooks/car_draw.cpp`;
   `src/harnesses/car_draw*.cpp` with `car_draw_shared.h`;
-  `docs/loops/car-draw-brief.md`), and its wraps in
+  `docs/archived_docs/loops/car-draw-brief.md`), and its wraps in
   `src/debug/frame_state_diff.cpp` (`Car::DrawUpdate` 820DAC68 and the
   load poll's `ITC_FRAME_STATE_WRAP_LOAD_POLL`). Matrix helpers already
   ours: `src/matrix_math/` (`Matrix::Multiply` `sub_8209BD50`,
@@ -76,7 +76,7 @@ harness. Your prompt names your part's functions.
   are also called by `Scenery::RecordHeadlightProjectors` `sub_820F34C8`
   (`course-scenery.md`, recompiled), and `Matrix::Perspective` by
   `TextureProjection::Fit`: their adapters stay while such callers do.
-- Frame interpolation must keep working (`docs/frame-interpolation.md`):
+- Frame interpolation must keep working (`docs/archived_docs/frame-interpolation.md`):
   it follows `Matrix::Copy` and `Matrix::Multiply` into cameras and pairs
   products by guest addresses, so native code builds its matrices at the
   same guest stack addresses as the original (the original's frame

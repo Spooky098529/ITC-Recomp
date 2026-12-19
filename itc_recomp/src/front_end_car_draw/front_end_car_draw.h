@@ -1,4 +1,4 @@
-// The front end's car draw as plain C++ (B7 in docs/rexglue-removal.md; the
+// The front end's car draw as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/front-end-car-draw.md, the fields in
 // docs/known-data.md, "garage stage"): the garage stage the front-end
 // screens show a car on, its command function and its animation list. The

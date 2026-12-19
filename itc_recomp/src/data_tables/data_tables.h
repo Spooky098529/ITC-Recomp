@@ -1,5 +1,5 @@
 // The data tables at [0x826C5CA0] as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/data-tables.md):
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/data-tables.md):
 // twelve assets loaded once at boot into one block, their entries
 // byte-swapped in place by the loads' callbacks, then read by index all
 // through the game. Since E5 step 5 the object is in host memory and the

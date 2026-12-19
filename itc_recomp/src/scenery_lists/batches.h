@@ -12,7 +12,7 @@
 // materials as before. The buffer is in segments, a vertex shader each
 // (the renderer draws one vertex shader a draw).
 //
-// Merged objects (docs/scenery-batches.md): the main passes' (+0 pairs')
+// Merged objects (docs/archived_docs/scenery-batches.md): the main passes' (+0 pairs')
 // segments read a copy of the shape's streams, a vertex for each material
 // using it, stream 0's with kLayerWords after each vertex (its material's
 // textures' layers, then its TexOffsetVS: vertex c9-c12's x and y). At the

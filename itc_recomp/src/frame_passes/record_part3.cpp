@@ -2,7 +2,7 @@
 // the recompiled code from the AllocateSlots call returning to 0x82097654 to
 // the CloseChunk returning to 0x82097E8C, as pass list ops
 // (draws/frame/frame.h) where the original recorded commands
-// (docs/gpu-functions.md): 1 render states, 2 sampler states; the constants
+// (docs/archived_docs/gpu-functions.md): 1 render states, 2 sampler states; the constants
 // recorder (this's +20) after each of the last two heads' samplers.
 
 #include "frame_passes/record.h"

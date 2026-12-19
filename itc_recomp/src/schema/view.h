@@ -1,4 +1,4 @@
-// A view of one of the game's objects in guest memory (docs/e5-native.md,
+// A view of one of the game's objects in guest memory (docs/archived_docs/e5-native.md,
 // step 2): the object's guest address, nothing else. The views
 // of the schema's types (itc_recomp/schema/*.toml, written into this folder
 // by tools/schema_gen.py) derive from it and name the object's fields; their
@@ -34,7 +34,7 @@ struct View {
 
 // A host type's bytes fields keep their contents in guest order (big
 // endian), as guest memory held them: lifted code reading inside one by
-// offset reads them through these (docs/loops/e5-loop.md, step 3).
+// offset reads them through these (docs/archived_docs/loops/e5-loop.md, step 3).
 namespace host {
 inline uint8_t LoadU8(const uint8_t* p) { return p[0]; }
 inline uint16_t LoadU16(const uint8_t* p) { return uint16_t(p[0] << 8 | p[1]); }

@@ -1,4 +1,4 @@
-// The unit tests' stubs (docs/unit-tests.md, "The stubs"): what the physics'
+// The unit tests' stubs (docs/archived_docs/unit-tests.md, "The stubs"): what the physics'
 // sources reach outside the link closure (itc_recomp/unit_tests/
 // CMakeLists.txt). Each stops the program with its name when reached, so a
 // test that wanders into the lifted code or another area fails loudly

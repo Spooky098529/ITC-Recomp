@@ -1,5 +1,5 @@
 // Our own audio output, replacing the SDK's render driver and Audio Worker
-// (see docs/native-audio.md).
+// (see docs/archived_docs/native-audio.md).
 
 #pragma once
 

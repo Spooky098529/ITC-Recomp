@@ -1,6 +1,6 @@
 // The save slots' steps on our own saves/ folder: thin adapters for the
 // recompiled callers in front of their plain C++ (src/saves/slot_steps.h,
-// B4: no flag). See B4 in docs/rexglue-removal.md and
+// B4: no flag). See B4 in docs/archived_docs/rexglue-removal.md and
 // docs/functions/files-and-saves.md.
 
 #include "guest.h"

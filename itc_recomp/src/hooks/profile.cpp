@@ -1,6 +1,6 @@
 // XUserReadProfileSettings without its kernel call: the adapter in front of
 // src/user/profile.cpp, for the two reads the game makes (the size, then the
-// settings with an overlapped). See B5 in docs/rexglue-removal.md.
+// settings with an overlapped). See B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "hooks/native_entry.h"

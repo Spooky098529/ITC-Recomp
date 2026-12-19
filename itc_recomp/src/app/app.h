@@ -1,5 +1,5 @@
 // The program's start and its main-thread loop ("A4 brought forward" in
-// docs/rexglue-removal.md): our own, with rexglue as a library for guest
+// docs/archived_docs/rexglue-removal.md): our own, with rexglue as a library for guest
 // memory, the kernel and the image load.
 
 #pragma once

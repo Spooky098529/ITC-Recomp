@@ -1,4 +1,4 @@
-// The interior accessory's swing on delta time (docs/delta-time.md, "The
+// The interior accessory's swing on delta time (docs/archived_docs/delta-time.md, "The
 // interior accessory's swing"; the functions in docs/functions/accessories.md):
 // AccessorySkeleton::Swing (sub_820F0120) and SwingNode (sub_820EFD70) as
 // plain C++ over the skeleton's guest layout, stepped by a share of the

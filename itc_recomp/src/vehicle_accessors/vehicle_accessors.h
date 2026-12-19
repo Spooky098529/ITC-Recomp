@@ -1,4 +1,4 @@
-// The vehicle accessors as plain C++ (B7 in docs/rexglue-removal.md; the
+// The vehicle accessors as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/vehicle-accessors.md): the small getters
 // and setters the race overlays and the car code read the cars and the race
 // through. The objects are guest objects shared with the recompiled code

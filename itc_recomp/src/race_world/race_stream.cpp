@@ -1082,7 +1082,7 @@ void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
   Stream(G::racers_manager().address, frame, heap, make);
   calls.update_drivers(frame, 0x82174D04);
   if (debug::StepHarnessWanted()) {
-    // The step harness (docs/delta-time.md): the tick's simulation run the
+    // The step harness (docs/archived_docs/delta-time.md): the tick's simulation run the
     // original way and delta time's from this state, which it puts back.
     debug::StepHarnessCalls harness;
     harness.world = world;
@@ -1100,7 +1100,7 @@ void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
     debug::StepHarness_OnWorldTick(harness);
   }
   if (frame_pacing::DeltaTimeOn()) {
-    // Delta time (docs/delta-time.md, step 2): this pass's share of the
+    // Delta time (docs/archived_docs/delta-time.md, step 2): this pass's share of the
     // simulation in steps of at most 1/60, the tick's logic around it; the
     // render-only passes until the next tick step the same way
     // (frame_pacing/sim_step.cpp).

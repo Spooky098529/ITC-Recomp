@@ -1,5 +1,5 @@
 // The harness groups expected to differ since the rewiring's stage 3
-// (docs/rexglue-removal.md, "Before E1: the rewiring"; the user's call,
+// (docs/archived_docs/rexglue-removal.md, "Before E1: the rewiring"; the user's call,
 // 2026-11-16): our native functions run on a register view (lifted::Regs)
 // that carries only a call's registers, so these groups differ only in
 // what the user's calls loosened, checked group by group (none in memory

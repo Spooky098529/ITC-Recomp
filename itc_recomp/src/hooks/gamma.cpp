@@ -2,7 +2,7 @@
 // src/display/gamma.cpp. Their callers (sub_822A3A20, sub_822A3AA8 and
 // sub_822B4F10) are recompiled, and the ramps are in guest memory
 // (big-endian). They were VdGetCurrentDisplayGamma's only callers. See B3 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "hooks/native_entry.h"

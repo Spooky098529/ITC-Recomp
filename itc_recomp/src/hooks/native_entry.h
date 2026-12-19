@@ -1,4 +1,4 @@
-// A hand port's entry in the dispatch table (docs/rexglue-removal.md,
+// A hand port's entry in the dispatch table (docs/archived_docs/rexglue-removal.md,
 // "Before E1: the rewiring", stages 3 and 4): what was its adapter's body,
 // run on our register view (lifted::Regs, named `ctx` so the body reads as
 // it did) made from a call's arguments, without the SDK's context.
@@ -20,7 +20,7 @@
 
 // The entry is `lifted::entry::e<address>` (declared for every entry in
 // lifted/entries.h, written by tools/entry_list.py), so code that knows its
-// callee calls it directly (docs/e5-native.md, step 0); it's also
+// callee calls it directly (docs/archived_docs/e5-native.md, step 0); it's also
 // registered under its address for calls through pointers and vtables.
 #define ITC_NATIVE_ENTRY_DEFINE(address, enabled)                                        \
   namespace lifted::entry {                                                              \
@@ -49,7 +49,7 @@
   ITC_NATIVE_ENTRY_DEFINE(address, &lifted::kAlwaysOn)                                   \
   ITC_NATIVE_ENTRY_BODY(address)
 
-// A hand port's direct entry (docs/missing-functions.md): the same
+// A hand port's direct entry (docs/archived_docs/missing-functions.md): the same
 // `lifted::entry::e<address>` on our register view, but not registered in
 // the dispatch table. For ports with no adapter that the fallback originals
 // (lifted/originals.cpp) still call by a constant address: listed in

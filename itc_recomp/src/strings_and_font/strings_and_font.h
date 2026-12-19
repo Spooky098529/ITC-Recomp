@@ -213,7 +213,7 @@ bool FontAddGlyph(uint32_t font, uint32_t c, uint32_t color, double x, double y)
 bool FontBuildVertices(uint32_t font, uint32_t text);
 
 // Font::DrawPass (sub_82109EF0) for pass 0, for our renderer
-// (docs/shader-rework-step4-hud.md): the counts and the glyphs' vertices as
+// (docs/archived_docs/shader-rework-step4-hud.md): the counts and the glyphs' vertices as
 // the original builds them, but into a scratch block of the heap instead of
 // the command list, then copied into `vertices` (channel 0's first; `counts`
 // each channel's vertices) with nothing recorded. `kind` says what was done.

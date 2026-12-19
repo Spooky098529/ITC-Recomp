@@ -1,4 +1,4 @@
-# Cross-compiling the ARM Linux build on an x86 Linux PC (docs/arm-port.md):
+# Cross-compiling the ARM Linux build on an x86 Linux PC (docs/archived_docs/arm-port.md):
 # clang targeting aarch64-linux-gnu, lld, and the sysroot
 # tools/aarch64_sysroot.sh makes (Ubuntu 22.04's arm64 packages, as the
 # CI's arm64 job has). Point ITC_ARM_SYSROOT elsewhere to use another.

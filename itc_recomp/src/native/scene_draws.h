@@ -1,4 +1,4 @@
-// Our own draws on the render thread (docs/shader-rework.md, "Step 2's
+// Our own draws on the render thread (docs/archived_docs/shader-rework.md, "Step 2's
 // design"; the game thread's side is draws/draws.h): the frame's packet
 // applied (blocks updated on the GPU, meshes uploaded), and a list drawn at
 // its marker in the pass the replay has open. Owned by Passes.

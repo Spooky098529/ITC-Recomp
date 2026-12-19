@@ -45,7 +45,7 @@ ITC_FLAG_INT32(xpr_preload_kb_per_frame, 1024, "ITC",
                "one frame. Draws still load what they use at once");
 ITC_FLAG_BOOL(give_back_xpr_data, true, "ITC",
               "Upload XPR files' textures at load and give their data's pages back to the "
-              "system (docs/pc-renderer.md, step 2b)");
+              "system (docs/archived_docs/pc-renderer.md, step 2b)");
 ITC_FLAG_BOOL(native_renderer_log_texture_writes, false, "ITC",
               "Log which code writes textures' memory: on first load and when a texture "
               "is found changed, what the library's memcpy wrote there (a debugging aid; "
@@ -96,7 +96,7 @@ namespace {
 // needs more defers the rest to the next frames (placeholders meanwhile).
 // Per frame in flight (host-visible: pinned system memory on a discrete
 // GPU); a texture that doesn't fit waits for the next frame. 32 MB since
-// docs/pc-renderer.md (64 before): the largest texture with its mips is
+// docs/archived_docs/pc-renderer.md (64 before): the largest texture with its mips is
 // ~21 MB.
 constexpr uint64_t kStagingSize = 32u << 20;
 
@@ -126,7 +126,7 @@ struct Format {
 };
 
 // The formats this game's textures use (see "Textures in use" in
-// docs/gpu-functions.md), and some neighbors. Packed formats store X in the
+// docs/archived_docs/gpu-functions.md), and some neighbors. Packed formats store X in the
 // lowest bits (kA2B10G10R10Unorm: R in the low bits).
 bool GetFormat(xenos::TextureFormat guest, Format& out) {
   using F = xenos::TextureFormat;
@@ -670,7 +670,7 @@ TextureKey KeyOf(const uint32_t fetch[6]) {
 // GetView's answers by what it's asked: the fetch constant's 6 words and
 // the view type.
 // An entry holds while its generation is current; nearly every call
-// repeats an earlier one ("Texture binding" in docs/native-renderer.md).
+// repeats an earlier one ("Texture binding" in docs/archived_docs/native-renderer.md).
 //
 // The key is two 16-byte halves built in registers. Assembled on the stack
 // from the words (stores of 16, 8 and 4 bytes) and read back with 16-byte
@@ -845,7 +845,7 @@ struct TextureCache::State {
     // Moves with each upload (ImageInfo's serial).
     uint64_t serial = 0;
     // An XPR file's texture whose data's pages were given back once it was
-    // on the GPU (docs/pc-renderer.md, step 2b): kept through race ends,
+    // on the GPU (docs/archived_docs/pc-renderer.md, step 2b): kept through race ends,
     // retired when the XPR is released.
     bool kept = false;
     // The library's memcpy wrote its memory since it was loaded: reload.
@@ -1382,7 +1382,7 @@ void TextureCache::ProcessXprs() {
   // one that doesn't fit this frame's staging waits for the next), then its
   // pages given back. At most --xpr_preload_kb_per_frame of them a frame:
   // an area of the course brings 40-60 textures (4-6 MB) at once, which on
-  // a slow CPU made that frame 5-8 ms longer (docs/known-issues.md,
+  // a slow CPU made that frame 5-8 ms longer (docs/archived_docs/known-issues.md,
   // "Microstutter while driving"); the rest wait for the next frames (draws
   // still load what they use themselves).
   const uint64_t budget = uint64_t(std::max(ITC_FLAG(xpr_preload_kb_per_frame), 0)) * 1024;
@@ -1725,7 +1725,7 @@ TextureCache::GenerationEvents TextureCache::TakeGenerationEvents() {
 
 // The textures memcpy has written since the last frame are marked to be
 // reloaded (the game writes textures' memory with the library's memcpy:
-// see docs/texture-handling-optimization.md).
+// see docs/archived_docs/texture-handling-optimization.md).
 void TextureCache::State::MarkWritten() {
   new_writes.clear();
   Buffers_TakeNewWrites(new_writes);

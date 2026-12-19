@@ -1,6 +1,6 @@
 // The menu after the race's replay save pages (docs/functions/race-screens.md),
 // never seen in play: ported for AfterRaceMenu::Update's dispatch by address
-// (docs/known-issues.md, "Calls by address with no dispatch entry"). Each is
+// (docs/archived_docs/known-issues.md, "Calls by address with no dispatch entry"). Each is
 // a page handler run with the caller's r4 (RaceDialog::Update's) and `sp`
 // the caller's stack pointer; each returns 0 (r3).
 

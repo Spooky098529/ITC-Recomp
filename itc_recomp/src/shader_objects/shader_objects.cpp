@@ -23,7 +23,7 @@
 ITC_FLAG_STRING(dump_shader_files, "", "ITC",
                 "Directory: write each shader file the game loads there (its header and "
                 "microcode, named by the whole file's hash), for itc_recomp/tools/shader_port "
-                "(docs/pc-renderer.md)");
+                "(docs/archived_docs/pc-renderer.md)");
 
 namespace shader_objects {
 

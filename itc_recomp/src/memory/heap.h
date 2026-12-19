@@ -5,7 +5,7 @@
 // (memory/mapping.h, 384 MiB at 0x10000), first fit over the free ranges,
 // with block sizes kept here (no headers in guest memory); physical memory
 // from our own allocator over its 512 MB, seen through the mapping's
-// physical views. Addresses are guest addresses. See docs/native-memory.md.
+// physical views. Addresses are guest addresses. See docs/archived_docs/native-memory.md.
 
 #pragma once
 
@@ -70,7 +70,7 @@ uint32_t AllocPhysical(uint32_t size, uint32_t low, uint32_t high, uint32_t alig
 void FreePhysical(uint32_t address);
 // Called after a physical block is freed (its address and size), from the
 // freeing thread: the renderer lets go of what it holds of it
-// (docs/pc-renderer.md, step 2b; the texture cache's resolve destinations).
+// (docs/archived_docs/pc-renderer.md, step 2b; the texture cache's resolve destinations).
 // Up to four listeners, called in the order added; added at start-up.
 void AddPhysicalFreeListener(void (*listener)(uint32_t address, uint32_t size));
 // XPhysicalSize (sub_822965C0, MmQueryAllocationSize's wrapper): the block's
@@ -80,7 +80,7 @@ void AddPhysicalFreeListener(void (*listener)(uint32_t address, uint32_t size));
 // (logged once) for an address neither gave. The user's call, 2026-11-06.
 uint32_t PhysicalSize(uint32_t address);
 
-// What the physical memory holds, by who asked (docs/pc-renderer.md, step
+// What the physical memory holds, by who asked (docs/archived_docs/pc-renderer.md, step
 // 2b): a tag set for the calling thread while a loader allocates
 // (PhysicalTag), counted per live block; "models 120.3 MB (812), ..." for
 // the memory log.

@@ -813,7 +813,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820AA4A8) {
 }
 
 
-// For the fallback originals (docs/missing-functions.md): the hand ports
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
 // with no adapter that lifted code calls by address (the stale originals'
 // round). No flag check: the plain C++ is what the native callers run.
 

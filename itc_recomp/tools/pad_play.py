@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Replays a pad_record.py recording through a virtual pad (uinput); see
-docs/pad-replay.md.
+docs/archived_docs/pad-replay.md.
 
   itc_recomp/tools/pad_play.py <recording.jsonl> [--start-delay S]
                                [--keep | --exit-after S]

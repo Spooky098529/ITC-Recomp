@@ -1,5 +1,5 @@
 // The route file's objects and the route positions as resolved references
-// (docs/hot-path-host-order.md, "Native code takes pointers"): a 360 address
+// (docs/archived_docs/hot-path-host-order.md, "Native code takes pointers"): a 360 address
 // is turned once into a host pointer, and the fields are read through it
 // with no address arithmetic or lookup per field.
 //

@@ -180,7 +180,7 @@ Whether cars draw into the velocity pass is unknown (see 6).
 
 I mapped this by reading the code. Nothing was checked in a run. Paths are under `itc_recomp/src/`. Pass numbers are camera passes: `0x826BAC00` + 592 × n.
 
-**What the passes are.** This is a correction to "Passes" in `docs/shader-rework.md`. It comes from `CameraPass::Init` (`cameras/cameras.cpp:799`, `sub_820A3DB0`), `SetUpSurfaces` (`:667`, `sub_820A2F40`) and the records at `0x82002D40`, read from `image/image_rdata.cpp`:
+**What the passes are.** This is a correction to "Passes" in `docs/archived_docs/shader-rework.md`. It comes from `CameraPass::Init` (`cameras/cameras.cpp:799`, `sub_820A3DB0`), `SetUpSurfaces` (`:667`, `sub_820A2F40`) and the records at `0x82002D40`, read from `image/image_rdata.cpp`:
 
 | Passes (records 0/1/2) | Size | Target | What | Sampled as |
 |---|---|---|---|---|
@@ -522,7 +522,7 @@ The minimap texture reaches the screen through a HUD movie picture, probably by 
 - Whether the menus' movies draw inside the tiling (108 to 594) or after it.
 - How the minimap's 256x256 texture reaches the HUD (a movie texture swap?).
 - `vs_3E4D3F93E10ABFFF` as VS 1 is inferred from the source; the `k8206EB20` label doesn't match `82071D40`. Confirm by log.
-- What "cockpit overlay" means here. The cockpit dials are 3D needles drawn with the car (`docs/cockpit-dial-interpolation.md`), not UI movies; the race overlays and world sprites are the sprites system.
+- What "cockpit overlay" means here. The cockpit dials are 3D needles drawn with the car (`docs/archived_docs/cockpit-dial-interpolation.md`), not UI movies; the race overlays and world sprites are the sprites system.
 - PS 3 and PS 4's users. The drawer's indexed draw (command 16) wasn't seen.
 - The quad depth (layer x `0x82071520`) is computed but never read by the recorders. Is it needed for anything?
 

@@ -1,5 +1,5 @@
 // The kernel's critical sections, for the game (E1, step 2:
-// docs/rexglue-removal.md, "E1: the plan").
+// docs/archived_docs/rexglue-removal.md, "E1: the plan").
 //
 // A critical section is the game's 28-byte RTL_CRITICAL_SECTION in guest
 // memory: a dispatcher header (+0), the lock count (+0x10, -1 when free),

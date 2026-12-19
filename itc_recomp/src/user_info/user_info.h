@@ -1,4 +1,4 @@
-// The user info screen natively (B7 in docs/rexglue-removal.md; the
+// The user info screen natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/user-info.md, the globals in
 // docs/known-data.md): the type 2 mode's machine at its block's +0x102D8,
 // the player's record over UI movie 10. Plain C++ over guest memory (the

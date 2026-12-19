@@ -1,4 +1,4 @@
-// Our register view for the hand ports (docs/rexglue-removal.md, "Before
+// Our register view for the hand ports (docs/archived_docs/rexglue-removal.md, "Before
 // E1: the rewiring", stage 3; the user's call, 2026-11-15): the registers a
 // call passes and returns (lifted::Args, lifted::Result) under the names the
 // SDK's context gives them, so a port's adapter body and its `Calls` run on

@@ -300,7 +300,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820C3CA0) {
   hooks::SceneModelsAllocPages(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round (2026-11-28), lifted code calling these hand ports by
 // address; their register steps above.
 ITC_DIRECT_ENTRY(820D97B8) { hooks::SceneModelsAccessory(ctx); }

@@ -1,6 +1,6 @@
 # E5: the game made native (a draft for the user's review)
 
-E5 is the last step of `docs/rexglue-removal.md`: the code we run, which is
+E5 is the last step of `docs/archived_docs/rexglue-removal.md`: the code we run, which is
 the game's PowerPC code translated into C++, becomes real C++ over host
 memory. Since E4 (merged into `rexglue-removal-project` 2026-11-16) nothing
 of ReXGlue runs but its shader translator; what's left is the Xbox 360's
@@ -39,13 +39,13 @@ The 360 shape in that code (counted in the sources, 2026-11-16):
 | Addresses built in the image's range (`lis rN,-32xxx`: globals, tables, vtables, strings) | 9,724 | lifted |
 | Reads of the per-thread block (r13: +256 the thread, +268 the CPU) | a handful of sites | lifted, `threads/` |
 
-The memory (`docs/rexglue-removal.md`, "E2: the plan"): the image at
+The memory (`docs/archived_docs/rexglue-removal.md`, "E2: the plan"): the image at
 `0x82000000` (10 MB from `default.xex`), our allocation layer's heap at
 `0x10000` (384 MB), physical memory at `0xA0000000`, `0xC0000000` and
 `0xE0000000` (the same 512 MB three times, plus once flat at base + 4 GB for
 the renderer), our threads' stacks and per-thread blocks.
 
-The renderer (`docs/native-renderer.md`): it replays the game's command
+The renderer (`docs/archived_docs/native-renderer.md`): it replays the game's command
 data, reads vertices, indices, textures and shader microcode at the GPU
 addresses the game computes, through one mirror of physical memory per
 frame in flight (Vulkan refused to import the game's memory directly:
@@ -358,7 +358,7 @@ tools (`schema_seed.py`, `schema_gen.py` with `--area`, `schema_check.py`,
 area converted: one at a time first (the type 2 dialog, the pilot; the
 heap; the C runtime; XAudio's objects), then the rest, by the user's call,
 as a swarm of parallel agents ("Step 2 as a swarm" in
-`docs/loops/e5-loop.md`): 130 areas' schema files and hand ports, an
+`docs/archived_docs/loops/e5-loop.md`): 130 areas' schema files and hand ports, an
 integration pass, and each area's accesses to other areas' types. The
 schema: 134 areas, 1,608 types, every access in the code fitting a field.
 The lifted code re-emitted with the names, built, an attract race, the pad
@@ -366,7 +366,7 @@ replay and a frame dump checked. Then (2026-11-22) the measure's offset
 and class-name faults fixed (a pointer into an object votes for the
 object embedded there; a function's row name doesn't override what every
 caller passes) and the schema brought along: 1,938 types. The agents' reports are
-in `docs/loops/e5-swarm-reports.md`; what's left (the `fault_*` fields still
+in `docs/archived_docs/loops/e5-swarm-reports.md`; what's left (the `fault_*` fields still
 reached, the seeded types' names) under "For
 the lead after the swarm" there.
 
@@ -478,7 +478,7 @@ filling them is native (steps 3 to 5):
 The shader translator stays (the user's call, 2026-11-16): the shaders are
 still the game's Xenos microcode, translated once per key and cached; what
 changes is only where their inputs come from. (The one-time bake stays a
-lead: `docs/rexglue-removal.md`, E4's step 5.)
+lead: `docs/archived_docs/rexglue-removal.md`, E4's step 5.)
 
 ### 8. The image's data compiled in
 
@@ -491,7 +491,7 @@ player's `default.xex`, loaded by our loader at build time on the
 developer's machine, as the HLSL shaders were stored). Which tables may be
 committed (they're the game's data) is a decision for the user.
 
-Done 2026-11-24 (`docs/loops/e5-loop.md`, "Step 8"): `.rdata` and `.data`
+Done 2026-11-24 (`docs/archived_docs/loops/e5-loop.md`, "Step 8"): `.rdata` and `.data`
 (the constants, strings, tables and initialized globals; 748 KB without
 their zero runs) are C++ data in `src/image/`, written by
 `itc_recomp/tools/image_data.py` from the player's `default.xex`, and
@@ -508,7 +508,7 @@ are allocated on their own and could be cleared of raw accesses; about
 1,590 types are still in our allocation layer's heap at their guest
 addresses (most embedded in other objects, a caller's locals, or types the
 measure never saw allocated), and nothing in steps 6 to 8 moves them. Done
-as the physical memory was in step 7 (`docs/loops/e5-loop.md`, "Step 7 as
+as the physical memory was in step 7 (`docs/archived_docs/loops/e5-loop.md`, "Step 7 as
 one swarm"):
 
 - **The heap**: our allocation layer's range (`0x10000` up to the handles'
@@ -528,7 +528,7 @@ Type-by-type conversion of what's left (step 4's units, as swarms) can go
 on after it, for the code's sake: it no longer decides where the memory
 is.
 
-Done 2026-11-24 (`docs/loops/e5-loop.md`, "Step 9 as one swarm"): the
+Done 2026-11-24 (`docs/archived_docs/loops/e5-loop.md`, "Step 9 as one swarm"): the
 heap and the image are blocks of host memory of their own
 (`memory::g_heap`, `memory::g_image`), translated by `guest.h`; the memory
 file and its views are gone. `base` stays only as an unmapped 4 GB range
@@ -544,7 +544,7 @@ With no access left at a guest address: the mapping
 `src/lifted/`'s runtime and the image loader go. `generated/` stays as long
 as the user keeps it as the reference (the user's call, 2026-11-16).
 
-Begun 2026-11-25 (`docs/loops/e5-loop.md`, "Step 10 as one swarm"): `base`
+Begun 2026-11-25 (`docs/archived_docs/loops/e5-loop.md`, "Step 10 as one swarm"): `base`
 is gone from the whole program (`guest.h`, the views, the generators, every
 signature and call; the 4 GB fault range and the fault handler with it; an
 address in no block stops the program, named). The rest waits on the
@@ -558,7 +558,7 @@ The game is the check, as it has been since the rewiring's stage 4:
   replay (`scripted_run.sh itc_recomp/pad_recordings/race_test.jsonl`,
   ~127 s, no error lines, the race at the frame cap); a frame dump.
 - **A state digest** (built 2026-11-22: `--state_digest`, with the pad replayed
-  by tick, `tools/tick_replay.sh`; `docs/pad-replay.md` "By tick"; as first
+  by tick, `tools/tick_replay.sh`; `docs/archived_docs/pad-replay.md` "By tick"; as first
   proposed:) `--state_digest`, a line a
   tick with a hash of the state that matters (the racers' positions and
   speeds, the race's progress, the menus' selections, the app's state

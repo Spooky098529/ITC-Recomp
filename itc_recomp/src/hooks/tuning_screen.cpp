@@ -989,7 +989,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821E6C50) {
   hooks::TuningUpdate(ctx, 0);
 }
 
-// For the fallback originals (docs/missing-functions.md): the steps above,
+// For the fallback originals (docs/archived_docs/missing-functions.md): the steps above,
 // and the refresh's pages (no step) mapped the way TuningRefresh calls them.
 ITC_DIRECT_ENTRY(821CDB18) { hooks::TuningIsItemAvailable(ctx); }
 ITC_DIRECT_ENTRY(821CDED8) { hooks::TuningWheelNumber(ctx); }
@@ -1029,13 +1029,13 @@ ITC_DIRECT_ENTRY(821F7A98) {
     return tuning_screen::RefreshMovie14(call, screen, sp);
   });
 }
-// For the fallback originals (docs/missing-functions.md): the price and
+// For the fallback originals (docs/archived_docs/missing-functions.md): the price and
 // choice getters (r3 the screen, r4 the choice; r3 the result) and SetRgb
 // (r4 the node, r5-r7 the color), through their steps.
 ITC_DIRECT_ENTRY(821CD160) { hooks::TuningGetPrice(ctx); }
 ITC_DIRECT_ENTRY(821CD868) { hooks::TuningGetCurrentChoice(ctx); }
 ITC_DIRECT_ENTRY(821CDC38) { hooks::TuningGetChoiceFlag(ctx); }
 ITC_DIRECT_ENTRY(821E7DA0) { hooks::TuningSetRgb(ctx); }
-// For the fallback originals (docs/missing-functions.md): TuningScreen::
+// For the fallback originals (docs/archived_docs/missing-functions.md): TuningScreen::
 // Refresh through its step (r3 the screen; r3 1 or 0, f1 as it leaves it).
 ITC_DIRECT_ENTRY(821E3AD0) { hooks::TuningRefresh(ctx); }

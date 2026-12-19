@@ -1,6 +1,6 @@
 // The cockpit dials posed natively (--native_cockpit_dials): the tachometer
 // and speedometer (sub_820E42E8) and the dash's other needles, the turbo gauge
-// among them (sub_820E45A8). See docs/cockpit-dial-interpolation.md.
+// among them (sub_820E45A8). See docs/archived_docs/cockpit-dial-interpolation.md.
 //
 // Both are called from Draw's per-car update (sub_820DAC68), on every pass.
 // Each needle's world matrix is (B * RotZ(angle)) * A * the car's world
@@ -11,7 +11,7 @@
 // needles step once a tick as on the 360 (car + 704 also drifts on
 // render-only passes: sub_820DAC68 lowers it every call). Frame
 // interpolation's blend of the car under the needle (the replay's draw
-// state) went with the replay (docs/shader-rework.md); InputsFor still keeps
+// state) went with the replay (docs/archived_docs/shader-rework.md); InputsFor still keeps
 // the last two ticks' car worlds for a new interpolation.
 //
 // The angle maps (sub_820D3688, sub_820D3740) use the game's operations in its
@@ -260,7 +260,7 @@ PoseInputs InputsFor(uint32_t car) {
   frame_pacing::GameMessages_PassCounts(logic_passes, render_only_passes);
   CarDials& dials = g_cars[car];
   // With delta time Car::TickUpdate writes the gauges (+696 to +720) on
-  // every pass (docs/delta-time.md, step 3b): read on every pass too.
+  // every pass (docs/archived_docs/delta-time.md, step 3b): read on every pass too.
   if (!frame_pacing::GameMessages_IsRenderOnlyPass() || dials.tick == 0 ||
       frame_pacing::DeltaTimeOn()) {
     // +696 to +720 read at once (one lookup of the car's host object), each
@@ -281,7 +281,7 @@ PoseInputs InputsFor(uint32_t car) {
   PoseInputs inputs{dials.gauges, dials.world_now, dials.world_now, dials.world_before,
                     dials.has_before};
   if (frame_pacing::DeltaTimeOn()) {
-    // Delta time moves the car's draw block on every pass (docs/delta-time.md,
+    // Delta time moves the car's draw block on every pass (docs/archived_docs/delta-time.md,
     // step 2): the needles placed on its pose now (and, since step 3b, the
     // gauges read now, above).
     inputs.world = inputs.tick = LoadMatrix(car + kCarWorld);

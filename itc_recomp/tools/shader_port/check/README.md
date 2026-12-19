@@ -41,7 +41,7 @@ many cases a shader gets (default 4), `--seed` the random seed, and
 `--keep <folder>` keeps a mismatch's files.
 
 **Hand-written shaders** (`src/native/glsl/materials/`, see
-`docs/shaders.md`) don't match bit for bit, so they're checked with a
+`docs/archived_docs/shaders.md`) don't match bit for bit, so they're checked with a
 tolerance. Write their full sources first, then point `--ports` there:
 
 ```

@@ -204,7 +204,7 @@ uint32_t SceneConstruct(uint32_t scene, uint32_t block, uint32_t frame,
   calls.set_register(28, block);
   s.set_vtable(schema::AppScene::kVtable);
   // The embedded object the 360's command list was (+8, 53 bytes; the list
-  // itself is gone, docs/shader-rework.md, step 5): its vtable and zeros,
+  // itself is gone, docs/archived_docs/shader-rework.md, step 5): its vtable and zeros,
   // as CommandList::CommandList left it, so nothing of it is ever freed.
   guest::StoreU32(list, kListVtable);
   for (uint32_t at = 4; at < 52; at += 4) {

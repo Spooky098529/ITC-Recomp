@@ -1,4 +1,4 @@
-// The unit tests' framework (docs/unit-tests.md, "Writing a case"): tests
+// The unit tests' framework (docs/archived_docs/unit-tests.md, "Writing a case"): tests
 // registered by TEST(name), checks that report and go on, a report per test,
 // and the run's exit status (non-zero when any check failed).
 //

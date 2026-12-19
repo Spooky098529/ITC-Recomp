@@ -7,7 +7,7 @@ around them met along the way: the audio library's render driver client
 kick and poll them through the XMA decoder's registers at `7FEA18xx`,
 and the source voice code that uses them) and the voice category volume
 (`XAudioGetVoiceCategoryVolume`). Worked on as B2 in
-`docs/rexglue-removal.md`; how the game's sound works and the native
+`docs/archived_docs/rexglue-removal.md`; how the game's sound works and the native
 audio output are in `../native-audio.md`. The rest of the game's
 functions, and the prose sections, are in [`functions.md`](functions.md).
 
@@ -48,11 +48,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when
@@ -96,7 +96,7 @@ run it after changing either, on any branch.
 | `sub_8245D288` | | Dropped | `src/hooks/xma.cpp`: returns 0 at once (nothing to wait for; its reset path, with the XMA register writes, is gone; it was in `src/hooks/clock.cpp`). The recompiled one, the audio library's wait for its hardware (r3 = the object): polls `sub_8245D350` until it answers (returns 0); after an eighth of a second (the performance counter's rate >> 3 timebase ticks) resets it: `sub_82106540`, Sleep(1000) (`sub_82295500`), 0 then `0x03000000` written to the XMA registers at `0x7FEA1804`, `sub_8245CE98` for each of the object's [+0] contexts; returns 1. ~200 calls a second in a race, from `0x8246C51C`. |
 | `sub_8245D350` | `XmaObject::IsLocked` | Dropped | `src/hooks/xma.cpp`: returns 1 (nothing to wait for). The recompiled one, polled by the hardware wait (`sub_8245D288`): 0 while `CurrentContextIndex` (`7FEA1818`) is one of its contexts; then copies each hardware context's first 48 bytes into its entry, clears the addresses (+84, +88) of input buffers no longer valid, sets flag 0x20000 and returns 1. |
 | `sub_8245D4D0` | `XmaObject::Unlock` | Overridden | `src/hooks/xma.cpp`: decodes each stream a second ahead of its position and frees a finished sound's buffer (moving to a waiting one). The recompiled one flushes each output buffer from the cache; with flag 0x20000 writes each copy back to its hardware context; writes each context's Kick register (`7FEA1940` + id / 32 × 4) so the hardware decodes on; clears 0x30000. Once a voice update. |
-| `sub_824657E0` | `AudioRenderDriver::Register` | Overridden | `src/audio/native_audio.cpp` (`--native_audio`; `docs/native-audio.md`). r3 = the driver object (callback argument +12, handle +16), r4 = the mixer callback (0 only unregisters): registered with our audio output instead of the kernel's. |
+| `sub_824657E0` | `AudioRenderDriver::Register` | Overridden | `src/audio/native_audio.cpp` (`--native_audio`; `docs/archived_docs/native-audio.md`). r3 = the driver object (callback argument +12, handle +16), r4 = the mixer callback (0 only unregisters): registered with our audio output instead of the kernel's. |
 | `sub_82465870` | `AudioRenderDriver::Submit` | Overridden | Same file. r4 = the mixed buffer (`sub_8245F718` gives its descriptor; samples at +8), handed to our audio output. |
 | `sub_824658C8` | `AudioRenderDriver::Destroy` | Overridden | Same file. Unregisters our handle first, so the game's destructor doesn't pass it to `XAudioUnregisterRenderDriverClient`. The destructor (read in full): the vtables `0x8204AAEC` and `0x8204AAD0` at +0 and +4; when the handle at +16 isn't 0, `XAudioUnregisterRenderDriverClient(handle)` and +16 cleared when it succeeds; then +4 = `0x8204A6B8` (the base's); returns r3. 96-byte frame. Native since 2026-11-15 inside the wrap: `audio::RenderDriverDestroy` (`src/audio/render_driver.cpp`, the import through `lifted::Import` as the original calls it) behind `--native_render_driver`; harness `audio_wraps` (handle 0 only, what the wrap leaves: a handle would be unregistered from the SDK for real; the import's path checked by reading). |
 | `sub_8246A5F8` | | Overridden | `src/hooks/xma.cpp` over `audio::xma::BitOffsetOfSample` (`src/audio/xma_packets.cpp`); harness `xma`: 512 cases on made-up packets (1-3 streams), 0 differ. The recompiled one: XMA frame walk, sample to bit offset (r3 the data, r4 its size, r5 the stream, r6 the sample): from the stream's first 2 KB packet, adds each packet's frame count (header's top 6 bits) until the packet holding frame r6 / 512, skipping other streams' packets (header's low 8 bits), then walks that packet's frames (15-bit lengths) from its first frame (header bits, + 32); returns the bit offset from the data's start, or 0 past the end. From `sub_8246B480` and `sub_8246BB98`. |

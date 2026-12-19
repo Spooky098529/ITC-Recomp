@@ -1,4 +1,4 @@
-// The unit tests' environment (docs/unit-tests.md, "The environment"): what
+// The unit tests' environment (docs/archived_docs/unit-tests.md, "The environment"): what
 // the physics needs before any test, set up once by the test main as the
 // game's start-up does (src/app/main.cpp, app/start_up.cpp): the memory
 // blocks (memory::g_heap, g_image and the physical memory, the handles'

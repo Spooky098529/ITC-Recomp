@@ -1,4 +1,4 @@
-// The scene's test draw (--scene_test_draw, docs/shader-rework.md): a
+// The scene's test draw (--scene_test_draw, docs/archived_docs/shader-rework.md): a
 // quad in clip space, moved by block 0 (updated once a tick), colored by
 // block 3 (set once). Checks our draws' path: the packet, the marker, blocks
 // kept on the GPU, our pipelines.

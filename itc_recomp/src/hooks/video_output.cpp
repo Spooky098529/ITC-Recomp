@@ -80,7 +80,7 @@ vo::GuestCall Call(lifted::Regs& ctx) {
 
 }  // namespace
 
-// The frame's end (see "The end of a frame" in docs/gpu-functions.md):
+// The frame's end (see "The end of a frame" in docs/archived_docs/gpu-functions.md):
 // sub_8258D998(video output) resolves render target 0 into one of two front
 // buffer textures (video output + 4 * (68 + *(+268))) with the library's
 // Resolve; the native renderer shows that target.

@@ -495,7 +495,7 @@ ITC_NETWORK_MODE(8227BFD8, NetModeSelectOnDialogClosed)
 ITC_NETWORK_MODE(8227C7A8, NetModeSelectUnload)
 ITC_NETWORK_MODE(8227C810, NetModeSelectUnloaded)
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // Session::Release: r3 = the session; its frees through the guest calls
 // below the caller's r1. r3 left as the guest calls leave it.
 ITC_DIRECT_ENTRY(82291670) {

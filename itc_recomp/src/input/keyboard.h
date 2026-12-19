@@ -30,7 +30,7 @@ struct KeyboardPad {
 // The race's actions: the control map's words (save data +0x1F888, 120
 // bytes a player) the controller options page edits, named by its labels
 // (strings 348-359), and pause (word 14). Which word is which action:
-// docs/keyboard.md (the page's slot order, corrected by a drive and the
+// docs/archived_docs/keyboard.md (the page's slot order, corrected by a drive and the
 // code reading them).
 enum class RaceAction {
   kSteerLeft,   // Handle, word 0
@@ -77,7 +77,7 @@ bool Keyboard_Read(KeyboardPad* pad);
 bool Keyboard_ReadRace(RaceKeys* keys);
 
 // The race actions' keys held now, for a read between the game's ticks
-// (delta time's camera stick, docs/delta-time.md, "Delta time fixes"):
+// (delta time's camera stick, docs/archived_docs/delta-time.md, "Delta time fixes"):
 // Keyboard_ReadRace's held without its pressed (all false) and without
 // touching the counts its pressed come from. False when the keyboard is off.
 bool Keyboard_PeekRace(RaceKeys* keys);

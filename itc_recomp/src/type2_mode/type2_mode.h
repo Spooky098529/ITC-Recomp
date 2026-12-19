@@ -1,4 +1,4 @@
-// The type 2 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 2 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type2-mode.md, its block's fields in
 // docs/known-data.md): its Init, the delegate functions Modes::Tick runs
 // through ModeDelegate::Invoke and the mode's slot thunks, its +32

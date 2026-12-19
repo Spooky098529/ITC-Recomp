@@ -1,5 +1,5 @@
 // The type 6 and 7 modes' list, panel (car pick) and node screens natively
-// (B7 in docs/rexglue-removal.md; the functions are in
+// (B7 in docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/type67-screens.md): the handlers their state machine Inits
 // register, the screens' vtable slots, the panel screens' group pair and
 // its panel groups. Plain C++ over guest memory (the screens are shared

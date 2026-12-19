@@ -1,6 +1,6 @@
 #!/bin/bash
 # Makes the aarch64 sysroot for cross-compiling the ARM Linux build here
-# (docs/arm-port.md): Ubuntu 22.04's arm64 packages, the same glibc and
+# (docs/archived_docs/arm-port.md): Ubuntu 22.04's arm64 packages, the same glibc and
 # libraries the CI's arm64 job builds against (libstdc++ 13 from the
 # toolchain PPA, and build-linux.yml's libraries but the Vulkan SDK), installed in an
 # x86 Docker container through multiarch and copied to

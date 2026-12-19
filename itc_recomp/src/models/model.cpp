@@ -409,7 +409,7 @@ lifted::Result ModelSkinShape(uint64_t model, uint64_t a, uint64_t b, uint64_t s
   // slot 1) skinning on a worker thread and queued its release
   // (Model::QueueJobRelease: command 22 for the replay); here the blend runs
   // in place either way (what it did without a queue), so the vertices are
-  // there when our car draws read them (docs/shader-rework.md, step 5).
+  // there when our car draws read them (docs/archived_docs/shader-rework.md, step 5).
   const uint64_t r3 = lifted::Call(kSkinBlend, calls.MakeArgs(r1 + 80, a, 0x82595100)).r3;
   guest::StoreU32(skin + 20, 0);
   return {r3, calls.f1};

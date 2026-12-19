@@ -624,7 +624,7 @@ ITC_NATIVE_ENTRY(825A9BB8, ITC_FLAG(native_c_runtime)) {
   hooks::CRuntimeRand(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): _putwc_nolock, as
+// For the fallback originals (docs/archived_docs/missing-functions.md): _putwc_nolock, as
 // its removed adapter did. r3 = the UTF-16 unit, r4 = the stream; r3 left as
 // it came. Only string streams natively: the console, file streams and no
 // room left (_flswbuf) run the original. (The original also stores the unit
@@ -635,7 +635,7 @@ ITC_DIRECT_ENTRY(825B7A80) {
   }
 }
 
-// For the fallback originals (docs/missing-functions.md): _cftof_l, as the
+// For the fallback originals (docs/archived_docs/missing-functions.md): _cftof_l, as the
 // step above (r3 = the double's address, r4 = the buffer, r5 = its size, r6 =
 // the precision; r3 0, the original where the port declines).
 ITC_DIRECT_ENTRY(825AE8E0) { CftofL(ctx); }

@@ -1,4 +1,4 @@
-// The car dealer natively (B7 in docs/rexglue-removal.md; the functions are
+// The car dealer natively (B7 in docs/archived_docs/rexglue-removal.md; the functions are
 // in docs/functions/car-dealer.md, the globals in docs/known-data.md): the
 // type 2 mode's screen machine at its block's +0x19978 where the player buys
 // a car. Plain C++ over guest memory (the machine, the page object, the

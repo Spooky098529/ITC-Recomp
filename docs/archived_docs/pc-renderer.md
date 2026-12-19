@@ -1,7 +1,7 @@
 # A PC renderer (history: steps 0 to 5 built, then superseded by the shader rework)
 
 **History (2026-12-19):** built and merged, then carried further by the
-shader rework (`docs/shader-rework.md`, 2026-12-17 to 18), which deleted
+shader rework (`docs/archived_docs/shader-rework.md`, 2026-12-17 to 18), which deleted
 the command list, its replay, the translated game shaders and the vertex
 arena this plan kept ("It stays" below no longer holds). Read it as the
 record of steps 0 to 5.
@@ -12,7 +12,7 @@ It is built from three surveys of `src/` (the game's graphics library, our
 Vulkan renderer, and what reads and writes GPU data) and from SBX-Recomp's
 shader work (`../SBX-Recomp` at `b128953`, read on the user's word).
 
-The first attempt, `docs/conventional-renderer.md` (the `conventional-renderer`
+The first attempt, `docs/archived_docs/conventional-renderer.md` (the `conventional-renderer`
 branch, 2026-11-01 to 03), is a dead end (the user's call): its branch is
 1,344 commits behind and was never merged. Its research still holds and is
 cited here (its section 2, every resolve of a race frame; its section 3,
@@ -52,7 +52,7 @@ From the surveys (paths under `itc_recomp/src/`):
   (logic and render-only lists, command 7's constants). **It stays.**
 - **The render thread replays it** (`graphics/render_queue.cpp`,
   `RunCommands`) through 33 command handlers (`graphics/replay_commands.cpp`;
-  the table in `docs/gpu-functions.md`). Each handler calls the game's
+  the table in `docs/archived_docs/gpu-functions.md`). Each handler calls the game's
   Direct3D, which writes the **register shadow**: render states, fetch
   constants (textures and vertex streams), float constants, dirty masks
   (`graphics/device_state.cpp`, 131 setters).
@@ -144,7 +144,7 @@ reloads by overlap, and the 512 MB copies go.
 
 ### Shaders: GLSL with PC inputs
 
-From SBX-Recomp (`docs/shaders.md` there; `sbx_pc/tools/shader_port/` and
+From SBX-Recomp (`docs/archived_docs/shaders.md` there; `sbx_pc/tools/shader_port/` and
 `sbx_pc/src/renderer/vulkan/glsl/`):
 
 - a microcode-to-GLSL tool (`ucode_to_glsl.py`, `xenos_ucode.py`,
@@ -232,7 +232,7 @@ the user before the next. No profiles until the end.
 | **3** | **The handlers call our interface.** The 33 handlers and the singles in play call `render/` directly | The register shadow on the render path, `ReadRegisters`, the dirty masks, `replay_hooks.cpp`, `draw_packets.cpp`, `gpu_link.cpp`, the packets, the lifted shader load | Large |
 | **4** | **Passes into their textures.** The resolves classified and replaced (above); render targets as textures | The EDRAM allocator, resolve copies but grab passes, the tiling machinery | Medium |
 | **5** | **Clean-up.** The SDK translator and the `rexglue-sdk/` submodule out of the build; the physical block shrunk to what's left in it; step 0's measures again, and the one profile | ReXGlue entirely | Small |
-| later | MSAA as a player option; a second backend; tick replay (`docs/tick-replay.md`) | | |
+| later | MSAA as a player option; a second backend; tick replay (`docs/archived_docs/tick-replay.md`) | | |
 
 ## Step 0's measures (2026-11-26)
 
@@ -309,7 +309,7 @@ rings 128 MB, the arena's staging 32 MB).
 
 **Part 1 (2026-11-26): every shader drawn from GLSL.** SBX-Recomp's tool,
 ports, hand-written shaders and renderer code brought in
-(`docs/shaders.md` says what came and what differs here). In an attract
+(`docs/archived_docs/shaders.md` says what came and what differs here). In an attract
 race all 74 shaders used come from GLSL and none is translated; the
 translator now runs only for a shader with no GLSL (logged). Our graphics
 library's vertex fetch patch differs from SBX's (sorted, merged into
@@ -373,7 +373,7 @@ copy in `replay_hooks.cpp`, the declaration mismatch and copy counts, and
 `--native_renderer_log_shader_lookups`.
 
 **Part 4 (2026-11-27): PC inputs.** The shaders read no 360 register
-files or descriptors (`docs/shaders.md`, "PC inputs"):
+files or descriptors (`docs/archived_docs/shaders.md`, "PC inputs"):
 
 - **Vertex data in the host's byte order.** The vertex arena swaps each
   stream from its fetch constant's endian mode as it copies it in (inline
@@ -930,4 +930,4 @@ are found by address too.
    in the copy.
 4. **The upscale draw and the 1280x720 `1ECB9000` texture** (the main
    view's partial-rect resolve): drawn into that region, or the frame
-   composed natively (`docs/unlocked-res.md`, "Later"). Decided in step 4.
+   composed natively (`docs/archived_docs/unlocked-res.md`, "Later"). Decided in step 4.

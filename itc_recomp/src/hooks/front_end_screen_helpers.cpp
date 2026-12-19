@@ -302,7 +302,7 @@ ITC_FRONT_END_HELPERS(821822F8, FrontEndCarCardsFillAll)
 ITC_FRONT_END_HELPERS(821821C8, FrontEndCarCardFill)
 ITC_FRONT_END_HELPERS(821830C0, FrontEndCarDetailOpen)
 
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches call these by address (SaveScreen::ShowMessage5 among them), so
 // each runs its register step directly.
 ITC_DIRECT_ENTRY(821A51C8) { hooks::FrontEndSaveScreenSetText(ctx); }

@@ -1,6 +1,6 @@
 # The 2D shaders the game compiles at boot (src/graphics/compiled_shaders.h),
 # written by hand: the game's shader name, the file, the defines. See
-# docs/shaders.md, "Hand-written shaders".
+# docs/archived_docs/shaders.md, "Hand-written shaders".
 
 ps_9567C79307ACC6F5  sprite.frag  TEXTURE VERTEX_COLOR       # k82001070_ps_3_0
 ps_800BAA981E59B832  sprite.frag  TEXTURE                    # k820012E8_ps_3_0

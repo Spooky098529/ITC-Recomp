@@ -1,4 +1,4 @@
-// The lifted functions (docs/loops/lift-sweep.md): written by
+// The lifted functions (docs/archived_docs/loops/lift-sweep.md): written by
 // itc_recomp/tools/lift.py. Don't edit it by hand: run the tool again.
 
 #pragma once

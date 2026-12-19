@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turns hand ports' adapters into dispatch table entries (docs/rexglue-removal.md,
+"""Turns hand ports' adapters into dispatch table entries (docs/archived_docs/rexglue-removal.md,
 "Before E1: the rewiring", stage 3).
 
 usage:

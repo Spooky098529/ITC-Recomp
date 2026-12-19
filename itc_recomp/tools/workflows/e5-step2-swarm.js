@@ -36,7 +36,7 @@ The repo root (where CLAUDE.md is), branch e5-native-16-11-26 (stay on it). Many
 - Never hand-edit itc_recomp/src/schema/ or itc_recomp/src/lifted/ (generated).
 - American English. Nothing the game sees may change: the same loads and stores, same widths, same order, same addresses.`
 
-const DONE_EXAMPLES = `Examples already done: itc_recomp/schema/type2-dialog.toml (with src/type2_dialog/*.cpp switched), heap.toml (src/memory/c_runtime_heap.cpp, src/hooks/heap.cpp), c-runtime.toml (src/c_runtime/), menu-helpers.toml (FrontEndMenu, PageObject: the front-end screens' shared menu and page object), game-modes.toml (StateMachine), and xaudio-objects (in progress). The procedure is docs/loops/e5-loop.md, "Step 2, one area", steps 1 to 5 and 9 (not 6 to 8: the lead does the lifted code, the build, the checks and the commit). docs/e5-native.md step 2 explains why.`
+const DONE_EXAMPLES = `Examples already done: itc_recomp/schema/type2-dialog.toml (with src/type2_dialog/*.cpp switched), heap.toml (src/memory/c_runtime_heap.cpp, src/hooks/heap.cpp), c-runtime.toml (src/c_runtime/), menu-helpers.toml (FrontEndMenu, PageObject: the front-end screens' shared menu and page object), game-modes.toml (StateMachine), and xaudio-objects (in progress). The procedure is docs/archived_docs/loops/e5-loop.md, "Step 2, one area", steps 1 to 5 and 9 (not 6 to 8: the lead does the lifted code, the build, the checks and the commit). docs/archived_docs/e5-native.md step 2 explains why.`
 
 const REPORT = {
   type: 'object',
@@ -73,21 +73,21 @@ log(`converted ${reports.length} of ${AREAS.length} areas`)
 
 phase('Integrate')
 const integration = await agent(
-`You're the integrator after ${AREAS.length} agents each wrote one area's schema at once (E5 step 2; docs/loops/e5-loop.md; docs/e5-native.md step 2).
+`You're the integrator after ${AREAS.length} agents each wrote one area's schema at once (E5 step 2; docs/archived_docs/loops/e5-loop.md; docs/archived_docs/e5-native.md step 2).
 The repo root (where CLAUDE.md is), branch e5-native-16-11-26. Don't build, don't run the game, no git commands that change anything, don't run lift.py, lift_originals.py or type_map.py.
 1. Run python3 -I itc_recomp/tools/schema_gen.py (full). Fix every error it reports by editing the itc_recomp/schema/*.toml files: TOML syntax errors, duplicate type names (rename one, prefixing its area's name, and fix every \`to = \` and every C++ use: grep -rn "schema::<Name>" itc_recomp/src), unknown pointee types (point to the right type, or make the field u32), two types claiming one measure name (keep it on the type its area owns most; if they are the same object, merge them into one type in the owner's file and point the other area's uses at it). Repeat until it runs clean.
 2. Run python3 -I itc_recomp/tools/schema_check.py (all areas) and fix what fits no field (a missing field or a wrong width) in the owning file.
-3. Here are the area agents' notes for the lead (this run's below; an earlier run's in docs/loops/e5-swarm-reports.md, "For the lead"); act on the ones about schema files (moving a type to its owner, a field another area needs added to a type you own now); leave notes about code files in your report:
+3. Here are the area agents' notes for the lead (this run's below; an earlier run's in docs/archived_docs/loops/e5-swarm-reports.md, "For the lead"); act on the ones about schema files (moving a type to its owner, a field another area needs added to a type you own now); leave notes about code files in your report:
 ${JSON.stringify(reports.map(r => ({ area: r.area, for_lead: r.for_lead })).filter(r => r.for_lead && r.for_lead.length > 3))}
 Report: schema_gen's and schema_check's last lines, every rename (old -> new, files touched), and what you left.`,
   { label: 'integrate', phase: 'Integrate' })
 
 phase('Cross-area')
 // Areas converted in an earlier run have no report in this one: their first
-// pass's notes are in docs/loops/e5-swarm-reports.md.
+// pass's notes are in docs/archived_docs/loops/e5-swarm-reports.md.
 const crossItems = CROSS
   ? CROSS.map(area => reports.find(r => r.area === area) ||
-      { area, accesses_left: 'see docs/loops/e5-swarm-reports.md, this area\'s "Left as offsets" (if it is listed there)' })
+      { area, accesses_left: 'see docs/archived_docs/loops/e5-swarm-reports.md, this area\'s "Left as offsets" (if it is listed there)' })
   : reports
 const crossed = await pool(crossItems, r => agent(
 `You're one of many agents doing the second pass of E5 step 2 at once. Your area: \`${r.area}\` (docs/functions/${r.area}.md). In the first pass you (another agent) wrote itc_recomp/schema/${r.area}.toml and switched your area's hand ports to your own types' views; every area's schema now exists and src/schema/ holds every view (the integrator ran the full generator).

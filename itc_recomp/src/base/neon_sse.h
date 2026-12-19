@@ -1,5 +1,5 @@
 // SSE instructions our hand-written vector code uses that NEON has no single
-// instruction for, built from NEON with the same results (docs/arm-port.md).
+// instruction for, built from NEON with the same results (docs/archived_docs/arm-port.md).
 // AArch64 only; the x86 paths use the instructions.
 
 #pragma once

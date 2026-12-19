@@ -1,5 +1,5 @@
 // The course set's lists of models and the model draws as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/scenery-lists.md, the fields and globals in
 // docs/known-data.md): the lists' release, the race's picks of their
 // entries (the race data's flags, the course's layout and the race mode),
@@ -106,7 +106,7 @@ uint32_t AnimationCurrentFrame(uint32_t set, uint32_t index);
 // and its Animations and frame entries): the file's data made host order
 // once where CourseSet::Parse stores it
 // (course_scenery::AnimationSetToHostOrder; wave C of
-// docs/hot-path-host-order.md), read and written in host order.
+// docs/archived_docs/hot-path-host-order.md), read and written in host order.
 inline uint32_t AnimationWord(uint32_t address) {
   uint32_t v;
   std::memcpy(&v, guest::Pointer(address), 4);
@@ -159,7 +159,7 @@ bool TextureProviderSet(uint32_t provider, uint32_t slot, uint32_t value);
 // --- The model draws (model_draws.cpp, built with strict floats) ---
 //
 // The draws go into our lists (src/draws/); nothing is recorded into the
-// 360 command list (gone, docs/shader-rework.md, step 5).
+// 360 command list (gone, docs/archived_docs/shader-rework.md, step 5).
 
 // The render queue the draws hand their entries to (its vtable slot 4).
 constexpr uint32_t kRenderQueue = 0x8296B91C;
@@ -275,7 +275,7 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
 constexpr uint32_t kAccessoryDrawShapesFrame = 192;
 constexpr uint32_t kAccessoryDrawShapeFrame = 208;
 
-// Accessory::DrawShape (sub_820EF790) through our draws (docs/shader-rework.md,
+// Accessory::DrawShape (sub_820EF790) through our draws (docs/archived_docs/shader-rework.md,
 // step 5): the render queue's two group keys raised by the shape's +436 (each
 // at most 682), the shape's groups drawn as Model::DrawShape's (the course's
 // draws, else the cars' programs; a skinned shape through the cars', from its
@@ -350,7 +350,7 @@ void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uin
 // A chunk of ours holding only `our_list` (draws::OpenList's number,
 // draws/draws.h), to hand to the render queue.
 uint32_t RecordSceneListMarker(uint32_t our_list);
-// Our car draws (draws/cars/, docs/shader-rework.md step 5), nothing
+// Our car draws (draws/cars/, docs/archived_docs/shader-rework.md step 5), nothing
 // recorded: RecordObject's c0-c8 (the product, the world, the eye: 36
 // floats) and RecordSceneLights' c0-c62 (252 floats) as their slots would
 // hold them; and what ModelRecordMaterials would set for each material of a

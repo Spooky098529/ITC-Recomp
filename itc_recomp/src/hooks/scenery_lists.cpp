@@ -441,7 +441,7 @@ ITC_SCENERY_LISTS(82147FB8, SceneryListsModelListRelease)
 // Minimap::Draw, PointList::Draw, Floor::Draw) call their plain C++; their
 // register steps stay as the harness's.
 
-// The recorders into the 360 command list (gone, docs/shader-rework.md,
+// The recorders into the 360 command list (gone, docs/archived_docs/shader-rework.md,
 // step 5), never reached in play since our draws replaced their callers:
 // Recorder::RecordObject and RecordSceneLights (their callers in play
 // Model::DrawShape, SceneryModel::DrawShape and DrawShapeDepth, drawn by our
@@ -461,7 +461,7 @@ ITC_RECORDER_GONE(820CECA0, "Model::RecordMaterials")
 // r4 = the view-projection, r5 = the world, r6 and r7 a second pair (or 0),
 // r9 = the depth pass too, r10 = a shape or -1; its only caller the lifted
 // Accessory::Draw (the interior's accessories, from SceneInterior::Draw).
-// Always ours (docs/shader-rework.md, step 5: it recorded into the 360
+// Always ours (docs/archived_docs/shader-rework.md, step 5: it recorded into the 360
 // command list, gone): each shape drawn by our lists
 // (scenery_lists::AccessoryDrawShapes). r3 the last queue call's.
 ITC_NATIVE_ENTRY_ALWAYS(820EF9B8) {

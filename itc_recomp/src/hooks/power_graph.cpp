@@ -240,7 +240,7 @@ ITC_NATIVE_ENTRY(82250700, ITC_FLAG(native_power_graph)) {
   hooks::CarListDrawCarPowerGraph(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // Line::RecordFlat: r3 = Draw's (not read), r4 = the sprite, r5 = the pass,
 // r6 = the key; its guest calls from its 128-byte frame as PowerGraph::Draw's
 // adapter makes them; r3 as RenderQueue::Add leaves it. Where the plain C++

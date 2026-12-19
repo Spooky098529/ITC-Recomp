@@ -208,7 +208,7 @@ ITC_RACER_CONTROLLERS(8215FC38, {
   ctx.r3.u64 = OnState34(ctx.r1.u32, calls);
 })
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // InputRecording::Append: r3 = the record, r4 = the player.
 ITC_DIRECT_ENTRY(821029A8) { ctx.r3.u64 = RecordingAppend(ctx.r3.u32, ctx.r4.u32); }
 // PlayerControl::ReadPad: r3 = a record, r4 = a racer index, r5 = a player,

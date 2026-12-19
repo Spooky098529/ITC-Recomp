@@ -1,4 +1,4 @@
-// Delta time's per-pass simulation step (docs/delta-time.md, step 2; only
+// Delta time's per-pass simulation step (docs/archived_docs/delta-time.md, step 2; only
 // with --delta_time). In a race the simulation (the vehicles' physics steps,
 // the collision world after each, RaceManager::RefreshVehicles), the race
 // camera's own update and the pose's copy to the cars' draw blocks run on

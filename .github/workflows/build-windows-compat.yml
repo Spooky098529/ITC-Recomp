@@ -1,7 +1,7 @@
 name: Build Windows (older CPUs)
 
 # The Windows zip for CPUs without SSSE3 and SSE4 (AMD's K10: Athlon II,
-# Phenom II; docs/windows.md, "Older CPUs"): the same game and settings
+# Phenom II; docs/archived_docs/windows.md, "Older CPUs"): the same game and settings
 # window built for x86-64 with SSE3 (the win-amd64-cross-release-compat
 # preset), its own zip beside Build Windows' and run in parallel with it. A
 # v* tag runs this, Build Windows and Build Linux, and all three add their
@@ -94,7 +94,7 @@ jobs:
           # Built as itc-compat.exe (the tools tell the builds apart by it),
           # shipped as itc.exe: the one the settings window starts.
           cp $B/itc-compat.exe "$D/itc.exe"
-          # The settings window (docs/launcher.md; plain Win32, Windows 7 on).
+          # The settings window (docs/archived_docs/launcher.md; plain Win32, Windows 7 on).
           cp $B/itcconfig.exe "$D/"
           # Windows line endings: older Notepads show LF-only files as one line.
           sed 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"

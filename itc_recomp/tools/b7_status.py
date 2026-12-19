@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """B7's measure: the recompiled functions seen in play
 (itc_recomp/coverage/seen_in_play.txt, from the coverage build: see
-docs/coverage.md) joined with the function tables in docs/functions/ (read
+docs/archived_docs/coverage.md) joined with the function tables in docs/functions/ (read
 with check_function_statuses.py's own code) and the overrides in
 itc_recomp/src. Reports only; changes nothing.
 

@@ -1,5 +1,5 @@
-// The world-space sprites' programs on the render thread (docs/shader-rework.md,
-// step 4; docs/shader-rework-step4-sprites.md): draws::Program::kSprites
+// The world-space sprites' programs on the render thread (docs/archived_docs/shader-rework.md,
+// step 4; docs/archived_docs/shader-rework-step4-sprites.md): draws::Program::kSprites
 // draws' Draw::variant to their shaders, from native/generated_scene_sprites.h
 // (compile_scene.py sprites), with the vertex input of draws/sprites/sprites.h.
 

@@ -1,4 +1,4 @@
-# The schema of docs/functions/action-mappers.md's objects (docs/e5-native.md, step 2):
+# The schema of docs/functions/action-mappers.md's objects (docs/archived_docs/e5-native.md, step 2):
 # seeded by tools/schema_seed.py from the measure, then edited by hand.
 # Field types: u8 u16 u32 u64 s8 s16 s32 f32 f64, ptr (with `to`), fn
 # (a function's address), bytes (with `count`). `measure` is the type's
@@ -17,7 +17,7 @@
 # uses the embedded types.
 
 # One player's action mapper (2,896 bytes, docs/known-data.md, "action
-# mapper"; the update's fields in docs/pause-menu-fix.md): a client node of
+# mapper"; the update's fields in docs/archived_docs/pause-menu-fix.md): a client node of
 # type 2 in the input client list, turning a logical pad's values and its
 # listener's held buttons into 30 actions.
 #
@@ -217,7 +217,7 @@ fields = [
 ]
 
 # The logical pad's values the mapper reads (logical pad + 36; 40 floats,
-# docs/pause-menu-fix.md): values 0-7 the sticks and triggers.
+# docs/archived_docs/pause-menu-fix.md): values 0-7 the sticks and triggers.
 #
 # Embedded in the logical pads (their +36) and the physical pads (their +8),
 # both in host memory (E5 step 4); dual, since a device the update doesn't

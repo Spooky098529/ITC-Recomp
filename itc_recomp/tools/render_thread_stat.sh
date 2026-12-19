@@ -4,7 +4,7 @@
 # named "render thread", 10 s from 14 s in), with --log_render_phases'
 # cycles a draw, a constant upload, a texture set and a bind. For changes
 # aimed at the Athlon, whose render thread waits on memory (no L3): this
-# PC's L2 misses stand in for its trips to memory (docs/windows.md, round
+# PC's L2 misses stand in for its trips to memory (docs/archived_docs/windows.md, round
 # sixteen). Alternate two builds and compare.
 #
 #   itc_recomp/tools/render_thread_stat.sh <executable in the build folder> <name>

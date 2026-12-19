@@ -149,7 +149,7 @@ Draw NotDrawn(uint32_t model, uint32_t shape, const char* why) {
   return draw;
 }
 
-// Model::Draw through our draws (docs/shader-rework.md, step 5): each group
+// Model::Draw through our draws (docs/archived_docs/shader-rework.md, step 5): each group
 // with materials drawn from a list of ours (draws/cars/cars.h,
 // RecordPartGroup; the blended materials too), its marker's chunk handed to
 // the render queue in place of the group's entry, with the key and depth the

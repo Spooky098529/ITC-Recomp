@@ -497,7 +497,7 @@ ITC_NATIVE_ENTRY(820B92C8, ITC_FLAG(native_car_physics)) {
                                     hooks::CollisionWorldUpdateCalls(ctx));
 }
 
-// For the fallback originals (docs/missing-functions.md): ports with no
+// For the fallback originals (docs/archived_docs/missing-functions.md): ports with no
 // adapter that lifted/originals.cpp calls by address. Flush-to-zero off for
 // the work (VECTOR leaves it on after), r3 and f1 left as the originals
 // leave them, as the adapters above.
@@ -621,7 +621,7 @@ ITC_CAR_PHYSICS_DIRECT(820BC2D0, ctx.f1.f64 = CollisionSurfaceD(ctx.r3.u32))
 // r3 comes back as 0x826C2E30.
 ITC_CAR_PHYSICS_DIRECT(820BC550, CollisionWorldResetSurfaces(); ctx.r3.u64 = 0x826C2E30)
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round (lifted code calling these by address ran the stale
 // originals). Mapped as their deleted adapters did.
 // The car data: r3 = the car data, r4 = the source, r5 = the byte.

@@ -397,7 +397,7 @@ ITC_FRAME_DRIVER_ADAPTER(8258DF18, ThreadBegin)
 ITC_FRAME_DRIVER_ADAPTER(8258D9F8, VideoOutputUnbindAll)
 ITC_FRAME_DRIVER_ADAPTER(82098A98, SceneConstruct)
 
-// For the fallback originals (docs/missing-functions.md): the hand ports
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
 // with no adapter that lifted code calls by address, each on its original's
 // registers (the register steps the harness had, where there's one).
 

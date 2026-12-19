@@ -1,4 +1,4 @@
-// The game's functions by their names (docs/e5-native.md, step 0):
+// The game's functions by their names (docs/archived_docs/e5-native.md, step 0):
 // written by itc_recomp/tools/function_names.py from the rows of
 // docs/functions/. Don't edit it by hand: run the tool again. Each name
 // refers to the function: a lifted one's typed `lifted::f<address>`, a

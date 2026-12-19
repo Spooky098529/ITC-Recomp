@@ -2,7 +2,7 @@
 // the display's gamma, and the game's ramps run through it (sub_822B0910,
 // sub_822B0AB0; their adapters are in src/hooks/gamma.cpp). What they make
 // is what `--xbox_gamma` copied (src/native/xbox_gamma_table.h). See B3 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

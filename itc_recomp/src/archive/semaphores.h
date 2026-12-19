@@ -1,5 +1,5 @@
 // The archive loader's four semaphores as host counting semaphores (the
-// user's call, 2026-10-28: "Precedent first" in docs/loops/b7-loop.md). The
+// user's call, 2026-10-28: "Precedent first" in docs/archived_docs/loops/b7-loop.md). The
 // game's Semaphore objects (40 bytes: +0 an event, +4 a critical section,
 // +32 the count, +36 probably the maximum; video-output.md) at 0x826BAAE0
 // (the queue lock), 0x826BAAB8 (the loader's work), 0x826BAA68 (a request

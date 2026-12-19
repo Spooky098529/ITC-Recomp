@@ -19,7 +19,7 @@ uint64_t LoadShaders(uint32_t device, uint64_t mask, uint32_t sp, uint64_t r13) 
 }  // namespace hooks
 
 // The vertex shader patcher (sub_822AE340): no longer called (the shader
-// load above doesn't patch, docs/pc-renderer.md, step 2); only the lifted
+// load above doesn't patch, docs/archived_docs/pc-renderer.md, step 2); only the lifted
 // shader load, which no longer runs, names it. Its entry runs the lifted
 // original.
 ITC_NATIVE_ENTRY_ALWAYS(822AE340) {

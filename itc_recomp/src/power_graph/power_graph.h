@@ -1,5 +1,5 @@
 // The front end's power and torque graph as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/power-graph.md): two sets of 32 stack sprites, one line
 // segment each, from a car data's torque curve, drawn as two-vertex lines
 // through our renderer (draws/sprites/sprites.h). They work on guest memory with the

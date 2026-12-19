@@ -1,4 +1,4 @@
-// The front end's save screen natively (B7 in docs/rexglue-removal.md; the
+// The front end's save screen natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/save-screen.md): UI movie 44's yes/no
 // dialogs and waits around the save layer, one state machine in five
 // front-end modes. Plain C++ over guest memory (the machine, the mode, the

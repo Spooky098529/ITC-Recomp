@@ -1,4 +1,4 @@
-// Lift sweep batch 017 (docs/loops/lift-sweep.md): written by
+// Lift sweep batch 017 (docs/archived_docs/loops/lift-sweep.md): written by
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
@@ -20,7 +20,7 @@
 
 ITC_FLAG_BOOL(native_lifted_017, true, "ITC",
               "Run lift sweep batch 017's functions as lifted C++ (src/lifted/, "
-              "docs/loops/lift-sweep.md) instead of the recompiled ones.");
+              "docs/archived_docs/loops/lift-sweep.md) instead of the recompiled ones.");
 
 // A call by address or an import passes every argument register and its
 // return address and r31 (the per-object recorder's pairing key reads it).

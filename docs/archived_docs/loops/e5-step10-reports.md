@@ -1,7 +1,7 @@
 # E5 step 10: the swarm's reports
 
 Run `wf_4fc71676-c70` (2026-11-25), `itc_recomp/tools/workflows/e5-step10-swarm.js`;
-see `docs/loops/e5-loop.md`, "Step 10 as one swarm". 8 units, the 39 files the
+see `docs/archived_docs/loops/e5-loop.md`, "Step 10 as one swarm". 8 units, the 39 files the
 compiler still rejected after the codemod dropping `base` and the lead's
 scripted fixes; each agent fixed its files by reading. The agents' reports,
 as written.

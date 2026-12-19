@@ -1,5 +1,5 @@
 // The UI movie nodes the in-race screens touch, through tuning-screen.toml's
-// UiMovieNode view (docs/e5-native.md, step 2). A group's first child index
+// UiMovieNode view (docs/archived_docs/e5-native.md, step 2). A group's first child index
 // (+100) and child count (+104) share the picture's width and height
 // fields, read as words.
 

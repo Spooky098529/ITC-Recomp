@@ -1,7 +1,7 @@
 // What the display tells the game: the answers the kernel's video functions
 // (Vd*) gave, now ours. The values are the ones the SDK answered with
 // (rexglue-sdk/src/kernel/xboxkrnl/xboxkrnl_video.cpp). See B3 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

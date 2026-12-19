@@ -1,7 +1,7 @@
 // Logs what changes the pause menu's movie and its sub-menus' arrow
 // (--log_pause_movie), to find what keeps the arrow sliding past the
 // selected item once the movie is advanced once a tick
-// (docs/pause-menu-fix.md, "The sub-menus' arrow").
+// (docs/archived_docs/pause-menu-fix.md, "The sub-menus' arrow").
 //
 // Every UI movie update (sub_8211D2F8) is counted once a second by movie,
 // mode, caller (lr: the caller of sub_8211E1B8, which jumps to it) and pass

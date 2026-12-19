@@ -1,4 +1,4 @@
-// The HUD's and UI movies' vertices (docs/shader-rework-step4-hud.md):
+// The HUD's and UI movies' vertices (docs/archived_docs/shader-rework-step4-hud.md):
 // positions already in the screen's pixels (the game's 1280x720 frame:
 // the screen block's), built on the CPU every frame.
 //

@@ -86,7 +86,7 @@ node gets the user's ACL from udev.
 The virtual pad presses by the clock, so a press lands a tick early or late
 from run to run: two runs of the same build drift apart within seconds of
 a race, and a missed menu press sometimes leaves a run in the front end.
-For checks that need the same game twice (E5's step 3, `docs/e5-native.md`
+For checks that need the same game twice (E5's step 3, `docs/archived_docs/e5-native.md`
 "Checks"), the pad is replayed by tick instead (2026-11-22):
 
 - `--pad_ticks_record=<file>` writes every pad read the game makes (once a
@@ -138,7 +138,7 @@ at each race's start mark, recording and playback alike set its seed
 camera shake draws from it on every tick of a race's loading, whose length
 varies, so the next race's traffic (`Car::SetModel`'s random parts) moved
 with the load times before. With that and `--game_rand_by_tick`
-(`docs/frame-interpolation.md`), the baseline was made again (2026-11-22,
+(`docs/archived_docs/frame-interpolation.md`), the baseline was made again (2026-11-22,
 from E5 step 4's pilot build, `ae77718d`, with both; batch 1 matched it in
 both races, twice).
 
@@ -148,7 +148,7 @@ race 1 is entered with 1,482 reads skipped, lasts 234 ticks instead of
 moved the menus' path). Playbacks of one build still match each other
 (digests the same but the last segment's pad field, after the recording
 ends), so it still works as a check against a baseline made from the build
-before a change (`docs/more-native.md`); `race_test.digest` doesn't match
+before a change (`docs/archived_docs/more-native.md`); `race_test.digest` doesn't match
 any build since. Attract races repeat exactly too (two runs of one build,
 `attract_race.sh 30 --state_digest=true --log_level=info`: the same 860
 ticks), a second check covering the attract-only code.

@@ -1,5 +1,5 @@
 // The game's main thread's start ("A4 brought forward" in
-// docs/rexglue-removal.md): the kernel starts the thread at xstart's address
+// docs/archived_docs/rexglue-removal.md): the kernel starts the thread at xstart's address
 // (0x82296C80), and this is what runs there instead of the game's xstart,
 // the C runtime's entry point (docs/functions/system-services.md). By "plug
 // in data": its C runtime set-up and `main`, without the 360's checks.

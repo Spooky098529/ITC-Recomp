@@ -1,6 +1,6 @@
 #version 450
 // Pixel shader 081DC50B5AC61E86 (ps_13), first found in 00000888.part at 0x1BEA0
-// Written by tools/shader_port from the game's microcode; docs/shaders.md explains it.
+// Written by tools/shader_port from the game's microcode; docs/archived_docs/shaders.md explains it.
 #extension GL_GOOGLE_include_directive : require
 #define XE_PIXEL
 #define XE_FLOAT_CONSTANTS 256

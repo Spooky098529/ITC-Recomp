@@ -15,7 +15,7 @@ saying so.
 
 How to use this doc: pick the next item from a track, do it, mark it
 `Done (<date>, <branch/commit>)`, and write what was found below it (the
-way `docs/native-renderer.md` records its milestones). If something here
+way `docs/archived_docs/native-renderer.md` records its milestones). If something here
 turns out wrong, say so instead of deleting it. CLAUDE.md's rules hold
 throughout: logs before guesses, commit often and push the work branch,
 ask before touching `main` or tags, never edit `generated/` (native code
@@ -51,9 +51,9 @@ goes in `src/` as overrides), American English.
   array), A1 after A4. B7 starts with its measure and a first subsystem:
   the leftovers above (the movie player, Voice::Init skipped as high as
   is safe), or the main thread's performance leads
-  (`sub_821298C0`, `sub_8209C6E0`, in `docs/native-renderer.md`).
+  (`sub_821298C0`, `sub_8209C6E0`, in `docs/archived_docs/native-renderer.md`).
 - **B7 in progress (2026-11-14):** its measure is `b7_status.py`
-  (`docs/coverage.md`), and the B7 loop (`docs/loops/b7-loop.md`, a
+  (`docs/archived_docs/coverage.md`), and the B7 loop (`docs/archived_docs/loops/b7-loop.md`, a
   `/loop` session handing each subsystem to a mapping agent, then
   migration agents) did its first run on the branch `b7-loop-test` (merged 2026-10-22): five
   subsystems mapped and made native as far as they were ready (ours 162
@@ -293,7 +293,7 @@ goes in `src/` as overrides), American English.
   and the tuning screen's refresh with `TuningMachine::Start` (ours
   5,445), and stopped at its limit; the rest waits on the tuning
   screen's update `sub_821E6C50`, `Garage::Sell`, the car settings'
-  `Update` and the leads in `docs/loops/leads.md`. Its forty-fourth
+  `Update` and the leads in `docs/archived_docs/loops/leads.md`. Its forty-fourth
   run (`b7-loop-11-11-26`, 2026-11-11, limit 5, ended by the user
   during its third subsystem) made the tuning screen's update (with 40
   of its 61 callees never seen in play; ours 5,488) and the title
@@ -304,7 +304,7 @@ goes in `src/` as overrides), American English.
   off by default (ours 5,612 by `b7_status.py`, which counts its
   Overridden rows); the rest waits on the theater's harness and race,
   the type 9 mode, the sticker and vinyl editors and the leads in
-  `docs/loops/leads.md`. Its forty-fifth run (`b7-loop-11-11-26`,
+  `docs/archived_docs/loops/leads.md`. Its forty-fifth run (`b7-loop-11-11-26`,
   the same branch by the user's call, 2026-11-12 to 13, limit 5 then
   10, not yet merged) checked the replay theater (on by default) and
   made ten subsystems native: the type 9 mode (`todays-result.md`), the
@@ -319,7 +319,7 @@ goes in `src/` as overrides), American English.
   `TuningScreen::HandleInput` as leads without mapping (ours 5,612 ->
   5,989, work left 984 -> 718); the rest waits on the core's
   `Event::` and sync, `Device::Swap` and `Resolve`, the sticker
-  editor and the leads in `docs/loops/leads.md`. Its forty-sixth run
+  editor and the leads in `docs/archived_docs/loops/leads.md`. Its forty-sixth run
   (`b7-loop-13-11-26`, 2026-11-13 to 14, limit 10, the user's call;
   merged with the forty-seventh, 2026-11-14) made ten subsystems native, most never seen in play
   and ported by the 2026-11-12 call: the morph jobs
@@ -335,7 +335,7 @@ goes in `src/` as overrides), American English.
   never-seen rows, the tuning pages' blockers) (ours 5,989 -> 6,537,
   work left 718 -> 676); the rest waits on the core's `Event::` and
   sync (the worker pools, `Device::Clear`'s worker), `Device::Resolve`
-  and the never-seen leads in `docs/loops/leads.md`. Since 2026-11-14
+  and the never-seen leads in `docs/archived_docs/loops/leads.md`. Since 2026-11-14
   (the user's call: no multiplayer) the main menu's Xbox Live and split
   screen items do nothing (`title-screen.md`, "Multiplayer bypassed";
   `--multiplayer_menu_items=true` restores them): the type 12 and type
@@ -351,15 +351,15 @@ goes in `src/` as overrides), American English.
   exit, the streams and low-level I/O, the float formatting) native
   (ours 6,537 -> 6,772, work left 676 -> 656). B7's goal is now no PPC
   code reachable from `main` (the user's call, 2026-11-14), measured
-  by the static map (`docs/loops/static-map.md`,
+  by the static map (`docs/archived_docs/loops/static-map.md`,
   `itc_recomp/tools/static_map.py`: reachable 10,845, unported 3,106,
   624 of them seen in play); leads are picked by what they unblock.
   The rest of the C runtime waits on `_cftoa_l` and the static
   initializers `_cinit` runs.
-  The runs' rows wait for the user's review (`docs/loops/review.md`). See
-  "B7's loop runs" under B7, and `docs/loops/b7-progress.md`. Guest
-  allocation is no longer a block (`docs/native-memory.md`); what the
-  rest waits on is in `docs/loops/leads.md` (the archive loader, the
+  The runs' rows wait for the user's review (`docs/archived_docs/loops/review.md`). See
+  "B7's loop runs" under B7, and `docs/archived_docs/loops/b7-progress.md`. Guest
+  allocation is no longer a block (`docs/archived_docs/native-memory.md`); what the
+  rest waits on is in `docs/archived_docs/loops/leads.md` (the archive loader, the
   route, the scene and race set-up, guest vtable calls, the graphics
   device's resource calls).
 
@@ -567,7 +567,7 @@ handles), which is fine: the unit of work is a subsystem, not a function.
   menus, load and save a career save made by the last released build, a
   race (opponents, pause menu, rival intro), audio throughout, gamepad,
   quit cleanly; the Windows build under Wine
-  (`docs/windows.md`).
+  (`docs/archived_docs/windows.md`).
 - Test zips: CLAUDE.md, "Test builds for the user".
 
 ## Track A: host-side pieces
@@ -577,7 +577,7 @@ comes before everything else.
 
 A0. Done (2026-10-19, `remove-rexglue`): `--mnk_mode=true` removed from
     `tools/profile_render_thread.sh` and the run lines
-    in CLAUDE.md and `docs/windows.md`. The SDK's flag defaults to off, which
+    in CLAUDE.md and `docs/archived_docs/windows.md`. The SDK's flag defaults to off, which
     only turns its keyboard driver off (`rexglue-sdk/src/input/mnk/`);
     gamepads go through its SDL driver as before. `app_window.cpp`'s
     forwarding stays: our window's focus and close events need it (only
@@ -593,7 +593,7 @@ A1. Started (2026-10-21, xxHash, below). **Third-party libraries from
     our own copies** (submodules or FetchContent, pinned versions) instead of `rexglue-sdk/thirdparty/`:
     SDL3, Vulkan headers, fmt, spdlog, xxHash, glslang. While
     `librexruntime` exists it links its own; only one SDL may be loaded
-    (see patch 0003 and `docs/windows.md`), so SDL probably stays the
+    (see patch 0003 and `docs/archived_docs/windows.md`), so SDL probably stays the
     SDK's until A4.
 
     xxHash done (2026-10-21, `own-logging`, with A2): the submodule
@@ -810,7 +810,7 @@ A5. **Input reading**: SDL gamepads (rumble too) as a native module with
 A6. **Audio output**: SDL audio straight from our mixer's output, our own
     conversion and downmix (`conversion.h`, `downmix.h` are small), in
     place of `AudioDriver`. Its game side is B2. Read
-    `docs/native-audio.md` first.
+    `docs/archived_docs/native-audio.md` first.
 
     Done (2026-10-21, `native-xma`, with B2's step 4): the conversion and
     stereo fold are ours (`src/audio/output_mix.h`), with the numbers the
@@ -829,7 +829,7 @@ listing its functions (the pipeline above), reading them in
 `generated/` and writing them up in `docs/functions/`.
 
 B1. **Input** (3 functions calling `XamInput*`): native, reading A5.
-    Then the SDK's input system goes. The user checks gamepad, rumble, the pause menu's repeat (`docs/pause-menu-fix.md`; the action
+    Then the SDK's input system goes. The user checks gamepad, rumble, the pause menu's repeat (`docs/archived_docs/pause-menu-fix.md`; the action
     mappers' override in `src/hooks/input.cpp` stays as it is).
 
     Done (2026-10-19, `rexglue-removal-project`), with no fallback flag (the
@@ -890,7 +890,7 @@ B1. **Input** (3 functions calling `XamInput*`): native, reading A5.
 
     Then (2026-10-19) Input::Update's last guest calls: the processors'
     and listeners' update (`sub_82592188`, read and written up in
-    "The input processors" in `docs/pause-menu-fix.md`) is plain C++
+    "The input processors" in `docs/archived_docs/pause-menu-fix.md`) is plain C++
     (`src/input/input_processor.cpp`), called directly by Input::Update
     for their class, with an adapter override for any recompiled caller
     (it's reached through a vtable). Input::Update calls guest code only
@@ -904,7 +904,7 @@ B1. **Input** (3 functions calling `XamInput*`): native, reading A5.
     the processors next.
 
     Who else reads that data (2026-10-19 and 20; "Who reads the input
-    manager" in `docs/pause-menu-fix.md`, from unattended runs and a
+    manager" in `docs/archived_docs/pause-menu-fix.md`, from unattended runs and a
     session the user played through the front end, a race and the pause
     menu): besides the mappers (logical pads 0-3's values 0-7 through
     mapper +2880, and the listeners' held words), the app's update
@@ -917,7 +917,7 @@ B1. **Input** (3 functions calling `XamInput*`): native, reading A5.
     would keep a guest copy until those readers are native too.
 
     The action mappers (2026-10-20): read and written up ("The action
-    mappers' update" in `docs/pause-menu-fix.md`: `sub_8210C370` and the
+    mappers' update" in `docs/archived_docs/pause-menu-fix.md`: `sub_8210C370` and the
     five functions below it), not made native. The user's call: probably
     more than input needs for now, since the mappers are game logic (the
     actions, their analog curves, thresholds and repeats), and the data
@@ -939,7 +939,7 @@ B2. **Audio** (6 functions calling `XAudio*`/`XMA*`, plus what's around
     core; A2 waits, as its churn over `src/` would make every merge from
     `main` conflict). XMA goes through our own code calling FFmpeg (the
     user's call, 2026-10-21), replacing the user's 2026-10-14 call to keep
-    the SDK's decoder (`docs/native-audio.md`, "Decisions"). Live at the
+    the SDK's decoder (`docs/archived_docs/native-audio.md`, "Decisions"). Live at the
     start: `sub_8245D138` (`XMACreateContext`), `sub_8245C8D0`
     (`XMAReleaseContext`) and `sub_8245B808`
     (`XAudioGetVoiceCategoryVolume` and `...ChangeMask`); the game's
@@ -1117,7 +1117,7 @@ B3. **Graphics boundary** (17 functions calling `Vd*`): ring buffer
     setup, the interrupt callback and vblank, swap, display mode and gamma
     queries. `src/native/gpu_link.cpp` already does the GPU's side; move
     it to the game's functions (read "Exclusive mode" and "Plan for
-    milestone 6" in `docs/native-renderer.md`). Decide what happens to
+    milestone 6" in `docs/archived_docs/native-renderer.md`). Decide what happens to
     the MMIO range at `0x7FC80000` (`CP_RB_WPTR 0x714`, interrupt status
     `0x6544`, `0x6110`): show with logs that nothing reads it, or make
     its readers native. Then the GPU plugin and the SDK's graphics go.
@@ -1152,7 +1152,7 @@ B3. **Graphics boundary** (17 functions calling `Vd*`): ring buffer
       the command buffer (default 2 MB), the progress block (96 bytes,
       device +10768) and the callback block (32 bytes, +10772), calls
       `VdInitializeRingBuffer` and `VdEnableRingBufferRPtrWriteBack`
-      (progress block +60; `docs/native-renderer.md` put it in
+      (progress block +60; `docs/archived_docs/native-renderer.md` put it in
       `sub_822AD190`, wrongly), fills the ring fields (+13496..+13536),
       writes ME_INIT through `sub_8229DD70` and the scratch registers'
       set-up (SCRATCH_UMSK, SCRATCH_ADDR = the callback block), and kicks
@@ -2756,7 +2756,7 @@ B7. **The game logic inside**: everything else, subsystem by subsystem,
     Native and Dropped how much no longer needs `ctx`. Keyboard input comes back
     once the game is native (A0).
 
-    **B7's first step, native memory** (`docs/native-memory.md`, designed
+    **B7's first step, native memory** (`docs/archived_docs/native-memory.md`, designed
     with the user and built 2026-10-22, on branch `native-heap`): one allocation
     layer of our own (`src/memory/`) that every allocation goes through,
     recompiled and native alike: the process heap, VirtualAlloc and
@@ -2765,14 +2765,14 @@ B7. **The game logic inside**: everything else, subsystem by subsystem,
     port's end swaps its backing in one place.
 
     What B7 has to deal with is the functions that run, not all 16,552:
-    `docs/coverage.md` (started 2026-10-21, branch `coverage`) records them
+    `docs/archived_docs/coverage.md` (started 2026-10-21, branch `coverage`) records them
     with a coverage build (`itc_coverage`) in
     `itc_recomp/coverage/seen_in_play.txt`; a 20-second attract race ran
     4,975 (30%). Its report, joined with `docs/functions/`, is B7's
     measure (`itc_recomp/tools/b7_status.py`).
 
-    **B7's loop runs:** the B7 loop (`docs/loops/b7-loop.md`; progress
-    and what's for the user in `docs/loops/b7-progress.md`) maps
+    **B7's loop runs:** the B7 loop (`docs/archived_docs/loops/b7-loop.md`; progress
+    and what's for the user in `docs/archived_docs/loops/b7-progress.md`) maps
     subsystems into their own function files and makes their ready groups
     native, each behind a `--native_*` flag (on by default, falling back
     to the recompiled function) with harness cases comparing it with the
@@ -2945,7 +2945,7 @@ B7. **The game logic inside**: everything else, subsystem by subsystem,
     decision then; since native memory, 2026-10-22, native code allocates
     through the layer), TLS (`_getptd`), the matrix math (`Matrix::Multiply` and
     `Matrix::Copy`, Wrapped), std::string, the string table and font, the
-    texture set; each is a lead in `docs/loops/leads.md`.
+    texture set; each is a lead in `docs/archived_docs/loops/leads.md`.
 
     The vehicle accessors (2026-10-22, branch `b7-loop-22-10-26`, the
     third run): small getters and setters, nearly all one-function groups,
@@ -3170,7 +3170,7 @@ B7. **The game logic inside**: everything else, subsystem by subsystem,
 ## A4 brought forward: our start-up, rexglue as a library (2026-11-15)
 
 The user's call, after the lift sweep left `xstart` the only unported
-function (`docs/loops/lift-sweep.md`): rather than port `xstart`, the
+function (`docs/archived_docs/loops/lift-sweep.md`): rather than port `xstart`, the
 program's start becomes ours, and rexglue a library it uses for guest
 memory, the kernel and the image load.
 
@@ -3312,7 +3312,7 @@ The stages, each leaving the game working and checked:
    `itc_recomp/tools/native_entries.py sweep` and six migration agents,
    then checked group by group. The registers the view doesn't carry, by
    the user's calls (2026-11-16, recorded in
-   `docs/loops/expected-differences.md`, 169 harness groups marked
+   `docs/archived_docs/loops/expected-differences.md`, 169 harness groups marked
    "(expected to differ: the rewiring)"): leftover volatile registers for
    callers (r11, r12, cr) deleted; stack saves of a caller's register 0;
    registers other than r3 and f1 after a call through an entry not the
@@ -3473,7 +3473,7 @@ being removed):
 E1. **Threads and sync**: host threads and locks in native code. The
     graphics library's per-CPU workers read the CPU number from the PCR
     (+268; "Interrupts are made at the library's level" in
-    `docs/native-renderer.md`), and timing has mattered before (the
+    `docs/archived_docs/native-renderer.md`), and timing has mattered before (the
     deferred-kick race there). The plan as of 2026-11-16 is under "E1:
     the plan" below; the count of 291 boundary functions written here
     before the lift no longer applies (nothing recompiled runs).
@@ -3524,7 +3524,7 @@ E5. **The native code made native** (the user's call, 2026-11-09):
     `Transition11` `sub_82195F10` and `Transition15` `sub_82196030`) were
     lifted by the sweep and turned out to store 0, not a leftover ("E4:
     the plan", the measure). The plan as of 2026-11-16 (after E4) is its own
-    document, `docs/e5-native.md` (a draft for the user's review).
+    document, `docs/archived_docs/e5-native.md` (a draft for the user's review).
 
 ## E1: the plan (2026-11-16)
 
@@ -3748,7 +3748,7 @@ guest address space stays until E5 makes the code real C++ (the old E2's
   all alias the same physical memory. Heaps over it: `0x00000000` (4 KB
   pages), `0x40000000` (64 KB), `0x80000000` and `0x90000000` (the XEX's),
   and the physical ones.
-- **Our allocation layer** (`src/memory/heap.cpp`, `docs/native-memory.md`):
+- **Our allocation layer** (`src/memory/heap.cpp`, `docs/archived_docs/native-memory.md`):
   every allocation the game makes, but its virtual range (384 MB at
   `0x10000`) is one reservation from the SDK's `0x00000000` heap, and each
   physical block one allocation from the SDK's physical heaps (by page
@@ -3845,7 +3845,7 @@ guest address space stays until E5 makes the code real C++ (the old E2's
    loader isn't used for the game yet: step 4 switches to it.
 4. **Our own mapping**: one reservation of the guest's 4 GB (and the
    physical range) by us: `memfd_create` and `mmap` on Linux,
-   `CreateFileMapping` and `MapViewOfFile` on Windows (`docs/windows.md`),
+   `CreateFileMapping` and `MapViewOfFile` on Windows (`docs/archived_docs/windows.md`),
    our allocation layer taking its ranges from it directly (its own
    ranges for the 4 KB, 64 KB and physical pages) instead of from the
    SDK's heaps. Whether the physical aliases are kept depends on step 1:
@@ -4303,8 +4303,8 @@ Each leaves the game working, smallest and most independent first.
    (`git apply --reverse --check`), reversed there (the submodule clean at
    its pinned commit) and `patches/rexglue-sdk/` deleted: 0001 (the
    emulated GPU's glow switch, `--glow`, gone with it) and 0003 (the SDK's
-   Windows SDL as a DLL). CLAUDE.md, `docs/windows.md` and
-   `docs/frame-interpolation.md` say so; older mentions in the docs are
+   Windows SDL as a DLL). CLAUDE.md, `docs/archived_docs/windows.md` and
+   `docs/archived_docs/frame-interpolation.md` say so; older mentions in the docs are
    history. Checked: a fresh clone of the branch from GitHub with non-recursive
    submodules (all fetched from upstream) configured and built from
    scratch, its executable needing no SDK library and racing clean; on the
@@ -4521,7 +4521,7 @@ after B5's and B6's leftovers, batch 2.
 unchanged: 449 functions (916 pairs): overridden 58, Native 3, Dropped
 23, never called 70, live 295. Imports: 186 called, 63 with a live
 caller. B7's first count (`itc_recomp/tools/b7_status.py`, after the
-user's first coverage session; `docs/coverage.md`): of 16,315 `sub_`
+user's first coverage session; `docs/archived_docs/coverage.md`): of 16,315 `sub_`
 functions, 6,591 seen in play, 6,752 in play (seen, or ours): ours 162,
 work left 6,590 (Wrapped 151, with a row 174, no row yet 6,265). From
 here, record `b7_status.py`'s totals beside the boundary's.
@@ -4565,7 +4565,7 @@ ours 705, work left 6,048 (Wrapped 137, with a row 318, no row yet
 
 **2026-10-22, B7's first step, native memory (branch `native-heap`):**
 the nine allocators routed to the native allocation layer
-(`docs/native-memory.md`): 449 functions (916 pairs): overridden 67,
+(`docs/archived_docs/native-memory.md`): 449 functions (916 pairs): overridden 67,
 Native 3, Dropped 23, never called 70, live 286. Imports: 186 called, 62
 with a live caller.
 
@@ -4854,7 +4854,7 @@ boundary unchanged (the compiler calls no imports): 449 functions (916
 pairs): overridden 67, Native 5, Dropped 23, never called 70, live 284.
 Imports: 186 called, 62 with a live caller. `seen_in_play.txt` made
 again from the user's second session ("Running a session" in
-`docs/coverage.md`), so the compiler's ~640 functions left it. B7
+`docs/archived_docs/coverage.md`), so the compiler's ~640 functions left it. B7
 (`b7_status.py`): 7,039 in play, ours 1,839, work left 5,200 (Wrapped
 117, with a row 644, no row yet 4,439): more than before, from the 917
 functions the second session reached that the first hadn't.
@@ -4863,11 +4863,11 @@ functions the second session reached that the first hadn't.
 (branch `b7-loop-24-10-26-4`):** the movie library linked into the game
 (`82481A70`-`82575B07`, ~580 functions seen in play) no longer runs: the
 movie class's slots play the movies through our own FFmpeg and our
-renderer draws them (`--play_movies_with_ffmpeg`, `docs/native-movies.md`;
+renderer draws them (`--play_movies_with_ffmpeg`, `docs/archived_docs/native-movies.md`;
 the boot movie shows in our window for the first time, and correctly). The boundary unchanged: 449 functions (916
 pairs): overridden 67, Native 5, Dropped 23, never called 70, live 284.
 Imports: 186 called, 62 with a live caller. `seen_in_play.txt` made again
-from the user's third session (`docs/coverage.md`). B7 (`b7_status.py`):
+from the user's third session (`docs/archived_docs/coverage.md`). B7 (`b7_status.py`):
 6,451 in play, ours 1,847, work left 4,604 (Wrapped 113, with a row 651,
 no row yet 3,840), from 5,200.
 
@@ -5232,7 +5232,7 @@ listing. Float compares follow the translated code's `bge` as `!lt` and
 `StandingStartTick` runs the original whole. The attract race reaches
 only `Init`, `RaceProgress::Create`, `Reset` and `Begin`; the replay's
 free-start race most of the rest; 23 functions wait for a drive
-(`docs/loops/to-drive.md`). The rest waits on the loading screen, the
+(`docs/archived_docs/loops/to-drive.md`). The rest waits on the loading screen, the
 archive's queue, the cars put back, the input recordings, the scene
 models' load poll, the items and achievements, the race event's
 lookups, the two-player cameras and the core. The boundary unchanged:
@@ -5404,7 +5404,7 @@ in the image's strings or tables) found 148 functions in
 `seen_in_play.txt` that can no longer run: 82 of the movie library's in
 the `.embsec_` sections (`825DC200`-`825FC1B8`, now part of its range)
 and 66 in D3DX's range reached only through the HLSL compiler's
-objects' vtables or the movie library's tables (`docs/coverage.md`). Taken out of the list. The boundary unchanged: 449
+objects' vtables or the movie library's tables (`docs/archived_docs/coverage.md`). Taken out of the list. The boundary unchanged: 449
 functions (916 pairs): overridden 92, Native 24, Dropped 23, never
 called 70, live 240. Imports: 186 called, 62 with a live caller. B7
 (`b7_status.py`): ours 2,905, work left 3,411 (Wrapped 103, with a row
@@ -5568,7 +5568,7 @@ called 70, live 211. Imports: 186 called, 56 with a live caller. B7
 into `rexglue-removal-project`):** after a drive (`itc_2819`, the user:
 everything worked): the parking area, a career race and the rival intro
 cutscene ran as native code, 166 functions off the drive list
-(`docs/loops/to-drive.md`), 0 errors and 0 warnings. Totals unchanged
+(`docs/archived_docs/loops/to-drive.md`), 0 errors and 0 warnings. Totals unchanged
 from the run's end: ours 3,423, work left 2,974.
 
 **2026-10-31, the car models (branch `b7-loop-30-10-26-2`):** the
@@ -5850,7 +5850,7 @@ play, with `SceneModel::ApplyLightKit`. The root `GarageStage::Draw`
 `sub_8217FE60` waits on `CarScene::Update` `sub_820C9608` (`scene.md`),
 whose subtree is still blocked. Checked in the pad replay, which reaches
 the garage and the tuning shop (frame dumps there pixel-identical on and
-off; how to dump a front-end frame in a replay: `docs/pad-replay.md`).
+off; how to dump a front-end frame in a replay: `docs/archived_docs/pad-replay.md`).
 The run stopped at its limit. The boundary: 449 functions (916 pairs):
 overridden 108, Native 34, Dropped 26, never called 70, live 211.
 Imports: 186 called, 56 with a live caller. B7 (`b7_status.py`): ours
@@ -6061,7 +6061,7 @@ wheels' setters, the tuning screen's wheel and tire helpers), with
 `src/scene_models/apply.cpp`); `ApplyRecord`'s race-side path (the
 scene's +4 set) still runs the original, never taken in play. Every
 adapter stays (recompiled front-end callers); 19 of the functions wait
-for a drive (`docs/loops/to-drive.md`). It unblocked
+for a drive (`docs/archived_docs/loops/to-drive.md`). It unblocked
 `GarageStage::ReapplyRecord` and `ReapplyRecordNoDecals`
 (`car-makers.md`, a cleanup lead). The boundary: 449 functions (916
 pairs): overridden 109, Native 36, Dropped 26, never called 70, live
@@ -6086,7 +6086,7 @@ branch, never seen in play, on the originals) and
 recompiled by the user's call (2026-11-06): it stores the r7
 `UiMovie::Run` leaves into live state. Neither the attract race nor the
 pad replay reaches the screen: its functions wait for a drive
-(`docs/loops/to-drive.md`). The validation's harnesses now take ~85 s of
+(`docs/archived_docs/loops/to-drive.md`). The validation's harnesses now take ~85 s of
 its 120. The boundary: 449 functions (916 pairs): overridden 109,
 Native 36, Dropped 26, never called 70, live 208. Imports: 186 called,
 54 with a live caller. B7 (`b7_status.py`): ours 4,390, work left 2,021
@@ -6760,7 +6760,7 @@ live caller. B7 (`b7_status.py`): ours 6,537, work left 676 (Wrapped
 kind 4 (split screen) pause menu, the two results screens and kind
 6's (the Live time attack's) menu after the race, none seen in play.
 The same day, by the user's calls: B7's goal is no PPC code reachable
-from `main`, measured by the static map (`docs/loops/static-map.md`,
+from `main`, measured by the static map (`docs/archived_docs/loops/static-map.md`,
 `itc_recomp/tools/static_map.py`); multiplayer is bypassed (the main
 menu's Xbox Live and split screen items do nothing,
 `--multiplayer_menu_items`, off by default), so most of these screens
@@ -6786,7 +6786,7 @@ Static map: reachable 10,845, ours 6,138, unported 3,106 (624 seen in
 play, 2,482 never seen).
 
 **2026-11-15, the lift sweep (branch `lift-sweep`,
-`docs/loops/lift-sweep.md`):** `itc_recomp/tools/lift.py` translated
+`docs/archived_docs/loops/lift-sweep.md`):** `itc_recomp/tools/lift.py` translated
 2,749 of the static map's 3,106 unported functions from `generated/`
 into plain C++ (`src/lifted/`, 29 batches, `--native_lifted_000` to
 `028`), calling each other directly, through a dispatch table by
@@ -6936,7 +6936,7 @@ overridden 128, Native (with Lifted) 204, Dropped 24, never called 20, live
 73; imports: 186 called, 30 with a live caller.
 
 **2026-11-16, E5's step 0 (branch `e5-native-16-11-26`,
-`docs/e5-native.md`):** calls by constant address made direct (13,731 to
+`docs/archived_docs/e5-native.md`):** calls by constant address made direct (13,731 to
 hand ports' entries, 215 to lifted functions, 227 in the hand ports), the
 game's functions called by their names from the rows (`game::`, 4,423), and
 one spelling for guest memory (`guest::Load*`, `Store*`, `Pointer`; the
@@ -6947,7 +6947,7 @@ Lifted) 204, Dropped 24, never called 20, live 73; imports: 186 called, 30
 with a live caller.
 
 **2026-11-22, E5's step 3 (branch `e5-native-16-11-26`, merged into
-`rexglue-removal-project`; `docs/loops/e5-loop.md`, "Where step 3
+`rexglue-removal-project`; `docs/archived_docs/loops/e5-loop.md`, "Where step 3
 stands"):** 16 of the game's private objects in host memory behind handles
 (the pilot, three swarm batches and the lead's leftovers), lifted
 allocation and free sites replaced by `lift.py`'s `host_alloc` and
@@ -6958,7 +6958,7 @@ Dropped 24, never called 20, live 73; imports: 186 called, 30 with a live
 caller.
 
 **2026-11-26, the PC renderer's step 3 and step 5's SDK removal (branch
-`pc-renderer`, `docs/pc-renderer.md`):** the renderer reads the draw state
+`pc-renderer`, `docs/archived_docs/pc-renderer.md`):** the renderer reads the draw state
 from the device itself with its own decoding (no `RegisterFile`,
 `draw_util` or `ReadRegisters`); no GPU kick, no draw packets; every shader
 from its GLSL with what it reads from the port table (no translator); the

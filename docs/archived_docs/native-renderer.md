@@ -1,8 +1,8 @@
 # Native renderer
 
 **History (2026-12-19):** this renderer drew the game's 360 render
-commands. Since the PC renderer (`docs/pc-renderer.md`) and the shader
-rework's step 5 (2026-12-18, `docs/shader-rework.md`), the command list,
+commands. Since the PC renderer (`docs/archived_docs/pc-renderer.md`) and the shader
+rework's step 5 (2026-12-18, `docs/archived_docs/shader-rework.md`), the command list,
 its replay, the translated shaders, the guest memory mirrors and the
 vertex arena are deleted: the game hands our renderer lists of draws
 (`src/draws/`), drawn with hand-written shaders
@@ -462,7 +462,7 @@ step 1's logs are there to find them before anything is stubbed.
     (`BFxxxxxx`, a virtual alias) to +4. The block is at `FFC93000`
     (physical `1FC94000`); +60 is the ring's read pointer write-back
     (`VdEnableRingBufferRPtrWriteBack`, in `sub_8229F280`; first put in
-    `sub_822AD190`, wrongly: see B3 in `docs/rexglue-removal.md`).
+    `sub_822AD190`, wrongly: see B3 in `docs/archived_docs/rexglue-removal.md`).
   - Every other kick is 11 words: COHER_STATUS/SIZE/BASE (`0A31`, `0A2F`,
     `0A30`) for the command buffer range `1FB90000` (1 MB) and a
     WAIT_REG_MEM on COHER_STATUS_HOST: making the GPU see the CPU's
@@ -483,7 +483,7 @@ step 1's logs are there to find them before anything is stubbed.
     counts down +15156 (zeroing callback block +4 at 0) and calls a
     callback at +15144 (the display set-up's `sub_8258D4D8`, given by
     `sub_8229DA20`; corrected 2026-10-20: the movie code's +15144 is its
-    own object's, see B3 in `docs/rexglue-removal.md`). Since B3 there
+    own object's, see B3 in `docs/archived_docs/rexglue-removal.md`). Since B3 there
     are no vblanks and `sub_8229DEA0` is never called.
   - No MEM_WRITE, REG_TO_MEM, queries (EVENT_WRITE_ZPD, VIZ_QUERY) or
     screen extents in a race. Device +10868 (the full wait's flag) stayed
@@ -553,7 +553,7 @@ step 1's logs are there to find them before anything is stubbed.
   SDL events whatever the window. No SDK patch. Checked by the user:
   keyboard, gamepad, one window. (2026-10-19: keyboard input dropped,
   `--mnk_mode` no longer passed; see A0 in
-  `docs/rexglue-removal.md`. The forwarding stays for focus and close.)
+  `docs/archived_docs/rexglue-removal.md`. The forwarding stays for focus and close.)
 - **Interrupts are made at the library's level, not the GPU's.** Running
   the command stream's INTERRUPT callbacks inside the kick hung loading
   screens. EndTiling (`sub_825BF200`) ends with `sub_822B6BF8`, which
@@ -1221,7 +1221,7 @@ To be fixed (or accepted) in milestone 7.
   a finding: with no GPU plugin there are no vblank interrupts. (An
   earlier lead here, that the movie code sets a vblank callback on the
   device, was wrong: its +15144 is its own object's; see B3 in
-  `docs/rexglue-removal.md`.) The game
+  `docs/archived_docs/rexglue-removal.md`.) The game
   ships 12 movies in `DATA/TXR/MOVIE` (`OPENING`, `STAGE1-3_OPENING`,
   `SHIBUYA_OPEN`, `SHINJUKU_OPEN`, endings, staff rolls).
 - **Fixed (2026-10-25, `--play_movies_with_ffmpeg`, on by default):** the
@@ -1776,7 +1776,7 @@ A draws-per-pass count shows whether 1 and 2 are as big as estimated.
 
 Since (2026-10-16): a larger version of 1, translating every draw once a
 tick and replaying our own list on in-between frames instead of the
-game's, is written up as a lead in `docs/tick-replay.md`.
+game's, is written up as a lead in `docs/archived_docs/tick-replay.md`.
 
 ### Profile of 2026-10-15 (PC, attract race)
 
@@ -2161,7 +2161,7 @@ constants, 349 words. Measured with `--native_renderer_log_register_reads`
 - **What changes is known already**: the library's setters mark what they
   write in three dirty masks (device +16, +24, +32), and its draw flushes
   the marked units and clears the masks (layout in "The register shadow
-  as a whole", `docs/gpu-functions.md`). In exclusive mode our
+  as a whole", `docs/archived_docs/gpu-functions.md`). In exclusive mode our
   `DrawPackets_IndexedDraw` clears them itself, so it now hands the masks
   (with the bits the shader load returns) to `MarkDeviceDirty` first. Other
   library paths that flush (other draws, clears, predicated draws) go
@@ -3323,7 +3323,7 @@ the largest left; main thread ~6.1 million cycles a frame):
 
 (Since `d3d11-speedup`, 2026-12-04, the direct path is
 `hooks::DirectReplayCommands`: one call runs a whole run of direct commands,
-the replay's registers written once a run; `docs/windows.md`, "Round
+the replay's registers written once a run; `docs/archived_docs/windows.md`, "Round
 eleven".)
 
 The replay (`src/graphics/render_queue.cpp`'s `RunCommands`, the direct
@@ -3398,7 +3398,7 @@ recordings with branch stacks, `perf report` defaults to branch mode, so
 its percentages there aren't samples: count samples with `perf script`.
 Batching draws further would need bindless textures, constants indexed
 by draw and vertex pulling (a renderer redesign); see also
-`docs/tick-replay.md`.
+`docs/archived_docs/tick-replay.md`.
 
 ## Resolution (branch `unlocked-resolution`, 2026-10-16)
 

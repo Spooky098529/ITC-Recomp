@@ -4,7 +4,7 @@
 // Prints the frames shown, any repeated or skipped, the sound's level, and
 // how long it ran; with a third argument, writes the frame at that many
 // seconds as a binary PPM (RGB by the movie library's BT.709 numbers,
-// docs/native-movies.md). Build and run, from the repo root:
+// docs/archived_docs/native-movies.md). Build and run, from the repo root:
 //   cmake --build itc_recomp/out/build/linux-amd64-release --target itc_movie_check
 //   itc_recomp/out/build/linux-amd64-release/itc_movie_check \
 //     "itc/Import Tuner Challenge (USA)/DATA/TXR/MOVIE/UBI_LOGO.wmv" [seconds out.ppm]

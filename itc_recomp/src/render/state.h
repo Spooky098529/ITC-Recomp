@@ -1,5 +1,5 @@
-// The renderer's own state between our draws (docs/pc-renderer.md, "The
-// seam: the handlers call our renderer"; docs/shader-rework.md): what the
+// The renderer's own state between our draws (docs/archived_docs/pc-renderer.md, "The
+// seam: the handlers call our renderer"; docs/archived_docs/shader-rework.md): what the
 // frame's pass lists set (native/scene/frame.cpp, the game's render states,
 // targets, viewport, scissor and sampler stages, where its render commands
 // once set them), as the renderer's own values (src/gpu/types.h). Our lists'

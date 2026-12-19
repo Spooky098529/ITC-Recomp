@@ -1,4 +1,4 @@
-// The menu sounds natively (B7 in docs/rexglue-removal.md; the functions are
+// The menu sounds natively (B7 in docs/archived_docs/rexglue-removal.md; the functions are
 // in docs/functions/menu-sounds.md): the helpers the game's screens play
 // their sounds and set the sound options through, over the sound manager at
 // [0x826C5C80] (the AudioManager, docs/functions/sound-cues.md). Plain C++

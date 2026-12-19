@@ -287,11 +287,11 @@ ITC_NATIVE_ENTRY_ALWAYS(8217DAA0) { hooks::MinimapTriangleRecord(ctx); }
 // Minimap::DrawCarMarker (sub_820F4888) and DrawPointMarker (sub_820F4BA8).
 // Their register steps above stay for the harness.
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address (no dispatch entry). Both leave r3 as given.
 ITC_DIRECT_ENTRY(820F4040) { hooks::MinimapTriangleInit(ctx); }
 ITC_DIRECT_ENTRY(820F40C0) { minimap::List80Link(ctx.r3.u32, int16_t(ctx.r4.u16)); }
-// For the fallback originals (docs/missing-functions.md): the register steps above.
+// For the fallback originals (docs/archived_docs/missing-functions.md): the register steps above.
 ITC_DIRECT_ENTRY(820F2D28) { hooks::MinimapRacerMarkerType(ctx); }
 ITC_DIRECT_ENTRY(820F2EF8) { hooks::MinimapScaling(ctx); }
 ITC_DIRECT_ENTRY(820F4888) { hooks::MinimapDrawCarMarker(ctx); }

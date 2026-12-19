@@ -1,4 +1,4 @@
-// The track zones as plain C++ (B7 in docs/rexglue-removal.md; the
+// The track zones as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/track-zones.md, the layouts in
 // docs/known-data.md: 0x828161EC, "track zone", "route range", 0x82603274,
 // 0x82011AF0). 70 stretches of the course's route the player's car is

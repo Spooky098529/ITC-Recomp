@@ -275,7 +275,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820BB218) {
   ctx.r3.u64 = copy;
 }
 
-// For the fallback originals (docs/missing-functions.md): the box-box
+// For the fallback originals (docs/archived_docs/missing-functions.md): the box-box
 // tests and the shape record's set-up, called by address. r3 as the
 // originals leave it (the deleted adapters' and harness steps' mappings).
 // BoxShape::RelativePlacement: r3 = box A, r4 = the block, r5 = box B.
@@ -327,7 +327,7 @@ ITC_DIRECT_ENTRY(820BD0C8) {
   ctx.r3.u64 = BoxBoxOutcode(ctx.r3.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md): the shape record,
+// For the fallback originals (docs/archived_docs/missing-functions.md): the shape record,
 // the box's constructor, the query and its tests, the impacts, push-outs
 // and the pair's response, called by address from lifted code. The
 // registers as the deleted harness steps mapped them (each frame the

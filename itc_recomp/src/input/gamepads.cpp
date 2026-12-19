@@ -1,4 +1,4 @@
-// Gamepads read with SDL (see gamepads.h and docs/rexglue-removal.md, A5).
+// Gamepads read with SDL (see gamepads.h and docs/archived_docs/rexglue-removal.md, A5).
 //
 // Threads: SDL calls the event watch on whichever thread pumps events (the
 // UI thread here, possibly SDL's own joystick thread on some platforms), with

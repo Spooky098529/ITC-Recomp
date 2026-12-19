@@ -1,5 +1,5 @@
 // The race overlays' camera-facing sprites as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/sprites.md).
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/sprites.md).
 // The sprite lists live on the overlays' guest stacks and are read by
 // recompiled recorders, so these work on guest memory (level 1 of "The
 // boundary rule"). Adapters: src/hooks/sprites.cpp.

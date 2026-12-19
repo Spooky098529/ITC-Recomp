@@ -5,7 +5,7 @@ library linked into the game, and their frames drawn with our renderer
 (`--play_movies_with_ffmpeg`, on by default since 2026-10-25; "Progress"
 below). Part of B7: it moves the game off
 ~580 recompiled functions (about 11% of the work left by functions,
-`docs/coverage.md`), as `--use_hardcoded_shaders` did for the HLSL
+`docs/archived_docs/coverage.md`), as `--use_hardcoded_shaders` did for the HLSL
 compiler. The functions are in `functions/movies.md`.
 
 ## The movies

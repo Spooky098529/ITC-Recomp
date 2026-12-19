@@ -1,4 +1,4 @@
-// XACT's voice class and waves as plain C++ (B7 in docs/rexglue-removal.md;
+// XACT's voice class and waves as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/xact-waves.md): where XACT, the sound
 // library linked into the game (translated as the game's code: the user's
 // call, 2026-10-23), meets XAudio below it. The voices and waves are guest

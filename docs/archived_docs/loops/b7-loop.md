@@ -1,11 +1,11 @@
 # B7 loop: map a subsystem, make it native, take the next lead
 
 Instructions for a `/loop` session working on B7 ("The game logic
-inside" in `docs/rexglue-removal.md`) without the user. Start it, in a
+inside" in `docs/archived_docs/rexglue-removal.md`) without the user. Start it, in a
 fresh session (`/clear` first), with:
 
 ```
-/loop follow docs/loops/b7-loop.md
+/loop follow docs/archived_docs/loops/b7-loop.md
 ```
 
 with no interval: each pass schedules the next one itself. The session
@@ -13,8 +13,8 @@ running the loop (the **lead**) does no mapping or porting itself: it
 hands each step to one subagent at a time, reads its report, checks it,
 and decides what's next or halts. Its own context grows by a few reports
 a pass, and every step starts with a fresh agent. What a pass needs to
-know lives in the repo (this file, `docs/loops/b7-progress.md`,
-`docs/loops/leads.md`, the function files, commits), not in the session's
+know lives in the repo (this file, `docs/archived_docs/loops/b7-progress.md`,
+`docs/archived_docs/loops/leads.md`, the function files, commits), not in the session's
 memory.
 
 ## B7's goal (the user's call, 2026-11-14)
@@ -27,7 +27,7 @@ imports themselves wait for the core; the game's wrappers over them
 (the critical section wrappers, `_mtinit`, `_getptd` and the like) are
 PPC code, so they are ported too, calling the imports as the original
 does. Never-seen functions count the same as seen ones. The static map
-(`docs/loops/static-map.md`) measures how far there is to go and feeds
+(`docs/archived_docs/loops/static-map.md`) measures how far there is to go and feeds
 `leads.md`.
 
 ## Settings (set by the user, 2026-10-22)
@@ -53,7 +53,7 @@ does. Never-seen functions count the same as seen ones. The static map
 
 ## The cycle
 
-1. **Pick a subsystem.** The first is the top of `docs/loops/leads.md`;
+1. **Pick a subsystem.** The first is the top of `docs/archived_docs/loops/leads.md`;
    after that, the lead picks from `leads.md`: the lead that unblocks
    the most (the static map's blocker ranking, below), seen in play or
    not (the user's call, 2026-11-14, replacing "runs most often or
@@ -67,7 +67,7 @@ does. Never-seen functions count the same as seen ones. The static map
 3. The mapping agent **writes `docs/functions/<name>.md`** for the
    subsystem's functions.
 4. It **adds leads**: functions worth investigating that look like other
-   subsystems go to `docs/loops/leads.md`.
+   subsystems go to `docs/archived_docs/loops/leads.md`.
 5. **The lead checks the map** ("Checking a map" below). A failed check
    halts the loop.
 6. **Hand it to a migration agent** (below), which makes the subsystem
@@ -88,7 +88,7 @@ does. Never-seen functions count the same as seen ones. The static map
    ready is left in it (the lead does this itself, in the pass that
    takes the next lead, and commits it with the progress file):
    - its row in the table under "B7's loop runs" in
-     `docs/rexglue-removal.md` (date, subsystem, function file, how many
+     `docs/archived_docs/rexglue-removal.md` (date, subsystem, function file, how many
      of its functions are native, the flags), and anything the run
      learned that the plan should say (what blocks the rest, a build
      setting) in the text under it;
@@ -99,7 +99,7 @@ does. Never-seen functions count the same as seen ones. The static map
 
 ## The run's summary
 
-Each run (one loop, from its start until it stops) gets a short summary file, `docs/loops/b7-loop-<date>-<time>.md`
+Each run (one loop, from its start until it stops) gets a short summary file, `docs/archived_docs/loops/b7-loop-<date>-<time>.md`
 (the run's start, like `b7-loop-2026-10-22-0111.md`), made by the run's
 first pass and named under "Now" in the progress file. Not wordy: a title,
 the branch and the commit the run started from, a table of the subsystems
@@ -121,7 +121,7 @@ nothing runs and there's work, about a minute.
 ## The tooling (what the agents use)
 
 - `itc_recomp/coverage/seen_in_play.txt`: the functions seen in play
-  (`docs/coverage.md`). Functions that never ran get rows too, marked "Not seen in play" (2026-10-23), and count as work toward B7's goal (2026-11-14).
+  (`docs/archived_docs/coverage.md`). Functions that never ran get rows too, marked "Not seen in play" (2026-10-23), and count as work toward B7's goal (2026-11-14).
 - `itc_recomp/tools/b7_status.py`: B7's measure (ours, wrapped, known,
   unknown), by function file; checks rows that say "never called" whose
   function ran.
@@ -135,7 +135,7 @@ nothing runs and there's work, about a minute.
 - `itc_recomp/tools/static_map.py`: the static call graph from `main`
   (direct calls, address constants, vtables and tables read from the
   image; an ours function's edges from our C++, `src_edges.py`),
-  writing `docs/loops/static-map.md` (made fresh each run): the
+  writing `docs/archived_docs/loops/static-map.md` (made fresh each run): the
   totals toward B7's goal, the blockers ranked by how many functions
   wait on them (what leads are picked by), the frontier's clusters,
   the unmapped areas and the originals no longer called; `b7_groups.py --static [root ...]` gives groups
@@ -150,10 +150,10 @@ nothing runs and there's work, about a minute.
 - `itc_recomp/tools/scripted_run.sh <recording> [flags]`: a recorded pad
   (`itc_recomp/pad_recordings/`) replayed into the game, for functions
   attract races don't reach (the menus, a driven race); the same report
-  (`docs/pad-replay.md`). The validation agent replays it after its
+  (`docs/archived_docs/pad-replay.md`). The validation agent replays it after its
   attract race ("The validation agent", step 3).
 - `src/harnesses/`: native against recompiled on the same inputs
-  ("Checking with a harness" in `docs/rexglue-removal.md`).
+  ("Checking with a harness" in `docs/archived_docs/rexglue-removal.md`).
 - `--native_renderer_dump=<dir>`: frames from a race.
 - `ITC_THREAD=main itc_recomp/tools/profile_render_thread.sh`: cycles a
   frame, for speed (not part of the loop's checks: see "The migration
@@ -195,7 +195,7 @@ code, no builds, no game runs):
   added). A function already in another subsystem file stays there: the
   new file names it in its notes as shared.
 - **Lists the file** in `functions.md`'s "So far" list.
-- **Adds leads** to `docs/loops/leads.md` (format there): functions that
+- **Adds leads** to `docs/archived_docs/loops/leads.md` (format there): functions that
   look like another subsystem, not already in a function file or in
   `leads.md`.
 - **Runs** `check_function_statuses.py` (no errors) and `b7_status.py`.
@@ -228,7 +228,7 @@ Before any migration, the lead checks, and halts on any failure:
   made for the same case doesn't count: "Precedent first" below). Allocating guest memory isn't
   one (since 2026-10-22): native code calls the allocation layer
   (`src/memory/heap.h`: `memory::Alloc`, `Free`, `Realloc`, `AllocPages`,
-  `FreePages`, `AllocPhysical`; `docs/native-memory.md`), which every
+  `FreePages`, `AllocPhysical`; `docs/archived_docs/native-memory.md`), which every
   allocation, recompiled and native, goes through.
 - At least one ready group (`b7_groups.py` on the file's functions). With
   none, the subsystem waits on its blockers: the lead adds them to
@@ -245,7 +245,7 @@ functions; run again after each group, as callers become ready):
 1. Checks `grep -rn sub_X itc_recomp/src` for each member (one override
    per function).
 2. Makes the group native ("How a native override is written and
-   checked" in `docs/rexglue-removal.md`): plain C++ in the subsystem's
+   checked" in `docs/archived_docs/rexglue-removal.md`): plain C++ in the subsystem's
    directory under `src/`, thin `REX_FUNC` adapters, a `--native_<name>`
    flag falling back to `__imp__sub_X`, on by default once checked; each
    plain C++ function starts with `ITC_NATIVE_RUNNING("sub_X Name");`
@@ -265,7 +265,7 @@ skips Merged rows). Never
    named "... (expected to differ)", with the reason in a comment beside
    it and in the function's row, and the group in the report's `expected
    to differ:` line (the lead records them in
-   `docs/loops/expected-differences.md`). No NaN-only "(expected to
+   `docs/archived_docs/loops/expected-differences.md`). No NaN-only "(expected to
    differ)" groups and no explanations of NaN-sign differences (the
    user's call, 2026-10-23). Every other case matches.
 4. Builds (`cmake --build itc_recomp/out/build/linux-amd64-release
@@ -471,7 +471,7 @@ race: <seconds at 30 ticks/s>, <error lines>, harnesses all 0: yes | no
 stop: none | <reason>
 ```
 
-The lead copies `not in game:` into `docs/loops/to-drive.md` (the user's
+The lead copies `not in game:` into `docs/archived_docs/loops/to-drive.md` (the user's
 call, 2026-10-23: one list kept across runs, so no run record needs
 searching), under the run's heading, and notes the `replay:` line beside
 it when the replay broke (the native code under test may be the cause);
@@ -505,7 +505,7 @@ Whatever the reason, before ending, the lead also brings the run's
 summary up to date ("The run's summary") and the B7 status
 lines up to date (the subsystems' rows and totals are already there, from
 step 9 of the cycle): the "B7 in progress" line near the top of
-`docs/rexglue-removal.md` and the B7 sentence in `CLAUDE.md`'s overview
+`docs/archived_docs/rexglue-removal.md` and the B7 sentence in `CLAUDE.md`'s overview
 (which subsystems are done, the branch, what the rest waits on), and
 commits them with the "Stopped" entry. The user reviews and merges.
 
@@ -515,8 +515,8 @@ commits them with the "Stopped" entry. The user reviews and merges.
 decision the user has already made holds for every later case like it:
 the lead and the agents follow it without asking again. Before raising
 anything as a `stop:` or a question, look for the user's call: this
-file, `docs/rexglue-removal.md`, the function files' notes and intros,
-`docs/loops/review.md`, CLAUDE.md and the memory notes ("the user's
+file, `docs/archived_docs/rexglue-removal.md`, the function files' notes and intros,
+`docs/archived_docs/loops/review.md`, CLAUDE.md and the memory notes ("the user's
 call, <date>"). Say in the report or the row which call was followed.
 Calls so far for decisions the loop meets often:
 
@@ -705,7 +705,7 @@ directly is mapped as usual.
 
 ## Rows to review
 
-`docs/loops/review.md` (the user's call, 2026-10-23) holds what each run
+`docs/archived_docs/loops/review.md` (the user's call, 2026-10-23) holds what each run
 leaves for the user's review, kept across runs, a section per run, newest
 first: the function files added or changed (rows, intros,
 `known-data.md`), corrections to earlier maps, and the choices a report
@@ -717,7 +717,7 @@ to it instead of listing rows.
 
 ## Expected differences
 
-`docs/loops/expected-differences.md` (the user's call, 2026-10-23) holds
+`docs/archived_docs/loops/expected-differences.md` (the user's call, 2026-10-23) holds
 every "(expected to differ)" harness group with cases that differ, kept
 across runs: one table per function file (function, group, differing
 cases, reason, review), with the common reasons written once at the top.
@@ -730,7 +730,7 @@ listing groups.
 
 ## The progress file
 
-`docs/loops/b7-progress.md`, for the current run. Kept short, so a pass
+`docs/archived_docs/loops/b7-progress.md`, for the current run. Kept short, so a pass
 can read it whole. A run's first pass finds the previous run's file
 stopped: it starts it afresh, first copying the old one's totals into
 that run's summary file under "Left for the user" (the rest is in git;

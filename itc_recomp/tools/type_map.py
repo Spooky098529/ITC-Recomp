@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E5's measure (docs/e5-native.md, step 1): the game's types, their fields,
+"""E5's measure (docs/archived_docs/e5-native.md, step 1): the game's types, their fields,
 their owners, and which of them can't move to the host by themselves.
 
 It reads the game's code as the original PowerPC instructions (the comments
@@ -76,7 +76,7 @@ ALLOCATORS = {
     "82295398": 4,  # VirtualAlloc
 }
 
-# Areas whose objects can't move by themselves (docs/e5-native.md, step 1.4):
+# Areas whose objects can't move by themselves (docs/archived_docs/e5-native.md, step 1.4):
 # the game reads them from DATA/ in place, the GPU reads them, or saves.
 FILE_AREAS = {
     "archive.md", "file-layer.md", "models.md", "scene-loaders.md", "car-models.md",

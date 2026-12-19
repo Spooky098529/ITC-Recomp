@@ -17,7 +17,7 @@
 //
 // Offsets are from the module's base, as Event Viewer gives them; the
 // Windows link writes a symbol map next to the executable (itc.map or
-// itc-compat.map, not shipped: docs/windows.md, "Crash logs") to name them.
+// itc-compat.map, not shipped: docs/archived_docs/windows.md, "Crash logs") to name them.
 // With logging off (the shipped itc.toml) the lines go to logs\crash.log.
 // Each handler then lets the crash go on as before, so Windows still
 // records it.

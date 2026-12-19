@@ -1,4 +1,4 @@
-// The unit tests' stubs and the wrapped ground (stubs.cpp; docs/unit-tests.md).
+// The unit tests' stubs and the wrapped ground (stubs.cpp; docs/archived_docs/unit-tests.md).
 
 #pragma once
 

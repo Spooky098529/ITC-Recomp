@@ -1,5 +1,5 @@
 // Every hand port's entry (src/hooks/native_entry.h), declared so code
-// that knows its callee calls it directly (docs/e5-native.md, step 0):
+// that knows its callee calls it directly (docs/archived_docs/e5-native.md, step 0):
 // written by itc_recomp/tools/entry_list.py from a build's symbols.
 // Don't edit it by hand: run the tool again.
 

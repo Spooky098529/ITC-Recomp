@@ -6,7 +6,7 @@
 //
 // Our renderer draws the tiles from the render command replay and the
 // device's register shadow, not from packets, and no GPU runs the command
-// buffer (nothing is kicked since docs/pc-renderer.md's step 3), so the
+// buffer (nothing is kicked since docs/archived_docs/pc-renderer.md's step 3), so the
 // end's callback never wakes the library's worker. So, by the graphics rule (the user's, 2026-10-24;
 // as the device state's and the command buffer's): the device fields, the
 // chains the segment flow and the draws append to, the tiling's limit +12960

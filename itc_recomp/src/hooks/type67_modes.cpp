@@ -1150,7 +1150,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82180B00) {
   hooks::StandSceneCreate(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): the hand ports
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
 // with no adapter that lifted code calls by address, through their steps.
 ITC_DIRECT_ENTRY(8217D7D0) { hooks::CameraPresetCopy(ctx); }
 // StandSlot::Free: the original where the plain C++ declines (a block not

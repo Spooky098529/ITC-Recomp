@@ -1,4 +1,4 @@
-// The replay's snapshots as plain C++ (B7 in docs/rexglue-removal.md; the
+// The replay's snapshots as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/replay-snapshots.md): the race's state
 // (the seven vehicles and the racers' manager) saved into blocks of the
 // input recordings and put back, so a replay starts from the race's start.

@@ -1,5 +1,5 @@
 // The kernel's variables the game reads, plugged in (E2 step 2,
-// docs/rexglue-removal.md "E2: the plan", step 1's table): each read slot
+// docs/archived_docs/rexglue-removal.md "E2: the plan", step 1's table): each read slot
 // of the image's import table points at a block of ours with the data the
 // game uses (what the SDK left there in play), instead of the SDK's kernel
 // data. The slots nothing that runs reads (VdGpuClockInMHz,
@@ -19,7 +19,7 @@
 
 ITC_FLAG_BOOL(native_kernel_variables, true, "ITC",
               "Point the image's imports of the kernel variables the game reads at data of "
-              "ours (src/memory/kernel_variables.cpp, E2 in docs/rexglue-removal.md) instead "
+              "ours (src/memory/kernel_variables.cpp, E2 in docs/archived_docs/rexglue-removal.md) instead "
               "of the SDK's");
 
 namespace memory {

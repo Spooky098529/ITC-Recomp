@@ -1,5 +1,5 @@
 // The kernel's virtual memory imports, for the game (E2's first step,
-// docs/rexglue-removal.md), from our allocation layer (memory/heap.h).
+// docs/archived_docs/rexglue-removal.md), from our allocation layer (memory/heap.h).
 //
 // In play only the process heap's creation calls them (RtlCreateHeap
 // sub_822997B0, from CreateHeap at start-up: the pad replay's two calls):
@@ -26,7 +26,7 @@
 ITC_FLAG_BOOL(native_memory_imports, true, "ITC",
               "Answer the kernel's virtual memory imports the game calls with our "
               "allocation layer (src/memory/memory_imports.cpp, E2 in "
-              "docs/rexglue-removal.md) instead of the SDK's; read at start-up");
+              "docs/archived_docs/rexglue-removal.md) instead of the SDK's; read at start-up");
 
 namespace memory {
 

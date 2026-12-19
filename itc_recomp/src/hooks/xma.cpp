@@ -1,4 +1,4 @@
-// The audio library's XMA layer (B2 in docs/rexglue-removal.md; the functions
+// The audio library's XMA layer (B2 in docs/archived_docs/rexglue-removal.md; the functions
 // in docs/functions/audio.md) over our own decoding (audio/xma_stream.h):
 // no XMA contexts, registers or hardware. A source voice's XMA object (voice
 // +184) is an opaque handle (a small block from our allocation layer) for an Object here,

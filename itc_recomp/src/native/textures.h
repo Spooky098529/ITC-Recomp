@@ -1,8 +1,8 @@
-// Milestone 3 of the native renderer (docs/native-renderer.md): textures
+// Milestone 3 of the native renderer (docs/archived_docs/native-renderer.md): textures
 // from the texture fetch constants, read from guest memory, untiled and
 // byte-swapped into Vulkan images, and samplers. Our own code (layout,
 // untiling and format mapping as the 360's GPU stores textures; see
-// "Textures" in docs/gpu-functions.md), not the SDK's texture cache.
+// "Textures" in docs/archived_docs/gpu-functions.md), not the SDK's texture cache.
 
 #pragma once
 
@@ -71,7 +71,7 @@ class TextureCache {
   // A resolve's destination texture (fetch: its fetch constant, addresses
   // physical): an image of its size and format, made on first use at
   // `scale` times its size (the resolution scale of the target first
-  // resolved into it; see "Resolution" in docs/native-renderer.md), which
+  // resolved into it; see "Resolution" in docs/archived_docs/native-renderer.md), which
   // draws sampling a texture at its base address then get instead of
   // guest memory (the emulated GPU doesn't write resolves back). Left
   // sampled, or undefined while `fresh`. False if its format can't be a
@@ -96,7 +96,7 @@ class TextureCache {
   bool GetResolveDestination(const uint32_t fetch[6], float scale, ResolveDestination& out);
 
   // A pass's image handed to a resolve destination in place of a copy
-  // (docs/pc-renderer.md, step 4): the pass has drawn into its texture.
+  // (docs/archived_docs/pc-renderer.md, step 4): the pass has drawn into its texture.
   // The image (in `format`) becomes the destination's
   // (GetResolveDestination made it first), left sampled by the caller. What the copy did is left to
   // the readers: red and blue exchanged by the views' swizzle
@@ -249,7 +249,7 @@ void TextureCache_RaceLeft();
 // An XPR file loaded (its data block, guest address and size, and each
 // texture's fetch constant as its header has it), and released: its
 // textures are uploaded at a frame's start and its data's pages given back
-// (docs/pc-renderer.md, step 2b). Any thread.
+// (docs/archived_docs/pc-renderer.md, step 2b). Any thread.
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
                             std::vector<std::array<uint32_t, 6>> fetches);
 void TextureCache_XprReleased(uint32_t data);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes src/lifted/entries.h (docs/e5-native.md, step 0): a declaration of
+"""Writes src/lifted/entries.h (docs/archived_docs/e5-native.md, step 0): a declaration of
 every hand port's entry, `lifted::entry::e<address>`, so lifted code and the
 hand ports call an entry directly instead of through the dispatch table by
 its address.
@@ -37,7 +37,7 @@ DIRECT = re.compile(r"\bITC_[A-Z0-9_]*DIRECT[A-Z0-9_]*\((8[0-9A-F]{7})\b")
 
 
 def direct_entries():
-    """ITC_DIRECT_ENTRY's addresses, read from src/ (docs/missing-functions.md):
+    """ITC_DIRECT_ENTRY's addresses, read from src/ (docs/archived_docs/missing-functions.md):
     not registered, so nothing calls them until this list names them, and a
     link-time optimized build drops them before `nm` sees them."""
     found = set()
@@ -63,7 +63,7 @@ def main(argv):
         return 1
     lines = [
         "// Every hand port's entry (src/hooks/native_entry.h), declared so code",
-        "// that knows its callee calls it directly (docs/e5-native.md, step 0):",
+        "// that knows its callee calls it directly (docs/archived_docs/e5-native.md, step 0):",
         "// written by itc_recomp/tools/entry_list.py from a build's symbols.",
         "// Don't edit it by hand: run the tool again.",
         "",

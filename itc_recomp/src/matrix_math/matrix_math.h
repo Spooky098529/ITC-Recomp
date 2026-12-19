@@ -153,7 +153,7 @@ void Copy(vector_library::Mat4& dst, const vector_library::Mat4& src);
 // --- Noted host-order overloads (the host-order plan's wave D) ---
 //
 // The products and copies frame interpolation noted (its notes went with
-// the replay, docs/shader-rework.md): the work as the host overloads above;
+// the replay, docs/archived_docs/shader-rework.md): the work as the host overloads above;
 // the identities (the operands' 360 addresses) and `caller` (the original
 // call's return address) are no longer read.
 struct MultiplyIds {

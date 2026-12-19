@@ -1,5 +1,5 @@
 // What the mode manager's tick (Modes::Tick, sub_82107910) runs besides the
-// current mode's slots, as plain C++ (B7 in docs/rexglue-removal.md; the
+// current mode's slots, as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/mode-tick.md, the globals in
 // docs/known-data.md): the per-mode settings, the sign-in watch, the
 // billboards' ring, the screen fades and the menu music. Their globals are

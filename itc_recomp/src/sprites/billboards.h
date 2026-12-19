@@ -1,5 +1,5 @@
 // The light glows' billboards (the light groups) as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/sprites.md).
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/sprites.md).
 // The material and its lights live on the guest stack and in level data, and
 // the vertices go to the game's vertex ring, all read by recompiled code, so
 // these work on guest memory (level 1 of "The boundary rule"). Adapters:

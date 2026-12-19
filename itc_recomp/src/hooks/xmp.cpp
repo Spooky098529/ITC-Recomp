@@ -1,7 +1,7 @@
 // XMP (the player's own music on the 360), dropped: the boot movie took the
 // playback from the player's music at its start and handed it back at its
 // end, through XMP's playback controller (sub_82589408, sub_82589360), which
-// are no longer called. Xbox-only: see B5 in docs/rexglue-removal.md.
+// are no longer called. Xbox-only: see B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "hooks/native_entry.h"

@@ -1,5 +1,5 @@
 // XACT's tracks, track instances and events as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/xact-tracks.md):
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/xact-tracks.md):
 // the layer of XACT, the sound library linked into the game (translated as
 // the game's code: the user's call, 2026-10-23), between a sound and the
 // waves that play its wave bank entries (src/xact/waves.h). The tracks,

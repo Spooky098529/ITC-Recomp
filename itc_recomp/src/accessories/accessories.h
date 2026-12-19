@@ -1,4 +1,4 @@
-// The interior accessories natively (B7 in docs/rexglue-removal.md; the
+// The interior accessories natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/accessories.md): the set at [0x826C5510]
 // with its three 1,104-byte entries, the accessory (a car part model with a
 // swinging skeleton) and its 36-byte file class. Plain C++ over guest memory,

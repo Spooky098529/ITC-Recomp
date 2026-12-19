@@ -28,7 +28,7 @@ namespace {
 
 // The range's size: the most the game had in use was 172.6 MiB (heap and
 // pages, a drive through the front end and a race); see "What the counter
-// saw" in docs/native-memory.md.
+// saw" in docs/archived_docs/native-memory.md.
 constexpr uint32_t kRangeBytes = kHeapBytes;  // guest.h: the heap's block
 constexpr uint32_t kPageBytes = 4096;
 
@@ -497,7 +497,7 @@ void FreePhysical(uint32_t address) {
     const PhysicalView& view = ViewOf(address);
     const uint32_t offset = address - view.base + view.offset;
     Give(physical_free, offset, it->second);
-    // Its pages back to the system (docs/pc-renderer.md, step 2b): a freed
+    // Its pages back to the system (docs/archived_docs/pc-renderer.md, step 2b): a freed
     // block's GPU data stayed resident until something else took the space
     // (~94 MB in a pad replay). Whole 4 KB pages; read again they're zeros.
     const uint32_t first = (offset + 0xFFF) & ~0xFFFu;

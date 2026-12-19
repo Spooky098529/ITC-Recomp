@@ -128,7 +128,7 @@ namespace {
 // Not the game's: a stall log for LoadsDone. Its callers poll it once a tick
 // until it answers 1; if it keeps answering 0 for kStallSeconds, what it
 // waits on (and the loader's state) is logged once, and again when it ends.
-// For a load that never finished seen on ARM (docs/arm-port.md). Main thread
+// For a load that never finished seen on ARM (docs/archived_docs/arm-port.md). Main thread
 // only.
 constexpr double kStallSeconds = 5.0;
 struct LoadsDoneStall {

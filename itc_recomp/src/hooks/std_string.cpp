@@ -162,7 +162,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82593088) {
 ITC_STD_STRING_STATIC_INIT(825DA540, InitGlobalString8265EE7C)
 ITC_STD_STRING_STATIC_INIT(825DA580, InitGlobalString8265EE98)
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // _Grow: r3 = the string, r4 = the new length, r5 = trim (its low byte); r3
 // 1 when the new length isn't 0, else 0. The original where the port
 // declines or off the allocation layer.

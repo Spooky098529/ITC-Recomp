@@ -87,7 +87,7 @@ const models::XprTable* XprTableCached(uint32_t xpr) {
 
 // What the billboards' chunks leave to the pass (the states in effect where
 // the render queue replays them, the same at every billboard chunk; read
-// from the replay's state at their draws, docs/shader-rework-step4-sprites.md).
+// from the replay's state at their draws, docs/archived_docs/shader-rework-step4-sprites.md).
 constexpr uint8_t kBillboardZFunc = 6;         // gpu::CompareOp: greater or equal
 constexpr uint32_t kBillboardAlphaFunc = 4;    // the alpha test's (blend mode 2): greater
 constexpr uint32_t kBillboardMinFilter = 1;    // sampler states 20, 16, 24
@@ -99,7 +99,7 @@ constexpr uint32_t kBillboardAddress = 0;      // sampler states 0, 4, 8
 constexpr uint32_t kBillboardMode2Src = 6, kBillboardMode2Dst = 7;
 constexpr bool kBillboardMode2Blend = true;
 
-// The billboards drawn by our renderer (docs/shader-rework-step4-sprites.md):
+// The billboards drawn by our renderer (docs/archived_docs/shader-rework-step4-sprites.md):
 // their quads built into the game's vertex ring as before (no commands
 // recorded), the states the
 // original's RecordState recorded by the material's alpha and blend modes,

@@ -297,7 +297,7 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
   x.set_records(header + 4);
   // Each texture's fetch constant (its header's +28, six words), for the
   // renderer, which uploads them and gives the data's pages back
-  // (docs/pc-renderer.md, step 2b): only when every record is a texture.
+  // (docs/archived_docs/pc-renderer.md, step 2b): only when every record is a texture.
   std::vector<std::array<uint32_t, 6>> fetches;
   bool textures_only = true;
   for (uint32_t i = 0; i < x.record_count(); i++) {

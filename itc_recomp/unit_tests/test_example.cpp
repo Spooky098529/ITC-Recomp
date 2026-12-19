@@ -1,4 +1,4 @@
-// The example case (docs/unit-tests.md, "Writing a case"): one function's
+// The example case (docs/archived_docs/unit-tests.md, "Writing a case"): one function's
 // output compared between the old form (one 1/60 s step) and delta time's
 // (the same 1/60 s cut into shorter steps).
 //

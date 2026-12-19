@@ -4,7 +4,7 @@
 // (frame interpolation pairs the matrices it builds by guest address), its
 // callees' plain C++ inside the checks their diagnostics' wraps put around
 // the originals. Its projection and shared texture chunks aren't recorded
-// (step 5, docs/shader-rework.md): their values go straight to our draws.
+// (step 5, docs/archived_docs/shader-rework.md): their values go straight to our draws.
 //
 // Part 4a: the set-up and both paths' records. Part 4b: the pass loop and
 // the end (marked below).
@@ -241,7 +241,7 @@ class SceneDraw {
   // texture RenderTarget(`target`); `pixel(words)` into pixel c<pixel_reg>
   // when `has_pixel`) handed straight to our draws' receivers
   // (draws/course_frame.h, draws/cars/cars.h): nothing is recorded (step 5,
-  // docs/shader-rework.md). Returns 0 (the original's r24 after it, the
+  // docs/archived_docs/shader-rework.md). Returns 0 (the original's r24 after it, the
   // chunk, which nothing reads).
   template <typename Pixel>
   uint32_t ProjectionChunk(uint32_t reg, uint32_t matrix, uint32_t sampler, uint32_t state,
@@ -607,7 +607,7 @@ void SceneDraw::SharedTextures(uint32_t record) {
   // and bound the scene's texture provider 145's texture (the same for all
   // five, where there is one). Only our course draws read one of them
   // (sampler 11, plmask00): handed to them at the chunk's key, nothing
-  // recorded (step 5, docs/shader-rework.md).
+  // recorded (step 5, docs/archived_docs/shader-rework.md).
   const uint32_t provider =
       schema::CarScene(Load(f_ + 1716)).texture_provider_145_address();
   uint32_t mask = 0;

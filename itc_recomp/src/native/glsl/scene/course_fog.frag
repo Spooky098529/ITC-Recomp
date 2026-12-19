@@ -1,4 +1,4 @@
-// The minimap's map (docs/shader-rework.md, step 5: the kind "fog"): the
+// The minimap's map (docs/archived_docs/shader-rework.md, step 5: the kind "fog"): the
 // color faded to the fog color (the material block's kPixelC76, pixel c76:
 // rgb the color, w the least of the fade) as it nears the range's far end.
 //

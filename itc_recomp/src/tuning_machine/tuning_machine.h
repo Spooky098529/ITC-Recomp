@@ -1,4 +1,4 @@
-// The tuning screen's machine natively (B7 in docs/rexglue-removal.md; the
+// The tuning screen's machine natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/tuning-machine.md, the screen's fields in
 // docs/known-data.md's "tuning screen"): the type 2 mode's tuning screen
 // machine (the mode block's +19792; the machine is the screen itself, its

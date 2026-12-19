@@ -1,5 +1,5 @@
 // The post effects' and screen rectangles' vertex shader
-// (docs/shader-rework.md, step 4; draws/post/post.h): a corner of a
+// (docs/archived_docs/shader-rework.md, step 4; draws/post/post.h): a corner of a
 // rectangle in the target's pixels, drawn with the viewport transform off
 // (render state 304 at the marker: Passes::DrawSceneList's viewport then
 // spans 8192 pixels from the target's corner, moved by the half pixel the

@@ -3,7 +3,7 @@
 // again. Each is a record of ours with the import's name, known by its
 // address (`__imp__X`, the name the generated code gave the SDK's
 // function): the key lifted::Import finds our answer by
-// (docs/rexglue-removal.md, "E4: the plan", step 3).
+// (docs/archived_docs/rexglue-removal.md, "E4: the plan", step 3).
 
 #pragma once
 

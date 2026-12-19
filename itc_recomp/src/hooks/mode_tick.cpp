@@ -175,7 +175,7 @@ void RecordScissor(lifted::Regs& ctx, uint32_t key) {
 
 // ColorRect::RecordFlat (r3 = the rectangle, r4 = the camera pass, r5 = the
 // key) drawn by our renderer (draws::ui::AddColorRect,
-// docs/shader-rework-step4-hud.md): only our list's marker chunk, when the
+// docs/archived_docs/shader-rework-step4-hud.md): only our list's marker chunk, when the
 // list is new, is handed to the render queue at [0x826D83D0] where the
 // original's chunk went, from a 368-byte frame like the original's.
 void RecordColorRect(lifted::Regs& ctx, uint32_t rect, uint32_t key) {
@@ -252,7 +252,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825D9518) {
   ctx.r3.s64 = SignInWatchStaticInit(guest.Call());
 }
 
-// For the fallback originals (docs/missing-functions.md): ScreenFades::
+// For the fallback originals (docs/archived_docs/missing-functions.md): ScreenFades::
 // RecordScissor (r3 = the key; r3 as the render queue's last call leaves
 // it) and ColorRect::RecordFlat (r3 = the rectangle, r4 = the camera pass,
 // not read, r5 = the key), as ScreenFades::Update's native body runs them;

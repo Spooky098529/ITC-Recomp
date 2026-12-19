@@ -19,7 +19,7 @@ ITC_FLAG_INT32(max_fps, 0, "ITC", "Frame rate cap; 0 means unlimited");
 ITC_FLAG_BOOL(log_fps, false, "ITC", "Log frames and game ticks per second");
 ITC_FLAG_BOOL(delta_time, false, "ITC",
               "Experimental: the race simulation stepped by each frame's time (GetTimeDelta) "
-              "instead of a fixed 1/30 s (docs/delta-time.md)");
+              "instead of a fixed 1/30 s (docs/archived_docs/delta-time.md)");
 
 namespace frame_pacing {
 

@@ -6,7 +6,7 @@
 #include "draws/course_frame.h"
 #include "draws/course_meshes.h"
 #include "draws/test_draw.h"
-// Step 4's systems (docs/shader-rework.md, "Step 4's groundwork").
+// Step 4's systems (docs/archived_docs/shader-rework.md, "Step 4's groundwork").
 #include "draws/cars/cars.h"
 #include "draws/post/post.h"
 #include "draws/shadows/shadows.h"
@@ -29,7 +29,7 @@
 #include <unordered_map>
 
 ITC_FLAG_BOOL(log_uploads, false, "ITC",
-              "Log what the game thread sends the GPU through draws:: (docs/shader-rework.md, "
+              "Log what the game thread sends the GPU through draws:: (docs/archived_docs/shader-rework.md, "
               "step 6): every 150 frames, a frame's block updates (and those whose bytes match "
               "the block's last), meshes made and updated, frame meshes, and the callers by "
               "bytes (offsets in the executable, for addr2line)");

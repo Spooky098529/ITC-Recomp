@@ -2,7 +2,7 @@
 // recompiled code from the AllocateSlots call returning to 0x820964A8 to the
 // one returning to 0x82096EA0 (where part 2 starts), as pass list ops
 // (draws/frame/frame.h) where the original recorded commands
-// (docs/gpu-functions.md): 1 render states, 2 sampler states, 8/9 shaders,
+// (docs/archived_docs/gpu-functions.md): 1 render states, 2 sampler states, 8/9 shaders,
 // 23 targets, 30 viewport, 34/35 save/restore. Head 0 (command 29 with
 // mask 0x8F and a Clear: flags 49, color 0xFF000000, Z 0.0, stencil 0) was
 // recorded but never handed to the render queue: it isn't made.

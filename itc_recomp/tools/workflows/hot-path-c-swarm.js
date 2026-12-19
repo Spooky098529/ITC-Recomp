@@ -43,7 +43,7 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - American English in code and comments. No absolute local paths anywhere (the repo is public).
 - Your context is limited: work in steps, read files in parts, and keep the scope to your unit. If the unit is bigger than you can finish, finish a coherent part that compiles by reading, and list the rest as leftovers.`
 
-const READ = `Read first: docs/hot-path-host-order.md ("Step 1: the list" sections 2 and 3 for your unit's row, the "Wave A1", "Wave A2" and "Wave B" sections, and "Leftovers"), docs/more-native.md, itc_recomp/src/hooks/native_entry.h (ITC_NATIVE_ENTRY: a hand port's entry at an address; see hooks/collision.cpp for examples), itc_recomp/src/lifted/lifted.h (lifted::Call, TryDirect, Regs), itc_recomp/src/vehicle_accessors/vectors.h and matrix_math/matrix_math.h (wave A2's host-order Vector/Mat4 overloads), guest.h and memory/handles.h. For the schema's storage kinds: docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments. Wave B's examples of a type moved with its lifted blockers: graphics/render_queue.cpp (ListAccess), framework/run_loop.cpp, track_collision/track_mesh.cpp, track_route/file_words.h.
+const READ = `Read first: docs/archived_docs/hot-path-host-order.md ("Step 1: the list" sections 2 and 3 for your unit's row, the "Wave A1", "Wave A2" and "Wave B" sections, and "Leftovers"), docs/archived_docs/more-native.md, itc_recomp/src/hooks/native_entry.h (ITC_NATIVE_ENTRY: a hand port's entry at an address; see hooks/collision.cpp for examples), itc_recomp/src/lifted/lifted.h (lifted::Call, TryDirect, Regs), itc_recomp/src/vehicle_accessors/vectors.h and matrix_math/matrix_math.h (wave A2's host-order Vector/Mat4 overloads), guest.h and memory/handles.h. For the schema's storage kinds: docs/archived_docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments. Wave B's examples of a type moved with its lifted blockers: graphics/render_queue.cpp (ListAccess), framework/run_loop.cpp, track_collision/track_mesh.cpp, track_route/file_words.h.
 
 How a lifted function is retired:
 1. You write its typed C++ port in your area's files (host-order data where your type moves; plain parameters, not registers), and an entry at its address: ITC_NATIVE_ENTRY(<address>, true) { ... } in the area's hooks file, a thin adapter from ctx's registers to the port (as the existing entries do). Read the lifted body to find what it reads from its registers and returns.
@@ -77,7 +77,7 @@ const REPORT = {
 }
 
 function prompt(unit, extra) {
-  return `You're one of several agents doing wave C of this game port's host-order plan (docs/hot-path-host-order.md), each for one unit. Wave C: the big or blocked types; you port their lifted blockers to typed C++, then move the type. Your unit: \`${unit.name}\`.
+  return `You're one of several agents doing wave C of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md), each for one unit. Wave C: the big or blocked types; you port their lifted blockers to typed C++, then move the type. Your unit: \`${unit.name}\`.
 - Types and notes: ${unit.what}
 - Lifted blockers to port and retire (find any others yourself): ${unit.lifted}
 - Leftovers from earlier waves your unit should clear: ${unit.leftovers || 'none'}

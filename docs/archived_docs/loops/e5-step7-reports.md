@@ -1,6 +1,6 @@
 # E5 step 7 as one swarm: the agents' reports (2026-11-24)
 
-One agent per unit (`docs/loops/e5-loop.md`, "Step 7 as one swarm"; the script
+One agent per unit (`docs/archived_docs/loops/e5-loop.md`, "Step 7 as one swarm"; the script
 `itc_recomp/tools/workflows/e5-step7-swarm.js`), edits only. Rows proposed here
 aren't written until the user has reviewed them.
 

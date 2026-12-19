@@ -11,7 +11,7 @@ replay's game state matches the build before, by state digest). CI: its own
 workflow (`.github/workflows/build-linux-arm64.yml`, 2026-12-12, step 3's
 "CI" below). Since then frame interpolation was removed (the shader
 rework's step 5, 2026-12-18): races run at 30 ticks a second, smoother only
-with `--delta_time`; and NEON SIMD landed (`docs/simd-improvements.md`,
+with `--delta_time`; and NEON SIMD landed (`docs/archived_docs/simd-improvements.md`,
 2026-12-19). Left: step 2's audit (the barriers) and the speed.
 
 ## Building here
@@ -253,7 +253,7 @@ libraries run at 16 KB.
 
 It runs at ~55-60 fps in races on the ARM handheld (Status above); not
 profiled there yet. NEON paths for the hot spots the SIMD survey found
-landed 2026-12-19 (`docs/simd-improvements.md`). simde's exact emulation is the
+landed 2026-12-19 (`docs/archived_docs/simd-improvements.md`). simde's exact emulation is the
 likely cost in the lifted code. Its `SIMDE_FAST_*` options would skip that
 emulation, but the results could then differ from x86's, which breaks the
 no-behavior-change rule: leave them off. Profile on ARM, then hand-port the

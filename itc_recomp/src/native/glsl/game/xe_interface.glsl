@@ -6,7 +6,7 @@
 // this file. The bindings and the results are the translated shaders' (the
 // SDK's SPIR-V translator), so a port can take a translation's place: the
 // same descriptors, and the same value for every pixel and vertex
-// (tools/shader_port/check compares them). docs/shaders.md explains the
+// (tools/shader_port/check compares them). docs/archived_docs/shaders.md explains the
 // choices.
 //
 // Every arithmetic result is `precise`: the translator marks its operations
@@ -31,7 +31,7 @@ float xe_draw_color_exp_bias(int target) { return xe_draw[2][target]; }
 // 48: each texture stage's reader scale: 0 nothing; above 0 times it and
 // clamped to 0-1; below 0 times its negation (a pass's image handed to its
 // texture: what the resolve's exponent bias and a normalized format did,
-// docs/pc-renderer.md, step 4).
+// docs/archived_docs/pc-renderer.md, step 4).
 float xe_draw_texture_scale(uint stage) { return xe_draw[3u + (stage >> 2u)][stage & 3u]; }
 
 // The flags' bits.
@@ -137,7 +137,7 @@ float xe_muls_prev2(float a, float b, float ps) {
 // A texture is one view (1D and 2D textures a 2D array's first layer, cube
 // maps a cube) and a sampler, bound by the shader's sampler stage (its
 // fetch constant): already in RGBA order and its format's own values (the
-// views' swizzle; docs/pc-renderer.md, step 2). What the draw says of it
+// views' swizzle; docs/archived_docs/pc-renderer.md, step 2). What the draw says of it
 // besides: its reader scale.
 vec4 xe_texture_result(vec4 texel, uint stage) {
   float reader_scale = xe_draw_texture_scale(stage & 31u);
@@ -149,7 +149,7 @@ vec4 xe_texture_result(vec4 texel, uint stage) {
   return texel;
 }
 
-// A merged draw's layer versions (docs/scenery-batches.md, merged objects):
+// A merged draw's layer versions (docs/archived_docs/scenery-batches.md, merged objects):
 // stages 0 and 1 are texture arrays, each vertex's layers in interpolator
 // XE_LAYERS_REG (x stage 0's, y stage 1's); else every texture is layer 0.
 #if defined(XE_PIXEL) && defined(XE_LAYERS_REG)
@@ -311,7 +311,7 @@ uint xe_vf_needed_words(uint format, uint used) {
 // (locations 3n to 3n + 2; a rectangle list reads its three vertices'
 // through bindings at instance rate, other draws read the first). The
 // renderer makes the vertex input state from the fetches' fields
-// (passes.cpp, docs/pc-renderer.md, step 2).
+// (passes.cpp, docs/archived_docs/pc-renderer.md, step 2).
 uint xe_vf_slot = 0u;
 #define XE_VF_IN(n) XE_VF_IN_(n)
 #define XE_VF_IN_(n) \
@@ -331,7 +331,7 @@ uint xe_vf_slot = 0u;
 vec4 xe_vfetch_words(uvec4 words, uint fetch_constant, uint format, uint flags, int exp_adjust,
                      uint swizzle, uint used) {
   // The words are in the host's byte order (the vertex arena swaps them as
-  // it copies them in, docs/pc-renderer.md, step 2).
+  // it copies them in, docs/archived_docs/pc-renderer.md, step 2).
   uint needed = xe_vf_needed_words(format, used);
   uvec4 w = uvec4(0u);
   for (int i = 0; i < 4; i++) {

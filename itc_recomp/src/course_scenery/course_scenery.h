@@ -1,4 +1,4 @@
-// The course scenery as plain C++ (B7 in docs/rexglue-removal.md; the
+// The course scenery as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/course-scenery.md, the layouts in
 // docs/known-data.md: 0x826C5514, "scenery list", "pool object"). The
 // scenery's manager, its object pools and the lists of areas and models it
@@ -175,7 +175,7 @@ uint32_t ModelAsset(uint32_t config, uint32_t area, uint32_t model);
 uint64_t PoolSizes(uint32_t area_counts, uint32_t model_counts, uint32_t out[5],
                    uint32_t config);
 // The lists' items and pointer arrays (Scenery::Setup's blocks in the
-// heap's pages; wave A1 of docs/hot-path-host-order.md): only the
+// heap's pages; wave A1 of docs/archived_docs/hot-path-host-order.md): only the
 // functions here read and write them. A pointer array's slots hold the
 // items' addresses in host order. An item (schema::SceneryListItem's 16
 // bytes) holds its distance (+0, a float), mask (+4) and pool object (+12)
@@ -448,7 +448,7 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
 // 0x82602F80 set from their viewports (cameras::FromViewport, then
 // CameraPass::Update through `calls` from a 112-byte frame below `frame`,
 // its back chain `frame`, with FromViewport's return address). Delta time
-// (docs/delta-time.md, step 3b) also runs it alone on render-only passes,
+// (docs/archived_docs/delta-time.md, step 3b) also runs it alone on render-only passes,
 // after the camera's step, so the cars record with this pass's camera.
 // Returns the passes set, a bit each (bit n: pass n).
 uint32_t RefreshCameraPasses(const Calls& calls, uint32_t frame);
@@ -615,7 +615,7 @@ uint32_t AreaLightsParse(uint32_t lights);
 // they are; each entry a LightGroups: its count, three words, then its
 // groups, each 60 bytes of words and its lights, 48 bytes of words each)
 // made host order in place, every word of its entries swapped once (wave C
-// of docs/hot-path-host-order.md). Called once a file is loaded, where it's
+// of docs/archived_docs/hot-path-host-order.md). Called once a file is loaded, where it's
 // parsed (CourseSet::Parse's entry 2 of the second file, AreaLights::Parse's
 // entry 0); its readers (Lights::FindNearest, LightGroups::Draw,
 // Billboards::BuildVertices) read the words in host order. 0: nothing.
@@ -734,7 +734,7 @@ uint64_t FindAnimationByTexture(uint32_t set, uint32_t texture);
 // A texture animation set (the course set's +1060: its count, the offsets,
 // each animation's four words, start ticks and 8-byte frame entries) made
 // host order in place, each word swapped once, where CourseSet::Parse
-// stores it (wave C of docs/hot-path-host-order.md). Its readers and Advance
+// stores it (wave C of docs/archived_docs/hot-path-host-order.md). Its readers and Advance
 // use scenery_lists::AnimationWord. 0: nothing.
 void AnimationSetToHostOrder(uint32_t set);
 // Animation::Advance (sub_82146AC0): a flipbook animation (+0 the frame

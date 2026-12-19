@@ -2,7 +2,7 @@
 
 Every place in the race simulation's per-tick code that assumes the fixed
 step, found by a swarm on 2026-12-18 (`find-sim-timers`; the plan and the
-summary are in `docs/delta-time.md`, "The timers"). Each area was read by
+summary are in `docs/archived_docs/delta-time.md`, "The timers"). Each area was read by
 one agent and checked by another, which confirmed or reclassified every
 finding (none were refuted) and added what the first missed. Line numbers
 are as of `merged-objects` at 2026-12-18 (`cb8c4b30`); search by function
@@ -211,7 +211,7 @@ Tangled places needing a split:
 
 I checked the reported tree against the code and it is right: race_stream.cpp:1038-1084, race_world.cpp:594-624, vehicle.cpp:1250-1306, track_world.cpp:52-95, collision_world.cpp:1246-1418. Corrections and additions:
 
-1) Order within a tick. RaceWorld::Tick is one Update handler in the race mode's handler list, not the whole tick (docs/pause-menu-fix.md:430-431). Driving list, in order: 821594B8 (rival logo cutscene), 8215E150 RaceOverlays::OnUpdate, 82160940 RaceFlow::OnState7 (racer controllers: PlayerControl::Update/ReadPad, DriveByAi -> AiDriver::DriveCar, filling the input records), 82169290 RaceStates::FreeRunTick (-> LinkTick and race progress, e.g. RaceProgress::FollowRoute/TickFraction, which read GetDistancePerFrame), 8216C210 RaceHudMachine::PreRaceUpdate, 82174BC0 RaceWorld::Tick (the sim), 821767A8 RaceSounds::IdleTick. Race intro list: 821594B8, 8215E150, 8215FC28 OnHold, 82168B80 FreeStartTick, 8216C530, 82174BC0, 821767A8. So the race states and HUD run between the input and the sim and read the previous tick's sim state, and the sounds run after. A per-frame sim driver has to keep this ordering for the per-tick parts.
+1) Order within a tick. RaceWorld::Tick is one Update handler in the race mode's handler list, not the whole tick (docs/archived_docs/pause-menu-fix.md:430-431). Driving list, in order: 821594B8 (rival logo cutscene), 8215E150 RaceOverlays::OnUpdate, 82160940 RaceFlow::OnState7 (racer controllers: PlayerControl::Update/ReadPad, DriveByAi -> AiDriver::DriveCar, filling the input records), 82169290 RaceStates::FreeRunTick (-> LinkTick and race progress, e.g. RaceProgress::FollowRoute/TickFraction, which read GetDistancePerFrame), 8216C210 RaceHudMachine::PreRaceUpdate, 82174BC0 RaceWorld::Tick (the sim), 821767A8 RaceSounds::IdleTick. Race intro list: 821594B8, 8215E150, 8215FC28 OnHold, 82168B80 FreeStartTick, 8216C530, 82174BC0, 821767A8. So the race states and HUD run between the input and the sim and read the previous tick's sim state, and the sounds run after. A per-frame sim driver has to keep this ordering for the per-tick parts.
 
 2) Other callers of the sim pieces (all one-off, at load or placement, fixed step): RaceWorld::OnLoaded sub_82173A90 -> Settle (race_start.cpp:119-153) runs N x (AiDrivers::UpdateAll, DriveCar, Vehicle::Tick(car=0, flag=1), TrackCollision::Tick) and does NOT call RefreshVehicles. RaceStart::Place sub_82165E20 and RaceStart::PlaceRolling sub_821662E0 also call TrackCollision::Tick (docs collision-world.md row for sub_820FF050). Since Vehicle::Tick there includes VehicleStatus::Update, any split must give these callers both the sim step (dt = 1/30: 2 x 1/60) and the status update.
 

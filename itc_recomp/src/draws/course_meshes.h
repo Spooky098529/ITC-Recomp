@@ -1,4 +1,4 @@
-// The course's vertex data as our meshes (docs/shader-rework.md, step 3):
+// The course's vertex data as our meshes (docs/archived_docs/shader-rework.md, step 3):
 // each merged shape copy (scenery_lists/batches.h, ShapeCopy) made a mesh in
 // course.h's vertex layout, host order, at the model's load; its indices
 // every material's triangles, then a region a segment for its groups'

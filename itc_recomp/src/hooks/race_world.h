@@ -146,7 +146,7 @@ void RaceWorldStreamNear(lifted::Regs& ctx);
 void RaceWorldStreamCruise(lifted::Regs& ctx);
 void RaceWorldStreamTwoPlayers(lifted::Regs& ctx);
 void RaceWorldTick(lifted::Regs& ctx);
-// Delta time's per-pass simulation steps (docs/delta-time.md, step 2):
+// Delta time's per-pass simulation steps (docs/archived_docs/delta-time.md, step 2):
 // race_world::SimSteps from a frame as RaceWorld::Tick's below r1.
 void RaceWorldSimSteps(lifted::Regs& ctx, double step_dt, int steps);
 

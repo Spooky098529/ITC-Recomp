@@ -1,5 +1,5 @@
 // The archive streaming's functions as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/archive.md and,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/archive.md and,
 // for the older rows, docs/functions/files-and-saves.md): the TOC lookups,
 // the request queue's list and slots, the loose files' table, a request's
 // finish and Ucl::Unpack. The archive's globals are guest memory shared with
@@ -174,7 +174,7 @@ LoadRequest BuildLoad(uint32_t id, uint32_t destination, uint32_t callback,
 // original wrote them after Archive::Load returned: a load finished before
 // then left its slot "loading" for good (its callback found no request to
 // match, or its "done" was written over); never with the 360's DVD, seen on
-// ARM (docs/arm-port.md). Callers whose writes the callback doesn't read
+// ARM (docs/archived_docs/arm-port.md). Callers whose writes the callback doesn't read
 // pass kNoMarks.
 struct LoadMark {
   uint32_t address = 0;  // 0: no mark
@@ -233,7 +233,7 @@ uint32_t Cancel(uint32_t serial);
 // its callback run, before the holder is done. For a batch of loads whose
 // shared state the caller writes after the last of them (CarModel::LoadDecals'
 // decals state), where a load finished early wrote "done" before the caller's
-// "loading" (docs/arm-port.md). The loader's own thread never holds one.
+// "loading" (docs/archived_docs/arm-port.md). The loader's own thread never holds one.
 class HoldPicks {
  public:
   HoldPicks();

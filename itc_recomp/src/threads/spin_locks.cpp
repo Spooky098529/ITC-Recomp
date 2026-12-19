@@ -1,5 +1,5 @@
 // The kernel's spin locks and IRQL, for the game (E1, step 2:
-// docs/rexglue-removal.md, "E1: the plan").
+// docs/archived_docs/rexglue-removal.md, "E1: the plan").
 //
 // A spin lock is a word in the game's memory holding its owner (the
 // owner's PCR address, r13, big-endian; 0 when free), as the SDK keeps it:

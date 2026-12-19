@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The lift sweep's tool (docs/loops/lift-sweep.md): translates recompiled
+"""The lift sweep's tool (docs/archived_docs/loops/lift-sweep.md): translates recompiled
 functions from itc_recomp/generated/ into plain C++ in itc_recomp/src/lifted/.
 
 usage:
@@ -901,7 +901,7 @@ VTABLE_WORDS = [0]
 
 
 def vtable_words(body):
-    """Virtual calls over handles (docs/loops/e5-loop.md, step 4): the
+    """Virtual calls over handles (docs/archived_docs/loops/e5-loop.md, step 4): the
     vtable idiom's first load (`lwz a,0(obj)` feeding `lwz c,N(a)` feeding
     `mtctr c`) reads the word through lifted::VtableWord, which takes a
     guest address or a handle, typed by the schema or not."""
@@ -1086,7 +1086,7 @@ def emit_entry(info):
 def emit_batch(batch, names, infos, emitting):
     flag = f"native_lifted_{batch}"
     lines = [
-        f"// Lift sweep batch {batch} (docs/loops/lift-sweep.md): written by",
+        f"// Lift sweep batch {batch} (docs/archived_docs/loops/lift-sweep.md): written by",
         "// itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the",
         "// tool again.",
         "",
@@ -1105,7 +1105,7 @@ def emit_batch(batch, names, infos, emitting):
         "",
         f"ITC_FLAG_BOOL({flag}, true, \"ITC\",",
         f"              \"Run lift sweep batch {batch}'s functions as lifted C++ (src/lifted/, \"",
-        "              \"docs/loops/lift-sweep.md) instead of the recompiled ones.\");",
+        "              \"docs/archived_docs/loops/lift-sweep.md) instead of the recompiled ones.\");",
         "",
         "// A call by address or an import passes every argument register and its",
         "// return address and r31 (the per-object recorder's pairing key reads it).",
@@ -1121,11 +1121,11 @@ def emit_batch(batch, names, infos, emitting):
     for name in names:
         lines.extend(emit_function(infos[name], infos, emitting))
         lines.append("")
-    # The schema's views the functions name (docs/e5-native.md, step 2).
+    # The schema's views the functions name (docs/archived_docs/e5-native.md, step 2).
     at = lines.index('#include "lifted/sdk.h"') + 1
     lines[at:at] = [f'#include "{h}"' for h in sorted(VIEW_HEADERS)]
     # The uniform entries (functions.h declares them: hand ports call a
-    # lifted function by them, docs/e5-native.md, step 0).
+    # lifted function by them, docs/archived_docs/e5-native.md, step 0).
     for name in names:
         lines.extend(emit_entry(infos[name]))
         lines.append("")
@@ -1187,7 +1187,7 @@ def views():
 
 def name_fields(fn, st, line):
     """A load's or store's address named by the schema's view
-    (docs/e5-native.md, step 2): `REX_LOAD_U32(uint32_t(r31) + 24)` as
+    (docs/archived_docs/e5-native.md, step 2): `REX_LOAD_U32(uint32_t(r31) + 24)` as
     `REX_LOAD_U32(schema::T(uint32_t(r31)).field_address())` where the
     measure knows r31 holds a T; the access itself is unchanged."""
     v = views().get((fn, st.insn))
@@ -1211,7 +1211,7 @@ def name_fields(fn, st, line):
 HOST_LEFT_RAW = []
 
 # Lifted allocation and free calls of host types (the schema's host_alloc
-# and host_free, docs/loops/e5-loop.md "lift.py's host_alloc and
+# and host_free, docs/archived_docs/loops/e5-loop.md "lift.py's host_alloc and
 # host_free"): the return addresses replaced while emitting.
 HOST_SITES_EMITTED = set()
 HOST_SITE_REGS = set()
@@ -1272,7 +1272,7 @@ def check_host_sites(other_paths, bodies=None, other_functions=()):
 
 
 def host_access(fn, ty, f, obj, inside, m, line):
-    """A load or store of a host type's field (docs/loops/e5-loop.md, step
+    """A load or store of a host type's field (docs/archived_docs/loops/e5-loop.md, step
     3): the view's raw bits of the field's width, or the bytes helpers
     inside a bytes field. A partial access to a plain field stays raw (it
     faults on the handle if reached) and is listed."""
@@ -1320,7 +1320,7 @@ OWN_SPELLING = re.compile(r"\bREX_(LOAD|STORE)_U(8|16|32|64)\(|\bREX_RAW_ADDR\("
 
 
 def own_spelling(text):
-    """Guest memory accesses in our own spelling (docs/e5-native.md, step
+    """Guest memory accesses in our own spelling (docs/archived_docs/e5-native.md, step
     0): the generated code's REX_LOAD_U32(x), REX_STORE_U32(x, y) and
     REX_RAW_ADDR(x) as guest::LoadU32(x), guest::StoreU32(x, y)
     and guest::Pointer(x) (guest.h), as the hand ports write them."""
@@ -1342,7 +1342,7 @@ def own_spelling(text):
 
 def emit_header(signatures):
     lines = [
-        "// The lifted functions (docs/loops/lift-sweep.md): written by",
+        "// The lifted functions (docs/archived_docs/loops/lift-sweep.md): written by",
         "// itc_recomp/tools/lift.py. Don't edit it by hand: run the tool again.",
         "",
         "#pragma once",

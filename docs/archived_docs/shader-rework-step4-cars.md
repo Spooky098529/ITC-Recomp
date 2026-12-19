@@ -1,9 +1,9 @@
 # Steps 4 and 5: the cars (notes)
 
-Steps 4 and 5 of `docs/shader-rework.md` for the cars. Step 4's flag,
+Steps 4 and 5 of `docs/archived_docs/shader-rework.md` for the cars. Step 4's flag,
 `--scene_cars_draws`, is gone since step 5: our draws are the only path.
 This file holds what moved, the files, the checks and what's left. The
-plan's own text stays in `docs/shader-rework.md`.
+plan's own text stays in `docs/archived_docs/shader-rework.md`.
 
 ## Step 5 (part 1, 2026-12-18): what moved
 

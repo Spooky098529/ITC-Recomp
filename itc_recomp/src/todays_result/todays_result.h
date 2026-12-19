@@ -1,4 +1,4 @@
-// The type 9 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 9 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/todays-result.md, the globals in
 // docs/known-data.md): the career's end of the day. The mode's Init and
 // delegate functions, its +32 IsLoaded, today's result's machine (the type 9

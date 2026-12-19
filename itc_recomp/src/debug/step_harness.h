@@ -1,4 +1,4 @@
-// The step harness (--step_harness, docs/delta-time.md "The step harness"):
+// The step harness (--step_harness, docs/archived_docs/delta-time.md "The step harness"):
 // the race's simulation stepped the original way (two physics steps of 1/60
 // a tick, the collision world once with 1/30) and delta time's way (n steps
 // of any length, the world after each) from the same state, inside one tick

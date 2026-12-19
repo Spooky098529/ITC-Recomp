@@ -199,7 +199,7 @@ In order:
 
 ### Who reads the input manager (2026-10-19)
 
-Asked for docs/rexglue-removal.md (B1): if the action mappers were
+Asked for docs/archived_docs/rexglue-removal.md (B1): if the action mappers were
 native, could the input manager (3,984 bytes at `0x40059F50`) and the
 four listener objects (inside the mappers at +0x9A0) stop being written
 to guest memory? Found with a page-protection read watch
@@ -244,7 +244,7 @@ did.
 
 ### The action mappers' update (read 2026-10-20)
 
-Read for making the mappers native (docs/rexglue-removal.md, B1). One
+Read for making the mappers native (docs/archived_docs/rexglue-removal.md, B1). One
 mapper per player (vtable `0x82007F78`); `sub_8210B018` updates each
 with `sub_8210C370` (r3 = mapper). Actions are indexed 0-29 (id - 151).
 Offsets are from the mapper.
@@ -798,7 +798,7 @@ scripts don't need to pass it.
 
 ### Step 4: later, toward moving off ReXGlue (not needed for the fix)
 
-Done differently (2026-10-19, see B1 in `docs/rexglue-removal.md`): no
+Done differently (2026-10-19, see B1 in `docs/archived_docs/rexglue-removal.md`): no
 `--native_input` flag or verify mode; Input::Update, the physical and
 logical pads are native, reading SDL through our own XInput instead of
 the SDK's (no `--mnk_mode` any more). The plan as written:
@@ -868,13 +868,13 @@ the action mappers were made native, 2026-10-23: `--native_action_mappers`,
   in the `//` comments (`awk -v s=<line> 'NR>s && /^DEFINE_REX_FUNC/
   {exit} NR>=s' <file> | grep '^\s*// '`), and `grep -n "// bl
   0x<lowercase address>$"` lists direct callers. Vtables and tables like
-  `0x82600B88`: `--dump_image=<path>` (see `docs/gpu-functions.md`;
+  `0x82600B88`: `--dump_image=<path>` (see `docs/archived_docs/gpu-functions.md`;
   big-endian, offset = address - `0x82000000`).
 
 ### When done
 
 Update the `Input::Update` row in `docs/functions/functions.md` and
-"Menus run at 30 fps" in `docs/known-issues.md` (the pause menu then runs at the full frame rate with
+"Menus run at 30 fps" in `docs/archived_docs/known-issues.md` (the pause menu then runs at the full frame rate with
 the right repeat; the front end's menus still run at 30 fps), this
 document's status, and CLAUDE.md's line for this document.
 
@@ -979,7 +979,7 @@ ticks: next, 144 fps with `--interpolate_draw_state=false`.
 keyframe interpolation (it finds the keys around the animation's time and
 applies t = (time - k0) / (k1 - k0), clamped): it sets values from the
 time, so replays can't step it. The game never measures time (see
-"Fixed time step" in `docs/frame-interpolation.md`), so the arrow isn't scaled by
+"Fixed time step" in `docs/archived_docs/frame-interpolation.md`), so the arrow isn't scaled by
 frame time; something steps once a pass. With interpolation off at 144
 fps the user still saw the arrow wrong, so it isn't the blending either.
 
@@ -1198,7 +1198,7 @@ movie track target:`, paused or not) and the skipped tracks every 2 s
 
 Not done (later, if ever): a native fix instead of the workaround, e.g. the
 UI movie update run once a tick with its drawing replayed (see
-`docs/tick-replay.md`), or the adds that don't get put back identified and
+`docs/archived_docs/tick-replay.md`), or the adds that don't get put back identified and
 made per tick by name. The exact replay planned above isn't needed.
 
 **The front-end arrow snapping to the first item** (user, 2026-10-18):

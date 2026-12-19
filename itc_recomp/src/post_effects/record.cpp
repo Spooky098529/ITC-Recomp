@@ -11,7 +11,7 @@
 // wrap) and the render queue as guest calls with the originals' return
 // addresses and the recording helpers as plain C++.
 //
-// The draws are our renderer's (draws/post/post.h, docs/shader-rework.md
+// The draws are our renderer's (draws/post/post.h, docs/archived_docs/shader-rework.md
 // step 5): the chunks keep only the targets, resolves, clears, sampler
 // states, begin and end states and a marker for each draw.
 
@@ -353,7 +353,7 @@ uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur, const RecordCalls& call
     for (uint32_t i = 0; i < 16; i++) {
       words[i] = Load(source + 4 * i);
     }
-    // Delta time (docs/delta-time.md, step 3b): on a render-only pass that
+    // Delta time (docs/archived_docs/delta-time.md, step 3b): on a render-only pass that
     // stepped, the camera is part of a tick past the logic pass, so the
     // previous tick's matrix gives a blur up to two ticks long. The matrix a
     // tick back is taken between the pair instead (the previous tick's at 0,

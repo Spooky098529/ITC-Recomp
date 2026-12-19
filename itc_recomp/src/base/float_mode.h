@@ -1,7 +1,7 @@
 // The host's float mode (x86-64's MXCSR, AArch64's FPCR), which our code
 // switches where the original sets the 360's: flush-to-zero for vector work,
 // off for scalar work, and the rounding mode. In place of the SDK's
-// FPSCRPlatform (docs/rexglue-removal.md, "E4: the plan", step 2), with the
+// FPSCRPlatform (docs/archived_docs/rexglue-removal.md, "E4: the plan", step 2), with the
 // same masks. The masks hold each CPU's own bits; callers use only them.
 
 #pragma once

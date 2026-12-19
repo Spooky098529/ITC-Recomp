@@ -1,4 +1,4 @@
-// The course's lit materials (docs/shader-rework.md, step 3: the kind
+// The course's lit materials (docs/archived_docs/shader-rework.md, step 3: the kind
 // "lit_projected", pairs 2007-2013), vertex stage. Written for our draws:
 // the 88-byte vertex of draws/course.h as typed inputs, the pass and the
 // lights blocks by their course.h slots.

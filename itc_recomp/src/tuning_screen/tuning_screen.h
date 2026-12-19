@@ -1,4 +1,4 @@
-// The tuning screen natively (B7 in docs/rexglue-removal.md; the functions
+// The tuning screen natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/tuning-screen.md, the fields in docs/known-data.md's
 // "tuning screen"): the front end's tuning shop, its part tables, its debug
 // state handlers and its page set-ups. Plain C++ over guest memory (the

@@ -1,4 +1,4 @@
-// Copies and fills over host objects (docs/loops/e5-loop.md, step 4): the
+// Copies and fills over host objects (docs/archived_docs/loops/e5-loop.md, step 4): the
 // game's memcpy, memmove and memset take guest addresses, which may now be
 // handles (memory/handles.h) naming host objects. Host structs keep the
 // guest offsets (tools/schema_gen.py) with their scalar fields in host byte

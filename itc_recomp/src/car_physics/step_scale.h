@@ -1,4 +1,4 @@
-// Delta time's step scale for the car physics (docs/delta-time.md, step
+// Delta time's step scale for the car physics (docs/archived_docs/delta-time.md, step
 // 3a). The physics step is 1/60 s (10 substeps of 1/600) with the fixed
 // step; with --delta_time, vehicle::VehicleSimStep steps it by delta / n
 // instead and opens a DeltaStepScope around the step. Inside it, the values

@@ -3,7 +3,7 @@
 Started 2026-10-21 on branch `coverage` (off `rexglue-removal-project`).
 The question: of the 16,552 recompiled functions in `generated/`, how many
 does the game actually run? That number, not 16,552, is how much game code
-B7 ("The game logic inside" in `docs/rexglue-removal.md`) has to deal
+B7 ("The game logic inside" in `docs/archived_docs/rexglue-removal.md`) has to deal
 with.
 
 ## Why the count is so high
@@ -148,7 +148,7 @@ none of the 148 should come back.
   anywhere else (the user's call, 2026-10-21: a list of dead functions to
   maintain would only grow). A function gets a row in `docs/functions/`
   the way it always has: when it's read, overridden or learned about.
-- The totals go in "The boundary over time" in `docs/rexglue-removal.md`,
+- The totals go in "The boundary over time" in `docs/archived_docs/rexglue-removal.md`,
   with this doc's results below.
 
 ## How it relates to B7
@@ -339,7 +339,7 @@ check didn't read for it; since 2026-10-22 it counts a fallback to
 calls built by macros, so this check is gone).
 
 After B7's first loop run (2026-10-22, branch `b7-loop-test`; "B7's first
-loop run" in `docs/rexglue-removal.md`), still counted against the first
+loop run" in `docs/archived_docs/rexglue-removal.md`), still counted against the first
 session's list:
 
 ```

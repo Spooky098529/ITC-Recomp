@@ -1,5 +1,5 @@
 // Gamepads read with SDL, our own instead of the SDK's input system (see
-// docs/rexglue-removal.md, A5). No Xbox types here: the game's side (its
+// docs/archived_docs/rexglue-removal.md, A5). No Xbox types here: the game's side (its
 // XInput calls) converts what this gives.
 //
 // Pads take the lowest free of four slots when they connect and keep it

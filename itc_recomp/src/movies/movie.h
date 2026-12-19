@@ -7,7 +7,7 @@
 // object. The open's command at +12 is no longer run: its status at +24 is
 // set to 3 (done) when the player is opened, as the slots test it. The
 // wrapper at +8 and the library aren't called. Adapters:
-// src/hooks/movies.cpp. See docs/native-movies.md.
+// src/hooks/movies.cpp. See docs/archived_docs/native-movies.md.
 
 #pragma once
 

@@ -3,7 +3,7 @@
 // The game's memory is big-endian and addressed by 32-bit guest addresses,
 // each translated to the host block holding it (E5 steps 7 to 10: the heap,
 // the image, the physical memory, the handles' objects). Guest functions are called through the dispatch table by
-// address (lifted::Call; docs/rexglue-removal.md, "Before E1: the
+// address (lifted::Call; docs/archived_docs/rexglue-removal.md, "Before E1: the
 // rewiring").
 
 #pragma once
@@ -137,7 +137,7 @@ inline uint8_t* HandleBytes(uint32_t address, uint32_t width) {
 namespace guest {
 
 // Guest memory's one spelling, for lifted code and hand ports alike
-// (docs/e5-native.md, step 0): the 32-bit guest address, big-endian, through volatile accesses (as the generated code's macros
+// (docs/archived_docs/e5-native.md, step 0): the 32-bit guest address, big-endian, through volatile accesses (as the generated code's macros
 // did: the compiler neither merges nor drops them). Each address is
 // translated to the block holding it (the physical memory, a handle's
 // object, the heap or the image: memory/mapping.cpp).
@@ -554,7 +554,7 @@ inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) 
   }
 }
 
-// An object's vtable word (its +0) for a virtual call (docs/loops/e5-loop.md,
+// An object's vtable word (its +0) for a virtual call (docs/archived_docs/loops/e5-loop.md,
 // step 4): from guest memory, or from the host object a handle names (host
 // structs keep the guest offsets and hold the word, still the image table's
 // guest address, in host order). An interface's address inside an object

@@ -1,5 +1,5 @@
 // The game's side of the UI movies (UiMovie::, over the library in
-// ui_movies.h) as plain C++ (B7 in docs/rexglue-removal.md; the functions
+// ui_movies.h) as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/ui-movies-game.md). Movies are guest objects that
 // recompiled code shares, so these work on guest memory. Adapters:
 // src/hooks/ui_movies_game.cpp.
@@ -355,7 +355,7 @@ std::optional<uint32_t> MakePairs(uint32_t vector);
 // leaves: the old array when it was freed, else the vector.
 std::optional<uint32_t> PairsAppend(uint32_t vector, uint32_t key, uint32_t value);
 // sub_8211B160 on its own (for the fallback originals,
-// docs/missing-functions.md): nothing when `capacity` is the vector's
+// docs/archived_docs/missing-functions.md): nothing when `capacity` is the vector's
 // (returns the vector), else PairsAppend's capacity change to it. Returns
 // the r3 the original leaves; nullopt where the original must run (the
 // allocation or the free not native).
@@ -371,7 +371,7 @@ std::optional<uint32_t> MakeWords(uint32_t vector);
 // cleared): the word appended, as PairsAppend.
 std::optional<uint32_t> WordsAppend(uint32_t vector, uint32_t word);
 // sub_8211A788 on its own (for the fallback originals,
-// docs/missing-functions.md): as PairsReserve, for the words (the new array
+// docs/archived_docs/missing-functions.md): as PairsReserve, for the words (the new array
 // not cleared). nullopt where the original must run.
 std::optional<uint32_t> WordsReserve(uint32_t vector, uint32_t capacity);
 

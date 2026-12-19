@@ -3,7 +3,7 @@
 **Note (2026-12-19):** the render command replay, the command list
 (`src/command_list/`) and the emulated GPU described below are gone: the
 game draws through our own lists (`src/draws/`) since the shader rework's
-step 5 (2026-12-18, `docs/shader-rework.md`), and the command list's
+step 5 (2026-12-18, `docs/archived_docs/shader-rework.md`), and the command list's
 functions that are never reached are named stops. The graphics library's
 command table and functions stay valid as a description of the original
 game.
@@ -230,7 +230,7 @@ at bit lo+n-1-k:
 | | 49-54 | `sub_822ADEF0` (other registers) |
 
 The native renderer reads only the marked units (see "Register reads" in
-"Performance: the render thread" in `docs/native-renderer.md`).
+"Performance: the render thread" in `docs/archived_docs/native-renderer.md`).
 
 So the device holds every register and constant a draw needs, in guest
 memory: a native renderer can read the GPU's state at each draw straight

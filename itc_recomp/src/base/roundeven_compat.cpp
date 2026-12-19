@@ -1,5 +1,5 @@
 // roundevenf and roundeven (C23) for Windows' build for older CPUs
-// (itc-compat, docs/windows.md, "Older CPUs"): without SSE4.1's roundss the
+// (itc-compat, docs/archived_docs/windows.md, "Older CPUs"): without SSE4.1's roundss the
 // compiler calls them for __builtin_roundeven (simde's _mm_round_ps to
 // nearest), and Microsoft's C runtime has neither. Exact, and independent of
 // the rounding mode the game sets: truncation (cvttss2si), then the

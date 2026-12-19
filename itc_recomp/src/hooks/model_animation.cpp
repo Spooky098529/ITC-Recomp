@@ -155,7 +155,7 @@ ITC_NATIVE_ENTRY_ALWAYS(825998B8) {
   SkeletonApplyAnimation(ctx.r3.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md):
+// For the fallback originals (docs/archived_docs/missing-functions.md):
 // Skeleton::UpdateNodeMatrices, r3 = the skeleton; r3 as
 // Skeleton::UpdateMatrices' entry leaves it. The original for a node of
 // type 8 or 16 (nothing done before it).
@@ -173,7 +173,7 @@ ITC_DIRECT_ENTRY(8259C3A8) {
   }
 }
 
-// For the fallback originals (docs/missing-functions.md): Model::Animate,
+// For the fallback originals (docs/archived_docs/missing-functions.md): Model::Animate,
 // the track sets' accessors, the skeleton cursor's and node file's views
 // and the node channels' sampler (the originals with the flag off).
 // Model::Animate: r3 = the model; r3 the last count.

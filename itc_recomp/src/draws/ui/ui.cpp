@@ -22,7 +22,7 @@
 #include "ui_movies/ui_movies.h"
 
 ITC_FLAG_BOOL(scene_ui_draws_black, false, "ITC",
-              "A debugging aid for the UI's draws (docs/shader-rework-step4-hud.md): their "
+              "A debugging aid for the UI's draws (docs/archived_docs/shader-rework-step4-hud.md): their "
               "vertex colors made black (their alpha kept)");
 ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
               "the HUD's and menus' 2D quads sampled with linear filtering where the game asks "

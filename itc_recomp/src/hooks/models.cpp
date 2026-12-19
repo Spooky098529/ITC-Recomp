@@ -622,7 +622,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820A06D0) {
   lifted::original::c820A06D0(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches call these by address.
 // Memory::FreeLater: r3 = the block; r3 = the critical section, as
 // ScopedLock::~ScopedLock leaves it (its deleted adapter's mapping); the
@@ -646,7 +646,7 @@ ITC_DIRECT_ENTRY(82594570) {
   lifted::original::c82594570(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): lifted code calls
+// For the fallback originals (docs/archived_docs/missing-functions.md): lifted code calls
 // these hand ports by address.
 // Shaders::LoadPair: r3 = the vertex shader's asset, r4 = the pair; r3 = the
 // second load's serial (-1 sign-extended); the original without the native

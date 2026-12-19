@@ -1,4 +1,4 @@
-// The course moved to our own draws (docs/shader-rework.md, step 3): the
+// The course moved to our own draws (docs/archived_docs/shader-rework.md, step 3): the
 // contract its pieces share. Uniform blocks are arrays of vec4 (std140), a
 // slot each; their slots, the vertex layout and the textures are fixed here,
 // and every piece (the game thread's writers, the shaders' generated

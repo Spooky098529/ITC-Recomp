@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E5's progress counts (docs/e5-native.md, "Tracking"): the 360 shape left
+"""E5's progress counts (docs/archived_docs/e5-native.md, "Tracking"): the 360 shape left
 in the code we build, counted in the sources, and the schema's types by
 storage. Reads code, changes none.
 

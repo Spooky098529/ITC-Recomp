@@ -718,7 +718,7 @@ ITC_OPTIONS_LOAD_SAVE(821BBD18, SavePageWait)
 ITC_OPTIONS_LOAD_SAVE(821C6468, LoadPageLeave)
 ITC_OPTIONS_LOAD_SAVE(821C6550, SavePageLeave)
 
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches and the originals call these by address, so each runs its port
 // (its register step where one exists) directly.
 ITC_DIRECT_ENTRY(821BA550) { hooks::OptionsStepButtons(ctx); }

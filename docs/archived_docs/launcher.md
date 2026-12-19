@@ -14,7 +14,7 @@ settings, labels and default keys (`settings.h`). All it does is edit
   greyed out until it's ticked, since without it races run at 30 Hz),
   `msaa`, `texture_filtering`, `xbox_gamma`,
   `motion_blur`, `car_reflections`, `hud_mirror`, `filter_ui_sprites` (no
-  effect since the shader rework's step 5, `docs/unlocked-res.md`) and
+  effect since the shader rework's step 5, `docs/archived_docs/unlocked-res.md`) and
   `ui_sprite_filter` (and `renderer`, on Windows).
 - **Input**: `input_type` (gamepad or keyboard).
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`. Each
@@ -94,7 +94,7 @@ run on a real Windows 7.
 
 On Windows `itcconfig.exe` is always built (one file, 2.7 MB; nothing else
 to ship), for each zip's CPU baseline: the compat zip carries the compat
-build's (docs/windows.md, "Older CPUs"). The x86-64-v2 one stops on an
+build's (docs/archived_docs/windows.md, "Older CPUs"). The x86-64-v2 one stops on an
 illegal instruction on CPUs without SSSE3 and SSE4 (a K10 CPU under
 Windows 7, 2026-12-11), with no check of its own. On Linux CMake builds `itcconfig` when it finds Qt 6 Widgets (any Qt 6; CI's Ubuntu
 22.04 has 6.2), else skips it with a status line. It links the system's Qt

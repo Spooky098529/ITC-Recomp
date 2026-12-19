@@ -1,4 +1,4 @@
-"""The schema (itc_recomp/schema/*.toml, docs/e5-native.md, step 2) for the
+"""The schema (itc_recomp/schema/*.toml, docs/archived_docs/e5-native.md, step 2) for the
 tools: its types by name and by the measure's name (tools/type_map.py), and
 their fields by offset."""
 import glob

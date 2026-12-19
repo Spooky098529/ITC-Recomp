@@ -1,5 +1,5 @@
 // The type 6 and 7 modes' objects through the schema's views
-// (itc_recomp/schema/type6-type7-modes.toml, docs/e5-native.md step 2), for
+// (itc_recomp/schema/type6-type7-modes.toml, docs/archived_docs/e5-native.md step 2), for
 // the twins type 6 and type 7 share: their first screens' words sit 4 bytes
 // further in type 7's (its machine at +4), the dialog's status word at
 // +9756 or +9760. Each accessor is one load or store of the type's field.

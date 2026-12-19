@@ -9,7 +9,7 @@
 //   ReadFile through the SDK after its SetFilePointer reads elsewhere (bytes
 //   from the start, or none after a seek from the end). The game never seeks
 //   elsewhere in play (its loose reads seek to 0), so it's noted, not
-//   followed (B4 step 2 in docs/rexglue-removal.md).
+//   followed (B4 step 2 in docs/archived_docs/rexglue-removal.md).
 // Not a case: a missing file (the recompiled one shows the dirty-disc error).
 
 #include "harness.h"

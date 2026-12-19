@@ -31,7 +31,7 @@ built 2026-12-17 ("The cars as built"): ~685-780. Next: the user's
 drive looked normal (2026-12-17); next the vertex copies held by the GPU
 only. All behind `--merge_draws` (off by default) then.
 
-**Now (2026-12-19):** the shader rework (`docs/shader-rework.md`) draws the
+**Now (2026-12-19):** the shader rework (`docs/archived_docs/shader-rework.md`) draws the
 course from these groups with its own hand-written shaders, always: the
 course's and the light trails' draws are merged whatever any setting
 says, and `--merge_draws`, read by nothing since the rework's step 5, was
@@ -334,7 +334,7 @@ D3D11 driver it drew course textures wrong, and the cause was never found.
 The new approach (the user's): **merge objects, then draw them all with
 the same small shader.** The game's 105 pixel shaders come from four
 source files (`lit.frag`, `unlit.frag`, `course.frag`,
-`course_projected.frag`, `docs/shaders.md`), so they are close; a few small
+`course_projected.frag`, `docs/archived_docs/shaders.md`), so they are close; a few small
 shaders replace them where pieces are merged, accepting small differences.
 Textures go into arrays built at load, each piece's layer given by an
 extra number in its vertices (a wider stride), with no table.

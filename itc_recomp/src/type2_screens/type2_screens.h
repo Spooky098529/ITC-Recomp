@@ -1,4 +1,4 @@
-// The type 2 mode's screens natively (B7 in docs/rexglue-removal.md; the
+// The type 2 mode's screens natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type2-screens.md, the globals in
 // docs/known-data.md): four of the screen machines in the type 2 mode's
 // block (the hub at +0, the spec sheet at +56624, the build screen's machine

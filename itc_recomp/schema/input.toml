@@ -1,4 +1,4 @@
-# The schema of docs/functions/input.md's objects (docs/e5-native.md, step 2):
+# The schema of docs/functions/input.md's objects (docs/archived_docs/e5-native.md, step 2):
 # seeded by tools/schema_seed.py from the measure, then edited by hand.
 # Field types: u8 u16 u32 u64 s8 s16 s32 f32 f64, ptr (with `to`), fn
 # (a function's address), bytes (with `count`). `measure` is the type's
@@ -7,7 +7,7 @@
 # The game's input below the action mappers: the input manager (made once at
 # boot, at the framework's +88) with five logical pads, four physical pads,
 # five input processors and five listener lists (src/input/, the update in
-# src/hooks/input_update.cpp; docs/known-data.md, docs/pause-menu-fix.md).
+# src/hooks/input_update.cpp; docs/known-data.md, docs/archived_docs/pause-menu-fix.md).
 # The physical pad (212 bytes, vtable 0x8206CBF4) is model-animation.toml's
 # (the measure's tie-break); the std::list of pointers is app-states.toml's
 # PtrList, its nodes are PtrListNode below.
@@ -118,7 +118,7 @@ fields = [
 # InputProcessor::InputProcessor sub_8258CE60 over InputProcessorBase
 # sub_825920D0): dead-zoned sticks, their lengths and directions, button
 # masks and hold-to-repeat counters ("The input processors" in
-# docs/pause-menu-fix.md). The _pair fields are two floats InputProcessor::Assign
+# docs/archived_docs/pause-menu-fix.md). The _pair fields are two floats InputProcessor::Assign
 # copies as a doubleword.
 #
 # In host memory (E5 step 4): the five inside the input manager and each

@@ -1,4 +1,4 @@
-// The views of docs/functions/course-scenery.md's types (docs/e5-native.md, step 2):
+// The views of docs/functions/course-scenery.md's types (docs/archived_docs/e5-native.md, step 2):
 // written by itc_recomp/tools/schema_gen.py from itc_recomp/schema/course-scenery.toml.
 // Don't edit it by hand: edit the schema and run the tool again.
 

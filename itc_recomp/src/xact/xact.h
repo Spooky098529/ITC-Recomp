@@ -1,4 +1,4 @@
-// XACT as plain C++ (B7 in docs/rexglue-removal.md; the functions are in
+// XACT as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/xact.md): the Xbox 360's sound library linked into the
 // game, translated from the leaves up. Only the work that doesn't call
 // still-recompiled code is here (no XAudio, no critical sections, no calls
@@ -388,7 +388,7 @@ std::optional<uint32_t> SoundSetUpRpcs(uint32_t sound);
 // layer only (they allocate).
 std::optional<uint32_t> SettingsLoad(uint32_t settings, uint32_t buffer,
                                      uint32_t size, uint32_t flags, uint32_t attributes);
-// MakeState alone (for the fallback originals, docs/missing-functions.md):
+// MakeState alone (for the fallback originals, docs/archived_docs/missing-functions.md):
 // nullopt, with nothing changed, where the slots it reaches aren't the
 // native accessors. Native layer only.
 std::optional<uint32_t> SettingsMakeState(uint32_t settings);

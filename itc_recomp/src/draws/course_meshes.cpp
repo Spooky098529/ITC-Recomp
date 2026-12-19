@@ -57,7 +57,7 @@ void LogStats() {
 }
 
 // The 360's D3DDECLTYPE values the course's declarations use
-// (docs/shader-rework.md, "Vertex inputs"; bits 0-5 the fetch format, from
+// (docs/archived_docs/shader-rework.md, "Vertex inputs"; bits 0-5 the fetch format, from
 // bit 10 the swizzle).
 constexpr uint32_t kFloat3 = 0x002A23B9;    // 32_32_32_FLOAT, xyz1
 constexpr uint32_t kFloat4 = 0x001A23A6;    // 32_32_32_32_FLOAT, xyzw

@@ -44,7 +44,7 @@ ITC_FLAG_BOOL(native_screen_constructors, true, "ITC",
 // new its plain C++, the original's call through the guest when it fails),
 // or their originals with this flag off.
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code calls the ports. Each
 // original leaves `this` (r3) in r3.
 

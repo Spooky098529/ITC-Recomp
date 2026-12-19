@@ -1,4 +1,4 @@
-// The lift sweep's runtime (docs/loops/lift-sweep.md): what the functions
+// The lift sweep's runtime (docs/archived_docs/loops/lift-sweep.md): what the functions
 // itc_recomp/tools/lift.py translates from generated/ build on.
 //
 // A lifted function is plain C++: its argument registers are parameters,

@@ -1,4 +1,4 @@
-// The shadow passes' depth draws (docs/shader-rework-step4-shadows.md):
+// The shadow passes' depth draws (docs/archived_docs/shader-rework-step4-shadows.md):
 // a shape's position placed by its object's world x the pass's
 // view-projection. Written by hand over draws/shadows/contract.h (the
 // 16-byte vertex, the object block's slots); not a port of the game's

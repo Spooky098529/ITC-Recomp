@@ -492,7 +492,7 @@ void QueryCases(Context& h, uint32_t area, uint32_t race) {
   // own NaN in the normal's distance (+1464, normal . the wall's end): two
   // NaNs in one product, the one that comes out following the operand
   // order the compiler picked ("Two NaNs" in
-  // docs/loops/expected-differences.md). The game's vertices are numbers.
+  // docs/archived_docs/loops/expected-differences.md). The game's vertices are numbers.
   enum Group { kNumbers, kOneNaN };
   const char* const kGroupNames[] = {"", ", one NaN in a vertex (expected to differ)"};
   for (const auto& f : functions) {

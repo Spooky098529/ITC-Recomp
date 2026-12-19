@@ -1,4 +1,4 @@
-// The car objects' makers as plain C++ (B7 in docs/rexglue-removal.md; the
+// The car objects' makers as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/car-makers.md, the fields in
 // docs/known-data.md: "garage car", "garage stage", "scene model record",
 // and race_setup.h's car object). The garage cars, the car objects, the

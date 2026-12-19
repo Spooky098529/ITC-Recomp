@@ -1,5 +1,5 @@
 // XGetVideoMode's callers, without the import: the display's answers are ours
-// (src/display/display.h). See B3 in docs/rexglue-removal.md.
+// (src/display/display.h). See B3 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/names.h"

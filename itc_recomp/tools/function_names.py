@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The game's functions under their names (docs/e5-native.md, step 0): reads
+"""The game's functions under their names (docs/archived_docs/e5-native.md, step 0): reads
 the rows of docs/functions/*.md and writes src/lifted/names.h, a name in
 namespace `game` for every function of ours whose row gives one, referring
 to the function itself (a lifted function's typed `lifted::f<address>`, a
@@ -122,7 +122,7 @@ def main(argv):
         parts = full.split("::")
         groups.setdefault("::".join(parts[:-1]), []).append((parts[-1], address))
     lines = [
-        "// The game's functions by their names (docs/e5-native.md, step 0):",
+        "// The game's functions by their names (docs/archived_docs/e5-native.md, step 0):",
         "// written by itc_recomp/tools/function_names.py from the rows of",
         "// docs/functions/. Don't edit it by hand: run the tool again. Each name",
         "// refers to the function: a lifted one's typed `lifted::f<address>`, a",

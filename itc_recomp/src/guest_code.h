@@ -1,7 +1,7 @@
 // What our code (the lifted functions, the hand ports' entries, the lift
 // runtime) needs for guest code: the image's layout, guest memory access,
 // the function prologue's hint and the global lock. Our own copy of what
-// generated/'s itc_pch.h gave (docs/rexglue-removal.md, "Before E1: the
+// generated/'s itc_pch.h gave (docs/archived_docs/rexglue-removal.md, "Before E1: the
 // rewiring", stage 5: generated/ isn't built), kept as it was there; no
 // SDK header since E4 ("E4: the plan", step 3).
 
@@ -39,7 +39,7 @@ using f64 = double;
 #define REX_FUNC_PROLOGUE() ((void)0)
 
 // Guest memory is read and written through guest.h's guest::Load*,
-// guest::Store* and guest::Pointer (docs/e5-native.md, step 0: one spelling
+// guest::Store* and guest::Pointer (docs/archived_docs/e5-native.md, step 0: one spelling
 // for lifted code and hand ports).
 
 // The guest's time base (mftb): our performance counter at the 360's 50 MHz

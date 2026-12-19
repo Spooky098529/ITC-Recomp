@@ -4,7 +4,7 @@
 // a single file (TXR_DATA_1, 129,400 bytes), read and written whole; each
 // saved replay is a file of its own beside it, named as its save content
 // (rep_..., 1,296,624 bytes; slot_steps.cpp). See B4 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

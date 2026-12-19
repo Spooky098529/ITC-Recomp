@@ -1,4 +1,4 @@
-// The race's set-up as plain C++ (B7 in docs/rexglue-removal.md; the
+// The race's set-up as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/race-setup.md, the layouts in
 // docs/known-data.md: "car object", "the race data", "stage list", "course
 // route", "route", "course record", "event"). The car objects, the racer

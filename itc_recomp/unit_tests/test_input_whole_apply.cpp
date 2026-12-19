@@ -2,7 +2,7 @@
 // and delta time's VehicleSimStep with the edge latch, each case comparing
 // the old form (one ApplyInput of the float 1/60, no scope) with delta
 // time's (the same 1/60 s cut into shorter ApplyInputs inside a
-// DeltaStepScope), docs/unit-tests.md.
+// DeltaStepScope), docs/archived_docs/unit-tests.md.
 //
 // What ApplyInput does with the step: the pedals' curves, the AI's steering
 // and the analog handbrake are set from the record (no state, no dt: the

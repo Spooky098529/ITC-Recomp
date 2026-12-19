@@ -1,4 +1,4 @@
-// The course's per-pass uniform data for our own draws (docs/shader-rework.md,
+// The course's per-pass uniform data for our own draws (docs/archived_docs/shader-rework.md,
 // step 3): blocks 0 (the pass) and 2 (the lights and projections) of
 // draws/course.h, filled on the game thread from where the game computes
 // them today, one pair of blocks per camera pass that draws the course.

@@ -1,5 +1,5 @@
 // The app's window: our renderer's (see "One window" in
-// docs/native-renderer.md). Since our own start-up (src/app/main.cpp,
+// docs/archived_docs/native-renderer.md). Since our own start-up (src/app/main.cpp,
 // 2026-11-15) the SDK makes no window: its events (a close) go to our
 // main-thread loop. Its key presses go to the PC hotkeys (src/app/hotkeys.h)
 // and, with input_type = "keyboard", the keyboard's controls

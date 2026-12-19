@@ -50,7 +50,7 @@ ITC_FLAG_BOOL(log_gpu_memory, false, "ITC",
 ITC_FLAG_BOOL(log_memory_use, false, "ITC",
               "Log every 5 s the resident memory by block (the heap, the image, the "
               "physical memory: touched pages) and the process's resident set, with the "
-              "renderer's GPU memory (docs/pc-renderer.md, step 0)");
+              "renderer's GPU memory (docs/archived_docs/pc-renderer.md, step 0)");
 ITC_FLAG_BOOL(native_renderer_validation, false, "ITC",
               "Enable the Vulkan validation layer for the native renderer, if installed");
 ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
@@ -91,7 +91,7 @@ ITC_FLAG_BOOL(native_renderer_serialize, false, "ITC",
 ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
-              "(docs/pc-renderer.md, step 4)");
+              "(docs/archived_docs/pc-renderer.md, step 4)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
               "Draw the game's velocity-based motion blur; false leaves the frame unblurred "
               "(post_effects/record.cpp)");
@@ -111,7 +111,7 @@ ITC_FLAG_STRING(native_renderer_dump, "", "ITC",
                 "Directory to dump frames into, as PFM files (the shown image, the frame's "
                 "resolves, then the frame with textures hidden): once 10 s into a race, and "
                 "again whenever a file named 'now' appears in it (a debugging aid; see "
-                "docs/native-renderer.md)");
+                "docs/archived_docs/native-renderer.md)");
 ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
@@ -166,7 +166,7 @@ gpu::Extent2D WindowSize() {
 }
 
 // How many times the game's own resolution (1280x720 frame, 1024x576 3D
-// view) is drawn (see "Resolution" in docs/native-renderer.md): in
+// view) is drawn (see "Resolution" in docs/archived_docs/native-renderer.md): in
 // fullscreen with --width or --height, the largest that fits them;
 // otherwise the largest that fits the window's pixels (`pixels`, the
 // swapchain's size).

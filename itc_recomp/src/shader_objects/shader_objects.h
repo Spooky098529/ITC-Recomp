@@ -1,5 +1,5 @@
 // The graphics library's shader objects as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/shader-objects.md and models.md, the shader file in
 // docs/known-data.md): a shader file parsed, its object's fields set. The
 // objects are guest data the renderer reads to find a draw's shaders, so

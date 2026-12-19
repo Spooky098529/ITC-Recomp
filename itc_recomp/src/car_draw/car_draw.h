@@ -1,5 +1,5 @@
 // The car scene's draw of one scene model as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/car-draw.md,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/car-draw.md,
 // the fields in docs/known-data.md). The data is guest data shared with the
 // recompiled code, so these work on guest memory with the originals' loads
 // and stores in their order: the scalar float work as the translated code's
@@ -311,7 +311,7 @@ constexpr uint32_t kQueueJobReleaseFrame = 144;
 // released, its slot 1 (the wait) and slot 3 (the mark), and it's deleted
 // (slot 0, r4 = 1) at a release in a later frame. Guest calls from this
 // frame. Not reached in play since Model::MorphShape and SkinShape blend in
-// place (docs/shader-rework.md, step 5). r3 the job.
+// place (docs/archived_docs/shader-rework.md, step 5). r3 the job.
 std::optional<Left> ModelQueueJobRelease(const Calls& calls, uint32_t job,
                                          uint32_t stack);
 
@@ -329,7 +329,7 @@ constexpr uint32_t kMorphShapeFrame = 128;
 // replay); here Morph::Blend(record) runs in place either way (its plain
 // C++, else its original returning to 0x825951CC: what the original did
 // without a maker), so the vertices are there when our car draws read them
-// (docs/shader-rework.md, step 5), and [+408] + 20 = 0. +428 = 1. nullopt,
+// (docs/archived_docs/shader-rework.md, step 5), and [+408] + 20 = 0. +428 = 1. nullopt,
 // with nothing done, where an allocation would print its debug message.
 std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
                                     uint32_t morph, uint64_t shape_index, uint32_t stack);
@@ -338,7 +338,7 @@ std::optional<Left> ModelMorphShape(const Calls& calls, uint32_t model,
 //
 // Part 2: SceneLights::Draw, LightPoints::DrawFront, DrawSides, DrawRear,
 // their neons, LEDs and spots (the LEDs and spots never seen in play; ported
-// by reading, step 5 of docs/shader-rework.md) and LightKit::ChaseLevel.
+// by reading, step 5 of docs/archived_docs/shader-rework.md) and LightKit::ChaseLevel.
 
 // SceneLights::Draw's frame, LightPoints::Draw*'s and the neons'.
 constexpr uint32_t kSceneLightsDrawFrame = 976;

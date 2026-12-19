@@ -17,7 +17,7 @@ Not here: the heap (`sub_825A6880`, `sub_825A6940`, `sub_825A70E8`,
 `sub_825A71C0`, and under them `sub_825A9A90` and `sub_825A9B58`, the
 allocation and free over HeapAlloc and HeapFree, `sub_825AC320` calloc,
 `sub_825AEBC8` and `sub_825AED30`; their rows are in `heap.md`, over
-the native allocation layer since 2026-10-22, `docs/native-memory.md`), and what
+the native allocation layer since 2026-10-22, `docs/archived_docs/native-memory.md`), and what
 calls kernel imports, which goes with the core: the locks
 (`sub_825AA1A8` and `sub_825AA1B0` over `sub_825B3430` and `sub_825B32D0`,
 critical sections; lock 8, the exit lock, is here since 2026-10-25, a
@@ -252,11 +252,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

@@ -492,7 +492,7 @@ ITC_POST_EFFECT_DELETE(821389C8, EffectKind::kGlow)
 ITC_POST_EFFECT_DELETE(82138570, EffectKind::kColorFilter)
 ITC_POST_EFFECT_DELETE(821385C0, EffectKind::kMotionBlur)
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // GlareDef::Init: r3 = the glare, r4 = the type.
 ITC_DIRECT_ENTRY(8212EC90) {
   ctx.fpscr.disableFlushMode();

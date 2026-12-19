@@ -1,4 +1,4 @@
-// XMA2 data as the game's banks hold it (B2 in docs/rexglue-removal.md):
+// XMA2 data as the game's banks hold it (B2 in docs/archived_docs/rexglue-removal.md):
 // 2 KB packets, each with a 32-bit header (big-endian) followed by frames;
 // a frame starts with its length in bits (15 bits) and decodes to 512 samples
 // a channel. The game's own walk over this is sub_8246A5F8

@@ -1,5 +1,5 @@
-// The cars moved to our own draws (docs/shader-rework.md, step 4;
-// docs/shader-rework-step4-cars.md): the contract the cars' pieces share.
+// The cars moved to our own draws (docs/archived_docs/shader-rework.md, step 4;
+// docs/archived_docs/shader-rework-step4-cars.md): the contract the cars' pieces share.
 // Uniform blocks are arrays of vec4 (std140), a slot each; their slots, the
 // vertex layout and the textures are fixed here, and every piece (the game
 // thread's writers in draws/cars/, the shaders in native/glsl/scene/cars/,

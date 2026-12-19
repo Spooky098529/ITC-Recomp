@@ -1,4 +1,4 @@
-// The frame passes object as plain C++ (B7 in docs/rexglue-removal.md; the
+// The frame passes object as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/frame-passes.md, the fields in
 // docs/known-data.md, "frame passes" and "work memory"): the 44-byte object
 // the framework keeps at its +108 (vtable 0x82000F20), whose tick handlers
@@ -38,7 +38,7 @@ uint32_t DelegateSlot2Target(uint32_t object);
 // (sub_82096030, slot 6: samplers 0-3's address U and V = 2, min and mag
 // filters = 0, mip filter = 2, render state 324 = 0) as ops of a pass list
 // of ours (draws/frame/frame.h): what Record's chains take since step 5 of
-// the shader rework (docs/shader-rework-step5-frame.md). The slots
+// the shader rework (docs/archived_docs/shader-rework-step5-frame.md). The slots
 // themselves, which recorded into the 360 command list (gone) and nothing
 // calls but the original Record, are named stops.
 void RecordConstantsInto(draws::frame::Chain& chain);

@@ -1,4 +1,4 @@
-// The step harness: see step_harness.h and docs/delta-time.md, "The step
+// The step harness: see step_harness.h and docs/archived_docs/delta-time.md, "The step
 // harness".
 
 #include "debug/step_harness.h"
@@ -39,7 +39,7 @@
 #include <vector>
 
 ITC_FLAG_STRING(step_harness, "", "ITC",
-                "The step harness (docs/delta-time.md): a list of vehicle, function, world, "
+                "The step harness (docs/archived_docs/delta-time.md): a list of vehicle, function, world, "
                 "audit; empty = off. Needs --delta_time=false");
 ITC_FLAG_STRING(step_harness_ticks, "120:90",
                 "ITC", "The step harness' race ticks: first:every[:count]");
@@ -409,7 +409,7 @@ bool FindRacers() {
   return true;
 }
 
-// The regions (docs/delta-time.md, "The step harness"; the design's 2.1).
+// The regions (docs/archived_docs/delta-time.md, "The step harness"; the design's 2.1).
 bool BuildRegions() {
   g_regions.clear();
   const uint32_t vehicles = schema::VehicleGlobals::vehicles();

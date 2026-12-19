@@ -1,7 +1,7 @@
 # Cross-compiling the Windows build on Linux, with clang targeting the MSVC
 # ABI and lld-link. The Microsoft CRT and Windows SDK come from
 # `xwin splat --use-winsysroot-style --preserve-ms-arch-notation` (see
-# docs/windows.md); point XWIN_DIR at its output. clang's
+# docs/archived_docs/windows.md); point XWIN_DIR at its output. clang's
 # -Xmicrosoft-windows-sys-root (clang-cl's /winsysroot) then finds the
 # headers, after its own built-in ones, and the libraries.
 

@@ -1,5 +1,5 @@
 # The post-effect and screen shaders written by hand (see
-# docs/shaders.md, "Hand-written shaders"): the game's shader name, the file
+# docs/archived_docs/shaders.md, "Hand-written shaders"): the game's shader name, the file
 # it's made from, and the defines. A shader not listed ships as its port.
 # The ids are the BUILD_OUT entries the shaders are in.
 

@@ -1,7 +1,7 @@
 // The shadow passes' contract between the game thread (draws/shadows/) and
 // our shaders (native/glsl/scene/shadows/, compiled by compile_scene.py with
 // systems/shadows.py, which reads this file's constants): the depth draws'
-// block, vertex layout and programs (docs/shader-rework-step4-shadows.md).
+// block, vertex layout and programs (docs/archived_docs/shader-rework-step4-shadows.md).
 //
 // What draws in these passes: Model::DrawShapeDepth's draws whose key falls
 // in a shadow pass (the headlight projector's depth, camera passes 10, 13 and

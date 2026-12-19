@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the views of the game's types (docs/e5-native.md, step 2) from the
+"""Writes the views of the game's types (docs/archived_docs/e5-native.md, step 2) from the
 schema (itc_recomp/schema/*.toml) into itc_recomp/src/schema/: a header per
 area (`<area>.h`, the area's name with `_`) and `types.h` (every type
 declared, so a pointer field may name a type of another area).
@@ -104,7 +104,7 @@ def check(areas):
                     errors.append(f"{area}: {name} claims the measure's {m!r}, "
                                   f"also {claimed[m][1]}'s ({claimed[m][0]})")
                 claimed[m] = (area, name)
-    # Lifted allocation and free sites (docs/loops/e5-loop.md, "lift.py's
+    # Lifted allocation and free sites (docs/archived_docs/loops/e5-loop.md, "lift.py's
     # host_alloc and host_free"): host types only, return addresses in the
     # image, each listed once.
     sites = {}
@@ -318,7 +318,7 @@ def layout_fields(t, at=0, depth=0):
 
 
 def host_type(name, t):
-    """A host type (`storage = "host"`, docs/loops/e5-loop.md step 3) or a
+    """A host type (`storage = "host"`, docs/archived_docs/loops/e5-loop.md step 3) or a
     dual one (`storage = "dual"`, step 4): its members in `<name>Data`, laid
     out at the guest offsets (packed, the gaps padding, in host byte order
     but for bytes fields, which keep guest order), so a value inside a
@@ -497,7 +497,7 @@ def camel(area):
 
 def emit_area(area, data):
     lines = [
-        f"// The views of docs/functions/{area}.md's types (docs/e5-native.md, step 2):",
+        f"// The views of docs/functions/{area}.md's types (docs/archived_docs/e5-native.md, step 2):",
         f"// written by itc_recomp/tools/schema_gen.py from itc_recomp/schema/{area}.toml.",
         "// Don't edit it by hand: edit the schema and run the tool again.",
         "",
@@ -595,7 +595,7 @@ def main(argv):
         return 1
     os.makedirs(OUT, exist_ok=True)
     decl = [
-        "// Every type of the schema, declared (docs/e5-native.md, step 2): written by",
+        "// Every type of the schema, declared (docs/archived_docs/e5-native.md, step 2): written by",
         "// itc_recomp/tools/schema_gen.py. Don't edit it by hand.",
         "",
         "#pragma once",

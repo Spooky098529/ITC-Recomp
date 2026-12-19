@@ -1,5 +1,5 @@
-// The HUD's and UI movies' programs on the render thread (docs/shader-rework.md,
-// step 4; docs/shader-rework-step4-hud.md): draws::Program::kUi draws'
+// The HUD's and UI movies' programs on the render thread (docs/archived_docs/shader-rework.md,
+// step 4; docs/archived_docs/shader-rework-step4-hud.md): draws::Program::kUi draws'
 // Draw::variant (draws::ui::Variant) to their shaders, from
 // native/generated_scene_ui.h (compile_scene.py, with
 // native/glsl/scene/systems/ui.py), with draws/ui/ui.h's 24-byte vertex.

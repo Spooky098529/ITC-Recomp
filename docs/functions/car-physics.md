@@ -30,7 +30,7 @@ collision world, and the vector library (`vehicle-accessors.md`); the
 matrix and quaternion math (`matrix-math.md`); `sin`, `cos`, `tan`,
 `atan`, `atan2`, `pow`, `memset`, `memcpy` (`c-runtime.md`). The heap
 (`sub_825A6880`, probably operator new; `sub_825A6940`, `sub_825A71C0`,
-`sub_825A70E8`) is a lead in `docs/loops/leads.md`: functions here that
+`sub_825A70E8`) is a lead in `docs/archived_docs/loops/leads.md`: functions here that
 call it allocate or free guest memory. `sub_820B0E10` (`SinCos`) is in
 `matrix-math.md`, `sub_820AE958` stays in `functions.md`.
 
@@ -200,11 +200,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

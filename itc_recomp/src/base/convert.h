@@ -1,5 +1,5 @@
 // Double conversions as x86-64's SSE2 instructions do them, on each CPU
-// (docs/arm-port.md). x86 uses the instructions. AArch64's conversions
+// (docs/archived_docs/arm-port.md). x86 uses the instructions. AArch64's conversions
 // (fcvtzs) saturate and give 0 for NaN where x86 gives the smallest integer
 // for NaN and every value out of range, so its paths give that answer
 // themselves; it rounds by the float mode first (frintx) where x86 rounds by

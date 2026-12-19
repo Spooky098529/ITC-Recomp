@@ -1,5 +1,5 @@
 // The car parameter tables at [0x826C2E48] as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/car-specs.md,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/car-specs.md,
 // the layouts in docs/known-data.md): assets 72-83 loaded once at boot into
 // one block, byte-swapped by the loads' callbacks, then read by the getters
 // all through the game. The tables are guest memory shared with the

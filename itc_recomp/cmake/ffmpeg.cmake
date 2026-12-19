@@ -1,7 +1,7 @@
 # Upstream FFmpeg (itc_recomp/thirdparty/FFmpeg, a submodule pinned to a
 # release) with only what the game's data needs: the xma2 decoder, for the
-# game's XMA sounds (B2 in docs/rexglue-removal.md), and the asf demuxer with
-# the wmv3 and wmav2 decoders, for its movies (docs/native-movies.md). Built from the files its
+# game's XMA sounds (B2 in docs/archived_docs/rexglue-removal.md), and the asf demuxer with
+# the wmv3 and wmav2 decoders, for its movies (docs/archived_docs/native-movies.md). Built from the files its
 # configure made, kept in itc_recomp/thirdparty/ffmpeg-config/<platform>/ by
 # tools/ffmpeg_config.sh (configure never runs here). Static libraries with
 # hidden symbols: the SDK's own FFmpeg (Xenia's fork, in librexruntime) is

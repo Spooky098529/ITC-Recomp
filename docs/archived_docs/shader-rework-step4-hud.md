@@ -1,6 +1,6 @@
 # Steps 4 and 5: the HUD and UI movies
 
-Notes for `docs/shader-rework.md`'s steps 4 and 5, the HUD and UI system
+Notes for `docs/archived_docs/shader-rework.md`'s steps 4 and 5, the HUD and UI system
 (the UI movies and the font). The plan's own text stays there.
 
 ## What moved

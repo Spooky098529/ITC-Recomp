@@ -1,4 +1,4 @@
-// The velocity pass (the motion blur's; docs/shader-rework.md, step 5):
+// The velocity pass (the motion blur's; docs/archived_docs/shader-rework.md, step 5):
 // a shape's position placed by its object's world x the pass's
 // view-projection, and also by the previous view-projection the motion blur
 // keeps (applied to the shape's own position, as the game's shader does),

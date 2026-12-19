@@ -1,4 +1,4 @@
-// The garage screen natively (B7 in docs/rexglue-removal.md; the functions
+// The garage screen natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/garage-screen.md, the globals in docs/known-data.md):
 // the type 2 mode's screen machine at its block's +0x23018, UI movie 5, the
 // list of the player's garage cars over the stand. Plain C++ over guest

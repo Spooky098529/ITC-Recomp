@@ -5,7 +5,7 @@ The game's known issues on PC. Moved out of
 
 - **Menus run at 30 fps** (the front end's; the pause menu in a race runs
   at the race's frame rate since `pause-menu`, its input repeat fixed by
-  updating the action mappers once a tick, see `docs/pause-menu-fix.md`):
+  updating the action mappers once a tick, see `docs/archived_docs/pause-menu-fix.md`):
   they record their UI and read input during Update, so render-only passes
   made them flicker and repeat presses. Unlocking them would mean skipping
   Update only for the handlers that run game logic.
@@ -34,7 +34,7 @@ of latency interpolation added.
 
 **Fixed for hand ports (2026-11-28, `missing-functions`):** every hand port
 the fallback originals call by address now has a direct entry, so 0 of
-those calls is left (`docs/missing-functions.md`, "Done"). 37 targets that
+those calls is left (`docs/archived_docs/missing-functions.md`, "Done"). 37 targets that
 aren't ports remain, mostly in the HLSL compiler, which no longer runs.
 What follows is the history.
 
@@ -65,7 +65,7 @@ were added for `CarDealer::SetColorBar` (`82182770`), `ShowSwatches`
 stops at `821824A8`, so more are missing on that path. Every new player
 would hit it. **Fixed, not yet driven** (2026-11-28, `missing-functions`):
 `82182388`, `82182418` and `821824A8` have direct entries
-(`src/lifted/entries.h`, `docs/missing-functions.md`); a no-save career
+(`src/lifted/entries.h`, `docs/archived_docs/missing-functions.md`); a no-save career
 driven through the dealer is still to check.
 
 ## A stop after a race, in the race-end camera (found 2026-11-28)
@@ -76,7 +76,7 @@ fallback originals, and some originals read data E5 moved to host memory
 the 360's way. Here lifted `LocationScreen::Transition10` reached
 `CameraAnim::EvalCamera`'s original, which reads an animation's blocks by
 guest pointer arithmetic. The 276 have direct entries now
-(`docs/missing-functions.md`), and so do 937 of the 944 more called the
+(`docs/archived_docs/missing-functions.md`), and so do 937 of the 944 more called the
 same way from the fallback originals (the other 7 have no port of their
 own).
 
@@ -117,7 +117,7 @@ known. Not looked into yet (log `itc_092.log` of that run).
 
 **Fixed by delta time** (the user, 2026-12-19): the microstutter was frame
 interpolation's, gone with the move to the delta time simulation
-(`docs/delta-time.md`). What follows is history. Minor stalls while assets
+(`docs/archived_docs/delta-time.md`). What follows is history. Minor stalls while assets
 stream in during a drive are a separate issue (the texture batches below).
 
 On the user's Windows 7 machine (Direct3D 11), races are smooth but have
@@ -228,7 +228,7 @@ is still the default (`--swapchain_images`). Left: about one 40-57 ms frame ever
 streaming (76 textures, 4 MB in one tick) or the system taking the CPU.
 
 Driven again on the Windows 7 PC (2026-12-17, through the runner,
-`docs/windows.md`): with vsync on, presents were even (60 a second, the
+`docs/archived_docs/windows.md`): with vsync on, presents were even (60 a second, the
 compositor missing none), yet it still looked like 30 fps in spells. The
 log's blend steps went 0.12, 0.88, 0.12, ... ticks: the tick's frame was
 blended for the moment the main thread recorded it, which wobbles against

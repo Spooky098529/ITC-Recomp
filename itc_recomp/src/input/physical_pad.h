@@ -2,7 +2,7 @@
 // connection flags, its 40 values and its rumble, from our XInput
 // (xinput.h). The pad stays in guest memory with the rest of the input
 // manager, which recompiled code still reads; our Input::Update
-// (src/hooks/input_update.cpp) copies its fields in and out. See "Physical pad" in docs/pause-menu-fix.md.
+// (src/hooks/input_update.cpp) copies its fields in and out. See "Physical pad" in docs/archived_docs/pause-menu-fix.md.
 
 #pragma once
 
@@ -37,7 +37,7 @@ bool PhysicalPad_Read(PhysicalPad& pad, uint32_t user);
 
 // The sticks' and triggers' values (0 to 7) PhysicalPad_Read gives from
 // `gamepad`: for a read between the game's ticks (delta time's camera stick,
-// docs/delta-time.md, "Delta time fixes").
+// docs/archived_docs/delta-time.md, "Delta time fixes").
 void PhysicalPad_Analogs(const XInputGamepad& gamepad, float values[8]);
 
 // For the state digest (--state_digest): a hash of the values `user`'s last

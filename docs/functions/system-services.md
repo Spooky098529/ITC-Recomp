@@ -5,7 +5,7 @@ game code around them met along the way: sign-in and the user, the
 profile, the system dialogs, sessions, achievements and stats (XGI),
 Xbox Live (XLiveBase), the player's own music (XMP), network and system
 link, voice chat, notifications, the loader and start-up, and the
-console's settings. Worked on as B5 in `docs/rexglue-removal.md`, which
+console's settings. Worked on as B5 in `docs/archived_docs/rexglue-removal.md`, which
 has the survey (what runs, what the SDK answers). Xbox-only features are
 mapped here but not ported ("The approach" there). The rest of the
 game's functions, and the prose sections, are in [`functions.md`](functions.md).
@@ -47,11 +47,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

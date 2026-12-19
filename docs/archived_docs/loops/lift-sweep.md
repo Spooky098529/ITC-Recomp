@@ -107,7 +107,7 @@ outside:
    more, so the game running is the main check from then on.
 6. **Record:** `static_map.py`, `boundary_status.py` and `b7_status.py`
    run, their totals in "The boundary over time"
-   (`docs/rexglue-removal.md`), and a summary like the loop's.
+   (`docs/archived_docs/rexglue-removal.md`), and a summary like the loop's.
 
 ## Progress
 
@@ -203,7 +203,7 @@ outside:
 
 - `xstart` (2026-11-15, the user's call): not ported; the program's
   start becomes ours instead, with rexglue as a library ("A4 brought
-  forward" in `docs/rexglue-removal.md`). The kernel's start of the
+  forward" in `docs/archived_docs/rexglue-removal.md`). The kernel's start of the
   game's main thread lands in our start-up.
 
 - The originals our C++ still reached (2026-11-15): 72 native functions
@@ -221,7 +221,7 @@ outside:
 - Merged into `rexglue-removal-project` (2026-11-15, after an attract
   race; the user's drive and the Windows check left for later). The
   rewiring goes on, on `rewiring-15-11-26`, as "Before E1: the
-  rewiring" in `docs/rexglue-removal.md`: the kernel's entries listed
+  rewiring" in `docs/archived_docs/rexglue-removal.md`: the kernel's entries listed
   (stage 1), the hand ports' guest calls through
   `lifted::CallFromContext` (stage 2), every hand port an entry on our
   register view, calls carrying their return address and caller's r31

@@ -168,7 +168,7 @@ ITC_MATERIAL_PASSES(820D2EA8, MaterialPassesApplyPalette)
 ITC_MATERIAL_PASSES(820D1EB8, MaterialPassesProjectorMatrices)
 ITC_MATERIAL_PASSES(820D2330, MaterialPassesPaintPaletteInit)
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code calls the ports.
 
 // Matrix::LookAt: r3 out, r4 position, r5 direction, r6 up; r3 is left as

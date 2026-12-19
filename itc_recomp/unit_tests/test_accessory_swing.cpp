@@ -1,5 +1,5 @@
 // The interior accessory's swing on delta time (src/accessories/swing.h,
-// docs/delta-time.md, "The interior accessory's swing"): a skeleton made from
+// docs/archived_docs/delta-time.md, "The interior accessory's swing"): a skeleton made from
 // scratch (a root node at the anchor and a chain of three swinging nodes
 // below it), its anchor moved along a path, stepped once a tick (1/30 s) the
 // original's way and in shorter steps delta time's way.

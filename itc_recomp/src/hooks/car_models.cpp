@@ -544,7 +544,7 @@ ITC_CAR_MODELS(820EE638, CarModelsDrawDecal)
 ITC_CAR_MODELS(820D5750, CarModelsOnDecalLoaded)
 ITC_CAR_MODELS(820C8DE8, CarModelsSceneSetUp)
 
-// For the fallback originals (docs/missing-functions.md): the car models'
+// For the fallback originals (docs/archived_docs/missing-functions.md): the car models'
 // hand ports with no adapter that lifted code calls by address, each on its
 // original's registers; where the port's caller checked a condition first
 // (the allocation layer, a native memcpy, a decodable file), the shim checks

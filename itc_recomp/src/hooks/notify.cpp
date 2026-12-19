@@ -6,7 +6,7 @@
 // sign-in helper's system UI and sign-in changes, which re-polled the same
 // users) get none, as an empty queue. Of those, the storage devices' update
 // runs without its read (the others went with Network::Update's stub,
-// src/hooks/network.cpp). See B5 in docs/rexglue-removal.md.
+// src/hooks/network.cpp). See B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/functions.h"

@@ -2,7 +2,7 @@
 // memory: `[[PCR+256]+352]`, the PCR's current thread's +352, left alone
 // while `[PCR+336]` is set (probably: in a DPC). r13 holds the PCR. Used by
 // the overrides in src/hooks/ in place of guest calls to the game's
-// SetLastError. See B6 in docs/rexglue-removal.md.
+// SetLastError. See B6 in docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

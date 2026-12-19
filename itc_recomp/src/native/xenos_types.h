@@ -1,6 +1,6 @@
 // The Xbox 360 GPU's data formats the renderer reads from the game: a
 // texture fetch constant's fields and the enumerations in them, and the
-// render target formats (docs/pc-renderer.md, step 5: the renderer's own,
+// render target formats (docs/archived_docs/pc-renderer.md, step 5: the renderer's own,
 // in place of the SDK's xenos.h). Only what the renderer uses.
 
 #pragma once

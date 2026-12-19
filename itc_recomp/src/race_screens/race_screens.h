@@ -1,4 +1,4 @@
-// The other in-race screens natively (B7 in docs/rexglue-removal.md; the
+// The other in-race screens natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/race-screens.md): the pause menu, the
 // confirm dialog, the career's results, the menu after the race, the
 // makers and teardowns of four screens never seen in play, and the menu
@@ -13,7 +13,7 @@
 //
 // The screens' updates run on logic passes and their draws on every pass,
 // as the originals do (the machine's handlers call them; see the file's
-// intro and docs/pause-menu-fix.md): nothing here changes when they run.
+// intro and docs/archived_docs/pause-menu-fix.md): nothing here changes when they run.
 
 #pragma once
 

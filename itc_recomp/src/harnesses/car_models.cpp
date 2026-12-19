@@ -1447,7 +1447,7 @@ uint32_t MakeTga(uint8_t* base, uint32_t w, uint32_t hh, uint32_t bits, Random& 
 // whatever the stack held there, and the original callees before them
 // (Vinyl::DrawDecal's, the previous decal's) saved their registers over
 // that stack, which their plain C++ doesn't (the stack leftovers of
-// docs/loops/expected-differences.md). Nothing reads them: DrawDecal reads
+// docs/archived_docs/loops/expected-differences.md). Nothing reads them: DrawDecal reads
 // only the header's width and height.
 void DecalLoadCases(Context& h) {
   namespace cm = car_models;

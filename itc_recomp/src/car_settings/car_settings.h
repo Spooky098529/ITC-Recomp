@@ -1,4 +1,4 @@
-// The car settings screen natively (B7 in docs/rexglue-removal.md; the
+// The car settings screen natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/car-settings.md): the machine the type 2
 // front-end mode sets up at its block's +0x173D0 (and the type 5 mode at its
 // +848 block's +0), UI movie 3, where the selected garage car's settings are

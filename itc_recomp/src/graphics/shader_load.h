@@ -1,10 +1,10 @@
 // The graphics library's shader load at each draw (Device::LoadShaders,
-// sub_822AED18) as plain C++ without its GPU packets (docs/pc-renderer.md,
+// sub_822AED18) as plain C++ without its GPU packets (docs/archived_docs/pc-renderer.md,
 // step 3): no GPU loads the microcode, so its IM_LOAD packets, the shaders'
 // fences and fence list, the HiZ event and the tiling's register packets
 // are left out, and so is the vertex shader's patch for the bound
 // declaration (the renderer takes the fetches' fields from the declaration,
-// docs/pc-renderer.md, step 2). What the draw and
+// docs/archived_docs/pc-renderer.md, step 2). What the draw and
 // the renderer read is kept: SQ_PROGRAM_CNTL (+10400), SQ_CONTEXT_MISC
 // (+10404), SQ_INTERPOLATOR_CNTL (+10408), RB_HIZCONTROL (+10432),
 // RB_MODECONTROL (+10452), the tiling's last EDRAM mode (+12440), the flags

@@ -1,4 +1,4 @@
-// Handles of ours (E1: docs/rexglue-removal.md, "E1: the plan"): events
+// Handles of ours (E1: docs/archived_docs/rexglue-removal.md, "E1: the plan"): events
 // (threads/events.cpp) from kEventHandleBase, threads (threads/threads.cpp)
 // from kThreadHandleBase, both below the SDK's (0xF8000000 up).
 

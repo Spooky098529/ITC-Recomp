@@ -1,4 +1,4 @@
-// Lift sweep batch 037 (docs/loops/lift-sweep.md): written by
+// Lift sweep batch 037 (docs/archived_docs/loops/lift-sweep.md): written by
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
@@ -33,7 +33,7 @@
 
 ITC_FLAG_BOOL(native_lifted_037, true, "ITC",
               "Run lift sweep batch 037's functions as lifted C++ (src/lifted/, "
-              "docs/loops/lift-sweep.md) instead of the recompiled ones.");
+              "docs/archived_docs/loops/lift-sweep.md) instead of the recompiled ones.");
 
 // A call by address or an import passes every argument register and its
 // return address and r31 (the per-object recorder's pairing key reads it).
@@ -419,7 +419,7 @@ loc_8216D8C0:
 // sub_8217A758: lifted from generated/ by lift.py.
 lifted::Result f8217A758(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1) {
   // Recorded a kind 1 primitive's record (never ran) into the 360 command list,
-  // gone (docs/shader-rework.md, step 5): a stop, named.
+  // gone (docs/archived_docs/shader-rework.md, step 5): a stop, named.
   static_cast<void>(r1); static_cast<void>(r13); static_cast<void>(r3); static_cast<void>(r4);
   static_cast<void>(r5); static_cast<void>(r6); static_cast<void>(r7); static_cast<void>(r8);
   static_cast<void>(r9); static_cast<void>(f1);

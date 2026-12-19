@@ -1,5 +1,5 @@
 #version 450
-// A movie's frame (docs/native-movies.md): three 8-bit planes (Y, then the
+// A movie's frame (docs/archived_docs/native-movies.md): three 8-bit planes (Y, then the
 // half-size U and V, sampled bilinearly as the movie library's sampler states
 // do) turned to RGB by the numbers in the library's pixel shader for frames
 // taller than 576 lines (BT.709, limited range: 0x8204D6B8 in the image).

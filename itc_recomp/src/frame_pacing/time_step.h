@@ -1,4 +1,4 @@
-// The game's time step and the main loop's pacing (docs/delta-time.md).
+// The game's time step and the main loop's pacing (docs/archived_docs/delta-time.md).
 // The 30 Hz side (logic passes) is decided by an accumulator of real time;
 // the frames between run render-only passes up to --max_fps. GetTimeDelta()
 // is the step the current pass's simulation covers: 1/30 s exactly unless

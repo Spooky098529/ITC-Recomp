@@ -1,6 +1,6 @@
 # E5 step 6 as one swarm: the agents' reports (2026-11-24)
 
-One agent per group of areas (`docs/loops/e5-loop.md`, "Step 6 as one swarm";
+One agent per group of areas (`docs/archived_docs/loops/e5-loop.md`, "Step 6 as one swarm";
 the script `itc_recomp/tools/workflows/e5-step6-swarm.js`), edits only. Rows
 proposed here aren't written until the user has reviewed them.
 

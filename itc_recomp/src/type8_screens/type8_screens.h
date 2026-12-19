@@ -1,4 +1,4 @@
-// The type 8 mode's panel screen natively (B7 in docs/rexglue-removal.md;
+// The type 8 mode's panel screen natively (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/type8-screens.md): the two players'
 // car pick, built as the type 6 and 7 panel screens (src/type67_screens/)
 // with its panels inline, five a player, one panel group (+11212) held by

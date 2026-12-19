@@ -168,7 +168,7 @@ uint64_t WaitDraw(uint64_t r3, uint32_t dispatcher, uint32_t sp,
   } else if (int32_t(G::layer0_alpha()) == 255) {
     Post(dispatcher, 4);
     // The race starts (the pad replay's and state digest's mark,
-    // docs/pad-replay.md "By tick").
+    // docs/archived_docs/pad-replay.md "By tick").
     input::PadTicks_OnRaceStarted();
     debug::StateDigest_OnRaceStarted();
     hooks::TitleScreen_RaceStarted();  // --attract_seed

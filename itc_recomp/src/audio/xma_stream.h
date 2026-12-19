@@ -1,7 +1,7 @@
 // One XMA sound decoded with FFmpeg's xma2 decoder into a flat buffer of
 // 16-bit big-endian samples (interleaved for stereo), read by position: the
 // game's XMA source voice asks how many samples are ready, where to read
-// them and how many it took (B2 in docs/rexglue-removal.md). The decoding
+// them and how many it took (B2 in docs/archived_docs/rexglue-removal.md). The decoding
 // keeps ahead of the reading; a loop is a jump of the position. No ring,
 // blocks or XMA context. Plain C++: the data and the buffer are given as
 // host pointers (the adapters, src/hooks/xma.cpp, translate guest addresses).
@@ -63,7 +63,7 @@ class Stream {
 
  private:
   // Timeline samples (frames x 512 from the data's start) to buffer samples:
-  // the decoder drops the first 64 (docs/rexglue-removal.md, B2 step 1).
+  // the decoder drops the first 64 (docs/archived_docs/rexglue-removal.md, B2 step 1).
   static uint32_t ToBuffer(uint32_t timeline);
   void Drain();
   uint32_t Limit() const;

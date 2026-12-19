@@ -1,4 +1,4 @@
-// The stand's scene model holders as plain C++ (B7 in docs/rexglue-removal.md;
+// The stand's scene model holders as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/stand-models.md, the fields in
 // docs/known-data.md: "garage stage", "scene model", "scene model record").
 // The holder (`[0x826D83E0]`'s +0 word: its +0 the stage), the stage, its

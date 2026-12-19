@@ -6,7 +6,7 @@
 // the queue chunks of our own draws (draws/draws.h): Add gives each its
 // place in the frame's packet, and Replay has the renderer draw them in the
 // queue's order (render::DrawQueue); the 360 commands the queue once held,
-// and their replay, are gone (docs/shader-rework.md). Calls to code still
+// and their replay, are gone (docs/archived_docs/shader-rework.md). Calls to code still
 // lifted (the drawer's Init, the release list's objects, a vtable slot that
 // isn't the queue's own) are guest calls through `call`. Adapters:
 // src/hooks/render_queue.cpp (--native_render_queue).

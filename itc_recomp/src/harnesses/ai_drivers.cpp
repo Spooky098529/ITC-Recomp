@@ -1046,7 +1046,7 @@ void AiDrivers(Context& h) {
        kUpdateIdle, 2000},
       // Last, so the cases before them keep the shared generator's inputs
       // (a different stream makes AiDriver::DriveCar's case 540 fault on the
-      // recompiled side: a latent input of its cases, docs/loops/review.md).
+      // recompiled side: a latent input of its cases, docs/archived_docs/loops/review.md).
       {"AiPath::JoinCornersByExit (sub_8213BDF0, never seen in play)",
        Original<__imp__sub_8213BDF0>, NativeJoinCornersByExit, kJoinCornersByExit, 3000},
       {"AiPath::JoinCornersByEntry (sub_8213BE80, never seen in play)",

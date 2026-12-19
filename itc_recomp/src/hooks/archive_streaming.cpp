@@ -9,7 +9,7 @@
 // (sub_82592670 waits, sub_825926E8 signals). With --native_archive the next
 // request is archive::NextRequest and the locks the archive's host
 // semaphores (src/archive/semaphores.h), taken directly. See B4 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/names.h"

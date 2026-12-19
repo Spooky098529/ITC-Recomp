@@ -1,4 +1,4 @@
-// XAudio's factory objects as plain C++ (B7 in docs/rexglue-removal.md; the
+// XAudio's factory objects as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/xaudio-objects.md): the source voices'
 // codecs (PCM and XMA) with their packet queue, the output matrix objects,
 // the reverb and the volume meter, translated as the game's code (the

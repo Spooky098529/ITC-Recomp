@@ -1,4 +1,4 @@
-// The unit tests' executable (docs/unit-tests.md): the tests registered by
+// The unit tests' executable (docs/archived_docs/unit-tests.md): the tests registered by
 // TEST in this folder's files, run by unit_tests::RunTests (the environment
 // set up first).
 

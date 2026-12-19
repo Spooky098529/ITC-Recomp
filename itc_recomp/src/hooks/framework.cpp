@@ -681,7 +681,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82090108) {
   hooks::Main(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // HandlerMap::AllocateNodes: r3 = the count; r3 the block. The original for
 // its bad_alloc path or without the allocation layer.
 ITC_DIRECT_ENTRY(82099C80) {
@@ -717,7 +717,7 @@ ITC_DIRECT_ENTRY(8209A0E8) {
 // sub_8209ABE8: r3 = the framework; App::Run's answer.
 ITC_DIRECT_ENTRY(8209ABE8) { hooks::RunFramework(ctx); }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // sub_82090378: r3 = the framework's holder; r3 App::Run's answer.
 ITC_DIRECT_ENTRY(82090378) { hooks::RunFrameworkAt(ctx); }
 // Framework::Framework: r3 = the framework; r3 left.
@@ -832,7 +832,7 @@ ITC_DIRECT_ENTRY(8258BD58) { hooks::DebugFontInitSteps(ctx); }
 ITC_DIRECT_ENTRY(8258BE08) { fw::DebugFontSetPosition(ctx.r3.u32, ctx.r4.u32); }
 
 // --- The framework's set-up and teardown, the run loop's teardown and the
-// frame start's tick (wave B of docs/hot-path-host-order.md) ---
+// frame start's tick (wave B of docs/archived_docs/hot-path-host-order.md) ---
 
 namespace {
 

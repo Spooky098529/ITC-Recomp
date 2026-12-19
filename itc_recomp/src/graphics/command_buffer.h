@@ -73,7 +73,7 @@ inline uint32_t PhysicalAddress(uint32_t address) {
 // progress block), and writes both into the progress block itself when the
 // GPU hung (+10809 bit 1, +19980 0). Here both always go into the progress
 // block at once and the packets are left out (no GPU reads them:
-// docs/pc-renderer.md, step 3). The position and generation kept at +12968
+// docs/archived_docs/pc-renderer.md, step 3). The position and generation kept at +12968
 // and +12972; the fence +10780 advanced by 2. Returns position + 40.
 uint32_t WriteSegmentTail(uint32_t device, uint32_t position);
 

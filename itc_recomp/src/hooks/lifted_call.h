@@ -1,5 +1,5 @@
 // Calls from plain C++ to other guest functions through the lift sweep's
-// dispatch table (src/lifted/lifted.h, docs/loops/lift-sweep.md): a lifted
+// dispatch table (src/lifted/lifted.h, docs/archived_docs/loops/lift-sweep.md): a lifted
 // function's entry when there is one, else the function the SDK has at the
 // address (a port's override or the recompiled original). No `ctx`: the
 // plain C++ gets the stack pointer and r13 it was called with, and its

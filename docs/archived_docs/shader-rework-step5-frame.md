@@ -1,6 +1,6 @@
 # Shader rework, step 5 part 1: the frame's structure
 
-One unit of step 5's first part (`docs/shader-rework.md`): the frame's
+One unit of step 5's first part (`docs/archived_docs/shader-rework.md`): the frame's
 clears, render-target binds, viewports, scissors, resolves and the state
 around them, as the frame passes, the cameras and the mode tick recorded
 them into the 360's command list. They are now our own pass lists in the

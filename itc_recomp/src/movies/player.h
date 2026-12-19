@@ -2,7 +2,7 @@
 // decoders), in place of the movie library linked into the game: the file
 // decoded on a thread of its own a little ahead of a clock, the frames as
 // three 8-bit planes (YUV 4:2:0) for the renderer to draw, and the sound as
-// 48 kHz stereo for our audio output. Plain C++. See docs/native-movies.md.
+// 48 kHz stereo for our audio output. Plain C++. See docs/archived_docs/native-movies.md.
 
 #pragma once
 

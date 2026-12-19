@@ -1,4 +1,4 @@
-# Our own third-party libraries (A1 and E4's step 5 in docs/rexglue-removal.md):
+# Our own third-party libraries (A1 and E4's step 5 in docs/archived_docs/rexglue-removal.md):
 # submodules in itc_recomp/thirdparty/, pinned to the versions the ReXGlue SDK
 # used, built with the options it set. The SDK itself isn't part of our build.
 

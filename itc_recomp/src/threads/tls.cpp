@@ -1,5 +1,5 @@
 // The kernel's thread local storage, for the game (E1, step 3:
-// docs/rexglue-removal.md, "E1: the plan").
+// docs/archived_docs/rexglue-removal.md, "E1: the plan").
 //
 // Each thread's slots are words in guest memory at its kernel thread
 // object's TLS address (the thread object at [r13 + 256], its +0x68), set up

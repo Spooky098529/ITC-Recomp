@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seeds an area's schema file (docs/e5-native.md, step 2) from the measure
+"""Seeds an area's schema file (docs/archived_docs/e5-native.md, step 2) from the measure
 (tools/type_map.py's out/type_map.json): itc_recomp/schema/<area>.toml with
 the types the area owns (private to it, or shared with it the area touching
 them most), each field as the measure saw it, named `unknown_<offset>`
@@ -60,7 +60,7 @@ def main(argv):
         measure = json.load(f)
     mine = {t: e for t, e in measure.items() if owner(e) == f"{area}.md" and not t.startswith("[")}
     names = {t: cpp_name(t) for t in measure}
-    lines = [f"# The schema of docs/functions/{area}.md's objects (docs/e5-native.md, step 2):",
+    lines = [f"# The schema of docs/functions/{area}.md's objects (docs/archived_docs/e5-native.md, step 2):",
              "# seeded by tools/schema_seed.py from the measure, then edited by hand.",
              "# Field types: u8 u16 u32 u64 s8 s16 s32 f32 f64, ptr (with `to`), fn",
              "# (a function's address), bytes (with `count`). `measure` is the type's",

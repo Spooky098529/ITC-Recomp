@@ -50,7 +50,7 @@ categories 2.0 -> 1.5 million. The render thread is unchanged.
 
 - The tick replay (`tools/tick_replay.sh`) against a baseline made from the
   build before the work (the stored `race_test.digest` no longer matches:
-  see `docs/pad-replay.md`).
+  see `docs/archived_docs/pad-replay.md`).
 - An attract race's state digest: attract races repeat exactly (two runs
   of one build gave the same 860 ticks), so `attract_race.sh 30
   --state_digest=true --log_level=info` against a baseline from the build

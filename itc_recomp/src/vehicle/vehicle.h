@@ -1,5 +1,5 @@
 // The vehicle code above the car physics as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/vehicle.md):
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/vehicle.md):
 // the seven vehicles made and destroyed, a vehicle's tick, its track
 // positions, its status record and the engine's power curve, and the
 // queries the race and camera code make. The vehicles are guest objects
@@ -124,7 +124,7 @@ using SteerOriginal =
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original);
 // The same with the step's seconds given (delta time's per-pass step,
-// docs/delta-time.md); the form above passes the float at 0x82601838.
+// docs/archived_docs/delta-time.md); the form above passes the float at 0x82601838.
 void VehicleApplyInput(uint32_t vehicle, uint32_t input, uint32_t frame,
                        const SteerOriginal& steer_original, double dt);
 // Vehicle::SlipWheelValue (sub_820C0310): once (bit 0x1 of [0x826C2E3C]),
@@ -234,7 +234,7 @@ using GuestCall = std::function<void(uint32_t address, uint32_t r1, const GuestR
 void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
                  uint32_t frame, const GuestCall& call);
 
-// Vehicle::Tick split for delta time's per-pass step (docs/delta-time.md,
+// Vehicle::Tick split for delta time's per-pass step (docs/archived_docs/delta-time.md,
 // step 2; --delta_time only, VehicleTick above unchanged):
 // - VehicleTickSnapshot: the status record's speed and route position, as
 //   VehicleTick's start (once a tick).

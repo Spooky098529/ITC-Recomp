@@ -1,4 +1,4 @@
-// The front end's options screen natively (B7 in docs/rexglue-removal.md; the
+// The front end's options screen natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/options-screen.md, the blocks in
 // docs/known-data.md): the screen's handlers, its pages and steps, and the
 // settings read from and written back to the save data in memory. Plain C++

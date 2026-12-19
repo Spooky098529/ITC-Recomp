@@ -1,7 +1,7 @@
 """Writes itc_recomp/src/image/image_rdata.cpp and image_data.cpp: the data
 the game reads from its image (default.xex's .rdata and .data sections, its
 constants, strings, tables and initialized globals), compiled in so
-default.xex is no longer read (docs/e5-native.md, step 8). Run on the
+default.xex is no longer read (docs/archived_docs/e5-native.md, step 8). Run on the
 developer's machine with the player's default.xex (the US release, checked
 by its SHA-1):
 

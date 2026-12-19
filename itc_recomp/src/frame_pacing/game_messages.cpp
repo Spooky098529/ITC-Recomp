@@ -82,7 +82,7 @@ ITC_FLAG_BOOL(log_recording_handlers, false, "ITC",
 ITC_FLAG_STRING(render_only_skip, "", "ITC",
                 "Testing: tick handler or message handler targets (hex, "
                 "comma-separated) to skip on render-only passes");
-// docs/pause-menu-fix.md, step 0.
+// docs/archived_docs/pause-menu-fix.md, step 0.
 ITC_FLAG_BOOL(log_input, false, "ITC",
               "Log the input manager's objects once a race, the pause signs on change, "
               "and the handlers run by pass type and pause sign, once a second");
@@ -749,7 +749,7 @@ void InputLog_PauseSigns() {
 namespace {
 
 // --log_input: the input manager's objects (layout in
-// docs/pause-menu-fix.md, "Input::Update"), once a race.
+// docs/archived_docs/pause-menu-fix.md, "Input::Update"), once a race.
 void LogInputManager(lifted::Regs& ctx, uint32_t manager) {
   constexpr uint32_t kLogicalPads = 8, kLogicalPadBytes = 196;
   constexpr uint32_t kPhysicalPads = 988, kPhysicalPadBytes = 212;

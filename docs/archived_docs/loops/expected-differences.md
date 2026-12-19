@@ -98,7 +98,7 @@ NaN groups below stay as recorded.
 169 groups named "... (expected to differ: the rewiring)", listed by name
 in `itc_recomp/src/harnesses/rewiring_expected.cpp` (the user's call,
 2026-11-16; the run itc_5635 has no other group differing). Since stage 3
-("Before E1: the rewiring" in `docs/rexglue-removal.md`) our native
+("Before E1: the rewiring" in `docs/archived_docs/rexglue-removal.md`) our native
 functions run on a register view that carries only a call's registers.
 Each group was checked to differ only in what the user's calls loosened,
 never in memory the game reads, r3 or f1:

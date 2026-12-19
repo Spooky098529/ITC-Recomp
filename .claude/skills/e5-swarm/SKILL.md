@@ -16,9 +16,9 @@ the swarm; only the lead's validation).
    not, stop and ask. The tree should be clean (`git status --short`):
    if it isn't, commit it as a WIP snapshot first (explicit paths, no
    `/home/` paths, push).
-2. Read `docs/loops/e5-loop.md`, section "Step 2 as a swarm" (where it
+2. Read `docs/archived_docs/loops/e5-loop.md`, section "Step 2 as a swarm" (where it
    stands, "To resume", what the lead does after), and the "For the
-   lead" notes it points to. `docs/e5-native.md` step 2 is the why.
+   lead" notes it points to. `docs/archived_docs/e5-native.md` step 2 is the why.
 
 ## Run
 
@@ -38,8 +38,8 @@ the swarm; only the lead's validation).
 ## If it stops (a usage limit, an error)
 
 1. Commit the tree as a WIP snapshot (explicit paths, push).
-2. Update "Where it stands" in `docs/loops/e5-loop.md` (areas done and
-   left) and add the new reports to `docs/loops/e5-swarm-reports.md` (from
+2. Update "Where it stands" in `docs/archived_docs/loops/e5-loop.md` (areas done and
+   left) and add the new reports to `docs/archived_docs/loops/e5-swarm-reports.md` (from
    the Workflow's `journal.jsonl`: the latest `result` per area; no
    `/home/` paths), commit, push.
 3. Tell the user where it stopped and when the limit resets, and stop.
@@ -61,7 +61,7 @@ From the repo root, in order, fixing as you go:
    (no error lines; the race at the frame cap), `pkill -9 -x itc` after
    each; a frame dump (`--native_renderer_dump=<dir>`). A crash or a
    call to an address with no entry: find it in the log, fix, run again.
-5. Commit and push; update `docs/loops/e5-loop.md`, `docs/e5-native.md`
+5. Commit and push; update `docs/archived_docs/loops/e5-loop.md`, `docs/archived_docs/e5-native.md`
    (step 2's record) and CLAUDE.md's E5 line; then the lead's list in the
    loop file ("For the lead after the swarm": the measure's offset fault
    first). Report to the user what passed, what was fixed, and what's

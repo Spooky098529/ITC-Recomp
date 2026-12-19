@@ -2,7 +2,7 @@
 # Runs an attract race under Wine on D3D11's Windows 7 paths (no constant
 # buffer offsets, no flip model) with itc-compat.exe from the compat build,
 # then prints the log's path, errors and seconds at 30 ticks/s. The prefix is itc_recomp/out/wineprefix (DXVK in it:
-# docs/windows.md, "Testing under Wine").
+# docs/archived_docs/windows.md, "Testing under Wine").
 #
 #   itc_recomp/tools/wine_race.sh <seconds> [extra flags]
 #

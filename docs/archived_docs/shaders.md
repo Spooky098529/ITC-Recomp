@@ -1,7 +1,7 @@
 # Shaders
 
 **Note (2026-12-19):** the ports below are no longer drawn with. The
-shader rework's step 5 (2026-12-18, `docs/shader-rework.md`) deleted the
+shader rework's step 5 (2026-12-18, `docs/archived_docs/shader-rework.md`) deleted the
 renderer's table and fitting (`shader_ports.*`, `port_spirv.*`), the
 generated game shader headers and the vertex arena; the game draws with
 hand-written shaders by system in `src/native/glsl/scene/` (compiled by
@@ -11,15 +11,15 @@ in `src/native/glsl/game/` for reference, with the tool in
 how they were made and used.
 
 **In this repository (2026-11-26, `pc-renderer`):** this page and the work
-it describes come from SBX-Recomp (`../SBX-Recomp`, `docs/shaders.md` at
+it describes come from SBX-Recomp (`../SBX-Recomp`, `docs/archived_docs/shaders.md` at
 `b128953`; its author is OK with our using it): the tool
 (`itc_recomp/tools/shader_port/`), the ports (`src/native/glsl/game/`), the
 hand-written shaders (`materials/`, `post/`, `boot/`, `vertex/`), the
 renderer's table and fitting (`src/native/shader_ports.*`,
-`port_spirv.*`). What differs here (docs/pc-renderer.md, step 2):
+`port_spirv.*`). What differs here (docs/archived_docs/pc-renderer.md, step 2):
 
 - **The vertex fetches' fields come from the declaration** (since
-  2026-11-27, `docs/pc-renderer.md`, step 2). The graphics library's patch
+  2026-11-27, `docs/archived_docs/pc-renderer.md`, step 2). The graphics library's patch
   of a vertex shader's microcode for the bound declaration
   (`sub_822AE340`) no longer runs: the object's microcode stays the
   file's, and the renderer makes each fetch's instruction from the
@@ -50,7 +50,7 @@ renderer's table and fitting (`src/native/shader_ports.*`,
   base vertex is the draw's `vertexOffset`; the shaders' index remap (base,
   24-bit mask, the VGT_MIN/MAX clamp), index loads and the line loop's
   closing index are gone.
-- **PC inputs** (since 2026-11-27, `docs/pc-renderer.md`, step 2): the
+- **PC inputs** (since 2026-11-27, `docs/archived_docs/pc-renderer.md`, step 2): the
   shaders read no 360 register files or descriptors.
   - Vertex data is in the host's byte order (the vertex arena swaps each
     stream from its fetch constant's endian mode as it copies it in), so
@@ -79,7 +79,7 @@ renderer's table and fitting (`src/native/shader_ports.*`,
   dithered alpha. `--motion_blur_quality` and `--bloom_quality` stay
   (always 1, the game's).
 - Every shader is drawn from its GLSL; the SDK's translator isn't used
-  (since 2026-11-26, `docs/pc-renderer.md`, step 3): a shader with no GLSL,
+  (since 2026-11-26, `docs/archived_docs/pc-renderer.md`, step 3): a shader with no GLSL,
   or a draw its GLSL can't make (point sprites), stops the program, named
   (`ITC_DUMP_UNPORTED=<dir>` in the environment writes its microcode
   there, for `tools/shader_port`). `--native_shaders` and

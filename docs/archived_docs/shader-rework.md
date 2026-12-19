@@ -14,7 +14,7 @@ here is deleted since step 5.)
 
 Today the game's draw code still talks to the 360's device: for each draw it
 sets shader constants, textures, samplers and render states, and those calls
-are recorded into the 360-style command list (`docs/gpu-functions.md`, "The
+are recorded into the 360-style command list (`docs/archived_docs/gpu-functions.md`, "The
 path from the game to the GPU": ~2,200 indexed draws and ~50,000 state items
 a race frame, ~30,700 constant slots). Our renderer replays the list every
 frame and translates it into D3D11 or Vulkan calls.
@@ -53,7 +53,7 @@ Much of what was built since works around that replay:
   `docs/d3d11-backend.md`). The translated shaders stay in the repo, moved
   aside, until nothing draws with them.
 - **Interpolation** (superseded by step 7's delta time,
-  `docs/delta-time.md`, 2026-12-18; kept as the idea it was): a new one
+  `docs/archived_docs/delta-time.md`, 2026-12-18; kept as the idea it was): a new one
   for the new path once the queue is gone: the renderer has the camera and each moving
   object's transform from the game, so it blends those, not recorded
   constant blocks. Possibly in the shaders (the user's idea, 2026-12-17):
@@ -68,7 +68,7 @@ Much of what was built since works around that replay:
 ## The course first
 
 The course is the natural first system: merged objects
-(`docs/scenery-batches.md`) already gives it our own GPU data (each shape's
+(`docs/archived_docs/scenery-batches.md`) already gives it our own GPU data (each shape's
 vertices copied once, per-material index lists, textures in arrays by
 format). What's known of its path, and what's to map:
 
@@ -111,7 +111,7 @@ pass then open (`Passes`, `native/passes.h`), with the pass's targets and
 state. Removing the queue later only removes the markers.
 
 Later, not during this work (interpolation is set aside, "For whoever
-continues"): with the tick replay (`docs/tick-replay.md`), an in-between
+continues"): with the tick replay (`docs/archived_docs/tick-replay.md`), an in-between
 frame is the kept frame's backend calls replayed, so our draws' calls are
 kept with it; their buffers are ours and persistent, so before the kept
 frame is replayed the per-frame camera block and the moving objects'
@@ -145,7 +145,7 @@ them. No patches inside recorded blocks.
    stepped every frame by the frame's time, the rest of the game kept at
    its 30 Hz tick by an accumulator that replaces the frame pacer; no
    in-between frames to blend. The plan and the simulation's fixed-step
-   timers: `docs/delta-time.md`. (It replaced a new interpolation, blending
+   timers: `docs/archived_docs/delta-time.md`. (It replaced a new interpolation, blending
    the previous and current tick's values in the shaders: "The design".)
 
 ### Step 3 in detail (2026-12-18)
@@ -618,10 +618,10 @@ this before merging any unit.
   named in the checks of this page, no longer exists: the course is always
   merged, and the flag was removed 2026-12-19.) The Windows 7 PC
   (D3D11.0, where the constant copies cost most) through the runner
-  (`docs/windows.md`, "The Windows 7 runner"); its logs are written locally
+  (`docs/archived_docs/windows.md`, "The Windows 7 runner"); its logs are written locally
   and moved after a run (logging over the share made the game hitch).
 - **Related state on this branch:** frame pacing on Windows 7 with vsync
-  (`docs/known-issues.md`, "Microstutter while driving" and "Left on the
+  (`docs/archived_docs/known-issues.md`, "Microstutter while driving" and "Left on the
   Windows 7 PC"); per-frame costs `--log_frame_costs` (a tick frame ~6.5 ms
   on the render thread there, an in-between ~2 ms, when in-between frames
   were drawn from the kept frame); D3D11 call timing
@@ -657,7 +657,7 @@ the same last-bits difference; they go when their system moves).
 
 Mapped the same way (cars, shadows and projections, sprites and
 billboards, the HUD and UI movies, post effects) in
-`docs/shader-rework-systems.md`.
+`docs/archived_docs/shader-rework-systems.md`.
 
 ### Step 4's groundwork (2026-12-18)
 
@@ -900,7 +900,7 @@ Left:
   `docs/functions/` rows for the functions moved, ported or made named
   stops are not yet written (for the user's review).
 - **Step 6**, fewer uploads a frame (measured first; done), then **step 7**,
-  delta time (`docs/delta-time.md`; done and merged into `main` 2026-12-18,
+  delta time (`docs/archived_docs/delta-time.md`; done and merged into `main` 2026-12-18,
   `--delta_time`, off by default: without it frames above 30 fps still
   repeat the tick's frame).
 
@@ -1182,7 +1182,7 @@ projector and fit matrices over +144.
   39 and 24 px; a ~3-hour menu run with no errors or named stops); what's
   left in "Step 5's merges, checks and what's left (2026-12-18)".
 - 2026-12-18: `merged-objects` merged into `main` (4a6f0149) with step 7,
-  delta time (`docs/delta-time.md`), and its fixes (cbd704c7); the
+  delta time (`docs/archived_docs/delta-time.md`), and its fixes (cbd704c7); the
   interior accessories drawn through our draws and the D3D11 cars' unlit
   pixel shaders fixed (`accessory-draw`, bbe69101); less system memory
   (`mem-usage`, 49e36e86: the merged scenery's 360-layout vertex copy no

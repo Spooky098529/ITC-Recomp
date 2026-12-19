@@ -1,6 +1,6 @@
 # Step 4: the post effects drawn by our renderer
 
-Part of step 4 of `docs/shader-rework.md`, done the way step 3 did the course.
+Part of step 4 of `docs/archived_docs/shader-rework.md`, done the way step 3 did the course.
 The post effects are the glow (bloom) chain, the motion blur, the scene
 target's passes (the target filter), the color filter (the attract mode's
 filters) and the upscale draw. Step 4 put them behind `--scene_post_draws`;
@@ -151,7 +151,7 @@ Attract races, `--merge_draws=true --interpolate_draw_state=false
 ### What's left
 
 - **The fog** (PS `7436AD1E3A817843`): moved by the course's last draws
-  (`docs/shader-rework.md`, "Step 5, the course's last draws"). It wasn't
+  (`docs/archived_docs/shader-rework.md`, "Step 5, the course's last draws"). It wasn't
   the course set's model: a log of every shape `Model::DrawShape` and
   `SceneryModel::DrawShape` still recorded showed these 4 draws are the
   minimap's map (`minimap/draw.cpp`, `Drawer::Map`: four scenery models

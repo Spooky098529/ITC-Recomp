@@ -3,10 +3,10 @@
 **History (2026-12-19):** frame interpolation is gone. Its draw-state code
 (the kept frame, `interpolation/blend_state.*`, `interpolation/glow.cpp`)
 was deleted with the render command replay it was built on in the shader
-rework's step 5 (2026-12-18, `docs/shader-rework.md`, "Step 5's state").
+rework's step 5 (2026-12-18, `docs/archived_docs/shader-rework.md`, "Step 5's state").
 The game draws through our own lists (`src/draws/`). Races still pace to
 `--max_fps` with render-only passes, but frames above 30 fps repeat the
-tick's frame unless `--delta_time` (off by default, `docs/delta-time.md`)
+tick's frame unless `--delta_time` (off by default, `docs/archived_docs/delta-time.md`)
 steps the race simulation every frame. The flags and files named below
 no longer exist unless noted; the page is kept as the record of how it
 worked.
@@ -197,7 +197,7 @@ render-only passes it ran ~5x fast. Each case found is fixed in
 | The player's triangle on the minimap flashing where it overlaps other cars' (a frame divider: `0x826C5AA4` counts calls and wraps after 4, then steps the phase `0x826C5AA8`, which wraps after 5) | `sub_820F5740` | Both put back after the call on render-only passes (`--per_tick_minimap_blink`) |
 | Play time (a frame counter at `0x826C5B90`, which `sub_821109B8` turns into hours, minutes and seconds at 30 a second) | `sub_82107910` | One taken back before the call on render-only passes (`--per_tick_play_time`) |
 | UI movies: the HUD, including the race start countdown (a 240-frame movie, a beep at frames 60, 120, 180, 240) | `sub_8211D2F8`, with r4 = 0 (advance a frame and draw); r4 = 1 only draws | Replayed (below) (`--per_tick_ui_movies`) |
-| UI movies' adding animation tracks (the pause sub-menus' arrow slid ~5x as far): they write into the movie's nodes, outside the replayed bytes | `sub_825A0548`, inside `sub_8211D2F8` | A workaround for frame rates above 30: on render-only passes, adds whose target the update doesn't put back to the rest pose (`sub_82119B80`) are skipped (`--per_tick_ui_movie_tracks`; `docs/pause-menu-fix.md`, "The sub-menus' arrow"; the track native since 2026-10-25, the override kept around it) |
+| UI movies' adding animation tracks (the pause sub-menus' arrow slid ~5x as far): they write into the movie's nodes, outside the replayed bytes | `sub_825A0548`, inside `sub_8211D2F8` | A workaround for frame rates above 30: on render-only passes, adds whose target the update doesn't put back to the rest pose (`sub_82119B80`) are skipped (`--per_tick_ui_movie_tracks`; `docs/archived_docs/pause-menu-fix.md`, "The sub-menus' arrow"; the track native since 2026-10-25, the override kept around it) |
 | The cockpit dials: the turbo gauge reads car + 704, which Draw's per-car update (`sub_820DAC68`) lowers by 1.0 every pass (set again only on ticks), so it fell to its rest angle; and blending the needles' matrices cut across the dials on fast swings | `sub_820E42E8`, `sub_820E45A8` (native, `src/hooks/cockpit_dials.cpp`) | Posed every pass from the tick's gauge values, on the car blended to the frame; replayed as live poses (`--native_cockpit_dials`; "The cockpit dials" under "What gets blended") |
 | The rival's logo in the rival intro cutscene (drawn during Update by handler `82159948`) | `sub_821594B8` (native override), `sub_82211A28` | On render-only passes the handler gets Update but only redraws the logo the logic pass drew (`--redraw_rival_logo`; "The rival logo at the race start" below) |
 
@@ -553,7 +553,7 @@ Three more things are blended, outside the products:
   light records and camera smoothed the road's lighting but not car
   bodies.
 
-**The cockpit dials** (`docs/cockpit-dial-interpolation.md`). A needle's
+**The cockpit dials** (`docs/archived_docs/cockpit-dial-interpolation.md`). A needle's
 world matrix is `(B * RotZ(angle)) * A * car`, turning about its spindle,
 away from its origin, so blending its matrix between ticks cut across the
 dial. The native dial updates hand the game the needle's tick pose (it
@@ -575,7 +575,7 @@ and target, and recorder world matrices), mostly for comparison.
 |---|---|
 | `--max_fps` | Frame rate cap in races; 0 = unlimited. |
 | `--interpolate_draw_state` | Blending on (default) or off. |
-| `--tick_replay` | (2026-12-04, `docs/tick-replay.md`.) `on` by default since 2026-12-04 (also in `itc.toml`): in races the main thread runs only logic passes and the render thread draws the in-between frames from the tick's kept frame; `off` runs a render-only pass of the game for every frame, as before; `check` compares the two. |
+| `--tick_replay` | (2026-12-04, `docs/archived_docs/tick-replay.md`.) `on` by default since 2026-12-04 (also in `itc.toml`): in races the main thread runs only logic passes and the render thread draws the in-between frames from the tick's kept frame; `off` runs a render-only pass of the game for every frame, as before; `check` compares the two. |
 | `--game_rand_by_tick` | (2026-11-22, E5 step 4.) Render-only passes don't advance the game's own random generator (`sub_82293568`, its seed at `0x82638188`), on by default: its seed is saved when a render-only pass starts and put back when the next pass starts (`GameMessages_SetRenderOnlyPass`). The camera shake (`camera_modes::ShakeRandom`) draws from it on every pass, so before, the number of frames drawn between ticks moved the draws after it: the race's traffic cars' random parts (`Car::SetModel`) changed with the frame rate. Found by `tick_replay.sh` (E5 step 4's batch 1: a build a little slower drew more frames). |
 | `--motion_blur` | The game's velocity-based motion blur (pixel shader `7EB16456AAD56CBA`), on by default; false leaves its one draw out, and the frame is as drawn, unblurred; since 2026-12-14 it also leaves out the velocity pass the blur reads (pixel shader `ECCA4F5E7E71FB5F`, the scene drawn again at half resolution, ~350-470 draws a frame: on the low-end PC's D3D11 driver, a large part of a frame's cost). Defined in `src/native/renderer.cpp` (2026-10-19, `beam-stepping`); it used to be SDK patch `0002`, for the emulated GPU only (removed: the plugin isn't shipped, and now always draws it). Its velocities come from the tick, so it smears a whole tick of motion at high frame rates; see `--motion_blur_by_tick`. |
 | `--glow` | (Gone with SDK patch 0001 in E4's step 7, 2026-11-16.) Emulated GPU only (the native renderer always draws the glow and ignores this flag): the game's light bloom (glow intensity c33.y of pixel shader `9750599DF5ED3B39`, the bloom combine), off by default there, as it leaves smears after camera switches. Patch `patches/rexglue-sdk/0001`. Turned on (with `--motion_blur=true`) when comparing the native renderer with the emulated GPU. |
@@ -602,7 +602,7 @@ and target, and recorder world matrices), mostly for comparison.
 | `--log_world_sprites`, `--log_single_sprites` | The world-space sprites as recorded. |
 | `--pair_by_object` | Pair the per-object recorder's products by position within groups alike but for their order (default on); see "What gets blended". |
 | `--log_moving_products` | Moving objects drawn out of step, event by event; see "What gets blended". |
-| `--motion_blur_by_tick` | The motion blur's previous view-projection (c100 x4, copied at `8213653C`) blended on render-only frames too (default on): the game copies it from the view's +8080 on logic passes and +8144 on others, the same matrix, and only the logic pass's copy was paired, so the blur's length jumped once a tick. `--log_motion_blur_velocity` logs the copies and uploads. See "Motion blur reads the 30 Hz tick" in `docs/native-renderer.md`. |
+| `--motion_blur_by_tick` | The motion blur's previous view-projection (c100 x4, copied at `8213653C`) blended on render-only frames too (default on): the game copies it from the view's +8080 on logic passes and +8144 on others, the same matrix, and only the logic pass's copy was paired, so the blur's length jumped once a tick. `--log_motion_blur_velocity` logs the copies and uploads. See "Motion blur reads the 30 Hz tick" in `docs/archived_docs/native-renderer.md`. |
 | `--camera_ids_ignore_depth_offset`, `--sticky_camera_ids` | Camera numbers and the cut check without the depth offset, and numbers kept by camera address while a projection drifts (default on); see "The headlight beam far from the origin". |
 | `--double_precision_blending` | Blend objects' and cameras' positions in double and multiply only their difference (default off): the blend's own jitter far from the origin from ~1 mm to ~0.01 mm, nothing visible. |
 | `--log_camera_copies` | Every 2 s: copies of cameras left unpaired between ticks, what the previous tick held at the same address (with the eye's movement, turn and scales for a renumbered one), new camera numbers and how many exist. |
@@ -732,7 +732,7 @@ before; the user saw the beam steady. What was learned:
   view-projection (c100 x4) was blended on logic frames only, so its
   length jumped once a tick (fixed on `beam-stepping`,
   `--motion_blur_by_tick`; see "Motion blur reads the 30 Hz tick" in
-  `docs/native-renderer.md`). The cameras refused far out (above) were
+  `docs/archived_docs/native-renderer.md`). The cameras refused far out (above) were
   ruled out first: a temporary inside `sub_82598768`, never drawn.
 
 Tried on the way, not kept:

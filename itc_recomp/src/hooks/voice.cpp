@@ -13,7 +13,7 @@
 // null. The voice thread's entry (sub_8257B5D8), whose override signaled its
 // start and ended (so Voice::Poll sub_8257AF30 never ran), went with the
 // engine: nothing makes the thread. See docs/functions/app-start-up.md and
-// system-services.md, and B5 in docs/rexglue-removal.md.
+// system-services.md, and B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "hooks/voice.h"
 #include "hooks/native_entry.h"

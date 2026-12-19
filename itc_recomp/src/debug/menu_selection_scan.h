@@ -1,5 +1,5 @@
 // Finds the pause menu's selection (--find_menu_selection), and the code that
-// moves it, by pass type (docs/pause-menu-fix.md).
+// moves it, by pass type (docs/archived_docs/pause-menu-fix.md).
 //
 // While paused, guest memory is compared over a render-only pass every
 // 300 ms. Words that change by a small integer step while a direction is

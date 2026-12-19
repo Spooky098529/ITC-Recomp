@@ -2,7 +2,7 @@
 // game's helper sub_822970A8 fills them (the string by RtlInitAnsiString's
 // rule). Plain C++: guest addresses are kept as plain values, and
 // src/hooks/object_attributes.cpp stores the results in guest memory, where
-// the kernel calls taking them read them. See B6 in docs/rexglue-removal.md.
+// the kernel calls taking them read them. See B6 in docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

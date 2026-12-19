@@ -1,4 +1,4 @@
-# The vertex shaders written by hand (see docs/shaders.md, "Hand-written
+# The vertex shaders written by hand (see docs/archived_docs/shaders.md, "Hand-written
 # shaders"): the game's shader name, the file it's made from, and the
 # defines. POSITION, NORMAL, ... name the vertex fetch each attribute is read
 # with (in the shader's order); the *_REG defines, the interpolator each

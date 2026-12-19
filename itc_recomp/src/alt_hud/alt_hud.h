@@ -1,6 +1,6 @@
 // The alternate HUD (AltHud::, the race HUD holder's object at +1004, a
 // second dashboard on UI movie 22) and the menu lists' release, as plain C++
-// (B7 in docs/rexglue-removal.md; the functions are in
+// (B7 in docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/alt-hud.md). As the race HUD object's
 // (src/race_hud_object/), these work on guest memory shared with the
 // recompiled code, with the originals' loads and stores in their order and

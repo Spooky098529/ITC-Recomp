@@ -145,7 +145,7 @@ ITC_SOUND_WORD(8259CE10, AudioEngineStart3D(ctx.r3.u32))
 ITC_SOUND_HOLDER_DELETE(82117AD8, WaveBankHolderDelete)
 ITC_SOUND_HOLDER_DELETE(82117B30, SoundBankHolderDelete)
 
-// For the fallback originals (docs/missing-functions.md): lifted code calls
+// For the fallback originals (docs/archived_docs/missing-functions.md): lifted code calls
 // these hand ports by address. Each leaves r3 as the original does; the
 // floats moved as the original's lfs and stfs.
 // BankPair::Release: r3 = the pair (left).

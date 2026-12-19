@@ -3,7 +3,7 @@
 The physics' unit tests (`itc_recomp/unit_tests/`, the target
 `itc_unit_tests`, since 2026-12-18 on `merged-objects`): the car physics'
 functions called directly, without the game, on cars made from scratch, to
-check delta time's forms (`docs/delta-time.md`) against the old fixed step
+check delta time's forms (`docs/archived_docs/delta-time.md`) against the old fixed step
 and to see which paths the tests reach. They run in a fraction of a second:
 no window, no game data, no other threads, no race.
 
@@ -359,7 +359,7 @@ Run together on 2026-12-18 the first suite (359 tests) failed 26: 14 were
 test mistakes (a stated bound that didn't allow an inherent difference),
 12 real step dependences or caused by one. Each fix is behind `DeltaStep()`
 or in code only `--delta_time` runs (the flag off's arithmetic bit for bit
-as before); `docs/delta-time.md`, "The unit tests", has the list.
+as before); `docs/archived_docs/delta-time.md`, "The unit tests", has the list.
 
 1. **The clutch's coupling was per substep** (`UpdateDrivetrain`): the
    solve closes the clutch squared's share of the engine-to-wheels gap each

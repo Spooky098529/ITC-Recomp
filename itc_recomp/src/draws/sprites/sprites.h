@@ -1,5 +1,5 @@
-// The sprites through our renderer (docs/shader-rework.md, steps 4 and 5;
-// docs/shader-rework-step4-sprites.md): the light glows' billboards
+// The sprites through our renderer (docs/archived_docs/shader-rework.md, steps 4 and 5;
+// docs/archived_docs/shader-rework-step4-sprites.md): the light glows' billboards
 // (LightGroups::Draw, Billboards::Record), the race overlays (light trails,
 // smoke, particles, sparks, light sprites, the marker above opponents:
 // SpriteList::Record, Sprite::Record), the marker's screen rectangle

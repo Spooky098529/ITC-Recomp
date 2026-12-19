@@ -182,7 +182,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82132FC8) {
   hooks::ScreenObjectDestroy(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 
 namespace {
 
@@ -267,7 +267,7 @@ ITC_DIRECT_ENTRY(82132960) {
   ctx.r3.u64 = so::MapClear(ctx.r3.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md): the originals of
+// For the fallback originals (docs/archived_docs/missing-functions.md): the originals of
 // the inserts and erases above call these tree helpers by address.
 
 // UvColumn::RotateLeft and RotateRight: r3 = the column, r4 = the node; r3
@@ -327,7 +327,7 @@ ITC_DIRECT_ENTRY(8212FD50) {
   ctx.r3.u64 = so::ColumnEraseSubtree(ctx.r3.u32, ctx.r4.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md): UvColumn::Find and
+// For the fallback originals (docs/archived_docs/missing-functions.md): UvColumn::Find and
 // UvMap::Find: r3 = the iterator out, r4 = the tree, r5 =
 // the key's address; r3 left as the iterator out. The original where the port
 // declines (where it traps) or off the allocation layer, as the file's others.
@@ -350,7 +350,7 @@ ITC_DIRECT_ENTRY(82130290) {
   StoreIterator(ctx.r3.u32, *it);
 }
 
-// For the fallback originals (docs/missing-functions.md): ports with no
+// For the fallback originals (docs/archived_docs/missing-functions.md): ports with no
 // adapter that lifted code calls by address.
 // ScreenObject::Release: r3 = the object; through its register step, as
 // ~ScreenObject's adapter decides (with the video output native).

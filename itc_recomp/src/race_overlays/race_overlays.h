@@ -1,4 +1,4 @@
-// The race overlays' update side as plain C++ (B7 in docs/rexglue-removal.md;
+// The race overlays' update side as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/race-overlays.md). The overlays are
 // guest objects shared with the recompiled code (their recordings, the
 // update loops that call these), so these work on guest memory (level 1 of
@@ -279,7 +279,7 @@ uint32_t ModelHasPoint(uint32_t model, int32_t index);
 // OverlayView::HasPoint (sub_82126A78): ModelHasPoint on the view's model.
 uint32_t OverlayViewHasPoint(uint32_t view, int32_t index);
 
-// Delta time (docs/delta-time.md, "Delta time fixes"): the car overlays'
+// Delta time (docs/archived_docs/delta-time.md, "Delta time fixes"): the car overlays'
 // model point `index` (4 to 7, the lamps) in world space as of now, placed
 // as CarOverlays::UpdateParticlesB places its emitter (its body matrix, the
 // axle shift), in `out`; `frame` is scratch guest stack (176 bytes, as

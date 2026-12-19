@@ -1,7 +1,7 @@
 # Calls into hand ports with no entry
 
 Branch `missing-functions` (from `main` at e4135872, 2026-11-28). The
-problem is in `docs/known-issues.md`, "Calls by address with no dispatch
+problem is in `docs/archived_docs/known-issues.md`, "Calls by address with no dispatch
 entry". In short, lifted code calls some functions by a constant address
 (`lifted::Call(0x821824A8, LIFTED_ARGS(...))`). An address with nothing in
 the dispatch table stops the program. Hand ports whose adapters were
@@ -162,7 +162,7 @@ An area's wrapper around `ITC_DIRECT_ENTRY` must keep DIRECT in its name.
    step exists, the shim is one line:
 
    ```cpp
-   // For the fallback originals (docs/missing-functions.md): lifted
+   // For the fallback originals (docs/archived_docs/missing-functions.md): lifted
    // ShowCarInfo sub_82182620 calls these three by address.
    ITC_DIRECT_ENTRY(82182388) { hooks::CarDealerSetNameTexts(ctx); }
    ITC_DIRECT_ENTRY(82182418) { hooks::CarDealerSetPriceTexts(ctx); }

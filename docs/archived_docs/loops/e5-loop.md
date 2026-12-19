@@ -1,7 +1,7 @@
 # E5 loop: describe an area's types, switch its code to them
 
-Instructions for running E5's steps 2 to 5 (`docs/e5-native.md`) area by
-area, as B7's loop did (`docs/loops/b7-loop.md`; its rules carried over by
+Instructions for running E5's steps 2 to 5 (`docs/archived_docs/e5-native.md`) area by
+area, as B7's loop did (`docs/archived_docs/loops/b7-loop.md`; its rules carried over by
 the user's call, 2026-11-16: precedent first, the user's limits per run).
 This file covers step 2 (the schema and named fields), step 3 (private
 objects to the host) and, drafted, step 4 (shared objects); step 5 gets
@@ -10,7 +10,7 @@ its section when it starts.
 The session running the loop (the **lead**) does no area's work itself: it
 hands each area to one subagent at a time, reads its report, checks it
 (the validation below), and goes on or halts. What a pass needs lives in
-the repo (this file, `docs/e5-native.md`, the schema, the function files,
+the repo (this file, `docs/archived_docs/e5-native.md`, the schema, the function files,
 commits), not in the session's memory.
 
 ## Settings
@@ -24,7 +24,7 @@ commits), not in the session's memory.
   field (named in the schema); listed in the run's summary for one review.
 - **Limit:** 3 areas a run, then the loop stops for the user's review
   (B7's precedent). Each run gets a summary,
-  `docs/loops/e5-loop-<date>-<time>.md`.
+  `docs/archived_docs/loops/e5-loop-<date>-<time>.md`.
 - **Precedent first:** follow the user's earlier calls for like cases;
   ask only new decisions, and wait instead of halting.
 
@@ -164,7 +164,7 @@ the fixes the checks call for.
   `/dev/uinput` couldn't open until then, the kernel upgraded without
   one): 124 s, no error lines.
 - The agents' reports (130 convert, the integration, 134 cross-area):
-  `docs/loops/e5-swarm-reports.md`, copied from the journal.
+  `docs/archived_docs/loops/e5-swarm-reports.md`, copied from the journal.
 - `lifted.md` and `functions.md` (rows not yet in an area) weren't in the
   swarm's list.
 
@@ -178,13 +178,13 @@ with
 - `args.cross_areas`: every area with a schema file
   (`ls itc_recomp/schema/*.toml`, the file names without `.toml`), so
   the Cross-area phase covers the areas converted earlier too (their first
-  pass's notes come from `docs/loops/e5-swarm-reports.md`).
+  pass's notes come from `docs/archived_docs/loops/e5-swarm-reports.md`).
 It runs 6 agents at a time (the user's call). If a usage limit stops it,
 commit the tree as a WIP snapshot, update "Where it stands" here and the
 reports file, and wait for the user before resuming (Workflow with the
 same `scriptPath`, `resumeFromRunId` and args replays the finished agents).
 When it finishes: the lead's validation (above), then this file and
-`docs/e5-native.md` updated.
+`docs/archived_docs/e5-native.md` updated.
 
 ### For the lead after the swarm
 
@@ -241,7 +241,7 @@ Left:
 
 ## Step 3: private objects to the host (draft, 2026-11-22)
 
-`docs/e5-native.md` step 3 is the why. A type moves when only one area's
+`docs/archived_docs/e5-native.md` step 3 is the why. A type moves when only one area's
 code touches it: it becomes a plain C++ struct in host memory, and its
 schema view (`schema::T`) reads that struct instead of guest memory, so
 code already switched to the views doesn't change. The user agreed the
@@ -252,7 +252,7 @@ outline (2026-11-22); the details below are a draft for review.
 1. **The state digest**: done (2026-11-22). `--state_digest` logs each
    race tick's racers (their body matrices and speeds); the pad is replayed
    by tick (`--pad_ticks_play`), lined up at each race's start, so two
-   runs match tick for tick (`docs/pad-replay.md` "By tick").
+   runs match tick for tick (`docs/archived_docs/pad-replay.md` "By tick").
    `tools/tick_replay.sh` plays `pad_recordings/race_test.ticks` and
    compares with `race_test.digest`, the baseline from the build before
    step 3. Menus aren't in the digest yet (only races).
@@ -421,7 +421,7 @@ name). The spec:
 ### The lead's check after each batch
 
 1. Commit the tree as a WIP snapshot (explicit paths, no `/home/` paths,
-   push), and add the batch's report to `docs/loops/e5-step3-reports.md`
+   push), and add the batch's report to `docs/archived_docs/loops/e5-step3-reports.md`
    (from the Workflow's `journal.jsonl`; what moved, what was skipped and
    why, the lifted concerns, proposed rows, notes).
 2. `python3 -I itc_recomp/tools/schema_gen.py`,
@@ -461,7 +461,7 @@ args, in the same session) only when the user's current message says to.
 
 - Groundwork done; the pilot (`Type2DialogData`) done, `98123e00`.
 - Batch 1 done and checked (2026-11-22): 6 types moved, 12 skipped
-  (`docs/loops/e5-step3-reports.md`); both replay races match. Only
+  (`docs/archived_docs/loops/e5-step3-reports.md`); both replay races match. Only
   `TitleLoadBlock` is on the replay's path; the other five are checked by
   the build only. Its proposed rows await the user's review.
 - `lift.py`'s `host_alloc` and `host_free`: done and checked (2026-11-22)
@@ -471,7 +471,7 @@ args, in the same session) only when the user's current message says to.
   free leave r3). Its first `tick_replay.sh` showed race 1 a tick late from
   tick 12: not the move (it never ran) but the replay's lineup, which
   didn't cover the race's own loads; fixed with a start mark
-  (`docs/pad-replay.md`, "By tick"), the recording and baseline made again,
+  (`docs/archived_docs/pad-replay.md`, "By tick"), the recording and baseline made again,
   then both races matched twice.
 - Batch 2 done and checked (2026-11-22): 2 types moved (`PauseMenuData`,
   `PauseMenu4Data`, both seen in the replay), 18 skipped; both replay
@@ -504,7 +504,7 @@ args, in the same session) only when the user's current message says to.
 
 ## Step 4: shared objects (2026-11-22)
 
-`docs/e5-native.md` step 4 is the why. The user's call (2026-11-22): the
+`docs/archived_docs/e5-native.md` step 4 is the why. The user's call (2026-11-22): the
 goal is guest memory out of the picture; the lead takes its own
 recommendations below (the open points at the end, now decided) and goes
 ahead.
@@ -740,7 +740,7 @@ Step 3's ("The lead's check after each batch"), plus:
   proposed to the user first), then `check_function_statuses.py`;
 - `tools/e5_status.py` (the plan's "Tracking"; written in the groundwork
   if the user wants it now): the counts after each wave, in
-  `docs/e5-native.md`.
+  `docs/archived_docs/e5-native.md`.
 
 ### Decided (2026-11-22)
 
@@ -832,7 +832,7 @@ model), then the lead's build, checks and fixes:
   traffic's random parts moved with the frame rate and the load times
   (found by logging each draw's caller in both builds). Fixed:
   `--game_rand_by_tick` (on by default) and the replay's line-up at each
-  race's start (`docs/pad-replay.md`); the baseline made again from the
+  race's start (`docs/archived_docs/pad-replay.md`); the baseline made again from the
   pilot's build with both. Things tried and ruled out on the way: the
   moved types one unit at a time, `rand` (identical), zero-filled heap
   blocks (no effect).
@@ -857,7 +857,7 @@ logged with its caller). The script: `itc_recomp/tools/workflows/e5-step4-swarm.
 `args`: `{"units": [{name, types, embedded, areas, files}]}`; one agent
 per unit, 6 at a time, and never two units sharing a file at once (the
 script holds each running unit's files). Agents edit only (the rules of
-step 3's swarm); their reports go into `docs/loops/e5-step4-reports.md`.
+step 3's swarm); their reports go into `docs/archived_docs/loops/e5-step4-reports.md`.
 
 ### The swarm's groundwork (done 2026-11-24, before the swarm)
 
@@ -903,7 +903,7 @@ types, the modes' blocks).
 ### The swarm: done (2026-11-24)
 
 35 agents, one per unit (run `wf_46642786-785`, ~46 minutes); their
-reports in `docs/loops/e5-step4-reports.md`. Schema types by storage:
+reports in `docs/archived_docs/loops/e5-step4-reports.md`. Schema types by storage:
 host 38 -> 155, dual 54 -> 118, guest 1,845 -> 1,665. Nothing moved in
 four units, by their agents' reading: `TrackRouteFile` is file-backed
 (read in place by the archive: step 5, as its twin `TrackMeshFile`);
@@ -972,12 +972,12 @@ Rows proposed by the agents await the user's review (not written).
 
 ## Step 5 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 5 (the game's files): the user's go-ahead (2026-11-24), run as step 4's swarm was (one Workflow, 6
+`docs/archived_docs/e5-native.md` step 5 (the game's files): the user's go-ahead (2026-11-24), run as step 4's swarm was (one Workflow, 6
 agents at a time, units sharing files never side by side, edits only, the
 lead's validation once at the end). The script:
 `itc_recomp/tools/workflows/e5-step5-swarm.js`, `args`:
 `{"units": [{name, loaders, types, hint, files}]}`; reports in
-`docs/loops/e5-step5-reports.md`.
+`docs/archived_docs/loops/e5-step5-reports.md`.
 
 ### The ground
 
@@ -1028,7 +1028,7 @@ outside `Archive::Load`.
 ### The swarm: done (2026-11-24)
 
 17 agents (run `wf_82bd95ee-2bf`; stopped once at the usage limit after 9
-units, resumed); reports in `docs/loops/e5-step5-reports.md`. Schema types
+units, resumed); reports in `docs/archived_docs/loops/e5-step5-reports.md`. Schema types
 by storage: blob 0 -> 37, host 155 -> 193, dual 118 -> 132, guest 1,665 ->
 1,590. In PC memory now: the car models' files, the car parameters, the
 data tables, the strings, the sound and wave banks (our FFmpeg reads the
@@ -1058,7 +1058,7 @@ pause menu included); a frame dump (normal).
 
 ## Step 6 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 6 (control flow and threads), the user's call (2026-11-24, as a swarm too).
+`docs/archived_docs/e5-native.md` step 6 (control flow and threads), the user's call (2026-11-24, as a swarm too).
 
 ### Groundwork: the stacks in PC memory (done 2026-11-24, `db5a8a0d`)
 
@@ -1086,12 +1086,12 @@ calls whose answer is a plain host operation called directly; float mode
 switches kept only where a result depends on them. The script:
 `itc_recomp/tools/workflows/e5-step6-swarm.js`, `args`:
 `{"units": [{name, areas, files}]}`; reports in
-`docs/loops/e5-step6-reports.md`. The lifted code's import calls (each
+`docs/archived_docs/loops/e5-step6-reports.md`. The lifted code's import calls (each
 through `lifted::Import`'s lookup) are a `lift.py` change, the lead's.
 
 ### The swarm: done (2026-11-24)
 
-16 agents (run `wf_aa92f2e9-852`); reports in `docs/loops/e5-step6-reports.md`:
+16 agents (run `wf_aa92f2e9-852`); reports in `docs/archived_docs/loops/e5-step6-reports.md`:
 282 changes (frames' slots only the port used made C++ locals, empty
 pass-through frames dropped, import calls straight to our answers, float
 mode switches dropped where nothing depends on them), 124 kept (slots
@@ -1110,7 +1110,7 @@ lifted code's float mode switches are as the original made them.
 
 ## Step 7 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 7 (the renderer's memory), the user's call (2026-11-24, as another swarm).
+`docs/archived_docs/e5-native.md` step 7 (the renderer's memory), the user's call (2026-11-24, as another swarm).
 
 ### Groundwork: the physical memory out of guest memory (done 2026-11-24, `3987bc46`)
 
@@ -1136,11 +1136,11 @@ surfaces, the lifted direct allocations) into blobs; the image loaders
 step 5 left (their files' buffers blobs where the pixels are copied out
 before the renderer reads them). The script:
 `itc_recomp/tools/workflows/e5-step7-swarm.js`; reports in
-`docs/loops/e5-step7-reports.md`.
+`docs/archived_docs/loops/e5-step7-reports.md`.
 
 ### The swarm: done (2026-11-24)
 
-7 agents (run `wf_21df284c-eb9`); reports in `docs/loops/e5-step7-reports.md`.
+7 agents (run `wf_21df284c-eb9`); reports in `docs/archived_docs/loops/e5-step7-reports.md`.
 Out of physical memory into blobs: the sound buffers (the race's slot wave
 banks, the effects bank pair's, `BankPair::Load`'s), the course scenery's
 blocks (the manager, the draw lists, the visible areas, the course set's
@@ -1158,12 +1158,12 @@ The guest mapping's scaffolding (`memory/mapping.cpp`: the 4 GB
 reservation, the memory file and its views, now holding only the heap and
 the image) waits for step 8, the user's call (2026-11-24): then the heap
 and the image become blocks of their own, translated as the physical
-memory is, and the reservation goes (`docs/e5-native.md`, step 9, added
+memory is, and the reservation goes (`docs/archived_docs/e5-native.md`, step 9, added
 to the plan the same day).
 
 ## Step 8: the image's data compiled in (2026-11-24)
 
-`docs/e5-native.md` step 8, done directly (the user's go-ahead,
+`docs/archived_docs/e5-native.md` step 8, done directly (the user's go-ahead,
 2026-11-24). `itc_recomp/tools/image_data.py <default.xex>` (on the
 developer's machine; Python with the `cryptography` package for AES)
 decrypts the player's `default.xex`, checks its SHA-1, and writes its
@@ -1195,7 +1195,7 @@ itself).
 
 ## Step 9 as one swarm (2026-11-24)
 
-`docs/e5-native.md` step 9 (the heap and the image out of the guest
+`docs/archived_docs/e5-native.md` step 9 (the heap and the image out of the guest
 mapping), the user's call (2026-11-24, as a swarm).
 
 ### Groundwork: the heap and the image in blocks of their own (done 2026-11-24, `95c5f19f`)
@@ -1229,11 +1229,11 @@ host pointers, a host pointer for one address walked to another, spans
 leaving their block) and converts each site to `guest.h`'s calls, the same
 bytes in the same order. The script:
 `itc_recomp/tools/workflows/e5-step9-swarm.js`, `args`:
-`{"units": [{name, files}]}`; reports in `docs/loops/e5-step9-reports.md`.
+`{"units": [{name, files}]}`; reports in `docs/archived_docs/loops/e5-step9-reports.md`.
 
 ### The swarm: done (2026-11-24)
 
-16 agents (run `wf_6f32ad81-49b`); reports in `docs/loops/e5-step9-reports.md`.
+16 agents (run `wf_6f32ad81-49b`); reports in `docs/archived_docs/loops/e5-step9-reports.md`.
 No unit had a site left to change: every hand port reaches memory through
 `guest.h` (the groundwork had converted the raw sites there were). Their
 notes, read by the lead: the remaining single-object spans through
@@ -1258,7 +1258,7 @@ the lifted code's 32-bit addresses).
 
 ## Step 10 as one swarm (2026-11-25)
 
-`docs/e5-native.md` step 10, the user's call (2026-11-24, as a swarm). What step 10 can remove now: `base`, the pointer every
+`docs/archived_docs/e5-native.md` step 10, the user's call (2026-11-24, as a swarm). What step 10 can remove now: `base`, the pointer every
 function took for the guest mapping, which since step 9 only stood for an
 unmapped range. Everything else step 10 lists (`guest.h`'s 32-bit
 addresses, `lifted::Call` and the dispatch table, the lifted runtime) goes
@@ -1291,11 +1291,11 @@ agents fix them by reading (no builds), restoring anything the codemod
 dropped that wasn't the guest base. The script:
 `itc_recomp/tools/workflows/e5-step10-swarm.js`, `args`:
 `{"units": [{name, files, errors_file}]}`; reports in
-`docs/loops/e5-step10-reports.md`.
+`docs/archived_docs/loops/e5-step10-reports.md`.
 
 ### The swarm: done (2026-11-25)
 
-8 agents (run `wf_4fc71676-c70`); reports in `docs/loops/e5-step10-reports.md`.
+8 agents (run `wf_4fc71676-c70`); reports in `docs/archived_docs/loops/e5-step10-reports.md`.
 They fixed what the codemod couldn't: views and calls built with a literal
 `nullptr` base, function pointer types and template instantiations still
 naming `uint8_t*`, braced view returns the explicit constructor refuses, an

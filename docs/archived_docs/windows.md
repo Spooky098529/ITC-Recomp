@@ -38,7 +38,7 @@ branch, merged into `main` 2026-10-16.
   folder needs a copy of the Linux one for the tick replay (without, a new
   career goes to the car dealer, which stopped at `82182770`, a lifted call
   with no dispatch table entry; fixed 2026-11-28, the dealer's calls given
-  entries, not yet driven with no save: `docs/known-issues.md`).
+  entries, not yet driven with no save: `docs/archived_docs/known-issues.md`).
 
 Before the E steps (SDK era):
 
@@ -854,7 +854,7 @@ main thread ~-1.6 ms. Estimates:
 - Splitting the render thread (work out / D3D11 submit): moves ~5.8 ms
   (backend calls and present) off it, render ~14.5 ms, but then the main
   thread (18.3 ms) limits: ~55 fps, and the spare core is NVIDIA's thread's.
-- The tick replay (`docs/tick-replay.md`): on in-between frames, skips the
+- The tick replay (`docs/archived_docs/tick-replay.md`): on in-between frames, skips the
   game's Draw step (7 ms on the main thread) and most of our draws' work out
   (replay, draws, texture sets, ~11 ms on the render thread); the only one
   that frees both threads enough for 60, and the most work.
@@ -990,7 +990,7 @@ buffer binds a frame instead of 36. With no way to weigh the two here, they
 were dropped. (While testing them the glow smeared at high frame rates;
 that turned out to be `main`'s own, the glow's history losing its fade to
 16-bit unorm rounding, fixed in f6ecdea3: "The glow's smear at high frame
-rates" in `docs/native-renderer.md`.)
+rates" in `docs/archived_docs/native-renderer.md`.)
 
 Checked under Wine with DXVK (`itc-compat.exe`, `--renderer=d3d11
 --d3d11_as_windows_7`): attract races at 144 fps, uncapped, without the

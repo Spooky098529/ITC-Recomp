@@ -316,7 +316,7 @@ ITC_NATIVE_ENTRY(8217FE60, ITC_FLAG(native_front_end_car_draw)) {
 // (GarageStage::Command), GarageAnims::Turn sub_82179D78, Open sub_82179DF0
 // and Close sub_82179EA8 (GarageAnims::Run).
 
-// For the fallback originals (docs/missing-functions.md): the ports above
+// For the fallback originals (docs/archived_docs/missing-functions.md): the ports above
 // with no adapter, called by address from lifted code, through their
 // register steps (the originals where the steps fall back).
 ITC_DIRECT_ENTRY(820C8480) {

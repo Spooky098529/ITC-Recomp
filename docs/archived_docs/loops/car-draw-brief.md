@@ -20,10 +20,10 @@ put them) and follow their structure, flag and harness.
   adapters, American English, no absolute paths in the repo, stage only
   your own files by path, commit before any revert, find problems with
   logs not guesses).
-- `docs/loops/b7-loop.md`: "The migration agent" (with "Comparing floats"
+- `docs/archived_docs/loops/b7-loop.md`: "The migration agent" (with "Comparing floats"
   and "Removing an adapter"), "The tooling", "Rules that still hold",
   "When to halt", "Precedent first". Follow them exactly.
-- `docs/rexglue-removal.md`: "How a native override is written and
+- `docs/archived_docs/rexglue-removal.md`: "How a native override is written and
   checked" and "Checking with a harness".
 - `docs/functions/car-draw.md`: the intro (the wraps and the behavior to
   match) and your functions' rows. The status definitions are at the top.

@@ -586,7 +586,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820F1208) {
   ctx.r3.u64 = SceneryModelDestruct(calls, ctx.r1.u32, ctx.r3.u32, ctx.r4.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md): hand ports with
+// For the fallback originals (docs/archived_docs/missing-functions.md): hand ports with
 // no adapter that lifted/originals.cpp calls by address.
 // SceneryConfig::ModelAsset: r3 = the configuration, r4 = an area, r5 = a
 // model; -1 as li r3,-1 leaves it.
@@ -653,7 +653,7 @@ ITC_DIRECT_ENTRY(82146A38) { ctx.r3.u64 = FindAnimationByTexture(ctx.r3.u32, ctx
 // Animation::Advance: r3 = the animation, left in r3.
 ITC_DIRECT_ENTRY(82146AC0) { AdvanceAnimation(ctx.r3.u32); }
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round (2026-11-28), lifted code calling these hand ports by
 // address.
 // AreaModel::Parse: r3 = the model. As AreaModel::OnLoaded's condition.

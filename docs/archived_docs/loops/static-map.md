@@ -1,6 +1,6 @@
 # B7's static map
 
-Made by `itc_recomp/tools/static_map.py` on every run; never edit it by hand (run the tool again). What it reads, how edges are found and its gaps: the tool's docstring and "The static map" in `docs/coverage.md`.
+Made by `itc_recomp/tools/static_map.py` on every run; never edit it by hand (run the tool again). What it reads, how edges are found and its gaps: the tool's docstring and "The static map" in `docs/archived_docs/coverage.md`.
 
 Made 2026-11-16 at commit `ec9c86b4` (`rexglue-removal-project`).
 

@@ -2,11 +2,11 @@
 // physical views is recorded once it's done (range, caller, a sequence
 // number), so the texture cache reloads the textures it wrote
 // (Buffers_TakeNewWrites, Buffers_NewestWrite; see "Buffers" in
-// docs/native-renderer.md).
+// docs/archived_docs/native-renderer.md).
 //
 // With --native_renderer_log_physical_writes, for the hypothesis that what
 // the GPU reads only changes on logic passes ("Hypothesis to test: the
-// mirrors updated once a tick" in docs/native-renderer.md): each memcpy into
+// mirrors updated once a tick" in docs/archived_docs/native-renderer.md): each memcpy into
 // the physical views, with its thread, pass and caller, checked against the
 // vertex and index ranges drawn around it and the textures the cache holds.
 // Every 5 s, a summary by caller.

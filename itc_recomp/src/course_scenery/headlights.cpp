@@ -6,7 +6,7 @@
 // 640-byte frame keeps the original's temporaries at their offsets (its
 // callees read them by guest address); its callees' plain C++ runs inside
 // the checks their diagnostics' wraps put around the originals. The
-// projectors' chunks aren't recorded (step 5, docs/shader-rework.md): their
+// projectors' chunks aren't recorded (step 5, docs/archived_docs/shader-rework.md): their
 // matrices go straight to our course draws.
 
 #include "course_scenery/course_scenery.h"
@@ -257,7 +257,7 @@ uint64_t Recorder::Run(uint32_t description) {
       // The original's chunk set vertex c(0x77 + 4 x slot) x4 to the
       // projector at key 150 (371 for the second camera pass): handed
       // straight to our course draws (draws/course_frame.h), nothing
-      // recorded (step 5, docs/shader-rework.md).
+      // recorded (step 5, docs/archived_docs/shader-rework.md).
       {
         float fs[16];
         guest::LoadWords(out, 16, reinterpret_cast<uint32_t*>(fs));

@@ -1,4 +1,4 @@
-// The car parts' lit materials (docs/shader-rework.md, step 4: the cars),
+// The car parts' lit materials (docs/archived_docs/shader-rework.md, step 4: the cars),
 // pixel stage: ambient, diffuse and specular light from the directional and
 // point lights, a color texture or two, and an optional environment map.
 // Written for our draws: the scene (block 0: the view, the eye, the lights,

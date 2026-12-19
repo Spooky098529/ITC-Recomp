@@ -1,4 +1,4 @@
-// The lift sweep's prototype (docs/loops/lift-sweep.md, src/lifted/) against
+// The lift sweep's prototype (docs/archived_docs/loops/lift-sweep.md, src/lifted/) against
 // the recompiled functions. Each case fills a 64 KiB block of our own with
 // random words from the case's seed: all of them addresses in its first 4
 // KiB (so fields read through them stay in the block). The argument

@@ -754,7 +754,7 @@ ITC_SAVE_INTERFACE_ADAPTER(820A5BE8, SlotSaveStepSteps)
 ITC_SAVE_INTERFACE_ADAPTER(820A5E68, SlotLoadStepSteps)
 ITC_SAVE_INTERFACE_ADAPTER(820A6010, SlotDeleteStepSteps)
 
-// For the fallback originals (docs/missing-functions.md): the interface's
+// For the fallback originals (docs/archived_docs/missing-functions.md): the interface's
 // wrappers (their steps fall back to the lifted original on a decline) and
 // the display name's copy.
 ITC_DIRECT_ENTRY(820A0018) { hooks::SaveInterfaceSlotStateOf(ctx); }
@@ -764,7 +764,7 @@ ITC_DIRECT_ENTRY(820A0428) { hooks::SaveInterfaceSaveAt(ctx); }
 ITC_DIRECT_ENTRY(820A0510) { hooks::SaveInterfaceLoad(ctx); }
 ITC_DIRECT_ENTRY(8228F780) { hooks::SaveInterfaceSlotOfController(ctx); }
 ITC_DIRECT_ENTRY(82295D48) { hooks::SaveInterfaceCopyDisplayName(ctx); }
-// For the fallback originals (docs/missing-functions.md): the rest of the
+// For the fallback originals (docs/archived_docs/missing-functions.md): the rest of the
 // interface's wrappers, the save layer's, and the save devices' set-up,
 // teardown and overlapped wait (their register steps above).
 ITC_DIRECT_ENTRY(820A0208) { hooks::SaveInterfaceRequestDevice(ctx); }

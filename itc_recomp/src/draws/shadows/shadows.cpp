@@ -28,7 +28,7 @@
 #include "vehicle_accessors/vectors.h"
 
 ITC_FLAG_BOOL(scene_shadows_log, false, "ITC",
-              "docs/shader-rework-step4-shadows.md: log the shadow passes' draws (keys, the "
+              "docs/archived_docs/shader-rework-step4-shadows.md: log the shadow passes' draws (keys, the "
               "shapes dropped, meshes) every 300 frames");
 
 namespace draws::shadows {
