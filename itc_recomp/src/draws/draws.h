@@ -273,7 +273,7 @@ void AddOp(uint32_t list, const PassOp& op);
 // at the hand-over (the course's projection textures); null when not there.
 Draw* AddedDraw(uint32_t list, uint32_t index);
 // A chunk of `lists` (drawn in that order), its number (never 0) to hand
-// to the render queue (RenderQueue::Add) where the game's chunk of render
+// to the draw order (draws::DrawOrder::Add, the game's RenderQueue::Add) where the game's chunk of render
 // commands went.
 uint32_t NewChunk(std::initializer_list<uint32_t> lists);
 // The chunk the game's record keeps open while it records (the post

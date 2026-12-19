@@ -19,9 +19,9 @@
 // pair changes nothing (the device's own reference keeps the count above 0
 // throughout), so both are skipped; the rest of the call runs as before.
 // How many calls bind the same shader is logged every 5 s. SetVertexShader
-// is native since the B7 loop (src/graphics/device_shaders.cpp, which skips
-// the pair itself); its adapter (src/hooks/device_shaders.cpp) marks the
-// shader here only for the recompiled fallback.
+// was native since the B7 loop, skipping the pair itself; since 2026-12-19
+// the device's setters are no-op entries (src/hooks/graphics_dropped.cpp)
+// and nothing marks a shader here.
 //
 // --refcount_global_lock=true runs the library's own functions instead
 // (for the recompiled callers; native callers, src/graphics/, call

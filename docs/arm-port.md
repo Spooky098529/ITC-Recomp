@@ -170,10 +170,10 @@ libraries run at 16 KB.
 
 - **The dropped barriers.** The recompiler turned the original's `sync` and
   `eieio` into comments: 20 sites in 16 functions, mostly in the graphics
-  library around writes the GPU read, which are dropped now. Only two run
-  in play: `Device::ReleaseThreadOwnership` (`sub_8229DA10`) already has a
-  release fence, and `Resource::Unlock` (`sub_822A6630`) had a `sync` after
-  a cache flush the port dropped. The rest are in code that's been
+  library around writes the GPU read, which are dropped now. Only one runs
+  in play: `Resource::Unlock` (`sub_822A6630`) had a `sync` after a cache
+  flush the port dropped. (`Device::ReleaseThreadOwnership` `sub_8229DA10`
+  had a release fence; it's a no-op since 2026-12-19.) The rest are in code that's been
   replaced, dropped or is never called. No fence has been added, and
   nothing seen on the handheld pointed at one. The full list is in the
   archived doc.

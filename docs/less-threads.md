@@ -22,13 +22,14 @@ the only host priority change is native audio's `THREAD_PRIORITY_HIGHEST` on
 Windows (`audio/native_audio.cpp:248-253`).
 
 The game's threads come from `ExCreateThread` (`threads.cpp:222-267`, a
-detached `std::thread` each), called from three places only:
+detached `std::thread` each), called from two places only:
 
 - `CreateThread` `sub_825BA380` (`frame_driver/thread.cpp:39-60`, through
   `Thread::Begin` `sub_8258DF18`);
-- `XAudioEngine::Init` `sub_8245C198` (`xaudio/engine.cpp:1170-1190`);
-- `Device::CreateWorkers` `sub_822B6D70` (`graphics/predicated_tiling.cpp:131-170`,
-  called from Device::Init's override, `hooks/graphics_device.cpp:228-237`).
+- `XAudioEngine::Init` `sub_8245C198` (`xaudio/engine.cpp:1170-1190`).
+
+A third, `Device::CreateWorkers` `sub_822B6D70` (the tiling worker, row 16),
+went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
 
 | # | Thread | Where | In a race | Verdict |
 |---|---|---|---|---|
@@ -46,12 +47,12 @@ detached `std::thread` each), called from three places only:
 | 12-13 | Worker pool 2, two threads | `framework/framework.cpp:482-520` | Idle (morph blends now run inline, `car_draw/morph.cpp:211-216`) | Could be one; no CPU cost |
 | 14 | XAudio master `sub_8245BE08` | `xaudio/engine.cpp:1028-1053` | Busy | Cut (item 2) |
 | 15 | XAudio worker `sub_8245BED0` | `xaudio/engine.cpp:1055-1066` | Busy | Cut (item 2) |
-| 16 | Predicated tiling worker `sub_822B69A8` | `graphics/predicated_tiling.cpp:179-201` | ~33 empty wakes a second | Cut (item 7) |
+| 16 | Predicated tiling worker `sub_822B69A8` | Removed 2026-12-19 (was `graphics/predicated_tiling.cpp`) | None: no longer made | Cut (item 7, done) |
 
 A race needs three busy threads (game main, render, one audio mixer) plus
 light ones (SDL's window and audio, the archive loader). Cuttable: XAudio's
-worker (and master), the D3D11 submit thread on 2 cores or fewer, the tiling
-worker.
+worker (and master) and the D3D11 submit thread on 2 cores or fewer (the
+tiling worker is gone, item 7).
 
 ## What to cut, by expected win on 2 cores
 
@@ -153,31 +154,23 @@ worker.
    (`backend.cpp:949-954`). Fix: a high-resolution waitable timer, or a
    D3D11.3 fence's event.
 
-7. **The tiling worker wakes for nothing.** Low, a tiny fix.
-   Device::Init still calls `CreateWorkers`
-   (`graphics/predicated_tiling.cpp:131-170`), which makes one thread
-   (priority 17 asked for). Its loop (`179-201`) waits with a 30 ms
-   timeout, takes a mutex, checks `flags2` bit 0x4 (nothing sets it) and
-   sleeps again: ~33 wakes a second. Its wake `sub_822B6A78` and job
-   `sub_822B6780` never run.
-
-   A correction to the old docs: the game's own `Device::BeginTiling`
-   `sub_825BED08` and `EndTiling` `sub_825BF200` (lifted copies in
-   `lifted/batch_030.cpp` and `lifted/batch_021.cpp`) are reached only
-   through the lifted `Command::BeginTiling` `sub_82590968` and
-   `Command::EndTiling` `sub_825909E8` (`lifted/originals.cpp`, entries in a
-   vtable in `image/image_data.cpp:7680`), and the menus' tiled view is
-   probably never drawn through them: it's our own pass ops from
-   `scene_target/scene_target.cpp:212-235`
+7. **Done (2026-12-19): the tiling worker is gone, with the rest of the
+   graphics library.** The survey found that `Device::Init` called
+   `CreateWorkers` `sub_822B6D70`, which made one thread whose loop woke
+   every 30 ms for nothing (~33 wakes a second; its wake `sub_822B6A78` and
+   job `sub_822B6780` never ran), and that the predicated tiling code was
+   unreachable apart from `CreateWorkers`: the menus' tiled view is our own
+   pass ops from `scene_target/scene_target.cpp`
    (`draws::frame::Chain::BeginTiling`/`EndTiling`, using only the tile
-   sizes from the game's display tiling data). So the tiling machinery in
-   `graphics/predicated_tiling.cpp` and `hooks/predicated_tiling.cpp` is
-   probably unreachable apart from `CreateWorkers`;
-   `docs/functions/predicated-tiling.md` is out of date on this. Fix:
-   `CreateWorkers` returns 1 at once (the path option bit 0x100 takes,
-   `predicated_tiling.cpp:134-136`; Device::Init stops on 0). Later, after a
-   log confirms the `Command` entries never run, delete the unreachable
-   tiling code, checking what in `graphics/` is still reached.
+   sizes from the game's display tiling data), and the game's own
+   `Device::BeginTiling` `sub_825BED08` and `EndTiling` `sub_825BF200` are
+   reached only through the lifted `Command::BeginTiling` `sub_82590968` and
+   `Command::EndTiling` `sub_825909E8`. Now the display set-up
+   (`hooks/video_mode.cpp`) makes the device as a zeroed block without
+   `Device::Init`, so no worker is made; `graphics/predicated_tiling.*` and
+   `hooks/predicated_tiling.*` were deleted, and the library's dead entries
+   (the worker's job among them) are named stops in
+   `hooks/graphics_unreached.cpp`.
 
 8. **Small or no change.**
    - Worker pool 2 could be one thread (idle, no CPU).
@@ -211,5 +204,5 @@ worker.
 
 ## Suggested order
 
-Items 1 and 2 first, then 3, then 5 and 6; 7 is tiny and can go any time.
+Items 1 and 2 first, then 3, then 5 and 6 (7 is done).
 Check each on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`.

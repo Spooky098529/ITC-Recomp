@@ -81,8 +81,8 @@ ITC_ACCESSOR_WORD(825C8388, DebugSwitchOff())
 ITC_ACCESSOR_WORD(820B6638, RigidBodyIsFixed(ctx.r3.u32))
 // RigidBody::Mass for lifted callers: the original's lfs f1, 4(r3) on
 // whatever r3 is, read by address. Besides rigid bodies, the lifted
-// RenderQueue::Partition (the replay's original, run only with
-// --native_render_queue=false) passes it its pass list items as the sort's
+// RenderQueue::Partition (the replay's original, no longer run since the
+// draw order replaced the replay) passed it its pass list items as the sort's
 // getter, so this entry doesn't go through RigidBody's view.
 ITC_ACCESSOR_FLOAT(820B6708, std::bit_cast<float>(guest::LoadU32(ctx.r3.u32 + 4)))
 // RigidBody::SetGravity, SetMass, SetCenterOfMass and SetFloat112

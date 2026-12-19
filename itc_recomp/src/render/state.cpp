@@ -53,7 +53,7 @@ void Whole() {
 // The blend as D3D's state builds it (the device's software copy, +11616,
 // and its enables): the fields at the blend control's places, kept so
 // separate alpha and blending turned on and off give what the device's
-// setters give (src/graphics/device_state.cpp).
+// setters gave (the graphics library's device, removed 2026-12-19).
 uint32_t g_blend_fields = 0x00010001;  // ONE, ADD, ZERO for color and alpha
 bool g_blend_enable = false, g_separate_alpha = false;
 

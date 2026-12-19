@@ -29,7 +29,8 @@ thread in `submit_thread.*`). The shaders are hand-written GLSL by system
 (`src/native/glsl/scene/`), compiled by `compile_scene.py` into
 `generated_scene_*.h` with SPIR-V and HLSL (SPIRV-Cross) side by side.
 The command list, its replay, `shader_ports.cpp`, `port_spirv.cpp`, the
-vertex arena and `generated_game_shaders.h` below are deleted.
+vertex arena and `generated_game_shaders.h` below are deleted, and the
+render queue is now `draws::DrawOrder` (`src/draws/draw_order.*`).
 
 What follows is how it was when this was written (2026-11-27).
 
@@ -37,7 +38,7 @@ What follows is how it was when this was written (2026-11-27).
 Above the seam, backend-neutral already:
 
 - the game's command list and its replay (`src/command_list/`,
-  `src/draws/draw_order.cpp`, `replay_commands.cpp`,
+  `src/graphics/render_queue.cpp`, `replay_commands.cpp`,
   `single_commands.cpp`);
 - `render::` (`src/render/state.{h,cpp}`): what the handlers set, as values
   (render states, blend, samplers, the bound shaders, declaration, streams,

@@ -461,7 +461,8 @@ critical sections; compat byte swaps; the heap's `std::hash<uint32_t>` maps
 
 Threads: the SDL UI thread, native audio (~188 mixes a second), SDL's audio
 device thread, XAudio's master and worker threads, tiling workers (30 ms
-timeout), the movie decoder (movies only) and the archive loader.
+timeout; removed 2026-12-19 with the graphics library's device), the movie
+decoder (movies only) and the archive loader.
 
 1. **Done (2026-12-19): each wait sleeps on its own condition variable.**
    A waiter record on the waiting thread's stack (its condition variable,
@@ -558,7 +559,8 @@ Found in a profile of an uncapped attract race (2026-12-19, every thread,
    (`FlushLightFiles`, 0.02%) are no longer a cost. What's left is the
    cost of about 420 draws a frame: each group builds a draw record, opens
    a list, makes its marker chunk and calls the render queue twice
-   (`scene_of` and the queue's `vtable_call`). Stopped here; the larger
+   (`scene_of` and the queue's `vtable_call`, which lands in
+   `draws::DrawOrder::Add` since the draw order work). Stopped here; the larger
    symbols at the top of the profile come first.
 
    **Later, maybe: merging the groups.** Shared by every group in a camera

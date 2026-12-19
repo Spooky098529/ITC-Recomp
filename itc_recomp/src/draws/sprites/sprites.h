@@ -155,7 +155,7 @@ void QueueLightFile(std::span<const std::pair<const uint8_t*, const uint8_t*>> s
 void ReleaseLightFiles();
 
 // A chunk of ours (draws/draws.h) holding only `list`, to hand to the
-// render queue (RenderQueue::Add).
+// draw order (draws::DrawOrder::Add).
 uint32_t RecordMarker(uint32_t list);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the

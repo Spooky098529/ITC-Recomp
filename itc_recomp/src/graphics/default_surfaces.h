@@ -1,8 +1,8 @@
 // The default render target and depth surface: plain host state in place of
-// the device object's slots. Device::SetUpDisplay (src/hooks/graphics_device.cpp)
-// makes both once at boot and hands them here; Device::GetRenderTarget and
+// the device object's slots. VideoOutput::SetUpDisplay
+// (src/hooks/video_mode.cpp, MakeDefaultSurfaces) makes both once at boot and hands them here; Device::GetRenderTarget and
 // GetDepthStencilSurface (src/graphics/resources.h) give them out. Their
-// callers (CameraPass::SetUpSurfaces, RenderQueue::Init) run once each at
+// callers (CameraPass::SetUpSurfaces, DrawOrder::SaveDefaultTargets) run once each at
 // boot, after SetUpDisplay and before anything else is bound, when the
 // device's slots held these two.
 
