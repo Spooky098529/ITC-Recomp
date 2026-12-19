@@ -69,6 +69,7 @@ struct ViewObject {
   std::unique_ptr<ImageObject> copy;
   std::vector<ComPtr<ID3D11RenderTargetView>> copy_targets;  // level x layer
   uint64_t copied = 0;  // the image's generation copied
+  uint32_t base_layer = 0;  // the image's layer the copy's first layer is
 };
 
 struct BufferObject {

@@ -40,19 +40,48 @@ class TextureCache {
   // calls that weren't answered from it. Before the table, each fetch
   // constant's last answer (fetch_constant: its index, 0-31).
   gpu::View* GetView(const uint32_t fetch[6], gpu::ImageType view_type, uint32_t fetch_constant);
-  // The fetch constant's texture's own image, loaded as GetView loads it
-  // (the merged course draws copy it into a texture array's layer): its
-  // format, size, levels and swizzle, and a number that changes whenever
-  // its contents may (a load, a reload, another image). False for a resolve
-  // destination, a cube or 3D texture, or one that can't be had.
+  // The fetch constant's texture's image, loaded as GetView loads it (the
+  // merged course draws copy it into a texture array's layer): its format,
+  // size, levels and swizzle, and a number that changes whenever its
+  // contents change (a load, a reload). `image` is its own, or (`in_layer`)
+  // the texture array whose layer `layer` holds it (MoveIntoLayer). False
+  // for a resolve destination, a cube or 3D texture, or one that can't be
+  // had.
   struct ImageInfo {
     gpu::Image* image = nullptr;
+    uint32_t layer = 0;
+    bool in_layer = false;
     gpu::Format format = gpu::Format::kUndefined;
     uint32_t width = 0, height = 0, levels = 0, swizzle = 0;
     gpu::Swizzle components[4] = {};  // its views' (the swizzle applied)
     uint64_t serial = 0;
   };
   bool GetImage(const uint32_t fetch[6], uint32_t fetch_constant, ImageInfo& out);
+
+  // A texture stored once (docs/textures.md, "Textures in layer arrays"):
+  // once a texture array's layer holds a copy of a texture (its serial),
+  // the texture's own image is let go and the texture is drawn from that
+  // layer (its views are views of the layer). The texture arrays (render
+  // thread, outside a render pass for the calls that copy) keep the cache
+  // told where those layers go:
+  // - MoveIntoLayer: `array`'s layer `layer` holds the texture of `fetch`
+  //   at `serial`: if it still has its own image, it lives in the layer from
+  //   now on. False if it stays as it is (a reload since, a texture that
+  //   can't live in a layer, one already in a layer).
+  // - LeaveLayer: the layer is about to be overwritten or dropped: a texture
+  //   living in it gets its own image again (a copy of the layer).
+  // - LeaveArray: the same for every layer of `array` (it's freed).
+  // - MoveArray: `array` made again as `to` (grown or trimmed), its layers
+  //   below `layers` copied over: the textures in them live in `to` (those
+  //   past it must have left first).
+  bool MoveIntoLayer(const uint32_t fetch[6], uint64_t serial, gpu::Image* array, uint32_t layer);
+  void LeaveLayer(gpu::Image* array, uint32_t layer);
+  void LeaveArray(gpu::Image* array);
+  void MoveArray(gpu::Image* array, gpu::Image* to, uint32_t layers);
+  // How many textures live only in a layer, and how many left one (copied
+  // back out, LeaveLayer) since the last call (for the log).
+  uint32_t TexturesInLayers() const;
+  uint64_t TakeLayerLeaves();
   // A sampler as the stage's state describes it (render::StageSampler), for
   // the texture in `fetch` (its level range; a cube map clamps to the edge).
   gpu::Sampler* GetSampler(const render::SamplerState& state, const uint32_t fetch[6]);

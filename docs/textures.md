@@ -12,7 +12,9 @@ uploaded ahead of their draws, and then their data's pages are given back
 to the system. Render targets resolved into textures ("resolve
 destinations") live in the same cache, as images of their own. When a
 race ends, every texture loaded from game memory is freed. The merged
-course draws copy cache images into per-class texture arrays. Samplers
+course draws copy cache images into per-class texture arrays, and a
+texture copied into a layer is then stored there only (its own image is
+freed, and its other draws sample the layer). Samplers
 are built from the game's sampler states, with the `texture_filtering`
 setting applied to the course's and cars' textures. The `texture_quality`
 setting can leave the top mip levels out of those textures for less video
@@ -205,10 +207,61 @@ The merged course draws sample stage 0 and 1 textures from a 2D array per
 texture class ([draws.md](draws.md)). `LayerArrays::View` gets each
 layer's source with `TextureCache::GetImage`, which loads the texture as
 `GetView` does and returns its image, format, size, levels, swizzle and a
-**serial**. The serial changes on every load or reload. The array copies
-the image into its layer (`CopyImageLayer`, all levels) when the image or
-serial changes. `GetImage` refuses resolve destinations and cube or 3D
-textures. Array images count as `gpu_memory::Kind::kLayerArray`.
+**serial**. The serial changes on every load or reload (every load gets a
+new one), so it alone says what a layer holds. The array copies the
+texture into its layer (`CopyImageLayer`, all levels) when the layer's
+serial isn't the texture's. `GetImage` refuses resolve destinations and
+cube or 3D textures. Array images count as
+`gpu_memory::Kind::kLayerArray`.
+
+### Stored once
+
+A texture copied into a layer (or found already up to date there) is then
+stored in the layer only (`TextureCache::MoveIntoLayer`): its own image is
+retired, and it **lives in the layer** (`Texture::home`, `home_layer`; the
+cache's `homes` map by array image and layer). Its views, for the draws
+that still sample it on its own (a material drawn unmerged: a group of
+one, a scrolling or animated material, `OwnCopyOf` shapes), are views of
+that one layer (`gpu::ViewDesc`'s `base_layer` and `layers`: Vulkan's
+`baseArrayLayer`, D3D11's `FirstArraySlice`, which Direct3D 10 views have
+too, so feature levels 10_0 and 10_1 take them). The cache's images were
+already 2D arrays of one layer, so the shaders and their bindings don't
+change. `GetImage` then answers the array's image and the layer
+(`in_layer`).
+
+Only a texture from memory with its base level (a reload writes every
+level), loaded, unchanged and with one layer moves in. A texture already living in one layer that another layer
+also needs (two texture objects with the same words, or two classes) is
+copied from its layer; from the same array, it's first given its own image
+back, so a copy never reads and writes one image.
+
+The arrays keep the cache told where their layers go, outside a render
+pass:
+
+- Before a layer is written, the texture living there (another object's,
+  released) leaves it (`LeaveLayer`): it gets its own image again, a GPU
+  copy of the layer, since an XPR texture's data may be gone from memory.
+- When an array is made again (grown or trimmed), the textures in layers
+  past the new size leave them first, and those in the layers kept move to
+  the new image (`MoveArray`; their views are made again).
+- When an array is freed (its class empty), every texture still living in
+  it leaves (`LeaveArray`).
+- A reload (a `memcpy` write) gives the texture a new image of its own to
+  load into; the array copies it in again and it moves back.
+- A texture retired (a race end, its XPR released, overwritten) just
+  leaves the `homes` map; its layer is the array's.
+
+Views of a layer are retired by the cache (`frames in flight` frames)
+before the array's image goes (8 frames). The binding table's answers are
+asked again whenever a texture moves (the generations move).
+
+This took the renderer's texture count from 136 to 104 MB at `high` (the
+course's merged textures held once), and VRAM from 400-405 to 364-370 MiB
+in a 720p attract race. In a race the log shows "N textures stored only in
+their layer (M moved in, K copied back out)" in the `--log_memory_use`
+line below; at a race end the count drops with the textures freed.
+
+### Sizes and sweeps
 
 An array is made for its class's used layers (one past the highest layer a
 texture holds) and about a quarter more, a multiple of 4 (exactly the used
@@ -236,7 +289,8 @@ answers no view for a class with no texture), so freeing its array can't
 change a frame.
 
 With `--log_memory_use`, every 5 s the log has "merged objects: arrays N,
-L layers (U in use), X MB; ... G grown, T trimmed, F freed", and, after
+L layers (U in use), X MB; S textures stored only in their layer (M moved
+in, K copied back out); ... G grown, T trimmed, F freed", and, after
 any array was made, grown, trimmed or freed or a race ended, a line per
 array: "class N: BC1 512x512, 10 levels, 40 layers, 33 in use (up to
 layer 36), 6.7 MB". Each trim and free is logged too. These lines show
@@ -259,7 +313,7 @@ kept textures can't be loaded again at another size.
 function of the fetch words alone, so every texture of a layer array's
 class (keyed by the words with the addresses masked) gets the same skip,
 and the arrays need no code of their own: they are sized from `GetImage`,
-which reports the smaller image. A texture is eligible when it is:
+which reports the smaller image (a texture stored in its layer is as small). A texture is eligible when it is:
 
 - loaded from memory (resolve destinations never are);
 - 2D with one layer, not a cube;
@@ -298,16 +352,18 @@ image samples the same way. CPU untiling, staging use and the XPR preload
 shrink with the textures. The disk cache holds only shaders, so it doesn't
 interact.
 
-Measured 2026-12-19 (attract race, fdinfo VRAM, the `less-vram` build):
+Measured 2026-12-19 (attract race, fdinfo VRAM, the `less-vram` build;
+"before" without the textures stored once in their layers):
 
-| `texture_quality` | 1280x720 | 1920x1080 | textures (renderer's count, 720p) |
-|---|---|---|---|
-| `high` | 400-405 MiB | 543-547 MiB | 136 MB, layer arrays 41 MB |
-| `medium` | 281-286 MiB | 425-429 MiB | 48 MB, layer arrays 12 MB |
-| `low` | 257-262 MiB | 402-407 MiB | 31 MB, layer arrays 5 MB |
+| `texture_quality` | 1280x720 | before | 1920x1080 (before) | textures (renderer's count, 720p) |
+|---|---|---|---|---|
+| `high` | 364-370 MiB | 400-405 MiB | 543-547 MiB | 104 MB (136 before), layer arrays 41 MB |
+| `medium` | 271-276 MiB | 281-286 MiB | 425-429 MiB | 39 MB (48 before), layer arrays 12 MB |
+| `low` | 253-258 MiB | 257-262 MiB | 402-407 MiB | 27 MB (31 before), layer arrays 5 MB |
 
 The state digest is the same at every setting (the game logic doesn't see
-it); `high`'s frames are identical to before.
+it); `high`'s frames are identical to before, and each setting's frames
+are identical with and without the textures stored once.
 
 ## Samplers and texture filtering
 

@@ -1903,9 +1903,12 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
   info.format = o.format;
   info.components = {component(desc.swizzle[0]), component(desc.swizzle[1]),
                      component(desc.swizzle[2]), component(desc.swizzle[3])};
+  const uint32_t base_layer = std::min(desc.base_layer, o.desc.layers - 1);
+  const uint32_t layers =
+      desc.layers ? std::min(desc.layers, o.desc.layers - base_layer) : o.desc.layers - base_layer;
   info.subresourceRange = {desc.depth_only ? VkImageAspectFlags(VK_IMAGE_ASPECT_DEPTH_BIT)
                                            : o.aspects,
-                           0, o.desc.levels, 0, o.desc.layers};
+                           0, o.desc.levels, base_layer, layers};
   VkImageView view;
   if (vk::vkCreateImageView(device_, &info, nullptr, &view) != VK_SUCCESS) {
     return nullptr;

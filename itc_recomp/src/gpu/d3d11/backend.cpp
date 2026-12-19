@@ -2890,7 +2890,19 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
   const bool depth = IsDepth(o.desc.format);
   D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
   srv.Format = depth ? DepthSampled(o.desc.format) : o.format;
-  auto dimension = [&](const ImageObject& of, D3D11_SHADER_RESOURCE_VIEW_DESC& d) {
+  // The layers seen (a 2D array's range, ViewDesc's base_layer and layers;
+  // every other kind all of them). Direct3D 10's views take a range too, so
+  // this holds at feature levels 10_0 and 10_1.
+  const bool layer_range =
+      desc.type == ImageType::k2DArray && o.desc.type == ImageType::k2DArray &&
+      o.desc.samples <= 1 && (desc.base_layer != 0 || (desc.layers && desc.layers < o.desc.layers));
+  const uint32_t base_layer = layer_range ? std::min(desc.base_layer, o.desc.layers - 1) : 0;
+  const uint32_t view_layers =
+      !layer_range  ? o.desc.layers
+      : desc.layers ? std::min(desc.layers, o.desc.layers - base_layer)
+                    : o.desc.layers - base_layer;
+  auto dimension = [&](const ImageObject& of, D3D11_SHADER_RESOURCE_VIEW_DESC& d,
+                       uint32_t first_layer) {
     const uint32_t levels = of.desc.levels, layers = of.desc.layers;
     if (desc.type == ImageType::k3D) {
       d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
@@ -2906,13 +2918,14 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
     } else if (desc.type == ImageType::k2DArray || layers > 1) {
       d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
       d.Texture2DArray.MipLevels = levels;
-      d.Texture2DArray.ArraySize = layers;
+      d.Texture2DArray.FirstArraySlice = first_layer;
+      d.Texture2DArray.ArraySize = layer_range ? view_layers : layers;
     } else {
       d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
       d.Texture2D.MipLevels = levels;
     }
   };
-  dimension(o, srv);
+  dimension(o, srv, base_layer);
   if (FAILED(device_->CreateShaderResourceView(o.resource.Get(), &srv, &v.srv))) {
     return nullptr;
   }
@@ -2932,8 +2945,10 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
                      int(o.desc.format), int(o.desc.type));
       }
     } else {
-      // The copy: the same shape, in a format it can be drawn into.
+      // The copy: the same shape (only the layers seen), in a format it can
+      // be drawn into.
       ImageDesc copy = o.desc;
+      copy.layers = view_layers;
       copy.format = IsCompressed(o.desc.format)  // (a decoded one too)
                         ? (o.desc.format == Format::kBC5 ? Format::kR8G8Unorm
                                                          : Format::kR8G8B8A8Unorm)
@@ -2945,10 +2960,11 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
         v.copy.reset(&Object(made));
         D3D11_SHADER_RESOURCE_VIEW_DESC copy_srv{};
         copy_srv.Format = v.copy->format;
-        dimension(*v.copy, copy_srv);
+        dimension(*v.copy, copy_srv, 0);
         v.copy->srv.Reset();
         device_->CreateShaderResourceView(v.copy->resource.Get(), &copy_srv, &v.copy->srv);
         v.swizzled = true;
+        v.base_layer = base_layer;
       }
     }
   }
@@ -2994,7 +3010,8 @@ void Backend::RefreshSwizzle(ViewObject& v) {
         continue;
       }
       constants.level = int32_t(level);
-      constants.layer = int32_t(layer);
+      // The source's layer: the copy holds only the view's layers.
+      constants.layer = int32_t(v.base_layer + layer);
       BeginOwnPass(target, area, swizzle_, &constants);
       ID3D11ShaderResourceView* view = from.srv_array.Get();
       context_->PSSetShaderResources(0, 1, &view);

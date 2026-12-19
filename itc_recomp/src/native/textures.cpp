@@ -24,6 +24,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "xenos_types.h"
 #include "base/flags.h"
@@ -907,7 +908,11 @@ struct TextureCache::State {
     Layout layout{};
     Format format{};
     xenos::Endian endian = xenos::Endian::kNone;
+    // Its own image; none while it lives in a texture array's layer (`home`,
+    // MoveIntoLayer: drawn from there, its own image let go).
     gpu::Image* object = nullptr;
+    gpu::Image* home = nullptr;
+    uint32_t home_layer = 0;
     uint64_t memory_size = 0;
     // With --log_gpu_memory: the second (State::now_s) it was last looked up
     // (with --native_renderer_cache_texture_bindings=false, last drawn).
@@ -953,6 +958,10 @@ struct TextureCache::State {
     std::chrono::steady_clock::time_point last_resolved{};
   };
   std::map<TextureKey, Texture> textures;
+  // Textures living in a texture array's layer (Texture::home), by the
+  // array's image and the layer.
+  std::map<std::pair<gpu::Image*, uint32_t>, TextureKey> homes;
+  uint64_t layer_leaves = 0;  // copied back out of a layer (TakeLayerLeaves)
   // Loaded textures' ranges by start address (with the longest range's
   // size, to find those overlapping a write), and memcpy's writes taken
   // this frame.
@@ -1080,6 +1089,14 @@ struct TextureCache::State {
   void LogWriteSummary();
 
   bool CreateTexture(Texture& texture);
+  // A texture from memory's own image's description (its size after
+  // --texture_quality's skip).
+  static gpu::ImageDesc OwnImageDesc(const Texture& texture);
+  // Its views retired (the image they view changes).
+  void RetireViews(Texture& texture);
+  // A texture living in a layer given its own image again: a copy of the
+  // layer (outside a render pass), or (copy false) an image to upload into.
+  bool LeaveHome(Texture& texture, bool copy);
   uint64_t Hash(const Texture& texture) const;
   gpu::View* GetSwizzledView(Texture& texture, uint32_t swizzle, gpu::ImageType natural);
   uint64_t upload_serial = 0;
@@ -1185,10 +1202,8 @@ void TextureCache::State::LogWriteSummary() {
   w = WriteStats{};
 }
 
-bool TextureCache::State::CreateTexture(Texture& t) {
+gpu::ImageDesc TextureCache::State::OwnImageDesc(const Texture& t) {
   const Layout& l = t.layout;
-  t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
-  t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
   gpu::ImageDesc desc;
   desc.type = t.resolved ? gpu::ImageType::k2D
               : l.cube   ? gpu::ImageType::kCube
@@ -1200,6 +1215,55 @@ bool TextureCache::State::CreateTexture(Texture& t) {
   desc.levels = t.levels;
   desc.usage = t.resolved ? gpu::kImageSampled | gpu::kImageColorTarget | gpu::kImageCopySource
                           : gpu::kImageSampled | gpu::kImageCopyDest | gpu::kImageCopySource;
+  return desc;
+}
+
+void TextureCache::State::RetireViews(Texture& t) {
+  Retired r{frame_number, gpu_memory::Kind::kTexture, nullptr, 0, {}};
+  for (const auto& [swizzle, view] : t.views) {
+    if (view) {
+      r.views.push_back(view);
+    }
+  }
+  t.views.clear();
+  if (!r.views.empty()) {
+    retired.push_back(std::move(r));
+  }
+}
+
+bool TextureCache::State::LeaveHome(Texture& t, bool copy) {
+  gpu::Image* image = backend->CreateImage(OwnImageDesc(t));
+  if (!image) {
+    ITC_LOG_ERROR("native renderer: couldn't create a {}x{} texture of format {} to take it out "
+                  "of its texture array's layer",
+                  std::max(t.layout.width >> t.skip, 1u), std::max(t.layout.height >> t.skip, 1u),
+                  int(t.format.format));
+    return false;
+  }
+  if (copy) {
+    layer_leaves++;
+    backend->Use(image, gpu::Usage::kUndefined);
+    backend->Use(image, gpu::Usage::kCopyDest);
+    backend->Use(t.home, gpu::Usage::kCopySource);
+    backend->CopyImageLayer(t.home, t.home_layer, image, 0, t.levels);
+    backend->Use(t.home, gpu::Usage::kSampled);
+    backend->Use(image, gpu::Usage::kSampled);
+  }
+  homes.erase({t.home, t.home_layer});
+  t.home = nullptr;
+  t.home_layer = 0;
+  RetireViews(t);
+  t.object = image;
+  t.memory_size = backend->MemorySize(image);
+  gpu_memory::Allocated(gpu_memory::Kind::kTexture, t.memory_size);
+  return true;
+}
+
+bool TextureCache::State::CreateTexture(Texture& t) {
+  const Layout& l = t.layout;
+  t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
+  t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
+  const gpu::ImageDesc desc = OwnImageDesc(t);
   if (desc.format == gpu::Format::kUndefined) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
@@ -1273,6 +1337,11 @@ bool TextureCache::State::Upload(Texture& t) {
   }
   if (staging_used + needed > kStagingSize) {
     stats.deferred++;
+    return false;
+  }
+  if (!t.object && !LeaveHome(t, false)) {
+    // Reloaded while living in a layer (only a texture with its base level
+    // does, so every level is written): an image of its own to load into.
     return false;
   }
   ScopedCost cost(g_frame_costs.texture_ns);
@@ -1617,6 +1686,10 @@ void TextureCache::State::RetireLoaded() {
 // Its image, memory and views are destroyed once the frames that may
 // use them are done; the caller drops it from the maps.
 void TextureCache::State::Retire(const Texture& t) {
+  if (t.home) {
+    // Its views of the layer go; the layer is the array's.
+    homes.erase({t.home, t.home_layer});
+  }
   // The image and its own views go with the object.
   Retired r{frame_number,
             t.resolved ? gpu_memory::Kind::kResolved : gpu_memory::Kind::kTexture,
@@ -1920,7 +1993,9 @@ bool TextureCache::GetImage(const uint32_t fetch_words[6], uint32_t fetch_consta
     return false;
   }
   const State::Texture& t = it->second;
-  out.image = t.object;
+  out.image = t.home ? t.home : t.object;
+  out.layer = t.home ? t.home_layer : 0;
+  out.in_layer = t.home != nullptr;
   out.format = t.format.format;
   // The image's (smaller by --texture_quality's skip): texture arrays are
   // sized from it.
@@ -2163,12 +2238,133 @@ gpu::View* TextureCache::State::GetSwizzledView(Texture& t, uint32_t swizzle,
       }
       return view;
     }
-    view = backend->CreateView(t.object, desc);
+    gpu::Image* image = t.object;
+    if (t.home) {
+      // Living in a texture array's layer: a view of that layer alone.
+      image = t.home;
+      desc.base_layer = t.home_layer;
+      desc.layers = 1;
+    }
+    view = backend->CreateView(image, desc);
     if (view) {
       gpu_memory::Created(gpu_memory::Object::kImageView);
     }
   }
   return view;
+}
+
+bool TextureCache::MoveIntoLayer(const uint32_t fetch_words[6], uint64_t serial,
+                                 gpu::Image* array, uint32_t layer) {
+  State& s = *state_;
+  auto it = s.textures.find(KeyOf(fetch_words));
+  if (it == s.textures.end()) {
+    return false;
+  }
+  State::Texture& t = it->second;
+  // Only a texture from memory with its base level (so a reload writes every
+  // level of a new image, Upload), loaded and unchanged since the layer's
+  // copy, with an image of its own.
+  if (!t.object || t.home || t.resolved || t.handed || !t.loaded || t.changed ||
+      t.serial != serial || t.layout.cube || t.layout.layers != 1 || !t.layout.base_address) {
+    return false;
+  }
+  if (s.homes.contains({array, layer})) {
+    return false;  // (the caller lets the one there leave first)
+  }
+  // Its own image goes once no frame in flight can use it (with its views);
+  // the layer keeps the texels.
+  s.retired.push_back({s.frame_number, gpu_memory::Kind::kTexture, t.object, t.memory_size, {}});
+  s.RetireViews(t);
+  t.object = nullptr;
+  t.memory_size = 0;
+  t.home = array;
+  t.home_layer = layer;
+  s.homes.emplace(std::make_pair(array, layer), t.key);
+  generation_++;  // answers and last texture sets may hold its views
+  memory_generation_++;
+  return true;
+}
+
+void TextureCache::LeaveLayer(gpu::Image* array, uint32_t layer) {
+  State& s = *state_;
+  auto home = s.homes.find({array, layer});
+  if (home == s.homes.end()) {
+    return;
+  }
+  auto it = s.textures.find(home->second);
+  if (it == s.textures.end()) {
+    s.homes.erase(home);
+    return;
+  }
+  if (!s.LeaveHome(it->second, true)) {
+    // No image to copy into (memory short): the texture is left out; drawn
+    // again, it loads from memory if it can (its XPR's pages may be gone).
+    TextureKey key = it->first;
+    s.Retire(it->second);
+    for (const auto& [address, size] : it->second.ranges) {
+      auto [first, last] = s.by_address.equal_range(address);
+      for (auto at = first; at != last;) {
+        at = at->second.second == &it->second ? s.by_address.erase(at) : std::next(at);
+      }
+    }
+    s.textures.erase(key);
+  }
+  generation_++;
+  memory_generation_++;
+}
+
+void TextureCache::LeaveArray(gpu::Image* array) {
+  State& s = *state_;
+  std::vector<uint32_t> layers;
+  for (auto it = s.homes.lower_bound({array, 0}); it != s.homes.end() && it->first.first == array;
+       ++it) {
+    layers.push_back(it->first.second);
+  }
+  for (uint32_t layer : layers) {
+    LeaveLayer(array, layer);
+  }
+}
+
+void TextureCache::MoveArray(gpu::Image* array, gpu::Image* to, uint32_t layers) {
+  State& s = *state_;
+  std::vector<std::pair<uint32_t, TextureKey>> moved;
+  for (auto it = s.homes.lower_bound({array, 0}); it != s.homes.end() && it->first.first == array;) {
+    moved.emplace_back(it->first.second, it->second);
+    it = s.homes.erase(it);
+  }
+  for (const auto& [layer, key] : moved) {
+    auto it = s.textures.find(key);
+    if (it == s.textures.end()) {
+      continue;
+    }
+    State::Texture& t = it->second;
+    if (layer >= layers) {
+      // (LeaveLayer should have taken it out first.) The old array is still
+      // there until the frames in flight are done: copied out of it.
+      ITC_LOG_WARN("native renderer: a texture in layer {} of a texture array cut to {} layers",
+                   layer, layers);
+      if (!s.LeaveHome(t, true)) {
+        t.home = nullptr;
+        t.loaded = false;  // loaded again if its memory still holds it
+      }
+      continue;
+    }
+    s.RetireViews(t);
+    t.home = to;
+    s.homes.emplace(std::make_pair(to, layer), key);
+  }
+  if (!moved.empty()) {
+    generation_++;
+    memory_generation_++;
+  }
+}
+
+uint32_t TextureCache::TexturesInLayers() const {
+  return uint32_t(state_->homes.size());
+}
+
+uint64_t TextureCache::TakeLayerLeaves() {
+  return std::exchange(state_->layer_leaves, 0);
 }
 
 bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float scale,

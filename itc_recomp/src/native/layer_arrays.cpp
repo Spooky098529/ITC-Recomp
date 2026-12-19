@@ -93,7 +93,9 @@ struct LayerArrays::State {
   uint32_t max_layers = 0;  // the backend's MaxArrayLayers (0: no cap)
 
   struct Source {
-    gpu::Image* image = nullptr;  // what the layer holds (the texture's image and serial)
+    // What the layer holds: the texture's serial (TextureCache::ImageInfo;
+    // every load gets a new one), 0 for nothing. The texture may live in the
+    // layer itself (TextureCache::MoveIntoLayer), so its image isn't kept.
     uint64_t serial = 0;
   };
   struct Array {
@@ -133,6 +135,7 @@ struct LayerArrays::State {
   std::vector<Retired> retired;
   uint64_t copies = 0, mismatched = 0, missing = 0, over = 0;
   uint64_t grown = 0, trimmed = 0, freed = 0;  // since the last TakeStats
+  uint64_t moved_in = 0;  // textures that came to live in their layer (MoveIntoLayer)
   uint64_t next_sweep = 0;
   uint64_t races_left = 0;  // g_races_left as last seen
   // --log_memory_use: the last line's time, and whether the arrays changed
@@ -179,12 +182,19 @@ struct LayerArrays::State {
     backend->Use(image, gpu::Usage::kUndefined);
     backend->Use(image, gpu::Usage::kCopyDest);
     if (a.image) {
+      // Textures living in layers that go are given their own images first
+      // (copies of the layers).
+      for (uint32_t i = count; i < a.capacity; i++) {
+        textures->LeaveLayer(a.image, i);
+      }
       backend->Use(a.image, gpu::Usage::kCopySource);
       for (uint32_t i = 0; i < std::min(a.capacity, count) && i < a.sources.size(); i++) {
-        if (a.sources[i].image) {
+        if (a.sources[i].serial) {
           backend->CopyImageLayer(a.image, i, image, i, a.levels);
         }
       }
+      // Those in the layers kept live in the new array.
+      textures->MoveArray(a.image, image, count);
       Retire(a.image, a.view);
     }
     backend->Use(image, gpu::Usage::kSampled);
@@ -240,6 +250,9 @@ struct LayerArrays::State {
       const uint32_t old_capacity = a.capacity;
       const uint64_t old_bytes = a.bytes;
       if (target == 0) {
+        // Textures still living in its layers (their models released, the
+        // textures still held) get their own images back.
+        textures->LeaveArray(a.image);
         Retire(a.image, a.view);
         a = Array{};
         freed++;
@@ -425,7 +438,12 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       continue;
     }
     State::Source& source = a.sources[layer];
-    if (source.image == info.image && source.serial == info.serial && layer < a.capacity) {
+    if (source.serial == info.serial && layer < a.capacity) {
+      // Up to date: the texture lives in the layer from now on if it still
+      // has an image of its own (stored once).
+      if (!info.in_layer && s.textures->MoveIntoLayer(fetch, info.serial, a.image, layer)) {
+        s.moved_in++;
+      }
       continue;
     }
     if (!ended) {
@@ -458,14 +476,35 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       s.grown++;
       // Its trim (if one was pending) is looked at again.
       a.trim_target = UINT32_MAX;
+      // The texture may have lived in the old array (now moved).
+      if (!s.textures->GetImage(fetch, stage, info)) {
+        s.missing++;
+        continue;
+      }
     }
+    if (info.in_layer && info.image == a.image) {
+      // The same texture in another layer of this array (two objects with
+      // the same words): taken out of it first, so a copy doesn't read and
+      // write one image.
+      s.textures->LeaveLayer(a.image, info.layer);
+      if (!s.textures->GetImage(fetch, stage, info) || info.in_layer) {
+        s.missing++;
+        continue;
+      }
+    }
+    // A texture living in this layer (another object's, released) gets its
+    // own image back before the layer is written.
+    s.textures->LeaveLayer(a.image, layer);
     s.backend->Use(info.image, gpu::Usage::kCopySource);
     s.backend->Use(a.image, gpu::Usage::kCopyDest);
-    s.backend->CopyImageLayer(info.image, 0, a.image, layer, a.levels);
+    s.backend->CopyImageLayer(info.image, info.layer, a.image, layer, a.levels);
     s.backend->Use(info.image, gpu::Usage::kSampled);
     s.backend->Use(a.image, gpu::Usage::kSampled);
-    source = {info.image, info.serial};
+    source = {info.serial};
     s.copies++;
+    if (!info.in_layer && s.textures->MoveIntoLayer(fetch, info.serial, a.image, layer)) {
+      s.moved_in++;
+    }
   }
   return a.view;
 }
@@ -484,12 +523,13 @@ std::string LayerArrays::TakeStats() {
     bytes += a.bytes;
   }
   std::string text = std::format(
-      "arrays {}, {} layers ({} in use), {:.1f} MB; {} copies, {} missing, {} mismatched, {} over "
-      "the cap; {} grown, {} trimmed, {} freed",
-      arrays, layers, live, bytes / 1048576.0, s.copies, s.missing, s.mismatched, s.over, s.grown,
-      s.trimmed, s.freed);
+      "arrays {}, {} layers ({} in use), {:.1f} MB; {} textures stored only in their layer ({} "
+      "moved in, {} copied back out); {} copies, {} missing, {} mismatched, {} over the cap; {} "
+      "grown, {} trimmed, {} freed",
+      arrays, layers, live, bytes / 1048576.0, s.textures ? s.textures->TexturesInLayers() : 0,
+      s.moved_in, s.textures ? s.textures->TakeLayerLeaves() : 0, s.copies, s.missing, s.mismatched, s.over, s.grown, s.trimmed, s.freed);
   s.copies = s.missing = s.mismatched = s.over = 0;
-  s.grown = s.trimmed = s.freed = 0;
+  s.grown = s.trimmed = s.freed = s.moved_in = 0;
   return text;
 }
 
