@@ -1,5 +1,6 @@
 // A screen rectangle (the primitive drawer's pixel shader 2: the race's
-// upscale, the menus' frame): tx0 times the vertex color.
+// view copied over the screen one to one, the original's upscale of its
+// 1024x576 view; the menus' frame): tx0 times the vertex color.
 //
 // Written by hand over draws/post/post.h's contract; not a port of the
 // game's shader. Defines (--ui_sprite_filter, as the drawer's shader takes

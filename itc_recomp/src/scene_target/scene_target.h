@@ -63,7 +63,8 @@ struct PassCalls {
 // and r6 also stored into the caller's frame at +36 and +44, as the
 // original does). The scene target's mode (+28) gives the passes: the
 // menus' predicated tiling (bit 8), the clear (bit 1), the race's binds,
-// clear and shrink (bits 2 and 4), the upscale draw (bit 4), each a chunk
+// clear and shrink (bits 2 and 4), the view's draw over the screen (bit 4,
+// one to one: the original's upscale), each a chunk
 // handed on through `calls`, and the screen rectangles built in the frame
 // as the original builds them.
 void RecordPasses(uint32_t frame, uint32_t scene, uint32_t bucket5,

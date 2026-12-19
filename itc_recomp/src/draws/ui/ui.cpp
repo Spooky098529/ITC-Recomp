@@ -5,6 +5,7 @@
 #include <bit>
 #include <algorithm>
 #include <cstring>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -23,6 +24,10 @@
 ITC_FLAG_BOOL(scene_ui_draws_black, false, "ITC",
               "A debugging aid for the UI's draws (docs/shader-rework-step4-hud.md): their "
               "vertex colors made black (their alpha kept)");
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "the HUD's and menus' 2D quads sampled with linear filtering where the game asks "
+              "for point (made for 1:1 pixels at 1280x720, blocky above it)");
+ITC_FLAG_DECLARE(std::string, ui_sprite_filter);  // draws/post/post.cpp
 
 namespace draws::ui {
 
@@ -114,6 +119,17 @@ bool SameTexture(const Texture& a, const Texture& b) {
   return a.kind == b.kind && a.value == b.value && a.min_filter == b.min_filter &&
          a.mag_filter == b.mag_filter && a.mip_filter == b.mip_filter &&
          a.address_u == b.address_u && a.address_v == b.address_v && a.address_w == b.address_w;
+}
+
+// The textured program for a linearly sampled quad: --ui_sprite_filter's.
+uint32_t FilteredVariant() {
+  static const uint32_t variant = [] {
+    const std::string& name = ITC_FLAG(ui_sprite_filter);
+    return name == "sharp_bilinear" ? kTexturedSharp
+           : name == "bicubic"      ? kTexturedBicubic
+                                    : kTextured;
+  }();
+  return variant;
 }
 
 // Draws `count` vertices from the frame's `first` into `list`: onto its last
@@ -225,7 +241,12 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
     return;
   }
   if (texture) {
-    d.textures[0] = StageTexture(texture, q.texture_stage() != 0 ? 1 : 0);
+    // --filter_ui_sprites: point-sampled quads sampled linearly too.
+    const bool linear = q.texture_stage() != 0 || ITC_FLAG(filter_ui_sprites);
+    d.textures[0] = StageTexture(texture, linear ? 1 : 0);
+    if (linear) {
+      d.variant = FilteredVariant();
+    }
   }
   if (count < 3) {
     return;

@@ -40,6 +40,9 @@ def programs():
     for channel in range(4):
         out.append((2 + channel, "font channel %d" % channel, ["FLAT_Z"],
                     ["FONT_CHANNEL=%d" % channel]))
+    # --ui_sprite_filter's (draws::ui::kTexturedSharp, kTexturedBicubic).
+    out.append((6, "textured, sharp bilinear", [], ["TEXTURED", "SHARP_BILINEAR"]))
+    out.append((7, "textured, bicubic", [], ["TEXTURED", "BICUBIC"]))
     return [{
         "key": "%d" % variant,
         "stem": "ui",
