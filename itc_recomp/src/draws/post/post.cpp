@@ -14,12 +14,6 @@
 #include "base/flags.h"
 #include "render/state.h"
 
-ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
-                "how the 2D elements (the HUD's, the menus', the font) are filtered where "
-                "they're filtered: bilinear (the game's), sharp_bilinear (each texel flat, its "
-                "edges blended over one screen pixel: close to unfiltered, without the jagged "
-                "edges) or bicubic (Catmull-Rom: sharper than bilinear when scaled up)");
-
 ITC_FLAG_STRING(scene_post_draws_skip, "", "ITC",
                 "A debugging aid: the post effects' draws (draws/post/post.h) of these kinds (numbers of "
                 "draws::post::Kind, comma-separated; \"all\") left out, their markers kept, to "
@@ -176,13 +170,6 @@ RenderState StateFrom(bool blend_enable, uint32_t blend_control) {
   return s;
 }
 
-Kind RectKind() {
-  static const Kind kind = [] {
-    const std::string& name = ITC_FLAG(ui_sprite_filter);
-    return name == "sharp_bilinear" ? kRectSharp : name == "bicubic" ? kRectBicubic : kRect;
-  }();
-  return kind;
-}
 
 Texture GameTexture(uint32_t header, uint32_t min_filter, uint32_t mag_filter,
                     uint32_t mip_filter, uint32_t address_u, uint32_t address_v) {

@@ -56,8 +56,6 @@ enum Kind : uint32_t {
   kMotionBlur = 10,    // pair 33: the motion blur's composite
   kFinalColor = 11,    // pair 31: the color filter
   kRect = 12,          // the primitive drawer's VS 1 and PS 2: a textured screen rectangle
-  kRectSharp = 13,     // the same, --ui_sprite_filter=sharp_bilinear
-  kRectBicubic = 14,   // the same, --ui_sprite_filter=bicubic
   kKindCount,
 };
 
@@ -140,9 +138,6 @@ void RecordMarker(uint32_t list);
 // The draw state from the game's: render state 60 (AlphaBlendEnable) and the
 // blend control word (command 3's: 360 factor numbers).
 RenderState StateFrom(bool blend_enable, uint32_t blend_control);
-// The screen rectangle's kind for --ui_sprite_filter (as the primitive
-// drawer's pixel shader takes it).
-Kind RectKind();
 // A game texture (a texture header's address) with sampler states as the
 // game gives them (D3D's numbers): filters, mip filter, address U and V.
 Texture GameTexture(uint32_t header, uint32_t min_filter, uint32_t mag_filter,

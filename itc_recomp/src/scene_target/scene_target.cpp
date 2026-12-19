@@ -114,7 +114,9 @@ uint32_t TexturedRectRecordFlat(uint32_t rect_address, uint32_t frame) {
       v[9] = coordinate(bottom_side ? rect.v1() : rect.v0());
     }
     draws::post::Quad q;
-    q.kind = draws::post::RectKind();
+    // A plain copy: the view is the screen's size, so a filter changes
+    // nothing (--ui_sprite_filter applies to the UI's quads, draws/ui).
+    q.kind = draws::post::kRect;
     q.corners = reinterpret_cast<const uint8_t*>(corners);
     q.state = draws::post::StateFrom(blend, blend ? 0x07060706u : 0x00010001u);
     q.texture_count = 1;

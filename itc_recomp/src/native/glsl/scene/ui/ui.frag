@@ -11,8 +11,8 @@
 //                 channel)
 //   SHARP_BILINEAR, BICUBIC  with TEXTURED, --ui_sprite_filter's: each
 //                 texel flat, its edges blended over one screen pixel where
-//                 magnified; or Catmull-Rom from nine bilinear fetches (as
-//                 post/rect.frag; neither: the sampler as given)
+//                 magnified; or Catmull-Rom from nine bilinear fetches
+//                 (neither: the sampler as given)
 #version 450
 
 #if defined(TEXTURED) || defined(FONT_CHANNEL)

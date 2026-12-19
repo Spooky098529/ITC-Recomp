@@ -27,7 +27,11 @@ ITC_FLAG_BOOL(scene_ui_draws_black, false, "ITC",
 ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
               "the HUD's and menus' 2D quads sampled with linear filtering where the game asks "
               "for point (made for 1:1 pixels at 1280x720, blocky above it)");
-ITC_FLAG_DECLARE(std::string, ui_sprite_filter);  // draws/post/post.cpp
+ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
+                "how the HUD's and menus' filtered 2D quads are drawn: bilinear (the game's), "
+                "sharp_bilinear (each texel flat, its edges blended over one screen pixel: close "
+                "to unfiltered, without the jagged edges) or bicubic (Catmull-Rom: sharper than "
+                "bilinear when scaled up)");
 
 namespace draws::ui {
 

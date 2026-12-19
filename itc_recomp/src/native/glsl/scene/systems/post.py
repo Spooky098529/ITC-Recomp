@@ -45,8 +45,6 @@ PROGRAMS = [
     ("kMotionBlur", "motion_blur", [], []),
     ("kFinalColor", "final_color", [], []),
     ("kRect", "rect", [], ["PIXEL_CENTER"]),
-    ("kRectSharp", "rect", ["SHARP_BILINEAR"], ["PIXEL_CENTER"]),
-    ("kRectBicubic", "rect", ["BICUBIC"], ["PIXEL_CENTER"]),
 ]
 
 

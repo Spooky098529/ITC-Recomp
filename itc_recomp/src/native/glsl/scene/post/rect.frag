@@ -3,12 +3,8 @@
 // 1024x576 view; the menus' frame): tx0 times the vertex color.
 //
 // Written by hand over draws/post/post.h's contract; not a port of the
-// game's shader. Defines (--ui_sprite_filter, as the drawer's shader takes
-// it):
-//   SHARP_BILINEAR  each texel flat, its edges blended over one screen pixel
-//                   where the texture is magnified
-//   BICUBIC         Catmull-Rom, from nine bilinear fetches
-// (neither: the sampler as given).
+// game's shader. The sampler as given: a one-to-one copy needs no filter
+// (--ui_sprite_filter's versions are the UI's, ui/ui.frag).
 #version 450
 
 // --- blocks (draws/post/post.h; set 1, std140 arrays of vec4) ---
@@ -48,41 +44,7 @@ vec4 fetch(vec2 uv, vec2 size) {
 
 vec4 sample_rect(vec2 uv) {
   vec2 size = vec2(textureSize(sampler2DArray(tx0, tx0_sampler), 0).xy);
-#if defined(SHARP_BILINEAR)
-  vec2 p = uv * size;
-  vec2 seam = floor(p + 0.5);
-  // Texels a screen pixel; 1 or more (not magnified) leaves the coordinate.
-  vec2 w = clamp(fwidth(p), vec2(1e-5), vec2(1.0));
-  p = seam + clamp((p - seam) / w, -0.5, 0.5);
-  return fetch(p / size, size);
-#elif defined(BICUBIC)
-  vec2 p = uv * size;
-  vec2 p1 = floor(p - 0.5) + 0.5;
-  vec2 f = p - p1;
-  // The four taps' weights along each axis.
-  vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f));
-  vec2 w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-  vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f));
-  vec2 w3 = f * f * (-0.5 + 0.5 * f);
-  // The middle two taps as one bilinear fetch between them.
-  vec2 w12 = w1 + w2;
-  vec2 at0 = (p1 - 1.0) / size, at3 = (p1 + 2.0) / size, at12 = (p1 + w2 / w12) / size;
-  vec2 xs[3] = vec2[3](vec2(at0.x, w0.x), vec2(at12.x, w12.x), vec2(at3.x, w3.x));
-  vec2 ys[3] = vec2[3](vec2(at0.y, w0.y), vec2(at12.y, w12.y), vec2(at3.y, w3.y));
-  vec4 sum = vec4(0.0);
-  for (int y = 0; y < 3; y++) {
-    for (int x = 0; x < 3; x++) {
-      sum += fetch(vec2(xs[x].x, ys[y].x), size) * (xs[x].y * ys[y].y);
-    }
-  }
-  // Catmull-Rom overshoots at sharp edges (the frame copies' colors may be
-  // above 1: only the alpha capped there).
-  sum = max(sum, vec4(0.0));
-  sum.a = min(sum.a, 1.0);
-  return sum;
-#else
   return fetch(uv, size);
-#endif
 }
 
 void main() {
