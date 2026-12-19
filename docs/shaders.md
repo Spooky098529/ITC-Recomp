@@ -215,16 +215,6 @@ Check a generated header's first comment lines before regenerating it.
   register order, so those parts drew solid colors or nothing. Running
   `compile_scene.py cars` would undo this. Running it for another system
   doesn't touch this file.
-- **`generated_resolve_ms_frag_hlsl.h`**: the committed version is edited
-  for Shader Model 4.0 (feature level 10_0):
-  - The sample loop has a literal bound of 8 and is unrolled.
-  - `RESOLVE_MS_SAMPLES` gives the texture's sample count, compiled once per
-    count by the D3D11 backend.
-
-  This is part of the D3D11 feature level 10 work, which is in progress in
-  the working tree, so check the file's header comment for its current
-  state (docs/d3d11-backend.md, docs/old-hardware.md). Running `compile.sh`
-  drops the edit.
 
 ## Fixing a shader
 
