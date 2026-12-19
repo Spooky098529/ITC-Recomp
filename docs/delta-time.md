@@ -1089,7 +1089,7 @@ on, the theater's included, work (the user, 2026-12-19).
 
 #### The interior accessory's swing
 
-On `accessory-draw` (2026-12-18, not yet driven): the hanging ornament
+On `accessory-draw` (2026-12-18; fixed, the user, 2026-12-19): the hanging ornament
 juddered at 144 fps. Its anchor already followed the car on every pass.
 `SceneModel::Update` runs once a Draw, after the pass's `Car::TickUpdate`.
 The swing, though, took one 30 Hz tick per Draw (`Accessory::Step`). With
