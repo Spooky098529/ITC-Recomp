@@ -57,6 +57,12 @@ ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_STRING(d3d11_feature_level, "", "ITC",
+                "D3D11: make the device at this feature level alone (11_0, 10_1 or 10_0), to "
+                "test the Direct3D 10-class paths; empty: the highest the GPU has");
+ITC_FLAG_BOOL(d3d11_warp, false, "ITC",
+              "D3D11: make the device on WARP, Microsoft's software rasterizer (strict about "
+              "feature level rules), rather than the GPU");
 ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
               "D3D11 without constant buffer offsets (Windows 7): each draw's constant blocks "
               "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
@@ -142,6 +148,8 @@ using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kFramesInFlight = 2;
 constexpr uint32_t kDefaultWidth = 1280, kDefaultHeight = 720;
+// The widest or tallest of the game's surfaces (its frame's width).
+constexpr uint32_t kLargestGuestSide = 1280;
 
 // The window's size from --width and --height (one alone keeps 16:9).
 gpu::Extent2D WindowSize() {
@@ -387,6 +395,19 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
+    const std::string& level = ITC_FLAG(d3d11_feature_level);
+    if (level == "11_0") {
+      options.feature_level = D3D_FEATURE_LEVEL_11_0;
+    } else if (level == "10_1") {
+      options.feature_level = D3D_FEATURE_LEVEL_10_1;
+    } else if (level == "10_0") {
+      options.feature_level = D3D_FEATURE_LEVEL_10_0;
+    } else if (!level.empty()) {
+      ITC_LOG_WARN("native renderer: --d3d11_feature_level={}: not 11_0, 10_1 or 10_0; the "
+                   "highest there is",
+                   level);
+    }
+    options.warp = ITC_FLAG(d3d11_warp);
     options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     options.vsync = ITC_FLAG(vsync);
@@ -422,8 +443,18 @@ bool Renderer::Init() {
     ITC_LOG_INFO("native renderer: sized by the window's {}x{} pixels (no swapchain yet)", width,
                  height);
   }
-  if (!passes_.Init(*backend_, kFramesInFlight,
-                    ResolutionScale({output.width, output.height}))) {
+  // The scale no larger than lets the widest of the game's surfaces (1280,
+  // wider than its 1024x1024 maps) fit the device's largest image (8192 at
+  // D3D11's feature level 10_x).
+  float scale = ResolutionScale({output.width, output.height});
+  const float max_scale = float(backend_->MaxImageSize()) / float(kLargestGuestSide);
+  if (scale > max_scale) {
+    ITC_LOG_WARN("native renderer: resolution scale {} capped at {}: the device's images are "
+                 "at most {} wide",
+                 scale, max_scale, backend_->MaxImageSize());
+    scale = max_scale;
+  }
+  if (!passes_.Init(*backend_, kFramesInFlight, scale)) {
     return false;
   }
   return true;

@@ -28,6 +28,7 @@ struct LayerArrays::State {
   gpu::Backend* backend = nullptr;
   TextureCache* textures = nullptr;
   uint64_t frame = 1;
+  uint32_t max_layers = 0;  // the backend's MaxArrayLayers (0: no cap)
 
   struct Source {
     gpu::Image* image = nullptr;  // what the layer holds (the texture's image and serial)
@@ -46,6 +47,10 @@ struct LayerArrays::State {
     std::vector<uint32_t> objects;
     uint64_t checked = 0;  // the frame it was last checked in
     bool failed = false;   // logged
+    // Layers at or past it get no copy (the backend's cap, or the capacity
+    // a Grow failed at); TextureLayers_Acquire gives none out past it.
+    uint32_t limit = UINT32_MAX;
+    bool limit_logged = false;
   };
   std::vector<Array> arrays;  // by class id - 1
 
@@ -55,7 +60,7 @@ struct LayerArrays::State {
     uint64_t frame;
   };
   std::vector<Retired> retired;
-  uint64_t copies = 0, mismatched = 0, missing = 0;
+  uint64_t copies = 0, mismatched = 0, missing = 0, over = 0;
 
   void Retire(gpu::Image* image, gpu::View* view) { retired.push_back({image, view, frame}); }
   void Destroy(const Retired& r) {
@@ -128,6 +133,13 @@ LayerArrays::~LayerArrays() {
 void LayerArrays::Init(gpu::Backend* backend, TextureCache* textures) {
   state_->backend = backend;
   state_->textures = textures;
+  // An array's layers capped at the backend's (512 at D3D11's feature level
+  // 10): textures past it aren't merged (texture_layers.h).
+  state_->max_layers = backend ? backend->MaxArrayLayers() : 0;
+  TextureLayers_SetMaxLayers(state_->max_layers);
+  if (state_->max_layers) {
+    ITC_LOG_INFO("merged objects: texture arrays capped at {} layers", state_->max_layers);
+  }
 }
 
 void LayerArrays::BeginFrame() {
@@ -167,6 +179,17 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
     if (object == 0) {
       continue;
     }
+    if (layer >= a.limit || (s.max_layers && layer >= s.max_layers)) {
+      // Past the cap (given out before it was set, or past a failed Grow):
+      // not copied; the layer's draws sample another layer of the array.
+      s.over++;
+      if (!a.limit_logged) {
+        a.limit_logged = true;
+        ITC_LOG_WARN("merged objects: class {}'s layer {} is past its array's cap ({})", id,
+                     layer, std::min(a.limit, s.max_layers ? s.max_layers : UINT32_MAX));
+      }
+      continue;
+    }
     uint32_t fetch[6];
     render::TextureFetchWords(stage, object, fetch);
     TextureCache::ImageInfo info;
@@ -203,9 +226,26 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       end_pass();
       ended = true;
     }
-    if (layer >= a.capacity &&
-        !s.Grow(a, std::max<uint32_t>(8, std::bit_ceil(uint32_t(a.objects.size()))))) {
-      return a.view;
+    if (layer >= a.capacity) {
+      // Powers of two, never past the cap (layer is below it, so the size
+      // still holds it).
+      uint32_t count = std::max<uint32_t>(8, std::bit_ceil(uint32_t(a.objects.size())));
+      count = std::min(count, a.limit);
+      if (s.max_layers) {
+        count = std::min(count, s.max_layers);
+      }
+      if (!s.Grow(a, count)) {
+        // The old array kept: its layers still drawn, the class capped at
+        // them so no new texture is given a layer past them.
+        ITC_LOG_ERROR("merged objects: class {}'s array couldn't grow from {} to {} layers "
+                      "({}x{}, {} levels); capped at {}",
+                      id, a.capacity, count, a.width, a.height, a.levels, a.capacity);
+        a.limit = a.capacity;
+        a.limit_logged = true;
+        TextureLayers_LimitClass(id, a.capacity);
+        s.over++;
+        continue;
+      }
     }
     s.backend->Use(info.image, gpu::Usage::kCopySource);
     s.backend->Use(a.image, gpu::Usage::kCopyDest);
@@ -225,9 +265,10 @@ std::string LayerArrays::TakeStats() {
     arrays += a.image != nullptr;
     layers += a.capacity;
   }
-  std::string text = std::format("arrays {}, {} layers, {} copies, {} missing, {} mismatched",
-                                 arrays, layers, s.copies, s.missing, s.mismatched);
-  s.copies = s.missing = s.mismatched = 0;
+  std::string text =
+      std::format("arrays {}, {} layers, {} copies, {} missing, {} mismatched, {} over the cap",
+                  arrays, layers, s.copies, s.missing, s.mismatched, s.over);
+  s.copies = s.missing = s.mismatched = s.over = 0;
   return text;
 }
 

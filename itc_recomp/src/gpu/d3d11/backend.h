@@ -1,7 +1,10 @@
 // The Direct3D 11 backend (docs/d3d11-backend.md, step 5): gpu::Backend over
 // D3D11, Windows only (--renderer=d3d11). It runs on Windows 7's D3D11.0
 // (feature level 11_0, no constant buffer offsets, a bitblt swap chain) and
-// uses D3D11.1's offsets and DXGI's flip model where they're there. Each shader is its HLSL
+// uses D3D11.1's offsets and DXGI's flip model where they're there. On
+// Direct3D 10-class GPUs the device is made at feature level 10_1 or 10_0:
+// shader model 4.0, no compute shaders (--xbox_gamma skipped), no
+// multisampled depth at 10_0, smaller images and arrays. Each shader is its HLSL
 // (generated_*_hlsl.h, step 4) compiled once with its fit's defines by
 // D3DCompile, kept on disk. What D3D11 lacks is done here: views' swizzles
 // (a swizzled copy drawn again when its image changes), triangle fans
@@ -129,6 +132,12 @@ class Backend final : public gpu::Backend {
     // Without D3D11.1 and the flip model even where they're there, as on
     // Windows 7 (to test those paths).
     bool as_windows_7 = false;
+    // The device made at this feature level alone (11_0, 10_1 or 10_0), to
+    // test the lower levels' paths; 0: the highest of 11_1 to 10_0 there is.
+    D3D_FEATURE_LEVEL feature_level = D3D_FEATURE_LEVEL(0);
+    // On WARP (Microsoft's software rasterizer, strict about feature level
+    // rules) rather than the GPU.
+    bool warp = false;
     // Without offsets: each draw's constant blocks in a buffer sized to what
     // the draw wrote (256 bytes to 64 KB, by powers of two) instead of one
     // buffer per slot as big as the largest block ever bound, so each
@@ -171,6 +180,15 @@ class Backend final : public gpu::Backend {
   uint32_t ConstantsAlignment() const override { return 256; }
   bool CanFilter(Format format) const override;
   uint32_t MaxSamples(Format format, uint32_t wanted) const override;
+  uint32_t MaxImageSize() const override {
+    return level_ >= D3D_FEATURE_LEVEL_11_0 ? 16384 : 8192;
+  }
+  uint32_t MaxArrayLayers() const override {
+    return level_ >= D3D_FEATURE_LEVEL_11_0 ? 2048 : 512;
+  }
+  // Compute shaders and storage views (feature level 11_0 on): the gamma
+  // pass.
+  bool HasCompute() const { return level_ >= D3D_FEATURE_LEVEL_11_0; }
   Sampler* CreateSampler(const SamplerDesc& desc) override;
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;
@@ -323,7 +341,8 @@ class Backend final : public gpu::Backend {
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
                                const std::vector<std::pair<std::string, std::string>>& defines,
                                bool* compiled = nullptr);
-  bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size);
+  bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size,
+                   const std::vector<std::pair<std::string, std::string>>& defines = {});
   void BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, OwnPass& pass,
                     const void* constants);
   void EndOwnPass();
@@ -351,6 +370,11 @@ class Backend final : public gpu::Backend {
   // driver too (Windows 8 on): constant_offsets_.
   ComPtr<ID3D11DeviceContext1> context1_;
   bool constant_offsets_ = false;
+  // The device's feature level, and the shader profiles it takes (shader
+  // model 5.0 at 11_0 on, 4.1 at 10_1, 4.0 at 10_0).
+  D3D_FEATURE_LEVEL level_ = D3D_FEATURE_LEVEL_11_0;
+  const char* vertex_profile_ = "vs_5_0";
+  const char* pixel_profile_ = "ps_5_0";
   ComPtr<IDXGISwapChain> swapchain_;
   ComPtr<ID3D11RenderTargetView> back_buffer_;
   Extent2D output_size_;
@@ -521,6 +545,9 @@ class Backend final : public gpu::Backend {
   // The backend's own.
   ComPtr<ID3D11VertexShader> fullscreen_vertex_;
   OwnPass resolve_, resolve_ms_, movie_, blit_, swizzle_;
+  // At feature level 10_0 (shader model 4.0) the multisampled resolve made
+  // once per sample count, 2, 4 and 8, in place of resolve_ms_.
+  OwnPass resolve_ms_sized_[3];
   OwnPass clear_;  // without ClearView: part of a target cleared by a draw
   ComPtr<ID3D11PixelShader> id_pixel_;
   ComPtr<ID3D11Buffer> id_constants_;
@@ -539,6 +566,7 @@ class Backend final : public gpu::Backend {
   void ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],
                  const Rect& area);
   bool warned_clear_ = false;
+  bool warned_storage_ = false;  // a storage view asked for below 11_0
   bool warned_indexed_fan_ = false, warned_swizzle_ = false, warned_copy_ = false;
 };
 

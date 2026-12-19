@@ -98,6 +98,8 @@ class Backend final : public gpu::Backend {
   }
   bool CanFilter(Format format) const override;
   uint32_t MaxSamples(Format format, uint32_t wanted) const override;
+  uint32_t MaxImageSize() const override { return max_image_size_; }
+  uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -274,6 +276,8 @@ class Backend final : public gpu::Backend {
 
   native::DeviceContext context_{};
   VkPhysicalDeviceMemoryProperties memory_properties_{};
+  // The device's limits: a 2D image's largest side and an array's layers.
+  uint32_t max_image_size_ = 4096, max_array_layers_ = 256;
   std::vector<VkCommandBuffer> before_;
   // The upload commands are open (from the first upload, maybe before the
   // first frame, to the frame's end), and hold buffer uploads.

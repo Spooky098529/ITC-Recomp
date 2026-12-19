@@ -298,6 +298,11 @@ bool WindowsAtLeast8() {
   return at_least;
 }
 
+// A feature level as Direct3D names it (11_0).
+std::string LevelName(D3D_FEATURE_LEVEL level) {
+  return std::format("{}_{}", (uint32_t(level) >> 12) & 0xF, (uint32_t(level) >> 8) & 0xF);
+}
+
 // A clear value's bits as D3D's floats: an integer format's as numbers.
 void ClearFloats(Format format, const uint32_t bits[4], float out[4]) {
   for (int i = 0; i < 4; i++) {
@@ -514,17 +519,26 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   if (options_.debug) {
     flags |= D3D11_CREATE_DEVICE_DEBUG;
   }
-  // Feature level 11_0 is enough (Fermi's). Without D3D11.1's runtime
+  // Feature level 11_0 (Fermi's) has everything; 10_1 and 10_0 (Direct3D
+  // 10-class GPUs) run with less (see backend.h). Without D3D11.1's runtime
   // (Windows 7 without its Platform Update) a list naming 11_1 is refused
-  // (E_INVALIDARG): tried again without it.
-  const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0};
+  // (E_INVALIDARG): tried again without it. --d3d11_feature_level names one
+  // level alone.
+  const D3D_FEATURE_LEVEL all_levels[] = {D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0,
+                                          D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_10_0};
+  const D3D_FEATURE_LEVEL* levels = all_levels;
+  UINT level_count = UINT(std::size(all_levels));
+  if (options_.feature_level != D3D_FEATURE_LEVEL(0)) {
+    levels = &options_.feature_level;
+    level_count = 1;
+  }
+  const D3D_DRIVER_TYPE driver = options_.warp ? D3D_DRIVER_TYPE_WARP : D3D_DRIVER_TYPE_HARDWARE;
   D3D_FEATURE_LEVEL level{};
   auto create = [&] {
-    HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels,
-                                   UINT(std::size(levels)), D3D11_SDK_VERSION, &device_, &level,
-                                   &context_);
-    if (hr == E_INVALIDARG) {
-      hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels + 1, 1,
+    HRESULT hr = D3D11CreateDevice(nullptr, driver, nullptr, flags, levels, level_count,
+                                   D3D11_SDK_VERSION, &device_, &level, &context_);
+    if (hr == E_INVALIDARG && level_count > 1 && levels[0] == D3D_FEATURE_LEVEL_11_1) {
+      hr = D3D11CreateDevice(nullptr, driver, nullptr, flags, levels + 1, level_count - 1,
                              D3D11_SDK_VERSION, &device_, &level, &context_);
     }
     return hr;
@@ -538,6 +552,14 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   if (FAILED(hr)) {
     init_error_ = std::format("D3D11: D3D11CreateDevice: {:08X}", uint32_t(hr));
     return false;
+  }
+  level_ = level;
+  if (level_ == D3D_FEATURE_LEVEL_10_1) {
+    vertex_profile_ = "vs_4_1";
+    pixel_profile_ = "ps_4_1";
+  } else if (level_ < D3D_FEATURE_LEVEL_10_1) {
+    vertex_profile_ = "vs_4_0";
+    pixel_profile_ = "ps_4_0";
   }
   // D3D11.1's constant buffer offsets where the driver has them (WDDM 1.2,
   // Windows 8 on); else each block in a buffer of its own.
@@ -634,9 +656,10 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
       dxgi_device1->SetMaximumFrameLatency(1);
     }
   }
-  ITC_LOG_INFO("D3D11: {} (feature level {:X}; D3D11.1 {}; constant buffer offsets {}; {} swap "
+  ITC_LOG_INFO("D3D11: {}{} (feature level {}; D3D11.1 {}; constant buffer offsets {}; {} swap "
                "chain{}{})",
-               name, uint32_t(level), context1_ ? "there" : "not there",
+               name, options_.warp ? " (WARP)" : "", LevelName(level),
+               context1_ ? "there" : "not there",
                constant_offsets_ ? "used" : "not used", model,
                tearing_ ? ", tearing" : "", options_.vsync ? ", vsync" : "");
   output_size_ = {swap_width, swap_height};
@@ -746,8 +769,9 @@ std::vector<uint8_t> Backend::Compile(
   return compiled_[key] = std::move(result);
 }
 
-bool Backend::MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size) {
-  std::vector<uint8_t> code = Compile(hlsl, "ps_5_0", {});
+bool Backend::MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size,
+                          const std::vector<std::pair<std::string, std::string>>& defines) {
+  std::vector<uint8_t> code = Compile(hlsl, pixel_profile_, defines);
   if (code.empty() ||
       FAILED(device_->CreatePixelShader(code.data(), code.size(), nullptr, &pass.pixel))) {
     return false;
@@ -767,20 +791,30 @@ bool Backend::MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_si
 }
 
 bool Backend::CreateOwnResources() {
-  std::vector<uint8_t> code = Compile(k_hlsl_resolve_vert, "vs_5_0", {});
+  std::vector<uint8_t> code = Compile(k_hlsl_resolve_vert, vertex_profile_, {});
   if (code.empty() || FAILED(device_->CreateVertexShader(code.data(), code.size(), nullptr,
                                                          &fullscreen_vertex_))) {
     return false;
   }
-  if (!MakeOwnPass(resolve_, k_hlsl_resolve_frag, 24) ||
-      !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 24) ||
+  // Shader model 4.0 (feature level 10_0) reads only multisampled textures
+  // whose sample count is in the shader: one resolve per count there.
+  bool sized = true;
+  if (level_ < D3D_FEATURE_LEVEL_10_1) {
+    for (uint32_t i = 0; i < std::size(resolve_ms_sized_); i++) {
+      sized = sized && MakeOwnPass(resolve_ms_sized_[i], k_hlsl_resolve_ms_frag, 24,
+                                   {{"RESOLVE_MS_SAMPLES", std::to_string(2u << i)}});
+    }
+  }
+  if (!sized || !MakeOwnPass(resolve_, k_hlsl_resolve_frag, 24) ||
+      (level_ >= D3D_FEATURE_LEVEL_10_1 &&
+       !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 24)) ||
       !MakeOwnPass(movie_, k_hlsl_movie_frag, 16) || !MakeOwnPass(blit_, k_hlsl_blit_frag, 32) ||
       !MakeOwnPass(swizzle_, k_hlsl_swizzle_frag, 24) ||
       (!context1_ && !MakeOwnPass(clear_, kClearHlsl, 16))) {
     ITC_LOG_ERROR("D3D11: the backend's own shaders couldn't be made");
     return false;
   }
-  code = Compile(k_hlsl_id_frag, "ps_5_0", {});
+  code = Compile(k_hlsl_id_frag, pixel_profile_, {});
   if (code.empty() ||
       FAILED(device_->CreatePixelShader(code.data(), code.size(), nullptr, &id_pixel_))) {
     return false;
@@ -1148,6 +1182,11 @@ bool Backend::CanFilter(Format format) const {
 }
 
 uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
+  // A multisampled depth image is read by a shader (DrawResolve's
+  // Texture2DMS.Load), which feature level 10_0 doesn't allow.
+  if (IsDepth(format) && level_ < D3D_FEATURE_LEVEL_10_1) {
+    return 1;
+  }
   const DXGI_FORMAT dxgi = IsDepth(format) ? kDepthView : TexelFormat(format);
   uint32_t samples = wanted;
   for (; samples > 1; samples >>= 1) {
@@ -1328,7 +1367,17 @@ Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
     bind |= D3D11_BIND_RENDER_TARGET;
   }
   if ((desc.usage & kImageDepthTarget) || depth) bind |= D3D11_BIND_DEPTH_STENCIL;
-  if (desc.usage & kImageStorage) bind |= D3D11_BIND_UNORDERED_ACCESS;
+  if (desc.usage & kImageStorage) {
+    // Below 11_0 there are no storage views outside compute shaders, which
+    // aren't there either: the image is made without one (ApplyGamma skips).
+    if (HasCompute()) {
+      bind |= D3D11_BIND_UNORDERED_ACCESS;
+    } else if (!warned_storage_) {
+      warned_storage_ = true;
+      ITC_LOG_WARN("D3D11: feature level {} has no compute shaders: --xbox_gamma is skipped",
+                   LevelName(level_));
+    }
+  }
   HRESULT hr;
   if (desc.type == ImageType::k3D) {
     D3D11_TEXTURE3D_DESC info{};
@@ -1440,11 +1489,19 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
     info.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
   } else if (!desc.host_visible) {
     info.Usage = D3D11_USAGE_DEFAULT;
+    // Raw views (storage) need feature level 11_0: below it, left out.
+    const bool storage = (desc.usage & kBufferStorage) && HasCompute();
+    if ((desc.usage & kBufferStorage) && !storage && !warned_storage_) {
+      warned_storage_ = true;
+      ITC_LOG_WARN("D3D11: feature level {} has no raw buffer views: a storage buffer is made "
+                   "without one",
+                   LevelName(level_));
+    }
     info.BindFlags = ((desc.usage & kBufferVertex) ? D3D11_BIND_VERTEX_BUFFER : 0) |
                      ((desc.usage & kBufferIndex) ? D3D11_BIND_INDEX_BUFFER : 0) |
                      ((desc.usage & kBufferUniform) ? D3D11_BIND_CONSTANT_BUFFER : 0) |
-                     ((desc.usage & kBufferStorage) ? D3D11_BIND_SHADER_RESOURCE : 0);
-    if (desc.usage & kBufferStorage) {
+                     (storage ? D3D11_BIND_SHADER_RESOURCE : 0);
+    if (storage) {
       info.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_ALLOW_RAW_VIEWS;
     }
   }
@@ -1604,7 +1661,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   bool compiled = false;
   const auto compile_start = std::chrono::steady_clock::now();
   std::vector<uint8_t> code =
-      Compile(desc.hlsl, vertex ? "vs_5_0" : "ps_5_0", desc.defines, &compiled);
+      Compile(desc.hlsl, vertex ? vertex_profile_ : pixel_profile_, desc.defines, &compiled);
   if (compiled) {  // the render thread's (Passes::State's), as g_frame_costs
     native::g_frame_costs.compiles++;
     native::g_frame_costs.compile_ns += std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -2963,7 +3020,18 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
     int32_t clamp_unit;
   } constants{{draw.offset[0], draw.offset[1]}, draw.samples, draw.scale,
               draw.swap_red_blue ? 1 : 0, draw.clamp_unit ? 1 : 0};
-  BeginOwnPass(dest.rtv.Get(), draw.area, multisample ? resolve_ms_ : resolve_, &constants);
+  OwnPass* pass = &resolve_;
+  if (multisample) {
+    pass = &resolve_ms_;
+    if (level_ < D3D_FEATURE_LEVEL_10_1) {  // the count's own (2, 4 or 8)
+      const uint32_t index = std::bit_width(source.desc.samples) - 2;
+      if (index >= std::size(resolve_ms_sized_)) {
+        return false;
+      }
+      pass = &resolve_ms_sized_[index];
+    }
+  }
+  BeginOwnPass(dest.rtv.Get(), draw.area, *pass, &constants);
   ID3D11ShaderResourceView* view = source.srv_2d.Get();
   ID3D11SamplerState* sampler = point_sampler_.Get();
   context_->PSSetShaderResources(0, 1, &view);
@@ -2999,6 +3067,11 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
 
 bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) {
   call_times::Scope call_time(call_times::kOwnDraws);
+  // Below 11_0 (no compute shaders) the pass is skipped: CreateImage said so
+  // once, and the shown image has no storage view.
+  if (!HasCompute()) {
+    return true;
+  }
   ImageObject& o = Object(image);
   if (gamma_failed_ || !o.uav) {
     return false;

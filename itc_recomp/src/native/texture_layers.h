@@ -15,10 +15,20 @@
 namespace native {
 
 // A texture object's class (1 on, 0 if it has none: no texture, a cube or
-// 3D one) and its layer in that class's array, the object counted as used
-// until TextureLayers_Release. Main thread.
+// 3D one, or its class's array is full) and its layer in that class's array,
+// the object counted as used until TextureLayers_Release. Main thread. A
+// material whose texture gets no class isn't merged: it draws alone with its
+// own texture (scenery_lists/model_draws.cpp).
 uint32_t TextureLayers_Acquire(uint32_t texture, uint32_t& layer);
 void TextureLayers_Release(uint32_t texture);
+
+// The layers an array may have (the backend's MaxArrayLayers: 2048 at
+// D3D11's feature level 11, 512 at 10; 0: no cap): no texture gets a layer
+// at or past it. Any thread (LayerArrays::Init sets it).
+void TextureLayers_SetMaxLayers(uint32_t layers);
+// Class `id` capped at `layers` (its array couldn't grow past them): no new
+// texture gets a layer at or past them. Any thread.
+void TextureLayers_LimitClass(uint32_t id, uint32_t layers);
 
 // Render thread: the class's texture objects by layer (0: a free layer) and
 // a number that changes whenever they do (start it at 0: the first call

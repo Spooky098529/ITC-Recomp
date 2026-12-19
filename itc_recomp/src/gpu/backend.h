@@ -64,6 +64,10 @@ class Backend {
   // The most samples, up to `wanted` (a power of 2), an image of `format`
   // can have as a target that is sampled and copied (1 at least).
   virtual uint32_t MaxSamples(Format format, uint32_t wanted) const = 0;
+  // The largest width or height a 2D image can have, and the most layers an
+  // image array can have (D3D11 at feature level 10_x: 8192 and 512).
+  virtual uint32_t MaxImageSize() const = 0;
+  virtual uint32_t MaxArrayLayers() const = 0;
 
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;

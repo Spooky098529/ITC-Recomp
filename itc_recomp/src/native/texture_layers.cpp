@@ -2,9 +2,12 @@
 
 #include "native/texture_layers.h"
 
+#include "base/log.h"
 #include "guest.h"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
 #include <map>
 #include <mutex>
 #include <unordered_map>
@@ -21,6 +24,8 @@ using ClassKey = std::array<uint32_t, 5>;
 struct Class {
   std::vector<uint32_t> textures;  // by layer (0: free)
   uint64_t generation = 1;
+  uint32_t limit = UINT32_MAX;  // TextureLayers_LimitClass's
+  bool full_logged = false;
 };
 struct Use {
   uint32_t id, layer, count;
@@ -30,6 +35,7 @@ std::mutex g_mutex;
 std::map<ClassKey, uint32_t> g_ids;  // a class's id - 1
 std::vector<Class> g_classes;
 std::unordered_map<uint32_t, Use> g_uses;  // by texture object
+std::atomic<uint32_t> g_max_layers{0};      // 0: no cap
 
 }  // namespace
 
@@ -61,6 +67,18 @@ uint32_t TextureLayers_Acquire(uint32_t texture, uint32_t& layer) {
   while (free < c.textures.size() && c.textures[free] != 0) {
     free++;
   }
+  const uint32_t max = g_max_layers.load(std::memory_order_relaxed);
+  const uint32_t limit = std::min(c.limit, max ? max : UINT32_MAX);
+  if (free >= limit) {
+    // The array is full: the texture's material draws alone.
+    if (!c.full_logged) {
+      c.full_logged = true;
+      ITC_LOG_WARN("merged objects: class {}'s array is full at {} layers; its further "
+                   "textures draw unmerged",
+                   id, limit);
+    }
+    return 0;
+  }
   if (free == c.textures.size()) {
     c.textures.push_back(0);
   }
@@ -81,6 +99,19 @@ void TextureLayers_Release(uint32_t texture) {
   c.textures[it->second.layer] = 0;
   c.generation++;
   g_uses.erase(it);
+}
+
+void TextureLayers_SetMaxLayers(uint32_t layers) {
+  g_max_layers.store(layers, std::memory_order_relaxed);
+}
+
+void TextureLayers_LimitClass(uint32_t id, uint32_t layers) {
+  std::lock_guard lock(g_mutex);
+  if (id == 0 || id > g_classes.size()) {
+    return;
+  }
+  Class& c = g_classes[id - 1];
+  c.limit = std::min(c.limit, layers);
 }
 
 bool TextureLayers_Class(uint32_t id, uint64_t& generation, std::vector<uint32_t>& textures) {

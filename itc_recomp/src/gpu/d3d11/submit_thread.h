@@ -59,6 +59,8 @@ class SubmitThread final : public gpu::Backend {
   uint32_t MaxSamples(Format format, uint32_t wanted) const override {
     return inner_->MaxSamples(format, wanted);
   }
+  uint32_t MaxImageSize() const override { return inner_->MaxImageSize(); }
+  uint32_t MaxArrayLayers() const override { return inner_->MaxArrayLayers(); }
   Sampler* CreateSampler(const SamplerDesc& desc) override { return inner_->CreateSampler(desc); }
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;
