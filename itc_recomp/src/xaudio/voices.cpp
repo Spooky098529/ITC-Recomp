@@ -1292,6 +1292,16 @@ void NoteBarrierWait(uint32_t spins, uint32_t yields) {
 }
 
 void SpinTake(uint32_t thread, const GuestCall& call) {
+  SpinTakeAt(G::spin_lock_address(), thread, call);
+}
+
+void SpinRelease(uint32_t thread, const GuestCall& call) {
+  SpinReleaseAt(G::spin_lock_address(), thread, call);
+}
+
+// The spin lock's words: +0 the kernel's word, +4 the depth, +8 the owner,
+// +12 the saved IRQL (a byte).
+void SpinTakeAt(uint32_t lock, uint32_t thread, const GuestCall& call) {
   const bool direct = threads::Enabled();
   uint32_t irql = 0;
   if (direct) {
@@ -1299,11 +1309,11 @@ void SpinTake(uint32_t thread, const GuestCall& call) {
   } else {
     irql = call(kKeRaiseIrqlToDpcLevel, 0, Regs{});
   }
-  uint32_t depth = G::spin_depth();
-  if (depth == 0 || thread != G::spin_owner()) {
+  uint32_t depth = guest::LoadU32(lock + 4);
+  if (depth == 0 || thread != guest::LoadU32(lock + 8)) {
     if (direct) {
-      const uint32_t yields = threads::AcquireSpinLock(G::spin_lock_address(), thread);
-      if (ITC_FLAG(log_xaudio_waits)) [[unlikely]] {
+      const uint32_t yields = threads::AcquireSpinLock(lock, thread);
+      if (ITC_FLAG(log_xaudio_waits) && lock == G::spin_lock_address()) [[unlikely]] {
         g_waits.takes.fetch_add(1, std::memory_order_relaxed);
         if (yields) {
           g_waits.take_waits.fetch_add(1, std::memory_order_relaxed);
@@ -1312,33 +1322,33 @@ void SpinTake(uint32_t thread, const GuestCall& call) {
         MaybeLogWaits();
       }
     } else {
-      call(kKeAcquireSpinLockAtRaisedIrql, 0, Args({G::spin_lock_address()}));
+      call(kKeAcquireSpinLockAtRaisedIrql, 0, Args({lock}));
     }
-    G::set_spin_owner(thread);
-    G::set_spin_irql(uint8_t(irql));
-    depth = G::spin_depth();
+    guest::StoreU32(lock + 8, thread);
+    guest::StoreU8(lock + 12, uint8_t(irql));
+    depth = guest::LoadU32(lock + 4);
   }
-  G::set_spin_depth(depth + 1);
+  guest::StoreU32(lock + 4, depth + 1);
 }
 
-void SpinRelease(uint32_t thread, const GuestCall& call) {
-  const uint32_t depth = G::spin_depth();
-  if (depth == 0 || thread != G::spin_owner()) {
+void SpinReleaseAt(uint32_t lock, uint32_t thread, const GuestCall& call) {
+  const uint32_t depth = guest::LoadU32(lock + 4);
+  if (depth == 0 || thread != guest::LoadU32(lock + 8)) {
     return;
   }
-  G::set_spin_depth(depth - 1);
+  guest::StoreU32(lock + 4, depth - 1);
   if (depth - 1 != 0) {
     return;
   }
-  const uint32_t irql = G::spin_irql();
-  G::set_spin_irql(0);
-  G::set_spin_owner(0);
+  const uint32_t irql = guest::LoadU8(lock + 12);
+  guest::StoreU8(lock + 12, 0);
+  guest::StoreU32(lock + 8, 0);
   if (threads::Enabled()) {
-    threads::ReleaseSpinLock(G::spin_lock_address());
+    threads::ReleaseSpinLock(lock);
     LastCallR3() = 0;
     return;
   }
-  call(kKeReleaseSpinLockFromRaisedIrql, 0, Args({G::spin_lock_address()}));
+  call(kKeReleaseSpinLockFromRaisedIrql, 0, Args({lock}));
   call(kKfLowerIrql, 0, Args({irql}));
 }
 

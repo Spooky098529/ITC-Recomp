@@ -63,6 +63,8 @@ set(ITC_SOURCES
     src/audio/native_audio.cpp
     src/audio/render_driver.cpp
     src/audio/output_mix.cpp
+    src/audio/xma_object.cpp
+    src/audio/xma_voice.cpp
     src/hooks/vehicle.cpp
     src/hooks/title_screen.cpp
     src/hooks/create_file.cpp
@@ -1019,7 +1021,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     COMPILE_OPTIONS "-ffp-model=strict;-ffp-contract=off"
     SKIP_PRECOMPILE_HEADERS ON)
 
-# Our XMA decoding (src/audio/xma_*: B2 in docs/archived_docs/rexglue-removal.md) on our
+# Our XMA decoding (src/audio/xma_packets, xma_stream: B2 in docs/archived_docs/rexglue-removal.md) on our
 # own FFmpeg, in a library of its own so only our FFmpeg's headers reach it.
 add_library(itc_xma STATIC src/audio/xma_packets.cpp src/audio/xma_stream.cpp)
 target_include_directories(itc_xma PUBLIC src)

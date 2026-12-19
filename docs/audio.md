@@ -18,7 +18,9 @@ there are no XMA contexts or registers and no Audio Worker.
 | `src/audio/output_mix.*` | The 5.1 frame (six channel runs of host-order floats) to interleaved 5.1 or a stereo fold, with a movie's stereo added to the front channels |
 | `src/audio/render_driver.*` | `AudioRenderDriver::Destroy` (`sub_824658C8`) as plain C++ |
 | `src/audio/xma_stream.*`, `xma_packets.*` | One XMA sound decoded into a flat buffer and read by position; the packet and frame walk (library `itc_xma`) |
-| `src/hooks/xma.cpp` | XAudio's XMA object (`XmaObject::*`, `sub_8245C650` to `sub_8245D4D0`, and the frame walk `sub_8246A5F8`) over `xma_stream` |
+| `src/audio/xma_object.*` | XAudio's XMA object (`XmaObject::*`, `sub_8245C650` to `sub_8245D4D0`) over `xma_stream`, as plain C++ |
+| `src/audio/xma_voice.*` | The XMA voice's update (`XmaVoice::Update`, `sub_8246C320`) and its input and output sides (`sub_8246B480`, `sub_8246BB98`) |
+| `src/hooks/xma.cpp` | The entries: the XMA object's helpers, the frame walk `sub_8246A5F8` and `XmaVoice::Update` |
 | `src/hooks/audio_volume.cpp` | The mixer pass that reads the voice category volumes (`sub_8245B808`), without its two kernel imports |
 | `src/xaudio/` | XAudio: voices (`voices.*`), engine and mixer (`engine.*`), factory objects (`objects.*`: codecs, packet queue, matrices, meter), the resampler, the reverb (`reverb_*`), native kernels (`kernels_native.*`), the 360's float rules (`ppc_float.h`) |
 | `src/xact/` | XACT: the engine, names, pools and settings (`xact.*`), tracks and events (`tracks.*`), its voice class and waves (`waves.*`, `voices.cpp`) |
@@ -220,8 +222,10 @@ writes them:
 - **The meter** (`MeterProcess`): read four samples at a time.
 - **The master's frame**: `AudioRenderDriver::Submit` (`sub_82465870`,
   `native_audio.cpp`) copies it; `output_mix.cpp` reads it.
-- **Lifted code**: `XmaVoice::Update` (`sub_8246C320`) only clears buffers
-  (two memsets). The effects of classes 5 and 6 and the other resampler
+- **The XMA voice's update** (`XmaVoice::Update`, `xma_voice.cpp`): only
+  clears the rest of a stream's output (order-neutral); the resampler fills
+  it.
+- **Lifted code**: the effects of classes 5 and 6 and the other resampler
   kernels (lifted, not seen in play) would read or write big-endian.
 
 The `native_xaudio`, `native_xaudio_objects` and `native_xaudio_engine`
@@ -236,8 +240,8 @@ and effects volumes are XACT categories set by the menu sounds' helpers.
 ### XMA
 
 XAudio's XMA codec reaches its XMA object only through the `XmaObject::*`
-helpers, and `src/hooks/xma.cpp` replaces all of them. The object is an
-opaque handle. Each stream decodes its sound with FFmpeg's `xma2` decoder
+helpers, and `src/audio/xma_object.cpp` replaces all of them (their entries
+in `src/hooks/xma.cpp`). The object is an opaque handle. Each stream decodes its sound with FFmpeg's `xma2` decoder
 (fed whole 2 KB packets) into one flat buffer of 16-bit samples in the
 host's byte order in game memory, which the voice's resampler kernels read.
 FFmpeg's planar floats are converted 8 frames at a time (`ToSamples`:
@@ -258,6 +262,22 @@ same frame walk the game uses (`xma_packets.h`, `sub_8246A5F8`). The
 decoder drops the first 64 samples of the timeline. Lock and the hardware
 wait have nothing to wait for and answer at once. The reads of the XMA
 registers at boot answer "no hardware".
+
+The voice's update (`XmaVoice::Update`, `sub_8246C320`, `xma_voice.cpp`),
+once a mix frame for each playing XMA voice, is plain C++ translated from the
+original, with its two sides (`sub_8246B480` hands new packets to the XMA
+object and completes played ones, `sub_8246BB98` sets the end loop of sample
+regions). It calls the XMA object's functions directly, without their
+entries, and leaves out the calls that do nothing on PC (Lock and the
+hardware wait). It takes the codec's own spin lock (+268) and the voice
+lists' lock inline as the original does (`xaudio::SpinTakeAt`), releases
+both around each packet-done call, and runs the codec's vtable slots
+(SetFlags, CompletePacket) as XAudio's plain C++ when they hold the game's
+own functions. It reads the decoded samples through the resampler
+(`ResamplerProcess`) into the mix buffer, and clears what's left of a
+stream's output. Unlock (the decoding ahead) runs only when a stream's
+samples left are at or under the codec's mark for it (+254), as in the
+original.
 
 FFmpeg is the submodule `itc_recomp/thirdparty/FFmpeg`, built by
 `cmake/ffmpeg.cmake` from the configure output that `tools/ffmpeg_config.sh`

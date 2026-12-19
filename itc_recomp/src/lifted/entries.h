@@ -4593,6 +4593,7 @@ Result e8246A920(const Args& args);
 Result e8246AAD0(const Args& args);
 Result e8246AB48(const Args& args);
 Result e8246AC40(const Args& args);
+Result e8246C320(const Args& args);
 Result e8246CE68(const Args& args);
 Result e8246CE70(const Args& args);
 Result e8246CEB8(const Args& args);
