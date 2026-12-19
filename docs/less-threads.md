@@ -4,7 +4,7 @@ A read-only survey (2026-12-19), done by four agents, of the threads the game
 runs and which of them a 2-core CPU can do without, since the game chokes on
 one. The survey itself changed, built and measured nothing: its rankings are
 estimates from reading the code, and "probably" marks what was inferred.
-Items since done (1, 2, 3, 7 and parts of 6) say so at their start, with
+Items since done (1, 2, 3, 7, 9 and parts of 6) say so at their start, with
 what was changed and checked. Paths are relative
 to `itc_recomp/src/` unless they start with `itc_recomp/` or `docs/`. Check
 each item on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`
@@ -224,6 +224,18 @@ tiling worker are gone, items 2 and 7).
      sections block with no spin count (`threads/critical_sections.cpp:173-208`)
      but aren't fair. Events share one process-wide mutex and notify while
      holding it (an extra switch, low).
+
+9. **Done (2026-12-19): the archive loader unpacks on host pointers.**
+   Not from the survey. The loader (row 11) blocks when idle, but its
+   decompressor `UclBlock` (`sub_822947F8`, `archive/archive.cpp`) read and
+   wrote every byte through `guest::LoadU8`/`StoreU8`: cheap with the old
+   flat guest memory, a physical/handle check and a blob-table lookup a byte
+   since E5. `Ucl::Unpack` now passes the block's unpacked size, and
+   `UclBlock` translates the source and destination once and decodes on
+   pointers, checked against both ends; a range that isn't one plain block,
+   or a stream that would pass an end, goes the old way. A 60-second attract
+   race unpacked 483 blocks (233 MB), every one identical to the old
+   decoder's, none falling back: 459 ms against 1137 ms.
 
 ## Latent issues found on the way
 

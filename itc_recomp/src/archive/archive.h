@@ -118,12 +118,17 @@ uint32_t LoaderFunctorTarget(uint32_t functor);
 // bytes at `src` into `dst`. r3 is 0 when the input was used up exactly,
 // -201 when it ran past `src_len`, -205 when it stopped short; `out` the
 // bytes written (what the original stores at its r6), `in` the bytes read.
+// With `dst_len` (the block's unpacked size; 0 when the caller doesn't know
+// it), both ranges are translated to host pointers once and decoded on them
+// when each is one plain block of host memory; else, and for a stream that
+// would read past `src_len` or write past `dst_len`, byte by byte through
+// guest::LoadU8 and StoreU8, as before.
 struct UclBlockResult {
   int32_t r3;
   uint32_t out;
   uint32_t in;
 };
-UclBlockResult UclBlock(uint32_t src, uint32_t src_len, uint32_t dst);
+UclBlockResult UclBlock(uint32_t src, uint32_t src_len, uint32_t dst, uint32_t dst_len = 0);
 
 // Ucl::Unpack's call into the translated code: memcpy (sub_825A7410) for a
 // stored block where the native copy can't (native::Buffers_Memcpy's false).

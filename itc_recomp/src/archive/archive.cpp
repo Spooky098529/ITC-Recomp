@@ -12,6 +12,8 @@
 #include "schema/archive.h"
 #include "schema/c_runtime.h"
 
+#include <bit>
+#include <cstring>
 #include <format>
 #include <mutex>
 
@@ -567,34 +569,56 @@ uint32_t NextRequest(uint32_t current, const LoaderCalls& calls) {
 
 // --- Ucl::Unpack ---
 
-UclBlockResult UclBlock(uint32_t src, uint32_t src_len, uint32_t dst) {
-  ITC_NATIVE_RUNNING("sub_822947F8 Ucl::UnpackBlock");
-  uint32_t ilen = 0, olen = 0, last_m_off = 1;
+namespace {
+
+// UCL's NRV2B decoder (32-bit little-endian bit words, no bounds checks of
+// its own) over a memory: `in(i)` the source's byte i, `out(o, v)` stores
+// the output's byte o, `back(o)` reads it again for a match. With
+// `kChecked`, stops (false) before reading past `src_room` or writing past
+// `dst_room`; the caller then decodes the block again unchecked.
+template <bool kChecked, typename Mem>
+bool Nrv2b(const Mem& mem, uint32_t src_room, uint32_t dst_room, uint32_t& ilen,
+           uint32_t& olen) {
+  uint32_t last_m_off = 1;
   uint32_t bits = 0, count = 0;
+  bool ok = true;
   auto bit = [&]() -> uint32_t {
     if (count != 0) {
       count--;
       return (bits >> count) & 1;
     }
-    const uint32_t at = src + ilen;
-    bits = uint32_t(guest::LoadU8(at)) | uint32_t(guest::LoadU8(at + 1)) << 8 |
-           uint32_t(guest::LoadU8(at + 2)) << 16 |
-           uint32_t(guest::LoadU8(at + 3)) << 24;
+    if (kChecked && src_room - ilen < 4) {
+      ok = false;
+      return 0;
+    }
+    bits = mem.word(ilen);
     ilen += 4;
     count = 31;
     return bits >> 31;
   };
-  auto byte = [&]() -> uint32_t { return guest::LoadU8(src + ilen++); };
+  auto byte = [&]() -> uint32_t {
+    if (kChecked && ilen >= src_room) {
+      ok = false;
+      return 0;
+    }
+    return mem.in(ilen++);
+  };
   for (;;) {
     while (bit()) {
-      guest::StoreU8(dst + olen++, uint8_t(byte()));
+      if (kChecked && (!ok || olen >= dst_room)) {
+        return false;
+      }
+      mem.out(olen++, uint8_t(byte()));
     }
     uint32_t m_off = 1;
     do {
       m_off = m_off * 2 + bit();
-    } while (!bit());
+    } while (!bit() && (!kChecked || ok));
     if (m_off != 2) {
       m_off = ((m_off - 3) << 8) + byte();
+      if (kChecked && !ok) {
+        return false;
+      }
       if (m_off == 0xFFFFFFFFu) {
         break;
       }
@@ -606,18 +630,81 @@ UclBlockResult UclBlock(uint32_t src, uint32_t src_len, uint32_t dst) {
       m_len = 1;
       do {
         m_len = m_len * 2 + bit();
-      } while (!bit());
+      } while (!bit() && (!kChecked || ok));
       m_len += 2;
     }
     m_len += last_m_off > 0xD00 ? 1 : 0;
-    uint32_t from = dst + olen - last_m_off;
-    guest::StoreU8(dst + olen++, guest::LoadU8(from++));
+    // m_len + 1 bytes from last_m_off back.
+    if (kChecked && (!ok || last_m_off > olen || dst_room - olen < m_len + 1)) {
+      return false;
+    }
+    uint32_t from = olen - last_m_off;
+    mem.out(olen++, mem.back(from++));
     do {
-      guest::StoreU8(dst + olen++, guest::LoadU8(from++));
+      mem.out(olen++, mem.back(from++));
     } while (--m_len != 0);
   }
+  return true;
+}
+
+// The decoder on guest addresses, each byte translated (guest::LoadU8 and
+// StoreU8): for ranges that aren't one plain block of host memory.
+struct GuestMem {
+  uint32_t src, dst;
+  uint32_t word(uint32_t i) const {
+    const uint32_t at = src + i;
+    return uint32_t(guest::LoadU8(at)) | uint32_t(guest::LoadU8(at + 1)) << 8 |
+           uint32_t(guest::LoadU8(at + 2)) << 16 | uint32_t(guest::LoadU8(at + 3)) << 24;
+  }
+  uint8_t in(uint32_t i) const { return guest::LoadU8(src + i); }
+  void out(uint32_t o, uint8_t v) const { guest::StoreU8(dst + o, v); }
+  uint8_t back(uint32_t o) const { return guest::LoadU8(dst + o); }
+};
+
+// The decoder on host pointers, translated once per block.
+struct HostMem {
+  const uint8_t* src;
+  uint8_t* dst;
+  uint32_t word(uint32_t i) const {
+    uint32_t v;
+    std::memcpy(&v, src + i, 4);
+    if constexpr (std::endian::native == std::endian::big) {
+      v = __builtin_bswap32(v);
+    }
+    return v;
+  }
+  uint8_t in(uint32_t i) const { return src[i]; }
+  void out(uint32_t o, uint8_t v) const { dst[o] = v; }
+  uint8_t back(uint32_t o) const { return dst[o]; }
+};
+
+UclBlockResult BlockResult(uint32_t src_len, uint32_t ilen, uint32_t olen) {
   const int32_t r3 = ilen == src_len ? 0 : (ilen < src_len ? -205 : -201);
   return {r3, olen, ilen};
+}
+
+}  // namespace
+
+UclBlockResult UclBlock(uint32_t src, uint32_t src_len, uint32_t dst, uint32_t dst_len) {
+  ITC_NATIVE_RUNNING("sub_822947F8 Ucl::UnpackBlock");
+  // With the output's size known, the source and destination translated once
+  // (each one plain block of host memory, not overlapping) and decoded on
+  // pointers, checked against both ends; a stream that would pass either end
+  // (a bad one: the original has no checks) is decoded again below as the
+  // original did, which writes the same bytes first.
+  if (dst_len != 0 && src_len != 0) {
+    const uint8_t* in = guest::PlainRange(src, src_len);
+    uint8_t* out = guest::PlainRange(dst, dst_len);
+    if (in && out && (in + src_len <= out || out + dst_len <= in)) {
+      uint32_t ilen = 0, olen = 0;
+      if (Nrv2b<true>(HostMem{in, out}, src_len, dst_len, ilen, olen)) {
+        return BlockResult(src_len, ilen, olen);
+      }
+    }
+  }
+  uint32_t ilen = 0, olen = 0;
+  Nrv2b<false>(GuestMem{src, dst}, 0, 0, ilen, olen);
+  return BlockResult(src_len, ilen, olen);
 }
 
 uint32_t UclUnpack(uint32_t dst, uint32_t stream, uint32_t expected,
@@ -630,7 +717,7 @@ uint32_t UclUnpack(uint32_t dst, uint32_t stream, uint32_t expected,
     const uint32_t stored = LoadU32(stream + at);
     const uint32_t data = at + 4;
     if (stored < size) {
-      UclBlock(stream + data, stored, dst + written);
+      UclBlock(stream + data, stored, dst + written, size);
       written += size;
       if (expected < written) {
         return 0;
