@@ -14,7 +14,7 @@
 #include "base/log.h"
 #include "draws/course.h"
 #include "guest.h"
-#include "schema/device_state.h"
+#include "render/sampler_constants.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
@@ -62,8 +62,7 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
   m.base_level_only = (t.mip_filter & 3) == 2;
   if ((t.min_filter >> 2) != 0 || (t.mag_filter >> 2) != 0) {
     const uint32_t aniso =
-        guest::LoadU32(schema::DeviceStateGlobals::anisotropy_table_address() +
-                       4 * (t.max_anisotropy & 0xFF)) & 7;
+        render::sampler_constants::AnisotropyFilter(t.max_anisotropy & 0xFF) & 7;
     m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
   }
   m.mip_lod_bias = std::bit_cast<float>(t.lod_bias);
@@ -668,8 +667,7 @@ void SceneDraws::LogSampler(const draws::Draw& draw, uint32_t binding) {
     // level, 1 << (value - 1) times; 0 off), once.
     std::string table;
     for (uint32_t i = 0; i < 8; i++) {
-      table += std::format(" {}", guest::LoadU32(
-          schema::DeviceStateGlobals::anisotropy_table_address() + 4 * i));
+      table += std::format(" {}", render::sampler_constants::AnisotropyFilter(i));
     }
     ITC_LOG_INFO("sampler: the game's anisotropy table:{}", table);
   }

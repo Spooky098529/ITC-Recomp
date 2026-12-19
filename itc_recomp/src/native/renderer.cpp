@@ -303,11 +303,11 @@ class Renderer {
     BeginFrame();
     return passes_;
   }
-  void FrontBufferResolve(uint32_t device, uint32_t front_buffer) {
-    passes().FrontBufferResolve(device, front_buffer);
+  void FrontBufferResolve(uint32_t front_buffer) {
+    passes().FrontBufferResolve(front_buffer);
   }
-  void DrawMovie(uint32_t device, const Passes::MoviePlanes& planes) {
-    passes().DrawMovie(device, planes);
+  void DrawMovie(const Passes::MoviePlanes& planes) {
+    passes().DrawMovie(planes);
   }
   void EndFrame();
   SDL_Window* Window() const { return window_; }
@@ -734,18 +734,18 @@ void render::TilingEnded(uint32_t flags, uint32_t destination, float clear) {
 
 namespace native {
 
-void Renderer_FrontBufferResolve(uint32_t device, uint32_t front_buffer) {
+void Renderer_FrontBufferResolve(uint32_t front_buffer) {
   g_commands_seen = true;
   if (Renderer* renderer = GetRenderer()) {
-    renderer->FrontBufferResolve(device, front_buffer);
+    renderer->FrontBufferResolve(front_buffer);
   }
 }
 
-void Renderer_DrawMovie(uint32_t device, uint32_t width, uint32_t height,
-                        const uint8_t* y, const uint8_t* u, const uint8_t* v) {
+void Renderer_DrawMovie(uint32_t width, uint32_t height, const uint8_t* y, const uint8_t* u,
+                        const uint8_t* v) {
   g_commands_seen = true;
   if (Renderer* renderer = GetRenderer()) {
-    renderer->DrawMovie(device, {width, height, y, u, v});
+    renderer->DrawMovie({width, height, y, u, v});
   }
 }
 

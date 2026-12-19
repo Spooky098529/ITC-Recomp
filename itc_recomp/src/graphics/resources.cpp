@@ -3,6 +3,8 @@
 
 #include "graphics/resources.h"
 
+#include "graphics/default_surfaces.h"
+
 #include "guest.h"
 #include "memory/heap.h"
 
@@ -11,7 +13,6 @@
 #include "c_runtime/strings.h"
 #include "native/buffers.h"
 #include "native/refcount.h"
-#include "schema/device_state.h"
 #include "schema/graphics_resources.h"
 
 #include <array>
@@ -1074,9 +1075,8 @@ uint32_t XGSetTextureHeaderEx(const XgTextureHeader& a) {
 
 namespace {
 
-// A device's slot, AddRef'ed when set.
-uint32_t Current(uint32_t slot) {
-  const uint32_t resource = Load(slot);
+// A surface, AddRef'ed when set.
+uint32_t Referenced(uint32_t resource) {
   if (resource != 0) {
     refcount::AddRef(resource);
   }
@@ -1085,32 +1085,24 @@ uint32_t Current(uint32_t slot) {
 
 }  // namespace
 
-uint32_t GetRenderTarget(uint32_t device, uint32_t index) {
+uint32_t GetRenderTarget(uint32_t index) {
   ITC_NATIVE_RUNNING("sub_822A3998 Device::GetRenderTarget");
-  return Current(schema::Device(device).render_target0_address() + 4 * index);
+  const uint32_t surface = index == 0 ? DefaultRenderTarget() : 0;
+  return Referenced(surface);
 }
 
-uint32_t GetDepthStencilSurface(uint32_t device) {
+uint32_t GetDepthStencilSurface() {
   ITC_NATIVE_RUNNING("sub_822A39E0 Device::GetDepthStencilSurface");
-  return Current(schema::Device(device).depth_surface_address());
+  return Referenced(DefaultDepthSurface());
 }
 
-StreamSource GetStreamSource(uint32_t device, uint32_t stream) {
+uint32_t GetRenderTarget(uint32_t /*device*/, uint32_t index) { return GetRenderTarget(index); }
+
+uint32_t GetDepthStencilSurface(uint32_t /*device*/) { return GetDepthStencilSurface(); }
+
+StreamSource GetStreamSource(uint32_t /*device*/, uint32_t /*stream*/) {
   ITC_NATIVE_RUNNING("sub_822A3880 Device::GetStreamSource");
-  const schema::Device d(device);
-  StreamSource source{Load(d.streams_address() + 4 * stream), 0, 0};
-  uint32_t offset = 0;
-  if (source.buffer != 0) {
-    // The stream's fetch constant's address, less the buffer's (+24's low
-    // 29 bits, in the view its top 12 bits say).
-    const uint32_t fetch = Load(d.fetch_constants_address() + 760 - 8 * stream);
-    const uint32_t data = BufferHeader(source.buffer).data();
-    offset = fetch - ((((data >> 20) & 0xFFF) + 512) & 0x1000) - (data & 0x1FFFFFFF);
-    refcount::AddRef(source.buffer);
-  }
-  source.offset = offset << 2;
-  source.stride = uint32_t(guest::LoadU8(d.stream_strides_address() + stream)) << 2;
-  return source;
+  return {};
 }
 
 namespace {
