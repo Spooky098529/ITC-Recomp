@@ -1366,8 +1366,15 @@ void Passes::DrawSceneList(uint32_t list) {
   pass.width = extent.width;
   pass.height = extent.height;
   pass.scale = scale;
-  const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]);
-  const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]);
+  // With the viewport transform on, the shift is the game's half pixel
+  // (HalfPixelOffset off): left out, since Vulkan clips to the viewport and,
+  // scaled above 1280x720, a shifted viewport's edge passes the target's
+  // first column and row, which then nothing draws (black, and pulled
+  // inward by the motion blur's clamped reads). The 3D views move by half a
+  // game pixel; the UI's screen block leaves out its matching half pixel.
+  const float half_pixel = states.viewport_enable && !states.half_pixel_offset ? 0.5f : 0.0f;
+  const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]) - half_pixel;
+  const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]) - half_pixel;
   s.backend->SetViewport({(float(vi.offset[0]) + shift_x) * scale,
                           (float(vi.offset[1]) + shift_y) * scale, float(vi.extent[0]) * scale,
                           float(vi.extent[1]) * scale, vi.z_min, vi.z_max});
