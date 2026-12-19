@@ -119,14 +119,17 @@ with `itc_recomp/itc.toml`.
 The Windows version is cross-compiled on Linux (clang and Microsoft's
 libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
 
-## Documentation (This is written by LLMs primarily for LLMs)
+## Documentation
 
 - [docs/functions/](docs/functions/functions.md): what's known about the game's
   functions (their table, split by subsystem).
 - [docs/known-data.md](docs/known-data.md): the game's globals and object
   fields worked out so far.
+- [docs/delta-time.md](docs/delta-time.md): Unlock FPS, the race
+  simulation stepped every frame, and
+  [docs/unit-tests.md](docs/unit-tests.md) the physics' unit tests.
 - [docs/frame-interpolation.md](docs/frame-interpolation.md): how frame
-  interpolation works, and the diagnostic options.
+  interpolation worked, before v0.9.9.
 - [docs/title-screen.md](docs/title-screen.md): the boot and the attract race.
 - [docs/known-issues.md](docs/known-issues.md): known issues.
 - [docs/gpu-functions.md](docs/gpu-functions.md): how the game drives the
@@ -135,6 +138,9 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
   design and progress.
 - [docs/pc-renderer.md](docs/pc-renderer.md): the renderer that replaced
   it, and [docs/shaders.md](docs/shaders.md) its shaders.
+- [docs/shader-rework.md](docs/shader-rework.md): the game drawing through
+  our renderer directly, and [docs/scenery-batches.md](docs/scenery-batches.md)
+  the merged draws.
 - [docs/d3d11-backend.md](docs/d3d11-backend.md): the Direct3D 11 renderer,
   Windows 7 and older GPUs.
 - [docs/native-audio.md](docs/native-audio.md): how the game's audio works
@@ -142,7 +148,9 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
 - [docs/unlocked-res.md](docs/unlocked-res.md): drawing at other
   resolutions.
 - [docs/windows.md](docs/windows.md): the Windows build, how it's made and
-  tested.
+  tested, and [docs/arm-port.md](docs/arm-port.md) the ARM Linux build.
+- [docs/launcher.md](docs/launcher.md): the settings window, and
+  [docs/keyboard.md](docs/keyboard.md) the keyboard controls.
 - [docs/rexglue-removal.md](docs/rexglue-removal.md): how the port was
   made native without ReXGlue.
 - [docs/e5-native.md](docs/e5-native.md): the game's objects and memory
