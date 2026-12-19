@@ -543,7 +543,7 @@ Found in a profile of an uncapped attract race (2026-12-19, every thread,
    `generated/`. If every writer stores all four words, the w stores are
    dead and can go (the reset becomes the matrix and three fields); if some
    rely on w = 1.0, reset only the corners that get used.
-2. **Done (2026-12-19): the billboards are instanced** (an instance per light, the quads and culling in `billboard.vert`; `docs/draws.md`). Before that the agents found the work repeated per light group (about 420 a frame) and each vertex copied four times.
+2. **Done (2026-12-19): the billboards are instanced** (an instance per light, the quads and culling in `billboard.vert`; `docs/draws.md`). Before that the agents found the work repeated per light group (about 420 a frame) and each vertex copied four times. A profile after instancing found the per-group overhead left (about 2% for the billboards), so the camera values, the stored view-projection and their blocks are now worked out once a camera pass, and each light file's lights are a GPU mesh made at its parse (no per-frame copy).
    **`sprites::BuildBillboardVertices`, 1.3%.** The course lights' billboard
    quads, built per light per frame (`sprites/billboards.cpp:467`, from
    `sprites/billboard_record.cpp:137`). It has a SIMD fast path and its work
