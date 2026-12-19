@@ -89,6 +89,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `ui_sprite_filter` | `"bilinear"` | How filtered 2D elements are drawn: `"bilinear"` (the game's), `"sharp_bilinear"` (close to unfiltered without jagged edges), `"bicubic"` |
 | `msaa` | `"game"` | Anti-aliasing where the game uses it (3D view, mirror, reflections, minimap, menus' 3D pictures): `"game"` (2x for the 3D view, 4x for the rest), `"off"`, or `"2x"`, `"4x"`, `"8x"` everywhere (as far as the GPU goes) |
 | `texture_filtering` | `"16x"` | The course's and cars' textures: `"game"` (2x anisotropic on the course, trilinear on the cars), `"bilinear"`, `"trilinear"`, or `"2x"` to `"16x"` anisotropic. Other textures stay as the game sets them |
+| `texture_quality` | `"high"` | The course's and cars' textures: `"high"` (as the game's files have them), `"medium"` (their largest mip level dropped: half the width and height, about a quarter of the video memory), `"low"` (two levels dropped). Never below 128 pixels on the longer side; the UI, HUD, fonts and small textures stay as they are. Read at start-up: restart the game to change it ([textures.md](textures.md)) |
 | `car_reflections` | true | The reflections on every car (paint, windows, wheels) and the picture in the wing mirrors. Each draws the scene again: a large part of the CPU's work a frame |
 | `hud_mirror` | true | The rear-view mirror in the in-car views (also a second scene draw) |
 | `xbox_gamma` | `"off"` | The 360's output gamma table: `"off"` (as made for a PC monitor), `"hdtv"` (darker mid-tones and shadows, as on an HDTV), `"power"` (lighter shadows) |
@@ -151,7 +152,8 @@ Four tabs:
   2560x1440, 3840x2160, or custom `width`/`height`), `fullscreen`,
   `exclusive_fullscreen`, `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
-  (Windows only), `msaa`, `texture_filtering`, `xbox_gamma`, `motion_blur`,
+  (Windows only), `msaa`, `texture_filtering`, `texture_quality` (with a
+  note that it applies at the game's next start), `xbox_gamma`, `motion_blur`,
   `hdr`, `car_reflections`, `hud_mirror`, `ui_sprite_filter`,
   `filter_ui_sprites`.
 - **Input**: `input_type`.

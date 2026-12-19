@@ -263,6 +263,78 @@ bool GetLayout(const xenos::xe_gpu_texture_fetch_t& fetch, Layout& out) {
   return true;
 }
 
+ITC_FLAG_STRING(texture_quality, "high", "ITC",
+                "The size of the course's and the cars' textures, for less video memory: high "
+                "(as the game's files have them), medium (their largest mip level dropped: half "
+                "the width and height) or low (two levels dropped); never below 128 pixels on "
+                "the longer side, and only BC (DXT) and 8888 textures from memory with mips. "
+                "Read once at start-up");
+
+// --texture_quality, read once: how many top mip levels to drop (0, 1 or 2).
+uint32_t TextureQuality() {
+  static const uint32_t setting = [] {
+    const std::string& s = ITC_FLAG(texture_quality);
+    uint32_t levels = 0;
+    if (s == "medium") {
+      levels = 1;
+    } else if (s == "low") {
+      levels = 2;
+    } else if (s != "high") {
+      ITC_LOG_WARN("--texture_quality={}: not high, medium or low; high", s);
+    }
+    if (levels) {
+      ITC_LOG_INFO("native renderer: texture quality {}: up to {} top mip level{} dropped", s,
+                   levels, levels == 1 ? "" : "s");
+    }
+    return levels;
+  }();
+  return setting;
+}
+
+// No texture is made smaller than this on its longer side by the quality
+// setting.
+constexpr uint32_t kQualityFloor = 128;
+
+// How many top mip levels --texture_quality drops from a texture from memory
+// of this layout and format: its image starts at that level (CreateTexture,
+// Upload), and the levels above it are never read. A function of the fetch
+// words alone, so every texture of a texture array's class (keyed by the
+// words, texture_layers.cpp) gets the same. Only 2D textures with a base
+// level and mips, in BC1/2/3/5 or 8888 (4444 is widened on load, and is the
+// UI's and the sprites'), each level dropped only while the new top level
+// is at least kQualityFloor on its longer side and, for BC, a whole number
+// of blocks (D3D11 decodes other BC sizes to RGBA8 on the CPU). That leaves
+// out the UI, fonts, HUD, post effects, vinyls, plates and the lookup
+// texture without a list: they are single-level, 4444 or small. Resolve
+// destinations never get here (CreateTexture).
+uint32_t QualitySkip(const Layout& l, const Format& f) {
+  const uint32_t wanted = TextureQuality();
+  if (!wanted || l.cube || l.layers != 1 || l.min_level != 0 || !l.base_address ||
+      f.conversion != Conversion::kNone) {
+    return 0;
+  }
+  switch (f.format) {
+    case gpu::Format::kBC1:
+    case gpu::Format::kBC2:
+    case gpu::Format::kBC3:
+    case gpu::Format::kBC5:
+    case gpu::Format::kR8G8B8A8Unorm:
+      break;
+    default:
+      return 0;
+  }
+  uint32_t skip = 0;
+  while (skip < wanted && skip < l.max_level) {
+    const uint32_t width = l.width >> (skip + 1), height = l.height >> (skip + 1);
+    if (std::max(width, height) < kQualityFloor || !width || !height ||
+        width % f.block_width || height % f.block_height) {
+      break;
+    }
+    skip++;
+  }
+  return skip;
+}
+
 // Where a level packed into the mip tail sits in the tail's 32x32 tile, in
 // blocks (the SDK's GetPackedMipOffset, for 2D): the tail of a wide texture
 // is laid out downwards then rightwards, of a tall or square one the other
@@ -841,6 +913,10 @@ struct TextureCache::State {
     // (with --native_renderer_cache_texture_bindings=false, last drawn).
     uint32_t last_drawn_s = 0;
     uint32_t levels = 0;
+    // Top mip levels left out by --texture_quality (QualitySkip): the
+    // image's level 0 is the guest's level `skip`. `layout` stays the
+    // guest's.
+    uint32_t skip = 0;
     bool loaded = false;
     // Moves with each upload (ImageInfo's serial).
     uint64_t serial = 0;
@@ -1111,14 +1187,15 @@ void TextureCache::State::LogWriteSummary() {
 
 bool TextureCache::State::CreateTexture(Texture& t) {
   const Layout& l = t.layout;
-  t.levels = t.resolved ? 1 : l.max_level + 1;
+  t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
+  t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
   gpu::ImageDesc desc;
   desc.type = t.resolved ? gpu::ImageType::k2D
               : l.cube   ? gpu::ImageType::kCube
                          : gpu::ImageType::k2DArray;
   desc.format = t.format.format;
-  desc.width = t.resolved ? t.host_width : l.width;
-  desc.height = t.resolved ? t.host_height : l.height;
+  desc.width = t.resolved ? t.host_width : std::max(l.width >> t.skip, 1u);
+  desc.height = t.resolved ? t.host_height : std::max(l.height >> t.skip, 1u);
   desc.layers = l.layers;
   desc.levels = t.levels;
   desc.usage = t.resolved ? gpu::kImageSampled | gpu::kImageColorTarget | gpu::kImageCopySource
@@ -1181,7 +1258,11 @@ bool TextureCache::State::Upload(Texture& t) {
   const Format& f = t.format;
   uint32_t out_bytes_per_block = f.conversion == Conversion::k4444To8888 ? 4 : f.bytes_per_block;
   uint32_t bytes_per_block_log2 = std::countr_zero(f.bytes_per_block);
-  uint32_t first_level = l.base_address ? 0 : 1;
+  // The levels --texture_quality drops (t.skip) aren't read: each level
+  // left is still read from its own place in guest memory (Place), and goes
+  // to the image's level `level - skip`.
+  const uint32_t skip = t.skip;
+  uint32_t first_level = std::max(l.base_address ? 0u : 1u, skip);
 
   // The whole texture's size in staging, to fit it in one go.
   uint64_t needed = 0;
@@ -1248,7 +1329,7 @@ bool TextureCache::State::Upload(Texture& t) {
       copy.offset = staging_used;
       copy.row_texels = width_blocks * f.block_width;
       copy.rows = height_blocks * f.block_height;
-      copy.level = level;
+      copy.level = level - skip;
       copy.layer = layer;
       copy.width = level_width;
       copy.height = level_height;
@@ -1841,8 +1922,10 @@ bool TextureCache::GetImage(const uint32_t fetch_words[6], uint32_t fetch_consta
   const State::Texture& t = it->second;
   out.image = t.object;
   out.format = t.format.format;
-  out.width = t.layout.width;
-  out.height = t.layout.height;
+  // The image's (smaller by --texture_quality's skip): texture arrays are
+  // sized from it.
+  out.width = std::max(t.layout.width >> t.skip, 1u);
+  out.height = std::max(t.layout.height >> t.skip, 1u);
   out.levels = t.levels;
   out.swizzle = uint32_t(ToFetch(fetch_words).swizzle);
   for (uint32_t i = 0; i < 4; i++) {
@@ -2360,9 +2443,12 @@ int TextureFiltering() {
 }
 
 // A sampler as the stage's state describes it, for a texture of these
-// levels (a cube map clamps to the edge).
+// levels (a cube map clamps to the edge). skip: the top levels
+// --texture_quality left out of its image (QualitySkip), whose level 0 is
+// the guest's level `skip`: the level range is moved down by it. The
+// hardware picks levels from the image's own (smaller) size, so no bias.
 gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uint32_t min_level,
-                               uint32_t max_level, bool base_level_only) {
+                               uint32_t max_level, bool base_level_only, uint32_t skip) {
   gpu::SamplerDesc desc;
   desc.mag_filter = state.mag_filter;
   desc.min_filter = state.min_filter;
@@ -2384,7 +2470,19 @@ gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uin
       desc.max_anisotropy = filtering >= 2 ? float(filtering) : 0.0f;
     }
   }
+  // After the filtering's choice (made on the guest's levels, as at high).
+  if (skip) {
+    desc.min_lod = float(min_level > skip ? min_level - skip : 0);
+    desc.max_lod = std::max(desc.min_lod, desc.max_lod - float(skip));
+  }
   return desc;
+}
+
+// QualitySkip for a fetch constant's texture (0 when it has no layout or
+// format we load).
+uint32_t QualitySkipOf(const xenos::xe_gpu_texture_fetch_t& fetch, const Layout& layout) {
+  Format format;
+  return GetFormat(fetch.format, format) ? QualitySkip(layout, format) : 0;
 }
 
 }  // namespace
@@ -2402,14 +2500,15 @@ gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
   }
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   Layout layout;
-  uint32_t min_level = 0, max_level = 0;
+  uint32_t min_level = 0, max_level = 0, skip = 0;
   if (GetLayout(fetch, layout)) {
     min_level = layout.min_level;
     max_level = layout.max_level;
+    skip = QualitySkipOf(fetch, layout);
   }
   gpu::Sampler* sampler =
       SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube, min_level,
-                               max_level, base_level_only_));
+                               max_level, base_level_only_, skip));
   last.slot = &state;
   last.state = state;
   std::memcpy(last.fetch, fetch_words, sizeof(last.fetch));
@@ -2430,7 +2529,8 @@ bool TextureCache::DescribeSampler(const render::SamplerState& state,
   min_level = had ? layout.min_level : 0;
   max_level = had ? layout.max_level : 0;
   cube = fetch.dimension == xenos::DataDimension::kCube;
-  desc = DescFromState(state, cube, min_level, max_level, base_level_only_);
+  desc = DescFromState(state, cube, min_level, max_level, base_level_only_,
+                       had ? QualitySkipOf(fetch, layout) : 0);
   return had;
 }
 

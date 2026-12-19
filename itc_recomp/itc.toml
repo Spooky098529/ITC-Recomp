@@ -118,6 +118,15 @@ msaa = "game"
 #                GPU goes; sharper the more, at a little GPU time)
 texture_filtering = "16x"
 
+# Texture quality for the course's and the cars' textures: lower uses less
+# video memory, with softer surfaces seen up close (the menus, HUD, fonts
+# and small textures stay as they are). Read when the game starts.
+#   "high"    as the game's files have them
+#   "medium"  half the width and height (about a quarter of the memory)
+#   "low"     a quarter of the width and height
+# No texture is made smaller than 128 pixels on its longer side.
+texture_quality = "high"
+
 # Reflections and mirrors. Each draws the scene a second time, a large
 # part of the CPU's work per frame; turn them off on slower PCs.
 #   car_reflections  the reflections on every car's paint, windows and

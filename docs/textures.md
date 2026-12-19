@@ -14,7 +14,9 @@ destinations") live in the same cache, as images of their own. When a
 race ends, every texture loaded from game memory is freed. The merged
 course draws copy cache images into per-class texture arrays. Samplers
 are built from the game's sampler states, with the `texture_filtering`
-setting applied to the course's and cars' textures.
+setting applied to the course's and cars' textures. The `texture_quality`
+setting can leave the top mip levels out of those textures for less video
+memory.
 
 See [draws.md](draws.md) for how draws name their textures and
 [renderer.md](renderer.md) for passes and targets.
@@ -23,7 +25,7 @@ See [draws.md](draws.md) for how draws name their textures and
 
 | Path (under `itc_recomp/src/`) | What |
 |---|---|
-| `native/textures.h`, `textures.cpp` | The cache: formats, layout and untiling, uploads, XPRs, resolve destinations, race-end freeing, samplers, `texture_filtering` |
+| `native/textures.h`, `textures.cpp` | The cache: formats, layout and untiling, uploads, XPRs, resolve destinations, race-end freeing, samplers, `texture_filtering`, `texture_quality` |
 | `native/buffers.*` | The library's `memcpy` and the writes it made into physical memory (`Buffers_TakeNewWrites`, `Buffers_NoteWrite`) |
 | `native/texture_layers.*`, `native/layer_arrays.*` | The merged course draws' texture classes and arrays |
 | `native/scene_draws.cpp` | Our draws' textures and samplers resolved (`ResolveView`, `ResolveSampler`, `SamplerFrom`) |
@@ -55,8 +57,8 @@ the stage's sampler fields the way the game's `SetTexture` does) and asks
 3. **Lookup by key** (`KeyOf`: pitch, tiling, format, endianness,
    stacking, base address, size, levels, dimension, packing, mip address;
    not the swizzle, signs or sampling). A new texture gets an image
-   (`CreateTexture`): a 2D array or cube, all its mip levels, in the host
-   format. It also gets the byte ranges of physical memory its levels
+   (`CreateTexture`): a 2D array or cube, all its mip levels (less the
+   ones `texture_quality` drops), in the host format. It also gets the byte ranges of physical memory its levels
    occupy (`ranges`, indexed by start address in `by_address`).
 4. **Load or reload** (`Upload`) when it isn't loaded or has been marked
    changed.
@@ -239,6 +241,73 @@ any array was made, grown, trimmed or freed or a race ended, a line per
 array: "class N: BC1 512x512, 10 levels, 40 layers, 33 in use (up to
 layer 36), 6.7 MB". Each trim and free is logged too. These lines show
 whether a course's classes empty after a race.
+
+## Texture quality
+
+**`texture_quality`** (`itc.toml`, flag `--texture_quality`, default
+`"high"`): `high`, `medium` or `low`. It's read once at start; an unknown
+value logs a warning and uses `high`. A restart is needed to change it,
+because an XPR's data pages are given back after its textures upload, so
+kept textures can't be loaded again at another size.
+
+- **high**: no change; every image holds the fetch constant's whole chain.
+- **medium**: the top mip level is dropped (half the width and height,
+  about a quarter of the memory).
+- **low**: the top two levels are dropped.
+
+`QualitySkip(layout, format)` gives the number of levels dropped. It is a
+function of the fetch words alone, so every texture of a layer array's
+class (keyed by the words with the addresses masked) gets the same skip,
+and the arrays need no code of their own: they are sized from `GetImage`,
+which reports the smaller image. A texture is eligible when it is:
+
+- loaded from memory (resolve destinations never are);
+- 2D with one layer, not a cube;
+- BC1, BC2, BC3, BC5 or 8888 (4444 is widened on load, and is what the
+  UI and sprites use);
+- mipped from a base level (min level 0), with enough levels for the skip.
+
+Each level is dropped only while the new top level stays at least 128
+pixels on its longer side and, for BC formats, a whole number of 4x4
+blocks (D3D11 decodes other BC sizes to RGBA8 on the CPU). That leaves out
+the UI, fonts, HUD, post effects, vinyls, plates and the lookup texture
+with no list: they are single-level, 4444 or small.
+
+Where it applies, all in `textures.cpp`, above `gpu::Backend` (so both
+backends, D3D11 feature levels 10_0 and 10_1 included, get it unchanged):
+
+- `CreateTexture` makes the image at `width >> skip` by `height >> skip`
+  with `max_level + 1 - skip` levels, and stores `skip` with the texture.
+  `layout` stays the guest's.
+- `Upload` starts at level `skip` and writes each level to the image's
+  level `level - skip`. Each level left is still read from its own place
+  in guest memory (`Place`, the packed mip tail included), so the dropped
+  levels are never read or untiled. Reloads after `memcpy` writes go
+  through the same `Upload`, so they skip the same levels. The texture's
+  `ranges` still cover the dropped levels, so a write there reloads it as
+  before.
+- `GetImage` reports the smaller size.
+- Samplers (`DescFromState`): the level range is moved down by the skip
+  (`min_lod` for a skipped texture is always 0; `max_lod` loses the skip).
+  The hardware picks levels from the image's own smaller size, so no LOD
+  bias is needed. `texture_filtering`'s choice is still made on the
+  guest's levels, as at `high`.
+
+No course or car shader uses `textureSize` or `texelFetch`, so a smaller
+image samples the same way. CPU untiling, staging use and the XPR preload
+shrink with the textures. The disk cache holds only shaders, so it doesn't
+interact.
+
+Measured 2026-12-19 (attract race, fdinfo VRAM, the `less-vram` build):
+
+| `texture_quality` | 1280x720 | 1920x1080 | textures (renderer's count, 720p) |
+|---|---|---|---|
+| `high` | 400-405 MiB | 543-547 MiB | 136 MB, layer arrays 41 MB |
+| `medium` | 281-286 MiB | 425-429 MiB | 48 MB, layer arrays 12 MB |
+| `low` | 257-262 MiB | 402-407 MiB | 31 MB, layer arrays 5 MB |
+
+The state digest is the same at every setting (the game logic doesn't see
+it); `high`'s frames are identical to before.
 
 ## Samplers and texture filtering
 
