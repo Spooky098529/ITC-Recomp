@@ -97,14 +97,22 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   return list;
 }
 
-uint32_t AddBillboards(const Sprite& sprite, const float* camera, const uint8_t* lights,
-                       uint32_t count) {
+uint64_t FrameNumber() { return g_frame.number; }
+
+BillboardPassBlocks BillboardBlocks(const float transform[16], const float camera[20]) {
+  static_assert(4 * pass::kSlots == 16 && 4 * billboard::kSlots == 20);
   Frame& f = g_frame;
-  float transform[4 * pass::kSlots];
-  std::memcpy(transform, sprite.transform, sizeof(transform));
-  float material[4 * material::kSlots] = {float(sprite.alpha_func & 7), sprite.alpha_ref, 0, 0};
+  float transform_values[4 * pass::kSlots];
+  std::memcpy(transform_values, transform, sizeof(transform_values));
   float camera_values[4 * billboard::kSlots];
   std::memcpy(camera_values, camera, sizeof(camera_values));
+  return {f.transforms.Get(transform_values, f.number), f.cameras.Get(camera_values, f.number)};
+}
+
+uint32_t AddBillboards(const Sprite& sprite, const BillboardPassBlocks& blocks,
+                       const uint8_t* lights, uint32_t count) {
+  Frame& f = g_frame;
+  float material[4 * material::kSlots] = {float(sprite.alpha_func & 7), sprite.alpha_ref, 0, 0};
   // The lights at a multiple of their stride in the frame's vertices (a
   // vertex's padding when needed), so the first instance points at them.
   constexpr uint32_t kVerticesALight = instance::kStride / vertex::kStride;
@@ -124,8 +132,8 @@ uint32_t AddBillboards(const Sprite& sprite, const float* camera, const uint8_t*
   d.instance_count = count;
   d.first_instance = uint32_t(at / kVerticesALight);
   d.topology = 3;
-  d.blocks[0] = f.transforms.Get(transform, f.number);
-  d.blocks[1] = f.cameras.Get(camera_values, f.number);
+  d.blocks[0] = blocks.transform;
+  d.blocks[1] = blocks.camera;
   d.blocks[3] = f.materials.Get(material, f.number);
   d.textures[0] = sprite.texture;
   const uint32_t list = OpenList(Target::kAny);

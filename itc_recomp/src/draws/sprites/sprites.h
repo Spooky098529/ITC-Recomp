@@ -35,7 +35,7 @@ constexpr uint32_t kSlots = 4;
 
 // --- Block 1: the billboards' camera (kProgramBillboard's; shared by draws
 // with the same): what Billboards::BuildVertices read of the camera pass and
-// the globals, worked out once a draw ---
+// the globals, worked out once a camera pass and frame ---
 namespace billboard {
 constexpr uint32_t kRight = 0;    // xyz: the view's column 0 (the quad's right)
 constexpr uint32_t kUp = 1;       // xyz: the view's column 1 (its up)
@@ -112,13 +112,25 @@ void ScreenTransform(float out[16]);
 // Game thread: the draw added to this frame's packet in a list of its own;
 // the list's number (for RecordMarker).
 uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices);
+// The number of the frame being recorded (bumped at HandOver): the blocks
+// BillboardBlocks gives stay this frame's while it's the same.
+uint64_t FrameNumber();
+// Game thread: the light billboards' blocks for a camera pass, the transform
+// (block 0: 16 host floats, rows as the game's) and the camera values (block
+// 1: 4 x billboard::kSlots floats); good for every AddBillboards of this
+// frame (FrameNumber()), so worked out once a camera pass.
+struct BillboardPassBlocks {
+  uint32_t transform = 0;
+  uint32_t camera = 0;
+};
+BillboardPassBlocks BillboardBlocks(const float transform[16], const float camera[20]);
 // Game thread: the light billboards as one instanced draw (kProgramBillboard;
-// sprite.program is ignored): `count` lights (instance::kStride bytes each,
-// copied into the frame's vertices) with block 1's camera values
-// (`camera`, 4 x billboard::kSlots floats), in a list of its own; the list's
-// number.
-uint32_t AddBillboards(const Sprite& sprite, const float* camera, const uint8_t* lights,
-                       uint32_t count);
+// sprite.program and sprite.transform are ignored): `count` lights
+// (instance::kStride bytes each, copied into the frame's vertices) with the
+// pass's blocks (`blocks`, from BillboardBlocks this frame), in a list of its
+// own; the list's number.
+uint32_t AddBillboards(const Sprite& sprite, const BillboardPassBlocks& blocks,
+                       const uint8_t* lights, uint32_t count);
 
 // A chunk of ours (draws/draws.h) holding only `list`, to hand to the
 // render queue (RenderQueue::Add).

@@ -22,7 +22,6 @@
 #include "draws/sprites/sprites.h"
 #include "gpu/types.h"
 #include "render/state.h"
-#include "matrix_math/matrix_math.h"
 #include "models/xpr.h"
 #include "scenery_lists/scenery_lists.h"
 
@@ -100,6 +99,96 @@ constexpr uint32_t kBillboardAddress = 0;      // sampler states 0, 4, 8
 constexpr uint32_t kBillboardMode2Src = 6, kBillboardMode2Dst = 7;
 constexpr bool kBillboardMode2Blend = true;
 
+// The light billboards' values for a camera pass: the same for every group
+// drawn in it, worked out once a pass and frame (BillboardPassBlocks).
+namespace billboard = draws::sprites::billboard;
+struct PassValues {
+  float transform[16];
+  float camera[4 * billboard::kSlots];
+};
+
+void ComputePassValues(const schema::CameraPass& camera_pass, PassValues& out) {
+  uint32_t product_words[16];
+  float* const camera = out.camera;
+  // The transform: the camera pass's view times its projection, as the pass
+  // stores it (+144; the original's RecordState multiplied the view by the
+  // projection, and the identity by that).
+  guest::LoadWords(camera_pass.view_projection_address(), 16, product_words);
+  uint32_t view[16];
+  guest::LoadWords(camera_pass.view_address(), 16, view);
+  // What BuildVertices read of the pass and the globals, for every light
+  // (draws/sprites/sprites.h, block 1): the view's columns (right, up, and
+  // forward times the forward scale), the eye and the size scale, the look
+  // direction flattened in y and normalized, the draw distance (+548,
+  // capped) squared.
+  const uint32_t pass_address = camera_pass.address;
+  auto pass_float = [&](uint32_t offset) { return guest::LoadFloat(pass_address + offset); };
+  auto view_float = [&](uint32_t i) { return std::bit_cast<float>(view[i]); };
+  const float forward_scale = G::forward_scale();
+  const float eye_x = pass_float(400), eye_y = pass_float(404), eye_z = pass_float(408);
+  float look_x = pass_float(416) - eye_x, look_z = pass_float(424) - eye_z;
+  const float look_squared = look_x * look_x + look_z * look_z;
+  if (look_squared != 0.0f) {
+    const float inverse = 1.0f / std::sqrt(look_squared);
+    look_x *= inverse;
+    look_z *= inverse;
+  } else {
+    look_x = look_z = 0.0f;
+  }
+  float distance = pass_float(548);
+  if (!(distance < G::farthest())) {
+    distance = G::farthest();
+  }
+  auto slot = [&](uint32_t s, float x, float y, float z, float w) {
+    camera[4 * s] = x;
+    camera[4 * s + 1] = y;
+    camera[4 * s + 2] = z;
+    camera[4 * s + 3] = w;
+  };
+  slot(billboard::kRight, view_float(0), view_float(4), view_float(8), 0.0f);
+  slot(billboard::kUp, view_float(1), view_float(5), view_float(9), 0.0f);
+  slot(billboard::kForward, view_float(2) * forward_scale, view_float(6) * forward_scale,
+       view_float(10) * forward_scale, 0.0f);
+  slot(billboard::kEye, eye_x, eye_y, eye_z, G::size_scale());
+  slot(billboard::kLook, look_x, distance * distance, look_z, 0.0f);
+  std::memcpy(out.transform, product_words, sizeof(out.transform));
+  FlushOff();
+}
+
+// The camera pass's blocks this frame: the values worked out and their blocks
+// looked up at the pass's first group in a frame, kept for the rest (a few
+// passes a frame: the light groups of a pass are drawn one after another).
+// Keyed by the pass's address and the sprites' frame: a temporary check
+// found a pass's values never changing between its groups in a
+// frame (1.7 million hits over an attract race, none differing), and the
+// stored view-projection always equal, bit for bit, to the view times the
+// projection.
+draws::sprites::BillboardPassBlocks BillboardPassBlocks(uint32_t set) {
+  struct Entry {
+    uint32_t pass = 0;
+    uint64_t frame = UINT64_MAX;
+    draws::sprites::BillboardPassBlocks blocks;
+  };
+  constexpr uint32_t kEntries = 8;
+  static Entry cache[kEntries];
+  static uint32_t next = 0;
+  const auto camera_pass = Pass(set).camera_pass();
+  const uint64_t frame = draws::sprites::FrameNumber();
+  for (const Entry& e : cache) {
+    if (e.frame == frame && e.pass == camera_pass.address) {
+      return e.blocks;
+    }
+  }
+  Entry& e = cache[next];
+  next = (next + 1) % kEntries;
+  e.pass = camera_pass.address;
+  e.frame = frame;
+  PassValues values;
+  ComputePassValues(camera_pass, values);
+  e.blocks = draws::sprites::BillboardBlocks(values.transform, values.camera);
+  return e.blocks;
+}
+
 // The billboards drawn by our renderer (docs/archived_docs/shader-rework-step4-sprites.md):
 // the material's lights as one instanced draw (their quads built in the
 // vertex shader; no commands recorded), the states the original's
@@ -150,54 +239,8 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material,
     }
     light_bytes = gathered.data();
   }
-  // The transform: the camera pass's view times its projection (the
-  // original's RecordState also multiplied the identity by it, which
-  // changes nothing but a NaN's or an infinity's products).
-  const auto camera_pass = Pass(set).camera_pass();
-  uint32_t view[16], projection[16], product[16];
-  guest::LoadWords(camera_pass.view_address(), 16, view);
-  guest::LoadWords(camera_pass.projection_address(), 16, projection);
-  matrix_math::MultiplyWords(product, view, projection);
-  // What BuildVertices read of the pass and the globals, for every light
-  // (draws/sprites/sprites.h, block 1): the view's columns (right, up, and
-  // forward times the forward scale), the eye and the size scale, the look
-  // direction flattened in y and normalized, the draw distance (+548,
-  // capped) squared.
-  const uint32_t pass_address = camera_pass.address;
-  auto pass_float = [&](uint32_t offset) { return guest::LoadFloat(pass_address + offset); };
-  auto view_float = [&](uint32_t i) { return std::bit_cast<float>(view[i]); };
-  const float forward_scale = G::forward_scale();
-  const float eye_x = pass_float(400), eye_y = pass_float(404), eye_z = pass_float(408);
-  float look_x = pass_float(416) - eye_x, look_z = pass_float(424) - eye_z;
-  const float look_squared = look_x * look_x + look_z * look_z;
-  if (look_squared != 0.0f) {
-    const float inverse = 1.0f / std::sqrt(look_squared);
-    look_x *= inverse;
-    look_z *= inverse;
-  } else {
-    look_x = look_z = 0.0f;
-  }
-  float distance = pass_float(548);
-  if (!(distance < G::farthest())) {
-    distance = G::farthest();
-  }
-  namespace billboard = draws::sprites::billboard;
-  float camera[4 * billboard::kSlots] = {};
-  auto slot = [&](uint32_t s, float x, float y, float z, float w) {
-    camera[4 * s] = x;
-    camera[4 * s + 1] = y;
-    camera[4 * s + 2] = z;
-    camera[4 * s + 3] = w;
-  };
-  slot(billboard::kRight, view_float(0), view_float(4), view_float(8), 0.0f);
-  slot(billboard::kUp, view_float(1), view_float(5), view_float(9), 0.0f);
-  slot(billboard::kForward, view_float(2) * forward_scale, view_float(6) * forward_scale,
-       view_float(10) * forward_scale, 0.0f);
-  slot(billboard::kEye, eye_x, eye_y, eye_z, G::size_scale());
-  slot(billboard::kLook, look_x, distance * distance, look_z, 0.0f);
-  FlushOff();
+  const draws::sprites::BillboardPassBlocks blocks = BillboardPassBlocks(set);
   draws::sprites::Sprite sprite;
-  sprite.transform = reinterpret_cast<const float*>(product);
   draws::RenderState& st = sprite.state;
   st.cull = 0;  // render state 56 = 0
   if (alpha == 1024) {
@@ -244,7 +287,7 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material,
   sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
       kBillboardAddress;
   const uint32_t our_list =
-      draws::sprites::AddBillboards(sprite, camera, light_bytes, light_count);
+      draws::sprites::AddBillboards(sprite, blocks, light_bytes, light_count);
   const uint32_t header = draws::sprites::RecordMarker(our_list);
   const double zero = double(G::zero());
   const uint32_t object2 = scene_of(0x8209CD70);

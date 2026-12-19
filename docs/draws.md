@@ -258,9 +258,14 @@ with the same bytes.
 instance per light. The lights go in as the light file holds them (48
 bytes, host order, copied into the frame's vertices at a multiple of 48 so
 `first_instance` points at them), and block 1 holds the camera's values
-worked out once a draw (the view's right, up and forward times the forward
-scale, the eye, the size scale, the flattened look direction, the draw
-distance squared). `billboard.vert` builds each quad from the vertex index
+(the view's right, up and forward times the forward scale, the eye, the
+size scale, the flattened look direction, the draw distance squared). The
+transform (the view-projection the camera pass stores at +144, equal bit
+for bit to the view times the projection) and the camera values are worked
+out, and their blocks found (`draws::sprites::BillboardBlocks`), once a
+camera pass and frame (keyed by the pass's address and
+`draws::sprites::FrameNumber()`; a pass's values were checked never to
+change between its groups in a frame), not once a group. `billboard.vert` builds each quad from the vertex index
 and drops a light the way `Billboards::BuildVertices` skipped it (no size,
 beyond the draw distance, behind the look direction) by placing it outside
 the clip volume. The game's vertex ring isn't used, so its room check
