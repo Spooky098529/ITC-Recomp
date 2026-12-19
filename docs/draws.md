@@ -256,8 +256,20 @@ with the same bytes.
 (`sprites/billboard_record.cpp`, `draws::sprites::AddBillboards`,
 `kProgramBillboard`): each light group is one draw of 6 vertices with an
 instance per light. The lights go in as the light file holds them (48
-bytes, host order, copied into the frame's vertices at a multiple of 48 so
-`first_instance` points at them), and block 1 holds the camera's values
+bytes, host order) from a mesh made once per light file: the lights never
+change after the file's parse (static level data; the flashing is the
+groups' animated textures), so `course_scenery::LightFileToHostOrder`
+queues each file's groups' lights (`draws::sprites::QueueLightFile`, any
+thread: the parse runs in the archive's load callback) and the game thread
+makes them one mesh before its next billboard draw, each group drawn from
+it at its first light's instance (keyed by the lights' host pointer, the
+count checked). A file parsed over another's bytes (an area's lights
+reloaded into its pool object) drops the old file's mesh first, and
+`Scenery::UnloadPools` (the course's teardown, which frees the pools' data)
+drops them all (`ReleaseLightFiles`), so a reused address never draws stale
+lights. Lights not found there (not in plain memory) are copied into the
+frame's vertices at a multiple of 48 so `first_instance` points at them, as
+before; `--log_memory_use` logs each file's mesh and drop. Block 1 holds the camera's values
 (the view's right, up and forward times the forward scale, the eye, the
 size scale, the flattened look direction, the draw distance squared). The
 transform (the view-projection the camera pass stores at +144, equal bit
