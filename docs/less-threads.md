@@ -39,7 +39,7 @@ went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
 | 4 | Native audio: 187.5 mixes a second, mostly handing each to XAudio's master and waiting | `audio/native_audio.cpp:128`, loop `247-275` | Busy | Keep |
 | 5 | SDL's audio device thread (`StreamCallback`) | `audio/native_audio.cpp:316-382` | Light | Keep (SDL's) |
 | 6 | WASAPI management thread (Windows, SDL's) | — | Idle | — |
-| 7 | D3D11 submit thread (`--d3d11_submit_thread`, default on; Vulkan has none) | `gpu/d3d11/submit_thread.cpp:205`; flag `native/renderer.cpp:80`, `416` | Busy every frame | Off on 2 cores (item 6) |
+| 7 | D3D11 submit thread (`--d3d11_submit_thread`, default on; Vulkan has none) | `gpu/d3d11/submit_thread.cpp:205`; flag `native/renderer.cpp:80`, `416` | Busy every frame | Off on 2 cores (item 6; the launcher's "D3D11 Threaded Rendering") |
 | 8 | Movie decoder | `movies/player.cpp:194` | Movies only | Keep |
 | 9 | Debug threads | — | Off by default | — |
 | 10 | Render thread (the game's FrameDriver thread, `FrameDriver::Init` `sub_82092358`; loop overridden) | `frame_pacing/renderer_hooks.cpp:228-241` | Busy | Keep |
@@ -162,6 +162,11 @@ tiling worker is gone, item 7).
    submit thread pays off on 2 cores is now only its CPU cost: still to
    measure.
 
+   **A setting (2026-12-19):** players can turn it off themselves:
+   "D3D11 Threaded Rendering" in the launcher (greyed out unless the
+   renderer is D3D11), `d3d11_submit_thread` in `itc.toml`. Still on by
+   default everywhere; an off default on 2 cores waits for the measurement.
+
 7. **Done (2026-12-19): the tiling worker is gone, with the rest of the
    graphics library.** The survey found that `Device::Init` called
    `CreateWorkers` `sub_822B6D70`, which made one thread whose loop woke
@@ -212,5 +217,6 @@ tiling worker is gone, item 7).
 
 ## Suggested order
 
-Items 1 and 2 first, then 3, then 5 and 6 (7 is done, and 6's GPU wait).
+Items 1 and 2 first, then 3, then 5 and 6 (7 is done, and 6's GPU wait and
+setting).
 Check each on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`.
