@@ -121,41 +121,32 @@ window, `itcconfig`, when Qt 6 is installed). Put them in the game folder
 with `itc_recomp/itc.toml`.
 
 The Windows version is cross-compiled on Linux (clang and Microsoft's
-libraries fetched with xwin); see [docs/archived_docs/windows.md](docs/archived_docs/windows.md).
+libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
 
 ## Documentation
 
-- [docs/functions/](docs/functions/functions.md): what's known about the game's
-  functions (their table, split by subsystem).
-- [docs/known-data.md](docs/known-data.md): the game's globals and object
-  fields worked out so far.
-- [docs/archived_docs/delta-time.md](docs/archived_docs/delta-time.md): Unlock FPS, the race
-  simulation stepped every frame, and
-  [docs/archived_docs/unit-tests.md](docs/archived_docs/unit-tests.md) the physics' unit tests.
-- [docs/archived_docs/frame-interpolation.md](docs/archived_docs/frame-interpolation.md): how frame
-  interpolation worked, before v0.9.9.
-- [docs/archived_docs/title-screen.md](docs/archived_docs/title-screen.md): the boot and the attract race.
-- [docs/archived_docs/known-issues.md](docs/archived_docs/known-issues.md): known issues.
-- [docs/archived_docs/gpu-functions.md](docs/archived_docs/gpu-functions.md): how the game drives the
-  GPU.
-- [docs/archived_docs/native-renderer.md](docs/archived_docs/native-renderer.md): the native renderer's
-  design and progress.
-- [docs/archived_docs/pc-renderer.md](docs/archived_docs/pc-renderer.md): the renderer that replaced
-  it, and [docs/archived_docs/shaders.md](docs/archived_docs/shaders.md) its shaders.
-- [docs/archived_docs/shader-rework.md](docs/archived_docs/shader-rework.md): the game drawing through
-  our renderer directly, and [docs/archived_docs/scenery-batches.md](docs/archived_docs/scenery-batches.md)
-  the merged draws.
+- [docs/renderer.md](docs/renderer.md): the renderer (Vulkan and Direct3D 11),
+  its frame and settings; [docs/draws.md](docs/draws.md),
+  [docs/textures.md](docs/textures.md) and [docs/shaders.md](docs/shaders.md)
+  what it draws and how.
 - [docs/d3d11-backend.md](docs/d3d11-backend.md): the Direct3D 11 renderer,
-  Windows 7 and older GPUs.
-- [docs/archived_docs/native-audio.md](docs/archived_docs/native-audio.md): how the game's audio works
-  and how it was made native.
-- [docs/archived_docs/unlocked-res.md](docs/archived_docs/unlocked-res.md): drawing at other
-  resolutions.
-- [docs/archived_docs/windows.md](docs/archived_docs/windows.md): the Windows build, how it's made and
-  tested, and [docs/archived_docs/arm-port.md](docs/archived_docs/arm-port.md) the ARM Linux build.
-- [docs/archived_docs/launcher.md](docs/archived_docs/launcher.md): the settings window, and
-  [docs/archived_docs/keyboard.md](docs/archived_docs/keyboard.md) the keyboard controls.
-- [docs/archived_docs/rexglue-removal.md](docs/archived_docs/rexglue-removal.md): how the port was
-  made native without ReXGlue.
-- [docs/archived_docs/e5-native.md](docs/archived_docs/e5-native.md): the game's objects and memory
-  made native, the last step.
+  Windows 7 and older GPUs; [docs/old-hardware.md](docs/old-hardware.md) which
+  GPUs are supported.
+- [docs/delta-time.md](docs/delta-time.md): Unlock FPS, the race simulation
+  stepped every frame, and [docs/unit-tests.md](docs/unit-tests.md) the
+  physics' unit tests.
+- [docs/audio.md](docs/audio.md) and [docs/movies.md](docs/movies.md): sound
+  and the movies.
+- [docs/input.md](docs/input.md) and [docs/settings.md](docs/settings.md):
+  controls and every setting.
+- [docs/windows.md](docs/windows.md): the Windows build, how it's made and
+  tested, and [docs/arm-port.md](docs/arm-port.md) the ARM Linux build.
+- [docs/code-layout.md](docs/code-layout.md) and [docs/memory.md](docs/memory.md):
+  how the code is organized.
+- [docs/known-issues.md](docs/known-issues.md): known issues.
+- [docs/functions/](docs/functions/functions.md): what's known about the game's
+  functions; [docs/known-data.md](docs/known-data.md) its globals and object
+  fields.
+- [docs/archived_docs/](docs/archived_docs/): the history: how the port was
+  made (ReXGlue's removal, the earlier renderers, frame interpolation) and
+  older plans and measurements.
