@@ -242,7 +242,8 @@ void SleepUntil(Clock::time_point until) {
     LARGE_INTEGER due;
     // Relative, in 100 ns units.
     due.QuadPart = -std::chrono::duration_cast<std::chrono::nanoseconds>(sleep).count() / 100;
-    if (SetWaitableTimerEx(timer, &due, 0, nullptr, nullptr, nullptr, 0)) {
+    // SetWaitableTimer, not ...Ex (Windows 7's): the same here, and on Vista.
+    if (SetWaitableTimer(timer, &due, 0, nullptr, nullptr, FALSE)) {
       WaitForSingleObject(timer, INFINITE);
     }
   }

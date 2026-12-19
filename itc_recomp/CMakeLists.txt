@@ -1103,7 +1103,7 @@ endif()
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
     target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
-    target_sources(itc PRIVATE src/base/crash_log_win.cpp)
+    target_sources(itc PRIVATE src/base/crash_log_win.cpp src/base/vista_imports_win.cpp)
     # A symbol map beside the executable (not shipped), to name the offsets
     # the crash logger and Event Viewer give (docs/archived_docs/windows.md, "Crash logs").
     target_link_options(itc PRIVATE

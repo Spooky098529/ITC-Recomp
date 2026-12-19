@@ -99,6 +99,15 @@ Platform code lives behind `_WIN32`. The main places:
   `clock_cast` through `utc_clock` throws there. Don't use `clock_cast`,
   `utc_clock`, `zoned_time` or `get_tzdb` anywhere.
 - `src/base/crash_log_win.cpp`: the crash logger (below).
+- Windows Vista (x64, SP2 with the Platform Update for D3D11; `renderer =
+  "d3d11"`): the executables import nothing Vista lacks. Microsoft's C++
+  library imports Windows 7's `TryAcquireSRWLockExclusive` in its
+  `std::mutex` code, so `src/base/vista_imports_win.cpp` defines that
+  import's pointer itself: the real function when kernel32 has it, else the
+  same atomic bit-set Windows does. The resident-memory report looks up
+  `K32QueryWorkingSetEx` at run time (psapi's `QueryWorkingSetEx` on Vista),
+  and the frame cap uses `SetWaitableTimer`. Check with `llvm-objdump -p`
+  after adding Windows calls. Not run on Vista itself (no such machine).
 - `src/debug/thread_cpu.cpp`: `--log_thread_cpu` uses `GetThreadTimes`.
 - The D3D11 backend (`src/gpu/d3d11/`) is built only on Windows. It picks
   the flip model and D3D11.1 features by Windows version (`RtlGetVersion`):
