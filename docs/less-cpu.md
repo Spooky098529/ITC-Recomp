@@ -520,3 +520,29 @@ Clean: input (state copied under a mutex, devices enumerated only on
 hot-plug); `native_audio`'s pacing and frame pool; the XAudio barrier and
 spin lock; `file_layer/`, `data_load/`, `load_poll/` (load time only);
 `sound_cues/`, `car_sounds/`, `race_sounds/`, `xact/`; the archive loader.
+
+## CPU: sprites
+
+Found in a profile of an uncapped attract race (2026-12-19, every thread,
+12 s), not by the survey.
+
+1. **`sprites::ResetSprites` resets all 2,000 corners of a sprite list on
+   every reset.** 2.5% of the process's CPU time, the third symbol in the
+   profile. It's the game's `SpriteList::Reset` (`sub_821298C0`,
+   `sprites/sprites.cpp:32`): the identity matrix, three fields, then w =
+   1.0 stored into every one of the list's `kListCorners` (2,000) corners,
+   2,000 scattered stores over 32 KB. `ParticlesB::Record`
+   (`race_overlays/race_overlays.cpp`, around line 4074) builds a list on
+   its stack and resets it whole on every call, probably per particle
+   system per pass per frame; the child overlays' resets
+   (`race_overlays/updates.cpp:647,652`) do the same. A list probably uses
+   few of its corners. The original does the same (cheap on the 360).
+   Next: count the calls per frame by caller and the corners each list
+   fills (a counter, an attract race), and read the corners' writers in
+   `generated/`. If every writer stores all four words, the w stores are
+   dead and can go (the reset becomes the matrix and three fields); if some
+   rely on w = 1.0, reset only the corners that get used.
+2. **`sprites::BuildBillboardVertices`, 1.3%.** The course lights' billboard
+   quads, built per light per frame (`sprites/billboards.cpp:467`, from
+   `sprites/billboard_record.cpp:137`). It has a SIMD fast path and its work
+   is per light, so it looks like real work, not waste. Low priority.
