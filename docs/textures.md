@@ -206,7 +206,39 @@ layer's source with `TextureCache::GetImage`, which loads the texture as
 **serial**. The serial changes on every load or reload. The array copies
 the image into its layer (`CopyImageLayer`, all levels) when the image or
 serial changes. `GetImage` refuses resolve destinations and cube or 3D
-textures. Array images count as `gpu_memory::Kind::kImage`.
+textures. Array images count as `gpu_memory::Kind::kLayerArray`.
+
+An array is made for its class's used layers (one past the highest layer a
+texture holds) and about a quarter more, a multiple of 4 (exactly the used
+layers up to 4), capped at the backend's `MaxArrayLayers`; it's made again
+larger when a texture gets a layer past it. There's no power-of-two
+rounding or 8-layer minimum any more.
+
+Arrays don't outlive their course. Every 60 frames, and at the first frame
+after `LayerArrays_RaceLeft()` (called beside `TextureCache_RaceLeft()`
+when a logic pass sees the game leave a race), `BeginFrame` sweeps the
+arrays against their classes:
+
+- A class with no texture left (every model that used it released, which
+  frees its groups and their layers) has its array destroyed.
+- An array whose used layers would fit in a quarter fewer layers is made
+  again at that size, its used layers copied over. Only top layers can go:
+  the layers in use are written into the course meshes' vertices.
+
+Either change waits until it has held for 300 frames (`kSettleFrames`), so
+a class that empties while the next course loads, or frees and takes
+layers, isn't rebuilt each time. Arrays capped after a failed grow are
+left until their retry. Replaced and freed images are destroyed 8 frames
+later, as before. An empty class is never drawn from (`SceneDraws`
+answers no view for a class with no texture), so freeing its array can't
+change a frame.
+
+With `--log_memory_use`, every 5 s the log has "merged objects: arrays N,
+L layers (U in use), X MB; ... G grown, T trimmed, F freed", and, after
+any array was made, grown, trimmed or freed or a race ended, a line per
+array: "class N: BC1 512x512, 10 levels, 40 layers, 33 in use (up to
+layer 36), 6.7 MB". Each trim and free is logged too. These lines show
+whether a course's classes empty after a race.
 
 ## Samplers and texture filtering
 

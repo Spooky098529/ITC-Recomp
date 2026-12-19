@@ -216,8 +216,9 @@ size, levels and swizzle, plus the sampler bits the stage keeps. On the
 main thread, `TextureLayers_Acquire` assigns a texture object a class and
 a free layer, counted until `TextureLayers_Release` (when a shape's groups
 are freed). On the render thread, `LayerArrays::View` checks each class
-once a frame. It makes or grows the class's 2D array image (powers of two,
-at least 8 layers) and copies each layer from the texture cache's own
+once a frame. It makes or grows the class's 2D array image (its used
+layers and about a quarter more; trimmed or freed when its course leaves,
+[textures.md](textures.md)) and copies each layer from the texture cache's own
 image (`TextureCache::GetImage`) whenever that image or its serial
 changes ([textures.md](textures.md)). Copies happen outside a render
 pass, so the pass that's open is ended first. Replaced arrays are
@@ -422,9 +423,6 @@ Check changes with an attract race and frame dumps
 ## Known limits and leftovers
 
 - The cars aren't merged (a draw per material).
-- `native::LayerArrays::TakeStats` ("arrays, layers, copies, missing,
-  mismatched, over the cap") has no caller, so the arrays' stats aren't
-  logged.
 - Some comments in the code still describe the replay of 360 commands
   (for example, `Kind::kNone`, "the group stays with the replay"). The
   replay is gone: such a group isn't drawn.

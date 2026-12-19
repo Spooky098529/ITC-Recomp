@@ -3,10 +3,12 @@
 #include "native/layer_arrays.h"
 
 #include <algorithm>
-#include <bit>
+#include <atomic>
+#include <chrono>
 #include <format>
 #include <vector>
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "gpu/backend.h"
 #include "gpu_memory.h"
@@ -14,16 +16,73 @@
 #include "render/state.h"
 #include "textures.h"
 
+ITC_FLAG_DECLARE(bool, log_memory_use);
+
 namespace native {
 
 namespace {
 
-// Frames (BeginFrame) a replaced array lives on: the frames in flight and
-// the tick replay's in-between frames drawn from a kept frame.
+// Frames (BeginFrame) a replaced array lives on: more than the frames in
+// flight, whose command buffers may still sample it.
 constexpr uint64_t kRetireFrames = 8;
 // Frames after an array's Grow failed before it's tried again (the class
 // capped at its old capacity meanwhile).
 constexpr uint64_t kGrowRetryFrames = 300;
+// Frames between sweeps (State::Sweep), and how long an array's smaller
+// size (or its class's emptiness) must hold before it's trimmed (or freed):
+// layers a released texture had may still be drawn by a frame or two, and a
+// class being reloaded may fill again.
+constexpr uint64_t kSweepFrames = 60;
+constexpr uint64_t kSettleFrames = 300;
+// Seconds between --log_memory_use's lines.
+constexpr auto kLogInterval = std::chrono::seconds(5);
+
+// Races left (LayerArrays_RaceLeft), counted on the main thread.
+std::atomic<uint64_t> g_races_left{0};
+
+// The layers an array for `used` layers gets: those and about a quarter more
+// (a multiple of 4), so a class that fills a layer at a time while a course
+// streams in doesn't grow every frame; at most 4 exactly.
+uint32_t CapacityFor(uint32_t used) {
+  if (used <= 4) {
+    return used;
+  }
+  return (used + used / 4 + 3) & ~3u;
+}
+
+// One past the highest layer holding a texture (0: none).
+uint32_t UsedLayers(const std::vector<uint32_t>& objects) {
+  uint32_t end = uint32_t(objects.size());
+  while (end > 0 && objects[end - 1] == 0) {
+    end--;
+  }
+  return end;
+}
+
+uint32_t LiveLayers(const std::vector<uint32_t>& objects) {
+  return uint32_t(std::count_if(objects.begin(), objects.end(), [](uint32_t o) { return o != 0; }));
+}
+
+const char* FormatName(gpu::Format format) {
+  switch (format) {
+    case gpu::Format::kBC1:
+      return "BC1";
+    case gpu::Format::kBC2:
+      return "BC2";
+    case gpu::Format::kBC3:
+      return "BC3";
+    case gpu::Format::kBC5:
+      return "BC5";
+    case gpu::Format::kR8G8B8A8Unorm:
+      return "RGBA8";
+    case gpu::Format::kR16G16B16A16Float:
+      return "RGBA16F";
+    case gpu::Format::kR16G16B16A16Unorm:
+      return "RGBA16";
+    default:
+      return nullptr;
+  }
+}
 
 }  // namespace
 
@@ -57,6 +116,12 @@ struct LayerArrays::State {
     uint32_t limit = UINT32_MAX;
     uint64_t retry_frame = 0;
     bool limit_logged = false;
+    uint64_t bytes = 0;  // the image's (MemorySize)
+    // The smaller capacity a sweep found (UINT32_MAX: none; 0: the class is
+    // empty) and the frame it was first found in: trimmed (or freed) once it
+    // has held for kSettleFrames.
+    uint32_t trim_target = UINT32_MAX;
+    uint64_t trim_frame = 0;
   };
   std::vector<Array> arrays;  // by class id - 1
 
@@ -67,6 +132,13 @@ struct LayerArrays::State {
   };
   std::vector<Retired> retired;
   uint64_t copies = 0, mismatched = 0, missing = 0, over = 0;
+  uint64_t grown = 0, trimmed = 0, freed = 0;  // since the last TakeStats
+  uint64_t next_sweep = 0;
+  uint64_t races_left = 0;  // g_races_left as last seen
+  // --log_memory_use: the last line's time, and whether the arrays changed
+  // (made, grown, trimmed, freed, a race left) since their last listing.
+  std::chrono::steady_clock::time_point last_log{};
+  bool list_arrays = false;
 
   void Retire(gpu::Image* image, gpu::View* view) { retired.push_back({image, view, frame}); }
   void Destroy(const Retired& r) {
@@ -74,13 +146,14 @@ struct LayerArrays::State {
       backend->DestroyView(r.view);
     }
     if (r.image) {
-      gpu_memory::Freed(gpu_memory::Kind::kImage, backend->MemorySize(r.image));
+      gpu_memory::Freed(gpu_memory::Kind::kLayerArray, backend->MemorySize(r.image));
       backend->DestroyImage(r.image);
     }
   }
 
-  // The array grown to `count` layers, the old ones copied over.
-  bool Grow(Array& a, uint32_t count) {
+  // The array made again with `count` layers (more or fewer), the old ones
+  // below `count` copied over.
+  bool Resize(Array& a, uint32_t count) {
     gpu::ImageDesc desc;
     desc.type = gpu::ImageType::k2DArray;
     desc.format = a.format;
@@ -93,7 +166,8 @@ struct LayerArrays::State {
     if (!image) {
       return false;
     }
-    gpu_memory::Allocated(gpu_memory::Kind::kImage, backend->MemorySize(image));
+    const uint64_t bytes = backend->MemorySize(image);
+    gpu_memory::Allocated(gpu_memory::Kind::kLayerArray, bytes);
     gpu::ViewDesc view_desc;
     view_desc.type = gpu::ImageType::k2DArray;
     std::copy(std::begin(a.components), std::end(a.components), view_desc.swizzle);
@@ -106,7 +180,7 @@ struct LayerArrays::State {
     backend->Use(image, gpu::Usage::kCopyDest);
     if (a.image) {
       backend->Use(a.image, gpu::Usage::kCopySource);
-      for (uint32_t i = 0; i < a.capacity && i < a.sources.size(); i++) {
+      for (uint32_t i = 0; i < std::min(a.capacity, count) && i < a.sources.size(); i++) {
         if (a.sources[i].image) {
           backend->CopyImageLayer(a.image, i, image, i, a.levels);
         }
@@ -114,10 +188,100 @@ struct LayerArrays::State {
       Retire(a.image, a.view);
     }
     backend->Use(image, gpu::Usage::kSampled);
+    // Layers past the new capacity hold nothing now: copied again if a
+    // texture gets them (View also checks the capacity).
+    for (uint32_t i = count; i < a.sources.size(); i++) {
+      a.sources[i] = {};
+    }
     a.image = image;
     a.view = view;
     a.capacity = count;
+    a.bytes = bytes;
+    list_arrays = true;
     return true;
+  }
+
+  // Every array checked against its class: trimmed to CapacityFor its used
+  // layers, or freed when the class has no texture, once that has held for
+  // kSettleFrames. Only an array's top layers can go: the layers in use are
+  // in the course meshes' vertices (draws/course_meshes.h). Outside a
+  // render pass (copies).
+  void Sweep() {
+    for (uint32_t id = 1; id <= arrays.size(); id++) {
+      Array& a = arrays[id - 1];
+      // Arrays capped after a failed Grow are left until their retry.
+      if (!a.image || a.limit != UINT32_MAX) {
+        continue;
+      }
+      if (!TextureLayers_Class(id, a.generation, a.objects)) {
+        continue;
+      }
+      const uint32_t used = UsedLayers(a.objects);
+      uint32_t target = std::min(CapacityFor(used), a.capacity);
+      if (max_layers) {
+        target = std::min(target, max_layers);
+      }
+      // A trim must save a quarter of the array, so a class that frees and
+      // takes layers doesn't make its array again and again.
+      // (Small arrays: a quarter rounds down to 0, so the target must also be
+      // below the capacity, or an array is made again at its own size.)
+      if (target != 0 && (target >= a.capacity || target > a.capacity - a.capacity / 4)) {
+        a.trim_target = UINT32_MAX;
+        continue;
+      }
+      if (a.trim_target != target) {
+        a.trim_target = target;
+        a.trim_frame = frame;
+        continue;
+      }
+      if (frame < a.trim_frame + kSettleFrames) {
+        continue;
+      }
+      const uint32_t old_capacity = a.capacity;
+      const uint64_t old_bytes = a.bytes;
+      if (target == 0) {
+        Retire(a.image, a.view);
+        a = Array{};
+        freed++;
+        list_arrays = true;
+        if (ITC_FLAG(log_memory_use)) {
+          ITC_LOG_INFO("merged objects: class {}'s array freed ({} layers, {:.1f} MB): its "
+                       "class has no texture",
+                       id, old_capacity, old_bytes / 1048576.0);
+        }
+        continue;
+      }
+      a.trim_target = UINT32_MAX;
+      if (!Resize(a, target)) {
+        // Kept as it is (memory short): tried again by a later sweep.
+        ITC_LOG_WARN("merged objects: class {}'s array couldn't be trimmed from {} to {} "
+                     "layers",
+                     id, old_capacity, target);
+        continue;
+      }
+      trimmed++;
+      if (ITC_FLAG(log_memory_use)) {
+        ITC_LOG_INFO("merged objects: class {}'s array trimmed from {} to {} layers ({:.1f} to "
+                     "{:.1f} MB)",
+                     id, old_capacity, target, old_bytes / 1048576.0, a.bytes / 1048576.0);
+      }
+    }
+  }
+
+  // --log_memory_use: a line per array.
+  void ListArrays() {
+    for (uint32_t id = 1; id <= arrays.size(); id++) {
+      const Array& a = arrays[id - 1];
+      if (!a.image) {
+        continue;
+      }
+      const char* name = FormatName(a.format);
+      ITC_LOG_INFO("merged objects: class {}: {} {}x{}, {} levels, {} layers, {} in use (up "
+                   "to layer {}), {:.1f} MB",
+                   id, name ? std::string(name) : std::format("format {}", int(a.format)),
+                   a.width, a.height, a.levels, a.capacity, LiveLayers(a.objects),
+                   UsedLayers(a.objects), a.bytes / 1048576.0);
+    }
   }
 };
 
@@ -158,6 +322,37 @@ void LayerArrays::BeginFrame() {
     s.Destroy(r);
     return true;
   });
+  if (!s.backend) {
+    return;
+  }
+  const uint64_t races_left = g_races_left.load(std::memory_order_relaxed);
+  if (races_left != s.races_left) {
+    // A course leaves: its classes empty as its models are released (now or
+    // while the next mode loads); the sweeps from here on free their arrays.
+    s.races_left = races_left;
+    s.next_sweep = s.frame;
+    s.list_arrays = true;
+  }
+  if (s.frame >= s.next_sweep) {
+    s.next_sweep = s.frame + kSweepFrames;
+    s.Sweep();
+  }
+  if (ITC_FLAG(log_memory_use) && base::InfoLogEnabled()) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now - s.last_log >= kLogInterval) {
+      s.last_log = now;
+      const bool list = s.list_arrays;
+      s.list_arrays = false;
+      ITC_LOG_INFO("merged objects: {}", TakeStats());
+      if (list) {
+        s.ListArrays();
+      }
+    }
+  }
+}
+
+void LayerArrays_RaceLeft() {
+  g_races_left.fetch_add(1, std::memory_order_relaxed);
 }
 
 gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<void()>& end_pass) {
@@ -238,14 +433,14 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       ended = true;
     }
     if (layer >= a.capacity) {
-      // Powers of two, never past the cap (layer is below it, so the size
-      // still holds it).
-      uint32_t count = std::max<uint32_t>(8, std::bit_ceil(uint32_t(a.objects.size())));
+      // Room for the class's used layers and about a quarter more, never past
+      // the cap (layer is used and below it, so the size still holds it).
+      uint32_t count = CapacityFor(UsedLayers(a.objects));
       count = std::min(count, a.limit);
       if (s.max_layers) {
         count = std::min(count, s.max_layers);
       }
-      if (!s.Grow(a, count)) {
+      if (!s.Resize(a, count)) {
         // The old array kept: its layers still drawn, the class capped at
         // them for a while so no new texture is given a layer past them
         // (those given one already sample another layer until the retry).
@@ -260,6 +455,9 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
         s.over++;
         continue;
       }
+      s.grown++;
+      // Its trim (if one was pending) is looked at again.
+      a.trim_target = UINT32_MAX;
     }
     s.backend->Use(info.image, gpu::Usage::kCopySource);
     s.backend->Use(a.image, gpu::Usage::kCopyDest);
@@ -274,15 +472,24 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
 
 std::string LayerArrays::TakeStats() {
   State& s = *state_;
-  uint32_t arrays = 0, layers = 0;
+  uint32_t arrays = 0, layers = 0, live = 0;
+  uint64_t bytes = 0;
   for (const State::Array& a : s.arrays) {
-    arrays += a.image != nullptr;
+    if (!a.image) {
+      continue;
+    }
+    arrays++;
     layers += a.capacity;
+    live += LiveLayers(a.objects);
+    bytes += a.bytes;
   }
-  std::string text =
-      std::format("arrays {}, {} layers, {} copies, {} missing, {} mismatched, {} over the cap",
-                  arrays, layers, s.copies, s.missing, s.mismatched, s.over);
+  std::string text = std::format(
+      "arrays {}, {} layers ({} in use), {:.1f} MB; {} copies, {} missing, {} mismatched, {} over "
+      "the cap; {} grown, {} trimmed, {} freed",
+      arrays, layers, live, bytes / 1048576.0, s.copies, s.missing, s.mismatched, s.over, s.grown,
+      s.trimmed, s.freed);
   s.copies = s.missing = s.mismatched = s.over = 0;
+  s.grown = s.trimmed = s.freed = 0;
   return text;
 }
 
