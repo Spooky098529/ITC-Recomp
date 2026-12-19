@@ -93,8 +93,9 @@ llvm-cov show -instr-profile=<build dir>/coverage/unit_tests.profdata \
   -show-branches=count
 ```
 
-The branch figures include about 4 branches per function from the
-`ITC_NATIVE_RUNNING` logging macro, which never go both ways in one run.
+The tests build as RelWithDebInfo, so the `ITC_NATIVE_RUNNING` logging
+macro is compiled out and adds no branches (before 2026-12-19 it added
+about 4 a function).
 
 ## Writing a case
 

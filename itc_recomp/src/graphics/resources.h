@@ -237,17 +237,26 @@ uint32_t XGSetTextureHeader(uint32_t width, uint32_t height, uint32_t levels,
 // (outside the physical views, in one view; 0 is no copy).
 bool XgHeaderCopyFits(uint32_t header);
 
-// --- The device's current resources (AddRef'ed when set) ---
+// --- The default surfaces (AddRef'ed when set) ---
 
-// sub_822A3998 Device::GetRenderTarget: device +12184 + 4 x index.
+// sub_822A3998 Device::GetRenderTarget: the default render target
+// (DefaultRenderTarget, src/graphics/default_surfaces.h) for index 0, 0 for
+// the others. Its callers run once each at boot, before anything else is
+// bound, when the device's slot (+12184 + 4 x index) held that. The device
+// isn't read (the overload taking it is for the dispatch table's adapter
+// and RenderQueue::Init).
+uint32_t GetRenderTarget(uint32_t index);
 uint32_t GetRenderTarget(uint32_t device, uint32_t index);
 
-// sub_822A39E0 Device::GetDepthStencilSurface: device +12200.
+// sub_822A39E0 Device::GetDepthStencilSurface: the default depth surface
+// (DefaultDepthSurface), as GetRenderTarget (the device's slot was +12200).
+uint32_t GetDepthStencilSurface();
 uint32_t GetDepthStencilSurface(uint32_t device);
 
 // sub_822A3880 Device::GetStreamSource: the stream's buffer (device +12204 +
-// 4 x stream), its offset (from the stream's fetch constant, 0 with no
-// buffer) and stride.
+// 4 x stream), its offset and stride. Returns what an unbound stream gives
+// (all 0) without reading the device: its only caller, the lifted
+// sub_82482CA8, wasn't seen running (an attract race, 2026-12-19).
 struct StreamSource {
   uint32_t buffer;
   uint32_t offset;

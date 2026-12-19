@@ -93,7 +93,7 @@ void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect);
 std::optional<uint32_t> MarkerFor();
 // The marker (or one of the replay's chunks this system hands on, as the
 // clip and state resets) added to `queue`: the run stays open while the
-// queue's sequence stays where this left it.
+// draw order has nothing added since (DrawOrder::Adds).
 void NoteAdded(uint32_t queue);
 
 // At the frame's hand-over (draws::HandOver, main thread), before the

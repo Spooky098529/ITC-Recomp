@@ -64,7 +64,7 @@ the standard ones.
   compare. A gray or brown frame from a run without the flag is the game's
   filter, not a rendering bug.
 - `--skip_intro` sometimes stalls the boot. If the log has no
-  `native running (game): sub_8258D998 VideoOutput::ResolveFrontBuffer`
+  `boot: first front buffer resolve (sub_8258D998)`
   line, restart the run.
 - `--attract_seed=<n>` (default -1, off) sets the game's random seed before
   the attract race is set up and again at the race's start. Use it to make

@@ -126,10 +126,11 @@ struct SamplerState {
   bool operator==(const SamplerState&) const = default;
 };
 
-// Render queue `queue`'s replay (RenderQueue::Replay): the chunks handed to
-// it this frame, in its order (the packet's places sorted by bucket, key,
-// sequence), each chunk's lists drawn in turn (draws/draws.h).
-void DrawQueue(uint32_t queue);
+// The frame's draws (DrawOrder::Draw, draws/draw_order.h): the chunks handed
+// to the draw order this frame, in its order (DrawOrder::Sort: by bucket,
+// key, then the order they were added in), each chunk's lists drawn in turn
+// (draws/draws.h).
+void DrawQueue();
 // Command 26's clear (flags: bits 0-3 render targets, 0x10 Z, 0x20
 // stencil; color a D3DCOLOR; rects: whether it gives rectangles, the whole
 // target cleared anyway) and command 25's resolve (the bound target, or the

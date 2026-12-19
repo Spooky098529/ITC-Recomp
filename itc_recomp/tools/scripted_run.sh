@@ -20,13 +20,13 @@
 set -u
 RECORDING=${1:?usage: scripted_run.sh <recording> [extra flags]}; shift
 PAD_DELAY=${PAD_DELAY:-3}
-# The boot's first draw: the first front buffer resolve's native running
-# line. Until 2026-10-25 this was the movie library's draw ("called from
+# The boot's first draw: the first front buffer resolve's line (until
+# 2026-12-19 its native running line, now compiled out of release builds). Until 2026-10-25 this was the movie library's draw ("called from
 # 8248466C"); until 2026-12-18 the replay's "Resolve (822AFA58) called from
 # 8258D9E8", logged by the replay the shader rework's step 5 deleted (every
 # replay since "stalled"). 8258D9E8 is inside sub_8258D998, so this is the
 # same point.
-BOOT_MARK='native running (game): sub_8258D998 VideoOutput::ResolveFrontBuffer'
+BOOT_MARK='boot: first front buffer resolve (sub_8258D998)'
 REAL_PAD=${REAL_PAD:-0x2E24/0x072F}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 TOOLS=$(dirname "$0")

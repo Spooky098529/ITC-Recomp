@@ -43,8 +43,8 @@ inline lifted::Result CallKnown(uint32_t address, const lifted::Args& args) {
       return lifted::entry::e82096340(args);
     case 0x8215FC38:  // a racer controller's state 34 (hooks/racer_controllers.cpp)
       return lifted::entry::e8215FC38(args);
-    // App::Update's (app_states/app.cpp) and Scene::Update's calls through
-    // AppStatesCalls (hooks/app_states.cpp):
+    // App::Update's (app_states/app.cpp) calls through AppStatesCalls
+    // (hooks/app_states.cpp):
     case 0x82094350:  // the app's input source (hooks/framework.cpp)
       return lifted::entry::e82094350(args);
     case 0x820944C8:  // the same from app + 16 (hooks/framework.cpp)
@@ -53,10 +53,6 @@ inline lifted::Result CallKnown(uint32_t address, const lifted::Args& args) {
       return lifted::entry::e8258CEB0(args);
     case 0x8258CEE0:  // InputProcessor::TestRepeat's wrapper (hooks/input_manager.cpp)
       return lifted::entry::e8258CEE0(args);
-    case 0x8258E5E0:  // the render queue's slot 6 (hooks/render_queue.cpp)
-      return lifted::entry::e8258E5E0(args);
-    case 0x8258ED78:  // the render queue's slot 2 (hooks/render_queue.cpp)
-      return lifted::entry::e8258ED78(args);
     default:
       return lifted::Call(address, args);
   }

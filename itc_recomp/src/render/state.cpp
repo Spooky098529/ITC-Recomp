@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "guest.h"
+#include "render/sampler_constants.h"
 #include "schema/device_state.h"
 
 namespace render {
@@ -52,7 +53,7 @@ void Whole() {
 // The blend as D3D's state builds it (the device's software copy, +11616,
 // and its enables): the fields at the blend control's places, kept so
 // separate alpha and blending turned on and off give what the device's
-// setters give (src/graphics/device_state.cpp).
+// setters gave (the graphics library's device, removed 2026-12-19).
 uint32_t g_blend_fields = 0x00010001;  // ONE, ADD, ZERO for color and alpha
 bool g_blend_enable = false, g_separate_alpha = false;
 
@@ -154,9 +155,7 @@ uint32_t ZFilterBits(uint32_t word3, uint32_t z) {
 void SetFilter(Stage& s, uint32_t value, bool mag) {
   uint32_t& word3 = s.words[3];
   uint32_t& word4 = s.words[4];
-  const uint32_t entry =
-      guest::LoadU32(schema::DeviceStateGlobals::anisotropy_table_address() +
-                     4 * s.max_anisotropy);
+  const uint32_t entry = sampler_constants::AnisotropyFilter(s.max_anisotropy);
   const uint32_t anisotropic = value >> 2;
   const uint32_t other = (word4 >> (mag ? 11 : 10)) & 1;
   const uint32_t own = mag ? 0x400 : 0x800;
@@ -191,7 +190,7 @@ void SetMipLevel(Stage& s, uint32_t value, bool max) {
 }
 
 void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
-  using G = schema::DeviceStateGlobals;
+  namespace sc = sampler_constants;
   switch (state) {
     case 0: Insert(s.words[0], value, 10, 0x1C00); break;   // AddressU
     case 4: Insert(s.words[0], value, 13, 0xE000); break;   // AddressV
@@ -204,14 +203,13 @@ void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
     case 24: Insert(s.words[3], value, 23, 0x1800000); break;  // MipFilter
     case 28:  // MipMapLodBias: a float, in the GPU's fixed point
       Insert(s.words[4],
-             uint32_t(ToInt64(double(std::bit_cast<float>(value) * G::mip_map_lod_bias_scale()))),
+             uint32_t(ToInt64(double(std::bit_cast<float>(value) * sc::MipMapLodBiasScale()))),
              12, 0x3FF000);
       break;
     case 32: SetMipLevel(s, value, true); break;  // MaxMipLevel
     case 36:  // MaxAnisotropy
       if ((s.words[4] & 0x800) || (s.words[4] & 0x400)) {
-        Insert(s.words[3], guest::LoadU32(G::anisotropy_table_address() + (value << 2)), 25,
-               0xE000000);
+        Insert(s.words[3], sc::AnisotropyFilter(value), 25, 0xE000000);
       }
       s.max_anisotropy = uint8_t(value);
       break;
@@ -222,7 +220,7 @@ void ApplySamplerState(Stage& s, uint32_t state, uint32_t value) {
     case 56: Insert(s.words[5], value, 3, 0x18); break;  // TrilinearThreshold
     case 60:  // AnisotropyBias
       Insert(s.words[5],
-             uint32_t(ToInt64(double(std::bit_cast<float>(value) * G::anisotropy_bias_scale()))),
+             uint32_t(ToInt64(double(std::bit_cast<float>(value) * sc::AnisotropyBiasScale()))),
              5, 0x1E0);
       break;
     case 64: Insert(s.words[4], value, 22, 0x7C00000); break;    // HGradientExpBias

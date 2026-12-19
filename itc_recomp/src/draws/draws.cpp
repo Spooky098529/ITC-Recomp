@@ -287,7 +287,7 @@ void AddPlace(const Place& place) {
   if (place.chunk == 0 || place.chunk > p.chunks.size()) {
     static uint64_t refused = 0;
     if (refused++ < 10) {
-      ITC_LOG_ERROR("draws: render queue add of chunk {:08X}, not one of this frame's: not drawn",
+      ITC_LOG_ERROR("draws: draw order add of chunk {:08X}, not one of this frame's: not drawn",
                     place.chunk);
     }
     return;
@@ -295,9 +295,9 @@ void AddPlace(const Place& place) {
   p.places.push_back(place);
 }
 
-void ClearPlaces(uint32_t queue) {
+void ClearPlaces() {
   Packet& p = Open();
-  std::erase_if(p.places, [&](const Place& place) { return place.queue == queue; });
+  p.places.clear();
 }
 
 void HandOver() {

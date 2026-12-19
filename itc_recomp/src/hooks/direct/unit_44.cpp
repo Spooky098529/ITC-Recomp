@@ -13,86 +13,16 @@
 #include "lifted/entries.h"
 #include "lifted/originals.h"
 
-#include "graphics/command_buffer.h"
-#include "graphics/device_shaders.h"
-#include "graphics/device_state.h"
-#include "graphics/render_queue.h"
 #include "graphics/resources.h"
-#include "hooks/command_buffer.h"
-#include "hooks/device_state_calls.h"
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
 #include "hooks/models.h"
 #include "hooks/stand_models.h"
 #include "input/input_manager.h"
-#include "schema/command_buffer.h"
 #include "schema/device_state.h"
 #include "schema/input.h"
 #include "std_list/ptr_list.h"
 #include "vehicle/vehicle.h"
-
-namespace cb = graphics::command_buffer;
-
-// --- The graphics library's command buffer (docs/functions/command-buffer.md) ---
-
-// Device::SaveSegment, CommandChain::Close, Device::RestoreSegment: r3 the
-// device (or chain), left as it came (the originals don't touch it).
-ITC_DIRECT_ENTRY(8229DBF0) { cb::SaveSegment(ctx.r3.u32); }
-ITC_DIRECT_ENTRY(8229DFB8) { cb::CloseChain(ctx.r3.u32); }
-ITC_DIRECT_ENTRY(8229E0C0) { cb::RestoreSegment(ctx.r3.u32); }
-
-// Device::NextSpace: r3 the device, r4 the kind, r5 the size's address (in,
-// and out for a segment that's had: the word unchanged when it failed), r6
-// the alignment; r3 the space (the deleted adapter's mapping).
-ITC_DIRECT_ENTRY(8229E100) {
-  uint32_t size = guest::LoadU32(ctx.r5.u32);
-  const uint32_t space = cb::NextSpace(ctx.r3.u32, ctx.r4.u32, size, ctx.r6.u32);
-  if (!(ctx.r4.u32 & 1)) {
-    guest::StoreU32(ctx.r5.u32, size);
-  }
-  ctx.r3.u64 = space;
-}
-
-// Device::NextSegment: r3 the device, r4 the words; r3 the segment. The
-// step runs the original with a recording command buffer (never in play).
-ITC_DIRECT_ENTRY(8229EC00) { hooks::NextCommandSegment(ctx); }
-
-// CommandChain::Init: r3 the chain, r4 the device; r3 NewBlock's cursor. A
-// recording command buffer (never in play) runs the original, as the
-// deleted adapter did.
-ITC_DIRECT_ENTRY(8229ED60) {
-  if (schema::Device(ctx.r4.u32).recorder().address != 0) {
-    lifted::original::c8229ED60(ctx);
-    return;
-  }
-  ctx.r3.u64 = cb::InitChain(ctx.r3.u32, ctx.r4.u32);
-}
-
-// Device::KickSegment: r3 the device; r3 as the original leaves it. A
-// recording command buffer (never in play) runs the original.
-ITC_DIRECT_ENTRY(8229EDA8) {
-  if (cb::Recording(ctx.r3.u32)) {
-    lifted::original::c8229EDA8(ctx);
-    return;
-  }
-  const cb::Kick kick = hooks::CommandBufferKick(ctx);
-  const uint32_t device = ctx.r3.u32;
-  ctx.r3.u64 = cb::KickSegment(device, kick);
-}
-
-// --- The device's state (docs/functions/device-state.md) ---
-
-// sub_8229F680: r3 the device, left as the device (the original's last call,
-// Device::SetScreenScissor, is Dropped and leaves it). Its flush helpers are
-// guest calls from a frame like the original's 192 bytes.
-ITC_DIRECT_ENTRY(8229F680) {
-  const uint32_t device = ctx.r3.u32;
-  guest_call::InFrame(ctx, 192, 0x8229F6B8, [&](uint32_t) {
-    graphics::device_state::FlushForGprAllocation(device,
-                                                  hooks::DeviceStateCalls(ctx, device));
-  });
-  ctx.r3.u64 = device;
-}
 
 // --- The graphics resources (docs/functions/graphics-resources.md) ---
 
@@ -217,41 +147,6 @@ ITC_DIRECT_ENTRY(8235A720) {
     return;
   }
   ctx.r3.u64 = graphics::XGSetTextureHeaderEx(args);
-}
-
-// --- The render queue's pass lists (docs/functions/device-shaders.md) ---
-
-// PassList::Clear: r3 the list, left as it came.
-ITC_DIRECT_ENTRY(8258EB38) { graphics::device_shaders::PassListClear(ctx.r3.u32); }
-
-// PassList::PassList: r3 the list (returned), r4 the items, r5 the buckets.
-// Its host arrays; where operator new[] would take its error path (counts
-// past the 32-bit sizes, never asked for), the program stops (no fallback
-// original since the host-order plan's last pass).
-ITC_DIRECT_ENTRY(82590B38) {
-  const uint32_t list = ctx.r3.u32;
-  if (!graphics::device_shaders::PassListConstruct(list, ctx.r4.u32, ctx.r5.u32)) {
-    ITC_LOG_ERROR("PassList::PassList: counts past the allocation's size ({}, {})", ctx.r4.u32,
-                  ctx.r5.u32);
-    std::abort();
-  }
-  ctx.r3.u64 = list;
-}
-
-// PtrVector::Insert: r3 the answer's address (returned), r4 the vector, r5
-// where, r6 the value's address; the original where InsertN refuses, or
-// where PushBack's adapter wouldn't allocate (hooks::ModelsNativeLifetime).
-ITC_DIRECT_ENTRY(825911C8) {
-  const std::optional<uint32_t> answer =
-      hooks::ModelsNativeLifetime()
-          ? graphics::render_queue::PtrVectorInsert(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32,
-                                                    ctx.r6.u32)
-          : std::nullopt;
-  if (!answer) {
-    lifted::original::c825911C8(ctx);
-    return;
-  }
-  ctx.r3.u64 = *answer;
 }
 
 // --- The stand's scene model holders (docs/functions/stand-models.md): their

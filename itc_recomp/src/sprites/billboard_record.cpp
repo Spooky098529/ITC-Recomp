@@ -2,9 +2,9 @@
 // Billboards::Record (sub_8209CC38) and Billboards::Draw (sub_8209CDB0), and
 // the light groups' draw above them. Each keeps the original's frame (its
 // back chain written as stwu does) and runs its guest calls from it with the
-// original's return addresses. The vertices are built
-// (sprites::BuildBillboardVertices) into the game's vertex ring, and drawn through our renderer
-// (draws/sprites/sprites.h); Record runs inside the checks its diagnostics'
+// original's return addresses. The lights are drawn through our renderer as
+// one instanced draw a material (draws/sprites/sprites.h, kProgramBillboard),
+// their quads built in the vertex shader; Record runs inside the checks its diagnostics'
 // wrap puts around the original (src/debug/frame_state_diff.cpp).
 
 #include "sprites/billboards.h"
@@ -22,11 +22,11 @@
 #include "draws/sprites/sprites.h"
 #include "gpu/types.h"
 #include "render/state.h"
-#include "matrix_math/matrix_math.h"
 #include "models/xpr.h"
 #include "scenery_lists/scenery_lists.h"
 
 #include <bit>
+#include <cmath>
 #include <cstring>
 #include <functional>
 #include <initializer_list>
@@ -99,12 +99,101 @@ constexpr uint32_t kBillboardAddress = 0;      // sampler states 0, 4, 8
 constexpr uint32_t kBillboardMode2Src = 6, kBillboardMode2Dst = 7;
 constexpr bool kBillboardMode2Blend = true;
 
+// The light billboards' values for a camera pass: the same for every group
+// drawn in it, worked out once a pass and frame (BillboardPassBlocks).
+namespace billboard = draws::sprites::billboard;
+struct PassValues {
+  float transform[16];
+  float camera[4 * billboard::kSlots];
+};
+
+void ComputePassValues(const schema::CameraPass& camera_pass, PassValues& out) {
+  uint32_t product_words[16];
+  float* const camera = out.camera;
+  // The transform: the camera pass's view times its projection, as the pass
+  // stores it (+144; the original's RecordState multiplied the view by the
+  // projection, and the identity by that).
+  guest::LoadWords(camera_pass.view_projection_address(), 16, product_words);
+  uint32_t view[16];
+  guest::LoadWords(camera_pass.view_address(), 16, view);
+  // What BuildVertices read of the pass and the globals, for every light
+  // (draws/sprites/sprites.h, block 1): the view's columns (right, up, and
+  // forward times the forward scale), the eye and the size scale, the look
+  // direction flattened in y and normalized, the draw distance (+548,
+  // capped) squared.
+  const uint32_t pass_address = camera_pass.address;
+  auto pass_float = [&](uint32_t offset) { return guest::LoadFloat(pass_address + offset); };
+  auto view_float = [&](uint32_t i) { return std::bit_cast<float>(view[i]); };
+  const float forward_scale = G::forward_scale();
+  const float eye_x = pass_float(400), eye_y = pass_float(404), eye_z = pass_float(408);
+  float look_x = pass_float(416) - eye_x, look_z = pass_float(424) - eye_z;
+  const float look_squared = look_x * look_x + look_z * look_z;
+  if (look_squared != 0.0f) {
+    const float inverse = 1.0f / std::sqrt(look_squared);
+    look_x *= inverse;
+    look_z *= inverse;
+  } else {
+    look_x = look_z = 0.0f;
+  }
+  float distance = pass_float(548);
+  if (!(distance < G::farthest())) {
+    distance = G::farthest();
+  }
+  auto slot = [&](uint32_t s, float x, float y, float z, float w) {
+    camera[4 * s] = x;
+    camera[4 * s + 1] = y;
+    camera[4 * s + 2] = z;
+    camera[4 * s + 3] = w;
+  };
+  slot(billboard::kRight, view_float(0), view_float(4), view_float(8), 0.0f);
+  slot(billboard::kUp, view_float(1), view_float(5), view_float(9), 0.0f);
+  slot(billboard::kForward, view_float(2) * forward_scale, view_float(6) * forward_scale,
+       view_float(10) * forward_scale, 0.0f);
+  slot(billboard::kEye, eye_x, eye_y, eye_z, G::size_scale());
+  slot(billboard::kLook, look_x, distance * distance, look_z, 0.0f);
+  std::memcpy(out.transform, product_words, sizeof(out.transform));
+  FlushOff();
+}
+
+// The camera pass's blocks this frame: the values worked out and their blocks
+// looked up at the pass's first group in a frame, kept for the rest (a few
+// passes a frame: the light groups of a pass are drawn one after another).
+// Keyed by the pass's address and the sprites' frame: a temporary check
+// found a pass's values never changing between its groups in a
+// frame (1.7 million hits over an attract race, none differing), and the
+// stored view-projection always equal, bit for bit, to the view times the
+// projection.
+draws::sprites::BillboardPassBlocks BillboardPassBlocks(uint32_t set) {
+  struct Entry {
+    uint32_t pass = 0;
+    uint64_t frame = UINT64_MAX;
+    draws::sprites::BillboardPassBlocks blocks;
+  };
+  constexpr uint32_t kEntries = 8;
+  static Entry cache[kEntries];
+  static uint32_t next = 0;
+  const auto camera_pass = Pass(set).camera_pass();
+  const uint64_t frame = draws::sprites::FrameNumber();
+  for (const Entry& e : cache) {
+    if (e.frame == frame && e.pass == camera_pass.address) {
+      return e.blocks;
+    }
+  }
+  Entry& e = cache[next];
+  next = (next + 1) % kEntries;
+  e.pass = camera_pass.address;
+  e.frame = frame;
+  PassValues values;
+  ComputePassValues(camera_pass, values);
+  e.blocks = draws::sprites::BillboardBlocks(values.transform, values.camera);
+  return e.blocks;
+}
+
 // The billboards drawn by our renderer (docs/archived_docs/shader-rework-step4-sprites.md):
-// their quads built into the game's vertex ring as before (no commands
-// recorded), the states the
-// original's RecordState recorded by the material's alpha and blend modes,
-// the transform its identity times the camera pass's view times its
-// projection, and a chunk holding only the list's marker handed to
+// the material's lights as one instanced draw (their quads built in the
+// vertex shader; no commands recorded), the states the original's
+// RecordState recorded by the material's alpha and blend modes, the
+// transform the camera pass's view times its projection, and a chunk holding only the list's marker handed to
 // the render queue as the original's chunk (layer `set` + 4, depth 0.0).
 // Only the quad lists' alpha modes (the only ones the light groups give):
 // the others draw nothing (warned once). r3 0 where nothing is queued (the
@@ -131,51 +220,27 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material,
       return 0;
     }
   }
-  const uint32_t first_vertex =
-      ((G::ring_half() << 12) + G::ring_count()) * 28 + G::ring_vertices_address();
-  const uint32_t counted =
-      sprites::BuildBillboardVertices(set, material);
-  if (counted == 0) {
+  // The lights (+32 count, +36 the first; 48 bytes each, host order since
+  // the light file's parse), handed over whole: the vertex shader builds
+  // each one's quad and drops the ones BuildVertices skipped
+  // (draws/sprites/sprites.h, kProgramBillboard). The ring isn't used.
+  const uint32_t light_count = m.light_count();
+  if (light_count == 0 || light_count > (1u << 20)) {
     return 0;
   }
-  // The ring's vertices (28 bytes, host order: x, y, z, 1.0, the color, u,
-  // v), each quad as two triangles (0, 1, 2 and 0, 2, 3, the quad list's).
-  static std::vector<draws::sprites::Vertex> vertices;
-  vertices.clear();
-  const uint32_t quads = counted / 4;
-  const uint8_t* ring = guest::PlainRange(first_vertex, counted * 28);
-  auto vertex_at = [&](uint32_t i) {
-    uint32_t words[7];
-    if (ring) {
-      std::memcpy(words, ring + 28 * i, 28);
-    } else {
-      for (uint32_t k = 0; k < 7; k++) {
-        std::memcpy(&words[k], guest::Pointer(first_vertex + 28 * i + 4 * k), 4);
-      }
+  constexpr uint32_t kLightBytes = draws::sprites::instance::kStride;
+  const uint32_t lights = m.lights().address;
+  const uint8_t* light_bytes = guest::PlainRange(lights, light_count * kLightBytes);
+  static std::vector<uint8_t> gathered;
+  if (light_bytes == nullptr) [[unlikely]] {
+    gathered.resize(size_t(light_count) * kLightBytes);
+    for (uint32_t i = 0; i < light_count * kLightBytes; i += 4) {
+      std::memcpy(gathered.data() + i, guest::Pointer(lights + i), 4);
     }
-    return draws::sprites::Vertex{std::bit_cast<float>(words[0]), std::bit_cast<float>(words[1]),
-                                  std::bit_cast<float>(words[2]), words[4],
-                                  std::bit_cast<float>(words[5]), std::bit_cast<float>(words[6])};
-  };
-  for (uint32_t q = 0; q < quads; q++) {
-    const draws::sprites::Vertex v[4] = {vertex_at(4 * q), vertex_at(4 * q + 1),
-                                         vertex_at(4 * q + 2), vertex_at(4 * q + 3)};
-    vertices.insert(vertices.end(), {v[0], v[1], v[2], v[0], v[2], v[3]});
+    light_bytes = gathered.data();
   }
-  // The transform: the identity times (the view times the projection), as
-  // RecordState's two multiplies.
-  uint32_t view[16], projection[16], view_projection[16], product[16];
-  guest::LoadWords(Pass(set).camera_pass().view_address(), 16, view);
-  guest::LoadWords(Pass(set).camera_pass().projection_address(), 16, projection);
-  matrix_math::MultiplyWords(view_projection, view, projection);
-  uint32_t identity[16] = {};
-  for (uint32_t i = 0; i < 4; i++) {
-    identity[5 * i] = 0x3F800000u;
-  }
-  matrix_math::MultiplyWords(product, identity, view_projection);
-  FlushOff();
+  const draws::sprites::BillboardPassBlocks blocks = BillboardPassBlocks(set);
   draws::sprites::Sprite sprite;
-  sprite.transform = reinterpret_cast<const float*>(product);
   draws::RenderState& st = sprite.state;
   st.cull = 0;  // render state 56 = 0
   if (alpha == 1024) {
@@ -221,7 +286,8 @@ uint64_t RecordOurBillboards(uint32_t set, uint32_t material,
   sprite.texture.mip_filter = kBillboardMipFilter;
   sprite.texture.address_u = sprite.texture.address_v = sprite.texture.address_w =
       kBillboardAddress;
-  const uint32_t our_list = draws::sprites::Add(sprite, vertices);
+  const uint32_t our_list =
+      draws::sprites::AddBillboards(sprite, blocks, light_bytes, light_count);
   const uint32_t header = draws::sprites::RecordMarker(our_list);
   const double zero = double(G::zero());
   const uint32_t object2 = scene_of(0x8209CD70);

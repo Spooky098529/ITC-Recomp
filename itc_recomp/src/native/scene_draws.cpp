@@ -14,7 +14,7 @@
 #include "base/log.h"
 #include "draws/course.h"
 #include "guest.h"
-#include "schema/device_state.h"
+#include "render/sampler_constants.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
@@ -62,8 +62,7 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
   m.base_level_only = (t.mip_filter & 3) == 2;
   if ((t.min_filter >> 2) != 0 || (t.mag_filter >> 2) != 0) {
     const uint32_t aniso =
-        guest::LoadU32(schema::DeviceStateGlobals::anisotropy_table_address() +
-                       4 * (t.max_anisotropy & 0xFF)) & 7;
+        render::sampler_constants::AnisotropyFilter(t.max_anisotropy & 0xFF) & 7;
     m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
   }
   m.mip_lod_bias = std::bit_cast<float>(t.lod_bias);
@@ -668,8 +667,7 @@ void SceneDraws::LogSampler(const draws::Draw& draw, uint32_t binding) {
     // level, 1 << (value - 1) times; 0 off), once.
     std::string table;
     for (uint32_t i = 0; i < 8; i++) {
-      table += std::format(" {}", guest::LoadU32(
-          schema::DeviceStateGlobals::anisotropy_table_address() + 4 * i));
+      table += std::format(" {}", render::sampler_constants::AnisotropyFilter(i));
     }
     ITC_LOG_INFO("sampler: the game's anisotropy table:{}", table);
   }
@@ -971,9 +969,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
       backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, mesh->index_32bit);
-      backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
+      backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
+                           d.first_instance);
     } else {
-      backend_.Draw(d.vertex_count, 1, uint32_t(d.base_vertex), 0);
+      backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
     }
     drawn++;
     textures_bound += uint32_t(program->textures.size());

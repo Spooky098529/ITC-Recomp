@@ -1,122 +1,22 @@
 # Known functions: the render command replay's single commands
 
 The render queue's **single commands**: the second table of render
-command handlers, at `0x8265ED48` (37 words for the ids 0 to 36, then a
-0 word before the command table `0x8265EDE0`; read from the image,
-`itc/xex_image/default.bin`). `ChunkChain::RunSingles` (`sub_8258E630`,
-the chunk walker's kind 0, [`device-shaders.md`](device-shaders.md),
-native) walks a chunk's single-command item: +8 the slot count, then
-16-byte slots from the item's +16, each `[id, arguments]`; the handler
-of the slot's id is called with r3 = the slot and returns how many of
-the following slots it used (its data), which the walker skips. The ids
-are the command table's (`../gpu-functions.md`, "Command table" and
-"Single commands"), but each handler reads its own slot layout: the
-state and binding commands (1-4, 8-12, 20, 22-24) carry a count at +4
-and do that many calls, one 16-byte entry each in the slots after
-(1-4, 8-12 and 20 read from an entry's +0, 22-24 from its +4),
-returning the count; the helper object's commands (5, 6, 13-16, `0x82970BB8`, the
-primitive drawer, with its state at `0x82970BBC`, both published by
-`RenderQueue::Replay`) and the draws (17-19) read the slot; 21 and
-25-27 return the slot's +4 (their data's slot count); 0 and 29-36 are
-the shared `sub_825C8388` (returns 0, [`vehicle-accessors.md`](vehicle-accessors.md)),
-so a slot with one of those ids is skipped alone. Every handler finds
-the device at `[0x8296BD90]`. On the render thread, under
-`RenderQueue::Replay` (`sub_82591238`, once a frame from `Scene::Draw`).
-Mapped by the B7 loop (`../loops/b7-loop.md`) from its lead in
-`../loops/leads.md` (the render queue's methods, found by the B7 loop's
-mapping agent, 2026-11-01), 2026-11-06; one row moved from
-`functions.md` (`sub_8258F5C0`).
+command handlers, at `0x8265ED48` (37 words for the ids 0 to 36), which
+the chunk walker's kind 0 (`ChunkChain::RunSingles`, `sub_8258E630`,
+[`device-shaders.md`](device-shaders.md)) ran from a chunk's 16-byte
+slots, each `[id, arguments]`, on the render thread under
+`RenderQueue::Replay`. The ids are the command table's
+(`../gpu-functions.md`, "Command table" and "Single commands"). Seen in
+play: 5, 7, 13 (and 14, the same function), 15 (the minimap's player
+triangle) and 28 (the movie's frame).
 
-**Seen in play** (`itc_recomp/coverage/seen_in_play.txt`): 5, 7, 13
-(and 14, the same function), 15 and 28. Their recorders: the minimap's
-player triangle (`Triangle::RecordFlat`, [`minimap.md`](minimap.md):
-`Primitive::RecordTransform`'s command 7 with the vertex constants c0 to
-c3, then `[13, 4, 0, 0]`, three 24-byte vertices behind a command 5
-header (`CommandList::AllocateVertices(3, 1)`,
-[`command-list.md`](command-list.md)) and a slot with 15), counted a few
-times a frame in a race (`../gpu-functions.md`), and the movie
-(`Movie::OnTick` queues command 28 with itself at +4,
-[`movies.md`](movies.md)), on the boot movies. The others never ran.
-
-**What our renderer reads.** The single commands aren't wrapped by
-`REPLAY_COUNTED_HANDLER` (`src/native/replay_hooks.cpp`): the stats
-logger (`--log_replay_commands`) and `Renderer_OnCommand` and
-`AfterCommand` don't see them, and frame interpolation's wrap of command
-7 (`sub_8258FD48`, `src/interpolation/blend_state.cpp`) is the command
-table's handler, not single 7's (the triangle's product is noted for
-interpolation where `Primitive::RecordTransform` makes it). What the
-renderer reads from each, by the graphics rule ("native if the renderer
-needs it, else Dropped", `../loops/b7-loop.md`'s "Precedent first"):
-
-- 5 stores the vertices' address and count in the drawer's state,
-  which 15 draws from: kept.
-- 7 writes the device's shader constants (device +1792 on for the
-  vertex shader's float constants, `Device::SetVertexShaderConstantF`,
-  [`device-state.md`](device-state.md)); the renderer reads them at its
-  draws (`src/native/state.h`): kept.
-- 13 stores the primitive type and the shader pair's indices and sets
-  the drawer's shaders (`PrimitiveDrawer::SetShaders`,
-  [`model-animation.md`](model-animation.md): the device's +12436 and
-  +12432, which the renderer reads): kept.
-- 15 is Wrapped (native inside the wrap since 2026-11-06): `native::g_current_command` set to 15 around it, so the
-  wraps of `BeginVertices` and `EndVertices` (`sub_825BD8F0`,
-  `sub_825BDDA0`, `functions.md`) hand the inline draw `PrimitiveDrawer::Draw`
-  makes to `Renderer_InlineDraw` (the vertices copied into the command
-  buffer's data space, `command-buffer.md`); the viewport transform
-  switched around it (PA_CL_VTE_CNTL's shadow, device +10444) and the
-  stream 0 and texture 0 unset after it are read by the renderer: kept.
-- 28 calls the object's vtable slot 0 with the device: in play
-  `Movie::RenderFrame` (`sub_820AE958`, overridden in
-  `src/hooks/movies.cpp`: our renderer draws the movie's frame there,
-  `Passes::DrawMovie`, `../native-movies.md`): kept.
-- Not seen in play, by what they'd do: 1-4, 6, 8-12, 16-20 and 23-27 are
-  the same library calls as their command table versions, which the
-  renderer reads (states, binds, draws, Resolve, Clear), so kept-kind;
-  17-19 and 25-27 would be logged by the "outside" wraps
-  (`LOG_OUTSIDE_WRAPPER`, `Device::Resolve`'s), and 19's inline draw
-  drawn only under `g_current_command` 19, which a single 19 doesn't
-  set. 21 skips data; 22 the release list's push (as command 22's
-  `sub_82591798`).
-
-**Native** (B7 loop, 2026-11-06, `--native_single_commands`): the five
-handlers seen in play (5, 7, 13 and 14, 15, 28) are plain C++ in
-`src/graphics/single_commands.cpp`, with adapters in
-`src/hooks/single_commands.cpp` and, for 15, its wrap in
-`src/native/replay_hooks.cpp` (the adapters stay: the table reaches them).
-`ChunkChain::RunSingles`' plain C++ (`device-shaders.md`) calls them
-directly through `hooks::SingleCommands`, which the replay's adapter
-passes down (`graphics::render_queue::SingleCommand`), marking 15 as
-command 15 around it as the wrap does, so the renderer's inline draw and
-everything the map lists above sees the same as before; the others'
-handlers stay guest calls. The device's setters they call
-(`device-state.md`) are called as their plain C++ whatever
-`--native_device_state` says (as `RenderQueue::Init` calls
-`GetRenderTarget`), their originals only where `SetStreamSource` or
-`SetTexture` would fence on a full fence list. The drawer's vtable slots
-(`PrimitiveDrawer::SetShaders` and `Draw`, recompiled) and the movie's
-slot 0 stay guest calls. Harness `single_commands` (under the device lock,
-the globals pointed at made-up ones and put back).
-
-Shared, in other files: `ChunkChain::RunSingles` and `PtrVector::PushBack`
-(`device-shaders.md`); the device's setters (the render and sampler state setters reached
-through the device's tables at +56 and +440, `SetBlendControl`, `SetTexture`, `SetStreamSource`, `SetIndices`,
-`SetRenderTarget_External`, `SetDepthStencilSurface`, the shader
-constant setters, `GetRenderState_ViewportEnable`,
-`SetRenderState_ViewportEnable`: `device-state.md`; `D3DDevice_SetVertexShader`,
-`Device::SetPixelShader`, `Device::SetVertexDeclaration`:
-`device-shaders.md`); `PrimitiveDrawer::SetShaders` and `Draw` (vtable
-`0x820721D4` slots 2 and 3, recompiled, `model-animation.md`);
-`Resource::Release` (`graphics-resources.md`); `memcpy` (`c-runtime.md`);
-`BeginVertices`, `EndVertices`, `BeginIndexedVertices`, `DrawVertices`,
-`DrawIndexedVertices`, `Device::Resolve`, `Device::Clear` and
-`OutputDebugStringA` (`functions.md`); `Movie::RenderFrame`
-(`movies.md`); `sub_825C8388` (`vehicle-accessors.md`). Not seen in
-play, so no rows: the shader constant setters for the vertex shader's
-bool constants and both shaders' loop constants (`sub_822A8418`,
-`sub_822A84C8`, `sub_822A8518`, as in `device-state.md`) and the
-drawer's indexed draw (slot 4, `sub_825A1810`). The drawer's state at
-`0x82970BBC`: `../known-data.md`. The rest of the game's functions are
-in [`functions.md`](functions.md).
+**Now** they're gone with the replay (the shader rework's step 5,
+2026-12-18; since 2026-12-19 `RenderQueue::Replay` is
+`draws::DrawOrder::Draw`, `device-shaders.md`): the game draws through
+our packet (`src/draws/`), and the movie's frame is an op of a pass list
+of ours (`kMovieFrame`, queued by `src/hooks/command_list_lifted.cpp`,
+drawn by `movies::movie::RenderFrame`). The handlers still Lifted are
+lifted code (the walker that ran them is gone); the rows' "Before" parts keep what each did.
 
 Status:
 

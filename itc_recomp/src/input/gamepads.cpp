@@ -1,7 +1,8 @@
 // Gamepads read with SDL (see gamepads.h and docs/archived_docs/rexglue-removal.md, A5).
 //
-// Threads: SDL calls the event watch on whichever thread pumps events (the
-// UI thread here, possibly SDL's own joystick thread on some platforms), with
+// Threads: SDL calls the event watch on whichever thread pumps events or
+// updates the pads (the UI thread, the game's thread in Gamepads_Read,
+// possibly SDL's own joystick thread on some platforms), with
 // SDL's joystick lock held. The watch only updates the slots under our mutex
 // and never calls SDL. Everything else calls SDL only without our mutex held,
 // so the two locks are never taken in the other order (the deadlock the
@@ -198,6 +199,9 @@ void QueuePump() {
 }  // namespace
 
 void Gamepads_Start(UiThreadQueue queue) {
+  // No polling by SDL's event loop (it woke the UI thread every 1 ms while a
+  // pad was open): Gamepads_Read updates the pads when the game reads them.
+  SDL_SetHint(SDL_HINT_AUTO_UPDATE_JOYSTICKS, "0");
   if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
     ITC_LOG_ERROR("gamepads: SDL's gamepad subsystem failed to start: {}", SDL_GetError());
     return;
@@ -251,18 +255,20 @@ bool Gamepads_Read(int slot, GamepadState* state) {
   if (slot < 0 || slot >= kGamepadSlots) {
     return false;
   }
-  bool started;
-  bool connected;
   {
     std::lock_guard lock(g_mutex);
-    started = g_started;
-    connected = started && g_slots[slot].id;
-    if (connected) {
-      *state = g_slots[slot].state;
+    if (!g_started) {
+      return false;
     }
   }
-  if (started) {
-    QueuePump();
+  // The pads polled now, for the game's read (SDL's own polling, every 1 ms
+  // on the UI thread, is off: Gamepads_Start). Safe from any thread; it
+  // runs OnEvent here, which takes g_mutex, so it's called outside it.
+  SDL_UpdateGamepads();
+  std::lock_guard lock(g_mutex);
+  const bool connected = g_slots[slot].id != 0;
+  if (connected) {
+    *state = g_slots[slot].state;
   }
   return connected;
 }

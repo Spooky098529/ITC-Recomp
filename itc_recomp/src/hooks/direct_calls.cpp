@@ -13,51 +13,23 @@
 #include "debug/pause_menu_log.h"
 #include "frame_pacing/game_messages.h"
 #include "framework/framework.h"
-#include "graphics/render_queue.h"
-#include "hooks/render_queue.h"
+#include "hooks/draw_order.h"
 #include "input/input_manager.h"
 #include "race_states/race_states.h"
 #include "schema/input.h"
 
 ITC_FLAG_DECLARE(bool, native_input);
 ITC_FLAG_DECLARE(bool, native_vehicle_accessors);
-ITC_FLAG_DECLARE(bool, native_render_queue);
 ITC_FLAG_DECLARE(bool, native_framework);
 ITC_FLAG_DECLARE(bool, native_action_mappers);
 
 namespace {
 
-namespace rq = graphics::render_queue;
-
 // RenderQueue::Add (sub_8258EDC8, the queue's slot 4), as its entry
-// (src/hooks/render_queue.cpp). The entry's own registers, a copy of the
-// caller's, are made only where the port calls out (the warning's
-// DebugPrintf, never seen in play).
-bool RenderQueueAdd(lifted::Regs& regs) {
-  if (!ITC_FLAG(native_render_queue)) {
-    return false;
-  }
+// (src/hooks/draw_order.cpp): draws::DrawOrder::Add.
+bool DrawOrderAdd(lifted::Regs& regs) {
   lifted::ScalarFloatMode();
-  lifted::Regs callee;
-  bool made = false;
-  auto callee_regs = [&]() -> lifted::Regs& {
-    if (!made) {
-      callee = regs;
-      callee.ctr.u64 = 0;  // as Regs(Args) leaves it
-      made = true;
-    }
-    return callee;
-  };
-  const rq::DebugPrintfCall print = [&](uint32_t frame, uint32_t return_address, uint64_t r3,
-                                        uint64_t r4, uint64_t r5, uint64_t r6, double f1) {
-    return hooks::RenderQueuePrintf(callee_regs())(frame, return_address, r3, r4, r5, r6, f1);
-  };
-  const uint64_t r3 =
-      rq::Add(regs.r3.u32, regs.r4.u32, regs.r5.u32, regs.f1.f64, regs.r1.u32, print);
-  if (made) {
-    regs.f1.f64 = callee.f1.f64;
-  }
-  regs.r3.u64 = r3;
+  regs.r3.u64 = hooks::DrawOrderAdd(regs.r3.u32, regs.r4.u32, regs.r5.u32, regs.f1.f64);
   return true;
 }
 
@@ -83,7 +55,7 @@ bool lifted::TryDirect(Regs& regs, uint32_t address) {
       regs.r3.u64 = uint32_t(regs.r3.u32 + 64);
       return true;
     case 0x8258EDC8:
-      return RenderQueueAdd(regs);
+      return DrawOrderAdd(regs);
     case 0x82090868:
       // Framework +52's slot 3, SceneFrom52 (FramePasses::Record's virtual
       // call), as ITC_FRAMEWORK_WORD (src/hooks/framework.cpp).

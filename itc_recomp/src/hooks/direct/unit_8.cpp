@@ -9,27 +9,11 @@
 
 #include "c_runtime/format.h"
 #include "c_runtime/parse.h"
-#include "graphics/command_buffer.h"
-#include "graphics/device_state.h"
 #include "graphics/resources.h"
 #include "track_collision/track_collision.h"
 
 // --- graphics ---
 
-// sub_8229B7D8: r3 the device, r4 the bits (+10788 bits 12-13).
-ITC_DIRECT_ENTRY(8229B7D8) {
-  graphics::device_state::SetRegisterF01Bits(ctx.r3.u32, ctx.r4.u32);
-}
-// Device::WriteSegmentTail: r3 the device, r4 the write position; returns
-// r4 + 40.
-ITC_DIRECT_ENTRY(8229E768) {
-  ctx.r3.u64 = graphics::command_buffer::WriteSegmentTail(ctx.r3.u32, ctx.r4.u32);
-}
-// Device::SetSurfaceInfo: r3 the device, r4 the surface info.
-ITC_DIRECT_ENTRY(822A3C88) {
-  ctx.fpscr.disableFlushMode();
-  graphics::device_state::SetSurfaceInfo(ctx.r3.u32, ctx.r4.u32);
-}
 // Texture::Format: r3 the texture; returns the format word.
 ITC_DIRECT_ENTRY(822A44A8) { ctx.r3.u64 = graphics::TextureFormat(ctx.r3.u32); }
 // TextureLayout::LevelCount: r3, r4, r5 = width, height, depth, r6 = the
@@ -81,8 +65,6 @@ ITC_DIRECT_ENTRY(822A54B0) {
   guest::StoreU32(ctx.r10.u32, lock.tail);
   ctx.r3.u64 = lock.r3;
 }
-// Device::SetFVF: r3 the device, r4 the FVF code.
-ITC_DIRECT_ENTRY(822AA0E8) { graphics::device_state::SetFVF(ctx.r3.u32, ctx.r4.u32); }
 
 // --- c_runtime ---
 

@@ -11,8 +11,6 @@
 #include "game_data/game_data.h"
 #include "movies/player.h"
 #include "native/renderer.h"
-#include "native/state.h"
-#include "schema/device_shaders.h"
 #include "schema/movies.h"
 
 namespace movies::movie {
@@ -160,8 +158,7 @@ void RenderFrame(uint32_t movie) {
     return;
   }
   if (const Frame* frame = player->CurrentFrame()) {
-    native::Renderer_DrawMovie(schema::DeviceShadersGlobals::replay_device(),
-                               frame->width, frame->height, frame->y.data(), frame->u.data(),
+    native::Renderer_DrawMovie(frame->width, frame->height, frame->y.data(), frame->u.data(),
                                frame->v.data());
   }
   if (player->Ended()) {

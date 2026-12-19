@@ -136,8 +136,8 @@ constexpr uint32_t kRendererTickDoneEventOffset = 388;   // set by logic after a
 constexpr uint32_t kRendererFrameDoneEventOffset = 392;  // set to let logic tick
 constexpr uint32_t kRendererRunningOffset = 396;         // u8
 
-// Video output object passed to the vblank wait (renderer+64).
-constexpr uint32_t kVideoOutputDeviceOffset = 140;
+// The video output in the frame driver.
+constexpr uint32_t kFrameDriverVideoOutput = 64;
 
 constexpr uint32_t kInfiniteTimeout = 0xFFFFFFFF;
 
@@ -297,12 +297,6 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
 }
 
 
-void VideoOutput_WaitForVblank(lifted::Regs& ctx, uint32_t video_output) {
-  // Keep the graphics device call that precedes the wait; drop the wait
-  // itself, which held each frame for the game's 2-vblank interval.
-  ctx.r3.u64 = guest::LoadU32(video_output + kVideoOutputDeviceOffset);
-  lifted::Enter(ctx, lifted::e822A0718);
-}
 
 }  // namespace
 
@@ -326,21 +320,18 @@ ITC_NATIVE_ENTRY_ALWAYS(820920D8) {
   ctx.r1.u32 = r1;
 }
 
-// FrameDriver::Present: r3 = the frame driver. Its work is the original,
-// lifted (lifted::original, the rewiring's stage 4: no recompiled code in
-// play); timed for --log_frame_times.
+// FrameDriver::Present: r3 = the frame driver. The frame is shown by the
+// renderer (Renderer_EndFrame); of VideoOutput::Present (sub_8258DC58, on
+// the video output at +64) only the front buffer index's flip is kept
+// (+268: 0 and 1 by turns, which VideoOutput::ResolveFrontBuffer reads).
+// Its shader register split, vblank wait (sub_8258DAA8) and Device::Swap,
+// and VideoOutput::UnbindAll (sub_8258D9F8), are dropped. Timed for
+// --log_frame_times.
 ITC_NATIVE_ENTRY_ALWAYS(82091A60) {
-  if (!ITC_FLAG(log_frame_times)) {
-    lifted::original::c82091A60(ctx);
-    return;
+  const auto start = FrameTimes::Clock::now();
+  const uint32_t front_buffer_index = ctx.r3.u32 + kFrameDriverVideoOutput + 268;
+  guest::StoreU32(front_buffer_index, guest::LoadU32(front_buffer_index) == 0 ? 1 : 0);
+  if (ITC_FLAG(log_frame_times)) {
+    GetFrameTimes().Add(FrameTimes::kPresent, FrameTimes::Clock::now() - start);
   }
-  auto start = FrameTimes::Clock::now();
-  lifted::original::c82091A60(ctx);
-  GetFrameTimes().Add(FrameTimes::kPresent, FrameTimes::Clock::now() - start);
-}
-
-// VideoOutput_WaitForVblank: r3 = video output.
-ITC_NATIVE_ENTRY_ALWAYS(8258DAA8) {
-  
-  VideoOutput_WaitForVblank(ctx, ctx.r3.u32);
 }

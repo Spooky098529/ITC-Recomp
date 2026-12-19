@@ -70,9 +70,9 @@ Rendering ([renderer.md](renderer.md), [draws.md](draws.md),
 |---|---|
 | `gpu/` | `gpu::Backend`, with `vulkan/` and `d3d11/` ([d3d11-backend.md](d3d11-backend.md)). |
 | `native/` | The renderer: window, buffers, textures, the render thread, generated shader headers, `scene/` (the render-thread programs for each system). |
-| `draws/` | The game-thread side of our draws: course, cars, shadows, sprites, UI, post, frame. |
+| `draws/` | The game-thread side of our draws: course, cars, shadows, sprites, UI, post, frame, and the draw order (`draw_order.*`, in place of the game's render queue; entries in `hooks/draw_order.cpp`). |
 | `render/` | The renderer's state between draws. |
-| `graphics/` | The game's graphics library (device state, resources, shaders, video output, resolve) as hand ports. |
+| `graphics/` | What's left of the game's graphics library, as hand ports: resources (textures and surfaces), the default render target and depth surface (`default_surfaces.h`), the video output's device lock. The render queue is now `draws::DrawOrder`; its pass lists' pointer vector moved to `models/ptr_vector.*`. The library's device is only a zeroed block with its default surfaces (`hooks/video_mode.cpp`); the setters the game still calls do nothing (`hooks/graphics_dropped.cpp`), and what only dead lifted code names stops the program, named (`hooks/graphics_unreached.cpp`). |
 | `interpolation/` | Only the rigid-transform math is left (`transform.h`). |
 
 Everything else is game logic, one folder per subsystem as the function
@@ -119,7 +119,10 @@ file (`schema/car-physics.toml`).
    the 360 layout hands it over.
 
 Each native function's body starts with `ITC_NATIVE_RUNNING("sub_X Name")`.
-The first time it runs, this logs `native running (game): ...`.
+The first time it runs, this logs `native running (game): ...`. It's
+compiled out of release builds (it ran on every call); debug builds have
+it, and `-DITC_NATIVE_RUNNING_LOG=ON` brings it back to a release build for
+drive checks.
 
 ## The lifted code (`src/lifted/`)
 

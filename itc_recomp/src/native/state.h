@@ -1,5 +1,4 @@
-// The graphics device's fields the native renderer reads, and the
-// physical memory's addresses (the draw's state is the renderer's own,
+// The physical memory's addresses (the draw's state is the renderer's own,
 // render/state.h).
 
 #pragma once
@@ -9,24 +8,6 @@
 #include "guest.h"
 
 namespace native {
-
-// The device pointer and fields read directly.
-constexpr uint32_t kDevicePointer = 0x8296BD90;
-constexpr uint32_t kDevicePixelShader = 12432, kDeviceVertexShader = 12436;
-constexpr uint32_t kDeviceIndexBuffer = 12180;
-// The vertex declaration (its id at +48), and the stream strides the
-// vertex fetches take with it (a byte a stream, in words): those the shaders
-// were loaded with (Device::LoadShaders copies them from the stream
-// strides, +12272, which an inline draw changes around its load).
-constexpr uint32_t kDeviceVertexDeclaration = 11552;
-constexpr uint32_t kDeviceStreamStrides = 11568;
-constexpr uint32_t kDeviceRenderTarget0 = 12184;
-// Scissor: enable (render state 200) and rectangle (left, top, right,
-// bottom) from SetScissorRect.
-constexpr uint32_t kDeviceScissorEnable = 11600, kDeviceScissorRect = 12416;
-// Float constants c0-c255, 16 bytes each: vertex shader's, then pixel
-// shader's.
-constexpr uint32_t kDeviceVertexFloatConstants = 1792, kDevicePixelFloatConstants = 5888;
 
 // The GPU's physical address for a guest address, as the graphics library
 // converts it (IM_LOAD, SetTexture, SetStreamSource).

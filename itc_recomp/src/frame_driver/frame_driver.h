@@ -67,59 +67,23 @@ void DrawFrame(uint32_t driver, uint32_t frame,
 
 constexpr uint32_t kGetVideoOutput = 0x824960E0;
 
-// Device::SetShaderGprAllocation on a device (its plain C++ or original, in
-// the frames the original call makes), for VideoOutput::BeginFrame.
-using SetGpr = std::function<void(uint32_t device, uint32_t vertex, uint32_t pixel)>;
-
 // sub_82591838: [0x82970BC4] = 0 when it was 1, else 1.
 void FlipPrimitiveWord();
 
 // sub_820988C8 Scene::Update (tick handler 18): sub_82591838 (the 360
-// command list at +8, which the original flipped and began here, is gone), then the render queue's (+64) slots 6 (RenderQueue::Flip,
-// returning to 0x82098910) and 2 (ClearRecording, 0x82098924) as guest
-// calls, r30 and r31 as the original sets them.
+// command list at +8, which the original flipped and began here, is gone),
+// then what the render queue's (+64) slots 6 (Flip) and 2 (ClearRecording)
+// did: DrawOrder::Clear (draws/draw_order.h).
 void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls);
-
-// sub_8258D958 VideoOutput::BeginFrame (probably): `set_gpr` on the device
-// (+140) with 32 vertex and 96 pixel registers, then the vblank count
-// [0x8296BD30] = 0.
-void VideoOutputBeginFrame(uint32_t video_output, const SetGpr& set_gpr);
 
 // sub_82098940 Scene::Draw (the frame driver's listener 1): the video output
 // from `interface`'s slot 3 (FrameDriver::GetVideoOutput's plain C++ where the
-// slot is it, else a guest call returning to 0x82098968),
-// VideoOutput::BeginFrame on it (from a 96-byte frame, through `set_gpr`),
-// the empty sub_82106540 left out, then the render queue's slot 5
-// (RenderQueue::Replay with the device and the video output, a guest call
-// returning to 0x82098994: its per-frame replay wrap kept). r29 to r31 as
-// the original sets them. Returns the video output (the original's r3, as
+// slot is it, else a guest call returning to 0x82098968), the empty
+// sub_82106540 and VideoOutput::BeginFrame left out, then what the render
+// queue's slot 5 (Replay) did: DrawOrder::Draw (draws/draw_order.h). r29 to
+// r31 as the original sets them. Returns the video output (the original's r3, as
 // the empty call leaves it).
 uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
-                   const app_states::AppCalls& calls, const SetGpr& set_gpr);
-
-// VideoOutput::UnbindAll's guest calls: the device's setters through their
-// adapters (their plain C++ and wraps), returning where the original's
-// calls return.
-struct UnbindCalls {
-  // Device::SetTexture (sub_822A6008): r4 the stage, r5 0, r6 the mask.
-  std::function<void(uint32_t device, uint32_t stage, uint64_t mask)> set_texture;
-  // Device::SetStreamSource (sub_822A3758): r4 the stream, r5 to r7 0, r8
-  // the mask.
-  std::function<void(uint32_t device, uint32_t stream, uint64_t mask)> set_stream_source;
-  // Device::SetIndices (sub_822A3908), SetPixelShader (sub_822A8618) and
-  // D3DDevice_SetVertexShader (sub_822A8958) with r4 = 0.
-  std::function<void(uint32_t device)> set_indices;
-  std::function<void(uint32_t device)> set_pixel_shader;
-  std::function<void(uint32_t device)> set_vertex_shader;
-  // A nonvolatile register set as the original sets it.
-  std::function<void(int reg, uint64_t value)> set_register;
-};
-
-// sub_8258D9F8 VideoOutput::UnbindAll: on the device (+140, read again for
-// each call), every texture stage 0-15 unset (the mask bit 63 >> (stage +
-// 20)), every stream 0-3 (bit 63 >> 51, 51, 51, 50: the original's
-// (95 - stream) x 21846 >> 16, plus 20), the index buffer and both shaders;
-// r29 to r31 as the original keeps them.
-void VideoOutputUnbindAll(uint32_t video_output, const UnbindCalls& calls);
+                   const app_states::AppCalls& calls);
 
 }  // namespace frame_driver

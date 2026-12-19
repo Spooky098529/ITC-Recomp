@@ -1,7 +1,7 @@
 // The app's scene's set-up as plain C++ (docs/functions/frame-driver.md):
 // Scene::Scene and what only it calls (the color rectangles' targets, the graphics library's draw globals and the
 // primitive vertex declaration). The guest calls (the interfaces' slots,
-// the render queue's constructor and Init, CreateVertexDeclaration,
+// CreateVertexDeclaration,
 // operator new and delete, the memory blocks' makers, the run loop's and
 // the frame driver's adds) are made by the adapter
 // (src/hooks/frame_driver.cpp) from frames like the originals'; each goes
@@ -21,8 +21,6 @@ struct SceneSetUpCalls {
   std::function<uint32_t(uint32_t object, uint32_t byte, uint64_t r4, uint64_t r5,
                          uint32_t return_address)>
       vcall;
-  // RenderQueue::RenderQueue (sub_825915E0) on `queue`.
-  std::function<void(uint32_t queue)> render_queue_construct;
   // CreateVertexDeclaration (sub_822A8980) on `elements`, returning to
   // `return_address`; the declaration.
   std::function<uint32_t(uint32_t elements, uint32_t return_address)> create_declaration;
@@ -66,11 +64,13 @@ uint32_t PrimitiveDeclInit(const SceneSetUpCalls& calls);
 // sub_82098A98 Scene::Scene: `scene` (80 bytes), `block` (+0 the run
 // loop, +4 the framework's +8 interface), its 192-byte frame at `frame`:
 // the vtable, the embedded list object at +8 (the 360 command list's, gone:
-// its vtable and zeros) and the render queue made, the interface kept, the
+// its vtable and zeros) and the render queue (+64: its vtable word only,
+// DrawOrder::Construct, draws/draw_order.h), the interface kept, the
 // video output (the interface's slot 1, then its slot 3:
 // FrameDriver::GetVideoOutput's plain C++ where it is that), the device
 // locked into the frame's +80, CommandList::Init's primitive declaration
-// (the list's buffers no longer made), the queue's Init (slot 0), the color rectangles'
+// (the list's buffers no longer made), the queue's Init
+// (DrawOrder::SaveDefaultTargets), the color rectangles'
 // targets, the draw globals (2 MB, 16,384), the list and queue published
 // ([0x8296B918], [0x8296B91C], [0x82970BD8], [0x82970BD4]), the primitive
 // declaration, the device unlocked; then Scene::Draw added as the frame

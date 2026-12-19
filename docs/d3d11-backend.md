@@ -29,7 +29,8 @@ thread in `submit_thread.*`). The shaders are hand-written GLSL by system
 (`src/native/glsl/scene/`), compiled by `compile_scene.py` into
 `generated_scene_*.h` with SPIR-V and HLSL (SPIRV-Cross) side by side.
 The command list, its replay, `shader_ports.cpp`, `port_spirv.cpp`, the
-vertex arena and `generated_game_shaders.h` below are deleted.
+vertex arena and `generated_game_shaders.h` below are deleted, and the
+render queue is now `draws::DrawOrder` (`src/draws/draw_order.*`).
 
 What follows is how it was when this was written (2026-11-27).
 
@@ -617,8 +618,8 @@ D3D11, and a virtual machine's software renderer stops at 10.1). Also
 unknown: Fermi has no typed UAV loads of RGBA16F, so `--xbox_gamma` logs an
 error and skips its pass there (off by default). `itc.exe`'s CPU
 baseline is `x86-64-v2` (SSE4.2, POPCNT), which AMD's K10 (Athlon II,
-Phenom II) lacks: the zip carries `itc-compat.exe` for it, which `itc.exe`
-starts there (`docs/windows.md`, "Older CPUs").
+Phenom II) and Intel's Pentium D lack: they use the separate compat zip,
+built for x86-64 with SSE3 (`docs/windows.md`, "The two builds").
 
 ### Exclusive fullscreen on Windows 7 (for later)
 

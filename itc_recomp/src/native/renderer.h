@@ -19,15 +19,15 @@ void Renderer_OnReplayStart();
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);
 
 // Render thread, at the frame's end (sub_8258D998, outside the command
-// list): the game resolves render target 0 of `device` into the front buffer
-// texture `front_buffer`.
-void Renderer_FrontBufferResolve(uint32_t device, uint32_t front_buffer);
+// list): the game resolves render target 0 into the front buffer texture
+// `front_buffer`.
+void Renderer_FrontBufferResolve(uint32_t front_buffer);
 
 // Render thread, in Movie::RenderFrame (src/hooks/movies.cpp): a
-// movie's frame drawn over render target 0 of `device` (docs/archived_docs/native-movies.md):
+// movie's frame drawn over render target 0 (docs/archived_docs/native-movies.md):
 // the Y plane (width x height) and the half-size U and V, rows with no padding.
-void Renderer_DrawMovie(uint32_t device, uint32_t width, uint32_t height,
-                        const uint8_t* y, const uint8_t* u, const uint8_t* v);
+void Renderer_DrawMovie(uint32_t width, uint32_t height, const uint8_t* y, const uint8_t* u,
+                        const uint8_t* v);
 
 // Render thread, after each frame's replay and present.
 void Renderer_EndFrame();

@@ -11,11 +11,7 @@
 #include "action_mappers/action_mappers.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
-#include "graphics/command_buffer.h"
-#include "graphics/device_state.h"
 #include "hooks/c_runtime_core.h"
-#include "hooks/command_buffer.h"
-#include "hooks/device_state_calls.h"
 #include "race_states/race_states.h"
 
 // --- The C runtime's core (their steps in src/hooks/c_runtime_core.cpp) ---
@@ -74,38 +70,6 @@ ITC_DIRECT_ENTRY(8259C818) {
 // r3 the count.
 ITC_DIRECT_ENTRY(8259C868) {
   ctx.r3.u64 = action_mappers::ClientListCount(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
-}
-
-// --- The graphics device (src/graphics/command_buffer.cpp, device_state.cpp) ---
-
-// Device::WaitForFence: r3 = the device, r4 = the fence, r5 = the wait's
-// code; r3 as the removed adapter left it. A recording command buffer (never
-// in play) runs the original, as the segment flow's adapters do.
-ITC_DIRECT_ENTRY(8229E908) {
-  if (graphics::command_buffer::Recording(ctx.r3.u32)) {
-    lifted::original::c8229E908(ctx);
-    return;
-  }
-  const uint32_t device = ctx.r3.u32, fence = ctx.r4.u32, code = ctx.r5.u32;
-  ctx.r3.u64 = graphics::command_buffer::WaitForFence(device, fence, code,
-                                                      hooks::CommandBufferKick(ctx));
-}
-// Device::SetRenderTarget: r3 = the device, r4 = the index, r5 = the surface.
-// The original leaves a temporary in r3 that its callers don't read; this
-// leaves the device (as SetRenderTarget_External's adapter).
-ITC_DIRECT_ENTRY(822A3D30) {
-  ctx.fpscr.disableFlushMode();
-  graphics::device_state::SetRenderTarget(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
-}
-// Device::SetDefaultState: r3 = the device; in a frame like the original's
-// (160 bytes), the guest calls it keeps from hooks::DeviceStateCalls, as
-// Device::Init's override calls it (src/hooks/graphics_device.cpp).
-ITC_DIRECT_ENTRY(822ACB90) {
-  const uint32_t device = ctx.r3.u32;
-  ctx.fpscr.disableFlushMode();  // the float setters'
-  guest_call::InFrame(ctx, 160, 0x822ACBF0, [&](uint32_t) {
-    graphics::device_state::SetDefaultState(device, hooks::DeviceStateCalls(ctx, device));
-  });
 }
 
 // --- The race's states (src/race_states/race_checks.cpp) ---

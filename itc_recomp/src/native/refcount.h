@@ -22,7 +22,7 @@ uint32_t AddRef(uint32_t object);
 std::optional<uint32_t> TryRelease(uint32_t object);
 
 // The rebind skip's object for the recompiled SetVertexShader (its fallback
-// adapter, src/hooks/device_shaders.cpp): AddRef's and Release's overrides
+// adapter, gone with the graphics library's device on 2026-12-19): AddRef's and Release's overrides
 // leave this object's count alone while it's set (0: none). Per thread.
 void SetUnchangedShader(uint32_t object);
 // Counts SetVertexShader's calls and those binding the shader already bound

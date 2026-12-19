@@ -9,8 +9,8 @@
 
 namespace helpers {
 
-// XCONFIG_USER_VIDEO_FLAGS (category 3, setting 10): Device::Init keeps it
-// at the device's +15164.
+// XCONFIG_USER_VIDEO_FLAGS (category 3, setting 10): the library's Device::Init
+// kept it at the device's +15164 (removed 2026-12-19).
 constexpr uint32_t kVideoFlags = 0x00040000;
 
 // XCONFIG_USER_RETAIL_FLAGS (3, 12).

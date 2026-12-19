@@ -10,8 +10,6 @@
 #include "base/flags.h"
 #include "base/unreached.h"
 #include "framework/run_loop.h"
-#include "graphics/device_state.h"
-#include "hooks/device_state_calls.h"
 #include "hooks/app_states.h"
 #include "hooks/guest_call.h"
 #include "hooks/heap.h"
@@ -23,7 +21,6 @@
 #include "schema/frame_driver.h"
 
 ITC_FLAG_DECLARE(bool, native_video_output);
-ITC_FLAG_DECLARE(bool, native_device_state);
 
 ITC_FLAG_BOOL(native_frame_driver, true, "ITC",
               "Run the frame driver at framework + 76 and the app's scene at framework + 80 "
@@ -35,15 +32,12 @@ ITC_FLAG_BOOL(native_frame_driver, true, "ITC",
               "--native_video_output, FrameDriver::DrawFrame sub_82091E58 (no adapter: "
               "FrameDriver::ThreadLoop's override calls it; the listeners guest calls), "
               "Scene::Update sub_820988C8 (inside its --log_boot_modes wrap; with sub_82591838, "
-              "no adapter; the render queue's slots guest calls) and Scene::Draw sub_82098940 (with "
-              "VideoOutput::BeginFrame sub_8258D958, no adapter: Device::SetShaderGprAllocation's "
-              "plain C++ with --native_device_state; the render queue's replay a guest call, its "
-              "wraps kept), Thread::Thread sub_8258DE88 and Thread::Begin sub_8258DF18 (with "
+              "no adapter; the render queue's slots guest calls) and Scene::Draw sub_82098940 (the render "
+              "queue's replay a guest call, its wraps kept; VideoOutput::BeginFrame sub_8258D958 "
+              "dropped), Thread::Thread sub_8258DE88 and Thread::Begin sub_8258DF18 (with "
               "CreateThread sub_825BA158 and sub_825BA380, SetThreadPriority sub_822977B0, "
               "XSetThreadProcessor sub_82297888 and ResumeThread sub_825BA118, no adapters: "
-              "the kernel imports guest calls as the original makes them) and "
-              "VideoOutput::UnbindAll sub_8258D9F8 (the setters guest calls through their "
-              "adapters) and, with --native_video_output, Scene::Scene sub_82098A98 (with "
+              "the kernel imports guest calls as the original makes them) and, with --native_video_output, Scene::Scene sub_82098A98 (with "
               "ColorRect::SetTargets sub_82178B28, "
               "DrawGlobals::Init sub_82589E78 and PrimitiveDecl::Init sub_82591858, no adapters; "
               "the interfaces' slots, the render queue's constructor and Init, "
@@ -135,28 +129,9 @@ ITC_REGS_STEP(AppSceneUpdate) {
 ITC_REGS_STEP(AppSceneDraw) {
   const uint32_t scene = ctx.r3.u32, interface = ctx.r4.u32, device = ctx.r5.u32;
   const app_states::AppCalls calls = AppStatesCalls(ctx);
-  // Device::SetShaderGprAllocation from VideoOutput::BeginFrame's 96-byte
-  // frame (its call returning to 0x8258D978), in its own 112-byte frame as
-  // its adapter makes it; its original without --native_device_state.
-  const fd::SetGpr set_gpr = [&](uint32_t gpr_device, uint32_t vertex, uint32_t pixel) {
-    calls.in_frame(96, 0x8258D978, [&](uint32_t) {
-      if (!ITC_FLAG(native_device_state)) {
-        ctx.r3.u64 = gpr_device;
-        ctx.r4.u64 = 0;
-        ctx.r5.u64 = vertex;
-        ctx.r6.u64 = pixel;
-        ctx.lr = 0x8258D978;
-        lifted::original::c822A8A60(ctx);
-        return;
-      }
-      guest_call::InFrame(ctx, 112, 0x822A8AF4, [&](uint32_t) {
-        graphics::device_state::SetShaderGprAllocation(gpr_device, vertex, pixel, hooks::DeviceStateCalls(ctx, gpr_device));
-      });
-    });
-  };
   uint32_t video_output = 0;
   calls.in_frame(112, uint32_t(ctx.lr), [&](uint32_t) {
-    video_output = fd::SceneDraw(scene, interface, device, calls, set_gpr);
+    video_output = fd::SceneDraw(scene, interface, device, calls);
   });
   ctx.r3.u64 = video_output;
 }
@@ -243,48 +218,6 @@ ITC_REGS_STEP(ResumeThreadStep) {
   ctx.r3.u64 = uint64_t(int64_t(int32_t(fd::ResumeThread(handle, calls))));
 }
 
-ITC_REGS_STEP(VideoOutputUnbindAll) {
-  const uint32_t video_output = ctx.r3.u32;
-  fd::UnbindCalls calls;
-  auto setter = [&](uint32_t function, uint32_t device, uint32_t return_address) {
-    ctx.r3.u64 = device;
-    ctx.lr = return_address;
-    lifted::CallFromContext(ctx, function);
-  };
-  calls.set_texture = [&](uint32_t device, uint32_t stage, uint64_t mask) {
-    ctx.r4.u64 = stage;
-    ctx.r5.u64 = 0;
-    ctx.r6.u64 = mask;
-    setter(0x822A6008, device, 0x8258DA30);
-  };
-  calls.set_stream_source = [&](uint32_t device, uint32_t stream, uint64_t mask) {
-    ctx.r4.u64 = stream;
-    ctx.r5.u64 = 0;
-    ctx.r6.u64 = 0;
-    ctx.r7.u64 = 0;
-    ctx.r8.u64 = mask;
-    setter(0x822A3758, device, 0x8258DA70);
-  };
-  calls.set_indices = [&](uint32_t device) {
-    ctx.r4.u64 = 0;
-    setter(0x822A3908, device, 0x8258DA88);
-  };
-  calls.set_pixel_shader = [&](uint32_t device) {
-    ctx.r4.u64 = 0;
-    setter(0x822A8618, device, 0x8258DA94);
-  };
-  calls.set_vertex_shader = [&](uint32_t device) {
-    ctx.r4.u64 = 0;
-    setter(0x822A8958, device, 0x8258DAA0);
-  };
-  // The registers set are the original's nonvolatile ones, which reached
-  // callees only as the bytes they save: not carried by the view (nor kept
-  // and put back around the frame).
-  calls.set_register = [](int, uint64_t) {};
-  guest_call::InFrame(ctx, 112, 0x8258DA30,
-                      [&](uint32_t) { fd::VideoOutputUnbindAll(video_output, calls); });
-}
-
 namespace {
 
 fd::SceneSetUpCalls SceneSetUpCallsOn(lifted::Regs& ctx) {
@@ -304,10 +237,6 @@ fd::SceneSetUpCalls SceneSetUpCallsOn(lifted::Regs& ctx) {
     ctx.lr = return_address;
     lifted::CallFromContext(ctx, target);
     return ctx.r3.u32;
-  };
-  calls.render_queue_construct = [&ctx, call](uint32_t queue) {
-    ctx.r3.u64 = queue;
-    call(0x825915E0, 0x82098AD0);
   };
   calls.create_declaration = [&ctx, call](uint32_t elements, uint32_t return_address) {
     ctx.r3.u64 = elements;
@@ -394,7 +323,6 @@ ITC_FRAME_DRIVER_ADAPTER(82091A98, FrameDriverCallListener)
 ITC_FRAME_DRIVER_ADAPTER(82098940, AppSceneDraw)
 ITC_FRAME_DRIVER_ADAPTER(8258DE88, ThreadConstruct)
 ITC_FRAME_DRIVER_ADAPTER(8258DF18, ThreadBegin)
-ITC_FRAME_DRIVER_ADAPTER(8258D9F8, VideoOutputUnbindAll)
 ITC_FRAME_DRIVER_ADAPTER(82098A98, SceneConstruct)
 
 // For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
@@ -427,30 +355,3 @@ ITC_DIRECT_ENTRY(825BA158) {
 // The primitive word's flip (a leaf; r3 left).
 ITC_DIRECT_ENTRY(82591838) { fd::FlipPrimitiveWord(); }
 
-// VideoOutput::BeginFrame: r3 = the video output. Device::
-// SetShaderGprAllocation(the device, 0, 32, 96) from its 96-byte frame (the
-// call returning to 0x8258D978) as Scene::Draw's step makes it: the plain
-// C++ with --native_device_state, else its original; r3 as that leaves it.
-ITC_DIRECT_ENTRY(8258D958) {
-  const uint32_t video_output = ctx.r3.u32;
-  const fd::SetGpr set_gpr = [&](uint32_t gpr_device, uint32_t vertex, uint32_t pixel) {
-    guest_call::InFrame(ctx, 96, 0x8258D978, [&](uint32_t) {
-      if (!ITC_FLAG(native_device_state)) {
-        ctx.r3.u64 = gpr_device;
-        ctx.r4.u64 = 0;
-        ctx.r5.u64 = vertex;
-        ctx.r6.u64 = pixel;
-        ctx.lr = 0x8258D978;
-        lifted::original::c822A8A60(ctx);
-        return;
-      }
-      guest_call::InFrame(ctx, 112, 0x822A8AF4, [&](uint32_t) {
-        graphics::device_state::SetShaderGprAllocation(gpr_device, vertex, pixel,
-                                                       hooks::DeviceStateCalls(ctx, gpr_device));
-      });
-    });
-  };
-  const uint64_t lr = ctx.lr;
-  fd::VideoOutputBeginFrame(video_output, set_gpr);
-  ctx.lr = lr;  // as the original's epilogue puts it back
-}
