@@ -642,14 +642,14 @@ template <class MakeArgs>
   debug::FrameStateDiff_After("draw step part", 0x820AB560);
 }
 // SpriteList::Reset (sub_821298C0): r3 = a sprite list (500 sprites).
-[[gnu::always_inline]] inline void SpriteListReset(uint64_t r3) {
+[[gnu::always_inline]] inline void SpriteListReset(uint64_t r3, const char* caller = __builtin_FUNCTION()) {
   ScalarFloatMode();
-  sprites::ResetSprites(uint32_t(r3), sprites::kListCorners);
+  sprites::ResetSprites(uint32_t(r3), sprites::kListCorners, caller);
 }
 // Sprite::Reset (sub_8211EB60): r3 = a single sprite.
-[[gnu::always_inline]] inline void SpriteReset(uint64_t r3) {
+[[gnu::always_inline]] inline void SpriteReset(uint64_t r3, const char* caller = __builtin_FUNCTION()) {
   ScalarFloatMode();
-  sprites::ResetSprites(uint32_t(r3), sprites::kSpriteCorners);
+  sprites::ResetSprites(uint32_t(r3), sprites::kSpriteCorners, caller);
 }
 // Overlay::LayerFor (sub_82126630): r4 = a camera pass index.
 [[gnu::always_inline]] inline void LayerFor(uint64_t& r3, uint64_t r4) {
