@@ -113,6 +113,11 @@ through the kernel imports exactly as the original does; our answers are in
 `src/threads/events.cpp`. The stage barrier sleeps on a condition variable
 until another processor arrives, so it doesn't yield-loop.
 
+`XAudio::WaitForVoice` (`sub_8245AE60`), which a stop or a cancelled start
+calls to keep game code off a voice the mixer is working on, sleeps between
+checks on a condition variable that `RunStage` notifies when its working
+voice changes, instead of the original's loop retaking the locks.
+
 The game's locks are taken as the original takes them, by native and lifted
 code alike:
 

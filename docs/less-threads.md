@@ -126,7 +126,16 @@ tiling worker are gone, items 2 and 7).
 
    If the threads stay, apply the priority they ask for (15).
 
-3. **`WaitForVoice` spins with no pause, yield or sleep.** Medium-high when
+3. **Done (2026-12-19): `WaitForVoice` sleeps until a processor's working
+   voice changes.** Between checks it sleeps on a condition variable
+   (`xaudio/voices.cpp`) that `RunStage` notifies each time its working voice
+   changes (`WorkingVoiceChanged`; only when a thread sleeps, a 2 ms timeout
+   as a safety net), the change count read before the slots so no wake is
+   missed. `--log_xaudio_waits` now counts its calls, waits, sleeps and time:
+   in a 60-second attract race (with item 2's inline mix) 6-69 calls every
+   5 s, none waited, so the wait is rare; the sleep is for when the mixer is
+   preempted. The survey's finding:
+   **`WaitForVoice` spins with no pause, yield or sleep.** Medium-high when
    it happens. `sub_8245AE60` (`xaudio/voices.cpp:1462-1490`): a `for (;;)`
    that releases and retakes the spin lock and leaves and re-enters the API
    critical section until the voice leaves the mixer's six working slots
@@ -138,7 +147,9 @@ tiling worker are gone, items 2 and 7).
    `engine.cpp:192-217`), or at least pause, then yield, then sleep. Still
    matters after item 2.
 
-4. **Kernel spin locks never block.** Medium, mostly moot after item 2.
+4. **Kernel spin locks never block.** Medium, mostly moot after item 2:
+   with the inline mix, an attract race's `--log_xaudio_waits` shows the
+   voice lock taken ~60,000 times a second and never found taken.
    `threads/spin_locks.cpp:53-66`: 128 `_mm_pause`s (`kSpinsBeforeYield`,
    `31`), then `std::this_thread::yield()` forever. It backs
    `KeAcquireSpinLockAtRaisedIrql`/`KfAcquireSpinLock` and XAudio's
@@ -230,5 +241,5 @@ tiling worker are gone, items 2 and 7).
 
 ## Suggested order
 
-Item 3, then 5 and 6 (1, 2 and 7 are done, and 6's GPU wait and setting).
+Items 5 and 6 (1, 2, 3 and 7 are done, and 6's GPU wait and setting).
 Check each on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`.

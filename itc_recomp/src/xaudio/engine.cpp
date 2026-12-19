@@ -802,6 +802,7 @@ void RunStage(uint32_t engine, uint32_t stage, uint32_t processor,
     LinkAtEnd(mixed.address, mixed.node_offset() + voice);
     guest::StoreU32(entry, voice);
     SpinRelease(thread, call);
+    WorkingVoiceChanged();  // the voice before it no longer worked on
     const uint32_t r3 = call(Method(voice, 68), 0x8245B5C4, Args({voice}));
     if (int32_t(r3) >= 0) {
       AddStat(0, 1);
@@ -810,6 +811,7 @@ void RunStage(uint32_t engine, uint32_t stage, uint32_t processor,
   EndStageMixes();
   SpinRelease(thread, call);
   guest::StoreU32(entry, 0);
+  WorkingVoiceChanged();
 }
 
 void RunCallbacks(uint32_t engine, uint32_t stage, uint32_t thread,

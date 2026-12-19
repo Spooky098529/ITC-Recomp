@@ -15,6 +15,8 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <cstring>
 
 #include "base/flags.h"
@@ -1233,6 +1235,7 @@ namespace {
 struct Waits {
   std::atomic<uint64_t> takes{0}, take_waits{0}, take_yields{0};
   std::atomic<uint64_t> barriers{0}, barrier_waits{0}, barrier_spins{0}, barrier_yields{0};
+  std::atomic<uint64_t> voice_checks{0}, voice_waits{0}, voice_sleeps{0}, voice_wait_us{0};
   std::atomic<int64_t> last_log{0};
 };
 Waits g_waits;
@@ -1245,13 +1248,35 @@ void MaybeLogWaits() {
     return;
   }
   ITC_LOG_INFO("xaudio waits: voice lock taken {} times, {} waited, {} yields; barrier {} "
-               "times, {} waited, {} spins, {} yields",
+               "times, {} waited, {} spins, {} yields; voice waits {} times, {} waited, {} "
+               "sleeps, {} us",
                g_waits.takes.exchange(0), g_waits.take_waits.exchange(0),
                g_waits.take_yields.exchange(0), g_waits.barriers.exchange(0),
                g_waits.barrier_waits.exchange(0), g_waits.barrier_spins.exchange(0),
-               g_waits.barrier_yields.exchange(0));
+               g_waits.barrier_yields.exchange(0), g_waits.voice_checks.exchange(0),
+               g_waits.voice_waits.exchange(0), g_waits.voice_sleeps.exchange(0),
+               g_waits.voice_wait_us.exchange(0));
 }
+
+// Moved by each change of a processor's working voice (RunStage): a thread
+// in WaitForVoice sleeps until it moves (a condition variable, notified
+// only when one sleeps; its 2 ms timeout a safety net only).
+struct WorkingVoiceMoves {
+  std::atomic<uint32_t> moves{0};
+  std::atomic<uint32_t> sleepers{0};
+  std::mutex mutex;
+  std::condition_variable moved;
+};
+WorkingVoiceMoves g_working;
 }  // namespace
+
+void WorkingVoiceChanged() {
+  g_working.moves.fetch_add(1);
+  if (g_working.sleepers.load() != 0) {
+    std::lock_guard lock(g_working.mutex);
+    g_working.moved.notify_all();
+  }
+}
 
 void NoteBarrierWait(uint32_t spins, uint32_t yields) {
   if (!ITC_FLAG(log_xaudio_waits)) {
@@ -1467,7 +1492,17 @@ void WaitForVoice(uint32_t engine, uint32_t voice, uint32_t thread,
       mixer_thread == guest::LoadU32(e.workers_address() + 4 * processor)) {
     return;
   }
+  // The original loops releasing and retaking the locks until the voice
+  // leaves the processors' working slots (on the 360 each processor had its
+  // own hardware thread and a voice's mix took microseconds). Here the
+  // thread sleeps between checks until a processor's working voice changes
+  // (WorkingVoiceChanged, from RunStage): the count read before the slots,
+  // so a change after it ends the sleep at once.
+  const bool log = ITC_FLAG(log_xaudio_waits);
+  std::chrono::steady_clock::time_point start;
+  uint32_t sleeps = 0;
   for (;;) {
+    const uint32_t moves = g_working.moves.load();
     bool working = false;
     for (uint32_t k = 0; k < 6; k++) {
       if (voice == guest::LoadU32(e.working_voices_address() + 4 * k)) {
@@ -1476,17 +1511,40 @@ void WaitForVoice(uint32_t engine, uint32_t voice, uint32_t thread,
       }
     }
     if (!working) {
-      return;
+      break;
     }
+    if (log && sleeps == 0) {
+      start = std::chrono::steady_clock::now();
+    }
+    sleeps++;
     SpinRelease(thread, call);
     const uint32_t count = G::api_lock_recursion();
     for (uint32_t i = 0; i < count; i++) {
       call(kRtlLeaveCriticalSection, 0, Args({kApiLock}));
     }
+    {
+      std::unique_lock lock(g_working.mutex);
+      g_working.sleepers.fetch_add(1);
+      g_working.moved.wait_for(lock, std::chrono::milliseconds(2),
+                               [&] { return g_working.moves.load() != moves; });
+      g_working.sleepers.fetch_sub(1);
+    }
     for (uint32_t i = 0; i < count; i++) {
       call(kRtlEnterCriticalSection, 0, Args({kApiLock}));
     }
     SpinTake(thread, call);
+  }
+  if (log) [[unlikely]] {
+    g_waits.voice_checks.fetch_add(1, std::memory_order_relaxed);
+    if (sleeps != 0) {
+      g_waits.voice_waits.fetch_add(1, std::memory_order_relaxed);
+      g_waits.voice_sleeps.fetch_add(sleeps, std::memory_order_relaxed);
+      g_waits.voice_wait_us.fetch_add(
+          uint64_t(std::chrono::duration_cast<std::chrono::microseconds>(
+                       std::chrono::steady_clock::now() - start).count()),
+          std::memory_order_relaxed);
+    }
+    MaybeLogWaits();
   }
 }
 
