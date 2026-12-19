@@ -769,9 +769,8 @@ std::vector<uint8_t> Backend::Compile(
   return compiled_[key] = std::move(result);
 }
 
-bool Backend::MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size,
-                          const std::vector<std::pair<std::string, std::string>>& defines) {
-  std::vector<uint8_t> code = Compile(hlsl, pixel_profile_, defines);
+bool Backend::MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size) {
+  std::vector<uint8_t> code = Compile(hlsl, pixel_profile_, {});
   if (code.empty() ||
       FAILED(device_->CreatePixelShader(code.data(), code.size(), nullptr, &pass.pixel))) {
     return false;
@@ -796,16 +795,9 @@ bool Backend::CreateOwnResources() {
                                                          &fullscreen_vertex_))) {
     return false;
   }
-  // Shader model 4.0 (feature level 10_0) reads only multisampled textures
-  // whose sample count is in the shader: one resolve per count there.
-  bool sized = true;
-  if (level_ < D3D_FEATURE_LEVEL_10_1) {
-    for (uint32_t i = 0; i < std::size(resolve_ms_sized_); i++) {
-      sized = sized && MakeOwnPass(resolve_ms_sized_[i], k_hlsl_resolve_ms_frag, 24,
-                                   {{"RESOLVE_MS_SAMPLES", std::to_string(2u << i)}});
-    }
-  }
-  if (!sized || !MakeOwnPass(resolve_, k_hlsl_resolve_frag, 24) ||
+  // No multisampled resolve at feature level 10_0, where MSAA is off
+  // (MaxSamples).
+  if (!MakeOwnPass(resolve_, k_hlsl_resolve_frag, 24) ||
       (level_ >= D3D_FEATURE_LEVEL_10_1 &&
        !MakeOwnPass(resolve_ms_, k_hlsl_resolve_ms_frag, 24)) ||
       !MakeOwnPass(movie_, k_hlsl_movie_frag, 16) || !MakeOwnPass(blit_, k_hlsl_blit_frag, 32) ||
@@ -1182,9 +1174,10 @@ bool Backend::CanFilter(Format format) const {
 }
 
 uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
-  // A multisampled depth image is read by a shader (DrawResolve's
-  // Texture2DMS.Load), which feature level 10_0 doesn't allow.
-  if (IsDepth(format) && level_ < D3D_FEATURE_LEVEL_10_1) {
+  // MSAA is off at feature level 10_0: a multisampled depth image is read by
+  // a shader (DrawResolve's Texture2DMS.Load), which 10_0 doesn't allow, and
+  // a target's color and depth sample counts must match.
+  if (level_ < D3D_FEATURE_LEVEL_10_1) {
     return 1;
   }
   const DXGI_FORMAT dxgi = IsDepth(format) ? kDepthView : TexelFormat(format);
@@ -3020,16 +3013,9 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
     int32_t clamp_unit;
   } constants{{draw.offset[0], draw.offset[1]}, draw.samples, draw.scale,
               draw.swap_red_blue ? 1 : 0, draw.clamp_unit ? 1 : 0};
-  OwnPass* pass = &resolve_;
-  if (multisample) {
-    pass = &resolve_ms_;
-    if (level_ < D3D_FEATURE_LEVEL_10_1) {  // the count's own (2, 4 or 8)
-      const uint32_t index = std::bit_width(source.desc.samples) - 2;
-      if (index >= std::size(resolve_ms_sized_)) {
-        return false;
-      }
-      pass = &resolve_ms_sized_[index];
-    }
+  OwnPass* pass = multisample ? &resolve_ms_ : &resolve_;
+  if (!pass->pixel) {  // no multisampled resolve at feature level 10_0
+    return false;
   }
   BeginOwnPass(dest.rtv.Get(), draw.area, *pass, &constants);
   ID3D11ShaderResourceView* view = source.srv_2d.Get();

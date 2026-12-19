@@ -24,7 +24,7 @@ using ClassKey = std::array<uint32_t, 5>;
 struct Class {
   std::vector<uint32_t> textures;  // by layer (0: free)
   uint64_t generation = 1;
-  uint32_t limit = UINT32_MAX;  // TextureLayers_LimitClass's
+  uint32_t limit = UINT32_MAX;  // TextureLayers_LimitClass's (UINT32_MAX: none)
   bool full_logged = false;
 };
 struct Use {
@@ -111,7 +111,8 @@ void TextureLayers_LimitClass(uint32_t id, uint32_t layers) {
     return;
   }
   Class& c = g_classes[id - 1];
-  c.limit = std::min(c.limit, layers);
+  c.limit = layers;
+  c.full_logged = false;
 }
 
 bool TextureLayers_Class(uint32_t id, uint64_t& generation, std::vector<uint32_t>& textures) {

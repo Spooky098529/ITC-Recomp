@@ -27,7 +27,8 @@ void TextureLayers_Release(uint32_t texture);
 // at or past it. Any thread (LayerArrays::Init sets it).
 void TextureLayers_SetMaxLayers(uint32_t layers);
 // Class `id` capped at `layers` (its array couldn't grow past them): no new
-// texture gets a layer at or past them. Any thread.
+// texture gets a layer at or past them; UINT32_MAX lifts the cap (the Grow
+// tried again). Any thread.
 void TextureLayers_LimitClass(uint32_t id, uint32_t layers);
 
 // Render thread: the class's texture objects by layer (0: a free layer) and

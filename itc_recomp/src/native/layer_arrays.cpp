@@ -21,6 +21,9 @@ namespace {
 // Frames (BeginFrame) a replaced array lives on: the frames in flight and
 // the tick replay's in-between frames drawn from a kept frame.
 constexpr uint64_t kRetireFrames = 8;
+// Frames after an array's Grow failed before it's tried again (the class
+// capped at its old capacity meanwhile).
+constexpr uint64_t kGrowRetryFrames = 300;
 
 }  // namespace
 
@@ -47,9 +50,12 @@ struct LayerArrays::State {
     std::vector<uint32_t> objects;
     uint64_t checked = 0;  // the frame it was last checked in
     bool failed = false;   // logged
-    // Layers at or past it get no copy (the backend's cap, or the capacity
-    // a Grow failed at); TextureLayers_Acquire gives none out past it.
+    // Layers at or past it get no copy (the capacity a Grow failed at);
+    // TextureLayers_Acquire gives none out past it. Lifted again at
+    // retry_frame, when the Grow is tried again (a failure may be passing,
+    // as memory short during a course's load).
     uint32_t limit = UINT32_MAX;
+    uint64_t retry_frame = 0;
     bool limit_logged = false;
   };
   std::vector<Array> arrays;  // by class id - 1
@@ -167,6 +173,11 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
     return a.view;
   }
   a.checked = s.frame;
+  if (a.limit != UINT32_MAX && s.frame >= a.retry_frame) {
+    a.limit = UINT32_MAX;
+    a.limit_logged = false;
+    TextureLayers_LimitClass(id, UINT32_MAX);
+  }
   if (!TextureLayers_Class(id, a.generation, a.objects)) {
     return a.view;
   }
@@ -236,11 +247,14 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       }
       if (!s.Grow(a, count)) {
         // The old array kept: its layers still drawn, the class capped at
-        // them so no new texture is given a layer past them.
+        // them for a while so no new texture is given a layer past them
+        // (those given one already sample another layer until the retry).
         ITC_LOG_ERROR("merged objects: class {}'s array couldn't grow from {} to {} layers "
-                      "({}x{}, {} levels); capped at {}",
-                      id, a.capacity, count, a.width, a.height, a.levels, a.capacity);
+                      "({}x{}, {} levels); capped at {}, tried again in {} frames",
+                      id, a.capacity, count, a.width, a.height, a.levels, a.capacity,
+                      kGrowRetryFrames);
         a.limit = a.capacity;
+        a.retry_frame = s.frame + kGrowRetryFrames;
         a.limit_logged = true;
         TextureLayers_LimitClass(id, a.capacity);
         s.over++;

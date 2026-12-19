@@ -4,7 +4,7 @@
 // uses D3D11.1's offsets and DXGI's flip model where they're there. On
 // Direct3D 10-class GPUs the device is made at feature level 10_1 or 10_0:
 // shader model 4.0, no compute shaders (--xbox_gamma skipped), no
-// multisampled depth at 10_0, smaller images and arrays. Each shader is its HLSL
+// MSAA at 10_0, smaller images and arrays. Each shader is its HLSL
 // (generated_*_hlsl.h, step 4) compiled once with its fit's defines by
 // D3DCompile, kept on disk. What D3D11 lacks is done here: views' swizzles
 // (a swizzled copy drawn again when its image changes), triangle fans
@@ -341,8 +341,7 @@ class Backend final : public gpu::Backend {
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
                                const std::vector<std::pair<std::string, std::string>>& defines,
                                bool* compiled = nullptr);
-  bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size,
-                   const std::vector<std::pair<std::string, std::string>>& defines = {});
+  bool MakeOwnPass(OwnPass& pass, const char* hlsl, uint32_t constants_size);
   void BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, OwnPass& pass,
                     const void* constants);
   void EndOwnPass();
@@ -545,9 +544,7 @@ class Backend final : public gpu::Backend {
   // The backend's own.
   ComPtr<ID3D11VertexShader> fullscreen_vertex_;
   OwnPass resolve_, resolve_ms_, movie_, blit_, swizzle_;
-  // At feature level 10_0 (shader model 4.0) the multisampled resolve made
-  // once per sample count, 2, 4 and 8, in place of resolve_ms_.
-  OwnPass resolve_ms_sized_[3];
+  // resolve_ms_ isn't made at feature level 10_0 (no MSAA there).
   OwnPass clear_;  // without ClearView: part of a target cleared by a draw
   ComPtr<ID3D11PixelShader> id_pixel_;
   ComPtr<ID3D11Buffer> id_constants_;
