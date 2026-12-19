@@ -165,3 +165,10 @@ ITC_NATIVE_ENTRY_ALWAYS(822A3740) {
 // still calls it after VideoOutput::ResolveFrontBuffer, every frame. There's
 // no GPU of the library's to wait for.
 ITC_GRAPHICS_DROPPED(8229F1B0)
+
+// The device's owning thread word (+10760), which nothing reads:
+// Device::AcquireThreadOwnership and ReleaseThreadOwnership. VideoOutput::
+// LockDevice and UnlockDevice (src/graphics/video_output.h) no longer call
+// them; lifted code still does (FrameDriver::Init's sub_820923F4 call).
+ITC_GRAPHICS_DROPPED(8229D9D0)
+ITC_GRAPHICS_DROPPED(8229DA10)
