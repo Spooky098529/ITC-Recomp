@@ -56,7 +56,14 @@ A frame's packet holds:
   blocks (`Draw::blocks[0..3]`). By convention 0 is the pass or scene, 1
   the object, 2 the lights, and 3 the material.
 - **Meshes.** `MakeMesh` creates vertex and 32-bit index data that is
-  uploaded once and kept. `UpdateMesh` rewrites a byte range of one, and
+  uploaded once and kept. On the GPU, a mesh with fewer than 65,536
+  vertices whose indices all stay below 0xFFFF keeps 16-bit indices: the
+  render thread narrows them on upload, and narrows that mesh's later index
+  updates too (halving their offsets), so callers always deal in 32-bit
+  (`native/scene_draws.cpp`, `--scene_16bit_indices`, on by default). The
+  draws are unchanged: the same indices in half the bytes. 0xFFFF is left
+  out because it's the strips' restart index, which D3D11 always applies.
+  `UpdateMesh` rewrites a byte range of one, and
   `DestroyMesh` frees it once the frames in flight are done with it. A mesh
   can hold its vertices in two regions, drawn as bindings 0 and 1
   (`MeshData::vertex_split`; the course uses this).
@@ -122,6 +129,12 @@ draws are **always merged**. No player setting controls this (the old
    words** (40 bytes: the stage 0 and 1 texture layers, then `TexOffsetVS`
    c9-c12 x and y). The index buffer holds every material's triangles
    (strips turned into lists), then a region per segment for its groups.
+   The +0 and +28 plans' segments each have their own region, even where
+   they hold the same materials: each plan's groups are made and remade on
+   their own (at their own first draw, after a texture's class failed or
+   moved), so the two can be laid out differently, and a packet's index
+   updates all land before its draws, so one shared region can't serve
+   both. (Looked at for less GPU memory, 2026-12-19, and left as is.)
    Group 0 (solid) materials drawn with the course's shared shader pairs
    are split into **segments**, one per vertex shader. There is one plan
    per pass pair offset: +0 for the main passes (pass types 0-2), +28 for

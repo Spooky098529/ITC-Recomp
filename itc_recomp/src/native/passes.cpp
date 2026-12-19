@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -47,8 +48,19 @@ namespace native {
 
 namespace {
 
-// Every depth surface (24_8 and 24_8_FLOAT) is drawn as this.
-constexpr gpu::Format kDepthFormat = gpu::Format::kD32FloatS8Uint;
+// Every depth surface (24_8 and 24_8_FLOAT) is drawn as this: depth alone,
+// 32-bit float. Nothing tests or writes stencil (no pipeline enables it, no
+// shader reads it), so it has none: 4 bytes a sample instead of 5 to 8.
+constexpr gpu::Format kDepthFormat = gpu::Format::kD32Float;
+
+using Clock = std::chrono::steady_clock;
+// The menus' tiled targets (a 4x MSAA color and depth pair as large as the
+// screen) are freed once no tiling has begun for this long, and made again
+// at the next (a menu's entry).
+constexpr auto kTiledTargetsIdle = std::chrono::seconds(5);
+// The movies' planes and staging buffers are freed once no movie frame has
+// been drawn for this long.
+constexpr auto kMovieIdle = std::chrono::seconds(2);
 
 // The main view, which is shown: its surface (the scene target's, at the
 // screen's 1280 x 720: pitch 1280, 2x MSAA, 7e3 color drawn as RGBA16F, or
@@ -189,7 +201,8 @@ struct Target {
   gpu::Image* handed_image = nullptr;
   uint32_t handed_fetch[6] = {};
   float handed_scale = 1.0f;
-  uint32_t aspects() const { return depth ? kAspectDepth | kAspectStencil : kAspectColor; }
+  // (A depth target has no stencil: kDepthFormat.)
+  uint32_t aspects() const { return depth ? kAspectDepth : kAspectColor; }
 };
 
 }  // namespace
@@ -242,8 +255,8 @@ struct Passes::State {
   // into now.
   std::map<std::array<uint32_t, 7>, Target> targets;
   // The last targets GetTarget found, by their keys: checked before the
-  // map, whose 7-word keys cost more to compare along its path. Its entries
-  // are never removed, so the pointers stay good.
+  // map, whose 7-word keys cost more to compare along its path. Entries are
+  // removed only at a frame's start (FreeIdleTargets), which clears these.
   struct RecentTarget {
     std::array<uint32_t, 7> key{};
     Target* target = nullptr;
@@ -362,7 +375,29 @@ struct Passes::State {
   // tiling are as large as the tiles together.
   bool tiling = false;
   gpu::Extent2D tiling_extent{};
+  // The tiled targets alive (key word 6 set), and when a tiling last began:
+  // they're freed after kTiledTargetsIdle without one (FreeIdleTargets).
+  // Every tiling clears them first (BeginTiling), so nothing in them is
+  // lost.
+  uint32_t tiled_targets = 0;
+  Clock::time_point last_tiling{};
+  void FreeIdleTargets(Clock::time_point now);
+  // Frames begun (BeginFrame), and buffers waiting for the frames that may
+  // still use them (a frame's start waits for its slot's last use, so one
+  // retired at frame N is unused once frame N + frames in flight starts).
+  uint64_t frame_number = 0;
+  struct RetiredBuffer {
+    uint64_t frame_number;
+    gpu::Buffer* buffer;
+    uint64_t memory_size;
+  };
+  std::vector<RetiredBuffer> retired_buffers;
+  void DestroyRetiredBuffers();
   bool CreateMovieResources(gpu::Extent2D extent);
+  // The movies' planes and buffers retired (the images through the texture
+  // cache's RetirePassImage, which waits for the frames in flight too).
+  void ReleaseMovieResources();
+  Clock::time_point last_movie{};
   void EndRendering();
   // Begins a pass drawing into the targets (either may be null), if it
   // isn't the one begun.
@@ -478,6 +513,9 @@ Target* Passes::State::GetTarget(uint32_t object,
   if (!added) {
     return t.image ? &t : nullptr;
   }
+  if (tiling) {
+    tiled_targets++;
+  }
   t.depth = depth;
   t.surface = surface;
   t.format = format;
@@ -565,12 +603,16 @@ void Passes::State::RestoreContents(Target& t) {
 }
 
 void Passes::State::ClearTarget(Target& target, const ClearValue& value, uint32_t aspects) {
+  // (A stencil clear alone clears nothing: the depth format has none.)
+  const uint32_t cleared = (aspects ? aspects : target.aspects()) & target.aspects();
+  if (!cleared) {
+    return;
+  }
   EndRendering();
-  if (!aspects || aspects == target.aspects()) {
+  if (cleared == target.aspects()) {
     target.handed_image = nullptr;  // all of it cleared
   }
   backend->Use(target.image, gpu::Usage::kCopyDest);
-  const uint32_t cleared = aspects ? aspects : target.aspects();
   if (target.depth) {
     backend->ClearDepthStencil(target.image, value.depth, value.stencil,
                                (cleared & kAspectDepth) != 0, (cleared & kAspectStencil) != 0);
@@ -743,10 +785,68 @@ bool Passes::State::ResolveInto(Target& source,
   return true;
 }
 
+void Passes::State::ReleaseMovieResources() {
+  for (MovieUpload& upload : movie_uploads) {
+    for (gpu::Image*& plane : upload.planes) {
+      textures.RetirePassImage(plane);
+      plane = nullptr;
+    }
+    if (upload.staging) {
+      retired_buffers.push_back(
+          {frame_number, upload.staging, backend->MemorySize(upload.staging)});
+      upload.staging = nullptr;
+      upload.mapped = nullptr;
+    }
+  }
+  movie_uploads.clear();
+  movie_extent = {};
+}
+
+void Passes::State::DestroyRetiredBuffers() {
+  auto due = std::partition_point(
+      retired_buffers.begin(), retired_buffers.end(),
+      [&](const RetiredBuffer& r) { return frame_number >= r.frame_number + frames_in_flight; });
+  for (const RetiredBuffer& r : std::span(retired_buffers.begin(), due)) {
+    backend->DestroyBuffer(r.buffer);
+    gpu_memory::Freed(gpu_memory::Kind::kOther, r.memory_size);
+  }
+  retired_buffers.erase(retired_buffers.begin(), due);
+}
+
+void Passes::State::FreeIdleTargets(Clock::time_point now) {
+  if (!tiled_targets || tiling || now - last_tiling < kTiledTargetsIdle) {
+    return;
+  }
+  // Their images retired through the texture cache, which destroys them
+  // (with any views it kept for one handed over and given back) once no
+  // frame in flight uses them. A target's handed image is the destination's.
+  uint32_t freed = 0;
+  uint64_t bytes = 0;
+  for (auto it = targets.begin(); it != targets.end();) {
+    if (it->first[6] == 0) {
+      ++it;
+      continue;
+    }
+    if (gpu::Image* image = it->second.image) {
+      bytes += backend->MemorySize(image);
+      textures.RetirePassImage(image);
+    }
+    it = targets.erase(it);
+    freed++;
+  }
+  // (Called at a frame's start: no target is bound, begun or the front.)
+  recent_targets.fill({});
+  recent_target_next = 0;
+  tiled_targets = 0;
+  ITC_LOG_INFO("native renderer: {} tiled targets unused for {} s freed ({:.1f} MiB)", freed,
+               std::chrono::duration_cast<std::chrono::seconds>(kTiledTargetsIdle).count(),
+               double(bytes) / (1024.0 * 1024.0));
+}
+
 bool Passes::State::CreateMovieResources(gpu::Extent2D extent) {
   // Another size than the last movie's (none in the game: all are
-  // 1280x720): the old planes are left, as the renderer leaves its other
-  // images at exit.
+  // 1280x720): the old planes are retired first.
+  ReleaseMovieResources();
   movie_uploads.assign(frames_in_flight, {});
   movie_extent = extent;
   const gpu::Extent2D sizes[3] = {extent,
@@ -781,6 +881,7 @@ void Passes::DrawMovie(uint32_t device,
   if (s.movie_failed || !planes.width || !planes.height) {
     return;
   }
+  s.last_movie = Clock::now();
   if (planes.width != s.movie_extent.width || planes.height != s.movie_extent.height) {
     if (!s.CreateMovieResources({planes.width, planes.height})) {
       ITC_LOG_ERROR("native renderer: couldn't make the movies' resources; movies aren't drawn");
@@ -896,6 +997,18 @@ void Passes::BeginFrame(uint32_t frame_index) {
     Buffers_OnFrameStart([&s](uint32_t start, uint32_t end) { return s.textures.Holds(start, end); });
   }
   s.textures.BeginFrame(frame_index);
+  // Render targets and movie resources nothing has used for a while (after
+  // the texture cache's frame start, so what's retired here counts this
+  // frame as its last possible use).
+  s.frame_number++;
+  s.DestroyRetiredBuffers();
+  const Clock::time_point now = Clock::now();
+  s.FreeIdleTargets(now);
+  if (!s.movie_uploads.empty() && now - s.last_movie >= kMovieIdle) {
+    s.ReleaseMovieResources();
+    ITC_LOG_INFO("native renderer: no movie for {} s: its planes freed",
+                 std::chrono::duration_cast<std::chrono::seconds>(kMovieIdle).count());
+  }
 }
 
 void Passes::Clear(uint32_t flags, uint32_t color, float z,
@@ -996,6 +1109,7 @@ void Passes::BeginTiling(uint32_t width, uint32_t height,
   }
   s.EndRendering();
   s.tiling = true;
+  s.last_tiling = Clock::now();
   s.tiling_extent = {std::min(width, 8192u), std::min(height, 8192u)};
   s.stats.tilings++;
   // Each tile starts cleared to these.

@@ -68,6 +68,10 @@ class Backend {
   // image array can have (D3D11 at feature level 10_x: 8192 and 512).
   virtual uint32_t MaxImageSize() const = 0;
   virtual uint32_t MaxArrayLayers() const = 0;
+  // The driver's own count of this process's GPU memory and its budget, for
+  // the log (Vulkan's VK_EXT_memory_budget, DXGI's QueryVideoMemoryInfo on
+  // Windows 10 and later); empty where the driver can't say.
+  virtual std::string DescribeMemoryBudget() { return {}; }
 
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;
@@ -217,7 +221,7 @@ class Backend {
   virtual bool ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) = 0;
   // The draw ID pass's pipeline for a draw's: its vertex shader, geometry
   // and depth state, writing a number (SetDrawId) into an R32Uint target
-  // over a D32FloatS8Uint one, one sample; bound with the draw's vertex
+  // over a D32Float one, one sample; bound with the draw's vertex
   // textures and constants (BindResources, no pixel textures).
   virtual Pipeline* GetIdPipeline(const PipelineDesc& desc) = 0;
   // In a pass, with an ID pipeline bound: the number its draws write.

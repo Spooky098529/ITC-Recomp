@@ -15,6 +15,7 @@
 #include "draws/course.h"
 #include "guest.h"
 #include "schema/device_state.h"
+#include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
 #include "native/scene_programs.h"
@@ -89,6 +90,52 @@ ITC_FLAG_BOOL(scene_check_mesh_updates, false, "ITC",
               "update checked against it (vertex updates may change only the layer words and "
               "offsets, whole entries of the words region; indices must be below the vertex "
               "count), and the updates counted");
+
+ITC_FLAG_BOOL(scene_16bit_indices, true, "ITC",
+              "Made meshes (MakeMesh: the course's, the cars', the shadows') whose vertex "
+              "numbers all fit in 16 bits are kept with 16-bit indices on the GPU, half the "
+              "index bytes; the packet's are 32-bit, narrowed on upload. Off: 32-bit as given");
+
+namespace {
+
+// Whether a made mesh's indices can be kept 16-bit: fewer than 65,536
+// vertices and every index below 0xFFFF (that value is the strips' restart
+// index, D3D11 always restarting on it), so its later index updates, which
+// number the same vertices, fit too.
+bool FitsSixteenBits(const draws::MeshData& m, const uint8_t* indices) {
+  if (!ITC_FLAG(scene_16bit_indices) || m.vertex_stride == 0 || m.index_bytes == 0 ||
+      m.index_bytes % 4 != 0) {
+    return false;
+  }
+  const uint64_t vertices = (m.vertex_split ? m.vertex_split : m.vertex_bytes) / m.vertex_stride;
+  if (vertices > 0xFFFF) {
+    return false;
+  }
+  for (uint32_t i = 0; i < m.index_bytes / 4; i++) {
+    uint32_t index;
+    std::memcpy(&index, indices + 4 * i, 4);
+    if (index >= 0xFFFF) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// `bytes` of 32-bit indices (host order) written as 16-bit ones (bytes / 2
+// at `to`); false if one didn't fit (written cut to its low 16 bits).
+bool NarrowIndices(const uint8_t* from, uint32_t bytes, uint8_t* to) {
+  bool fits = true;
+  for (uint32_t i = 0; i < bytes / 4; i++) {
+    uint32_t index;
+    std::memcpy(&index, from + 4 * i, 4);
+    fits = fits && index < 0xFFFF;
+    const uint16_t narrow = uint16_t(index);
+    std::memcpy(to + 2 * i, &narrow, 2);
+  }
+  return fits;
+}
+
+}  // namespace
 
 void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   namespace V = draws::course::vertex;
@@ -236,23 +283,46 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     mesh.stride = m.vertex_stride;
     mesh.vertex_split = m.vertex_split;
     mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
-    mesh.indices = make_buffer(m.index_bytes, gpu::kBufferIndex);
+    // 16-bit where its vertex numbers fit (FitsSixteenBits): half the bytes.
+    mesh.index_32bit = !FitsSixteenBits(m, packet->bytes.data() + m.indices_at);
+    const uint32_t index_bytes = mesh.index_32bit ? m.index_bytes : m.index_bytes / 2;
+    // (A 16-bit buffer rounded up to whole words, as 32-bit ones are.)
+    mesh.indices = make_buffer((index_bytes + 3) & ~3u, gpu::kBufferIndex);
+    // --log_memory_use: freed where the mesh is dropped (below).
+    if (mesh.vertices) {
+      gpu_memory::Allocated(gpu_memory::Kind::kMeshVertices, backend_.MemorySize(mesh.vertices));
+    }
+    if (mesh.indices) {
+      gpu_memory::Allocated(gpu_memory::Kind::kMeshIndices, backend_.MemorySize(mesh.indices));
+    }
     const uint8_t* bytes = packet->bytes.data();
     if (mesh.vertices) {
       made[uint64_t(m.mesh) << 1] = pieces.size();
       pieces.push_back({mesh.vertices, 0,
                         {bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes}});
     }
-    if (mesh.indices) {
+    if (mesh.indices && mesh.index_32bit) {
       made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
       pieces.push_back({mesh.indices, 0,
                         {bytes + m.indices_at, bytes + m.indices_at + m.index_bytes}});
+    } else if (mesh.indices) {
+      made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
+      Piece piece{mesh.indices, 0, std::vector<uint8_t>(index_bytes)};
+      NarrowIndices(bytes + m.indices_at, m.index_bytes, piece.bytes.data());
+      pieces.push_back(std::move(piece));
     }
     meshes_[m.mesh] = mesh;
   }
   // Frame meshes (draws::FrameMesh): this packet's only, packed into one
   // buffer, destroyed with the staging buffers after the frames that draw
   // them.
+  if (!frame_meshes_.empty()) {
+    // The last packet's buffer (one for all its frame meshes), destroyed
+    // with the staging buffers: counted until now.
+    if (gpu::Buffer* last = frame_meshes_.begin()->second.vertices) {
+      gpu_memory::Freed(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(last));
+    }
+  }
   frame_meshes_.clear();
   if (!packet->frame_meshes.empty()) {
     uint64_t total = 0;
@@ -264,6 +334,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
         total <= UINT32_MAX ? make_buffer(uint32_t(total), gpu::kBufferVertex | gpu::kBufferIndex)
                             : nullptr;
     if (buffer) {
+      gpu_memory::Allocated(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(buffer));
       Piece piece{buffer, 0, std::vector<uint8_t>(total)};
       const uint8_t* bytes = packet->bytes.data();
       uint64_t at = 0;
@@ -289,47 +360,74 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (ITC_FLAG(scene_check_mesh_updates)) [[unlikely]] {
     CheckMeshUpdates(*packet);
   }
-  std::unordered_map<gpu::Buffer*, std::vector<const draws::MeshUpdate*>> updates;
+  // An update as it goes to the GPU buffer: a 16-bit mesh's index updates
+  // narrowed (their offsets and sizes halved, their bytes in `narrowed`).
+  struct Update {
+    uint64_t offset;
+    uint64_t size;
+    const uint8_t* bytes;
+  };
+  std::vector<std::vector<uint8_t>> narrowed;  // moving keeps each one's bytes in place
+  std::unordered_map<gpu::Buffer*, std::vector<Update>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
-    const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    Update up{u.offset, u.size, packet->bytes.data() + u.bytes_at};
+    auto it = meshes_.find(u.mesh);
+    if (u.indices && it != meshes_.end() && !it->second.index_32bit) {
+      if (u.offset % 4 != 0 || u.size % 4 != 0) {
+        ITC_LOG_ERROR("native renderer: scene mesh {}'s index update ({} bytes at {}) isn't "
+                      "whole indices",
+                      u.mesh, u.size, u.offset);
+        continue;
+      }
+      std::vector<uint8_t>& to = narrowed.emplace_back(u.size / 2);
+      if (!NarrowIndices(up.bytes, u.size, to.data())) {
+        static int logged = 0;
+        if (logged++ < 10) {
+          ITC_LOG_ERROR("native renderer: scene mesh {}'s index update ({} bytes at {}) has an "
+                        "index past 16 bits",
+                        u.mesh, u.size, u.offset);
+        }
+      }
+      up = {u.offset / 2, u.size / 2, to.data()};
+    }
     if (auto m = made.find(uint64_t(u.mesh) << 1 | uint64_t(u.indices)); m != made.end()) {
       std::vector<uint8_t>& to = pieces[m->second].bytes;
-      if (u.offset + uint64_t(u.size) <= to.size()) {
-        std::memcpy(to.data() + u.offset, bytes, u.size);
+      if (up.offset + up.size <= to.size()) {
+        std::memcpy(to.data() + up.offset, up.bytes, up.size);
       }
       continue;
     }
-    auto it = meshes_.find(u.mesh);
     gpu::Buffer* buffer = it == meshes_.end()
                               ? nullptr
                               : (u.indices ? it->second.indices : it->second.vertices);
-    if (!buffer || u.offset + uint64_t(u.size) > backend_.MemorySize(buffer)) {
+    if (!buffer || up.offset + up.size > backend_.MemorySize(buffer)) {
       ITC_LOG_ERROR("native renderer: scene mesh {}'s update ({} bytes at {}) has no buffer",
                     u.mesh, u.size, u.offset);
       continue;
     }
-    updates[buffer].push_back(&u);
+    updates[buffer].push_back(up);
   }
   for (auto& [buffer, list] : updates) {
     // Runs of overlapping or touching updates, by where they start; each run
     // one piece, its updates applied in the packet's order.
-    std::vector<const draws::MeshUpdate*> by_start = list;
+    std::vector<const Update*> by_start;
+    by_start.reserve(list.size());
+    for (const Update& u : list) {
+      by_start.push_back(&u);
+    }
     std::stable_sort(by_start.begin(), by_start.end(),
-                     [](const draws::MeshUpdate* a, const draws::MeshUpdate* b) {
-                       return a->offset < b->offset;
-                     });
+                     [](const Update* a, const Update* b) { return a->offset < b->offset; });
     for (size_t i = 0; i < by_start.size();) {
       uint64_t start = by_start[i]->offset, end = start + by_start[i]->size;
       size_t j = i + 1;
       while (j < by_start.size() && by_start[j]->offset <= end) {
-        end = std::max<uint64_t>(end, by_start[j]->offset + uint64_t(by_start[j]->size));
+        end = std::max<uint64_t>(end, by_start[j]->offset + by_start[j]->size);
         j++;
       }
       Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
-      for (const draws::MeshUpdate* u : list) {  // the packet's order
-        if (u->offset >= start && u->offset + uint64_t(u->size) <= end) {
-          std::memcpy(piece.bytes.data() + (u->offset - start),
-                      packet->bytes.data() + u->bytes_at, u->size);
+      for (const Update& u : list) {  // the packet's order
+        if (u.offset >= start && u.offset + u.size <= end) {
+          std::memcpy(piece.bytes.data() + (u.offset - start), u.bytes, u.size);
         }
       }
       pieces.push_back(std::move(piece));
@@ -361,6 +459,13 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     auto it = meshes_.find(mesh);
     if (it == meshes_.end()) {
       continue;
+    }
+    if (it->second.vertices) {
+      gpu_memory::Freed(gpu_memory::Kind::kMeshVertices,
+                        backend_.MemorySize(it->second.vertices));
+    }
+    if (it->second.indices) {
+      gpu_memory::Freed(gpu_memory::Kind::kMeshIndices, backend_.MemorySize(it->second.indices));
     }
     for (gpu::Buffer* buffer : {it->second.vertices, it->second.indices}) {
       if (buffer) {
@@ -865,7 +970,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
     backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
-      backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, true);
+      backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, mesh->index_32bit);
       backend_.DrawIndexed(d.index_count, 1, d.first_index, d.base_vertex, 0);
     } else {
       backend_.Draw(d.vertex_count, 1, uint32_t(d.base_vertex), 0);

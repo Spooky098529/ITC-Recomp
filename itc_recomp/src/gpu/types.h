@@ -119,11 +119,15 @@ enum class Format : uint8_t {
   kR32G32Uint,
   kR32G32B32Uint,
   kR32G32B32A32Uint,
-  kD32FloatS8Uint,
+  kD32FloatS8Uint,  // depth and stencil (unused since kD32Float)
   kBC1,  // RGBA
   kBC2,
   kBC3,
   kBC5,
+  // Depth alone, 32-bit float, no stencil: every depth target's (nothing
+  // tests or writes stencil). Kept last so the other values keep their
+  // numbers (pipeline keys hold them).
+  kD32Float,
 };
 
 enum class ImageType : uint8_t {

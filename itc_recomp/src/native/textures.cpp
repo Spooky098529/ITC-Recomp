@@ -1711,8 +1711,11 @@ void TextureCache::State::DestroyRetired() {
         image_views.erase(kept);
       }
       backend->DestroyImage(r.object);
+      // Only records holding an image: HandOver queues one with its old
+      // views alone (no image, no bytes), ~19 a frame in a race, which made
+      // the resolve destinations' count go negative.
+      gpu_memory::Freed(r.kind, r.memory_size);
     }
-    gpu_memory::Freed(r.kind, r.memory_size);
   }
   retired.erase(retired.begin(), due);
 }
@@ -2270,6 +2273,16 @@ bool TextureCache::HoldsHanded(const uint32_t fetch_words[6], float scale,
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   auto it = s.resolved.find(State::ResolveKey(fetch.base_address & 0x1FFFF, scale));
   return it != s.resolved.end() && it->second.handed && it->second.object == image;
+}
+
+void TextureCache::RetirePassImage(gpu::Image* image) {
+  State& s = *state_;
+  if (!image) {
+    return;
+  }
+  // DestroyRetired destroys its kept views (image_views) with it.
+  s.retired.push_back(
+      {s.frame_number, gpu_memory::Kind::kImage, image, s.backend->MemorySize(image), {}});
 }
 
 float TextureCache::ReaderScale(const uint32_t fetch_words[6]) const {

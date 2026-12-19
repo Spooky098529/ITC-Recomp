@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "base/log.h"
+#include "native/gpu_memory.h"
 
 namespace gpu {
 
@@ -31,6 +32,8 @@ bool BlockArena::Init(Backend& backend, uint32_t alignment, uint32_t frames_in_f
     ITC_LOG_ERROR("native renderer: the blocks' arena ({} bytes) wasn't made", desc.size);
     return false;
   }
+  native::gpu_memory::Allocated(native::gpu_memory::Kind::kBlockArena,
+                                backend.MemorySize(arena_));
   mapped_ = backend.Mapped(arena_);
   std::memset(mapped_, 0, desc.size);
   const uint32_t ranges[4] = {Backend::kMaxBlockSize, Backend::kMaxBlockSize,
@@ -40,11 +43,16 @@ bool BlockArena::Init(Backend& backend, uint32_t alignment, uint32_t frames_in_f
     return false;
   }
   used_ = alignment_;  // offset 0: what a missing block binds (zeros)
+  live_ = 0;
+  native::gpu_memory::BlockArenaUse(live_, used_);
   return true;
 }
 
 void BlockArena::Shutdown() {
   if (arena_) {
+    native::gpu_memory::Freed(native::gpu_memory::Kind::kBlockArena,
+                              backend_->MemorySize(arena_));
+    native::gpu_memory::BlockArenaUse(0, 0);
     backend_->DestroyBuffer(arena_);
     arena_ = nullptr;
   }
@@ -91,6 +99,8 @@ Block* BlockArena::Create(uint32_t size, const void* initial, bool changes) {
     std::memset(at, 0, o->stride);
   }
   o->updated = frame_;
+  live_ += uint64_t(o->stride) * o->slots;
+  native::gpu_memory::BlockArenaUse(live_, used_);
   return reinterpret_cast<Block*>(o);
 }
 
@@ -118,6 +128,8 @@ void BlockArena::Destroy(Block* block) {
   }
   Object* o = reinterpret_cast<Object*>(block);
   freed_[uint64_t(o->stride) * o->slots].push_back({o->first, frame_});
+  live_ -= uint64_t(o->stride) * o->slots;
+  native::gpu_memory::BlockArenaUse(live_, used_);
   delete o;
 }
 

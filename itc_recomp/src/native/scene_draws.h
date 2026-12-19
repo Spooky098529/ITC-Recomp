@@ -92,6 +92,9 @@ class SceneDraws {
     gpu::Buffer* indices = nullptr;  // null: drawn without indices only
     uint32_t stride = 0;
     uint64_t vertex_offset = 0, index_offset = 0;  // in the buffers (frame meshes)
+    // Its index buffer's format: false (16-bit) for a made mesh whose vertex
+    // numbers all fit (--scene_16bit_indices; the packet's are 32-bit).
+    bool index_32bit = true;
     // The vertices' second region (binding 1) from vertex_offset + this, 0
     // none (draws::MeshData::vertex_split: the course's meshes).
     uint32_t vertex_split = 0;

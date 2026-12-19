@@ -134,7 +134,11 @@ catch writes that weren't recorded, but don't use it: it breaks rendering.
   overlaps held textures that were written since they loaded, those
   textures are dead and retired.
 - **Retired textures** are destroyed once the frames in flight that may
-  still use them are done (`DestroyRetired`).
+  still use them are done (`DestroyRetired`). A hand-over (`HandOver`)
+  queues a record holding only the old views; it frees no memory, so
+  `DestroyRetired` reports a free to `gpu_memory` only for records that
+  hold an image (it used to count those too, and the resolve
+  destinations' count went negative).
 
 ## XPR textures
 

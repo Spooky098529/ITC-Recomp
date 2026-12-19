@@ -119,6 +119,11 @@ class TextureCache {
   bool RestoreResolveDestination(const uint32_t fetch[6], float scale, ResolveDestination& out);
   // Whether the destination still holds `image` (handed over).
   bool HoldsHanded(const uint32_t fetch[6], float scale, const gpu::Image* image) const;
+  // An image the passes own and are done with (a target freed, a movie
+  // plane): destroyed, with the views the cache keeps for it (a handed
+  // image's, given back), once no frame in flight can use it; its memory
+  // counted off gpu_memory's kImage then.
+  void RetirePassImage(gpu::Image* image);
   // What a draw's sampling of the texture applies (xe_interface.glsl's
   // xe_texture_result): 0 nothing; above 0 times it, clamped to 0-1 (what
   // the resolve's exponent bias and a normalized destination did); below 0

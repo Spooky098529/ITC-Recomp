@@ -26,6 +26,7 @@
 #include "base/round.h"
 #include "gpu/frame_time_log.h"
 #include "native/frame_costs.h"
+#include "native/gpu_memory.h"
 #include "native/generated_blit_frag_hlsl.h"
 #include "native/generated_gamma_comp_hlsl.h"
 #include "native/generated_id_frag_hlsl.h"
@@ -61,6 +62,7 @@ DXGI_FORMAT TexelFormat(Format format) {
     case Format::kR32G32B32Uint: return DXGI_FORMAT_R32G32B32_UINT;
     case Format::kR32G32B32A32Uint: return DXGI_FORMAT_R32G32B32A32_UINT;
     case Format::kD32FloatS8Uint: return DXGI_FORMAT_R32G8X24_TYPELESS;
+    case Format::kD32Float: return DXGI_FORMAT_R32_TYPELESS;  // views: D32_FLOAT, R32_FLOAT
     case Format::kBC1: return DXGI_FORMAT_BC1_UNORM;
     case Format::kBC2: return DXGI_FORMAT_BC2_UNORM;
     case Format::kBC3: return DXGI_FORMAT_BC3_UNORM;
@@ -69,10 +71,19 @@ DXGI_FORMAT TexelFormat(Format format) {
   }
 }
 
-constexpr DXGI_FORMAT kDepthView = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
-constexpr DXGI_FORMAT kDepthSampled = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-
-bool IsDepth(Format format) { return format == Format::kD32FloatS8Uint; }
+bool IsDepth(Format format) {
+  return format == Format::kD32Float || format == Format::kD32FloatS8Uint;
+}
+bool HasStencil(Format format) { return format == Format::kD32FloatS8Uint; }
+// A depth image's views: drawn into, and sampled (its depth alone). Every
+// depth target is kD32Float (native/passes.cpp): R32 typeless, viewed as
+// D32_FLOAT and R32_FLOAT, which feature level 10_0 has too.
+DXGI_FORMAT DepthView(Format format) {
+  return HasStencil(format) ? DXGI_FORMAT_D32_FLOAT_S8X24_UINT : DXGI_FORMAT_D32_FLOAT;
+}
+DXGI_FORMAT DepthSampled(Format format) {
+  return HasStencil(format) ? DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS : DXGI_FORMAT_R32_FLOAT;
+}
 bool IsCompressed(Format format) {
   return format == Format::kBC1 || format == Format::kBC2 || format == Format::kBC3 ||
          format == Format::kBC5;
@@ -100,6 +111,35 @@ uint32_t TexelBytes(Format format) {
     case Format::kUndefined: return 0;
     default: return 4;
   }
+}
+
+// An image's bytes as D3D11 holds it, for MemorySize: each of its levels
+// (a single-level target counts once, not with a mip chain's third more),
+// every layer (or a 3D image's slices, halved each level) and sample. A
+// compressed image held decoded counts 4 bytes a texel (2 for BC5). Drivers
+// pad and align; this is the data's size.
+uint64_t ImageBytes(const ImageDesc& desc, bool decoded) {
+  uint32_t levels = desc.levels;
+  if (!levels) {  // D3D11's 0: the whole chain
+    levels = 1;
+    for (uint32_t side = std::max({desc.width, desc.height, desc.depth}); side > 1; side >>= 1) {
+      levels++;
+    }
+  }
+  const bool blocks = IsCompressed(desc.format) && !decoded;
+  const uint64_t texel_bytes =
+      decoded ? (desc.format == Format::kBC5 ? 2 : 4) : TexelBytes(desc.format);
+  uint64_t bytes = 0;
+  for (uint32_t level = 0; level < levels; level++) {
+    const uint32_t width = std::max(desc.width >> level, 1u);
+    const uint32_t height = std::max(desc.height >> level, 1u);
+    const uint64_t slices =
+        desc.type == ImageType::k3D ? std::max(desc.depth >> level, 1u) : desc.layers;
+    const uint64_t wide = blocks ? (width + 3) / 4 : width;
+    const uint64_t high = blocks ? (height + 3) / 4 : height;
+    bytes += wide * high * texel_bytes * slices;
+  }
+  return bytes * std::max(desc.samples, 1u);
 }
 
 // A row's and a layer's bytes in an upload: rows of `row_texels`, `rows` a
@@ -580,6 +620,11 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   }
   DXGI_ADAPTER_DESC adapter_desc{};
   adapter->GetDesc(&adapter_desc);
+  // The driver's memory budget for the log, where DXGI 1.4 is (Windows 10
+  // on): left null without it, and the log goes without.
+  if (FAILED(adapter.As(&adapter3_))) {
+    adapter3_.Reset();
+  }
   char name[128] = {};
   WideCharToMultiByte(CP_UTF8, 0, adapter_desc.Description, -1, name, sizeof(name) - 1, nullptr,
                       nullptr);
@@ -675,7 +720,35 @@ bool Backend::UpdateBackBuffer() {
     ITC_LOG_ERROR("D3D11: the swapchain's image has no target view");
     return false;
   }
+  // Its buffers for --log_memory_use: 4 bytes a pixel (R8G8B8A8) each.
+  DXGI_SWAP_CHAIN_DESC desc{};
+  if (SUCCEEDED(swapchain_->GetDesc(&desc))) {
+    if (swapchain_bytes_) {
+      native::gpu_memory::Freed(native::gpu_memory::Kind::kSwapchain, swapchain_bytes_);
+    }
+    swapchain_bytes_ = uint64_t(std::max<UINT>(desc.BufferCount, 1)) * desc.BufferDesc.Width *
+                       desc.BufferDesc.Height * 4;
+    native::gpu_memory::Allocated(native::gpu_memory::Kind::kSwapchain, swapchain_bytes_);
+  }
   return true;
+}
+
+std::string Backend::DescribeMemoryBudget() {
+  if (!adapter3_) {
+    return {};
+  }
+  // Local: the GPU's own memory; non-local: system memory it reaches. Usage
+  // is this process's, the budget what the OS gives it now.
+  DXGI_QUERY_VIDEO_MEMORY_INFO local{}, non_local{};
+  if (FAILED(adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local)) ||
+      FAILED(adapter3_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL,
+                                             &non_local))) {
+    return {};
+  }
+  return std::format("local {:.1f} MB used of {:.1f} MB budget; non-local {:.1f} MB used of "
+                     "{:.1f} MB budget (DXGI)",
+                     local.CurrentUsage / 1048576.0, local.Budget / 1048576.0,
+                     non_local.CurrentUsage / 1048576.0, non_local.Budget / 1048576.0);
 }
 
 bool Backend::Init() {
@@ -827,15 +900,8 @@ bool Backend::CreateOwnResources() {
     return false;
   }
   vertex_info_[0] = vertex_info_[1] = 0;
-  // The triangle fans' indices (made per draw).
-  buffer.ByteWidth = 4u << 20;
-  buffer.Usage = D3D11_USAGE_DYNAMIC;
-  buffer.BindFlags = D3D11_BIND_INDEX_BUFFER;
-  buffer.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-  if (FAILED(device_->CreateBuffer(&buffer, nullptr, &fan_indices_))) {
-    return false;
-  }
-  fan_index_at_ = buffer.ByteWidth;  // the first use discards
+  // The triangle fans' index buffer is made at the first fan drawn (Draw):
+  // no draw uses fans now, so it would only hold 4 MiB of GPU memory.
   D3D11_SAMPLER_DESC sampler{};
   sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_POINT;
   sampler.AddressU = sampler.AddressV = sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -914,9 +980,9 @@ void Backend::FinishReadbacks(Frame& frame) {
     uint8_t* out = r.buffer->memory.get() + r.offset;
     for (uint32_t y = 0; y < r.height; y++) {
       const uint8_t* row = static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch;
-      if (r.depth) {  // the depth of each 8-byte texel
+      if (r.depth) {  // the depth of each texel (the first 4 bytes of its texel_bytes)
         for (uint32_t x = 0; x < r.width; x++) {
-          std::memcpy(out + (size_t(y) * r.width + x) * 4, row + size_t(x) * 8, 4);
+          std::memcpy(out + (size_t(y) * r.width + x) * 4, row + size_t(x) * r.texel_bytes, 4);
         }
       } else {
         std::memcpy(out + size_t(y) * r.width * out_bytes, row, size_t(r.width) * out_bytes);
@@ -1168,7 +1234,7 @@ void Backend::WaitIdle() {
 
 bool Backend::CanFilter(Format format) const {
   UINT support = 0;
-  DXGI_FORMAT dxgi = IsDepth(format) ? kDepthSampled : TexelFormat(format);
+  DXGI_FORMAT dxgi = IsDepth(format) ? DepthSampled(format) : TexelFormat(format);
   return SUCCEEDED(device_->CheckFormatSupport(dxgi, &support)) &&
          (support & D3D11_FORMAT_SUPPORT_SHADER_SAMPLE);
 }
@@ -1180,7 +1246,7 @@ uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
   if (level_ < D3D_FEATURE_LEVEL_10_1) {
     return 1;
   }
-  const DXGI_FORMAT dxgi = IsDepth(format) ? kDepthView : TexelFormat(format);
+  const DXGI_FORMAT dxgi = IsDepth(format) ? DepthView(format) : TexelFormat(format);
   uint32_t samples = wanted;
   for (; samples > 1; samples >>= 1) {
     UINT levels = 0;
@@ -1242,7 +1308,7 @@ bool Backend::MakeViews(ImageObject& o) {
   }();
   if (bind & D3D11_BIND_SHADER_RESOURCE) {
     D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
-    srv.Format = depth ? kDepthSampled : o.format;
+    srv.Format = depth ? DepthSampled(desc.format) : o.format;
     if (desc.type == ImageType::k3D) {
       srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE3D;
       srv.Texture3D.MipLevels = desc.levels;
@@ -1308,7 +1374,7 @@ bool Backend::MakeViews(ImageObject& o) {
   }
   if (bind & D3D11_BIND_DEPTH_STENCIL) {
     D3D11_DEPTH_STENCIL_VIEW_DESC dsv{};
-    dsv.Format = kDepthView;
+    dsv.Format = DepthView(desc.format);
     if (multisample) {
       dsv.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2DMS;
     } else if (desc.layers > 1) {
@@ -1406,10 +1472,7 @@ Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
                   uint32_t(hr));
     return nullptr;
   }
-  const uint32_t blocks_wide = IsCompressed(desc.format) ? (desc.width + 3) / 4 : desc.width;
-  const uint32_t blocks_high = IsCompressed(desc.format) ? (desc.height + 3) / 4 : desc.height;
-  o.memory_size = uint64_t(blocks_wide) * blocks_high * TexelBytes(desc.format) *
-                  (desc.type == ImageType::k3D ? desc.depth : desc.layers) * desc.samples * 4 / 3;
+  o.memory_size = ImageBytes(desc, o.decoded);
   if (initial && o.decoded) {
     UINT row_pitch, layer_pitch;
     Pitches(desc.format, desc.width, desc.height, row_pitch, layer_pitch);
@@ -2296,8 +2359,10 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   }
   if (depth_image_ && depth.load == LoadOp::kClear && depth_target_) {
     // D3D11 clears all of a depth view.
-    context_->ClearDepthStencilView(depth_target_, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL,
-                                    depth.clear_depth, UINT8(depth.clear_stencil));
+    context_->ClearDepthStencilView(
+        depth_target_,
+        D3D11_CLEAR_DEPTH | (HasStencil(depth_image_->desc.format) ? D3D11_CLEAR_STENCIL : 0),
+        depth.clear_depth, UINT8(depth.clear_stencil));
   }
   if (color_image_) Written(*color_image_);
   if (depth_image_) Written(*depth_image_);
@@ -2543,13 +2608,27 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   // A fan as a list: (first, first + i, first + i + 1).
   const uint32_t count = 3 * (vertices - 2);
   const UINT bytes = count * 4;
-  D3D11_BUFFER_DESC desc;
-  fan_indices_->GetDesc(&desc);
-  if (bytes > desc.ByteWidth) {
+  if (bytes > kFanIndexBytes) {
     return;
   }
+  if (!fan_indices_) {
+    // Made at the first fan drawn (none are now).
+    D3D11_BUFFER_DESC desc{};
+    desc.ByteWidth = kFanIndexBytes;
+    desc.Usage = D3D11_USAGE_DYNAMIC;
+    desc.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    desc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    if (FAILED(device_->CreateBuffer(&desc, nullptr, &fan_indices_))) {
+      if (!warned_fan_buffer_) {
+        warned_fan_buffer_ = true;
+        ITC_LOG_ERROR("D3D11: the triangle fans' index buffer wasn't made; fans not drawn");
+      }
+      return;
+    }
+    fan_index_at_ = kFanIndexBytes;  // the first use discards
+  }
   D3D11_MAP map = D3D11_MAP_WRITE_NO_OVERWRITE;
-  if (fan_index_at_ + bytes > desc.ByteWidth) {
+  if (fan_index_at_ + bytes > kFanIndexBytes) {
     map = D3D11_MAP_WRITE_DISCARD;
     fan_index_at_ = 0;
   }
@@ -2626,9 +2705,13 @@ void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, boo
   if (!o.dsv) {
     return;
   }
-  context_->ClearDepthStencilView(
-      o.dsv.Get(), (clear_depth ? D3D11_CLEAR_DEPTH : 0) | (clear_stencil ? D3D11_CLEAR_STENCIL : 0),
-      depth, UINT8(stencil));
+  // A depth-only image's stencil isn't there: only its depth is cleared.
+  const UINT flags = (clear_depth ? D3D11_CLEAR_DEPTH : 0) |
+                     (clear_stencil && HasStencil(o.desc.format) ? D3D11_CLEAR_STENCIL : 0);
+  if (!flags) {
+    return;
+  }
+  context_->ClearDepthStencilView(o.dsv.Get(), flags, depth, UINT8(stencil));
   Written(o);
 }
 
@@ -2806,7 +2889,7 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
                         desc.swizzle[2] == Swizzle::kB && desc.swizzle[3] == Swizzle::kA;
   const bool depth = IsDepth(o.desc.format);
   D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
-  srv.Format = depth ? kDepthSampled : o.format;
+  srv.Format = depth ? DepthSampled(o.desc.format) : o.format;
   auto dimension = [&](const ImageObject& of, D3D11_SHADER_RESOURCE_VIEW_DESC& d) {
     const uint32_t levels = of.desc.levels, layers = of.desc.layers;
     if (desc.type == ImageType::k3D) {

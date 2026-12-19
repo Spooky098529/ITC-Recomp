@@ -99,6 +99,7 @@ inline VkFormat Format(gpu::Format format) {
     case F::kR32G32B32Uint: return VK_FORMAT_R32G32B32_UINT;
     case F::kR32G32B32A32Uint: return VK_FORMAT_R32G32B32A32_UINT;
     case F::kD32FloatS8Uint: return VK_FORMAT_D32_SFLOAT_S8_UINT;
+    case F::kD32Float: return VK_FORMAT_D32_SFLOAT;
     case F::kBC1: return VK_FORMAT_BC1_RGBA_UNORM_BLOCK;
     case F::kBC2: return VK_FORMAT_BC2_UNORM_BLOCK;
     case F::kBC3: return VK_FORMAT_BC3_UNORM_BLOCK;
@@ -110,7 +111,7 @@ inline VkFormat Format(gpu::Format format) {
 // The renderer's format for a Vulkan one (kUndefined for one it lacks): for
 // the code still holding Vulkan's formats while it moves.
 inline gpu::Format FormatFrom(VkFormat format) {
-  for (uint32_t i = 0; i <= uint32_t(gpu::Format::kBC5); i++) {
+  for (uint32_t i = 0; i <= uint32_t(gpu::Format::kD32Float); i++) {
     if (Format(gpu::Format(i)) == format) {
       return gpu::Format(i);
     }
