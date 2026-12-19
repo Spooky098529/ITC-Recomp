@@ -1,0 +1,108 @@
+# Known issues
+
+The issues still open on PC, on this branch. Fixed issues have been removed
+and stay in the archive (`docs/archived_docs/known-issues.md`). Each doc
+also lists its own subsystem's limits under "Known limits" (renderer,
+draws, textures, shaders, audio, movies, input, delta time). This page is
+for what a player could notice, plus checks still owed.
+
+Before calling a difference an issue, check the original game at 30 fps:
+some oddities are the original's.
+
+## Frame rate and pacing
+
+- **Menus run at 30 fps.** In menus every main-loop pass is a logic pass
+  (`TimeStep_WaitForPass`, `src/frame_pacing/time_step.cpp`). The front
+  end's screens record their UI and read input in their Update, so
+  render-only passes made them flicker and repeat presses. Unlocking them
+  would mean skipping Update only for the handlers that run game logic.
+  The pause menu in a race runs at the race's frame rate. Its input repeat
+  is kept at the tick by `--input_mappers_by_tick` (default true), and its
+  UI movie tracks by `--per_tick_ui_movie_tracks` (default true)
+  ([input.md](input.md)).
+- **Above 30 fps, frames repeat without delta time.** With the defaults
+  (`--delta_time` false) the race is stepped at 30 Hz and render-only
+  passes draw the tick's frame again. Frame interpolation is gone. Turning on
+  `--delta_time` ("Unlock FPS") steps the race simulation every frame
+  ([delta-time.md](delta-time.md)). Things still on the 30 Hz tick with
+  delta time are listed in [delta-time.md](delta-time.md) and
+  [delta-time-timers.md](delta-time-timers.md).
+- **The race HUD and UI movies update at 30 fps.** Their animations
+  advance once a tick (`--per_tick_ui_movies` and related flags, all on).
+  This is accepted for now.
+- **More per-frame logic may exist.** Anything that runs too fast or
+  flickers only with frames above 30 fps is probably game logic that runs
+  on render-only passes. The `--per_tick_*` flags are the existing cases.
+
+## Game behavior
+
+- **The cockpit judders left and right far from the map's origin**
+  (x about -8,000 to -10,000 m). This is the original game's float
+  precision: the camera's offset from the car wobbles by 1 to 4 mm a tick
+  out there (2^-8 m is a float step at that distance). Smoothing the offset
+  across ticks would make head movement lag the car, so it's left as is.
+  Not looked at again since delta time.
+- **The saved volumes after a boot (the original's bug).** The music and
+  effects volumes are saved with the options, but after a boot the music
+  plays at full volume until the options screen opens. The title's load
+  doesn't apply them. `--apply_saved_volumes` (`apply_saved_volumes` in
+  `itc.toml`, "Fix game volume loading" in `itcconfig`; **default false**,
+  to keep the original's behavior) sets both volumes right after a save is
+  loaded (`src/save_screen/pages_load.cpp`).
+- **No multiplayer.** The main menu's Xbox Live and split screen items do
+  nothing by default (`--multiplayer_menu_items`, default false). Their
+  modes aren't supported.
+
+## Calls by address with no dispatch entry
+
+Lifted code calls some functions by a constant address through the
+dispatch table. An address with no entry stops the program with "lifted: a
+call to X, which has no entry in the dispatch table". Every hand port that
+the fallback originals call by address has an entry now. Some targets that
+aren't ports have none, mostly in the HLSL compiler, which no longer runs.
+
+- To list them: `itc_recomp/tools/call_targets.py > <file>`, then
+  `itc --check_call_targets=<file>` logs the targets with no entry and
+  exits.
+- **Still to check:** a new career with no save, driven through the car
+  dealer. It stopped on missing entries before they were added
+  (`src/lifted/entries.h`) and hasn't been driven since.
+
+## Windows 7 test PC (D3D11, Fermi GPU)
+
+- **The new shaders haven't been seen on the Fermi GPU.** Every shader was
+  rewritten in the shader rework ([shaders.md](shaders.md)), and the
+  Windows 7 test PC hasn't run them yet.
+- **Hitches there.** Before the shader rework, races on that PC had small
+  judder from a heavy tick frame (the old replay, since deleted) and longer
+  stalls: in the race's first ~3 s while pipelines, shaders and textures are
+  made (`--log_d3d11_stalls` showed single draws taking up to ~100 ms), and
+  now and then a GPU wait when a frame begins. Neither has been measured
+  again on the current renderer. D3D11 compiles each shader on first use
+  (about a second each on that PC), cached in `cache/d3d11_shaders/`, so a
+  new build compiles them all again ([windows.md](windows.md)).
+- Write the runner's logs to the PC's own disk, not over the share: log
+  writes over the share stalled the main thread for 100-150 ms.
+- **Texture streaming hitches.** XPR textures for an area of the course
+  arrive in batches. They're preloaded at most `--xpr_preload_kb_per_frame`
+  (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
+  slow machines ([textures.md](textures.md)).
+
+## Rendering
+
+- **The cars aren't merged.** They're drawn one draw per material. The
+  course's and the light trails' draws are always merged
+  ([draws.md](draws.md)).
+- **The Vulkan backend doesn't check for BC texture support.** It uses BC
+  formats without checking the `textureCompressionBC` feature, so a GPU
+  without it would fail with no clear message ([old-hardware.md](old-hardware.md)).
+- Other renderer limits: [renderer.md](renderer.md), [textures.md](textures.md).
+
+## Tools
+
+- `itc_recomp/tools/tick_replay.sh` doesn't work currently
+  ([testing.md](testing.md)).
+
+History: `docs/archived_docs/known-issues.md` (the microstutter fixed by
+delta time, the stops after a race, the handle range, the missing entries
+found and fixed).

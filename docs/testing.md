@@ -1,0 +1,230 @@
+# Testing
+
+How to check the game without the user. The main check is an attract race
+(AI cars, no input) run under a timeout with the standard flags. You read
+its log, compare its state digest with a baseline from the build before
+the change, and look at a frame dump. Speed is compared with uncapped runs,
+or with render thread profiles for small changes. Menus and anything past
+the title screen are checked by the user playing, or by a recorded pad
+replayed through a virtual pad. The physics have their own unit tests
+([unit-tests.md](unit-tests.md)).
+
+## Where it lives
+
+- `itc_recomp/tools/attract_race.sh`: an attract race with the standard flags.
+- `itc_recomp/tools/scripted_run.sh`, `pad_record.py`, `pad_play.py`: the pad
+  replay (Linux, evdev and uinput).
+- `itc_recomp/tools/tick_replay.sh`, `itc_recomp/pad_recordings/race_test.*`:
+  the pad replayed by tick. **It doesn't work currently**; see below.
+- `itc_recomp/tools/pfm_to_png.py`, `compare_pfm.py`: frame dump tools.
+- `itc_recomp/tools/profile_render_thread.sh`: render or main thread profiles.
+- `itc_recomp/tools/unit_tests.sh`: the physics' unit tests.
+- `itc_recomp/tools/win7_job.sh`, `wine_race.sh`: Windows runs
+  ([windows.md](windows.md)).
+- `src/debug/`: the state digest (`state_digest.cpp`), thread CPU
+  (`thread_cpu.cpp`), slow frames (`slow_frames.cpp`), sampling profiles
+  (`profile_samples.cpp`).
+
+## Build and run
+
+From the repo root (the game fails to start from other directories):
+
+```sh
+cmake --build itc_recomp/out/build/linux-amd64-release -j$(nproc)
+G="$PWD/itc/Import Tuner Challenge (USA)"; B=itc_recomp/out/build/linux-amd64-release
+XDG_DATA_DIRS=/usr/local/share:/usr/share \
+  $B/itc --native_audio=true --game_data_root="$G" --max_fps=144 \
+  --fullscreen=false --log_fps=true <diagnostic flags>
+```
+
+Run the game in the background. Logs go to
+`itc_recomp/out/build/linux-amd64-release/logs/itc_<n>.log`, one file a run;
+take the newest with `ls -t`. The log level is `info` in code, but the
+shipped `itc.toml` sets `off`. Pass `--log_level=info` when the build
+folder's own `itc.toml` might hold `off` ([settings.md](settings.md)).
+
+## Attract races
+
+```sh
+itc_recomp/tools/attract_race.sh <seconds> [extra flags]
+```
+
+This runs the game under `timeout <seconds>` with the standard flags plus
+`--log_level=info --skip_intro --attract_after_s=1 --replay_filters=false`.
+It prints the log's path, the exit status (124 means the timeout stopped
+it, as expected), the seconds that ran at 30 ticks/s, and the count of
+lines containing "error". The race starts about 2 s after launch: look for
+the first `fps` line with `ticks/s 30`. Extra flags come last and win over
+the standard ones.
+
+- **Always run attract races with `--replay_filters=false`.** The script
+  already passes it. Without it the attract mode puts a random sepia or
+  grayscale filter over the screen (`--replay_filters`, default true,
+  `src/camera_modes/paths.cpp`), and frames from different runs won't
+  compare. A gray or brown frame from a run without the flag is the game's
+  filter, not a rendering bug.
+- `--skip_intro` sometimes stalls the boot. If the log has no
+  `native running (game): sub_8258D998 VideoOutput::ResolveFrontBuffer`
+  line, restart the run.
+- `--attract_seed=<n>` (default -1, off) sets the game's random seed before
+  the attract race is set up and again at the race's start. Use it to make
+  the race the same every run when attract races drift.
+
+### The state digest
+
+`--state_digest` (default false, `src/debug/state_digest.cpp`) logs one line
+each race tick:
+
+```
+state digest: tick <t> racers <n> hash <16 hex> pad <16 hex> player <x> <y> <z>
+```
+
+The hash covers each racer's body matrix and squared speed (as the 360's
+bytes, so old baselines still match). The ticks are counted from the race's
+start, after its loads, so two runs line up tick for tick. Attract races
+repeat exactly, so this is the check for changes that shouldn't change the
+game:
+
+```sh
+itc_recomp/tools/attract_race.sh 30 --state_digest=true    # the build before
+itc_recomp/tools/attract_race.sh 30 --state_digest=true    # the build after
+diff <(grep -o 'state digest: tick.*' A.log) <(grep -o 'state digest: tick.*' B.log)
+```
+
+A 30 s race gives about 860 ticks. The first tick that differs points at
+the change. Changes that are meant to change the game (behavior changes are
+allowed) won't match. Then the frame dump and the user's drive are the
+check.
+
+### Frame dumps
+
+`--native_renderer_dump=<dir>` writes PFM images of a frame into
+`<dir>/<n>/`: `shown.pfm`, each resolve destination, and frames with the
+textures hidden. A dump starts 600 race frames in (a frame with at least 20
+resolves counts), and again whenever a file named `now` appears in `<dir>`.
+To compare builds, dump the same moment with
+`--native_renderer_dump_at_tick=<t>` (counted as the state digest counts
+ticks).
+
+```sh
+itc_recomp/tools/attract_race.sh 30 --native_renderer_dump=/tmp/dumpA --native_renderer_dump_at_tick=300
+python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/1
+python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/1/shown.pfm /tmp/dumpB/1/shown.pfm
+```
+
+Look at the PNGs with an image viewer or the Read tool. Never screenshot the
+user's desktop. Two dumps of the same tick can still differ slightly from
+the light trails' timing, even from the same binary. The other dump flags
+(`--native_renderer_dump_every`, `--tick_replay_dump_frames`) are in
+[renderer.md](renderer.md). Don't launch with
+`--native_renderer_verify_textures`: it breaks rendering.
+
+## Logs to read
+
+Add these to a run (they need `--log_level=info`):
+
+| Flag | Default | What it logs |
+| --- | --- | --- |
+| `--log_fps` | false | `fps <n> ticks/s <n> ...` once a second (`frame_pacing/time_step.cpp`) |
+| `--log_frame_times` | false | every 2 s, where frame time goes: logic and render-only work, waits, the render thread's draw, the present (`frame_pacing/renderer_hooks.cpp`) |
+| `--log_thread_cpu` | false | each busy thread's CPU use, by name, every 2 s (`debug/thread_cpu.cpp`) |
+| `--log_gpu_frame_time` | false | the GPU's time a frame from timestamp queries, mean and worst, once a second |
+| `--log_frame_costs` | false | each frame's time on the render thread, the D3D11 submit thread and the GPU |
+| `--log_slow_frames` | false | in races, frames much slower than their neighbors, with what happened since the last frame (textures, shaders, pipelines, file reads, a late tick) |
+| `--log_render_phases` | false | CPU cycles a frame in each phase of the render and main threads |
+| `--log_present_timing` | false | presents against the screen's refreshes (D3D11) |
+| `--log_memory_use` | false | memory use every 5 s ([memory.md](memory.md)) |
+
+The renderer also logs some lines on its own: a stats line every 5 s, and a
+"long frame" line for any present 40 ms or more after the last
+([renderer.md](renderer.md)).
+
+## Comparing speed
+
+This PC holds the 144 fps cap, which hides differences. Compare frame rates
+**uncapped** (`--max_fps=0`), alternating the builds' runs:
+
+```sh
+itc_recomp/tools/attract_race.sh 20 --max_fps=0
+```
+
+Take the mean `fps` over the race's seconds 3 to 18. Runs vary by about
+±1.5%. For changes smaller than a few percent, compare profiles instead:
+
+```sh
+itc_recomp/tools/profile_render_thread.sh <dir holding itc> <name> ['symbol regex']
+```
+
+It runs an uncapped attract race, records the render thread 14 to 26 s
+after launch with `perf record -e cycles:u`, and prints the thread's
+million cycles a frame and each matching symbol's share. `ITC_THREAD=main`
+profiles the main thread (the game logic) instead. `ITC_ARGS` adds flags.
+Copy each build into its own folder (with its `cache/`) and do two or
+three runs a build, alternating. The profile stays in
+`itc_recomp/out/profiles/<name>.data` for `perf report`. More on what's
+worth measuring is in [performance.md](performance.md).
+
+Runs pinned to one CPU (`taskset -c 0`) vary by about 15%. Only do them when
+the user agrees.
+
+## The pad replay
+
+To drive the game past the title screen without the user (menus, a race,
+saves), record the user's pad once, then replay it through a virtual pad.
+See `docs/archived_docs/pad-replay.md` for the details.
+
+- `itc_recomp/tools/pad_record.py <recording.jsonl>` records a pad's evdev
+  events until Ctrl+C.
+- `itc_recomp/tools/scripted_run.sh <recording> [extra flags]` boots with
+  `--skip_intro`. It waits for the boot's first draw (the `ResolveFrontBuffer`
+  line above), starts `pad_play.py` `PAD_DELAY` seconds later (default 3),
+  and closes the game 5 s after the last input. SDL is told to ignore the
+  real pad (`REAL_PAD`, its USB ids), so the virtual pad is the only one. It
+  prints the same summary as `attract_race.sh`.
+- The replay goes by wall-clock time, so a slower or faster build can drift
+  off the menus it was recorded on. Read the log to see how far it got.
+
+### The tick replay (not working)
+
+`itc_recomp/tools/tick_replay.sh` plays a recording of every pad read
+(`--pad_ticks_record`, `--pad_ticks_play`, `src/input/pad_ticks.cpp`) with
+`--state_digest` on. It compares the races' digests with a stored baseline
+(`itc_recomp/pad_recordings/race_test.ticks` and `.digest`). **It doesn't
+work currently: don't use it as a check.** Use the attract race's state
+digest and a frame dump instead, and have the user check the menus.
+
+## Windows
+
+Windows builds are tested under Wine here (`itc_recomp/tools/wine_race.sh`).
+They can also run unattended on the Windows 7 test PC through the Windows 7
+runner (`itc_recomp/tools/win7_job.sh`). Both are in
+[windows.md](windows.md).
+
+## Test builds for the user
+
+Package them into `itc_recomp/out/dist` with Python's zipfile:
+
+```sh
+name=itc-<label>-linux-amd64; D=itc_recomp/out/dist/$name
+rm -rf $D $D.zip; mkdir -p $D
+cp itc_recomp/out/build/linux-amd64-release/itc $D/
+cp itc_recomp/out/build/linux-amd64-release/itcconfig $D/
+cp itc_recomp/itc.toml $D/
+(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itc.toml)
+```
+
+Ship the repo's `itc_recomp/itc.toml`, not the build folder's own copy (test
+launches there may set `audio_mute = true`). Windows test zips are in
+[windows.md](windows.md).
+
+## Known limits
+
+- The tick replay doesn't work (above).
+- Attract races only cover the race the attract mode picks and the
+  attract-only code. Menus, the career and saves need the pad replay or the
+  user.
+- Drifting pad replays can stop on screens the recording never meant to
+  reach.
+
+History: `docs/archived_docs/pad-replay.md`, `docs/archived_docs/tick-replay.md`,
+`docs/archived_docs/more-native.md` (where the digest check came from).
