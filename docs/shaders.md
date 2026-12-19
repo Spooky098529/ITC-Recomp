@@ -1,5 +1,15 @@
 # Shaders
 
+**Note (2026-12-19):** the ports below are no longer drawn with. The
+shader rework's step 5 (2026-12-18, `docs/shader-rework.md`) deleted the
+renderer's table and fitting (`shader_ports.*`, `port_spirv.*`), the
+generated game shader headers and the vertex arena; the game draws with
+hand-written shaders by system in `src/native/glsl/scene/` (compiled by
+`compile_scene.py` into `src/native/generated_scene_*.h`). The ports stay
+in `src/native/glsl/game/` for reference, with the tool in
+`itc_recomp/tools/shader_port/`. The rest of this page is the record of
+how they were made and used.
+
 **In this repository (2026-11-26, `pc-renderer`):** this page and the work
 it describes come from SBX-Recomp (`../SBX-Recomp`, `docs/shaders.md` at
 `b128953`; its author is OK with our using it): the tool

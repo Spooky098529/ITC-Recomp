@@ -1,4 +1,10 @@
-# A PC renderer (a plan; steps 0, 1, 2, 3 and 4 done; 2b and 5 in part)
+# A PC renderer (history: steps 0 to 5 built, then superseded by the shader rework)
+
+**History (2026-12-19):** built and merged, then carried further by the
+shader rework (`docs/shader-rework.md`, 2026-12-17 to 18), which deleted
+the command list, its replay, the translated game shaders and the vertex
+arena this plan kept ("It stays" below no longer holds). Read it as the
+record of steps 0 to 5.
 
 Written 2026-11-26 on `pc-renderer` (branched from `main` at `a56e837b`,
 after E5's step 10 was merged). This is a plan: no code has changed for it.

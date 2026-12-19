@@ -1,4 +1,15 @@
-# Frame interpolation
+# Frame interpolation (history)
+
+**History (2026-12-19):** frame interpolation is gone. Its draw-state code
+(the kept frame, `interpolation/blend_state.*`, `interpolation/glow.cpp`)
+was deleted with the render command replay it was built on in the shader
+rework's step 5 (2026-12-18, `docs/shader-rework.md`, "Step 5's state").
+The game draws through our own lists (`src/draws/`). Races still pace to
+`--max_fps` with render-only passes, but frames above 30 fps repeat the
+tick's frame unless `--delta_time` (off by default, `docs/delta-time.md`)
+steps the race simulation every frame. The flags and files named below
+no longer exist unless noted; the page is kept as the record of how it
+worked.
 
 How the game's frame is structured, how drawing was separated from the
 30 Hz game tick, and how frames are blended between ticks: what's blended,

@@ -1,5 +1,17 @@
 # Native renderer
 
+**History (2026-12-19):** this renderer drew the game's 360 render
+commands. Since the PC renderer (`docs/pc-renderer.md`) and the shader
+rework's step 5 (2026-12-18, `docs/shader-rework.md`), the command list,
+its replay, the translated shaders, the guest memory mirrors and the
+vertex arena are deleted: the game hands our renderer lists of draws
+(`src/draws/`), drawn with hand-written shaders
+(`src/native/glsl/scene/`) through `gpu::Backend` (`src/gpu/`: Vulkan, or
+D3D11 on Windows). Most of the design, code map and flags below are
+history; what still holds is noted where it's used (the textures, the
+gamma pass, the frame dumps, the window and resolution code in
+`native/renderer.cpp`).
+
 A renderer that draws the game's render commands with Vulkan directly,
 replacing the emulated GPU (`librexgpu-xenos.so`) and moving the project
 away from the ReXGlue SDK. Why: the emulated GPU limits the frame rate

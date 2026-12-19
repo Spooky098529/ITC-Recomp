@@ -29,9 +29,24 @@ off, 0.170 and 0.160 on; `MaterialColor`, the groups' checks, ~0.3%).
 The +28 passes done 2026-12-17: ~720-830 draw calls a frame. The cars
 built 2026-12-17 ("The cars as built"): ~685-780. Next: the user's
 drive looked normal (2026-12-17); next the vertex copies held by the GPU
-only. All behind `--merge_draws` (off by default).
+only. All behind `--merge_draws` (off by default) then.
+
+**Now (2026-12-19):** the shader rework (`docs/shader-rework.md`) draws the
+course from these groups with its own hand-written shaders, always: the
+course's and the light trails' draws are merged whatever any setting
+says, and `--merge_draws`, read by nothing since the rework's step 5, was
+removed (0b58ae27). The cars aren't merged: their merged parts
+(`car_draw/part_batches.cpp`) were deleted with the command list in step 5
+(3c268329) and not redone; they had saved ~45-60 draws a frame with one
+car in view. The layer versions of the game's shaders, the markers and
+the table approach's code named below are gone too.
 
 ### Next steps (for whoever continues)
+
+(Written before the shader rework. Today a check is an attract race,
+`attract_race.sh 25`, no error lines, and frame dumps at tick 300 against a
+baseline from the build before; `--merge_draws` and `--tick_replay` below
+no longer exist.)
 
 Build and check as in `CLAUDE.md`; every check is on this PC (the user's
 call). The standard check for a step: `attract_race.sh 25 --merge_draws=true`
@@ -56,7 +71,8 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    `kPairOffsets.size()`, `Copy::pass`); all their shaders have layer
    versions. Frame at tick 300 against merging off: 0.08% of pixels differ
    a little.
-3. **The cars (milestone 3).** Built 2026-12-17 ("The cars as built",
+3. **The cars (milestone 3).** (Deleted in the shader rework's step 5,
+   3c268329, and not redone.) Built 2026-12-17 ("The cars as built",
    after the plan below), checked on Linux and D3D11 under Wine. The user's
    drive under Wine (2026-12-17) looked normal.
 4. **Since 2026-12-18 (`mem-usage`):** the 360-layout copy
@@ -124,7 +140,8 @@ Frame dumps are large: delete them once compared (`/tmp` filled once).
    "missing" textures for a few seconds under Wine (textures not loaded
    yet); not seen in frames. In the user's drive under Wine with the cars
    merged (2026-12-17, it looked normal), ~2,300 "missing" every 5 s from
-   when the cars' plans were finished to the end: probably a car's class
+   when the cars' plans were finished to the end (the cars' plans are gone
+   since step 5): probably a car's class
    texture whose image the cache no longer has (a car's plan, and the
    textures it acquired, outlive the car until 3,600 unused batches).
    Not seen in frames; log the first few missing objects to find out.
@@ -136,6 +153,8 @@ the course's are, with each part's matrices picked by a part number in
 its vertices. Behind `--merge_draws` with `--merged_car_parts`; the car's
 plans are made only when `scenery_batches::kRendererMerges` is true
 (`batches.h`; it gates nothing else now, so turn it on when this works).
+(History: the flags, `kRendererMerges` and `part_batches.cpp` are gone
+since the shader rework's step 5.)
 
 **What's there (the table approach's, kept).** `car_draw/part_batches.cpp`
 and `car_draw/car_draw.h` (`PartBatch`). `Car::DrawUpdate`'s parts, wheels
@@ -282,7 +301,12 @@ little, the car the same. The user's drive under Wine (2026-12-17): looked norma
 pixel constants, textures without a class): fewer draws would need those
 per vertex too.
 
-The code, in short: `scenery_lists/batches.*` (plans, vertex copies,
+The code, in short (as of 2026-12-17; since the shader rework's step 5,
+`native/passes.cpp`'s layer draws, `native/shader_ports.cpp`,
+`render/state.cpp`'s marker, `generated_layer_shaders.h` and
+`car_draw/part_batches.cpp` are gone, and the course's groups are drawn
+by `draws/course_draws.cpp` and `native/scene_draws.cpp`):
+`scenery_lists/batches.*` (plans, vertex copies,
 `Groups`, `FinishGroups`, `WriteLayerWords`), `scenery_lists/model_draws.cpp`
 (`MakeGroups`, `CheckGroups`, the group's draw in
 `RecordShapeCheckedAt`'s `record`), `native/texture_layers.*` (classes and
@@ -327,7 +351,8 @@ debugging flags added for the Fermi GPU (`--merged_debug_view`,
 `--merged_driver_probe`). `CopyImageLayer` stays in the backends for the
 arrays.
 
-The game side stays: the course's segments (`scenery_lists/batches.*`),
+The game side stays (it did then; since the shader rework's step 5 only
+the course's segments are left, always made, with no flag): the course's segments (`scenery_lists/batches.*`),
 the car's plans (`car_draw/part_batches.cpp`) and their markers in the
 recorder. They were switched off by `scenery_batches::kRendererMerges`
 (false) until a renderer drew them again (since milestone 1 it covers only
@@ -523,7 +548,7 @@ The sections below are the table approach's history.
 
 Superseded 2026-12-16 by merged objects (above), the user's call. Kept for
 its findings (why so many draws, the course's and car's draw code, the
-depth groups and light trails, which still run under `--merge_draws`, and
+depth groups and light trails, which then ran under `--merge_draws`, and
 the Fermi GPU's wrong textures). Its renderer side (the combined pixel
 shaders, the material table, `SV_PrimitiveID`) is removed; its plans, next
 steps and "Left" lists no longer apply.

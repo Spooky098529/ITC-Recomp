@@ -1,5 +1,13 @@
 # GPU functions
 
+**Note (2026-12-19):** the render command replay, the command list
+(`src/command_list/`) and the emulated GPU described below are gone: the
+game draws through our own lists (`src/draws/`) since the shader rework's
+step 5 (2026-12-18, `docs/shader-rework.md`), and the command list's
+functions that are never reached are named stops. The graphics library's
+command table and functions stay valid as a description of the original
+game.
+
 What's known about how the game drives the GPU: the render command replay,
 the graphics library (the Xbox 360's Direct3D, linked into the game) and
 its waits on the GPU. This is the groundwork for a native renderer that

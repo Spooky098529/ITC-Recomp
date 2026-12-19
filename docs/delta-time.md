@@ -41,8 +41,8 @@ the pad every frame could come later).
 
 - `GetTimeDelta()`: the seconds the current frame's simulation step covers,
   set once at the start of the frame; every read in the frame gets the same
-  value. Clamped (a hitch or a load mustn't give one huge step; a range
-  such as 1/240 to 1/15 s, to be decided).
+  value. Clamped (a hitch or a load mustn't give one huge step): 1/1000 to
+  1/15 s (`kMinDelta`, `kMaxDelta` in `frame_pacing/time_step.cpp`).
 - `GetTimeScale()`: `GetTimeDelta() × 30`, for what the game counts in
   ticks (a counter's `+= 1` becomes `+= GetTimeScale()`, a per-tick factor
   `k` becomes `pow(k, GetTimeScale())`).
@@ -67,7 +67,8 @@ For what keeps the fixed step, an accumulator rather than a modulo test:
 A modulo test doesn't work: frame deltas rarely divide 1/30 evenly (1/144
 doesn't) and frame times jitter, so it would skip or double ticks.
 
-Open: a cap on ticks a frame (after a hitch or a load), and whether the
+Decided since: at most one tick a pass, a larger backlog dropped
+(`frame_pacing/time_step.cpp`). Open: whether the
 simulation steps before or after a frame's tick (before: the logic sees the
 newest state; after: the tick's controls apply to the step that follows).
 
@@ -289,7 +290,8 @@ simulation).
 
 ### Step 3a's state
 
-Done 2026-12-18 (not yet built or driven): the handling's per-step values
+Done 2026-12-18 (built and driven the same day, the user's drive at 144
+fps): the handling's per-step values
 without dt scale with the step. With `--delta_time=false` nothing changes:
 `VehicleSimStep` (run only with the flag on) opens a
 `car_physics::DeltaStepScope` around the physics step
@@ -353,7 +355,7 @@ only when the collision world's callback isn't known) runs unscaled.
 
 ### Step 3b's state
 
-Done 2026-12-18 (not yet built or driven): what's drawn from the cars'
+Done 2026-12-18 (built and driven the same day): what's drawn from the cars'
 pose follows them on every pass. Most of it already did: `Car::TickUpdate`
 rewrites the draw block (+16's world, the wheels, +696 to +720) on every
 pass, and every car part, the headlight projectors, the car lighting's
@@ -414,12 +416,15 @@ Left (ranked by what's seen):
    turn within a tick isn't applied to the marker's offset).
 4. The glow's and the screen objects' speed (`RaceScene::Update`'s
    follow) are set once a tick; not checked whether they step.
-5. The intro (view 3) and cutscene (view 5) cameras stay at 30 Hz by
-   design; `Scenery::Update`'s visible lists use the tick's eye.
+5. The intro (view 3) and cutscene (view 5) cameras: fixed on
+   `delta-time-fixes` (they move with the cars every pass; driven, see
+   "The intro and cutscene cameras" below); `Scenery::Update`'s visible lists use the
+   tick's eye.
 
 ### The physics audit
 
-Done 2026-12-18 (built, not yet driven): a second pass over every line of
+Done 2026-12-18 (built, then driven: handling correct at 144 fps): a
+second pass over every line of
 the per-step physics, the collision world and the step loop, after the
 drive found turns too fast and "some of the physics off" (the first
 swarm's list had missed `UpdateTireForces`' minimum slip). With
@@ -564,7 +569,8 @@ Judged not real, or not changed:
 
 Left:
 
-1. Drive it. None of the fixes is a clear cause of turns feeling too fast
+1. Driven 2026-12-18: the handling was correct at 144 fps. (Before: none of
+   the fixes is a clear cause of turns feeling too fast
    at ordinary angles: no auditor found a per-step term left on the
    steering path (pad, `ApplyInput`, `SteerTowards`, `UpdateSteering`,
    `UpdateWheelAxes`, the tire forces, `ApplyForces`). What remains is
@@ -573,7 +579,7 @@ Left:
    the previous step's mean tire force for load transfer, so the tire-body
    loop and the load transfer's lag are 2.4× to 17× shorter. If turn-in
    still feels off, a test is to step the body at a fixed 1/60 and
-   interpolate.
+   interpolate.)
 2. `UpdateBackfire` fires on a throttle drop of 0.2 between consecutive
    steps: a drop spread over n short steps (the traction cut is a float
    moved by the step's share) fires it less often. Not changed: check what
@@ -1064,8 +1070,9 @@ attract race's state digest matches the baseline tick for tick).
 Checked: the build, the unit tests (365, all pass), the attract race's
 state digest with the flag off against the baseline (equal on all 871
 ticks), an attract race with the flag on at 144 fps (no errors, 30 ticks a
-second; attract races don't reach replays). Not checked yet: a race, its
-replay and the theater (player 1, the second human, still plays the
+second; attract races don't reach replays). A race and its replay were
+driven after ("Replays" above: identical positions). Not checked yet: the
+theater (player 1, the second human, still plays the
 game's own records).
 
 ## Left for later

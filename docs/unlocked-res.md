@@ -12,7 +12,7 @@ end of `native-renderer.md`; this file is the summary and what's next.
 - `--width`/`--height`: the window's size in real pixels (one alone keeps
   16:9; neither gives 1280x720). The window is high-DPI
   (`SDL_WINDOW_HIGH_PIXEL_DENSITY`), so desktop scaling doesn't shrink it.
-- `--fullscreen` (the SDK's flag, default true; `itc.toml` and the test
+- `--fullscreen` (ours, `native/renderer.cpp`, default true; `itc.toml` and the test
   command in `CLAUDE.md` set it to false): borderless at the
   desktop's resolution. With `--width`/`--height` the game draws at that
   resolution and the frame is scaled to the screen.
@@ -31,18 +31,19 @@ end of `native-renderer.md`; this file is the summary and what's next.
   the window, so the cursor is hidden and kept inside it while it has
   focus. The game doesn't use the mouse.
 - Screens and windows that aren't 16:9 get black bars (`FitOffsets` in
-  `renderer.cpp`). The swapchain is made again when the window's size
+  `gpu/vulkan/backend.cpp`, its counterpart in `gpu/d3d11/backend.cpp`). The swapchain is made again when the window's size
   changes.
 - The drawing scale is the largest that fits the window's pixels at start
   (`ResolutionScale` in `renderer.cpp`); it doesn't follow later resizes.
 
 ## How
 
-Everything is in our renderer; shaders are translated unscaled and the
-SDK isn't patched. That relies on no shader reading the pixel position or
-fetching in texels, or writing memory (checked by the "analyzed ... shader"
-log lines in `shaders.cpp`: none in boot, menus, attract races or the
-cockpit view).
+Everything is in our renderer. When this was written the game's shaders
+were translated unscaled, relying on no shader reading the pixel position
+or fetching in texels, or writing memory (checked then by the translator's
+"analyzed ... shader" log lines: none in boot, menus, attract races or the
+cockpit view). Since the shader rework (2026-12-18) every shader is our own
+GLSL (`src/native/glsl/scene/`); the translator and the SDK are gone.
 
 - Each target is drawn at its guest size times a scale
   (`Target::scale`); viewports, scissors, resolve rectangles and the depth
@@ -95,7 +96,8 @@ with another value yet.
 ## The HUD's and menus' filtering (2026-12-12, `renderer-cleanup`)
 
 Many of the 2D elements are sampled with point filtering by the game's own
-sampler states (frame dumps' `draws.txt` now gives each texture's filters):
+sampler states (frame dumps' `draws.txt` gave each texture's filters then;
+it went with the replay in the shader rework's step 5):
 on the title screen 30 draws of a 256x128 texture, 14 of a 48x48 and others;
 in a race the HUD's 176x80, 48x56, 464x96 and more, all through the 2D
 shaders (`glsl/boot/sprite.frag`), while their other sprites and the font are
@@ -105,11 +107,15 @@ reads) stays as the game has it.
 
 - `--filter_ui_sprites` (on; `filter_ui_sprites` in `itc.toml`, "Filter all
   HUD and menu elements" in the launcher's Video tab): the 2D shaders'
-  point-sampled textures get a linear sampler (`passes.cpp`,
-  `IsSpritePixelShader`).
+  point-sampled textures got a linear sampler (`passes.cpp`,
+  `IsSpritePixelShader`). **No effect since the shader rework's step 5**
+  (2026-12-18): it filtered the replay's 2D draws, and the flag is kept only
+  so `itc.toml` and the launcher stay valid (`draws/post/post.cpp`).
 - `--ui_sprite_filter` (`bilinear`, the default and the game's;
   `sharp_bilinear`; `bicubic`; "HUD and menu filter"): how every filtered 2D
-  element is drawn, a specialization constant (12) of `sprite.frag`.
+  element is drawn: since the shader rework, the post effects' rectangle
+  program variant (`kRect`, `kRectSharp`, `kRectBicubic`; `RectKind()` in
+  `draws/post/post.cpp`).
   Sharp bilinear keeps each texel flat and blends only its edges over one
   screen pixel (close to unfiltered, the user found); bicubic is Catmull-Rom
   from nine bilinear fetches, colors kept non-negative and alpha capped at 1.
@@ -153,9 +159,9 @@ frame's image, or resolving it into the frame at the right place, and
 drawing the HUD over it. First find out:
 
 - What the upscale draw's pixel shader does besides sampling (tone
-  mapping or gamma going from HDR to 8-bit?). Identify it in a dump's
-  `draws.txt` (`--native_renderer_dump`) and read its microcode with
-  `--native_renderer_log_shader_ucode=<hash>`. If it changes colors,
+  mapping or gamma going from HDR to 8-bit?). Since the shader rework it is
+  one of our own post programs (`draws/post/`, `native/glsl/scene/`); read
+  it there. If it changes colors,
   whatever replaces it must do the same.
 - Whether anything else reads `1ECB9000` or the frame between the upscale
   and the HUD, in races and in menus (which resolve their own frame into

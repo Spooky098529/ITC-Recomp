@@ -1,4 +1,15 @@
-# Working draws out once a tick (the tick replay)
+# Working draws out once a tick (the tick replay; history)
+
+**History (2026-12-19):** the tick replay (`--tick_replay`, the kept
+frame, the in-between frames drawn from it) was deleted with the render
+command replay in the shader rework's step 5 (2026-12-18,
+`docs/shader-rework.md`, "Step 5's state"); the game draws through our own
+lists (`src/draws/`), and delta time (`--delta_time`, off by default,
+`docs/delta-time.md`) is what moves frames above 30 fps. The flags and
+files named below no longer exist unless noted. `--tick_replay_dump_frames`
+is still there and now dumps each drawn frame. `tools/tick_replay.sh` is a
+different tool (the pad replayed by tick with the state digest,
+`docs/pad-replay.md`) and still works.
 
 Written 2026-10-16 on `shader-lookup`, from a question of the user's: the
 game only changes its state on 30 Hz ticks, so why does the renderer

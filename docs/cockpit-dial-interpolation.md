@@ -1,5 +1,13 @@
 # Cockpit dials with interpolation
 
+**Note (2026-12-19):** the blending half of this (the needles' pose on the
+car blended to the frame, `BlendState_SetLivePose`, `--log_blend_state`)
+was deleted with frame interpolation in the shader rework's step 5
+(2026-12-18). The native dial updates (`--native_cockpit_dials`) remain.
+Without `--delta_time` frames above 30 fps repeat the tick's frame; with
+it the dials read their gauges every pass (`hooks/cockpit_dials.cpp`,
+`InputsFor`), so the needles no longer step at 30 Hz there.
+
 Branch `cockpit-dial-interpolation` (from `main` at `3d09aa6`, 2026-10-18).
 
 ## The problem

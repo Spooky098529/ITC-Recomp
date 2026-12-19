@@ -9,7 +9,8 @@ no window, no game data, no other threads, no race.
 
 The executable is built from the physics' own sources (`src/car_physics/`,
 `src/vehicle/vehicle.cpp`, `src/collision/`, `src/track_collision/`,
-`src/matrix_math/`, `src/c_runtime/math.cpp`) and what they reach
+`src/matrix_math/`, `src/c_runtime/math.cpp`, and since `accessory-draw`
+the interior accessory's swing, `src/accessories/swing.cpp`) and what they reach
 (`src/vehicle_accessors/`, `src/base/`, `src/memory/`, `src/image/`, the C
 runtime's string and array helpers), with the game's float rules for the
 physics (the same `-ffp-model=strict` list as `itc_recomp/CMakeLists.txt`)
@@ -247,7 +248,8 @@ the run the same way.
 
 ## The cases by group
 
-365 tests (62,380 checks, about 1 s), by file:
+368 tests (62,380 checks before the accessory swing's 3 were added, about
+1 s), by file:
 
 - **Fixtures** (`test_fixtures.cpp`, 4; `test_example.cpp`, 1): the made-up
   car settles, pulls away and turns; snapshots restore bit for bit.
@@ -291,6 +293,11 @@ the run the same way.
   (when the solve runs and with what time, a box placed anew or added in the
   window, an empty world, the mode change, the step harness's copy), the track's flags and kept
   contacts, the wall query's corner and edge tests with their allowances.
+- **The interior accessory's swing** (`test_accessory_swing.cpp` 3, on
+  `accessory-draw`): `SwingStep` at a whole tick against a transcription of
+  the originals (`sub_820F0120`, `sub_820EFD70`), the swing angle with the
+  anchor at rest under any cut of a tick, and a swerving path with each tick
+  cut into shorter and uneven steps against whole ticks.
 
 ## The coverage
 

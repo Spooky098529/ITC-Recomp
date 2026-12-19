@@ -14,29 +14,21 @@ The game's known issues on PC. Moved out of
 - **More per-frame logic may exist.** Anything that runs too fast or
   flickers only with frames uncapped is probably another case; see
   "Per-frame logic" for how they were found.
-- **Some uploads still step on purpose**: the shadow lookup matrices (c70 and
-  c74, orthographic, kept at the tick to match the shadow map), c14 x4 (a
-  texture projection, built by `sub_82598768`; zeroing it changes nothing
-  visible). c100 x4 used to be listed here too: it's the motion blur's
-  previous view-projection (zeroing it disturbs the blur), now blended on
-  every frame (`--motion_blur_by_tick`; see "Motion blur reads the 30 Hz
-  tick" in `docs/native-renderer.md`). Nothing visible steps in testing; see
-  "Finding what still steps" if something does.
 - **The cockpit judders left to right far from the map's origin**
-  (x ≈ −8,000 to −10,000 m), with interpolation off too (seen under Wine,
-  uncapped, `--interpolate_draw_state=false`, 2026-10-19), so it's the
-  game's own: its per-tick camera offset from the car wobbles by 1–4 mm a
-  tick out there (`--log_cockpit_judder`), the recurring 3.9 mm maximum
-  being 2⁻⁸ m, a float step at that distance. Our blend's own jerk is
-  ~0.01 mm with `--double_precision_blending`. Left as is: the eye/target/up
-  the game's camera pass stores are float too, and smoothing the camera's
-  offset from the car across ticks would make head movement lag the car.
-- **Projective matrices from `0x82596D9C`** (the per-object recorder's
-  other caller seen moving in races) can't be split into position and
-  rotation, so they're drawn at the tick (`--log_moving_products` lists them
-  as not blended, moving 1-8 m a tick). What they draw isn't known yet.
-- **One tick of latency**: drawing shows between the previous and the
-  current tick, as usual for this kind of interpolation.
+  (x ≈ −8,000 to −10,000 m; seen 2026-10-19, before interpolation was
+  removed, with it off too), so it's the game's own: its per-tick camera
+  offset from the car wobbles by 1–4 mm a tick out there, the recurring
+  3.9 mm maximum being 2⁻⁸ m, a float step at that distance. Left as is: the
+  eye/target/up the game's camera pass stores are float too, and smoothing
+  the camera's offset from the car across ticks would make head movement
+  lag the car. Not looked at again since delta time.
+
+Gone with frame interpolation (its draw-state code deleted in the shader
+rework's step 5, 2026-12-18; frames above 30 fps repeat the tick's frame
+unless `--delta_time` steps the race every frame): the uploads kept at the
+tick on purpose (the shadow lookup matrices, c14, the motion blur's c100),
+the projective matrices from `0x82596D9C` drawn at the tick, and the tick
+of latency interpolation added.
 
 ## Calls by address with no dispatch entry (found 2026-11-26)
 
@@ -71,10 +63,10 @@ were added for `CarDealer::SetColorBar` (`82182770`), `ShowSwatches`
 (`821826C0`), `SetKindBar` (`82182158`) and `BuildScreen::ValueText`
 (`8219BCC0`, the build screen stop seen in drifted pad replays); the run then
 stops at `821824A8`, so more are missing on that path. Every new player
-would hit it: to fix by giving the hand ports on the list above their
-entries, then checking a no-save run (the tick replay's input from an empty
-folder) gets through the dealer. Left for later by the user's call
-(2026-11-27, during the D3D11 work).
+would hit it. **Fixed, not yet driven** (2026-11-28, `missing-functions`):
+`82182388`, `82182418` and `821824A8` have direct entries
+(`src/lifted/entries.h`, `docs/missing-functions.md`); a no-save career
+driven through the dealer is still to check.
 
 ## A stop after a race, in the race-end camera (found 2026-11-28)
 
@@ -174,8 +166,9 @@ period (from `max_fps`) after the last present less its own expected draw
 time (`in_between.cost`), and blended as far past the tick frame's amount
 as its expected present is past the tick frame's present. One that would
 end after the next list is due is still skipped, as before (that skip
-removed 2026-12-14; on by default since then, with 4 swapchain images, see
-below). Not yet driven on the Windows 7 PC.
+removed 2026-12-14; on by default from then until the flag was deleted with
+interpolation in the shader rework's step 5, 2026-12-18; 4 swapchain
+images, see below). Not yet driven on the Windows 7 PC.
 It helped little: the steady alternation went (median 12.7 -> 16.7 ms,
 "none of these" 19-47 -> 0-7 a 10 s), but spells of 16-26 ms tick frames
 remained (`itc_073.log`). A read-only swarm (2026-12-09) found three
@@ -230,8 +223,8 @@ pairs in some seconds. `--log_in_between_frames` showed
 `vkAcquireNextImageKHR` blocking 4-6 ms on average (worst 16) through the
 gamescope layer, with 3 swapchain images. With 4 (`--swapchain_images`,
 0 = 2 with vsync, else 4) acquire took 0.01 ms, in-between frames 3-4 ms,
-and the presents' deviation 2-3 ms; the user felt it smoother. Both are the
-defaults since. Left: about one 40-57 ms frame every 20 s, from texture
+and the presents' deviation 2-3 ms; the user felt it smoother. 4 images
+is still the default (`--swapchain_images`). Left: about one 40-57 ms frame every 20 s, from texture
 streaming (76 textures, 4 MB in one tick) or the system taking the CPU.
 
 Driven again on the Windows 7 PC (2026-12-17, through the runner,
@@ -240,7 +233,7 @@ compositor missing none), yet it still looked like 30 fps in spells. The
 log's blend steps went 0.12, 0.88, 0.12, ... ticks: the tick's frame was
 blended for the moment the main thread recorded it, which wobbles against
 the screen, so each pair of frames showed nearly the same moment.
-`force_even_frame_pace` now times every frame, the tick's own included,
+`force_even_frame_pace` then timed every frame (until step 5 deleted it), the tick's own included,
 by when it reaches the screen, a steady delay behind the game's 30 Hz grid
 (how long after its tick a list is ready and drawn, mean plus twice its
 spread), a tick's frame held back until its moment comes. With vsync the
@@ -260,15 +253,17 @@ but the PC still shows hitches. Runs through the runner (`--log_slow_frames`,
 `--log_present_timing`, at 640x360 and at the normal size) separate two
 problems, independent of each other:
 
-1. **The heavy tick frame.** Every other frame (the tick's list, the whole
-   replay, ~750 draws) does all the work; the in-between frame from the
-   kept frame is light. On that PC the tick frame often takes longer than a
+1. **The heavy tick frame** (as seen 2026-12-17, before the shader rework's
+   step 5 deleted the replay, the kept frame and in-between frames). Every
+   other frame (the tick's list, the whole replay, ~750 draws) did all the
+   work; the in-between frame from the kept frame was light. On that PC the tick frame often takes longer than a
    refresh (20-45 ms at the normal size, ~8 ms at 640x360), so it lands a
    refresh late: frequent small judder (in the frame trace, a list's frame
    2 refreshes after the last, the next 0). At 640x360 more seconds were
-   even (79% against 59%), so the GPU is part of it. Possible fixes: a
-   cheaper tick frame (more merging, the point of `--merge_draws`), or its
-   work spread over both frames. Tried and not kept: timing frames by the
+   even (79% against 59%), so the GPU was part of it. Now every frame
+   draws from the game's own draws (`src/draws/`), and without
+   `--delta_time` frames above 30 fps repeat the tick's frame; not yet
+   measured again on that PC. Tried and not kept: timing frames by the
    refresh read at `Present`'s return and learning how late lists land
    (even seconds 40%, no better).
 2. **Driver stalls.** Mostly not the driver (2026-12-17): the runner was

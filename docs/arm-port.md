@@ -1,15 +1,18 @@
 # ARM Linux builds
 
-Status (2026-12-12, on `arm`): it runs on ARM. The ARM build compiles and
+Status (2026-12-12, on `arm`, now in `main`): it runs on ARM. The ARM build compiles and
 links on this PC (`linux-arm64-cross-release`, "Building here" below) and
 plays on an ARM Android handheld under DroidDeck: menus, the garage and races,
-interpolated at the screen's 60 Hz (~55-60 fps in races, down to ~50 in the
+then interpolated at the screen's 60 Hz (~55-60 fps in races, down to ~50 in the
 busiest stretches; speed not looked at yet, by the user's call). A load
 race that left the game on a black screen there is fixed for every build
 ("The load race" below; no hang since). The x86 build is unchanged (the tick
-replay's game state matches the build before, by state digest). Left: step
-2's audit (the barriers), the CI job, the speed, and Windows checked with the
-load fix before it's merged into `main`.
+replay's game state matches the build before, by state digest). CI: its own
+workflow (`.github/workflows/build-linux-arm64.yml`, 2026-12-12, step 3's
+"CI" below). Since then frame interpolation was removed (the shader
+rework's step 5, 2026-12-18): races run at 30 ticks a second, smoother only
+with `--delta_time`; and NEON SIMD landed (`docs/simd-improvements.md`,
+2026-12-19). Left: step 2's audit (the barriers) and the speed.
 
 ## Building here
 
@@ -192,10 +195,11 @@ the default).
   `--disable-asm`, so FFmpeg's generic C, no `ARCH_` set), picked by
   `CMAKE_SYSTEM_PROCESSOR`.
 - **CMake.** Done: nothing else assumed x86.
-- **CI.** Add an arm64 job to `build-linux.yml` on GitHub's arm64 runners
-  (`ubuntu-24.04-arm`, free for public repos), building `linux-arm64-release`
-  with ThinLTO. Name the zip `itc-<version>-linux-arm64` and add it to the
-  release like the other two.
+- **CI.** Done (2026-12-12, 8371652c, 15d9daac), as a workflow of its own,
+  `build-linux-arm64.yml`, on GitHub's arm64 runners (`ubuntu-24.04-arm`),
+  building `linux-arm64-release`: on pushes to `main`, `v*` tags, pull
+  requests and by hand; the zip `itc-<version>-linux-arm64` goes on the
+  release on tags.
 - **Cross-compiling here.** Done ("Building here"). The CI job can build
   natively on the arm64 runner instead.
 
@@ -247,7 +251,9 @@ libraries run at 16 KB.
 
 ## Speed
 
-Unknown until it runs on real hardware. simde's exact emulation is the
+It runs at ~55-60 fps in races on the ARM handheld (Status above); not
+profiled there yet. NEON paths for the hot spots the SIMD survey found
+landed 2026-12-19 (`docs/simd-improvements.md`). simde's exact emulation is the
 likely cost in the lifted code. Its `SIMDE_FAST_*` options would skip that
 emulation, but the results could then differ from x86's, which breaks the
 no-behavior-change rule: leave them off. Profile on ARM, then hand-port the

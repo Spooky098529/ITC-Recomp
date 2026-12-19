@@ -1,7 +1,13 @@
-# Hot paths in host byte order (a plan; step 1 done)
+# Hot paths in host byte order (step 1 and waves A1 to D done 2026-12-13, merged into `main` cdedb87b)
 
 Written 2026-12-04 on `d3d11-speedup`, after the low-end test PC's runs
-(`docs/windows.md`, round thirteen). For the user's review.
+(`docs/windows.md`, round thirteen). The waves and the last pass were done
+2026-12-13 on `host-memory`, merged into `main` the same day.
+
+Since the shader rework's step 5 (2026-12-18), frame interpolation's code
+(`DrawState`, `CameraIds`, `blend_state`, the `--blend_while_drawing` and
+`--log_motion_blur_velocity` flags) and the command list are deleted:
+leads and leftovers below about them are history.
 
 ## The goal
 
@@ -1063,7 +1069,7 @@ From a main-thread profile of the finished plan (an uncapped attract race,
   ~0.06M; about half the products have the same world matrix as the tick
   before.
 
-### Leads after a driven race (2026-12-13, none started)
+### Leads after a driven race (2026-12-13; track_route done since)
 
 Attract races don't run everything a race does (the traffic manager, the
 player's car), so these come from races the user drove under perf
@@ -1098,7 +1104,8 @@ is which; not in git).
 - **scenery_lists**, 9.6%: mostly `RecordShapeChecked` (each shape's
   draw recorded). The largest area after interpolation; not looked at.
 - **race_overlays**, 5.6%: not looked at.
-- **Interpolation**, 15.9%: still the largest. Much of what's left is
+- **Interpolation**, 15.9%: still the largest then (deleted in the shader
+  rework's step 5, 2026-12-18). Much of what's left is
   memcpy from `Note`, `AfterDraw` and `PlanTick` (libc ~6% in attract
   races, mostly from there). Dropping the outputs' `before` field was
   declined by the user; copying the publish table less often is open.

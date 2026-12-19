@@ -7,7 +7,9 @@ handling to native code. **Fixed** (2026-10-18, steps 1-3 of "Revised
 plan"): the action mappers' update `8210B018` ran once a frame, so their
 repeats counted frames; it now runs once a tick (`--input_mappers_by_tick`,
 on by default, `src/hooks/input.cpp`), and the workaround that held the
-pause screen at 30 fps is gone. Step 4 (native input) is later work.
+pause screen at 30 fps is gone. Step 4 (native input) was done differently
+(2026-10-19, B1), and the action mappers are native since 2026-10-23
+(`--native_action_mappers`, `docs/functions/action-mappers.md`).
 
 Addresses below are guest addresses. `0x82000A30` and friends are floats in
 the game's constant data, read with `guest::LoadU32` and bit-cast (their
@@ -785,7 +787,8 @@ stands in for it.
 Once step 2 is checked: delete the `ctx.r31 + 588` check from the
 `sub_8215B4F8` wrapper in `src/frame_pacing/game_messages.cpp` and the
 `--pause_workaround` flag.
-The pause screen then stays at the full frame rate, interpolated, with
+The pause screen then stays at the full frame rate, interpolated (until
+interpolation was removed in the shader rework's step 5, 2026-12-18), with
 no slow return to it on resume.
 
 Done (2026-10-18): the check and the flag are removed (no launch script
@@ -828,7 +831,9 @@ the SDK's (no `--mnk_mode` any more). The plan as written:
 - Possibly read SDL directly instead of `XamInputGetState`. This needs our
   own mouse and keyboard handling to replace `--mnk_mode`.
 
-What's known and what isn't yet, for whoever picks this up:
+What's known and what isn't yet, for whoever picks this up (written before
+the action mappers were made native, 2026-10-23: `--native_action_mappers`,
+`src/hooks/action_mappers.cpp`; kept as history):
 
 - Known well enough to write natively: Input::Update's order, the
   physical and logical pads (layouts, constants, rounding, rumble), the

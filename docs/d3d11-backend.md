@@ -10,13 +10,29 @@ renderer's merge). Steps 2 and 3 are done (below): the renderer holds only
 The user, 2026-11-27: a Direct3D 11 renderer beside the Vulkan one. The PC
 renderer (`docs/pc-renderer.md`) made it possible: the game no longer talks
 to anything 360-shaped, its replay handlers call our own interface
-(`render::`), every shader is our GLSL, and the ReXGlue SDK is gone. What a
+(`render::`; since the shader rework, the game hands over lists of draws,
+`src/draws/`), every shader is our GLSL, and the ReXGlue SDK is gone. What a
 second backend needs is below that interface.
 
 Vulkan stays the default on Linux and Windows; D3D11 is chosen with a flag
 (and `itc.toml`), Windows only.
 
 ## How it's built today
+
+**Now (2026-12-19):** the game hands our renderer lists of draws
+(`src/draws/`, since the shader rework's step 5, `docs/shader-rework.md`);
+the renderer's logic (`src/native/`: `passes.cpp`, `textures.cpp`,
+`renderer.cpp`, `scene_draws.cpp`, `scene_programs.cpp`, `native/scene/`)
+talks only to `gpu::Backend` (`src/gpu/backend.h`), with the Vulkan and
+D3D11 backends in `src/gpu/vulkan/` and `src/gpu/d3d11/` (its submit
+thread in `submit_thread.*`). The shaders are hand-written GLSL by system
+(`src/native/glsl/scene/`), compiled by `compile_scene.py` into
+`generated_scene_*.h` with SPIR-V and HLSL (SPIRV-Cross) side by side.
+The command list, its replay, `shader_ports.cpp`, `port_spirv.cpp`, the
+vertex arena and `generated_game_shaders.h` below are deleted.
+
+What follows is how it was when this was written (2026-11-27).
+
 
 Above the seam, backend-neutral already:
 

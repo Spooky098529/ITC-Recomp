@@ -33,15 +33,12 @@ itc_recomp/tools/scripted_run.sh <recording> [extra flags]
 ```
 
 It starts the game with the standard flags, `--log_level=info` and
-`--skip_intro`, waits for the boot's first draw (its first resolve, "Resolve (822AFA58)
-called from 8258D9E8"; "called from 8248466C", the movie library's draw,
-until the movies moved to our FFmpeg on 2026-10-25, in
-the log; if it doesn't come in 30 s, the boot stalled and the game is
-restarted once), waits `PAD_DELAY` seconds (3), and runs `pad_play.py`.
+`--skip_intro`, waits for the boot marker (`BOOT_MARK` in `scripted_run.sh`,
+a log line of the boot's first frame; if it doesn't come in 30 s, the boot
+stalled and the game is restarted once), waits `PAD_DELAY` seconds (3), and runs `pad_play.py`.
 The game is closed 5 s after the last input (or, if it hangs, the
 recording's length plus 2 minutes after launch). Then it prints the log's
-path, how the run ended, the seconds at 30 ticks/s, error lines and harness
-results, as `attract_race.sh` does. `--log_race_changes` shows the races
+path, how the run ended, the seconds at 30 ticks/s and error lines, as `attract_race.sh` does. `--log_race_changes` shows the races
 entered and left (the title screen's backdrop counts as one, a few seconds
 long); `--log_gamepads` the buttons the game read.
 

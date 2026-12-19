@@ -9,6 +9,9 @@ of it every frame, goes away system by system.
 
 ## Why
 
+(As it was when the plan was written, 2026-12-17; the replay described
+here is deleted since step 5.)
+
 Today the game's draw code still talks to the 360's device: for each draw it
 sets shader constants, textures, samplers and render states, and those calls
 are recorded into the 360-style command list (`docs/gpu-functions.md`, "The
@@ -230,7 +233,8 @@ replay at the marker (the marker itself stays until step 5).
 - **The bridge removed:** `scene_programs::Learn`/`Learned`/`Find` and the
   replay's shader lookup's call, `RenderState::from_replay`,
   `TextureKind::kReplayStage`, `--scene_check_blocks`,
-  `--scene_layer_samplers_from_replay`, `--scene_course_no_alpha_test`,
+  `--scene_layer_samplers_from_replay`, `--scene_course_no_alpha_test`
+  (back since as a debugging aid, `draws/course_draws.cpp`),
   the AlphaSeen log, the 28 ported programs (`draws::Program`'s
   `kCourse<hash>` entries, the old `compile_scene.py`,
   `scene/scene_interface.glsl`, `scene/vertex.glsl`), and the
@@ -248,7 +252,8 @@ replay at the marker (the marker itself stays until step 5).
   filtering (now carried). Pairs seen in those races: 2000, 2002, 2005,
   2007, 2014, 2025, 2028, 2030; the others' programs are compiled but not
   yet seen drawn.
-- **Left:** the D3D11 backend not run with our course draws (built for
+- **Left** (then; the D3D11 backend has drawn our course since, under Wine,
+  and the kindless groups were done in step 5): the D3D11 backend not run with our course draws (built for
   Windows; the HLSL compiles, the stages' interpolators link by location as
   spirv-cross writes them, untested); the samplers 8-11's address modes
   (left at 0, repeat; the game's chunks don't set them, the pass's state
@@ -606,23 +611,27 @@ this before merging any unit.
   shaders by kind, the program, state and textures from the game thread,
   the bridges above removed; the frame matches the replay's (0.00-0.01% of
   pixels).
-- **Next:** what's left in "Step 3's state", then step 4.
+- **Next** (then): what's left in "Step 3's state", then step 4. Steps 3
+  to 7 are done since (the Progress log at the end).
 - **Testing:** on this PC (Linux): `itc_recomp/tools/attract_race.sh <s>
-  [flags]` (attract races with `--replay_filters=false`), merged draws on
-  (`--merge_draws=true`, the course's GPU copies). The Windows 7 PC
+  [flags]` (attract races with `--replay_filters=false`). (`--merge_draws`,
+  named in the checks of this page, no longer exists: the course is always
+  merged, and the flag was removed 2026-12-19.) The Windows 7 PC
   (D3D11.0, where the constant copies cost most) through the runner
   (`docs/windows.md`, "The Windows 7 runner"); its logs are written locally
   and moved after a run (logging over the share made the game hitch).
 - **Related state on this branch:** frame pacing on Windows 7 with vsync
   (`docs/known-issues.md`, "Microstutter while driving" and "Left on the
   Windows 7 PC"); per-frame costs `--log_frame_costs` (a tick frame ~6.5 ms
-  on the render thread there, an in-between ~2 ms); D3D11 call timing
+  on the render thread there, an in-between ~2 ms, when in-between frames
+  were drawn from the kept frame); D3D11 call timing
   `--log_d3d11_stalls`.
 - **Interpolation is set aside until this is done** (the user's calls,
   2026-12-17): it's built on the command queue, so it may break as systems
   move, and isn't worked on or kept working meanwhile; it's redone on the
   new path afterwards. Test without it where it gets in the way
-  (`--interpolate_draw_state=false`, `--max_fps=30`).
+  (`--interpolate_draw_state=false`, `--max_fps=30`). Since step 5 it's
+  deleted (and the flag with it), and step 7's delta time took its place.
 - **Terms:** say uniform blocks and vec4 slots of a shader's constant
   array, not the 360's "registers" (the user's call).
 
@@ -688,7 +697,8 @@ files and fills its own slot (paths under `itc_recomp/src/`):
   marker, to hand to the render queue at a bucket and key where a system's
   chunk went.
 - **Flags and hand-over:** each system's `--scene_<system>_draws` (off;
-  `draws::<system>::Enabled()`), and `draws::<system>::HandOver()` called
+  `draws::<system>::Enabled()`; gone since step 5, our draws being the only
+  path), and `draws::<system>::HandOver()` called
   by `draws::HandOver` before the packet goes.
 - **Build:** `CMakeLists.txt` takes `src/draws/*/*.cpp` and
   `src/native/scene/*.cpp` by glob: a system adds files without editing
@@ -886,12 +896,13 @@ Left:
   recorders; unused `Buffers_OnDrawnRange`, D3D11's `SetShaderListener`,
   `generated_id_frag*`; `--filter_ui_sprites` reads nothing;
   `schema/command_list.h` stays while lifted code uses it.
-- **Docs:** the README's interpolation bullet is out of date; the
+- **Docs:** the README's interpolation bullet (fixed 2026-12-19, e7666883); the
   `docs/functions/` rows for the functions moved, ported or made named
   stops are not yet written (for the user's review).
 - **Step 6**, fewer uploads a frame (measured first; done), then **step 7**,
-  delta time (`docs/delta-time.md`): until then frames above 30 fps repeat
-  the tick's frame.
+  delta time (`docs/delta-time.md`; done and merged into `main` 2026-12-18,
+  `--delta_time`, off by default: without it frames above 30 fps still
+  repeat the tick's frame).
 
 ### Step 6, the measure (2026-12-18)
 
@@ -943,7 +954,9 @@ By the user's call (2026-12-18), no more changes to uploads after this one.
 
 Done by a swarm of five, one per system, each in its own worktree, merged by
 the lead (the HUD's agent was stopped unfinished and its work finished by
-the lead). Each system is behind its own flag, off by default:
+the lead). Each system was behind its own flag, off by default (all
+removed in step 5, which made our draws the only path; only the
+`_black`, `_skip` and log debugging flags remain):
 `--scene_cars_draws`, `--scene_shadows_draws`, `--scene_sprites_draws`,
 `--scene_post_draws`, `--scene_ui_draws`. What moved, the files and what's
 left in each: `docs/shader-rework-step4-<system>.md` (`cars`, `shadows`,
@@ -1168,3 +1181,13 @@ projector and fit matrices over +144.
 - 2026-12-18: step 5 checked on the main build (2 of 150 frames differing,
   39 and 24 px; a ~3-hour menu run with no errors or named stops); what's
   left in "Step 5's merges, checks and what's left (2026-12-18)".
+- 2026-12-18: `merged-objects` merged into `main` (4a6f0149) with step 7,
+  delta time (`docs/delta-time.md`), and its fixes (cbd704c7); the
+  interior accessories drawn through our draws and the D3D11 cars' unlit
+  pixel shaders fixed (`accessory-draw`, bbe69101); less system memory
+  (`mem-usage`, 49e36e86: the merged scenery's 360-layout vertex copy no
+  longer made, the course meshes keep no CPU copy).
+- 2026-12-19: `--merge_draws` removed (0b58ae27): nothing read it since
+  step 5. The course's and the light trails' draws are always merged; the
+  cars are drawn a draw a material (step 4's merged car parts went with
+  the command list in 3c268329 and weren't redone).

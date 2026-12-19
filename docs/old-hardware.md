@@ -3,6 +3,16 @@
 Status: idea, not started (written 2026-10-16 on `windows`). Nothing here
 has been tried yet; line numbers are as of commit `fdc5f0e`.
 
+Since then (checked 2026-12-19): the Vulkan 1.3 floor still stands, but the
+device checks are in `src/gpu/vulkan/backend.cpp` (the "needs Vulkan 1.3"
+error), not `renderer.cpp`; the SDK's shader translator is gone (every
+shader is our own GLSL, compiled ahead to SPIR-V and, for D3D11, HLSL), and
+`passes.cpp` is ~1,000 lines, so the line numbers and the shader steps below
+are out of date. GPUs with no Vulkan driver (NVIDIA Fermi and the like)
+are covered by the Direct3D 11 backend on Windows (`docs/d3d11-backend.md`)
+rather than OpenGL; the replay and interpolation Plan B counts on were
+deleted in the shader rework's step 5 (2026-12-18).
+
 The native renderer refuses to start without Vulkan 1.3 (the README lists
 it as a requirement). The question was whether to port it to OpenGL for
 older GPUs. Conclusion: lower the Vulkan floor to 1.1/1.2 first. It's cheap,

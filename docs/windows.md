@@ -1,7 +1,8 @@
 # Windows build
 
-The Windows build, cross-compiled on Linux and tested under Wine (there's
-no Windows machine to test on yet). Started 2026-10-14 on the `windows`
+The Windows build, cross-compiled on Linux and tested under Wine, and on
+the user's Windows 7 test PC through the runner ("The Windows 7 runner"
+below). Started 2026-10-14 on the `windows`
 branch, merged into `main` 2026-10-16.
 
 ## Status
@@ -35,8 +36,9 @@ branch, merged into `main` 2026-10-16.
   the window's pixels.
 - **Saves** are in `saves/` next to the executable: the Windows build
   folder needs a copy of the Linux one for the tick replay (without, a new
-  career goes to the car dealer, and stops at `82182770`, a lifted call
-  with no dispatch table entry: a bug on any platform, to fix).
+  career goes to the car dealer, which stopped at `82182770`, a lifted call
+  with no dispatch table entry; fixed 2026-11-28, the dealer's calls given
+  entries, not yet driven with no save: `docs/known-issues.md`).
 
 Before the E steps (SDK era):
 
@@ -1259,7 +1261,7 @@ B=itc_recomp/out/build/win-amd64-cross-release
 G="Z:$(pwd | tr / '\\')\\itc\\Import Tuner Challenge (USA)"
 timeout 90 wine $B/itc.exe \
   --native_audio=true --game_data_root="$G" --max_fps=144 \
-  --log_fps=true --interpolate_draw_state=true --skip_intro --attract_after_s=1
+  --log_fps=true --skip_intro --attract_after_s=1 --replay_filters=false
 ```
 
 The prefix has Microsoft's `d3dcompiler_47.dll` (`winetricks -q
@@ -1308,7 +1310,9 @@ newer CRT), then the zip with `d3dcompiler_47.dll`. Packaging fails if
 `itc.exe` imports one of our DLLs or a runtime DLL (the runtimes are linked
 in). It runs on
 pushes to `main`, pull requests, by hand, and on `v*` tags, like
-`build-linux.yml`; on a tag both zips go on the same release. A build
+`build-linux.yml`; on a tag every build's zip goes on the same release
+(`build-linux.yml`, `build-linux-arm64.yml`, `build-windows.yml`,
+`build-windows-compat.yml`). A build
 takes ~15 minutes: sccache is set up but caches nothing, as it takes
 `-Xmicrosoft-windows-sys-root`'s directory for a second input file
 ("multiple input files" for every compile; clang has no joined form of
@@ -1320,6 +1324,9 @@ the zip for older CPUs (the compat preset, `itc-compat.exe` renamed to
 `build-windows.yml` on the same triggers, its zip on the same release. First run
 checked 2026-10-16: its zip boots and races under Wine from an empty
 folder, the runtime DLLs loaded from it (`WINEDEBUG=+loaddll`).
+`.github/workflows/manifest-check.yml` (run by hand) checks the Windows
+zip's embedded manifests on a real Windows (`windows-latest`): Wine accepts
+manifests Windows rejects.
 
 ## To do
 
@@ -1348,10 +1355,10 @@ which the runner calls instead (the seconds are then only how long
 `win7_job.sh` waits). Every job carries `itc_timed.bat`, one timed run:
 
 ```bat
-set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true --merge_draws=false"
-call itc_timed.bat 60 off
-set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true --merge_draws=true"
-call itc_timed.bat 60 on
+set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true"
+call itc_timed.bat 60 blur
+set "ARGS=--skip_intro --attract_after_s=1 --replay_filters=false --log_level=info --log_fps=true --motion_blur=false"
+call itc_timed.bat 60 noblur
 ```
 
 Each run's log goes to `<label>.log` in the results; the script can copy

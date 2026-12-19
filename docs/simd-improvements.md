@@ -1,10 +1,10 @@
-# SIMD improvements (plan, 2026-12-18)
+# SIMD improvements (plan 2026-12-18; steps 1, 2, 5 and 9 done 2026-12-19, merged into `main` 5437e39e)
 
 A survey of the merged objects' code, the draw path since the shader
 rework's step 5, the renderer's uploads and the cars' draws, for places SIMD
 (or plainer fixes found on the way) would speed things up. Four read-only
-agents surveyed it; nothing below has been measured yet. The plan's order is
-at the end.
+agents surveyed it. The plan's order is at the end; what was done and
+measured is under "Progress".
 
 ## The three targets
 
@@ -142,8 +142,8 @@ Since step 5 the only readers of `copy0`, `ShapeCopy::stream[]`,
   (`model_draws.cpp:1065`).
 
 First confirm nothing in `native/buffers.cpp` consumes those pending writes,
-then delete. `NormalizeVectors` (`model_draws.cpp:452`) has no callers left:
-delete too.
+then delete. `NormalizeVectors` (`model_draws.cpp`) has a caller again since
+3c268329 (step 5's model draws): keep it.
 
 ### 5. The draw packet's memory traffic (not SIMD)
 
