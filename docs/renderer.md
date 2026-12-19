@@ -474,7 +474,9 @@ changed, by commit:
   it ("driver memory:").
 - The layer arrays are sized to their used layers plus a quarter (not to
   powers of two), trimmed when their top layers stay free, and freed when
-  their class empties (its course left).
+  their class empties (its course left). The sweep that does it also runs
+  mid-race, kept by the user's call until it causes issues
+  ([textures.md](textures.md), "Sizes and sweeps").
 - `texture_quality` (`high`, `medium`, `low`; [textures.md](textures.md),
   "Texture quality") drops the top mip levels of the course's and cars'
   textures at load.

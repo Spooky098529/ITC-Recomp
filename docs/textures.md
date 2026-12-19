@@ -310,6 +310,15 @@ later, as before. An empty class is never drawn from (`SceneDraws`
 answers no view for a class with no texture), so freeing its array can't
 change a frame.
 
+**The sweep runs during races too** (left open, the user's call,
+2026-12-19). Classes empty and shrink as the course streams its sections, so
+arrays are trimmed and freed mid-race: a user's race at `low` logged 37
+trims and frees, each a copy into a new array (at most ~1 MB there) on the
+frame the sweep picks. No hitch was seen. The alternative considered
+instead: no sweep, arrays only growing, each freed at race end once its
+class has no texture left (no copies). Revisit it if the trims cause
+hitches.
+
 With `--log_memory_use`, every 5 s the log has "merged objects: arrays N,
 L layers (U in use), X MB; S textures stored only in their layer (M moved
 in, K copied back out); ... G grown, T trimmed, F freed", and, after
