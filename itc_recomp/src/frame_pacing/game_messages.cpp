@@ -24,6 +24,7 @@
 #include "hooks/framework.h"
 #include "hooks/input_update.h"
 #include "hooks/lifted_call.h"
+#include "native/layer_arrays.h"
 #include "native/textures.h"
 #include "race_update/draw_step.h"
 #include "schema/app_states.h"
@@ -620,6 +621,7 @@ void GameMessages_OnPassFinished() {
       }
       if (!g_race_draw_step_seen) {
         native::TextureCache_RaceLeft();
+        native::LayerArrays_RaceLeft();
       }
     }
     if (g_race_draw_step_seen && !g_in_race) {

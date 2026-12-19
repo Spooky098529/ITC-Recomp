@@ -434,6 +434,11 @@ bool Renderer::Init() {
   if (!OpenWindow() || !backend_->Init()) {
     return false;
   }
+  // The driver's own count of the GPU memory in use and its budget, once
+  // at start (always: one line), then with each memory line (LogStats).
+  if (std::string budget = backend_->DescribeMemoryBudget(); !budget.empty()) {
+    ITC_LOG_INFO("native renderer: driver memory at start: {}", budget);
+  }
   gpu::Extent2D output = backend_->OutputSize();
   if (!output.width || !output.height) {
     // No swapchain yet (a window not shown yet): the window's own pixels.
@@ -613,6 +618,9 @@ void Renderer::LogStats() {
                frames_presented_ / seconds, frames_skipped_, double(view.movie_draws) / frames);
   if (ITC_FLAG(log_gpu_memory) || ITC_FLAG(log_memory_use)) {
     ITC_LOG_INFO("native renderer: GPU memory: {}", gpu_memory::Describe());
+    if (std::string budget = backend_->DescribeMemoryBudget(); !budget.empty()) {
+      ITC_LOG_INFO("native renderer: driver memory: {}", budget);
+    }
   }
   if (ITC_FLAG(log_memory_use)) {
     ITC_LOG_INFO("memory use: {}", memory::DescribeResident());
@@ -795,22 +803,33 @@ void Renderer_EndFrame() {
 namespace native::gpu_memory {
 
 std::string Describe() {
-  static constexpr const char* kKinds[] = {"textures", "resolved",  "images",
-                                           "staging",  "constants", "other"};
+  static constexpr const char* kKinds[] = {
+      "textures",       "resolved",  "images",       "layer arrays", "mesh vertices",
+      "mesh indices",   "frame meshes", "swapchain", "other",        "texture staging",
+      "block arena"};
   static constexpr const char* kObjects[] = {"views", "samplers", "descriptor pools",
                                              "pipelines"};
   static_assert(std::size(kKinds) == size_t(Kind::kCount));
   static_assert(std::size(kObjects) == size_t(Object::kCount));
   Totals& totals = Get();
-  int64_t total = 0;
-  std::string out;
+  int64_t gpu_total = 0, host_total = 0;
+  std::string gpu, host;
   for (size_t i = 0; i < size_t(Kind::kCount); i++) {
-    int64_t bytes = totals.bytes[i].load(std::memory_order_relaxed);
-    total += bytes;
-    out += std::format("{} {:.1f} MB ({}); ", kKinds[i], bytes / 1048576.0,
-                       totals.allocations[i].load(std::memory_order_relaxed));
+    const int64_t bytes = totals.bytes[i].load(std::memory_order_relaxed);
+    const bool host_visible = HostVisible(Kind(i));
+    (host_visible ? host_total : gpu_total) += bytes;
+    std::string& out = host_visible ? host : gpu;
+    out += std::format("{}{} {:.1f} MB ({})", out.empty() ? "" : ", ", kKinds[i],
+                       bytes / 1048576.0, totals.allocations[i].load(std::memory_order_relaxed));
+    if (Kind(i) == Kind::kBlockArena && bytes) {
+      out += std::format(" with {:.1f} MB in use, {:.1f} MB at most",
+                         totals.block_arena_live.load(std::memory_order_relaxed) / 1048576.0,
+                         totals.block_arena_most.load(std::memory_order_relaxed) / 1048576.0);
+    }
   }
-  out = std::format("{:.1f} MB: ", total / 1048576.0) + out;
+  std::string out = std::format("GPU {:.1f} MB: {}; host-visible (GTT or system memory) {:.1f} "
+                                "MB: {}; ",
+                                gpu_total / 1048576.0, gpu, host_total / 1048576.0, host);
   for (size_t i = 0; i < size_t(Object::kCount); i++) {
     out += std::format("{}{} {}", i ? ", " : "", kObjects[i],
                        totals.objects[i].load(std::memory_order_relaxed));

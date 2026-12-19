@@ -131,9 +131,34 @@ Formats (`ColorFormat`):
 | 2_10_10_10_FLOAT (7e3), 16_16_16_16, 16_16_16_16_FLOAT | `R16G16B16A16Float` |
 | 16_16, 16_16_FLOAT | `R16G16Float` |
 | 32_FLOAT, 32_32_FLOAT | `R32Float`, `R32G32Float` |
-| every depth surface (24_8, 24_8_FLOAT) | `D32FloatS8Uint` |
+| every depth surface (24_8, 24_8_FLOAT) | `D32Float` |
 
 Other formats aren't drawn (no target).
+
+**Depth has no stencil.** No pipeline tests or writes stencil (neither
+backend's depth state turns it on, and no shader reads it), so every depth
+target is `D32Float`: Vulkan's `D32_SFLOAT`, and on D3D11 an
+`R32_TYPELESS` image viewed as `D32_FLOAT` (drawn into) and `R32_FLOAT`
+(sampled), which feature level 10_0 has too. That's 4 bytes a sample
+instead of the 5 (AMD) to 8 (NVIDIA, D3D11) that `D32FloatS8Uint` took. The
+game's stencil clears are dropped (`ClearTarget` clears only what the
+format has), and a Vulkan pass has no stencil attachment. The backends
+still take `D32FloatS8Uint` for an image made with it; nothing makes one.
+
+**Lifetimes.** A target lives from its first use until the program ends,
+with two exceptions:
+
+- **The menus' tiled targets** (an RGBA16F color and depth pair with 4x MSAA,
+  ~42 MiB at 1280x720, more at higher resolutions or with `--msaa=8x`) are freed
+  when no tiling has begun for 5 seconds (`FreeIdleTargets`, at a frame's
+  start), so a race after the menus doesn't keep them. The next tiling
+  makes them again (a menu's entry). Each tiling clears them first, so
+  nothing they held is lost.
+- A **hand-over** swaps a target's image with its destination's (below).
+
+Freed images go through the texture cache (`TextureCache::RetirePassImage`),
+which destroys them with any views it kept for them once no frame in
+flight can use them.
 
 **The 3D view.** The scene target (`SceneTarget::SceneTarget`,
 `app_start_up/scene_target.cpp`) is 1280x720. The 360 drew it at 1024x576
@@ -204,12 +229,17 @@ and counted.
   10_x, which has no compute shaders.
 - **`--motion_blur`** (on): when false, the motion blur's full-screen quad
   is left out (`post_effects/record.cpp`) and so are the velocity pass's
-  scene draws (`draws/shadows/shadows.cpp`); its clear and the two resolves
-  around it are still recorded. The glow is always drawn.
+  scene draws (`draws/shadows/shadows.cpp`). Its velocity surfaces aren't
+  bound, cleared or resolved either, so their targets (the 640x360 RG16F
+  velocity target and its depth) and the velocity texture are never made.
+  The frame's resolve stays (the color filter shares its texture). The
+  glow is always drawn.
 - **Movies** (FFmpeg's frames, see [movies.md](movies.md)) are uploaded as
   three planes (Y, U, V) into per-frame images. `Backend::DrawMovie`
   (`glsl/movie.frag`, BT.709) draws them over the bound target's top-left
-  1280x720 game pixels.
+  1280x720 game pixels. The planes and their staging buffers are made at a
+  movie's first frame and freed once no movie frame has been drawn for 2
+  seconds (`ReleaseMovieResources`).
 
 ## Frame pacing
 
@@ -375,11 +405,11 @@ ships `off`):
 - Always: a "long frame" line for any present 40 ms or more after the last,
   with the textures, shaders and pipelines made in that frame. Each target,
   resolve pair, tiling and hand-over that makes a new image is logged once.
-- `--log_memory_use`: every 5 s, the renderer's GPU memory count, plus the
-  resident memory by block and the process's resident set
-  ([memory.md](memory.md)).
-- `--log_gpu_memory`: every 5 s, the renderer's GPU memory count by kind,
-  with views, samplers, descriptor pools and pipelines.
+- `--log_memory_use`: every 5 s, the renderer's GPU memory count (the
+  "GPU memory:" line, below), the driver's own count, plus the resident
+  memory by block and the process's resident set ([memory.md](memory.md)).
+- `--log_gpu_memory`: every 5 s, the same "GPU memory:" and driver lines
+  without the resident memory.
 - `--log_gpu_frame_time`: the GPU's time a frame (timestamp queries), mean
   and worst, once a second.
 - `--log_frame_times`: every 2 s, where frame time goes (logic and
@@ -414,12 +444,89 @@ ships `off`):
 
 ## GPU memory
 
-Measured 2026-12-19 in attract races at 1280x720 with the defaults, from
-amdgpu's per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`): about
-408 MiB of VRAM and 82 MiB of GTT, ~490 MiB in all. The renderer's own
-count (the "GPU memory:" line, `native/gpu_memory.h`) says only ~335 MB.
-It leaves out the course's and cars' mesh buffers and the uniform blocks,
-and its count of resolve destinations can go negative.
+### The `less-vram` work (2026-12-19)
+
+Measured in attract races (`attract_race.sh 40`, defaults) from amdgpu's
+per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`), sampled 12, 22
+and 32 s after launch; the baseline is `main` before the branch:
+
+| Resolution, `texture_quality` | VRAM before | VRAM now | GTT before | GTT now |
+|---|---|---|---|---|
+| 1280x720, `high` (the default) | 461-467 MiB | 363-370 MiB | 82 MiB | 50 MiB |
+| 1280x720, `medium` | | 271-276 MiB | | 34 MiB |
+| 1280x720, `low` | | 254-258 MiB | | 26 MiB |
+| 1920x1080, `high` | 618-625 MiB | 507-513 MiB | 82 MiB | 50 MiB |
+| 1920x1080, `medium` | | 415-420 MiB | | 34 MiB |
+| 1920x1080, `low` | | 397-402 MiB | | 26 MiB |
+
+At every setting the state digest matches the baseline's, and at `high`
+the frames are identical (`medium` and `low` are softer, as meant). What
+changed, by commit:
+
+- Depth targets are `D32Float` without stencil (nothing tests or writes
+  stencil), scene meshes take 16-bit indices where they fit, the velocity
+  surfaces aren't made with `--motion_blur=false`, the menus' tiled
+  targets are freed after 5 s without a tiling and the movies' planes after
+  2 s without a movie, and D3D11's fan index buffer is made only when a
+  fan is drawn. `images` went from ~155 to ~65 MB at 720p.
+- The renderer's "GPU memory:" line counts what it left out (meshes, the
+  block arena, the swapchain) and the driver's own count is logged beside
+  it ("driver memory:").
+- The layer arrays are sized to their used layers plus a quarter (not to
+  powers of two), trimmed when their top layers stay free, and freed when
+  their class empties (its course left). The sweep that does it also runs
+  mid-race, kept by the user's call until it causes issues
+  ([textures.md](textures.md), "Sizes and sweeps").
+- `texture_quality` (`high`, `medium`, `low`; [textures.md](textures.md),
+  "Texture quality") drops the top mip levels of the course's and cars'
+  textures at load.
+- The course's merged textures are stored once, in their layer
+  ([textures.md](textures.md), "Stored once"): textures 136 -> 104 MB.
+- Textures bigger than a frame's staging are loaded over several frames.
+  The staging was cut to 16 MB a frame in flight (8 at `medium`, 4 at
+  `low`), then put back to 32 MB at every quality: at 4 MB the garage's car
+  was drawn white while its textures waited (host-visible memory, not
+  VRAM; the GTT figures above were measured with the cut, so GTT is now
+  higher by the difference, up to 28 MB at `low`).
+
+The renderer's own `GPU` total at 720p `high` is now ~354 MB (textures 104,
+mesh vertices 89, images 65, layer arrays 41, resolved 29, swapchain 14,
+mesh indices 10), against the driver's ~364-370 MiB device-local; before
+the branch its count (~388 MB) counted the staging as GPU memory and left
+out the meshes, the block arena and the swapchain.
+
+### The memory lines in the log
+
+**The "GPU memory:" line** (with `--log_memory_use` or `--log_gpu_memory`)
+counts what the renderer made, by kind, each with its MB and its number of
+allocations in parentheses, in two totals:
+
+- `GPU`: the GPU's own memory (device-local on Vulkan,
+  `D3D11_USAGE_DEFAULT` on D3D11): `textures` (loaded from game memory),
+  `resolved` (resolve destinations), `images` (targets, dummies, the shown
+  frame), `layer arrays` (the course's texture arrays), `mesh vertices` and
+  `mesh indices` (the scene meshes' buffers, `native/scene_draws.cpp`),
+  `frame meshes` (a packet's short-lived meshes), `swapchain` (counted at 4
+  bytes a pixel) and `other` (the gamma table, the movies' staging).
+- `host-visible (GTT or system memory)`: memory the CPU writes, not VRAM:
+  `texture staging` (GTT on Vulkan, plain system memory on D3D11) and
+  `block arena` (Vulkan's uniform blocks, `gpu/block_arena.h`), with its
+  bytes in use by blocks now and the most ever handed out (the arena is a
+  fixed 16 MiB; the high-water mark says how much of it is needed).
+
+Then the counts of views, samplers, descriptor pools and pipelines. Vulkan's
+sizes are its allocation sizes; D3D11's are computed from the format, every
+mip level, layer and sample (a single-level target counts once), without
+the driver's padding.
+
+**The driver's line** ("driver memory:", logged once at start and after
+each "GPU memory:" line) is the driver's own count of this process's
+memory and its budget: Vulkan's `VK_EXT_memory_budget` (enabled where the
+device has it), the heaps summed as device-local and system; on Windows 10
+and later DXGI's `QueryVideoMemoryInfo`, local and non-local. Without them
+(Windows 7, a driver without the extension) the line isn't logged. The
+difference between it and the renderer's `GPU` total is what the renderer
+doesn't count: driver objects, descriptor pools, pipelines, padding.
 
 ## What's left and known limits
 

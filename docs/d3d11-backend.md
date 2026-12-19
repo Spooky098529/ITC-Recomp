@@ -498,7 +498,10 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
     first bind after the image is written (each image counts its writes);
     compressed images' copies are RGBA8 (RG8 for BC5), a depth image's
     RGBA32F. Seen in races: red and blue exchanged (RGBA8,
-    A2B10G10R10), RG16F with blue and alpha 1, a depth as RRRR;
+    A2B10G10R10), RG16F with blue and alpha 1, a depth as RRRR. A view of
+    some layers of a 2D array (`ViewDesc`'s `base_layer` and `layers`,
+    `FirstArraySlice` and `ArraySize`: a texture stored in its layer array's
+    layer, docs/textures.md) is copied with those layers only;
   - scaled copies: `BlitImage` and the shown frame fitted to the window are
     draws (`blit.frag`), so an image that's a copy source is also sampled;
     a resolve or MSAA resolve between sizes goes through an image of the

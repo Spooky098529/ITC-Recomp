@@ -100,6 +100,7 @@ class Backend final : public gpu::Backend {
   uint32_t MaxSamples(Format format, uint32_t wanted) const override;
   uint32_t MaxImageSize() const override { return max_image_size_; }
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
+  std::string DescribeMemoryBudget() override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -276,6 +277,10 @@ class Backend final : public gpu::Backend {
 
   native::DeviceContext context_{};
   VkPhysicalDeviceMemoryProperties memory_properties_{};
+  // VK_EXT_memory_budget (DescribeMemoryBudget): enabled where the device
+  // has it, read through vkGetPhysicalDeviceMemoryProperties2 (Vulkan 1.1).
+  bool memory_budget_ = false;
+  PFN_vkGetPhysicalDeviceMemoryProperties2 get_memory_properties2_ = nullptr;
   // The device's limits: a 2D image's largest side and an array's layers.
   uint32_t max_image_size_ = 4096, max_array_layers_ = 256;
   std::vector<VkCommandBuffer> before_;

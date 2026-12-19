@@ -86,6 +86,12 @@ inline constexpr ChoiceSpec kTextureFilteringChoices[] = {
     {"2x", "Anisotropic 2x"}, {"4x", "Anisotropic 4x"}, {"8x", "Anisotropic 8x"},
     {"16x", "Anisotropic 16x"},
 };
+// texture_quality: top mip levels dropped from the course's and the cars'
+// textures at load (src/native/textures.cpp); read when the game starts.
+inline constexpr ChoiceSpec kTextureQualityChoices[] = {
+    {"high", "High"}, {"medium", "Medium (less video memory)"},
+    {"low", "Low (least video memory)"},
+};
 inline constexpr ChoiceSpec kGammaChoices[] = {
     {"off", "Off"}, {"hdtv", "HDTV"}, {"power", "Power"},
 };

@@ -40,7 +40,10 @@ class BlockArena {
   Backend* backend_ = nullptr;
   Buffer* arena_ = nullptr;
   uint8_t* mapped_ = nullptr;
-  uint64_t size_ = 0, used_ = 0;
+  // used_: the end of what was ever handed out (the high-water mark, as
+  // freed ranges are reused, never given back); live_: the blocks' slots
+  // now. Both reported to native::gpu_memory for the log.
+  uint64_t size_ = 0, used_ = 0, live_ = 0;
   uint32_t alignment_ = 256, frames_in_flight_ = 2;
   uint64_t frame_ = 1;
   // Freed ranges by size, each with the frame it was freed in (reused once

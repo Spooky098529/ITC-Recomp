@@ -12,9 +12,13 @@ uploaded ahead of their draws, and then their data's pages are given back
 to the system. Render targets resolved into textures ("resolve
 destinations") live in the same cache, as images of their own. When a
 race ends, every texture loaded from game memory is freed. The merged
-course draws copy cache images into per-class texture arrays. Samplers
+course draws copy cache images into per-class texture arrays, and a
+texture copied into a layer is then stored there only (its own image is
+freed, and its other draws sample the layer). Samplers
 are built from the game's sampler states, with the `texture_filtering`
-setting applied to the course's and cars' textures.
+setting applied to the course's and cars' textures. The `texture_quality`
+setting can leave the top mip levels out of those textures for less video
+memory.
 
 See [draws.md](draws.md) for how draws name their textures and
 [renderer.md](renderer.md) for passes and targets.
@@ -23,7 +27,7 @@ See [draws.md](draws.md) for how draws name their textures and
 
 | Path (under `itc_recomp/src/`) | What |
 |---|---|
-| `native/textures.h`, `textures.cpp` | The cache: formats, layout and untiling, uploads, XPRs, resolve destinations, race-end freeing, samplers, `texture_filtering` |
+| `native/textures.h`, `textures.cpp` | The cache: formats, layout and untiling, uploads, XPRs, resolve destinations, race-end freeing, samplers, `texture_filtering`, `texture_quality` |
 | `native/buffers.*` | The library's `memcpy` and the writes it made into physical memory (`Buffers_TakeNewWrites`, `Buffers_NoteWrite`) |
 | `native/texture_layers.*`, `native/layer_arrays.*` | The merged course draws' texture classes and arrays |
 | `native/scene_draws.cpp` | Our draws' textures and samplers resolved (`ResolveView`, `ResolveSampler`, `SamplerFrom`) |
@@ -55,8 +59,8 @@ the stage's sampler fields the way the game's `SetTexture` does) and asks
 3. **Lookup by key** (`KeyOf`: pitch, tiling, format, endianness,
    stacking, base address, size, levels, dimension, packing, mip address;
    not the swizzle, signs or sampling). A new texture gets an image
-   (`CreateTexture`): a 2D array or cube, all its mip levels, in the host
-   format. It also gets the byte ranges of physical memory its levels
+   (`CreateTexture`): a 2D array or cube, all its mip levels (less the
+   ones `texture_quality` drops), in the host format. It also gets the byte ranges of physical memory its levels
    occupy (`ranges`, indexed by start address in `by_address`).
 4. **Load or reload** (`Upload`) when it isn't loaded or has been marked
    changed.
@@ -105,14 +109,34 @@ Layout (`GetLayout`, `Place`, `LevelEnd`):
 
 ## Uploads and staging
 
-Each frame in flight has a **32 MB** host-visible staging buffer
-(`kStagingSize`; the largest texture with its mips is ~21 MB). `Upload`
-needs room for the whole texture (every level and layer) or it is
-**deferred** to a later frame. On a first load the draw gets the
-placeholder meanwhile; on a reload it keeps the old contents. Staging is
-only written, never read back, because it may be write-combined memory.
-The copies are recorded with `Backend::UploadImage`. Uploads run on the
-render thread; no worker thread or GPU untiling is involved.
+Each frame in flight has a host-visible staging buffer (`StagingSize`):
+**32 MB** at every `texture_quality` (`--texture_staging_kb` sets another
+size, a diagnostic). `less-vram` first cut it to 16, 8 and 4 MB by quality,
+for a "largest texture ~21 MB" never seen loaded (the largest an attract race
+loads is 2.7 MB, a 2048x2048 DXT1 with its mips), but at 4 MB the garage's
+load deferred 1,044 textures and its car was drawn white for a moment; it's
+host-visible memory, not VRAM, so it went back to 32. Each new largest texture of 1 MB or more is
+logged ("the largest texture loaded so far"). `Upload` needs room for the
+whole texture (every level and layer) in what's left of the frame's
+staging or it is **deferred** to a later frame. On a first load the draw
+gets the placeholder meanwhile; on a reload it keeps the old contents.
+
+A texture bigger than all of a frame's staging is loaded in parts: a level
+and layer at a time, as many as fit each frame, from where the last frame
+stopped (`split_level`, `split_layer`), and drawn once every part is in. A
+reload in parts keeps drawing the old contents, with the parts written so
+far mixed in for those frames; a `memcpy` write during the parts starts
+them again from the top. A single level and layer bigger than all of a
+frame's staging gets a staging buffer of its own, destroyed once its frame
+is done. With `--texture_staging_kb=256` the attract race loads its larger
+textures this way, and its frames and state digest match the 16 MB build's (the size then).
+
+Staging is only written, never read back, because it may be
+write-combined memory. The copies are recorded with
+`Backend::UploadImage`. Uploads run on the render thread; no worker thread
+or GPU untiling is involved. Staging is GTT on Vulkan (RADV) and plain
+system memory on D3D11, not video memory: going from 32 to 16 MB a frame
+took GTT from 82 to 50 MiB in a 720p attract race.
 
 ### When a texture is reloaded
 
@@ -134,7 +158,11 @@ catch writes that weren't recorded, but don't use it: it breaks rendering.
   overlaps held textures that were written since they loaded, those
   textures are dead and retired.
 - **Retired textures** are destroyed once the frames in flight that may
-  still use them are done (`DestroyRetired`).
+  still use them are done (`DestroyRetired`). A hand-over (`HandOver`)
+  queues a record holding only the old views; it frees no memory, so
+  `DestroyRetired` reports a free to `gpu_memory` only for records that
+  hold an image (it used to count those too, and the resolve
+  destinations' count went negative).
 
 ## XPR textures
 
@@ -199,10 +227,177 @@ The merged course draws sample stage 0 and 1 textures from a 2D array per
 texture class ([draws.md](draws.md)). `LayerArrays::View` gets each
 layer's source with `TextureCache::GetImage`, which loads the texture as
 `GetView` does and returns its image, format, size, levels, swizzle and a
-**serial**. The serial changes on every load or reload. The array copies
-the image into its layer (`CopyImageLayer`, all levels) when the image or
-serial changes. `GetImage` refuses resolve destinations and cube or 3D
-textures. Array images count as `gpu_memory::Kind::kImage`.
+**serial**. The serial changes on every load or reload (every load gets a
+new one), so it alone says what a layer holds. The array copies the
+texture into its layer (`CopyImageLayer`, all levels) when the layer's
+serial isn't the texture's. `GetImage` refuses resolve destinations and
+cube or 3D textures. Array images count as
+`gpu_memory::Kind::kLayerArray`.
+
+### Stored once
+
+A texture copied into a layer (or found already up to date there) is then
+stored in the layer only (`TextureCache::MoveIntoLayer`): its own image is
+retired, and it **lives in the layer** (`Texture::home`, `home_layer`; the
+cache's `homes` map by array image and layer). Its views, for the draws
+that still sample it on its own (a material drawn unmerged: a group of
+one, a scrolling or animated material, `OwnCopyOf` shapes), are views of
+that one layer (`gpu::ViewDesc`'s `base_layer` and `layers`: Vulkan's
+`baseArrayLayer`, D3D11's `FirstArraySlice`, which Direct3D 10 views have
+too, so feature levels 10_0 and 10_1 take them). The cache's images were
+already 2D arrays of one layer, so the shaders and their bindings don't
+change. `GetImage` then answers the array's image and the layer
+(`in_layer`).
+
+Only a texture from memory with its base level (a reload writes every
+level), loaded, unchanged and with one layer moves in, and not one bigger
+than a frame's staging (its reload would be drawn from an empty image while
+its parts load). A texture already living in one layer that another layer
+also needs (two texture objects with the same words, or two classes) is
+copied from its layer; from the same array, it's first given its own image
+back, so a copy never reads and writes one image.
+
+The arrays keep the cache told where their layers go, outside a render
+pass:
+
+- Before a layer is written, the texture living there (another object's,
+  released) leaves it (`LeaveLayer`): it gets its own image again, a GPU
+  copy of the layer, since an XPR texture's data may be gone from memory.
+- When an array is made again (grown or trimmed), the textures in layers
+  past the new size leave them first, and those in the layers kept move to
+  the new image (`MoveArray`; their views are made again).
+- When an array is freed (its class empty), every texture still living in
+  it leaves (`LeaveArray`).
+- A reload (a `memcpy` write) gives the texture a new image of its own to
+  load into; the array copies it in again and it moves back.
+- A texture retired (a race end, its XPR released, overwritten) just
+  leaves the `homes` map; its layer is the array's.
+
+Views of a layer are retired by the cache (`frames in flight` frames)
+before the array's image goes (8 frames). The binding table's answers are
+asked again whenever a texture moves (the generations move).
+
+This took the renderer's texture count from 136 to 104 MB at `high` (the
+course's merged textures held once), and VRAM from 400-405 to 364-370 MiB
+in a 720p attract race. In a race the log shows "N textures stored only in
+their layer (M moved in, K copied back out)" in the `--log_memory_use`
+line below; at a race end the count drops with the textures freed.
+
+### Sizes and sweeps
+
+An array is made for its class's used layers (one past the highest layer a
+texture holds) and about a quarter more, a multiple of 4 (exactly the used
+layers up to 4), capped at the backend's `MaxArrayLayers`; it's made again
+larger when a texture gets a layer past it. There's no power-of-two
+rounding or 8-layer minimum any more.
+
+Arrays don't outlive their course. Every 60 frames, and at the first frame
+after `LayerArrays_RaceLeft()` (called beside `TextureCache_RaceLeft()`
+when a logic pass sees the game leave a race), `BeginFrame` sweeps the
+arrays against their classes:
+
+- A class with no texture left (every model that used it released, which
+  frees its groups and their layers) has its array destroyed.
+- An array whose used layers would fit in a quarter fewer layers is made
+  again at that size, its used layers copied over. Only top layers can go:
+  the layers in use are written into the course meshes' vertices.
+
+Either change waits until it has held for 300 frames (`kSettleFrames`), so
+a class that empties while the next course loads, or frees and takes
+layers, isn't rebuilt each time. Arrays capped after a failed grow are
+left until their retry. Replaced and freed images are destroyed 8 frames
+later, as before. An empty class is never drawn from (`SceneDraws`
+answers no view for a class with no texture), so freeing its array can't
+change a frame.
+
+**The sweep runs during races too** (left open, the user's call,
+2026-12-19). Classes empty and shrink as the course streams its sections, so
+arrays are trimmed and freed mid-race: a user's race at `low` logged 37
+trims and frees, each a copy into a new array (at most ~1 MB there) on the
+frame the sweep picks. No hitch was seen. The alternative considered
+instead: no sweep, arrays only growing, each freed at race end once its
+class has no texture left (no copies). Revisit it if the trims cause
+hitches.
+
+With `--log_memory_use`, every 5 s the log has "merged objects: arrays N,
+L layers (U in use), X MB; S textures stored only in their layer (M moved
+in, K copied back out); ... G grown, T trimmed, F freed", and, after
+any array was made, grown, trimmed or freed or a race ended, a line per
+array: "class N: BC1 512x512, 10 levels, 40 layers, 33 in use (up to
+layer 36), 6.7 MB". Each trim and free is logged too. These lines show
+whether a course's classes empty after a race.
+
+## Texture quality
+
+**`texture_quality`** (`itc.toml`, flag `--texture_quality`, default
+`"high"`): `high`, `medium` or `low`. It's read once at start; an unknown
+value logs a warning and uses `high`. A restart is needed to change it,
+because an XPR's data pages are given back after its textures upload, so
+kept textures can't be loaded again at another size.
+
+- **high**: no change; every image holds the fetch constant's whole chain.
+- **medium**: the top mip level is dropped (half the width and height,
+  about a quarter of the memory).
+- **low**: the top two levels are dropped.
+
+`QualitySkip(layout, format)` gives the number of levels dropped. It is a
+function of the fetch words alone, so every texture of a layer array's
+class (keyed by the words with the addresses masked) gets the same skip,
+and the arrays need no code of their own: they are sized from `GetImage`,
+which reports the smaller image (a texture stored in its layer is as small). A texture is eligible when it is:
+
+- loaded from memory (resolve destinations never are);
+- 2D with one layer, not a cube;
+- BC1, BC2, BC3, BC5 or 8888 (4444 is widened on load, and is what the
+  UI and sprites use);
+- mipped from a base level (min level 0), with enough levels for the skip.
+
+Each level is dropped only while the new top level stays at least 128
+pixels on its longer side and, for BC formats, a whole number of 4x4
+blocks (D3D11 decodes other BC sizes to RGBA8 on the CPU). That leaves out
+the UI, fonts, HUD, post effects, vinyls, plates and the lookup texture
+with no list: they are single-level, 4444 or small.
+
+Where it applies, all in `textures.cpp`, above `gpu::Backend` (so both
+backends, D3D11 feature levels 10_0 and 10_1 included, get it unchanged):
+
+- `CreateTexture` makes the image at `width >> skip` by `height >> skip`
+  with `max_level + 1 - skip` levels, and stores `skip` with the texture.
+  `layout` stays the guest's.
+- `Upload` starts at level `skip` and writes each level to the image's
+  level `level - skip`. Each level left is still read from its own place
+  in guest memory (`Place`, the packed mip tail included), so the dropped
+  levels are never read or untiled. Reloads after `memcpy` writes go
+  through the same `Upload`, so they skip the same levels. The texture's
+  `ranges` still cover the dropped levels, so a write there reloads it as
+  before.
+- `GetImage` reports the smaller size.
+- Samplers (`DescFromState`): the level range is moved down by the skip
+  (`min_lod` for a skipped texture is always 0; `max_lod` loses the skip).
+  The hardware picks levels from the image's own smaller size, so no LOD
+  bias is needed. `texture_filtering`'s choice is still made on the
+  guest's levels, as at `high`.
+
+No course or car shader uses `textureSize` or `texelFetch`, so a smaller
+image samples the same way. CPU untiling, staging use and the XPR preload
+shrink with the textures. The disk cache holds only shaders, so it doesn't
+interact.
+
+Measured 2026-12-19 (attract races, fdinfo VRAM, the final `less-vram`
+build, with the textures stored once and the smaller staging, since put
+back to 32 MB, which changes GTT, not VRAM; `main`
+before the branch measured 461-467 MiB at 1280x720 and 618-625 MiB at
+1920x1080):
+
+| `texture_quality` | 1280x720 | 1920x1080 | textures (renderer's count) | GTT |
+|---|---|---|---|---|
+| `high` | 363-370 MiB | 507-513 MiB | 104 MB, layer arrays 41 MB | 50 MiB |
+| `medium` | 271-276 MiB | 415-420 MiB | 39 MB, layer arrays 12 MB | 34 MiB |
+| `low` | 254-258 MiB | 397-402 MiB | 27 MB, layer arrays 5 MB | 26 MiB |
+
+The state digest is the same at every setting (the game logic doesn't see
+it); `high`'s frames are identical to before, and each setting's frames
+are identical with and without the textures stored once.
 
 ## Samplers and texture filtering
 

@@ -24,6 +24,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "xenos_types.h"
 #include "base/flags.h"
@@ -92,13 +93,9 @@ void OnPhysicalFreed(uint32_t address, uint32_t size) {
 
 namespace {
 
-// Per frame in flight: texture data on its way into images. A frame that
-// needs more defers the rest to the next frames (placeholders meanwhile).
-// Per frame in flight (host-visible: pinned system memory on a discrete
-// GPU); a texture that doesn't fit waits for the next frame. 32 MB since
-// docs/archived_docs/pc-renderer.md (64 before): the largest texture with its mips is
-// ~21 MB.
-constexpr uint64_t kStagingSize = 32u << 20;
+ITC_FLAG_INT32(texture_staging_kb, 0, "ITC",
+               "A diagnostic: the KB of texture upload staging per frame in flight; 0: by "
+               "--texture_quality (16 MB at high, 8 at medium, 4 at low)");
 
 uint32_t Log2Ceil(uint32_t v) {
   return v <= 1 ? 0 : 32 - std::countl_zero(v - 1);
@@ -261,6 +258,93 @@ bool GetLayout(const xenos::xe_gpu_texture_fetch_t& fetch, Layout& out) {
     out.packed_level = log2_size > 4 ? log2_size - 4 : 0;
   }
   return true;
+}
+
+ITC_FLAG_STRING(texture_quality, "high", "ITC",
+                "The size of the course's and the cars' textures, for less video memory: high "
+                "(as the game's files have them), medium (their largest mip level dropped: half "
+                "the width and height) or low (two levels dropped); never below 128 pixels on "
+                "the longer side, and only BC (DXT) and 8888 textures from memory with mips. "
+                "Read once at start-up");
+
+// --texture_quality, read once: how many top mip levels to drop (0, 1 or 2).
+uint32_t TextureQuality() {
+  static const uint32_t setting = [] {
+    const std::string& s = ITC_FLAG(texture_quality);
+    uint32_t levels = 0;
+    if (s == "medium") {
+      levels = 1;
+    } else if (s == "low") {
+      levels = 2;
+    } else if (s != "high") {
+      ITC_LOG_WARN("--texture_quality={}: not high, medium or low; high", s);
+    }
+    if (levels) {
+      ITC_LOG_INFO("native renderer: texture quality {}: up to {} top mip level{} dropped", s,
+                   levels, levels == 1 ? "" : "s");
+    }
+    return levels;
+  }();
+  return setting;
+}
+
+// Per frame in flight: texture data on its way into images (host-visible:
+// pinned system memory on a discrete GPU, plain memory on D3D11). A texture
+// that doesn't fit what's left of a frame's waits for the next frame
+// (placeholders meanwhile); one bigger than all of it is loaded over several
+// frames (Upload). 32 MB at every texture_quality, as before less-vram: the
+// branch's 16/8/4 MB (by quality) deferred over a thousand textures when the
+// garage loaded at 4 MB (the car drawn white for a moment). It's host-visible
+// memory, not VRAM. 64 MB before (docs/archived_docs/pc-renderer.md).
+uint64_t StagingSize() {
+  if (ITC_FLAG(texture_staging_kb) > 0) {
+    return uint64_t(ITC_FLAG(texture_staging_kb)) << 10;
+  }
+  return 32u << 20;
+}
+
+// No texture is made smaller than this on its longer side by the quality
+// setting.
+constexpr uint32_t kQualityFloor = 128;
+
+// How many top mip levels --texture_quality drops from a texture from memory
+// of this layout and format: its image starts at that level (CreateTexture,
+// Upload), and the levels above it are never read. A function of the fetch
+// words alone, so every texture of a texture array's class (keyed by the
+// words, texture_layers.cpp) gets the same. Only 2D textures with a base
+// level and mips, in BC1/2/3/5 or 8888 (4444 is widened on load, and is the
+// UI's and the sprites'), each level dropped only while the new top level
+// is at least kQualityFloor on its longer side and, for BC, a whole number
+// of blocks (D3D11 decodes other BC sizes to RGBA8 on the CPU). That leaves
+// out the UI, fonts, HUD, post effects, vinyls, plates and the lookup
+// texture without a list: they are single-level, 4444 or small. Resolve
+// destinations never get here (CreateTexture).
+uint32_t QualitySkip(const Layout& l, const Format& f) {
+  const uint32_t wanted = TextureQuality();
+  if (!wanted || l.cube || l.layers != 1 || l.min_level != 0 || !l.base_address ||
+      f.conversion != Conversion::kNone) {
+    return 0;
+  }
+  switch (f.format) {
+    case gpu::Format::kBC1:
+    case gpu::Format::kBC2:
+    case gpu::Format::kBC3:
+    case gpu::Format::kBC5:
+    case gpu::Format::kR8G8B8A8Unorm:
+      break;
+    default:
+      return 0;
+  }
+  uint32_t skip = 0;
+  while (skip < wanted && skip < l.max_level) {
+    const uint32_t width = l.width >> (skip + 1), height = l.height >> (skip + 1);
+    if (std::max(width, height) < kQualityFloor || !width || !height ||
+        width % f.block_width || height % f.block_height) {
+      break;
+    }
+    skip++;
+  }
+  return skip;
 }
 
 // Where a level packed into the mip tail sits in the tail's 32x32 tile, in
@@ -829,18 +913,32 @@ struct TextureCache::State {
   uint32_t frame = 0;
   uint64_t frame_number = 0;
   uint64_t staging_used = 0;
+  uint64_t staging_size = 0;  // a frame's (StagingSize)
+  uint64_t largest_needed = 0;  // the largest texture's bytes in staging so far
+  // Staging buffers of their own for texture levels bigger than a frame's
+  // staging (Upload), with the frame they were used in: destroyed once it's
+  // done.
+  std::vector<std::pair<uint64_t, gpu::Buffer*>> own_staging;
 
   struct Texture {
     TextureKey key{};
     Layout layout{};
     Format format{};
     xenos::Endian endian = xenos::Endian::kNone;
+    // Its own image; none while it lives in a texture array's layer (`home`,
+    // MoveIntoLayer: drawn from there, its own image let go).
     gpu::Image* object = nullptr;
+    gpu::Image* home = nullptr;
+    uint32_t home_layer = 0;
     uint64_t memory_size = 0;
     // With --log_gpu_memory: the second (State::now_s) it was last looked up
     // (with --native_renderer_cache_texture_bindings=false, last drawn).
     uint32_t last_drawn_s = 0;
     uint32_t levels = 0;
+    // Top mip levels left out by --texture_quality (QualitySkip): the
+    // image's level 0 is the guest's level `skip`. `layout` stays the
+    // guest's.
+    uint32_t skip = 0;
     bool loaded = false;
     // Moves with each upload (ImageInfo's serial).
     uint64_t serial = 0;
@@ -850,6 +948,14 @@ struct TextureCache::State {
     bool kept = false;
     // The library's memcpy wrote its memory since it was loaded: reload.
     bool changed = false;
+    // memcpy's writes into its memory so far (MarkWritten), and those when a
+    // load split over frames started: one since starts it again.
+    uint64_t writes = 0, split_writes = 0;
+    // A load split over frames (bigger than a frame's staging, Upload): the
+    // guest level + 1 and the layer it goes on from (0: none going on).
+    uint32_t split_level = 0, split_layer = 0;
+    // Its last load's bytes in staging (MoveIntoLayer leaves out split ones).
+    uint64_t staging_bytes = 0;
     // With verify_every_frame_: its memory's hash when loaded or last
     // checked, and when that was.
     uint64_t hash = 0;
@@ -877,6 +983,10 @@ struct TextureCache::State {
     std::chrono::steady_clock::time_point last_resolved{};
   };
   std::map<TextureKey, Texture> textures;
+  // Textures living in a texture array's layer (Texture::home), by the
+  // array's image and the layer.
+  std::map<std::pair<gpu::Image*, uint32_t>, TextureKey> homes;
+  uint64_t layer_leaves = 0;  // copied back out of a layer (TakeLayerLeaves)
   // Loaded textures' ranges by start address (with the longest range's
   // size, to find those overlapping a write), and memcpy's writes taken
   // this frame.
@@ -1004,6 +1114,14 @@ struct TextureCache::State {
   void LogWriteSummary();
 
   bool CreateTexture(Texture& texture);
+  // A texture from memory's own image's description (its size after
+  // --texture_quality's skip).
+  static gpu::ImageDesc OwnImageDesc(const Texture& texture);
+  // Its views retired (the image they view changes).
+  void RetireViews(Texture& texture);
+  // A texture living in a layer given its own image again: a copy of the
+  // layer (outside a render pass), or (copy false) an image to upload into.
+  bool LeaveHome(Texture& texture, bool copy);
   uint64_t Hash(const Texture& texture) const;
   gpu::View* GetSwizzledView(Texture& texture, uint32_t swizzle, gpu::ImageType natural);
   uint64_t upload_serial = 0;
@@ -1109,20 +1227,68 @@ void TextureCache::State::LogWriteSummary() {
   w = WriteStats{};
 }
 
-bool TextureCache::State::CreateTexture(Texture& t) {
+gpu::ImageDesc TextureCache::State::OwnImageDesc(const Texture& t) {
   const Layout& l = t.layout;
-  t.levels = t.resolved ? 1 : l.max_level + 1;
   gpu::ImageDesc desc;
   desc.type = t.resolved ? gpu::ImageType::k2D
               : l.cube   ? gpu::ImageType::kCube
                          : gpu::ImageType::k2DArray;
   desc.format = t.format.format;
-  desc.width = t.resolved ? t.host_width : l.width;
-  desc.height = t.resolved ? t.host_height : l.height;
+  desc.width = t.resolved ? t.host_width : std::max(l.width >> t.skip, 1u);
+  desc.height = t.resolved ? t.host_height : std::max(l.height >> t.skip, 1u);
   desc.layers = l.layers;
   desc.levels = t.levels;
   desc.usage = t.resolved ? gpu::kImageSampled | gpu::kImageColorTarget | gpu::kImageCopySource
                           : gpu::kImageSampled | gpu::kImageCopyDest | gpu::kImageCopySource;
+  return desc;
+}
+
+void TextureCache::State::RetireViews(Texture& t) {
+  Retired r{frame_number, gpu_memory::Kind::kTexture, nullptr, 0, {}};
+  for (const auto& [swizzle, view] : t.views) {
+    if (view) {
+      r.views.push_back(view);
+    }
+  }
+  t.views.clear();
+  if (!r.views.empty()) {
+    retired.push_back(std::move(r));
+  }
+}
+
+bool TextureCache::State::LeaveHome(Texture& t, bool copy) {
+  gpu::Image* image = backend->CreateImage(OwnImageDesc(t));
+  if (!image) {
+    ITC_LOG_ERROR("native renderer: couldn't create a {}x{} texture of format {} to take it out "
+                  "of its texture array's layer",
+                  std::max(t.layout.width >> t.skip, 1u), std::max(t.layout.height >> t.skip, 1u),
+                  int(t.format.format));
+    return false;
+  }
+  if (copy) {
+    layer_leaves++;
+    backend->Use(image, gpu::Usage::kUndefined);
+    backend->Use(image, gpu::Usage::kCopyDest);
+    backend->Use(t.home, gpu::Usage::kCopySource);
+    backend->CopyImageLayer(t.home, t.home_layer, image, 0, t.levels);
+    backend->Use(t.home, gpu::Usage::kSampled);
+    backend->Use(image, gpu::Usage::kSampled);
+  }
+  homes.erase({t.home, t.home_layer});
+  t.home = nullptr;
+  t.home_layer = 0;
+  RetireViews(t);
+  t.object = image;
+  t.memory_size = backend->MemorySize(image);
+  gpu_memory::Allocated(gpu_memory::Kind::kTexture, t.memory_size);
+  return true;
+}
+
+bool TextureCache::State::CreateTexture(Texture& t) {
+  const Layout& l = t.layout;
+  t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
+  t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
+  const gpu::ImageDesc desc = OwnImageDesc(t);
   if (desc.format == gpu::Format::kUndefined) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
@@ -1181,30 +1347,76 @@ bool TextureCache::State::Upload(Texture& t) {
   const Format& f = t.format;
   uint32_t out_bytes_per_block = f.conversion == Conversion::k4444To8888 ? 4 : f.bytes_per_block;
   uint32_t bytes_per_block_log2 = std::countr_zero(f.bytes_per_block);
-  uint32_t first_level = l.base_address ? 0 : 1;
+  // The levels --texture_quality drops (t.skip) aren't read: each level
+  // left is still read from its own place in guest memory (Place), and goes
+  // to the image's level `level - skip`.
+  const uint32_t skip = t.skip;
+  uint32_t first_level = std::max(l.base_address ? 0u : 1u, skip);
+  auto region_bytes = [&](uint32_t level) -> uint64_t {
+    uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
+    uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
+    return Align(w * h * out_bytes_per_block, 16);
+  };
 
   // The whole texture's size in staging, to fit it in one go.
   uint64_t needed = 0;
   for (uint32_t level = first_level; level <= l.max_level; level++) {
-    uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
-    uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
-    needed += Align(w * h * out_bytes_per_block, 16) * uint64_t(l.layers);
+    needed += region_bytes(level) * uint64_t(l.layers);
   }
-  if (staging_used + needed > kStagingSize) {
+  if (needed > largest_needed) {
+    largest_needed = needed;
+    if (needed >= (1u << 20)) {
+      ITC_LOG_INFO("native renderer: the largest texture loaded so far: {}x{}x{} format {}, "
+                   "levels {}-{}, {:.1f} MB in staging (a frame's staging {:.1f} MB)",
+                   l.width >> skip, l.height >> skip, l.layers, int(f.format), first_level - skip,
+                   l.max_level - skip, needed / 1048576.0, staging_size / 1048576.0);
+    }
+  }
+  // A texture bigger than a frame's staging (none in a race at 4 MB) is
+  // loaded a level and layer at a time over the next frames, as much as
+  // fits each frame, and drawn once all of it is in (a reload keeps drawing
+  // the old contents meanwhile, the levels written so far mixed in); a
+  // single level and layer bigger than all of a frame's staging gets a
+  // staging buffer of its own.
+  t.staging_bytes = needed;
+  const bool split = needed > staging_size;
+  if (!split && staging_used + needed > staging_size) {
     stats.deferred++;
+    return false;
+  }
+  uint32_t start_level = first_level, start_layer = 0;
+  if (split) {
+    if (t.split_level == 0 || t.split_writes != t.writes) {
+      // Starting (or its memory written since it started: from the top).
+      t.split_level = first_level + 1;  // (+1: 0 is "not started")
+      t.split_layer = 0;
+      t.split_writes = t.writes;
+    }
+    start_level = t.split_level - 1;
+    start_layer = t.split_layer;
+    if (staging_used + region_bytes(start_level) > staging_size &&
+        region_bytes(start_level) <= staging_size) {
+      stats.deferred++;
+      return false;
+    }
+  }
+  if (!t.object && !LeaveHome(t, false)) {
+    // Reloaded while living in a layer (only a texture with its base level
+    // does, so every level is written): an image of its own to load into.
     return false;
   }
   ScopedCost cost(g_frame_costs.texture_ns);
   debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
   g_frame_costs.textures++;
-  g_frame_costs.texture_bytes += needed;
 
   Frame& frame_data = frames[frame];
   std::vector<gpu::ImageUpload>& copies = upload_copies;
   std::vector<uint8_t>& row = upload_row;
   copies.clear();
   const bool expand = f.conversion == Conversion::k4444To8888;
-  for (uint32_t level = first_level; level <= l.max_level; level++) {
+  uint64_t staged = 0;
+  bool done = true;
+  for (uint32_t level = start_level; level <= l.max_level && done; level++) {
     Placement p = Place(l, f, level);
     uint32_t level_width = std::max(l.width >> level, 1u);
     uint32_t level_height = std::max(l.height >> level, 1u);
@@ -1212,12 +1424,39 @@ bool TextureCache::State::Upload(Texture& t) {
     uint32_t height_blocks = DivideUp(level_height, f.block_height);
     uint32_t row_bytes = width_blocks * f.bytes_per_block;
     uint32_t out_row_bytes = width_blocks * out_bytes_per_block;
+    const uint64_t bytes = region_bytes(level);
     if (l.tiled && row.size() < row_bytes) {
       row.resize(row_bytes);
     }
-    for (uint32_t layer = 0; layer < l.layers; layer++) {
+    for (uint32_t layer = level == start_level ? start_layer : 0; layer < l.layers; layer++) {
+      // A split load: what doesn't fit waits for the next frame; a level
+      // too big for any frame's staging, a buffer of its own.
+      gpu::Buffer* own_buffer = nullptr;
+      uint8_t* out;
+      if (split && staging_used + bytes > staging_size) {
+        if (bytes <= staging_size || !copies.empty()) {
+          t.split_level = level + 1;
+          t.split_layer = layer;
+          done = false;
+          break;
+        }
+        own_buffer = backend->CreateBuffer({bytes, gpu::kBufferCopySource, true});
+        if (!own_buffer) {
+          ITC_LOG_ERROR("native renderer: couldn't create a {:.1f} MB staging buffer for a "
+                        "texture level",
+                        bytes / 1048576.0);
+          t.split_level = level + 1;
+          t.split_layer = layer;
+          done = false;
+          break;
+        }
+        gpu_memory::Allocated(gpu_memory::Kind::kStaging, backend->MemorySize(own_buffer));
+        own_staging.push_back({frame_number, own_buffer});
+        out = backend->Mapped(own_buffer);
+      } else {
+        out = frame_data.staging_mapped + staging_used;
+      }
       uint32_t layer_address = p.address + layer * p.layer_stride;
-      uint8_t* out = frame_data.staging_mapped + staging_used;
       for (uint32_t y = 0; y < height_blocks; y++) {
         // A row swapped (and converted) while copied into staging: untiled
         // rows straight from physical memory, tiled ones gathered into `row`
@@ -1245,21 +1484,40 @@ bool TextureCache::State::Upload(Texture& t) {
         }
       }
       gpu::ImageUpload copy;
-      copy.offset = staging_used;
+      copy.offset = own_buffer ? 0 : staging_used;
       copy.row_texels = width_blocks * f.block_width;
       copy.rows = height_blocks * f.block_height;
-      copy.level = level;
+      copy.level = level - skip;
       copy.layer = layer;
       copy.width = level_width;
       copy.height = level_height;
+      staged += bytes;
+      if (own_buffer) {
+        backend->UploadImage(own_buffer, t.object, &copy, 1);
+        // The rest from the next frame on (this frame's staging used too).
+        t.split_level = layer + 1 < l.layers ? level + 1 : level + 2;
+        t.split_layer = layer + 1 < l.layers ? layer + 1 : 0;
+        if (t.split_level - 1 <= l.max_level) {
+          done = false;
+        }
+        break;
+      }
       copies.push_back(copy);
-      staging_used += Align(width_blocks * height_blocks * out_bytes_per_block, 16);
+      staging_used += bytes;
     }
   }
 
-  backend->UploadImage(frame_data.staging_object, t.object, copies.data(),
-                       uint32_t(copies.size()));
-  stats.loaded_bytes += needed;
+  if (!copies.empty()) {
+    backend->UploadImage(frame_data.staging_object, t.object, copies.data(),
+                         uint32_t(copies.size()));
+  }
+  g_frame_costs.texture_bytes += staged;
+  stats.loaded_bytes += staged;
+  if (!done) {
+    stats.deferred++;
+    return false;
+  }
+  t.split_level = 0;
   (t.loaded ? stats.reloaded : stats.loaded)++;
   t.loaded = true;
   t.serial = ++upload_serial;
@@ -1273,8 +1531,11 @@ bool TextureCache::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
   State& s = *state_;
   s.backend = &backend;
   s.frames.resize(frames_in_flight);
+  s.staging_size = StagingSize();
+  ITC_LOG_INFO("native renderer: texture staging {:.1f} MB per frame in flight",
+               s.staging_size / 1048576.0);
   for (State::Frame& f : s.frames) {
-    f.staging_object = backend.CreateBuffer({kStagingSize, gpu::kBufferCopySource, true});
+    f.staging_object = backend.CreateBuffer({s.staging_size, gpu::kBufferCopySource, true});
     if (!f.staging_object) {
       return false;
     }
@@ -1290,6 +1551,14 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
   s.frame = frame_index;
   s.frame_number++;
   s.staging_used = 0;
+  std::erase_if(s.own_staging, [&](const std::pair<uint64_t, gpu::Buffer*>& b) {
+    if (s.frame_number < b.first + s.frames.size()) {
+      return false;
+    }
+    gpu_memory::Freed(gpu_memory::Kind::kStaging, s.backend->MemorySize(b.second));
+    s.backend->DestroyBuffer(b.second);
+    return true;
+  });
   cache_bindings_ = ITC_FLAG(native_renderer_cache_texture_bindings);
   log_writes_ = ITC_FLAG(native_renderer_log_texture_writes);
   if (log_writes_) {
@@ -1536,6 +1805,10 @@ void TextureCache::State::RetireLoaded() {
 // Its image, memory and views are destroyed once the frames that may
 // use them are done; the caller drops it from the maps.
 void TextureCache::State::Retire(const Texture& t) {
+  if (t.home) {
+    // Its views of the layer go; the layer is the array's.
+    homes.erase({t.home, t.home_layer});
+  }
   // The image and its own views go with the object.
   Retired r{frame_number,
             t.resolved ? gpu_memory::Kind::kResolved : gpu_memory::Kind::kTexture,
@@ -1711,8 +1984,11 @@ void TextureCache::State::DestroyRetired() {
         image_views.erase(kept);
       }
       backend->DestroyImage(r.object);
+      // Only records holding an image: HandOver queues one with its old
+      // views alone (no image, no bytes), ~19 a frame in a race, which made
+      // the resolve destinations' count go negative.
+      gpu_memory::Freed(r.kind, r.memory_size);
     }
-    gpu_memory::Freed(r.kind, r.memory_size);
   }
   retired.erase(retired.begin(), due);
 }
@@ -1750,9 +2026,12 @@ void TextureCache::State::MarkWritten() {
     auto it = by_address.lower_bound(start > longest_range ? start - longest_range : 0);
     for (; it != by_address.end() && it->first < end; ++it) {
       auto& [size, texture] = it->second;
-      if (it->first + size > start && !texture->changed) {
-        texture->changed = true;
-        stats.marked++;
+      if (it->first + size > start) {
+        texture->writes++;
+        if (!texture->changed) {
+          texture->changed = true;
+          stats.marked++;
+        }
       }
     }
   }
@@ -1836,10 +2115,14 @@ bool TextureCache::GetImage(const uint32_t fetch_words[6], uint32_t fetch_consta
     return false;
   }
   const State::Texture& t = it->second;
-  out.image = t.object;
+  out.image = t.home ? t.home : t.object;
+  out.layer = t.home ? t.home_layer : 0;
+  out.in_layer = t.home != nullptr;
   out.format = t.format.format;
-  out.width = t.layout.width;
-  out.height = t.layout.height;
+  // The image's (smaller by --texture_quality's skip): texture arrays are
+  // sized from it.
+  out.width = std::max(t.layout.width >> t.skip, 1u);
+  out.height = std::max(t.layout.height >> t.skip, 1u);
   out.levels = t.levels;
   out.swizzle = uint32_t(ToFetch(fetch_words).swizzle);
   for (uint32_t i = 0; i < 4; i++) {
@@ -2077,12 +2360,140 @@ gpu::View* TextureCache::State::GetSwizzledView(Texture& t, uint32_t swizzle,
       }
       return view;
     }
-    view = backend->CreateView(t.object, desc);
+    gpu::Image* image = t.object;
+    if (t.home) {
+      // Living in a texture array's layer: a view of that layer alone.
+      image = t.home;
+      desc.base_layer = t.home_layer;
+      desc.layers = 1;
+    }
+    view = backend->CreateView(image, desc);
     if (view) {
       gpu_memory::Created(gpu_memory::Object::kImageView);
     }
   }
   return view;
+}
+
+bool TextureCache::MoveIntoLayer(const uint32_t fetch_words[6], uint64_t serial,
+                                 gpu::Image* array, uint32_t layer) {
+  State& s = *state_;
+  auto it = s.textures.find(KeyOf(fetch_words));
+  if (it == s.textures.end()) {
+    return false;
+  }
+  State::Texture& t = it->second;
+  // Only a texture from memory with its base level (so a reload writes every
+  // level of a new image, Upload), loaded and unchanged since the layer's
+  // copy, with an image of its own.
+  if (!t.object || t.home || t.resolved || t.handed || !t.loaded || t.changed ||
+      t.serial != serial || t.layout.cube || t.layout.layers != 1 || !t.layout.base_address ||
+      t.staging_bytes > s.staging_size) {
+    // (One loaded over several frames would be reloaded into an empty image
+    // drawn meanwhile.)
+    return false;
+  }
+  if (s.homes.contains({array, layer})) {
+    return false;  // (the caller lets the one there leave first)
+  }
+  // Its own image goes once no frame in flight can use it (with its views);
+  // the layer keeps the texels.
+  s.retired.push_back({s.frame_number, gpu_memory::Kind::kTexture, t.object, t.memory_size, {}});
+  s.RetireViews(t);
+  t.object = nullptr;
+  t.memory_size = 0;
+  t.home = array;
+  t.home_layer = layer;
+  s.homes.emplace(std::make_pair(array, layer), t.key);
+  generation_++;  // answers and last texture sets may hold its views
+  memory_generation_++;
+  return true;
+}
+
+void TextureCache::LeaveLayer(gpu::Image* array, uint32_t layer) {
+  State& s = *state_;
+  auto home = s.homes.find({array, layer});
+  if (home == s.homes.end()) {
+    return;
+  }
+  auto it = s.textures.find(home->second);
+  if (it == s.textures.end()) {
+    s.homes.erase(home);
+    return;
+  }
+  if (!s.LeaveHome(it->second, true)) {
+    // No image to copy into (memory short): the texture is left out; drawn
+    // again, it loads from memory if it can (its XPR's pages may be gone).
+    TextureKey key = it->first;
+    s.Retire(it->second);
+    for (const auto& [address, size] : it->second.ranges) {
+      auto [first, last] = s.by_address.equal_range(address);
+      for (auto at = first; at != last;) {
+        at = at->second.second == &it->second ? s.by_address.erase(at) : std::next(at);
+      }
+    }
+    s.textures.erase(key);
+  }
+  generation_++;
+  memory_generation_++;
+}
+
+void TextureCache::LeaveArray(gpu::Image* array) {
+  State& s = *state_;
+  std::vector<uint32_t> layers;
+  for (auto it = s.homes.lower_bound({array, 0}); it != s.homes.end() && it->first.first == array;
+       ++it) {
+    layers.push_back(it->first.second);
+  }
+  for (uint32_t layer : layers) {
+    LeaveLayer(array, layer);
+  }
+}
+
+void TextureCache::MoveArray(gpu::Image* array, gpu::Image* to, uint32_t layers) {
+  State& s = *state_;
+  std::vector<std::pair<uint32_t, TextureKey>> moved;
+  for (auto it = s.homes.lower_bound({array, 0}); it != s.homes.end() && it->first.first == array;) {
+    moved.emplace_back(it->first.second, it->second);
+    it = s.homes.erase(it);
+  }
+  for (const auto& [layer, key] : moved) {
+    auto it = s.textures.find(key);
+    if (it == s.textures.end()) {
+      continue;
+    }
+    State::Texture& t = it->second;
+    if (layer >= layers) {
+      // (LeaveLayer should have taken it out first.) The old array is still
+      // there until the frames in flight are done: copied out of it.
+      ITC_LOG_WARN("native renderer: a texture in layer {} of a texture array cut to {} layers",
+                   layer, layers);
+      if (!s.LeaveHome(t, true)) {
+        // Its views are of the old array, destroyed after the frames in
+        // flight: they go with it.
+        s.RetireViews(t);
+        t.home = nullptr;
+        t.home_layer = 0;
+        t.loaded = false;  // loaded again if its memory still holds it
+      }
+      continue;
+    }
+    s.RetireViews(t);
+    t.home = to;
+    s.homes.emplace(std::make_pair(to, layer), key);
+  }
+  if (!moved.empty()) {
+    generation_++;
+    memory_generation_++;
+  }
+}
+
+uint32_t TextureCache::TexturesInLayers() const {
+  return uint32_t(state_->homes.size());
+}
+
+uint64_t TextureCache::TakeLayerLeaves() {
+  return std::exchange(state_->layer_leaves, 0);
 }
 
 bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float scale,
@@ -2272,6 +2683,16 @@ bool TextureCache::HoldsHanded(const uint32_t fetch_words[6], float scale,
   return it != s.resolved.end() && it->second.handed && it->second.object == image;
 }
 
+void TextureCache::RetirePassImage(gpu::Image* image) {
+  State& s = *state_;
+  if (!image) {
+    return;
+  }
+  // DestroyRetired destroys its kept views (image_views) with it.
+  s.retired.push_back(
+      {s.frame_number, gpu_memory::Kind::kImage, image, s.backend->MemorySize(image), {}});
+}
+
 float TextureCache::ReaderScale(const uint32_t fetch_words[6]) const {
   const State& s = *state_;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
@@ -2347,9 +2768,12 @@ int TextureFiltering() {
 }
 
 // A sampler as the stage's state describes it, for a texture of these
-// levels (a cube map clamps to the edge).
+// levels (a cube map clamps to the edge). skip: the top levels
+// --texture_quality left out of its image (QualitySkip), whose level 0 is
+// the guest's level `skip`: the level range is moved down by it. The
+// hardware picks levels from the image's own (smaller) size, so no bias.
 gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uint32_t min_level,
-                               uint32_t max_level, bool base_level_only) {
+                               uint32_t max_level, bool base_level_only, uint32_t skip) {
   gpu::SamplerDesc desc;
   desc.mag_filter = state.mag_filter;
   desc.min_filter = state.min_filter;
@@ -2371,7 +2795,19 @@ gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uin
       desc.max_anisotropy = filtering >= 2 ? float(filtering) : 0.0f;
     }
   }
+  // After the filtering's choice (made on the guest's levels, as at high).
+  if (skip) {
+    desc.min_lod = float(min_level > skip ? min_level - skip : 0);
+    desc.max_lod = std::max(desc.min_lod, desc.max_lod - float(skip));
+  }
   return desc;
+}
+
+// QualitySkip for a fetch constant's texture (0 when it has no layout or
+// format we load).
+uint32_t QualitySkipOf(const xenos::xe_gpu_texture_fetch_t& fetch, const Layout& layout) {
+  Format format;
+  return GetFormat(fetch.format, format) ? QualitySkip(layout, format) : 0;
 }
 
 }  // namespace
@@ -2389,14 +2825,15 @@ gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
   }
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
   Layout layout;
-  uint32_t min_level = 0, max_level = 0;
+  uint32_t min_level = 0, max_level = 0, skip = 0;
   if (GetLayout(fetch, layout)) {
     min_level = layout.min_level;
     max_level = layout.max_level;
+    skip = QualitySkipOf(fetch, layout);
   }
   gpu::Sampler* sampler =
       SamplerFor(DescFromState(state, fetch.dimension == xenos::DataDimension::kCube, min_level,
-                               max_level, base_level_only_));
+                               max_level, base_level_only_, skip));
   last.slot = &state;
   last.state = state;
   std::memcpy(last.fetch, fetch_words, sizeof(last.fetch));
@@ -2417,7 +2854,8 @@ bool TextureCache::DescribeSampler(const render::SamplerState& state,
   min_level = had ? layout.min_level : 0;
   max_level = had ? layout.max_level : 0;
   cube = fetch.dimension == xenos::DataDimension::kCube;
-  desc = DescFromState(state, cube, min_level, max_level, base_level_only_);
+  desc = DescFromState(state, cube, min_level, max_level, base_level_only_,
+                       had ? QualitySkipOf(fetch, layout) : 0);
   return had;
 }
 

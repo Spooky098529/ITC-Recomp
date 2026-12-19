@@ -69,6 +69,7 @@ struct ViewObject {
   std::unique_ptr<ImageObject> copy;
   std::vector<ComPtr<ID3D11RenderTargetView>> copy_targets;  // level x layer
   uint64_t copied = 0;  // the image's generation copied
+  uint32_t base_layer = 0;  // the image's layer the copy's first layer is
 };
 
 struct BufferObject {
@@ -186,6 +187,7 @@ class Backend final : public gpu::Backend {
   uint32_t MaxArrayLayers() const override {
     return level_ >= D3D_FEATURE_LEVEL_11_0 ? 2048 : 512;
   }
+  std::string DescribeMemoryBudget() override;
   // Compute shaders and storage views (feature level 11_0 on): the gamma
   // pass.
   bool HasCompute() const { return level_ >= D3D_FEATURE_LEVEL_11_0; }
@@ -376,6 +378,12 @@ class Backend final : public gpu::Backend {
   const char* pixel_profile_ = "ps_5_0";
   ComPtr<IDXGISwapChain> swapchain_;
   ComPtr<ID3D11RenderTargetView> back_buffer_;
+  // The swapchain's buffers' bytes as reported to native::gpu_memory
+  // (UpdateBackBuffer), given back when they're made again.
+  uint64_t swapchain_bytes_ = 0;
+  // DescribeMemoryBudget's QueryVideoMemoryInfo (DXGI 1.4, Windows 10 on;
+  // null on Windows 7).
+  ComPtr<IDXGIAdapter3> adapter3_;
   Extent2D output_size_;
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
@@ -556,8 +564,11 @@ class Backend final : public gpu::Backend {
   ComPtr<ID3D11RasterizerState> own_rasterizer_;
   ComPtr<ID3D11DepthStencilState> no_depth_;
   ComPtr<ID3D11BlendState> no_blend_;
+  // The triangle fans' indices, made at the first fan drawn (Draw).
+  static constexpr UINT kFanIndexBytes = 4u << 20;
   ComPtr<ID3D11Buffer> fan_indices_;
   uint32_t fan_index_at_ = 0;
+  bool warned_fan_buffer_ = false;
   std::unique_ptr<ImageObject> resolve_temp_;
   std::unordered_set<uint32_t> log_swizzles_;
   void ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],

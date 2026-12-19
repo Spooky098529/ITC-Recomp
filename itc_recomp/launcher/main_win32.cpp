@@ -608,7 +608,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 10 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 11 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -618,6 +618,11 @@ class Window {
     y += kRow;
     Label(page, "Texture filtering", x + 12, y);
     Choice(page, "texture_filtering", "16x", kTextureFilteringChoices, field, y);
+    y += kRow;
+    // Read once when the game starts: a running game keeps its textures.
+    Label(page, "Texture quality", x + 12, y);
+    Choice(page, "texture_quality", "high", kTextureQualityChoices, field, y);
+    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
     y += kRow;
     Label(page, "Xbox 360 gamma", x + 12, y);
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);

@@ -382,20 +382,33 @@ uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur, const RecordCalls& call
     }
   }
   // --- The blur's chunk ---
+  // With --motion_blur off nothing draws or reads the velocities (the
+  // velocity draws are skipped in draws/shadows/shadows.cpp, the quad
+  // below), so their surfaces aren't bound, cleared or resolved: the
+  // renderer never makes their images (the 640x360 velocity target, its
+  // depth and the velocity texture). The render states stay, as later draws
+  // inherit them.
+  const bool blur_on = ITC_FLAG(motion_blur);
   const uint32_t draw = Header();
   // The velocities drawn into +8072 (with +8076's depth); the velocity draws
   // (Scenery::DrawArea's, ours: draws/shadows/shadows.h) carry their own
   // program, so shader pair 32 isn't set.
-  RecordTargets(mb.velocity_surface().address, mb.depth_surface().address);
+  if (blur_on) {
+    RecordTargets(mb.velocity_surface().address, mb.depth_surface().address);
+  }
   // Z enable, Z write on, Z function 6; the clear (render target 0, Z and
   // stencil: gray, 0.0, 0).
   Ops().RenderStates({{40, 1}, {48, 1}, {44, 6}});
   const double zero = Lfs(kZero);
-  Ops().Clear(49, 0x80808000, float(zero), 0);
+  if (blur_on) {
+    Ops().Clear(49, 0x80808000, float(zero), 0);
+  }
   End();
   // Resolved into +8064's texture; the frame into +8068's.
   const uint32_t velocities = Header();
-  RecordResolve(blur, HeaderOf(mb.velocity_texture()), 0, 0, false);
+  if (blur_on) {
+    RecordResolve(blur, HeaderOf(mb.velocity_texture()), 0, 0, false);
+  }
   End();
   const uint32_t scene = Header();
   RecordResolve(blur, HeaderOf(mb.frame_texture()), 0, 0xFFFFFFFDu, true);

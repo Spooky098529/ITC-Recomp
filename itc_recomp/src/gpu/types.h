@@ -119,11 +119,15 @@ enum class Format : uint8_t {
   kR32G32Uint,
   kR32G32B32Uint,
   kR32G32B32A32Uint,
-  kD32FloatS8Uint,
+  kD32FloatS8Uint,  // depth and stencil (unused since kD32Float)
   kBC1,  // RGBA
   kBC2,
   kBC3,
   kBC5,
+  // Depth alone, 32-bit float, no stencil: every depth target's (nothing
+  // tests or writes stencil). Kept last so the other values keep their
+  // numbers (pipeline keys hold them).
+  kD32Float,
 };
 
 enum class ImageType : uint8_t {
@@ -166,14 +170,19 @@ enum class Usage : uint8_t {
   kStorage,
 };
 
-// A view of all of an image's levels and layers, its components from
-// `swizzle` (the image's R, G, B or A, or a constant).
+// A view of all of an image's levels and of its layers from `base_layer`
+// (`layers` of them; 0: all the rest), its components from `swizzle` (the
+// image's R, G, B or A, or a constant). A range of layers only for a 2D
+// array view of a 2D array image (a texture array's layer seen as a texture
+// of its own, native/layer_arrays.h).
 enum class Swizzle : uint8_t { kR, kG, kB, kA, kZero, kOne };
 struct ViewDesc {
   ImageType type = ImageType::k2D;
   Swizzle swizzle[4] = {Swizzle::kR, Swizzle::kG, Swizzle::kB, Swizzle::kA};
   // A depth image's depth alone.
   bool depth_only = false;
+  uint32_t base_layer = 0;
+  uint32_t layers = 0;
 };
 
 // What a buffer may be used for (bits).

@@ -179,6 +179,16 @@ bool IsCompressed(Format format) {
          format == Format::kBC5;
 }
 
+// The swapchain's images' bytes, for gpu_memory: 4 a pixel.
+uint64_t SwapchainBytes(uint32_t images, VkExtent2D extent) {
+  return uint64_t(images) * extent.width * extent.height * 4;
+}
+
+bool IsDepth(Format format) {
+  return format == Format::kD32Float || format == Format::kD32FloatS8Uint;
+}
+bool HasStencil(Format format) { return format == Format::kD32FloatS8Uint; }
+
 }  // namespace
 
 // Texture descriptor sets (sets 2 and 3) in each of a frame's texture
@@ -390,12 +400,37 @@ bool Backend::CreateDevice() {
   queue_info.queueFamilyIndex = queue_family_;
   queue_info.queueCount = 1;
   queue_info.pQueuePriorities = &priority;
-  const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+  // VK_EXT_memory_budget, where the device has it: the driver's count of
+  // our memory and its budget, for the log (DescribeMemoryBudget).
+  uint32_t device_extension_count = 0;
+  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
+                                           nullptr);
+  std::vector<VkExtensionProperties> device_extensions(device_extension_count);
+  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
+                                           device_extensions.data());
+  device_extensions.resize(device_extension_count);
+  for (const VkExtensionProperties& extension : device_extensions) {
+    if (std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0) {
+      memory_budget_ = true;
+    }
+  }
+  if (memory_budget_) {
+    auto get_instance_proc_addr =
+        reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+    get_memory_properties2_ =
+        get_instance_proc_addr
+            ? reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties2>(
+                  get_instance_proc_addr(instance_, "vkGetPhysicalDeviceMemoryProperties2"))
+            : nullptr;
+    memory_budget_ = get_memory_properties2_ != nullptr;
+  }
+  const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+                              VK_EXT_MEMORY_BUDGET_EXTENSION_NAME};
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   info.pNext = &enabled;
   info.queueCreateInfoCount = 1;
   info.pQueueCreateInfos = &queue_info;
-  info.enabledExtensionCount = 1;
+  info.enabledExtensionCount = memory_budget_ ? 2 : 1;
   info.ppEnabledExtensionNames = extensions;
   if (VkResult result = vk::vkCreateDevice(physical_device_, &info, nullptr, &device_);
       result != VK_SUCCESS) {
@@ -602,6 +637,10 @@ bool Backend::CreateSwapchain() {
     vk::vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore);
   }
   swapchain_stale_ = false;
+  // The window system makes the images: counted as 4 bytes a pixel (the
+  // formats picked above), freed in DestroySwapchain.
+  native::gpu_memory::Allocated(native::gpu_memory::Kind::kSwapchain,
+                                SwapchainBytes(count, extent));
   ITC_LOG_INFO("native renderer: swapchain {}x{}, {} images, present mode {}", extent.width,
                extent.height, count, int(mode));
   return true;
@@ -616,6 +655,8 @@ void Backend::DestroySwapchain() {
     vk::vkDestroySemaphore(device_, semaphore, nullptr);
   }
   render_done_.clear();
+  native::gpu_memory::Freed(native::gpu_memory::Kind::kSwapchain,
+                            SwapchainBytes(uint32_t(swapchain_images_.size()), swapchain_extent_));
   swapchain_images_.clear();
   vk::vkDestroySwapchainKHR(device_, swapchain_, nullptr);
   swapchain_ = VK_NULL_HANDLE;
@@ -931,9 +972,10 @@ Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
   ImageObject& o = *object;
   o.desc = desc;
   o.format = vk_types::Format(desc.format);
-  const bool depth = desc.format == Format::kD32FloatS8Uint;
-  o.aspects = depth ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT
-                    : VK_IMAGE_ASPECT_COLOR_BIT;
+  const bool depth = IsDepth(desc.format);
+  o.aspects = HasStencil(desc.format) ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT
+              : depth                 ? VK_IMAGE_ASPECT_DEPTH_BIT
+                                      : VK_IMAGE_ASPECT_COLOR_BIT;
   const uint32_t layers = desc.layers;
   VkImageCreateInfo info{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
   info.flags = desc.type == ImageType::kCube ? VK_IMAGE_CREATE_CUBE_COMPATIBLE_BIT : 0;
@@ -1399,9 +1441,11 @@ VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule
   VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
   rendering.colorAttachmentCount = has_color ? 1 : 0;
   rendering.pColorAttachmentFormats = &color_format;
+  // Every depth target is kD32Float (native/passes.cpp): depth alone, no
+  // stencil attachment.
   rendering.depthAttachmentFormat =
-      key.depth ? vk_types::Format(Format::kD32FloatS8Uint) : VK_FORMAT_UNDEFINED;
-  rendering.stencilAttachmentFormat = rendering.depthAttachmentFormat;
+      key.depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED;
+  rendering.stencilAttachmentFormat = VK_FORMAT_UNDEFINED;
 
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
   info.pNext = &rendering;
@@ -1632,7 +1676,9 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
     depth_attachment = attachment(depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
     depth_attachment.clearValue.depthStencil = {depth.clear_depth, depth.clear_stencil};
     info.pDepthAttachment = &depth_attachment;
-    info.pStencilAttachment = &depth_attachment;
+    if (Object(depth.image).aspects & VK_IMAGE_ASPECT_STENCIL_BIT) {
+      info.pStencilAttachment = &depth_attachment;
+    }
   }
   {
     CallTimer timer_(10);
@@ -1746,10 +1792,15 @@ void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, boo
                                 bool clear_stencil) {
   const ImageObject& o = Object(image);
   VkClearDepthStencilValue value{depth, stencil};
-  VkImageSubresourceRange range{
-      VkImageAspectFlags((clear_depth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
-                         (clear_stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0)),
-      0, 1, 0, 1};
+  // A depth-only image's stencil isn't there: only its depth is cleared.
+  const VkImageAspectFlags aspects =
+      ((clear_depth ? VK_IMAGE_ASPECT_DEPTH_BIT : 0) |
+       (clear_stencil ? VK_IMAGE_ASPECT_STENCIL_BIT : 0)) &
+      o.aspects;
+  if (!aspects) {
+    return;
+  }
+  VkImageSubresourceRange range{aspects, 0, 1, 0, 1};
   vk::vkCmdClearDepthStencilImage(commands(), o.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                                   &value, 1, &range);
 }
@@ -1852,9 +1903,12 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
   info.format = o.format;
   info.components = {component(desc.swizzle[0]), component(desc.swizzle[1]),
                      component(desc.swizzle[2]), component(desc.swizzle[3])};
+  const uint32_t base_layer = std::min(desc.base_layer, o.desc.layers - 1);
+  const uint32_t layers =
+      desc.layers ? std::min(desc.layers, o.desc.layers - base_layer) : o.desc.layers - base_layer;
   info.subresourceRange = {desc.depth_only ? VkImageAspectFlags(VK_IMAGE_ASPECT_DEPTH_BIT)
                                            : o.aspects,
-                           0, o.desc.levels, 0, o.desc.layers};
+                           0, o.desc.levels, base_layer, layers};
   VkImageView view;
   if (vk::vkCreateImageView(device_, &info, nullptr, &view) != VK_SUCCESS) {
     return nullptr;
@@ -1914,8 +1968,33 @@ bool Backend::CanFilter(Format format) const {
   return properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
 }
 
+std::string Backend::DescribeMemoryBudget() {
+  if (!memory_budget_) {
+    return {};
+  }
+  VkPhysicalDeviceMemoryBudgetPropertiesEXT budget{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_BUDGET_PROPERTIES_EXT};
+  VkPhysicalDeviceMemoryProperties2 properties{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MEMORY_PROPERTIES_2};
+  properties.pNext = &budget;
+  get_memory_properties2_(physical_device_, &properties);
+  // The heaps summed by whether they're the GPU's own (device-local) or
+  // system memory it reaches (GTT); usage is this process's, the budget
+  // what the driver thinks it can have.
+  uint64_t used[2] = {}, budgets[2] = {};
+  const VkPhysicalDeviceMemoryProperties& memory = properties.memoryProperties;
+  for (uint32_t i = 0; i < memory.memoryHeapCount && i < VK_MAX_MEMORY_HEAPS; i++) {
+    const int local = (memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) ? 0 : 1;
+    used[local] += budget.heapUsage[i];
+    budgets[local] += budget.heapBudget[i];
+  }
+  return std::format("device-local {:.1f} MB used of {:.1f} MB budget; system {:.1f} MB used of "
+                     "{:.1f} MB budget (VK_EXT_memory_budget)",
+                     used[0] / 1048576.0, budgets[0] / 1048576.0, used[1] / 1048576.0,
+                     budgets[1] / 1048576.0);
+}
+
 uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
-  const bool depth = format == Format::kD32FloatS8Uint;
+  const bool depth = IsDepth(format);
   VkImageFormatProperties properties{};
   const VkImageUsageFlags usage =
       VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |

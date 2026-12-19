@@ -310,6 +310,14 @@ class Window : public QWidget {
                  Choice("msaa", "game", kMsaaChoices));
     form->addRow("Texture filtering",
                  Choice("texture_filtering", "16x", kTextureFilteringChoices));
+    // Read once when the game starts: a running game keeps its textures.
+    auto* quality = new QWidget;
+    auto* quality_layout = new QHBoxLayout(quality);
+    quality_layout->setContentsMargins(0, 0, 0, 0);
+    quality_layout->addWidget(Choice("texture_quality", "high", kTextureQualityChoices));
+    quality_layout->addWidget(new QLabel("(applies when the game next starts)"));
+    quality_layout->addStretch();
+    form->addRow("Texture quality", quality);
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
