@@ -23,6 +23,9 @@
 ITC_FLAG_BOOL(scene_ui_draws_black, false, "ITC",
               "A debugging aid for the UI's draws (docs/shader-rework-step4-hud.md): their "
               "vertex colors made black (their alpha kept)");
+ITC_FLAG_BOOL(filter_ui_sprites, true, "ITC",
+              "the HUD's and menus' 2D quads sampled with linear filtering where the game asks "
+              "for point (made for 1:1 pixels at 1280x720, blocky above it)");
 
 namespace draws::ui {
 
@@ -225,7 +228,9 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
     return;
   }
   if (texture) {
-    d.textures[0] = StageTexture(texture, q.texture_stage() != 0 ? 1 : 0);
+    // --filter_ui_sprites: point-sampled quads sampled linearly too.
+    const bool linear = q.texture_stage() != 0 || ITC_FLAG(filter_ui_sprites);
+    d.textures[0] = StageTexture(texture, linear ? 1 : 0);
   }
   if (count < 3) {
     return;
