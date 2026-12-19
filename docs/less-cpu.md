@@ -408,7 +408,8 @@ dropped: a profile of an uncapped attract race (2026-12-19, every thread)
 put the lifted functions at 0.09% of the CPU time. The race's hot paths
 are hand ports.
 
-1. **The game heap: first fit under one global mutex.** Medium-high, medium
+1. **Dropped (2026-12-19): not on the hot paths.** In the race profile `memory::Free` was 0.00% and `Alloc`, `Realloc` and `Take` had no samples; the game allocates at loading and in menus.
+   **The game heap: first fit under one global mutex.** Medium-high, medium
    confidence. `memory/heap.cpp:101-121` (`Take`), `:234-252` (`Alloc`):
    every guest allocation walks a `std::map` of free ranges from the start
    (small holes pile up at the front), erases and re-adds map nodes, and
