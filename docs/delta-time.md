@@ -1071,9 +1071,8 @@ Checked: the build, the unit tests (365, all pass), the attract race's
 state digest with the flag off against the baseline (equal on all 871
 ticks), an attract race with the flag on at 144 fps (no errors, 30 ticks a
 second; attract races don't reach replays). A race and its replay were
-driven after ("Replays" above: identical positions). Not checked yet: the
-theater (player 1, the second human, still plays the
-game's own records).
+driven after ("Replays" above: identical positions). Replays with the flag
+on, the theater's included, work (the user, 2026-12-19).
 
 ## Left for later
 
