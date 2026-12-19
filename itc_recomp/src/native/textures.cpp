@@ -93,13 +93,9 @@ void OnPhysicalFreed(uint32_t address, uint32_t size) {
 
 namespace {
 
-// Per frame in flight: texture data on its way into images. A frame that
-// needs more defers the rest to the next frames (placeholders meanwhile).
-// Per frame in flight (host-visible: pinned system memory on a discrete
-// GPU); a texture that doesn't fit waits for the next frame. 32 MB since
-// docs/archived_docs/pc-renderer.md (64 before): the largest texture with its mips is
-// ~21 MB.
-constexpr uint64_t kStagingSize = 32u << 20;
+ITC_FLAG_INT32(texture_staging_kb, 0, "ITC",
+               "A diagnostic: the KB of texture upload staging per frame in flight; 0: by "
+               "--texture_quality (16 MB at high, 8 at medium, 4 at low)");
 
 uint32_t Log2Ceil(uint32_t v) {
   return v <= 1 ? 0 : 32 - std::countl_zero(v - 1);
@@ -290,6 +286,30 @@ uint32_t TextureQuality() {
     return levels;
   }();
   return setting;
+}
+
+// Per frame in flight: texture data on its way into images (host-visible:
+// pinned system memory on a discrete GPU, plain memory on D3D11). A texture
+// that doesn't fit what's left of a frame's waits for the next frame
+// (placeholders meanwhile); one bigger than all of it is loaded over several
+// frames (Upload). 32 MB before (64 before that, docs/archived_docs/
+// pc-renderer.md), for a "largest texture ~21 MB" (a 2048x2048 8888 with its
+// mips) never seen loaded: the largest an attract race loads is 2.7 MB (a
+// 2048x2048 DXT1 with its mips; logged as "the largest texture loaded so
+// far"), so 16 MB holds several, and the smaller sizes at lower quality hold
+// the same textures made smaller.
+uint64_t StagingSize() {
+  if (ITC_FLAG(texture_staging_kb) > 0) {
+    return uint64_t(ITC_FLAG(texture_staging_kb)) << 10;
+  }
+  switch (TextureQuality()) {
+    case 0:
+      return 16u << 20;
+    case 1:
+      return 8u << 20;
+    default:
+      return 4u << 20;
+  }
 }
 
 // No texture is made smaller than this on its longer side by the quality
@@ -902,6 +922,12 @@ struct TextureCache::State {
   uint32_t frame = 0;
   uint64_t frame_number = 0;
   uint64_t staging_used = 0;
+  uint64_t staging_size = 0;  // a frame's (StagingSize)
+  uint64_t largest_needed = 0;  // the largest texture's bytes in staging so far
+  // Staging buffers of their own for texture levels bigger than a frame's
+  // staging (Upload), with the frame they were used in: destroyed once it's
+  // done.
+  std::vector<std::pair<uint64_t, gpu::Buffer*>> own_staging;
 
   struct Texture {
     TextureKey key{};
@@ -931,6 +957,14 @@ struct TextureCache::State {
     bool kept = false;
     // The library's memcpy wrote its memory since it was loaded: reload.
     bool changed = false;
+    // memcpy's writes into its memory so far (MarkWritten), and those when a
+    // load split over frames started: one since starts it again.
+    uint64_t writes = 0, split_writes = 0;
+    // A load split over frames (bigger than a frame's staging, Upload): the
+    // guest level + 1 and the layer it goes on from (0: none going on).
+    uint32_t split_level = 0, split_layer = 0;
+    // Its last load's bytes in staging (MoveIntoLayer leaves out split ones).
+    uint64_t staging_bytes = 0;
     // With verify_every_frame_: its memory's hash when loaded or last
     // checked, and when that was.
     uint64_t hash = 0;
@@ -1327,17 +1361,53 @@ bool TextureCache::State::Upload(Texture& t) {
   // to the image's level `level - skip`.
   const uint32_t skip = t.skip;
   uint32_t first_level = std::max(l.base_address ? 0u : 1u, skip);
+  auto region_bytes = [&](uint32_t level) -> uint64_t {
+    uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
+    uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
+    return Align(w * h * out_bytes_per_block, 16);
+  };
 
   // The whole texture's size in staging, to fit it in one go.
   uint64_t needed = 0;
   for (uint32_t level = first_level; level <= l.max_level; level++) {
-    uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
-    uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
-    needed += Align(w * h * out_bytes_per_block, 16) * uint64_t(l.layers);
+    needed += region_bytes(level) * uint64_t(l.layers);
   }
-  if (staging_used + needed > kStagingSize) {
+  if (needed > largest_needed) {
+    largest_needed = needed;
+    if (needed >= (1u << 20)) {
+      ITC_LOG_INFO("native renderer: the largest texture loaded so far: {}x{}x{} format {}, "
+                   "levels {}-{}, {:.1f} MB in staging (a frame's staging {:.1f} MB)",
+                   l.width >> skip, l.height >> skip, l.layers, int(f.format), first_level - skip,
+                   l.max_level - skip, needed / 1048576.0, staging_size / 1048576.0);
+    }
+  }
+  // A texture bigger than a frame's staging (none in a race at 4 MB) is
+  // loaded a level and layer at a time over the next frames, as much as
+  // fits each frame, and drawn once all of it is in (a reload keeps drawing
+  // the old contents meanwhile, the levels written so far mixed in); a
+  // single level and layer bigger than all of a frame's staging gets a
+  // staging buffer of its own.
+  t.staging_bytes = needed;
+  const bool split = needed > staging_size;
+  if (!split && staging_used + needed > staging_size) {
     stats.deferred++;
     return false;
+  }
+  uint32_t start_level = first_level, start_layer = 0;
+  if (split) {
+    if (t.split_level == 0 || t.split_writes != t.writes) {
+      // Starting (or its memory written since it started: from the top).
+      t.split_level = first_level + 1;  // (+1: 0 is "not started")
+      t.split_layer = 0;
+      t.split_writes = t.writes;
+    }
+    start_level = t.split_level - 1;
+    start_layer = t.split_layer;
+    if (staging_used + region_bytes(start_level) > staging_size &&
+        region_bytes(start_level) <= staging_size) {
+      stats.deferred++;
+      return false;
+    }
   }
   if (!t.object && !LeaveHome(t, false)) {
     // Reloaded while living in a layer (only a texture with its base level
@@ -1347,14 +1417,15 @@ bool TextureCache::State::Upload(Texture& t) {
   ScopedCost cost(g_frame_costs.texture_ns);
   debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
   g_frame_costs.textures++;
-  g_frame_costs.texture_bytes += needed;
 
   Frame& frame_data = frames[frame];
   std::vector<gpu::ImageUpload>& copies = upload_copies;
   std::vector<uint8_t>& row = upload_row;
   copies.clear();
   const bool expand = f.conversion == Conversion::k4444To8888;
-  for (uint32_t level = first_level; level <= l.max_level; level++) {
+  uint64_t staged = 0;
+  bool done = true;
+  for (uint32_t level = start_level; level <= l.max_level && done; level++) {
     Placement p = Place(l, f, level);
     uint32_t level_width = std::max(l.width >> level, 1u);
     uint32_t level_height = std::max(l.height >> level, 1u);
@@ -1362,12 +1433,39 @@ bool TextureCache::State::Upload(Texture& t) {
     uint32_t height_blocks = DivideUp(level_height, f.block_height);
     uint32_t row_bytes = width_blocks * f.bytes_per_block;
     uint32_t out_row_bytes = width_blocks * out_bytes_per_block;
+    const uint64_t bytes = region_bytes(level);
     if (l.tiled && row.size() < row_bytes) {
       row.resize(row_bytes);
     }
-    for (uint32_t layer = 0; layer < l.layers; layer++) {
+    for (uint32_t layer = level == start_level ? start_layer : 0; layer < l.layers; layer++) {
+      // A split load: what doesn't fit waits for the next frame; a level
+      // too big for any frame's staging, a buffer of its own.
+      gpu::Buffer* own_buffer = nullptr;
+      uint8_t* out;
+      if (split && staging_used + bytes > staging_size) {
+        if (bytes <= staging_size || !copies.empty()) {
+          t.split_level = level + 1;
+          t.split_layer = layer;
+          done = false;
+          break;
+        }
+        own_buffer = backend->CreateBuffer({bytes, gpu::kBufferCopySource, true});
+        if (!own_buffer) {
+          ITC_LOG_ERROR("native renderer: couldn't create a {:.1f} MB staging buffer for a "
+                        "texture level",
+                        bytes / 1048576.0);
+          t.split_level = level + 1;
+          t.split_layer = layer;
+          done = false;
+          break;
+        }
+        gpu_memory::Allocated(gpu_memory::Kind::kStaging, backend->MemorySize(own_buffer));
+        own_staging.push_back({frame_number, own_buffer});
+        out = backend->Mapped(own_buffer);
+      } else {
+        out = frame_data.staging_mapped + staging_used;
+      }
       uint32_t layer_address = p.address + layer * p.layer_stride;
-      uint8_t* out = frame_data.staging_mapped + staging_used;
       for (uint32_t y = 0; y < height_blocks; y++) {
         // A row swapped (and converted) while copied into staging: untiled
         // rows straight from physical memory, tiled ones gathered into `row`
@@ -1395,21 +1493,40 @@ bool TextureCache::State::Upload(Texture& t) {
         }
       }
       gpu::ImageUpload copy;
-      copy.offset = staging_used;
+      copy.offset = own_buffer ? 0 : staging_used;
       copy.row_texels = width_blocks * f.block_width;
       copy.rows = height_blocks * f.block_height;
       copy.level = level - skip;
       copy.layer = layer;
       copy.width = level_width;
       copy.height = level_height;
+      staged += bytes;
+      if (own_buffer) {
+        backend->UploadImage(own_buffer, t.object, &copy, 1);
+        // The rest from the next frame on (this frame's staging used too).
+        t.split_level = layer + 1 < l.layers ? level + 1 : level + 2;
+        t.split_layer = layer + 1 < l.layers ? layer + 1 : 0;
+        if (t.split_level - 1 <= l.max_level) {
+          done = false;
+        }
+        break;
+      }
       copies.push_back(copy);
-      staging_used += Align(width_blocks * height_blocks * out_bytes_per_block, 16);
+      staging_used += bytes;
     }
   }
 
-  backend->UploadImage(frame_data.staging_object, t.object, copies.data(),
-                       uint32_t(copies.size()));
-  stats.loaded_bytes += needed;
+  if (!copies.empty()) {
+    backend->UploadImage(frame_data.staging_object, t.object, copies.data(),
+                         uint32_t(copies.size()));
+  }
+  g_frame_costs.texture_bytes += staged;
+  stats.loaded_bytes += staged;
+  if (!done) {
+    stats.deferred++;
+    return false;
+  }
+  t.split_level = 0;
   (t.loaded ? stats.reloaded : stats.loaded)++;
   t.loaded = true;
   t.serial = ++upload_serial;
@@ -1423,8 +1540,11 @@ bool TextureCache::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
   State& s = *state_;
   s.backend = &backend;
   s.frames.resize(frames_in_flight);
+  s.staging_size = StagingSize();
+  ITC_LOG_INFO("native renderer: texture staging {:.1f} MB per frame in flight",
+               s.staging_size / 1048576.0);
   for (State::Frame& f : s.frames) {
-    f.staging_object = backend.CreateBuffer({kStagingSize, gpu::kBufferCopySource, true});
+    f.staging_object = backend.CreateBuffer({s.staging_size, gpu::kBufferCopySource, true});
     if (!f.staging_object) {
       return false;
     }
@@ -1440,6 +1560,14 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
   s.frame = frame_index;
   s.frame_number++;
   s.staging_used = 0;
+  std::erase_if(s.own_staging, [&](const std::pair<uint64_t, gpu::Buffer*>& b) {
+    if (s.frame_number < b.first + s.frames.size()) {
+      return false;
+    }
+    gpu_memory::Freed(gpu_memory::Kind::kStaging, s.backend->MemorySize(b.second));
+    s.backend->DestroyBuffer(b.second);
+    return true;
+  });
   cache_bindings_ = ITC_FLAG(native_renderer_cache_texture_bindings);
   log_writes_ = ITC_FLAG(native_renderer_log_texture_writes);
   if (log_writes_) {
@@ -1907,9 +2035,12 @@ void TextureCache::State::MarkWritten() {
     auto it = by_address.lower_bound(start > longest_range ? start - longest_range : 0);
     for (; it != by_address.end() && it->first < end; ++it) {
       auto& [size, texture] = it->second;
-      if (it->first + size > start && !texture->changed) {
-        texture->changed = true;
-        stats.marked++;
+      if (it->first + size > start) {
+        texture->writes++;
+        if (!texture->changed) {
+          texture->changed = true;
+          stats.marked++;
+        }
       }
     }
   }
@@ -2265,7 +2396,10 @@ bool TextureCache::MoveIntoLayer(const uint32_t fetch_words[6], uint64_t serial,
   // level of a new image, Upload), loaded and unchanged since the layer's
   // copy, with an image of its own.
   if (!t.object || t.home || t.resolved || t.handed || !t.loaded || t.changed ||
-      t.serial != serial || t.layout.cube || t.layout.layers != 1 || !t.layout.base_address) {
+      t.serial != serial || t.layout.cube || t.layout.layers != 1 || !t.layout.base_address ||
+      t.staging_bytes > s.staging_size) {
+    // (One loaded over several frames would be reloaded into an empty image
+    // drawn meanwhile.)
     return false;
   }
   if (s.homes.contains({array, layer})) {

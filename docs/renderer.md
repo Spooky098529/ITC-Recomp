@@ -460,6 +460,13 @@ idle), the same attract race measures about 400-405 MiB of VRAM at
 the same state digest and frames. The renderer's `GPU` total there is
 ~386 MB, against the driver's ~403 MB device-local.
 
+Then the course's merged textures were stored once, in their layer arrays
+only ([textures.md](textures.md), "Stored once"), and the texture staging
+went from 32 to 16 MB a frame in flight (8 at `texture_quality = "medium"`,
+4 at `low`; "Uploads and staging" there): about 364-370 MiB of VRAM and
+50 MiB of GTT at 1280x720, the renderer's `GPU` total ~354 MB (textures
+104 MB, from 136), again with the same state digest and frames.
+
 **The "GPU memory:" line** (with `--log_memory_use` or `--log_gpu_memory`)
 counts what the renderer made, by kind, each with its MB and its number of
 allocations in parentheses, in two totals:

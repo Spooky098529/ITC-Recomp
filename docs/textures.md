@@ -109,14 +109,33 @@ Layout (`GetLayout`, `Place`, `LevelEnd`):
 
 ## Uploads and staging
 
-Each frame in flight has a **32 MB** host-visible staging buffer
-(`kStagingSize`; the largest texture with its mips is ~21 MB). `Upload`
-needs room for the whole texture (every level and layer) or it is
-**deferred** to a later frame. On a first load the draw gets the
-placeholder meanwhile; on a reload it keeps the old contents. Staging is
-only written, never read back, because it may be write-combined memory.
-The copies are recorded with `Backend::UploadImage`. Uploads run on the
-render thread; no worker thread or GPU untiling is involved.
+Each frame in flight has a host-visible staging buffer (`StagingSize`):
+**16 MB** at `texture_quality = "high"`, 8 MB at `medium`, 4 MB at `low`
+(`--texture_staging_kb` sets another size, a diagnostic). It was 32 MB,
+for a "largest texture ~21 MB" (a 2048x2048 8888 with its mips) that was
+never seen loaded: the largest an attract race loads is 2.7 MB (a
+2048x2048 DXT1 with its mips). Each new largest texture of 1 MB or more is
+logged ("the largest texture loaded so far"). `Upload` needs room for the
+whole texture (every level and layer) in what's left of the frame's
+staging or it is **deferred** to a later frame. On a first load the draw
+gets the placeholder meanwhile; on a reload it keeps the old contents.
+
+A texture bigger than all of a frame's staging is loaded in parts: a level
+and layer at a time, as many as fit each frame, from where the last frame
+stopped (`split_level`, `split_layer`), and drawn once every part is in. A
+reload in parts keeps drawing the old contents, with the parts written so
+far mixed in for those frames; a `memcpy` write during the parts starts
+them again from the top. A single level and layer bigger than all of a
+frame's staging gets a staging buffer of its own, destroyed once its frame
+is done. With `--texture_staging_kb=256` the attract race loads its larger
+textures this way, and its frames and state digest match the 16 MB build's.
+
+Staging is only written, never read back, because it may be
+write-combined memory. The copies are recorded with
+`Backend::UploadImage`. Uploads run on the render thread; no worker thread
+or GPU untiling is involved. Staging is GTT on Vulkan (RADV) and plain
+system memory on D3D11, not video memory: going from 32 to 16 MB a frame
+took GTT from 82 to 50 MiB in a 720p attract race.
 
 ### When a texture is reloaded
 
@@ -230,7 +249,9 @@ change. `GetImage` then answers the array's image and the layer
 (`in_layer`).
 
 Only a texture from memory with its base level (a reload writes every
-level), loaded, unchanged and with one layer moves in. A texture already living in one layer that another layer
+level), loaded, unchanged and with one layer moves in, and not one bigger
+than a frame's staging (its reload would be drawn from an empty image while
+its parts load). A texture already living in one layer that another layer
 also needs (two texture objects with the same words, or two classes) is
 copied from its layer; from the same array, it's first given its own image
 back, so a copy never reads and writes one image.
