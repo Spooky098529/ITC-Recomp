@@ -20,7 +20,7 @@ Small, local fixes with a likely payoff:
 - D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1).
 - D3D11's per-draw vertex-info update nobody reads (D3D11 2).
 - SDL's 1 ms gamepad polling (Threads 6).
-- `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 4; done).
+- `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 2; done).
 
 Larger structural wins:
 
@@ -402,6 +402,12 @@ Clean: `race_update`, `race_overlays/updates.cpp`, `matrix_math`,
 
 ## CPU: core runtime and lifted code
 
+The lifted code's own patterns (dead register saves and restores, stack
+accesses through the slow translation path, float-mode switches) were
+dropped: a profile of an uncapped attract race (2026-12-19, every thread)
+put the lifted functions at 0.09% of the CPU time. The race's hot paths
+are hand ports.
+
 1. **The game heap: first fit under one global mutex.** Medium-high, medium
    confidence. `memory/heap.cpp:101-121` (`Take`), `:234-252` (`Alloc`):
    every guest allocation walks a `std::map` of free ranges from the start
@@ -409,61 +415,39 @@ Clean: `race_update`, `race_overlays/updates.cpp`, `matrix_math`,
    inserts into a `blocks` `unordered_map`, all host mallocs. Fix:
    size-class free lists (16-256 B) in front, the block size in a header or
    flat table. Profile the allocation rate first.
-2. **Dead register saves and restores in lifted prologues and epilogues.**
-   Medium, high confidence. E.g. `lifted/batch_029.cpp` `f820A9CF8`
-   (~line 316): `mflr r12` becomes `r12 = 0` and is still stored. Across the
-   batches: ~1,713 `std` saves, ~1,751 `ld` restores, ~1,321 LR saves,
-   ~1,380 LR restores, ~240 FPR pairs. Each is a translated, byte-swapped
-   stack access the compiler can't drop. Fix: `tools/lift.py` drops saves of
-   nonvolatile registers and LR (and their restores) when the registers are
-   C++ locals.
-3. **Every stack access takes the slow translation path.** Medium, high
-   confidence. `guest.h:182-250`: stacks are blobs in handle space, so each
-   r1-relative access does `IsPhysical`, `IsHandle` and `BlobBytes` (a
-   global table load, an index, 3 compares); the heap's path is one compare.
-   ~5.6k r1-relative sites. Fix: thread stacks in the heap block, or check
-   the handle range first.
-4. **Done (2026-12-19): compiled out of release builds.**
+2. **Done (2026-12-19): compiled out of release builds.**
    **`ITC_NATIVE_RUNNING` reads a `thread_local` on every call (checked).**
    Low-medium (Windows). `base/log.h:91-100` reads
    `base::log_detail::in_harness` at 12,479 sites, the top of every lifted
    function and hand port. Fix: one static flag without the harness split,
    or compile it out of release builds.
-5. **Redundant `StackBytes` `thread_local` reads.** Low-medium.
+3. **Redundant `StackBytes` `thread_local` reads.** Low-medium.
    `guest::Pointer` (`guest.h:162`, ~2,034 `lvx`/`stvx` sites) and
    `PlainRangeOther` (`memory/mapping.cpp:158`) call `StackBytes` before
    `BlobBytes`, which already covers stacks (`HandleBytes`, `guest.h:117-125`,
    dropped it for that reason). Remove them.
-6. **Float-mode switches in lifted code.** Medium in mixed scalar and vector
-   math, medium confidence. 3,255 `lifted::ScalarFloatMode` /
-   `VectorFloatMode` calls (`lifted/lifted.cpp:95-107`): a `stmxcsr` each, a
-   `ldmxcsr` per switch (~8 in one short function around `batch_029.cpp`
-   200-290; slow on Zen and K10), and a `t_rounds_to_nearest` TLS write.
-   Modes are also set before `lfd`/`stfd`, which don't depend on them. Fix in
-   `lift.py`: track the mode per basic block; skip it for plain loads and
-   stores.
-7. **The Windows frame cap spins 1-2 ms (checked).** Medium on Windows.
+4. **The Windows frame cap spins 1-2 ms (checked).** Medium on Windows.
    `frame_pacing/time_step.cpp:236-262`: at 144 fps, 1 ms of a 6.9 ms frame
    is ~14% of the main thread's core (2 ms on the Windows 7 path; the compat
    build calls `SwitchToThread` instead of spinning). Linux uses
    `sleep_until`. Fix: spin 0.25-0.5 ms, or measure the timer's overshoot
    and adapt.
-8. **`KeDelayExecutionThread` timer granularity on Windows 10+.** Low, low
+5. **`KeDelayExecutionThread` timer granularity on Windows 10+.** Low, low
    confidence. `threads/events.cpp:382-389`: the game's short sleeps may
    round to 15.6 ms (same `timeBeginPeriod` gap as D3D11 1). Depends on who
    calls it (lifted `sub_82296F48`, probably `SleepEx`).
-9. **`NoteRaw` probes a hash table on every raw handle access, logging
+6. **`NoteRaw` probes a hash table on every raw handle access, logging
    off.** Low. `memory/host_copy.cpp:452-477`, from `RawObject` and
    `RangeObject`: a 128 KB atomic table until 4,096 sites are seen. Gate it
    on `LogEnabled(kWarn)`.
-10. **Compat only: `vperm` falls to simde's scalar `pshufb`.** Low-medium.
-    `lifted/vector_helpers.h:136-141`, 134 sites: two
-    `simde_mm_shuffle_epi8` calls whose masks aren't `VectorMaskL` rows, plus
-    simde's `blendv_epi8` fallback. `simde_mm_dp_ps` (225 sites) also falls
-    back. Fix: a dedicated SSE2 `vperm`, if those functions are hot.
-11. **`volatile` on heap-path loads and stores** (`guest.h:227-342`) blocks
-    merging of ~55k lifted accesses. Low; dropping it risks hoisting loads
-    out of polling loops, so only with `lift.py` marking those sites.
+7. **Compat only: `vperm` falls to simde's scalar `pshufb`.** Low-medium.
+   `lifted/vector_helpers.h:136-141`, 134 sites: two
+   `simde_mm_shuffle_epi8` calls whose masks aren't `VectorMaskL` rows, plus
+   simde's `blendv_epi8` fallback. `simde_mm_dp_ps` (225 sites) also falls
+   back. Fix: a dedicated SSE2 `vperm`, if those functions are hot.
+8. **`volatile` on heap-path loads and stores** (`guest.h:227-342`) blocks
+   merging of ~55k lifted accesses. Low; dropping it risks hoisting loads
+   out of polling loops, so only with `lift.py` marking those sites.
 
 Clean: the dispatch table (open addressing, multiply-shift hash;
 `TryDirect` is a switch); import calls resolved once; logging checks the
