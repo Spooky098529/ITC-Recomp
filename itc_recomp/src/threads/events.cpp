@@ -7,8 +7,15 @@
 // semaphore), its signal state (+4, big-endian; a semaphore's count) and a
 // semaphore's limit (+0x10). Events made by handle (NtCreateEvent) are host
 // records under handles of ours (threads/handles.h). One host mutex guards
-// them all and one condition variable wakes every waiter on any signal; a
-// waiter checks its objects again.
+// them all.
+//
+// Wakeups go to the waiters of the object signaled, not to every blocked
+// thread: each wait puts a Waiter record (on its own stack: its condition
+// variable and the objects it waits on) in State's list while it sleeps, and
+// a set or release wakes the waiters whose objects include that object (an
+// object is its guest address, or its host event). A woken waiter checks its
+// objects again and consumes as before. Checks, registration and sets all
+// happen under the one mutex, so no wakeup is lost.
 //
 // What isn't ours went to the SDK (lifted::ImportFromSdk): waits on other
 // objects (threads), on SDK handles, named events. Logged, then (since E2:
@@ -22,6 +29,7 @@
 #include "guest.h"
 
 #include <chrono>
+#include <cstddef>
 #include <condition_variable>
 #include <iterator>
 #include <mutex>
@@ -52,11 +60,13 @@ struct HostEvent {
   int32_t state;
 };
 
+struct Waiter;
+
 struct State {
   std::mutex mutex;
-  std::condition_variable signaled;
   std::unordered_map<uint32_t, HostEvent> events;  // by handle
   uint32_t next_handle = kEventHandleBase;
+  Waiter* waiters = nullptr;  // the threads asleep in Wait, a doubly linked list
 };
 
 State& Get() {
@@ -81,6 +91,11 @@ struct Object {
     }
   }
   bool Signaled() const { return Signal() > 0; }
+  // The same object: the guest address for guest objects, the host event for
+  // ours by handle.
+  bool Is(const Object& other) const {
+    return address == other.address && event == other.event;
+  }
   // A satisfied wait's effect: an auto-reset event resets, a semaphore's
   // count drops.
   void Consume() {
@@ -130,27 +145,100 @@ std::optional<std::chrono::steady_clock::time_point> Deadline(uint32_t pointer) 
   return now + std::chrono::duration_cast<std::chrono::steady_clock::duration>(Ticks(left));
 }
 
+// A thread asleep in Wait: on its stack, in State's list (under the mutex)
+// from before its first sleep until it returns.
+struct Waiter {
+  std::condition_variable wake;
+  const Object* objects;
+  size_t count;
+  Waiter* previous = nullptr;
+  Waiter* next = nullptr;
+
+  bool WaitsOn(const Object& object) const {
+    for (size_t i = 0; i < count; i++) {
+      if (objects[i].Is(object)) {
+        return true;
+      }
+    }
+    return false;
+  }
+};
+
+// Puts a waiter in State's list for its lifetime once Add is called; the
+// destructor takes it out on every way out of Wait. Both under the mutex.
+class WaiterRegistration {
+ public:
+  WaiterRegistration(State& state, Waiter& waiter) : state_(state), waiter_(waiter) {}
+  WaiterRegistration(const WaiterRegistration&) = delete;
+  WaiterRegistration& operator=(const WaiterRegistration&) = delete;
+  ~WaiterRegistration() {
+    if (!added_) {
+      return;
+    }
+    if (waiter_.previous) {
+      waiter_.previous->next = waiter_.next;
+    } else {
+      state_.waiters = waiter_.next;
+    }
+    if (waiter_.next) {
+      waiter_.next->previous = waiter_.previous;
+    }
+  }
+  void Add() {
+    if (added_) {
+      return;
+    }
+    added_ = true;
+    waiter_.previous = nullptr;
+    waiter_.next = state_.waiters;
+    if (state_.waiters) {
+      state_.waiters->previous = &waiter_;
+    }
+    state_.waiters = &waiter_;
+  }
+
+ private:
+  State& state_;
+  Waiter& waiter_;
+  bool added_ = false;
+};
+
+// After `object`'s signal went up, under the mutex: wakes every waiter whose
+// objects include it (a released semaphore or a notification event can
+// satisfy several; each checks again and consumes as it would have).
+void WakeWaitersOf(State& state, const Object& object) {
+  for (Waiter* waiter = state.waiters; waiter; waiter = waiter->next) {
+    if (waiter->WaitsOn(object)) {
+      waiter->wake.notify_one();
+    }
+  }
+}
+
 // Waits for all (`all`) or any of `objects`; the status (0 + the index for
 // any; kStatusTimeout).
-uint32_t Wait(std::vector<Object>& objects, bool all,
+uint32_t Wait(Object* objects, size_t count, bool all,
               std::optional<std::chrono::steady_clock::time_point> deadline) {
   State& state = Get();
   std::unique_lock lock(state.mutex);
+  Waiter waiter;
+  waiter.objects = objects;
+  waiter.count = count;
+  WaiterRegistration registration(state, waiter);
   bool timed_out = false;
   for (;;) {
     if (all) {
       bool ready = true;
-      for (const Object& object : objects) {
-        ready = ready && object.Signaled();
+      for (size_t i = 0; i < count; i++) {
+        ready = ready && objects[i].Signaled();
       }
       if (ready) {
-        for (Object& object : objects) {
-          object.Consume();
+        for (size_t i = 0; i < count; i++) {
+          objects[i].Consume();
         }
         return kStatusSuccess;
       }
     } else {
-      for (size_t i = 0; i < objects.size(); i++) {
+      for (size_t i = 0; i < count; i++) {
         if (objects[i].Signaled()) {
           objects[i].Consume();
           return kStatusSuccess + uint32_t(i);
@@ -160,9 +248,10 @@ uint32_t Wait(std::vector<Object>& objects, bool all,
     if (timed_out) {
       return kStatusTimeout;
     }
+    registration.Add();  // before the first sleep, still under the mutex
     if (!deadline) {
-      state.signaled.wait(lock);
-    } else if (state.signaled.wait_until(lock, *deadline) == std::cv_status::timeout) {
+      waiter.wake.wait(lock);
+    } else if (waiter.wake.wait_until(lock, *deadline) == std::cv_status::timeout) {
       timed_out = true;  // one last look first
     }
   }
@@ -176,21 +265,15 @@ std::optional<Object> GuestObject(uint32_t address) {
   return Object{address, nullptr};
 }
 
-void Notify() {
-  Get().signaled.notify_all();
-}
-
 // KeSetEvent(event, increment, wait): the previous state.
 lifted::Result SetEvent(const lifted::Args& args) {
   ITC_NATIVE_RUNNING("import KeSetEvent");
   Object object{uint32_t(args.r[0]), nullptr};
-  int32_t previous;
-  {
-    std::lock_guard lock(Get().mutex);
-    previous = object.Signal();
-    object.SetSignal(1);
-  }
-  Notify();
+  State& state = Get();
+  std::lock_guard lock(state.mutex);
+  const int32_t previous = object.Signal();
+  object.SetSignal(1);
+  WakeWaitersOf(state, object);
   return {uint32_t(previous), 0.0};
 }
 
@@ -222,19 +305,17 @@ lifted::Result ReleaseSemaphore(const lifted::Args& args) {
   const uint32_t address = uint32_t(args.r[0]);
   const int32_t adjustment = int32_t(uint32_t(args.r[2]));
   Object object{address, nullptr};
-  int32_t previous;
-  {
-    std::lock_guard lock(Get().mutex);
-    previous = object.Signal();
-    const int32_t limit = int32_t(guest::LoadU32(address + kSemaphoreLimit));
-    if (adjustment > 0 && int64_t(previous) + adjustment <= limit) {
-      object.SetSignal(previous + adjustment);
-    } else {
-      ITC_LOG_ERROR("threads: semaphore {:08X} released past its limit ({} + {} > {})", address,
-                    previous, adjustment, limit);
-    }
+  State& state = Get();
+  std::lock_guard lock(state.mutex);
+  const int32_t previous = object.Signal();
+  const int32_t limit = int32_t(guest::LoadU32(address + kSemaphoreLimit));
+  if (adjustment > 0 && int64_t(previous) + adjustment <= limit) {
+    object.SetSignal(previous + adjustment);
+    WakeWaitersOf(state, object);
+  } else {
+    ITC_LOG_ERROR("threads: semaphore {:08X} released past its limit ({} + {} > {})", address,
+                  previous, adjustment, limit);
   }
-  Notify();
   return {uint32_t(previous), 0.0};
 }
 
@@ -247,8 +328,7 @@ lifted::Result WaitForSingleObject(const lifted::Args& args) {
     return lifted::ImportFromSdk(__imp__KeWaitForSingleObject, args);
   }
   ITC_NATIVE_RUNNING("import KeWaitForSingleObject");
-  std::vector<Object> objects{*object};
-  return {Wait(objects, true, Deadline(uint32_t(args.r[4]))), 0.0};
+  return {Wait(&*object, 1, true, Deadline(uint32_t(args.r[4]))), 0.0};
 }
 
 // KeWaitForMultipleObjects(count, objects, type (0 all, 1 any), reason,
@@ -256,7 +336,18 @@ lifted::Result WaitForSingleObject(const lifted::Args& args) {
 lifted::Result WaitForMultipleObjects(const lifted::Args& args) {
   const uint32_t count = uint32_t(args.r[0]);
   const uint32_t list = uint32_t(args.r[1]);
-  std::vector<Object> objects;
+  // The 360's limit (MAXIMUM_WAIT_OBJECTS) fits inline; more (never seen)
+  // goes to the heap.
+  constexpr uint32_t kMaximumWaitObjects = 64;
+  Object inline_objects[kMaximumWaitObjects];
+  std::vector<Object> heap_objects;
+  Object* objects = inline_objects;
+  if (count > kMaximumWaitObjects) {
+    ITC_LOG_ERROR("threads: KeWaitForMultipleObjects on {} objects (more than {})", count,
+                  kMaximumWaitObjects);
+    heap_objects.resize(count);
+    objects = heap_objects.data();
+  }
   for (uint32_t i = 0; i < count; i++) {
     const uint32_t address = guest::LoadU32(list + 4 * i);
     std::optional<Object> object = GuestObject(address);
@@ -264,10 +355,10 @@ lifted::Result WaitForMultipleObjects(const lifted::Args& args) {
       LogFallbackOnce("KeWaitForMultipleObjects on the object at", address);
       return lifted::ImportFromSdk(__imp__KeWaitForMultipleObjects, args);
     }
-    objects.push_back(*object);
+    objects[i] = *object;
   }
   ITC_NATIVE_RUNNING("import KeWaitForMultipleObjects");
-  return {Wait(objects, uint32_t(args.r[2]) == 0, Deadline(uint32_t(args.r[6]))), 0.0};
+  return {Wait(objects, count, uint32_t(args.r[2]) == 0, Deadline(uint32_t(args.r[6]))), 0.0};
 }
 
 // NtCreateEvent(handle out, attributes, type, initial state): named events
@@ -311,15 +402,16 @@ lifted::Result NtSetEvent(const lifted::Args& args) {
   ITC_NATIVE_RUNNING("import NtSetEvent");
   int32_t previous;
   {
-    std::lock_guard lock(Get().mutex);
+    State& state = Get();
+    std::lock_guard lock(state.mutex);
     HostEvent* event = FindEvent(handle);
     if (!event) {
       return {kStatusInvalidHandle, 0.0};
     }
     previous = event->state;
     event->state = 1;
+    WakeWaitersOf(state, Object{0, event});
   }
-  Notify();
   if (const uint32_t out = uint32_t(args.r[1])) {
     guest::StoreU32(out, uint32_t(previous));
   }
@@ -360,8 +452,8 @@ lifted::Result NtWaitForSingleObjectEx(const lifted::Args& args) {
     ITC_LOG_ERROR("threads: NtWaitForSingleObjectEx on {:08X}, not an event of ours", handle);
     return {kStatusInvalidHandle, 0.0};
   }
-  std::vector<Object> objects{Object{0, event}};
-  return {Wait(objects, true, Deadline(uint32_t(args.r[3]))), 0.0};
+  Object object{0, event};
+  return {Wait(&object, 1, true, Deadline(uint32_t(args.r[3]))), 0.0};
 }
 
 // NtClose(handle): ours forgotten, others the SDK's.

@@ -26,7 +26,7 @@ Larger structural wins:
 
 - A persistent ring for frame meshes and staging (Renderer CPU 1).
 - Vulkan barriers by layout instead of full drains (Vulkan 1).
-- Events woken per object instead of `notify_all` (Threads 1).
+- Events woken per object instead of `notify_all` (Threads 1; done).
 
 ## GPU: shaders
 
@@ -461,7 +461,12 @@ Threads: the SDL UI thread, native audio (~188 mixes a second), SDL's audio
 device thread, XAudio's master and worker threads, tiling workers (30 ms
 timeout), the movie decoder (movies only) and the archive loader.
 
-1. **One condition variable for every kernel event, woken with
+1. **Done (2026-12-19): each wait sleeps on its own condition variable.**
+   A waiter record on the waiting thread's stack (its condition variable,
+   its objects) sits in a list while it sleeps; a set or release wakes only
+   the waiters whose objects include that object, and the objects are an
+   inline array of 64 (the 360's limit). As surveyed:
+   **One condition variable for every kernel event, woken with
    `notify_all` (checked).** Medium on the CPU-bound low-end PC, low here.
    `threads/events.cpp:55-60,158,182-184` (KeSetEvent), `232`
    (KeReleaseSemaphore), `310` (NtSetEvent): each set wakes every thread
