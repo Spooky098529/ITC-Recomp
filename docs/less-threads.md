@@ -83,7 +83,8 @@ tiling worker are gone, items 2 and 7).
    (`threads::SetCurrentCpu`), which also fixes the mastering pass's
    mismatch below. `WaitForVoice` returns for the mixing thread itself, as
    `Mix` stores it as the engine's mixer thread. An attract race: 21
-   threads instead of 23, no silence fills; not yet measured on 2 cores.
+   threads instead of 23, no silence fills; in play the sound is unchanged.
+   Not yet measured on 2 cores.
    The survey's finding:
    **Audio mixes on two game threads it doesn't need.** High.
    `StartXAudio` `sub_8259CD50` passes processor mask 48
