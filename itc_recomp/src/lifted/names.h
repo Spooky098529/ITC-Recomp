@@ -8184,7 +8184,7 @@ inline constexpr auto& Unlock = lifted::entry::e8245D4D0;  // sub_8245D4D0
 }  // namespace game::XmaObject
 
 namespace game::XmaVoice {
-inline constexpr auto& Update = lifted::f8246C320;  // sub_8246C320
+inline constexpr auto& Update = lifted::entry::e8246C320;  // sub_8246C320
 }  // namespace game::XmaVoice
 
 namespace game::XprHolder {

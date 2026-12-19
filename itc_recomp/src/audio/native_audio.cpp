@@ -78,7 +78,7 @@ namespace native_audio {
 namespace {
 
 // A frame as the game's XAudio mixes it: 256 samples a channel, 6 channels
-// one after another, big-endian floats, at 48 kHz.
+// one after another, floats in the host's byte order, at 48 kHz.
 constexpr uint32_t kFrequency = 48000;
 constexpr uint32_t kChannels = 6;
 constexpr uint32_t kChannelSamples = 256;
@@ -274,7 +274,29 @@ class ItcAudioSystem {
     }
   }
 
+  // Opens the device on SDL's default driver; when that fails, once more on
+  // DirectSound (Windows). Windows Vista's WASAPI refuses the resampling flags
+  // SDL asks for when the device's rate isn't ours ("The parameter is
+  // incorrect"); DirectSound plays there.
   bool OpenStream(size_t index, SDL_AudioStream** out_stream, int* out_channels) {
+    if (OpenStreamOnDriver(index, out_stream, out_channels)) {
+      return true;
+    }
+#ifdef _WIN32
+    // SDL picks its driver when the audio subsystem starts, so the switch
+    // needs it fully stopped: only when no other client holds it.
+    if (SDL_WasInit(SDL_INIT_AUDIO) == 0) {
+      ITC_LOG_WARN("native audio: trying SDL's DirectSound driver");
+      SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "directsound");
+      if (OpenStreamOnDriver(index, out_stream, out_channels)) {
+        return true;
+      }
+    }
+#endif
+    return false;
+  }
+
+  bool OpenStreamOnDriver(size_t index, SDL_AudioStream** out_stream, int* out_channels) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
       ITC_LOG_ERROR("native audio: SDL_InitSubSystem(SDL_INIT_AUDIO) failed: {}", SDL_GetError());
       return false;
@@ -304,8 +326,9 @@ class ItcAudioSystem {
       return false;
     }
     const char* name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream));
-    ITC_LOG_INFO("native audio: endpoint '{}': {} ch, {} Hz; submitting {} ch", name ? name : "?",
-                 device_spec.channels, device_spec.freq, spec.channels);
+    ITC_LOG_INFO("native audio: endpoint '{}' ({}): {} ch, {} Hz; submitting {} ch",
+                 name ? name : "?", SDL_GetCurrentAudioDriver(), device_spec.channels,
+                 device_spec.freq, spec.channels);
     *out_stream = stream;
     *out_channels = spec.channels;
     return true;

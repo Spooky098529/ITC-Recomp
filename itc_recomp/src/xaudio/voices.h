@@ -462,6 +462,12 @@ void NoteBarrierWait(uint32_t spins, uint32_t yields);
 // the owner and saved IRQL cleared, the kernel's spin lock released and the
 // IRQL lowered to the saved one.
 void SpinRelease(uint32_t thread, const GuestCall& call);
+// SpinTake and SpinRelease on another spin lock of the same layout at `lock`
+// (+0 the kernel's word, +4 the depth, +8 the owner, +12 the saved IRQL):
+// the XMA codec's own (+268), which its update takes inline as the voice
+// lists' lock is taken.
+void SpinTakeAt(uint32_t lock, uint32_t thread, const GuestCall& call);
+void SpinReleaseAt(uint32_t lock, uint32_t thread, const GuestCall& call);
 
 // --- Under the voice lists' spin lock ---
 

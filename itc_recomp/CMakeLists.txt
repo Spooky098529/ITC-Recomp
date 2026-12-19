@@ -63,6 +63,8 @@ set(ITC_SOURCES
     src/audio/native_audio.cpp
     src/audio/render_driver.cpp
     src/audio/output_mix.cpp
+    src/audio/xma_object.cpp
+    src/audio/xma_voice.cpp
     src/hooks/vehicle.cpp
     src/hooks/title_screen.cpp
     src/hooks/create_file.cpp
@@ -242,7 +244,6 @@ set(ITC_SOURCES
     src/xaudio/objects.cpp
     src/xaudio/resampler.cpp
     src/xaudio/reverb_stages.cpp
-    src/xaudio/reverb_core.cpp
     src/xaudio/reverb_native_core.cpp
     src/xaudio/reverb_native_filters.cpp
     src/xaudio/reverb_native_allpass.cpp
@@ -995,7 +996,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     src/car_sounds/car_sound_3d.cpp src/car_sounds/car_sound_voices.cpp
     src/car_sounds/car_sound_parts.cpp src/xact/voices.cpp src/xact/waves.cpp
     src/xact/tracks.cpp src/xaudio/objects.cpp src/xaudio/resampler.cpp
-    src/xaudio/reverb_stages.cpp src/xaudio/reverb_core.cpp src/xaudio/reverb_setup.cpp
+    src/xaudio/reverb_stages.cpp src/xaudio/reverb_setup.cpp
     src/xaudio/reverb_native_core.cpp src/xaudio/reverb_native_filters.cpp src/xaudio/reverb_native_allpass.cpp src/xaudio/reverb_native_crossfade.cpp
     src/xaudio/reverb_native_mix.cpp src/xaudio/reverb_native_network.cpp src/xaudio/reverb_native_tail.cpp
     src/xaudio/kernels_native.cpp
@@ -1020,7 +1021,7 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     COMPILE_OPTIONS "-ffp-model=strict;-ffp-contract=off"
     SKIP_PRECOMPILE_HEADERS ON)
 
-# Our XMA decoding (src/audio/xma_*: B2 in docs/archived_docs/rexglue-removal.md) on our
+# Our XMA decoding (src/audio/xma_packets, xma_stream: B2 in docs/archived_docs/rexglue-removal.md) on our
 # own FFmpeg, in a library of its own so only our FFmpeg's headers reach it.
 add_library(itc_xma STATIC src/audio/xma_packets.cpp src/audio/xma_stream.cpp)
 target_include_directories(itc_xma PUBLIC src)

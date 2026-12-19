@@ -43,6 +43,11 @@ uint64_t SetUpCar(uint32_t machine, uint32_t v, uint32_t frame, bool effects,
                   uint32_t stop_lr, uint32_t start_lr, const Calls& calls) {
   const uint32_t sound = CarSoundAt(v);
   calls.Call(kCarSoundStop, frame, stop_lr, 1, sound);
+  // The banks' samples to the host's order (once a bank as it arrives; not
+  // the game's).
+  car_sounds::WaveBankToHostOrder(Sounds(machine).effects_bank().address);
+  car_sounds::WaveBankToHostOrder(Load(Globals::slot_buffers_1_address() + 4 * v));
+  car_sounds::WaveBankToHostOrder(Load(Globals::slot_buffers_0_address() + 4 * v));
   if (effects) {
     car_sounds::WaveBankViewInit(Sounds(machine).effects_view_address(),
                                  Sounds(machine).effects_bank().address);

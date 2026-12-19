@@ -138,8 +138,6 @@ struct Line {
 }  // namespace
 
 void CrossfadeDelay(uint8_t* state, const uint8_t* in, uint8_t* out) {
-  ppc_float::Mode mode;
-  mode.Scalar();
   Line<0xFFFC, 0x3FFF> c{state, in, out, double(guest::LoadFloat(kOne)),
                          double(guest::LoadFloat(kZero)), double(guest::LoadFloat(kFadeStep))};
   const double scale = double(guest::LoadFloat(kFadeScale));
@@ -225,8 +223,6 @@ void CrossfadeDelay(uint8_t* state, const uint8_t* in, uint8_t* out) {
 }
 
 void CrossfadeDelay256(uint8_t* state, const uint8_t* in, uint8_t* out) {
-  ppc_float::Mode mode;
-  mode.Scalar();
   Line<0x3FC, 0xFF> c{state, in, out, double(guest::LoadFloat(kOne)),
                       double(guest::LoadFloat(kZero)), double(guest::LoadFloat(kFadeStep))};
   const double scale = double(guest::LoadFloat(kFadeScale));

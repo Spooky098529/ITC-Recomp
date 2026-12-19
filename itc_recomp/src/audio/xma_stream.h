@@ -1,6 +1,7 @@
 // One XMA sound decoded with FFmpeg's xma2 decoder into a flat buffer of
-// 16-bit big-endian samples (interleaved for stereo), read by position: the
-// game's XMA source voice asks how many samples are ready, where to read
+// 16-bit samples in the host's byte order (interleaved for stereo; the
+// resampler's kernels read them so, docs/audio.md "Byte order"), read by
+// position: the game's XMA source voice asks how many samples are ready, where to read
 // them and how many it took (B2 in docs/archived_docs/rexglue-removal.md). The decoding
 // keeps ahead of the reading; a loop is a jump of the position. No ring,
 // blocks or XMA context. Plain C++: the data and the buffer are given as
@@ -40,8 +41,10 @@ class Stream {
                uint32_t end_subframe, uint32_t count);
 
   // Decodes until `ahead` samples past the position are ready (or the data
-  // ends).
-  void DecodeAhead(uint32_t ahead);
+  // ends), but stops once `budget` more samples a channel are decoded this
+  // call (whole packets: it may overshoot by one packet's samples). Nothing
+  // to do when that much is decoded already.
+  void DecodeAhead(uint32_t ahead, uint32_t budget = UINT32_MAX);
 
   // Samples ready to read in one go from the position (up to the loop end or
   // what's decoded), and in all (past a loop jump too), at most `cap`.

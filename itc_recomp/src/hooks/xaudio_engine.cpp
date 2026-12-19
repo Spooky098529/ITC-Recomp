@@ -14,34 +14,6 @@
 #include "xaudio/engine.h"
 #include "lifted/sdk.h"
 
-ITC_FLAG_BOOL(native_xaudio_engine, true, "ITC",
-              "Run the parts of XAudio's engine and mixer made native "
-              "(docs/functions/xaudio-engine.md: XAudioFactory::TableSize sub_8245D9E8 and "
-              "SizeOf sub_8245DBD0, XAudioBuffer::GetFormat sub_8245F6F0 and its thunk "
-              "sub_8245F718, sub_8245F8D0, XAudioAllocator::Remaining sub_82460388 and Alloc "
-              "sub_82460288, sub_82460370, sub_82461EF8, XAudioEngine::TakeStats sub_8245F678 "
-              "and Barrier sub_8245A940, XAudio::Free sub_8245EF90 (XMemFree's plain C++ while "
-              "--native_heap routes the heap) and sub_8245AAB8; the engine's constructor "
-              "sub_8245C098 and Size sub_8245B2C0, XAudio::SetUpProcessors sub_8245A828 (the "
-              "kernel's KeGetCurrentProcessType through the translated code) and RegisterStats "
-              "sub_8245F588, the factory's constructor sub_8245DA48, Create sub_8245DC10 and its "
-              "slots sub_8245D650 and sub_8245D6D8; XAudio::CreateEngine sub_82459D60 with "
-              "XAudioEngine::Create sub_8245C538 and Init sub_8245C198 (its kernel objects and "
-              "threads through the kernel's imports, as the original); the mastering voice's Size sub_8245FF68, "
-              "Init sub_8245FCA0, Create sub_824600F0, Start sub_8245FE20, Pass sub_8245FDC8 and "
-              "Process sub_8245FB80, the render driver's constructor sub_82465938; under the voice "
-              "lists' spin lock (taken as the original does) XAudioStage::Swap sub_8245B208, "
-              "XAudioEngine::SwapStageLists sub_8245B720, RunStage sub_8245B480, RunCallbacks "
-              "sub_8245ACE0, RegisterCallback sub_8245AB60 and Commit sub_8245B638, StageOf "
-              "sub_8245FBF0 and sub_82460000; the allocators' destructors sub_824602F8, sub_824604E8 "
-              "and its thunk sub_824603A0, and the interface's free sub_824603A8; XAudioEngine::Mix "
-              "sub_8245BF80 with XAudio::MixerCallback sub_8245FBE0 (the mixer's lock entered as "
-              "the original does), XAudio::MasterThread sub_8245BE08 and WorkerThread "
-              "sub_8245BED0 (their events and semaphore through the kernel's imports, as the "
-              "original)) natively instead of through the "
-              "translated code (the same reads and writes; checked by "
-              "--run_harnesses=xaudio_engine)");
-
 namespace hooks {
 
 namespace xa = xaudio;
@@ -401,7 +373,7 @@ ITC_REGS_STEP(XAudioCreateEngine) {
 }  // namespace hooks
 
 #define ITC_XAUDIO_ENGINE_ADAPTER(address, step) \
-  ITC_NATIVE_ENTRY(address, ITC_FLAG(native_xaudio_engine)) { \
+  ITC_NATIVE_ENTRY_ALWAYS(address) { \
     hooks::step(ctx);                      \
   }
 
@@ -455,10 +427,10 @@ ITC_XAUDIO_ENGINE_ADAPTER(824603A8, XAudioInterfaceFree)
 ITC_XAUDIO_ENGINE_ADAPTER(8245FBE0, XAudioMixerCallback)
 // The master and worker threads' starts: the kernel calls them by address
 // (ExCreateThread), so they keep an override in its function table.
-ITC_KERNEL_ENTRY(8245BE08, ITC_FLAG(native_xaudio_engine)) {
+ITC_KERNEL_ENTRY_ALWAYS(8245BE08) {
   hooks::XAudioMasterThread(ctx);
 }
-ITC_KERNEL_ENTRY(8245BED0, ITC_FLAG(native_xaudio_engine)) {
+ITC_KERNEL_ENTRY_ALWAYS(8245BED0) {
   hooks::XAudioWorkerThread(ctx);
 }
 // The engine's making (its kernel objects through the imports, as the

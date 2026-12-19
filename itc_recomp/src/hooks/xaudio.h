@@ -1,5 +1,5 @@
 // XAudio's voices' register steps (src/xaudio/, docs/functions/xaudio.md),
-// shared by the adapters (src/hooks/xaudio.cpp, behind --native_xaudio) and
+// shared by the adapters (src/hooks/xaudio.cpp) and
 // the harness (without the flag). Each takes the original's registers,
 // leaves r3 as the original does, and runs the original (`__imp__`) where
 // the plain C++ can't.

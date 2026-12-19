@@ -14,7 +14,7 @@
 // zero, the scalar unit's without); the stack words the original leaves are
 // written too (`sp` is the stack pointer the original is called with).
 // Built with strict floating point and no contraction (CMakeLists.txt).
-// Adapters: src/hooks/xaudio_objects.cpp (behind --native_xaudio_objects).
+// Adapters: src/hooks/xaudio_objects.cpp.
 
 #pragma once
 
@@ -42,7 +42,10 @@ uint64_t ResampleStereo(uint32_t state, uint32_t sp);
 uint64_t ResampleMonoScalar(uint32_t state, uint32_t sp);
 uint64_t ResampleStereoScalar(uint32_t state, uint32_t sp);
 // sub_8247F558 (entry 107: equal rates, 16-bit, stereo): a vector copy with
-// the volume ramp when aligned, else sub_82478E60 (entry 32).
+// the volume ramp when aligned, else sub_82478E60 (entry 32). Both native
+// (SSE on x86, NEON on ARM, over host bytes), not translated: the samples
+// x 2^-15 x the frame's volume into the planar float output, as the
+// original's except for subnormal results.
 uint64_t CopyStereo(uint32_t state, uint32_t sp);
 uint64_t CopyStereoScalar(uint32_t state, uint32_t sp);
 

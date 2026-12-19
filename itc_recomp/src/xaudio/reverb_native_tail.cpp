@@ -63,8 +63,6 @@ uint64_t Tail(const Ctx& c) {
   //   back right  = wet x the second
   const Vec gain = SplatWordAt(c.C(92));
   const Vec constant = ppc_float::Lvx(0x8264D540u);
-  ppc_float::Mode mode;
-  mode.Vector();
   const Vec dry = Sub(constant, gain);
   const Vec wet = Add(gain, gain);
   const uint8_t* const in_a = c.input_a_bytes;
@@ -88,14 +86,14 @@ uint64_t Tail(const Ctx& c) {
     const Vec fl1 = Madd(dry, in_a1, a1);
     const Vec fr1 = Madd(dry, in_b1, b1);
     const Vec fr0 = Madd(dry, in_b0, b0);
-    Stvx(c.back_left_bytes + i, l1_0);
-    Stvx(c.back_right_bytes + i, l2_0);
-    Stvx(c.back_left_bytes + i + 16, l1_1);
-    Stvx(c.back_right_bytes + i + 16, l2_1);
-    Stvx(c.front_left_bytes + i, fl0);
-    Stvx(c.front_left_bytes + i + 16, fl1);
-    Stvx(c.front_right_bytes + i + 16, fr1);
-    Stvx(c.front_right_bytes + i, fr0);
+    StoreHost(c.back_left_bytes + i, l1_0);
+    StoreHost(c.back_right_bytes + i, l2_0);
+    StoreHost(c.back_left_bytes + i + 16, l1_1);
+    StoreHost(c.back_right_bytes + i + 16, l2_1);
+    StoreHost(c.front_left_bytes + i, fl0);
+    StoreHost(c.front_left_bytes + i + 16, fl1);
+    StoreHost(c.front_right_bytes + i + 16, fr1);
+    StoreHost(c.front_right_bytes + i, fr0);
   }
   return result;
 }

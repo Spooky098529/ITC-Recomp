@@ -1,7 +1,9 @@
 // The reverb's all-pass stages (sub_82462DC8, sub_82463130, sub_824632A0,
 // sub_82463410) on host bytes, in place of reverb_stages.cpp's translated
-// ones. Same float operations and the same order of loads and stores on each
-// address, so the results are the same bit for bit.
+// ones: the same order of loads and stores on each address; four frames a
+// vector where the tap allows (a multiply then an add for each fmadds, so
+// not the original's floats bit for bit), else the original's operations.
+// Under the flush to zero Run sets (reverb_native_core.cpp).
 //
 // The state (schema's ReverbAllPass, big endian): +0 the tap (entries behind
 // the write index), +4 the output gain, +8 the feedback gain, +12 the last
@@ -76,7 +78,6 @@ double Run(uint8_t* state, uint32_t mask, const uint8_t* in, uint8_t* out, uint3
 // sub_82463130 (256 entries) and sub_824632A0 (512): 256 frames in place,
 // the write index kept by `wrap`.
 void Block(uint8_t* state, uint8_t* p, uint32_t mask, uint32_t wrap) {
-  ppc_float::ScalarMode mode;
   const uint32_t write = LoadW(state + kWriteIndex);
   const uint32_t tap = LoadW(state + kTap);
   const double last =
@@ -92,7 +93,6 @@ void Block(uint8_t* state, uint8_t* p, uint32_t mask, uint32_t wrap) {
 // written from the write index, the next 128 from the line's start; the write
 // index left at 0.
 void AllPass128(uint8_t* state, uint8_t* p) {
-  ppc_float::ScalarMode mode;
   const uint32_t write = LoadW(state + kWriteIndex);
   const uint32_t tap = LoadW(state + kTap);
   double y = Run(state, 0x1FC, p, p, write, write - tap, 128, LoadF(state + kLastOutput));
@@ -110,7 +110,6 @@ void AllPass512(uint8_t* state, uint8_t* p) { Block(state, p, 0x7FC, 0x1FF); }
 // sub_82463410: 256 frames from `in` to `out`; as the original, the last
 // output also goes one float past `in` (not `out`).
 void AllPass512To(uint8_t* state, uint8_t* in, uint8_t* out) {
-  ppc_float::ScalarMode mode;
   const uint32_t write = LoadW(state + kWriteIndex);
   const uint32_t tap = LoadW(state + kTap);
   const double last =

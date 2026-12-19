@@ -1,25 +1,15 @@
 // ReverbCore::Process (sub_82463B90) as native code: its prologue (the two
-// early chains) and the order of its parts (reverb_native.h), and
-// --check_reverb_native, which runs the translated Process and the native one
-// on the same memory and compares what they leave.
+// early chains) and the order of its parts (reverb_native.h), run with flush
+// to zero on.
 
 #include "xaudio/reverb_core.h"
 #include "xaudio/reverb_native.h"
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "schema/xaudio_objects.h"
 
 #include <atomic>
-#include <cstring>
-#include <vector>
-
-ITC_FLAG_BOOL(reverb_native, true, "Audio",
-              "XAudio's reverb core as native code (false: the translated one)");
-ITC_FLAG_BOOL(check_reverb_native, false, "Audio",
-              "Run the translated reverb core and the native one on the same memory each "
-              "call, and log where they differ (a diagnostic, slow)");
 
 namespace xaudio {
 
@@ -82,8 +72,12 @@ bool Resolve(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp, Ct
 }
 
 uint64_t Run(const Ctx& c) {
+  // Flush to zero and denormals as zero (MXCSR's FTZ and DAZ, FPCR's FZ) for
+  // the whole call, the caller's mode put back on return: the rings and the
+  // filters' states decay into denormals once a sound stops, and each
+  // operation on one costs ~100 cycles without it. No stage changes the mode.
   ppc_float::Mode mode;
-  mode.Scalar();
+  mode.Vector();
   const uint32_t r1 = c.r1;
   constexpr uint32_t k2 = 0x20000;  // the translated code's 131072
   // The frame's words the translated prologue writes: the core at sp + 20
@@ -126,97 +120,40 @@ uint64_t Run(const Ctx& c) {
   return Tail(c);
 }
 
-// --check_reverb_native.
-std::atomic<uint64_t> g_calls{0}, g_differed{0};
-std::atomic<int> g_logged{0};
-
-void Report(const char* region, const uint8_t* translated, const uint8_t* native,
-            uint32_t size, uint32_t base) {
-  uint32_t first = size, count = 0;
-  for (uint32_t i = 0; i < size; i += 4) {
-    if (std::memcmp(translated + i, native + i, 4) != 0) {
-      if (first == size) {
-        first = i;
-      }
-      count++;
-    }
-  }
-  if (count == 0) {
-    return;
-  }
-  if (g_logged++ < 40) {
-    ITC_LOG_ERROR(
-        "reverb native check: {} differs in {} words, the first at +{} (guest {:08X}): "
-        "{:08X} translated, {:08X} native",
-        region, count, first, base + first, LoadW(translated + first), LoadW(native + first));
-  }
-}
-
-uint64_t Checked(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp) {
-  Ctx c;
-  if (!Resolve(core64, inputs, outputs, sp, c)) {
-    return ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
-  }
-  struct Region {
-    const char* name;
-    uint8_t* bytes;
-    uint32_t size, guest;
-    uint32_t compare_from;  // the frame: only the caller's words at sp on
-  };
-  const Region regions[] = {
-      {"the core", c.core_bytes, kCoreBytes, c.core, 0},
-      {"the frame from sp", c.frame, kFrameSpan, c.r1, kFrameBytes},
-      {"front left", c.front_left_bytes, kChannelBytes, c.front_left, 0},
-      {"front right", c.front_right_bytes, kChannelBytes, c.front_right, 0},
-      {"back left", c.back_left_bytes, kChannelBytes, c.back_left, 0},
-      {"back right", c.back_right_bytes, kChannelBytes, c.back_right, 0},
-  };
-  thread_local std::vector<uint8_t> before[6], after[6];
-  for (int i = 0; i < 6; i++) {
-    before[i].assign(regions[i].bytes, regions[i].bytes + regions[i].size);
-  }
-  const uint64_t translated = ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
-  for (int i = 0; i < 6; i++) {
-    after[i].assign(regions[i].bytes, regions[i].bytes + regions[i].size);
-  }
-  for (int i = 0; i < 6; i++) {
-    std::memcpy(regions[i].bytes, before[i].data(), regions[i].size);
-  }
-  const uint64_t native = Run(c);
-  const int logged = g_logged.load();
-  for (int i = 0; i < 6; i++) {
-    const Region& r = regions[i];
-    Report(r.name, after[i].data() + r.compare_from, r.bytes + r.compare_from,
-           r.size - r.compare_from, r.guest + r.compare_from);
-  }
-  if (translated != native && g_logged++ < 40) {
-    ITC_LOG_ERROR("reverb native check: returned {:016X} translated, {:016X} native", translated,
-                  native);
-  }
-  const bool differed = g_logged.load() != logged;
-  const uint64_t calls = ++g_calls;
-  const uint64_t bad = differed ? ++g_differed : g_differed.load();
-  if (calls % 2000 == 0) {
-    ITC_LOG_INFO("reverb native check: {} calls checked, {} differed", calls, bad);
-  }
-  return native;
-}
-
 }  // namespace
 }  // namespace reverb_native
 
 uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82463B90 ReverbCore::Process");
-  if (!ITC_FLAG(reverb_native)) {
-    return ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
-  }
-  if (ITC_FLAG(check_reverb_native)) [[unlikely]] {
-    return reverb_native::Checked(core64, inputs, outputs, sp);
-  }
   reverb_native::Ctx c;
   if (!reverb_native::Resolve(core64, inputs, outputs, sp, c)) [[unlikely]] {
-    return ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
+    // Not seen: the core, the stack and the mix buffers are plain host
+    // memory. The outputs stay as Reverb::Process cleared them.
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 4) {
+      ITC_LOG_ERROR("reverb: core {:08X} left out (not plain host memory)", uint32_t(core64));
+    }
+    return 0;
   }
+  // The inputs (host order) swapped into big-endian copies, with the 16
+  // bytes past each channel the crossfading line's copy path reads; at the
+  // guest address's low four bits, as Lvx aligns down by them.
+  constexpr uint32_t kCopy = reverb_native::kChannelBytes + 16;
+  alignas(16) uint8_t copies[2][kCopy + 16];
+  const auto copy = [&](int k, uint32_t address, const uint8_t* host) {
+    uint8_t* to = copies[k] + (address & 15);
+    const uint32_t words = kCopy / 4;
+    for (uint32_t i = guest::SwapWords(host, to, words); i < words; i++) {
+      uint32_t v;
+      std::memcpy(&v, host + 4 * i, 4);
+      v = __builtin_bswap32(v);
+      std::memcpy(to + 4 * i, &v, 4);
+    }
+    return to;
+  };
+  const uint8_t* a = copy(0, c.input_a, c.input_a_bytes);
+  c.input_b_bytes = c.input_b == c.input_a ? a : copy(1, c.input_b, c.input_b_bytes);
+  c.input_a_bytes = a;
   return reverb_native::Run(c);
 }
 

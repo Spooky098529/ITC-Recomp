@@ -20,47 +20,6 @@
 #include "schema/xaudio_engine.h"
 #include "schema/xaudio_objects.h"
 
-ITC_FLAG_BOOL(native_xaudio_objects, true, "ITC",
-              "Run the parts of XAudio's factory objects made native "
-              "(docs/functions/xaudio-objects.md: the class tables' sizes sub_82466B78, "
-              "sub_82466840, sub_82463B78 and sub_825A60E0; the GetInfo slots sub_82466E80, "
-              "sub_82465BE0 and sub_825A5778, XAudioCodec::GetState sub_8246A920, "
-              "XAudioMatrix::SetOverwrite sub_82465C08, ReverbCore::SetStereo sub_824679F8, "
-              "XAudioObject::Release sub_8246CE70; the codecs' construction XAudioCodec::Create "
-              "sub_82466BA0 and CodecBase::Init sub_82469978, their destruction "
-              "XAudioCodec::Destruct sub_82466EE8 and the inner destructors sub_8246CE68, "
-              "sub_8246A918 and sub_82465BD8 (the XMA object's release stays the translated "
-              "code's); XAudioMatrix::Create sub_82466888, VolumeMeter::Create sub_825A6460 and "
-              "Init sub_825A6138; under the voice lists' spin lock (taken as the original does) "
-              "the packet queue's SetFlags sub_82467078, RetirePacket sub_8246A430, "
-              "CompletePacket sub_824674D8, FlushPackets sub_824699E0 (and sub_8246CEC8), "
-              "SetFormat sub_82469E58, SubmitPacket sub_82469EF8 (and sub_8246CEB8) and "
-              "SubmitRegion sub_8246A1C0, the PCM codec's SetFormat sub_8246CFA8, Start "
-              "sub_8246D410, Stop sub_8246D500, SetVolume sub_8246D008, SetPitch sub_8246D0C8 and "
-              "SetFrequencyRatio sub_8246D1E0 (and sub_8246D320), XAudioCodec::EndOfStream "
-              "sub_8246D630, the XMA codec's SubmitRegion sub_8246A860, SetVolume sub_8246AB48 "
-              "and SetPitch sub_8246AC40; the output matrix's Init sub_82465C30, SetMatrix "
-              "sub_82465E50, SetLevels sub_82466188 and Mix sub_82466440; VolumeMeter::Process "
-              "sub_825A6210; the render driver's set-up sub_824657C8; the reverb's destructor "
-              "sub_82465410 and sub_824656B8, ReverbCore::Defaults sub_82467538, "
-              "LargestPrimeBelow sub_8246DFE8, FilterCoefficient sub_824675B8 and the delay "
-              "lines' fills sub_82467720 to sub_82467990; the resampler's Resampler::Process "
-              "sub_8246F140 and its kernels sub_8247E188, sub_8247E260 (with their vector paths "
-              "sub_8246E208 and sub_8246E4C8), sub_82473E48, sub_82474188, sub_8247F558 and "
-              "sub_82478E60; ReverbCore::Process sub_82463B90 with its stages, the native ones "
-              "reached only from it: sub_82462BC8, sub_82462CF8, sub_82463060 and sub_82463578, "
-              "the all-passes sub_82462DC8, sub_82463130, sub_824632A0 and sub_82463410, and the "
-              "crossfading delay lines sub_824624F8 and sub_82463620; Reverb::SetParameters "
-              "sub_82462148 under the voice lists' spin lock, taken as the original does, and "
-              "I3dl2::ToNative sub_82469418; PcmCodec::Process sub_8246D860 under the voice lists' "
-              "spin lock, taken as the original does; ReverbCore::Apply sub_82467A18 and Init sub_82468848; the reverb's construction "
-              "I3dl2Params::I3dl2Params sub_82469848, Reverb::Reverb sub_82465608 and "
-              "Reverb::Create sub_82465710; under the voice lists' spin lock, taken as the original "
-              "does, its pass Reverb::Process sub_82465428, Reverb::Run sub_82465258 (with "
-              "ReverbCore::SetGain sub_82467A00 merged) and I3dl2::SetParameter sub_824696F0) natively instead of through the "
-              "translated code (the same reads and writes; checked by "
-              "--run_harnesses=xaudio_objects)");
-
 namespace hooks {
 
 namespace xa = xaudio;
@@ -689,7 +648,7 @@ ITC_XAUDIO_FILL_STEP(XAudioFillDelayLine512, 512)
 }  // namespace hooks
 
 #define ITC_XAUDIO_OBJECTS_ADAPTER(address, step) \
-  ITC_NATIVE_ENTRY(address, ITC_FLAG(native_xaudio_objects)) { \
+  ITC_NATIVE_ENTRY_ALWAYS(address) { \
     hooks::step(ctx);                       \
   }
 
