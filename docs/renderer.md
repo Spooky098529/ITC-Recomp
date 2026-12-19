@@ -480,9 +480,12 @@ changed, by commit:
   textures at load.
 - The course's merged textures are stored once, in their layer
   ([textures.md](textures.md), "Stored once"): textures 136 -> 104 MB.
-- The texture staging is 16 MB a frame in flight (8 at `medium`, 4 at
-  `low`; was 32), with textures bigger than that loaded over several
-  frames.
+- Textures bigger than a frame's staging are loaded over several frames.
+  The staging was cut to 16 MB a frame in flight (8 at `medium`, 4 at
+  `low`), then put back to 32 MB at every quality: at 4 MB the garage's car
+  was drawn white while its textures waited (host-visible memory, not
+  VRAM; the GTT figures above were measured with the cut, so GTT is now
+  higher by the difference, up to 28 MB at `low`).
 
 The renderer's own `GPU` total at 720p `high` is now ~354 MB (textures 104,
 mesh vertices 89, images 65, layer arrays 41, resolved 29, swapchain 14,

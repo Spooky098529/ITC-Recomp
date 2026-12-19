@@ -110,11 +110,12 @@ Layout (`GetLayout`, `Place`, `LevelEnd`):
 ## Uploads and staging
 
 Each frame in flight has a host-visible staging buffer (`StagingSize`):
-**16 MB** at `texture_quality = "high"`, 8 MB at `medium`, 4 MB at `low`
-(`--texture_staging_kb` sets another size, a diagnostic). It was 32 MB,
-for a "largest texture ~21 MB" (a 2048x2048 8888 with its mips) that was
-never seen loaded: the largest an attract race loads is 2.7 MB (a
-2048x2048 DXT1 with its mips). Each new largest texture of 1 MB or more is
+**32 MB** at every `texture_quality` (`--texture_staging_kb` sets another
+size, a diagnostic). `less-vram` first cut it to 16, 8 and 4 MB by quality,
+for a "largest texture ~21 MB" never seen loaded (the largest an attract race
+loads is 2.7 MB, a 2048x2048 DXT1 with its mips), but at 4 MB the garage's
+load deferred 1,044 textures and its car was drawn white for a moment; it's
+host-visible memory, not VRAM, so it went back to 32. Each new largest texture of 1 MB or more is
 logged ("the largest texture loaded so far"). `Upload` needs room for the
 whole texture (every level and layer) in what's left of the frame's
 staging or it is **deferred** to a later frame. On a first load the draw
@@ -128,7 +129,7 @@ far mixed in for those frames; a `memcpy` write during the parts starts
 them again from the top. A single level and layer bigger than all of a
 frame's staging gets a staging buffer of its own, destroyed once its frame
 is done. With `--texture_staging_kb=256` the attract race loads its larger
-textures this way, and its frames and state digest match the 16 MB build's.
+textures this way, and its frames and state digest match the 16 MB build's (the size then).
 
 Staging is only written, never read back, because it may be
 write-combined memory. The copies are recorded with
@@ -374,7 +375,8 @@ shrink with the textures. The disk cache holds only shaders, so it doesn't
 interact.
 
 Measured 2026-12-19 (attract races, fdinfo VRAM, the final `less-vram`
-build, with the textures stored once and the smaller staging; `main`
+build, with the textures stored once and the smaller staging, since put
+back to 32 MB, which changes GTT, not VRAM; `main`
 before the branch measured 461-467 MiB at 1280x720 and 618-625 MiB at
 1920x1080):
 

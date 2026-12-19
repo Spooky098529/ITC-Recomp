@@ -241,7 +241,7 @@ See `docs/performance.md`.
 | `--native_renderer_disk_cache` | true | Keep compiled pipelines in `cache/` next to the executable |
 | `--swapchain_images=<n>` | 0 (2 with vsync, else 4) | Swapchain images to ask Vulkan for |
 | `--d3d11_feature_level`, `--d3d11_warp`, `--d3d11_as_windows_7` | | Force D3D11's lower paths: `docs/d3d11-backend.md` |
-| `--texture_staging_kb=<n>` | 0 (by `texture_quality`: 16 MB, 8, 4) | Texture upload staging per frame in flight; a small size loads textures in parts over frames ([textures.md](textures.md)) |
+| `--texture_staging_kb=<n>` | 0 (32 MB) | Texture upload staging per frame in flight; a small size loads textures in parts over frames ([textures.md](textures.md)) |
 
 Never use `--native_renderer_verify_textures`: it breaks rendering. Shader
 and draw debugging flags (`scene_*`) are in `docs/draws.md`.

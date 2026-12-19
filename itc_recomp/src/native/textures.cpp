@@ -292,24 +292,15 @@ uint32_t TextureQuality() {
 // pinned system memory on a discrete GPU, plain memory on D3D11). A texture
 // that doesn't fit what's left of a frame's waits for the next frame
 // (placeholders meanwhile); one bigger than all of it is loaded over several
-// frames (Upload). 32 MB before (64 before that, docs/archived_docs/
-// pc-renderer.md), for a "largest texture ~21 MB" (a 2048x2048 8888 with its
-// mips) never seen loaded: the largest an attract race loads is 2.7 MB (a
-// 2048x2048 DXT1 with its mips; logged as "the largest texture loaded so
-// far"), so 16 MB holds several, and the smaller sizes at lower quality hold
-// the same textures made smaller.
+// frames (Upload). 32 MB at every texture_quality, as before less-vram: the
+// branch's 16/8/4 MB (by quality) deferred over a thousand textures when the
+// garage loaded at 4 MB (the car drawn white for a moment). It's host-visible
+// memory, not VRAM. 64 MB before (docs/archived_docs/pc-renderer.md).
 uint64_t StagingSize() {
   if (ITC_FLAG(texture_staging_kb) > 0) {
     return uint64_t(ITC_FLAG(texture_staging_kb)) << 10;
   }
-  switch (TextureQuality()) {
-    case 0:
-      return 16u << 20;
-    case 1:
-      return 8u << 20;
-    default:
-      return 4u << 20;
-  }
+  return 32u << 20;
 }
 
 // No texture is made smaller than this on its longer side by the quality
