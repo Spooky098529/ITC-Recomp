@@ -6,7 +6,6 @@
 #include "guest.h"
 
 #include "base/log.h"
-#include "graphics/device_state.h"
 #include "schema/command_buffer.h"
 #include "schema/device_state.h"
 #include "schema/predicated_tiling.h"
@@ -14,8 +13,6 @@
 #include <mutex>
 
 namespace graphics::predicated_tiling {
-
-namespace cb = command_buffer;
 
 namespace {
 
@@ -28,94 +25,6 @@ void EndSegmentIfFull(uint32_t device,
     end_segment(device);
   }
 }
-
-}  // namespace
-
-uint32_t SetPredication(uint32_t device, uint32_t select,
-                        const GuestCalls& calls) {
-  ITC_NATIVE_RUNNING("sub_825BEB80 Device::SetPredication");
-  const schema::Device d(device);
-  if (select == 0) {
-    d.set_predicated(0);
-    device_state::UpdatePredicatedTiling(device);
-    d.set_bin_mask(0xFFFFFFFFu);
-  } else {
-    d.set_bin_mask(select);
-    d.set_predicated(1);
-    d.set_tiling_flags(uint8_t(d.tiling_flags() & ~0x2));
-  }
-  d.set_bin_mask_high(0);
-  d.set_predication_select(select);
-  d.set_predication_select_high(0);
-  EndSegmentIfFull(device, calls.end_segment);
-  return d.write_position();
-}
-
-uint32_t BeginTiledSegments(uint32_t device, const GuestCalls& calls) {
-  ITC_NATIVE_RUNNING("sub_822B6AD8 Device::BeginTiledSegments");
-  const schema::Device d(device);
-  calls.end_segment(device);
-  cb::SaveSegment(device);
-  d.set_tiling_end(d.tail_position());
-  d.set_tiling_generation(d.tail_generation() + 1);
-  // The segment chain copied word by word (a load, then its store).
-  const schema::CommandChain from(d.segment_chain_first_address());
-  const schema::CommandChain to(d.saved_chain_first_address());
-  to.set_first(from.first());
-  to.set_block(from.block());
-  to.set_cursor(from.cursor());
-  to.set_end(from.end());
-  to.set_device(from.device());
-  const uint32_t segments = d.segment_chain_first_address();
-  cb::InitChain(segments, device);
-  cb::InitChain(d.draw_chain_first_address(), device);
-  cb::InitChain(d.third_chain_first_address(), device);
-  const schema::CommandChain chain(segments);
-  uint32_t header = chain.cursor();
-  if (header + kHeaderBytes > chain.end()) {
-    header = cb::NewBlock(segments);
-  }
-  chain.set_cursor(header + kHeaderBytes);
-  return header + 16;
-}
-
-uint32_t EndTiledSegments(uint32_t device, uint32_t tiles, uint32_t cpus,
-                          const GuestCalls& calls) {
-  ITC_NATIVE_RUNNING("sub_822B6BF8 Device::EndTiledSegments");
-  const schema::Device d(device);
-  const uint32_t callback = cb::Reserve(device, 100, 32);
-  uint32_t callback_end = 0;
-  if (callback != 0) {
-    const uint32_t first =
-        schema::CommandChain(d.segment_chain_first_address()).first().address;
-    callback_end = cb::WriteCallback(device, callback - 4, cpus | 1, kWakeWorker,
-                                     cb::PhysicalAddress(first) + 0xC0000000u) +
-                   4;
-  }
-  // When either reservation fails, the device is out of space (Reserve sets
-  // +10809 bit 6), so the path below that would read their results (the
-  // original's stack words then) isn't taken.
-  const uint32_t entry = cb::Reserve(device, 32, 4);
-  d.set_tiling_end(0);
-  d.set_tiling_generation(0);
-  const uint8_t flags = d.flags();
-  if (flags & 0x40) {
-    cb::RestoreSegment(device);
-    d.set_flags(uint8_t(d.flags() & ~0x40));
-    return 1;
-  }
-  cb::CloseChain(d.segment_chain_first_address());
-  cb::CloseChain(d.draw_chain_first_address());
-  cb::CloseChain(d.third_chain_first_address());
-  if (d.tap().address != 0 || !(d.flags() & 0x2)) {
-    const uint32_t words = uint32_t(int32_t(callback_end - callback) >> 2);
-    calls.kick(device, entry, cb::PhysicalAddress(callback), words, tiles > 1 ? 2 : 1,
-               d.saved_chain_first_address());
-  }
-  return 0;
-}
-
-namespace {
 
 // A notification event's header written in place: type 0, not signaled, its
 // wait list empty (pointing at itself).
@@ -203,16 +112,6 @@ uint32_t WorkerThread(uint32_t block, uint32_t timeout,
     }
     calls.job(block);
   }
-}
-
-uint32_t WakeWorker(uint32_t argument, uint32_t cpu,
-                    const std::function<uint32_t(uint32_t event, uint32_t increment,
-                                                 uint32_t wait)>& set_event) {
-  ITC_NATIVE_RUNNING("sub_822B6A78 Device::WakeWorker");
-  const uint32_t device = guest::LoadU32(guest::LoadU32(kVdGlobalDeviceImport));
-  const schema::Device d(device);
-  d.set_worker_callback_argument(argument);
-  return set_event(d.workers_address() + cpu * kWorkerBytes + 32, 1, 0);
 }
 
 }  // namespace graphics::predicated_tiling

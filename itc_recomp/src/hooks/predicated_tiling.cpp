@@ -39,52 +39,17 @@ ITC_FLAG_BOOL(native_predicated_tiling, true, "ITC",
 namespace pt = graphics::predicated_tiling;
 namespace cb = graphics::command_buffer;
 
-pt::GuestCalls hooks::PredicatedTilingCalls(lifted::Regs& ctx) {
-  pt::GuestCalls calls;
+// Device::CreateWorkers: the threads made and their priority set through the
+// kernel's imports, as the original (the user's call for XAudio's threads,
+// 2026-10-29), from a frame like the original's (176 bytes).
+pt::WorkerCalls hooks::PredicatedTilingWorkerCalls(lifted::Regs& ctx) {
+  pt::WorkerCalls calls;
   calls.end_segment = [&ctx](uint32_t device) {
     guest_call::InFrame(ctx, 128, 0x822B6AEC, [&](uint32_t) {
       ctx.r3.u64 = device;
       lifted::Enter(ctx, game::Device::EndSegment);
     });
   };
-  calls.kick = CommandBufferKick(ctx);
-  return calls;
-}
-
-#define ITC_PREDICATED_TILING(address, ...)                                          \
-  ITC_NATIVE_ENTRY_ALWAYS(address) {                                             \
-    \
-    if (!ITC_FLAG(native_predicated_tiling) || cb::Recording(ctx.r3.u32)) {  \
-      lifted::original::c##address(ctx);                                             \
-      return;                                                                      \
-    }                                                                              \
-    __VA_ARGS__;                                                                   \
-  }
-
-ITC_PREDICATED_TILING(825BEB80, {
-  const uint32_t device = ctx.r3.u32, select = ctx.r4.u32;
-  ctx.r3.u64 = pt::SetPredication(device, select, hooks::PredicatedTilingCalls(ctx));
-})
-ITC_PREDICATED_TILING(822B6AD8, {
-  const uint32_t device = ctx.r3.u32;
-  ctx.r3.u64 = pt::BeginTiledSegments(device, hooks::PredicatedTilingCalls(ctx));
-})
-
-void hooks::EndTiledSegments(lifted::Regs& ctx) {
-  if (!ITC_FLAG(native_predicated_tiling) || cb::Recording(ctx.r3.u32)) {
-    lifted::original::c822B6BF8(ctx);
-    return;
-  }
-  const uint32_t device = ctx.r3.u32, tiles = ctx.r4.u32, cpus = ctx.r5.u32;
-  ctx.r3.u64 = pt::EndTiledSegments(device, tiles, cpus, PredicatedTilingCalls(ctx));
-}
-
-// Device::CreateWorkers: the threads made and their priority set through the
-// kernel's imports, as the original (the user's call for XAudio's threads,
-// 2026-10-29), from a frame like the original's (176 bytes).
-pt::WorkerCalls hooks::PredicatedTilingWorkerCalls(lifted::Regs& ctx) {
-  pt::WorkerCalls calls;
-  calls.end_segment = PredicatedTilingCalls(ctx).end_segment;
   calls.create_thread = [&ctx](uint32_t handle, uint32_t stack, uint32_t id,
                                      uint32_t startup, uint32_t entry, uint32_t parameter,
                                      uint32_t flags) {
@@ -144,11 +109,7 @@ pt::WorkerLoopCalls hooks::PredicatedTilingWorkerLoopCalls(lifted::Regs& ctx) {
     lifted::Sdk(ctx, __imp__KeResetEvent);
     return ctx.r3.u32;
   };
-  calls.job = [&ctx](uint32_t block) {
-    ctx.r3.u64 = block;
-    ctx.lr = 0x822B6A68;
-    lifted::Enter(ctx, game::Device::WorkerJob);
-  };
+  calls.job = [](uint32_t) {};  // never woken: nothing raises the wake
   calls.present = [&ctx](uint32_t device) {
     ctx.r3.u64 = device;
     ctx.lr = 0x822B6A14;
@@ -177,44 +138,3 @@ ITC_KERNEL_ENTRY(822B69A8, ITC_FLAG(native_predicated_tiling)) {
   hooks::NativeWorkerThread(ctx);
 }
 
-// Device::EndTiledSegments (sub_822B6BF8): its plain C++
-// (hooks::EndTiledSegments, --native_predicated_tiling).
-ITC_NATIVE_ENTRY_ALWAYS(822B6BF8) {
-  hooks::EndTiledSegments(ctx);
-}
-
-// Device::WakeWorker (sub_822B6A78), the callback the GPU would raise at a
-// tiling's end: nothing raises it (no GPU runs the command buffer; its
-// address is data in the callback's words). Its plain C++
-// (--native_tiling_worker), KeSetEvent through its import as the
-// original's tail call; r3 the argument, the PCR's +268 the CPU.
-ITC_NATIVE_ENTRY_ALWAYS(822B6A78) {
-  if (!ITC_FLAG(native_tiling_worker)) {
-    lifted::original::c822B6A78(ctx);
-    return;
-  }
-  const uint32_t cpu = guest::LoadU8(ctx.r13.u32 + 268);
-  ctx.r3.u64 = pt::WakeWorker(ctx.r3.u32, cpu,
-      [&ctx](uint32_t event, uint32_t increment, uint32_t wait) {
-        ctx.r3.u64 = event;
-        ctx.r4.u64 = increment;
-        ctx.r5.u64 = wait;
-        lifted::Sdk(ctx, __imp__KeSetEvent);
-        return ctx.r3.u32;
-      });
-}
-
-// Device::WorkerJob (sub_822B6780): its work is Dropped with
-// --native_tiling_worker (the graphics rule; see
-// docs/functions/predicated-tiling.md): the tiled segment chain kicked once
-// a tile with the tile's bin select written into the primary ring, the
-// draws' tile masks and its markers, GPU work nothing reads since our
-// renderer draws the tiles from the command list replay. Never run: its
-// wake is never raised.
-ITC_NATIVE_ENTRY_ALWAYS(822B6780) {
-  if (!ITC_FLAG(native_tiling_worker)) {
-    lifted::original::c822B6780(ctx);
-    return;
-  }
-  ITC_NATIVE_RUNNING("sub_822B6780 Device::WorkerJob (dropped)");
-}

@@ -76,6 +76,7 @@ set(ITC_SOURCES
     src/hooks/last_error.cpp
     src/hooks/gamma.cpp
     src/hooks/graphics_drops.cpp
+    src/hooks/graphics_unreached.cpp
     src/hooks/graphics_device.cpp
     src/hooks/video_mode.cpp
     src/hooks/start_up.cpp
@@ -419,7 +420,6 @@ set(ITC_SOURCES
     src/hooks/render_queue.cpp
     src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
-    src/graphics/shader_patch.cpp
     src/graphics/resolve.cpp
     src/hooks/predicated_tiling.cpp
     src/graphics/predicated_tiling.cpp
@@ -875,8 +875,6 @@ set(ITC_SOURCES
     src/native/model_pages.cpp
     src/native/draw_registers.cpp
     src/render/state.cpp
-    src/graphics/shader_load.cpp
-    src/hooks/shader_load.cpp
     src/native/textures.cpp
     src/gpu/vulkan/functions.cpp
     src/interpolation/transform.cpp
