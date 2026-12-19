@@ -11,21 +11,7 @@
 #include "base/float_mode.h"
 #include <simde/x86/sse.h>
 
-#include <algorithm>
 #include <bit>
-#include <chrono>
-#include <map>
-#include <mutex>
-#include <string>
-#include <unordered_map>
-
-#include "base/log.h"
-#include "frame_pacing/game_messages.h"
-
-ITC_FLAG_BOOL(log_sprite_counts, false, "ITC",
-              "Log once a second the sprite resets (SpriteList::Reset, Sprite::Reset) by "
-              "caller and corners, and the sprite lists recorded: their counts "
-              "(src/sprites/sprites.cpp)");
 
 namespace sprites {
 
@@ -41,93 +27,20 @@ uint32_t OneThroughDouble() {
   return std::bit_cast<uint32_t>(float(through));
 }
 
-// --log_sprite_counts' tallies.
-struct CallerCounts {
-  uint64_t resets = 0, resets_render_only = 0, drawn = 0, count_sum = 0, count_max = 0,
-           empty = 0, w_not_one = 0;
-};
-struct CountLog {
-  std::mutex mutex;
-  std::map<std::pair<std::string, uint32_t>, CallerCounts> by_caller;  // (caller, corners)
-  std::unordered_map<uint32_t, std::pair<std::string, uint32_t>> last_reset;  // list -> key
-  uint64_t unmatched_draws = 0;
-  std::chrono::steady_clock::time_point last = std::chrono::steady_clock::now();
-};
-CountLog& Log() {
-  static CountLog log;
-  return log;
-}
-// Logs and clears the tallies once a second (`log.mutex` held).
-void MaybeFlush(CountLog& log) {
-  const auto now = std::chrono::steady_clock::now();
-  if (now - log.last < std::chrono::seconds(1)) {
-    return;
-  }
-  const double s = std::chrono::duration<double>(now - log.last).count();
-  log.last = now;
-  for (const auto& [key, c] : log.by_caller) {
-    ITC_LOG_INFO("sprite counts: {} corners={}: {:.0f} resets/s ({} in {:.2f} s, {} on "
-                 "render-only passes), {} lists recorded, {} empty, count avg {:.1f} max {}, "
-                 "corners read with w != 1.0: {}",
-                 key.first, key.second, c.resets / s, c.resets, s, c.resets_render_only,
-                 c.drawn, c.empty, c.drawn ? double(c.count_sum) / double(c.drawn) : 0.0,
-                 c.count_max, c.w_not_one);
-  }
-  if (log.unmatched_draws != 0) {
-    ITC_LOG_INFO("sprite counts: {} lists recorded without a reset seen", log.unmatched_draws);
-  }
-  log.by_caller.clear();
-  log.unmatched_draws = 0;
-}
-
-void NoteReset(uint32_t sprite, uint32_t corners, const char* caller) {
-  CountLog& log = Log();
-  std::lock_guard lock(log.mutex);
-  std::pair<std::string, uint32_t> key{caller ? caller : "?", corners};
-  CallerCounts& c = log.by_caller[key];
-  c.resets++;
-  if (frame_pacing::GameMessages_IsRenderOnlyPass()) {
-    c.resets_render_only++;
-  }
-  log.last_reset[sprite] = std::move(key);
-  MaybeFlush(log);
-}
-
 }  // namespace
 
-void NoteSpriteListDrawn(uint32_t list, uint32_t count) {
-  CountLog& log = Log();
-  std::lock_guard lock(log.mutex);
-  const auto it = log.last_reset.find(list);
-  if (it == log.last_reset.end()) {
-    log.unmatched_draws++;
-    return;
-  }
-  CallerCounts& c = log.by_caller[it->second];
-  c.drawn++;
-  c.count_sum += count;
-  c.count_max = std::max<uint64_t>(c.count_max, count);
-  if (count == 0) {
-    c.empty++;
-  }
-  const uint32_t read = std::min<uint32_t>(count, 500) * 4;
-  for (uint32_t i = 0; i < read; i++) {
-    if (guest::LoadU32(list + 80 + 16 * i + 12) != 0x3F800000u) {
-      c.w_not_one++;
-    }
-  }
-}
-
-void ResetSprites(uint32_t sprite, uint32_t corners, const char* caller) {
-  if (ITC_FLAG(log_sprite_counts)) [[unlikely]] {
-    NoteReset(sprite, corners, caller);
-  }
+void ResetSprites(uint32_t sprite, [[maybe_unused]] uint32_t corners) {
   const uint32_t w = OneThroughDouble();
+  // The corners' w = 1.0 (the original's 2,000 stores for a list, 4 for a
+  // sprite) is left out: nothing reads a corner's w (the recorders' OurVertex
+  // reads x, y and z), and most of a list is never used (counted with
+  // --log_sprite_counts, 2026-12-19: at most 19 of a list's 500 sprites;
+  // ~20,000 list resets a second, 2.5% of the process).
   // In plain memory (as sprites and their lists are): the range from the
-  // aligned identity to the last corner translated once, the same stores in
-  // the same order straight into it (a list has 2,000 corners).
+  // aligned identity to the fields translated once, the same stores in the
+  // same order straight into it.
   const uint32_t start = sprite & ~0xFu;
-  const uint32_t end = sprite + 80 + 16 * corners;
+  const uint32_t end = sprite + 80;
   if (uint8_t* base = guest::PlainRange(start, end - start)) [[likely]] {
     auto at = [&](uint32_t address) { return base + (address - start); };
     for (uint32_t row = 0; row < 4; row++) {
@@ -144,10 +57,6 @@ void ResetSprites(uint32_t sprite, uint32_t corners, const char* caller) {
       for (uint32_t column = 0; column < 4; column++) {
         guest::StoreU32At(p + 4 * column, row == column ? kOneBits : 0);
       }
-    }
-    uint8_t* corner = at(sprite + 80) + 12;  // OverlaySprite's corners
-    for (uint32_t i = 0; i < corners; i++, corner += 16) {
-      guest::StoreU32At(corner, w);
     }
     return;
   }
@@ -168,9 +77,6 @@ void ResetSprites(uint32_t sprite, uint32_t corners, const char* caller) {
     for (uint32_t column = 0; column < 4; column++) {
       guest::StoreU32(at + 4 * column, row == column ? kOneBits : 0);
     }
-  }
-  for (uint32_t i = 0; i < corners; i++) {
-    guest::StoreU32(s.corners_address() + 16 * i + 12, w);
   }
 }
 

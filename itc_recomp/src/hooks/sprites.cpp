@@ -31,13 +31,13 @@ using G = schema::SpritesGlobals;
 // SpriteList::Reset: r3 = a sprite list (500 sprites).
 ITC_NATIVE_ENTRY(821298C0, ITC_FLAG(native_sprites)) {
   ctx.fpscr.disableFlushMode();
-  sprites::ResetSprites(ctx.r3.u32, sprites::kListCorners, "entry 821298C0");
+  sprites::ResetSprites(ctx.r3.u32, sprites::kListCorners);
 }
 
 // Sprite::Reset: r3 = a single sprite.
 ITC_NATIVE_ENTRY(8211EB60, ITC_FLAG(native_sprites)) {
   ctx.fpscr.disableFlushMode();
-  sprites::ResetSprites(ctx.r3.u32, sprites::kSpriteCorners, "entry 8211EB60");
+  sprites::ResetSprites(ctx.r3.u32, sprites::kSpriteCorners);
 }
 
 // Overlay::LayerFor: r4 = camera pass index (r3, the overlay, isn't read);

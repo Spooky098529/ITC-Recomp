@@ -1,7 +1,6 @@
 // The world-space sprites' recorders as plain C++ (sprites/world_sprites.h).
 
 #include "sprites/world_sprites.h"
-#include "sprites/sprites.h"
 
 #include "guest.h"
 #include "schema/cameras.h"
@@ -188,9 +187,6 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
   ITC_NATIVE_RUNNING("sub_82128750 SpriteList::Record");
   const uint32_t frame = lifted_call::PushFrame(sp, 368);
   uint32_t count = guest::LoadU32(list + kListCount);
-  if (ITC_FLAG(log_sprite_counts)) [[unlikely]] {
-    NoteSpriteListDrawn(list, count);
-  }
   if (count > kMaxSprites) {
     count = kMaxSprites;
   }

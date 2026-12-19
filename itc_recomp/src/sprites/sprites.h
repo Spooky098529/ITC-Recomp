@@ -8,10 +8,6 @@
 
 #include <cstdint>
 
-#include "base/flags.h"
-
-ITC_FLAG_DECLARE(bool, log_sprite_counts);
-
 namespace sprites {
 
 // A sprite list's corners (500 sprites of 4) and a single sprite's.
@@ -21,15 +17,11 @@ constexpr uint32_t kSpriteCorners = 4;
 // SpriteList::Reset (sub_821298C0) and Sprite::Reset (sub_8211EB60), the
 // same code for `corners` corners: at `sprite`, the identity matrix (+0,
 // written to the 16-byte aligned rows as the game's vector stores do, after
-// w = 1.0 at +12, +28, +44 and +60), +64, +68 and +72 cleared, and w = 1.0 in
-// each corner (16 bytes apart from +80, the float at +92), whatever the
-// count will be.
-// `caller` names the calling function for --log_sprite_counts.
-void ResetSprites(uint32_t sprite, uint32_t corners, const char* caller = __builtin_FUNCTION());
-
-// --log_sprite_counts: a sprite list recorded (SpriteList::Record) with
-// `count` sprites (its count word, before the 500 cap).
-void NoteSpriteListDrawn(uint32_t list, uint32_t count);
+// w = 1.0 at +12, +28, +44 and +60), +64, +68 and +72 cleared. The
+// original also stored w = 1.0 in each corner (16 bytes apart from +80, the
+// float at +92), whatever the count would be: left out, as nothing reads
+// it (2026-12-19).
+void ResetSprites(uint32_t sprite, uint32_t corners);
 
 // Overlay::LayerFor (sub_82126630): the render queue layer the overlays
 // submit their sprites with for a camera pass index: 2 -> 491, 3 -> 53,

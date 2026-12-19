@@ -526,7 +526,8 @@ spin lock; `file_layer/`, `data_load/`, `load_poll/` (load time only);
 Found in a profile of an uncapped attract race (2026-12-19, every thread,
 12 s), not by the survey.
 
-1. **`sprites::ResetSprites` resets all 2,000 corners of a sprite list on
+1. **Done (2026-12-19): the corners' w stores left out** (nothing reads a corner's w; counted with a `--log_sprite_counts` counter, since removed: ~20,000 list resets a second, at most 19 of a list's 500 sprites used).
+   **`sprites::ResetSprites` resets all 2,000 corners of a sprite list on
    every reset.** 2.5% of the process's CPU time, the third symbol in the
    profile. It's the game's `SpriteList::Reset` (`sub_821298C0`,
    `sprites/sprites.cpp:32`): the identity matrix, three fields, then w =
