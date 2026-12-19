@@ -169,6 +169,20 @@ meter's +28, +32, +36) are read only by the meter's slot +12
 (`sub_825A5E28`), reached through `XAudioVoice::GetEffectParameters`
 (`sub_824613A0`), which isn't seen in play.
 
+The equal-rate stereo copy (`CopyStereo`, `sub_8247F558`, and its fallback
+`CopyStereoScalar`, `sub_82478E60`, in `resampler.cpp`) is native SIMD code
+with no translated version and no check: 16-bit big-endian stereo input to
+the planar float output (left, right 1,024 bytes on), each sample x 2^-15 x
+its frame's volume. It takes SSE2 shifts on the compat build, `pshufb` on
+the main build and NEON on ARM, over host bytes, without MXCSR changes.
+It's the kernel for 16-bit stereo voices whose rate is the mixer's (flags
+bit 0 set; bit 7 picks the scalar one), probably the decoded XMA music.
+The samples match the original's except subnormal ones (the original
+flushed them). The vector path keeps the original's volume update (the
+frames' steps taken twice); the scalar path's ramp is the vector path's,
+so during a ramp its volumes can differ from the original's in the last
+bits.
+
 The mixer pass that reads the category volumes (`sub_8245B808`) treats
 `XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
 too. So `XAudioGetVoiceCategoryVolume` is never asked. The game's own music

@@ -3,7 +3,9 @@
 // from the original (the registers' names kept where a value has no better
 // one), as their float results must be the original's bit for bit: the same
 // vector operations, in the same order and with the same operands, under the
-// same flush-to-zero setting (Mode below).
+// same flush-to-zero setting (Mode below). The equal-rate stereo copy
+// (CopyStereo, CopyStereoScalar) is the exception: native SIMD code, no
+// longer translated.
 
 #include "xaudio/resampler.h"
 #include "xaudio/kernels_native.h"
@@ -58,7 +60,6 @@ Vec Srw(Vec a, Vec b) {
   return simde_mm_load_si128(reinterpret_cast<const Vec*>(x));
 }
 Vec Vsr(Vec a, Vec b) { return vector_helpers::simde_mm_vsr(a, b); }
-Vec Perm(Vec a, Vec b, Vec c) { return vector_helpers::simde_mm_perm_epi8_(a, b, c); }
 // vupkhsh and vupklsh.
 Vec High16(Vec v) { return simde_mm_cvtepi16_epi32(simde_mm_unpackhi_epi64(v, v)); }
 Vec Low16(Vec v) { return simde_mm_cvtepi16_epi32(v); }
@@ -871,156 +872,249 @@ uint64_t ResampleStereoScalar(uint32_t state, uint32_t sp) {
 }
 
 // --- Equal rates (entries 107 and 32) ---
+//
+// Native code, not translated: a 16-bit stereo input copied to the planar
+// float output, each sample x 2^-15 x its frame's volume. No MXCSR changes
+// and no stack slots. The samples come out as the original's except where a
+// volume is below 2^-95 or a product is subnormal (the original flushed
+// those to zero); the scalar path's volumes are the vector path's lanes
+// rather than a sum a frame at a time, so they can differ from the
+// original's in the last bits during a ramp.
 
-uint64_t CopyStereoScalar(uint32_t state, uint32_t sp) {
+namespace {
+
+// The image's constants the vector path's ramp uses.
+struct CopyConstants {
+  float low_frames[4];  // 0x8204D260: frames 0 to 3's share of the volume step
+  float four;           // 0x820021F8: frames 4 to 7's above them (probably 4.0)
+};
+const CopyConstants& CopyK() {
+  static const CopyConstants k = [] {
+    CopyConstants c;
+    for (int i = 0; i < 4; i++) {
+      c.low_frames[i] = guest::LoadFloat(0x8204D260 + 4 * uint32_t(i));
+    }
+    c.four = guest::LoadFloat(0x820021F8);
+    return c;
+  }();
+  return k;
+}
+
+// The volume ramp over a call, 8 frames a pass: frames 0 to 3 at `low`, 4 to
+// 7 at low + `four`, `low` stepping by `eight` a pass (the original vector
+// path's float steps).
+struct CopyRamp {
+  alignas(16) float low[4];
+  float four;
+  float eight;
+};
+CopyRamp StartCopyRamp(float volume, float step) {
+  const CopyConstants& k = CopyK();
+  CopyRamp r;
+  for (int i = 0; i < 4; i++) {
+    r.low[i] = volume + step * k.low_frames[i];
+  }
+  r.four = step * k.four;
+  r.eight = r.four + r.four;
+  return r;
+}
+
+// `passes` passes of 8 frames: from `in` (32 bytes a pass: big-endian left
+// and right 16-bit samples) to `left` and `right` (32 bytes a pass each: big-
+// endian floats), the ramp's `low` moved on. The samples are converted with
+// their value in a word's top half on x86 (x 2^16, so the scale is 2^-31)
+// and as they are on ARM and in the scalar loop: exact either way, and the
+// scale folded into the volume.
+void CopyPasses(const uint8_t* in, uint8_t* left, uint8_t* right, uint32_t passes,
+                CopyRamp& ramp) {
+#if defined(__SSE2__)
+  __m128 low = _mm_load_ps(ramp.low);
+  const __m128 four = _mm_set1_ps(ramp.four);
+  const __m128 eight = _mm_set1_ps(ramp.eight);
+  const __m128 scale = _mm_set1_ps(0x1p-31f);
+#if defined(__SSSE3__)
+  // Each frame's left (or right) sample, its bytes swapped, in its lane's
+  // top half, the bottom half zero.
+  const __m128i to_left =
+      _mm_setr_epi8(-128, -128, 1, 0, -128, -128, 5, 4, -128, -128, 9, 8, -128, -128, 13, 12);
+  const __m128i to_right =
+      _mm_setr_epi8(-128, -128, 3, 2, -128, -128, 7, 6, -128, -128, 11, 10, -128, -128, 15, 14);
+#else
+  const __m128i top = _mm_set1_epi32(int32_t(0xFFFF0000u));
+#endif
+  for (uint32_t p = 0; p < passes; p++, in += 32, left += 32, right += 32) {
+    const __m128 high = _mm_add_ps(low, four);
+    const __m128 volumes[2] = {_mm_mul_ps(low, scale), _mm_mul_ps(high, scale)};
+    for (int h = 0; h < 2; h++) {
+      const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(in + 16 * h));
+#if defined(__SSSE3__)
+      const __m128i l = _mm_shuffle_epi8(x, to_left);
+      const __m128i r = _mm_shuffle_epi8(x, to_right);
+#else
+      // The halfwords' bytes swapped (SSE2: no pshufb): each lane then the
+      // right sample's bits over the left's.
+      const __m128i y = _mm_or_si128(_mm_slli_epi16(x, 8), _mm_srli_epi16(x, 8));
+      const __m128i l = _mm_slli_epi32(y, 16);
+      const __m128i r = _mm_and_si128(y, top);
+#endif
+      const __m128 out_l = _mm_mul_ps(_mm_cvtepi32_ps(l), volumes[h]);
+      const __m128 out_r = _mm_mul_ps(_mm_cvtepi32_ps(r), volumes[h]);
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(left + 16 * h),
+                       guest::SwapVector(_mm_castps_si128(out_l)));
+      _mm_storeu_si128(reinterpret_cast<__m128i*>(right + 16 * h),
+                       guest::SwapVector(_mm_castps_si128(out_r)));
+    }
+    low = _mm_add_ps(low, eight);
+  }
+  _mm_store_ps(ramp.low, low);
+#elif defined(__aarch64__)
+  float32x4_t low = vld1q_f32(ramp.low);
+  const float32x4_t four = vdupq_n_f32(ramp.four);
+  const float32x4_t eight = vdupq_n_f32(ramp.eight);
+  const float32x4_t scale = vdupq_n_f32(0x1p-15f);
+  const auto swap16 = [](int16x8_t v) {
+    return vreinterpretq_s16_u8(vrev16q_u8(vreinterpretq_u8_s16(v)));
+  };
+  const auto store = [](uint8_t* p, float32x4_t v) {
+    vst1q_u8(p, vrev32q_u8(vreinterpretq_u8_f32(v)));
+  };
+  for (uint32_t p = 0; p < passes; p++, in += 32, left += 32, right += 32) {
+    // The 8 frames' left samples and right samples, apart.
+    const int16x8x2_t x = vld2q_s16(reinterpret_cast<const int16_t*>(in));
+    const int16x8_t l = swap16(x.val[0]);
+    const int16x8_t r = swap16(x.val[1]);
+    const float32x4_t volume_low = vmulq_f32(low, scale);
+    const float32x4_t volume_high = vmulq_f32(vaddq_f32(low, four), scale);
+    store(left, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(l))), volume_low));
+    store(left + 16, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(l))), volume_high));
+    store(right, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_low_s16(r))), volume_low));
+    store(right + 16, vmulq_f32(vcvtq_f32_s32(vmovl_s16(vget_high_s16(r))), volume_high));
+    low = vaddq_f32(low, eight);
+  }
+  vst1q_f32(ramp.low, low);
+#else
+  const auto sample = [](const uint8_t* p) {
+    uint16_t v;
+    std::memcpy(&v, p, 2);
+    return float(int16_t(__builtin_bswap16(v)));
+  };
+  const auto store = [](uint8_t* p, float v) {
+    const uint32_t bits = __builtin_bswap32(std::bit_cast<uint32_t>(v));
+    std::memcpy(p, &bits, 4);
+  };
+  for (uint32_t p = 0; p < passes; p++, in += 32, left += 32, right += 32) {
+    for (int k = 0; k < 8; k++) {
+      const float volume = (k < 4 ? ramp.low[k] : ramp.low[k - 4] + ramp.four) * 0x1p-15f;
+      store(left + 4 * k, sample(in + 4 * k) * volume);
+      store(right + 4 * k, sample(in + 4 * k + 2) * volume);
+    }
+    for (int i = 0; i < 4; i++) {
+      ramp.low[i] += ramp.eight;
+    }
+  }
+#endif
+}
+
+// `frames` frames from the guest's `input` (4 bytes a frame) to `output`
+// (left) and output + 1,024 (right), the volume from `volume` by `step` a
+// frame. Through host bytes when both ranges are plain host memory, else
+// gathered and scattered through guest:: a pass at a time.
+void CopyStereoFrames(uint32_t input, uint32_t output, uint32_t frames, float volume,
+                      float step) {
+  CopyRamp ramp = StartCopyRamp(volume, step);
+  const uint8_t* in = frames <= 0x10000 ? guest::PlainRange(input, frames * 4) : nullptr;
+  uint8_t* out = frames <= 0x10000 ? guest::PlainRange(output, 1024 + frames * 4) : nullptr;
+  const uint32_t whole = frames / 8;
+  if (in != nullptr && out != nullptr) {
+    CopyPasses(in, out, out + 1024, whole, ramp);
+    const uint32_t rest = frames % 8;
+    if (rest != 0) {
+      alignas(16) uint8_t tail_in[32] = {};
+      alignas(16) uint8_t tail_left[32], tail_right[32];
+      std::memcpy(tail_in, in + whole * 32, rest * 4);
+      CopyPasses(tail_in, tail_left, tail_right, 1, ramp);
+      std::memcpy(out + whole * 32, tail_left, rest * 4);
+      std::memcpy(out + 1024 + whole * 32, tail_right, rest * 4);
+    }
+    return;
+  }
+  for (uint32_t done = 0; done < frames; done += 8) {
+    const uint32_t count = frames - done < 8 ? frames - done : 8;
+    alignas(16) uint8_t pass_in[32] = {};
+    alignas(16) uint8_t pass_left[32], pass_right[32];
+    for (uint32_t j = 0; j < count; j++) {
+      guest::StoreU32At(pass_in + 4 * j, guest::LoadU32(input + 4 * (done + j)));
+    }
+    CopyPasses(pass_in, pass_left, pass_right, 1, ramp);
+    for (uint32_t j = 0; j < count; j++) {
+      uint32_t l, r;
+      std::memcpy(&l, pass_left + 4 * j, 4);
+      std::memcpy(&r, pass_right + 4 * j, 4);
+      guest::StoreU32(output + 4 * (done + j), __builtin_bswap32(l));
+      guest::StoreU32(output + 1024 + 4 * (done + j), __builtin_bswap32(r));
+    }
+  }
+}
+
+// What both paths start from: the input at the position, the output at the
+// frames written, the frames to copy (the input's or the output's left,
+// whichever is fewer, as signed words), and the volume's step a frame
+// ((+40 - +36) / the output's frames left).
+struct CopyCall {
+  uint32_t input, output;
+  int32_t frames;
+  float volume, step;
+};
+CopyCall StartCopy(const ConverterState& s) {
+  const uint32_t position = s.position();
+  const uint32_t written = s.frames_written();
+  const int32_t available = int32_t(s.input_end() - position);
+  const int32_t left = int32_t(s.output_frames() - written);
+  const uint32_t offset = uint32_t(int64_t(int32_t(s.channels())) * int64_t(int32_t(position)));
+  CopyCall c;
+  c.input = (offset << 1) + uint32_t(s.input());
+  c.output = (written << 2) + uint32_t(s.output());
+  c.frames = available < left ? available : left;
+  c.volume = s.volume();
+  c.step = (s.target_volume() - c.volume) / float(left);
+  return c;
+}
+
+}  // namespace
+
+// sub_82478E60: a frame at a time in the original; the volume ends the
+// frames' steps on (the sum a frame at a time in the original).
+uint64_t CopyStereoScalar(uint32_t state, uint32_t /*sp*/) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_82478E60 the stereo copy's scalar path");
-  Slots slots;  // the words 16 to 1 bytes below sp (no frame of its own)
-  Mode mode;
-  const uint32_t position = s.position();
-  mode.Scalar();
-  double f0 = double(s.volume());
-  const uint32_t channels = s.channels();
-  const uint32_t written = s.frames_written();
-  uint64_t r9 = uint64_t(s.input_end()) - position;
-  const uint64_t r6 = uint64_t(s.output_frames()) - written;
-  const int64_t offset = int64_t(int32_t(channels)) * int64_t(int32_t(position));
-  uint64_t r11 = uint64_t(uint32_t(uint64_t(offset)) << 1) + s.input();
-  uint64_t r8 = uint64_t(uint32_t(written << 2)) + s.output();
-  if (!(int32_t(r9) < int32_t(r6))) {
-    r9 = r6;
+  const CopyCall c = StartCopy(s);
+  const uint32_t frames = c.frames > 0 ? uint32_t(c.frames) : 0;
+  if (frames != 0) {
+    CopyStereoFrames(c.input, c.output, frames, c.volume, c.step);
   }
-  const uint64_t left = Ext(uint32_t(r6));
-  double f13 = double(s.target_volume());
-  f13 = double(float(f13 - f0));
-  slots.StoreU64(0, left);
-  double f12 = double(int64_t(slots.LoadU64(0)));
-  f12 = double(float(f12));
-  f12 = double(float(f13 / f12));
-  f13 = LoadSingle(0x8204D160);
-  do {
-    int64_t sample = int16_t(guest::LoadU16(uint32_t(r11) + 2));
-    r9 = r9 - 1;
-    slots.StoreU64(0, uint64_t(sample));
-    double f11 = double(int64_t(slots.LoadU64(0)));
-    f11 = double(float(f11));
-    f11 = double(float(f11 * f13));
-    f11 = double(float(f11 * f0));
-    guest::StoreFloat(uint32_t(r8) + 1024, float(f11));
-    sample = int16_t(guest::LoadU16(uint32_t(r11)));
-    r11 = r11 + 4;
-    slots.StoreU64(8, uint64_t(sample));
-    f11 = double(int64_t(slots.LoadU64(8)));
-    f11 = double(float(f11));
-    f11 = double(float(f11 * f13));
-    f11 = double(float(f11 * f0));
-    guest::StoreFloat(uint32_t(r8), float(f11));
-    r8 = r8 + 4;
-    f0 = double(float(f12 + f0));
-  } while (int32_t(r9) != 0);
-  StorePositions(state, r11, r8);
-  s.set_volume(float(f0));
+  StorePositions(state, uint64_t(c.input) + frames * 4, uint64_t(c.output) + frames * 4);
+  s.set_volume(c.volume + float(frames) * c.step);
   return state;
 }
 
+// sub_8247F558: 8 frames a pass when the frames to copy are a multiple of 8
+// and the input and output 16-byte aligned, else sub_82478E60. As in the
+// original, the volume is set before the copy to the frames' steps on twice
+// over (+36 + 2 x frames x step; the scalar path takes them once).
 uint64_t CopyStereo(uint32_t state, uint32_t sp) {
   const ConverterState s(state);
   ITC_NATIVE_RUNNING("sub_8247F558 the stereo copy");
-  Slots slots;  // the original's frame (160 bytes) +80 to +95
-  const uint32_t position = s.position();
-  const uint64_t end = s.input_end();
-  const uint32_t channels = s.channels();
-  const uint32_t written = s.frames_written();
-  uint64_t r9 = end - position;
-  const uint64_t frames = s.output_frames();
-  const int64_t offset = int64_t(int32_t(channels)) * int64_t(int32_t(position));
-  const uint64_t input = s.input();
-  const uint64_t output = s.output();
-  uint64_t r7 = frames - written;
-  uint64_t r11 = uint64_t(uint32_t(uint64_t(offset)) << 1) + input;
-  uint64_t r8 = uint64_t(uint32_t(written << 2)) + output;
-  if (!(int32_t(r9) < int32_t(r7))) {
-    r9 = r7;
-  }
-  if ((((uint32_t(r9) & 7) | uint32_t(r8) | uint32_t(r11)) & 0xF) != 0) {
+  const CopyCall c = StartCopy(s);
+  if (((uint32_t(c.frames & 7) | c.output | c.input) & 0xF) != 0) {
     return CopyStereoScalar(state, sp - 160);
   }
-  Mode mode;
-  const uint64_t left = Ext(uint32_t(r7));
-  Vec v0 = Zero();
-  r7 = Ext(uint32_t(r9) << 1);
-  mode.Scalar();
-  double f0 = double(s.volume());
-  double f13 = double(s.target_volume());
-  f13 = double(float(f13 - f0));
-  slots.StoreU64(0, left);
-  double f12 = double(int64_t(slots.LoadU64(0)));
-  slots.StoreU32(0, guest::LoadU32(s.volume_address()));
-  slots.StoreU64(8, r7);
-  f12 = double(float(f12));
-  f13 = double(float(f13 / f12));
-  double f11 = double(int64_t(slots.LoadU64(8)));
-  f11 = double(float(f11));
-  f0 = double(float(base::Fma(f11, f13, f0)));
-  s.set_volume(float(f0));
-  f0 = LoadSingle(0x820021F8);
-  v0 = slots.Lvlx(0);
-  f0 = double(float(f13 * f0));
-  slots.StoreFloat(0, float(f0));
-  Vec v13 = slots.Lvlx(0);
-  v0 = Splat0(v0);
-  slots.StoreFloat(0, float(f13));
-  const Vec v8 = Splat0(v13);
-  Vec v12 = slots.Lvlx(0);
-  v13 = Splat0(v12);
-  Vec v11 = Lvx(0x8204D250);
-  mode.Vector();
-  const Vec v9 = Add(v8, v8);
-  v12 = Mul(v13, v11);
-  Vec v10 = Lvx(0x8204D260);
-  v13 = Mul(v13, v10);
-  v10 = Add(v0, v12);
-  v0 = Add(v0, v13);
-  if (int32_t(r9) > 0) {
-    uint32_t passes = ((uint32_t(r9) - 1) >> 3) + 1;
-    const Vec order = Lvx(0x8204D1D0);
-    do {
-      v13 = Lvx(uint32_t(r11));
-      v13 = Perm(v13, v13, order);
-      mode.Vector();
-      v11 = Add(v0, v8);
-      const Vec v4 = v0, v3 = v0;
-      v10 = Add(v10, v9);
-      v12 = Lvx(uint32_t(r11 + 16));
-      Vec v6 = High16(v13);
-      v12 = Perm(v12, v12, order);
-      passes--;
-      v13 = Low16(v13);
-      r11 = r11 + 32;
-      v0 = Add(v0, v9);
-      v6 = SignedToFloat(v6, kSample);
-      Vec v5 = High16(v12);
-      v12 = Low16(v12);
-      v13 = SignedToFloat(v13, kSample);
-      v5 = SignedToFloat(v5, kSample);
-      v12 = SignedToFloat(v12, kSample);
-      v6 = Mul(v6, v4);
-      v13 = Mul(v13, v3);
-      v5 = Mul(v5, v11);
-      v12 = Mul(v12, v11);
-      Stvx(uint32_t(r8), v6);
-      const uint64_t at = r8;
-      r8 = r8 + 32;
-      Stvx(uint32_t(at + 1024), v13);
-      Stvx(uint32_t(at + 16), v5);
-      Stvx(uint32_t(at + 1040), v12);
-    } while (passes != 0);
+  const double twice = double(float(double(int64_t(int32_t(uint32_t(c.frames) << 1)))));
+  s.set_volume(float(base::Fma(twice, double(c.step), double(c.volume))));
+  const uint32_t frames = c.frames > 0 ? uint32_t(c.frames) : 0;
+  if (frames != 0) {
+    CopyStereoFrames(c.input, c.output, frames, c.volume, c.step);
   }
-  // The position and the frames written from the words loaded first.
-  const uint32_t used = Frames(uint32_t(r11 - input), channels);
-  s.set_position(used < uint32_t(end) ? used : uint32_t(end));
-  const uint32_t made = uint32_t(r8 - output) >> 2;
-  s.set_frames_written(made < uint32_t(frames) ? made : uint32_t(frames));
+  StorePositions(state, uint64_t(c.input) + frames * 4, uint64_t(c.output) + frames * 4);
   return state;
 }
 

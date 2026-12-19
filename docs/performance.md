@@ -84,6 +84,11 @@ What's SIMD now:
 - `ShapeVisible`: simde `dp_ps` on x86-64-v2, a transposed path on compat
   and ARM that matches `dpps` bit for bit (a NaN's payload can differ).
 - The UI quads' vertex reads.
+- XAudio's equal-rate stereo copy (`resampler.cpp`'s `CopyStereo` and
+  `CopyStereoScalar`): 8 frames a pass, `pshufb` (main), SSE2 shifts
+  (compat) or `vld2q_s16` (ARM) to split and swap the samples, the output
+  swapped with `guest::SwapVector` or `vrev32q_u8`. Audio, so not held to
+  bit for bit; not yet checked with a standalone program.
 - XAudio's volume meter (`objects.cpp`'s `MeterChannel` and
   `MeterFoldDowns`, for `VolumeMeter::Process`): raw SSE2 (the swap by
   `guest::SwapVector`, so `pshufb` on main and SSE2 shifts on compat) or
