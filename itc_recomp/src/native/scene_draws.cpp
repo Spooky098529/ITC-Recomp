@@ -522,6 +522,76 @@ gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t
   return textures_->GetSampler(state, fetch_[binding]);
 }
 
+ITC_FLAG_BOOL(log_samplers, false, "ITC",
+              "A diagnostic: log each distinct texture sampler our draws use once (the system "
+              "and its program, the game's filter states and what they resolve to, the "
+              "texture's size and mip levels)");
+
+void SceneDraws::LogSampler(const draws::Draw& draw, uint32_t binding) {
+  static constexpr const char* kSystems[] = {"test", "course", "cars", "shadows",
+                                             "sprites", "ui", "post"};
+  static constexpr const char* kCourseKinds[] = {"vertex_color", "vertex_color_world",
+                                                 "lit_projected", "lit_projected_bump",
+                                                 "fog", "none"};
+  static constexpr const char* kAddress[] = {"wrap", "mirror", "clamp", "border",
+                                             "mirror_once"};
+  const draws::Texture& t = draw.textures[binding];
+  const uint32_t system = uint32_t(draw.program);
+  std::string program;
+  if (draw.program == draws::Program::kCourse) {
+    const uint32_t kind = uint32_t(draw.course.kind);
+    program = std::format("{} variant {:X}", kind < 6 ? kCourseKinds[kind] : "?",
+                          draw.course.variant);
+  } else {
+    program = std::format("variant {:X}", draw.variant);
+  }
+  gpu::SamplerDesc desc;
+  uint32_t width = 0, height = 0, min_level = 0, max_level = 0;
+  bool cube = false;
+  const bool had = textures_->DescribeSampler(sampler_states_[binding], fetch_[binding], desc,
+                                              width, height, min_level, max_level, cube);
+  std::string key = std::format("{} {} {} {} {} {} {} {} {} {} {:08X} {}x{} {}-{} {}", system,
+                                program, binding, uint32_t(t.kind), t.min_filter, t.mag_filter,
+                                t.mip_filter, t.address_u, t.address_v, t.max_anisotropy,
+                                t.lod_bias, width, height, min_level, max_level, cube);
+  if (samplers_logged_.empty()) {
+    // The game's anisotropy table (MaxAnisotropy's index to the filter's
+    // level, 1 << (value - 1) times; 0 off), once.
+    std::string table;
+    for (uint32_t i = 0; i < 8; i++) {
+      table += std::format(" {}", guest::LoadU32(
+          schema::DeviceStateGlobals::anisotropy_table_address() + 4 * i));
+    }
+    ITC_LOG_INFO("sampler: the game's anisotropy table:{}", table);
+  }
+  if (!samplers_logged_.insert(std::move(key)).second) {
+    return;
+  }
+  const render::SamplerState& m = sampler_states_[binding];
+  const char* mips = m.base_level_only || desc.max_lod <= desc.min_lod
+                         ? "base level only"
+                         : (desc.mip_mode == gpu::MipMode::kLinear ? "linear mips"
+                                                                   : "nearest mips");
+  auto filter = [](gpu::Filter f) { return f == gpu::Filter::kLinear ? "linear" : "point"; };
+  auto address = [](gpu::AddressMode a) {
+    return uint32_t(a) < 5 ? kAddress[uint32_t(a)] : "?";
+  };
+  ITC_LOG_INFO(
+      "sampler: {} {} binding {} ({} {:08X}): game min {} mag {} mip {} aniso index {} bias "
+      "{:.3f} -> min {} mag {} {}, anisotropy {}, address {}/{}; texture {}x{}{} levels {}-{} "
+      "({} level{}){}",
+      system < std::size(kSystems) ? kSystems[system] : "?", program, binding,
+      t.kind == draws::TextureKind::kLayerClass   ? "class"
+      : t.kind == draws::TextureKind::kGameTexture ? "texture"
+                                                   : "none",
+      t.value, t.min_filter, t.mag_filter, t.mip_filter, t.max_anisotropy, desc.mip_lod_bias,
+      filter(desc.min_filter), filter(desc.mag_filter), mips,
+      desc.max_anisotropy >= 1.0f ? std::format("{:g}x", desc.max_anisotropy) : "off",
+      address(desc.address[0]), address(desc.address[1]), width, height, cube ? " cube" : "",
+      min_level, max_level, max_level - min_level + 1, max_level > min_level ? "s" : "",
+      had ? "" : " (no layout)");
+}
+
 bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
                                 gpu::TextureSet*& set) {
   set = nullptr;
@@ -584,6 +654,9 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
     samplers_[i] = ResolveSampler(draw.textures[i], i);
     if (!samplers_[i]) {
       return false;
+    }
+    if (ITC_FLAG(log_samplers)) [[unlikely]] {
+      LogSampler(draw, i);
     }
   }
   // The previous draw's set again when it binds the same (sets last their

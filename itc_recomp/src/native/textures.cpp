@@ -2370,6 +2370,22 @@ gpu::Sampler* TextureCache::GetSampler(const render::SamplerState& state,
   return sampler;
 }
 
+bool TextureCache::DescribeSampler(const render::SamplerState& state,
+                                   const uint32_t fetch_words[6], gpu::SamplerDesc& desc,
+                                   uint32_t& width, uint32_t& height, uint32_t& min_level,
+                                   uint32_t& max_level, bool& cube) const {
+  xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
+  Layout layout;
+  const bool had = GetLayout(fetch, layout);
+  width = had ? layout.width : 0;
+  height = had ? layout.height : 0;
+  min_level = had ? layout.min_level : 0;
+  max_level = had ? layout.max_level : 0;
+  cube = fetch.dimension == xenos::DataDimension::kCube;
+  desc = DescFromState(state, cube, min_level, max_level, base_level_only_);
+  return had;
+}
+
 gpu::Sampler* TextureCache::SamplerFor(const gpu::SamplerDesc& desc) {
   State& s = *state_;
   // Keyed by the description's fields.
