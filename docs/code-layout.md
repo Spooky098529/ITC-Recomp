@@ -72,7 +72,7 @@ Rendering ([renderer.md](renderer.md), [draws.md](draws.md),
 | `native/` | The renderer: window, buffers, textures, the render thread, generated shader headers, `scene/` (the render-thread programs for each system). |
 | `draws/` | The game-thread side of our draws: course, cars, shadows, sprites, UI, post, frame. |
 | `render/` | The renderer's state between draws. |
-| `graphics/` | The game's graphics library (device state, resources, shaders, video output, resolve) as hand ports. |
+| `graphics/` | What's left of the game's graphics library, as hand ports: resources (textures and surfaces), the render queue and its pass lists, the video output's device lock. The library's device is only a zeroed block with its default surfaces (`hooks/video_mode.cpp`); the setters the game still calls do nothing (`hooks/graphics_dropped.cpp`), and what only dead lifted code names stops the program, named (`hooks/graphics_unreached.cpp`). |
 | `interpolation/` | Only the rigid-transform math is left (`transform.h`). |
 
 Everything else is game logic, one folder per subsystem as the function

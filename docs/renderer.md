@@ -102,7 +102,12 @@ runs with nothing drawn.
      A list is drawn at most once a frame.
 4. The game's video output calls the front buffer resolve
    (`hooks/video_output.cpp` -> `Renderer_FrontBufferResolve`). It records
-   which target is the frame and how big the front buffer is.
+   which target is the frame and how big the front buffer is. The game's
+   present (`frame_pacing/renderer_hooks.cpp`) then only flips the video
+   output's front buffer index: the 360 graphics library's device, its
+   command buffer and its Swap are gone, and the device the game passes
+   around is a zeroed block with its default render target and depth
+   surface (`hooks/video_mode.cpp`).
 5. `Passes::EndFrame` copies the frame into the shown image. A
    single-sample target is blitted. A multisampled target in the shown
    format is resolved. If there was no front buffer resolve this frame, the
