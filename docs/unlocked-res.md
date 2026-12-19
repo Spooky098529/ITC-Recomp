@@ -73,6 +73,24 @@ GLSL (`src/native/glsl/scene/`); the translator and the SDK are gone.
   150-151 fps at the 144 cap (two seconds at 138-139), the render thread at
   ~48-57% of a core (waiting on the cap); "looks sick".
 
+## The first column and row (2026-12-19)
+
+Above 1280x720 the frame's first column and top row were black (seen at
+2560x1440, partly at 1920x1080), and the motion blur's zoom, reading past
+the edge with clamped addressing, pulled that black inward as dark bands on
+the 3D view (inset copies of the frame's edge, ~64 and ~90 px in at
+2560x1440). Cause: `Passes::DrawSceneList` put the game's half pixel
+(HalfPixelOffset off) into the Vulkan viewport, scaled with the target, and
+Vulkan clips to the viewport, so at scale 2 its edge started at pixel 1.0
+and nothing drew column or row 0 (found in frame dumps: the main view's
+resolves had them at exactly 0). Fix: with the viewport transform on, the
+viewport leaves the half pixel out (the 3D views move by half a game pixel)
+and the UI's screen block leaves out its matching half pixel
+(`draws/ui/ui.cpp`), so the UI lands where it did; the post passes (viewport
+transform off) are unchanged. Checked: a 2560x1440 attract race's dump (column
+and row 0 as their neighbors, the HUD in place) and the user's drive at
+2560x1440 with delta time.
+
 ## Texture filtering (`texture_filtering`, 2026-12-19)
 
 What each system samples with, measured by `--log_samplers` (each distinct

@@ -222,7 +222,7 @@ uint32_t ScreenBlock() {
   if (!g_screen_block) {
     g_screen_block = NewBlock();
     const float slots[4 * screen::kSlots] = {2.0f / float(kScreenWidth),
-                                             2.0f / float(kScreenHeight), 0.5f, 0.0f};
+                                             2.0f / float(kScreenHeight), 0.0f, 0.0f};
     UpdateBlock(g_screen_block, slots, sizeof(slots), false);
   }
   return g_screen_block;
