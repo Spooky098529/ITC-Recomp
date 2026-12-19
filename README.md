@@ -27,7 +27,9 @@ Uses AI assistance (Claude Code).
   - Steam Deck
 
   On Windows, Direct3D 11 (`renderer = "d3d11"`) also runs on older GPUs
-  without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series.
+  without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series, and
+  Direct3D 10-class GPUs (GeForce 8 to 200 series, Radeon HD 2000 to
+  4000; untested on real hardware, no MSAA on Direct3D 10.0 GPUs).
 - Your own copy of the game, extracted from a backup.
 
 ## Install

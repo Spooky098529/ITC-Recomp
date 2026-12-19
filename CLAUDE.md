@@ -133,7 +133,9 @@ draws some of the course black). Its part 2 (on `d3d11-part2`, 2026-11-28,
 "Part 2" there) is Windows 7 and Fermi: D3D11.0 paths where D3D11.1 and
 the flip model aren't there (`--d3d11_as_windows_7` forces them), the C
 runtime linked in, `d3dcompiler_47.dll` in the zip; players pick `d3d11`
-in `itc.toml` themselves (no fallback from Vulkan, the user's call).
+in `itc.toml` themselves (no fallback from Vulkan, the user's call);
+its feature level 10 section (on `d3d11-fl10`, 2026-12-19) runs it on
+Direct3D 10-class GPUs (10_1 and 10_0, no MSAA at 10_0).
 `docs/rexglue-removal.md` is the plan for a native port without the
 ReXGlue SDK: host-side pieces first (track A), then the game's functions
 made native from the SDK boundary inward (track B), the SDK's core

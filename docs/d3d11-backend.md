@@ -633,6 +633,55 @@ of fullscreen on focus loss handled; Wine can't stand in for testing it.
 Not a speedup (the low-end PC is CPU-bound); latency and pacing only. Not
 started (the user's call, 2026-12-12).
 
+## Feature level 10 (on `d3d11-fl10`, 2026-12-19)
+
+Direct3D 10-class GPUs (feature levels 10_1 and 10_0, such as NVIDIA's
+GeForce 8, 9 and 200 series and AMD's Radeon HD 2000 to 4000) have a
+D3D11 runtime but no Vulkan 1.3 driver. The backend now runs on them,
+with less:
+
+- **The device:** 11_1, 11_0, 10_1 and 10_0 asked for, in that order (and
+  without 11_1 when D3D11.1's runtime refuses it, as before). The start-up
+  line names the level it got.
+- **The shaders:** compiled for shader model 4.1 at 10_1 (`vs_4_1`,
+  `ps_4_1`) and 4.0 at 10_0 (`vs_4_0`, `ps_4_0`). Shader model 4.0 reads a
+  multisampled texture only with its sample count in the shader, so at
+  10_0 the multisampled resolve is compiled three times, with
+  `RESOLVE_MS_SAMPLES` 2, 4 and 8, and `DrawResolve` takes the one for the
+  source's count; at 10_1 and up the one resolve is kept.
+  `generated_resolve_ms_frag_hlsl.h` is hand-edited for it (its header
+  says so; regenerating it drops the edit).
+- **MSAA is off at 10_0** (the `msaa` setting gives 1 sample, with a
+  warning): the game copies the multisampled depth into a texture that a
+  shader reads (`Texture2DMS.Load` in the resolve), and a shader can read
+  a multisampled depth image only from 10_1. A target's color and depth
+  must have the same sample count, so color is single-sampled too. At
+  10_1 MSAA works as at 11_x. For later: write the depth to a color target
+  too during the scene's draw and resolve that instead, so 10_0 keeps MSAA.
+- **`--xbox_gamma` is skipped** below 11_0 (no compute shaders or storage
+  views; logged once), and storage buffers are made without raw views.
+- **Sizes:** texture arrays are capped at the device's layer limit (512 at
+  10_x, 2048 at 11_x; Vulkan logs its own), and the resolution scale at
+  what keeps the game's widest surface (1280) within the largest image
+  (8192 texels at 10_x).
+- **`--d3d11_feature_level`** (empty: the highest there is) makes the
+  device at 11_0, 10_1 or 10_0 alone, to test those paths.
+  **`--d3d11_warp`** (off) makes it on WARP, Microsoft's software
+  rasterizer, which enforces the feature level's rules.
+
+Checked (2026-12-19): a Linux attract race on Vulkan, and Wine/DXVK races
+at 11_1, 10_1 and 10_0 with `--msaa=game`, at 10_0 with `--xbox_gamma=hdtv`
+and with `--d3d11_as_windows_7`, no errors, frame dumps drawn right at each
+level. DXVK doesn't enforce the 10_x rules (it runs on a Vulkan driver
+with everything), so these runs show the paths are taken, not that a 10_x
+driver accepts them. WARP on Windows does enforce them and wasn't run;
+nor was a real Direct3D 10-class GPU. Not read: partial copies of depth or
+multisampled images (`CopySubresourceRegion` with a box, not allowed at
+10_x; nothing failed); cube array views need 10_1 (no shader uses one). If
+a texture array fails to grow, textures already given layers past its size
+keep their merged group and may sample the wrong layer (a check in
+`scenery_lists` would fix it).
+
 ## Compiling the shaders at start-up (on `game-speedup`, 2026-12-15)
 
 D3D11 compiles its HLSL with `d3dcompiler_47.dll` when a shader is first
