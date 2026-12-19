@@ -47,8 +47,11 @@ connects and keeps it until it's unplugged (unplugging pad 1 doesn't make
 pad 2 player 1); a fifth pad isn't used. An SDL event watch updates the
 slots under a mutex; pads are opened and closed on the main thread outside
 the watch, so SDL's joystick lock and ours are never taken in opposite
-orders. Each read asks the main thread to pump SDL's events so the next read
-sees what's new.
+orders. SDL's own polling is off (`SDL_HINT_AUTO_UPDATE_JOYSTICKS`, which
+woke the main thread every 1 ms while a pad was open): each read calls
+`SDL_UpdateGamepads()` on the reading thread first (safe from any thread),
+outside our mutex, so the state is fresh and connects and disconnects are
+seen.
 
 `xinput.cpp` maps SDL's state as XInput's: buttons by `SDL_GamepadButton`
 (the Elite paddles as Y, B, X, A; the guide, misc and touchpad buttons left
