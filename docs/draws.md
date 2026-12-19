@@ -6,10 +6,11 @@ system fills a **packet** on the game thread instead. The packet holds
 uniform blocks kept on the GPU, meshes uploaded once, per-frame meshes,
 and lists of draws, each naming one of our hand-written programs. Where
 the game would have handed a chunk of commands to its render queue, it now
-hands a chunk of our lists, and the queue records where that chunk goes
-(bucket, key, sequence). Once a frame the packet goes to the render thread.
-There, `native::SceneDraws` applies the block and mesh updates, sorts each
-queue's chunks the way the game's queue did, and draws them through
+hands a chunk of our lists, and `draws::DrawOrder` (what's left of the
+queue) records where that chunk goes (bucket, key). Once a frame the packet
+goes to the render thread. There, `native::SceneDraws` applies the block
+and mesh updates, sorts the chunks the way the game's queue did, and draws
+them through
 `gpu::Backend` (Vulkan, or D3D11 on Windows). The course is always merged:
 materials that differ only in their textures and texture offsets become one
 draw, with their textures held as layers of per-class texture arrays. The
@@ -24,6 +25,7 @@ for where the textures come from.
 | Path (under `itc_recomp/src/`) | What |
 |---|---|
 | `draws/draws.h`, `draws.cpp` | The packet and the game thread's API: blocks, meshes, lists, chunks, places, hand-over |
+| `draws/draw_order.*` | `DrawOrder`: the frame's draw order (what's left of the game's render queue): `Add`, `Clear`, the default targets, `Draw`, `Sort` |
 | `draws/course.h` | The course's contract: block slots, vertex layout, programs (`Kind`, variants, `ProgramOfPair`), texture stages |
 | `draws/course_draws.*` | A course group or lone material made into a `draws::Draw` |
 | `draws/course_frame.*` | The course's per-pass blocks (pass, lights and projections) |
@@ -43,7 +45,7 @@ for where the textures come from.
 | `native/scene_draws.*` | Render thread: applies the packet, resolves textures and samplers, draws a list |
 | `native/scene/<system>.cpp` | Render thread: each family's program descriptions; `scene/frame.cpp` applies pass ops |
 | `native/scene_programs.*` | The course's program descriptions |
-| `graphics/render_queue.cpp` | `RenderQueue::Add` records a place (`draws::AddPlace`); `Replay` draws the queue |
+| `hooks/draw_order.cpp` | The game's render queue's entries (its vtable's slots), forwarding to `DrawOrder` |
 
 ## The packet (`draws/draws.h`)
 
@@ -85,9 +87,10 @@ A frame's packet holds:
 - **Chunks and places.** `NewChunk({lists})`, or `OpenChunk`, `ChunkAdd`
   and `CloseChunk` for chunks the game keeps open while recording (the
   post effects and the scene target), return a chunk number that the
-  game hands to `RenderQueue::Add` in place of its command chunk. `Add`
-  records a `Place` (queue, bucket, key, sequence, chunk).
-  `RenderQueue::ClearRecording` drops the queue's places (`ClearPlaces`).
+  game hands to its render queue's `Add` in place of its command chunk.
+  `DrawOrder::Add` records a `Place` (bucket, key, chunk) for a bucket
+  below 1,024. `DrawOrder::Clear` (`Scene::Update`, once a tick) drops the
+  places (`ClearPlaces`).
 
 `draws::HandOver()` (main thread, once a frame, beside the frame's
 hand-over) first flushes the course's queued meshes. It then calls each
@@ -100,9 +103,11 @@ On the render thread, `draws::Take()` returns the next packet, and
 `SceneDraws::BeginPacket` creates and updates the blocks, creates the
 meshes, and stages the mesh updates. Overlapping updates to one buffer
 are merged into one copy, because Vulkan doesn't order copies. When
-`RenderQueue::Replay` runs, `render::DrawQueue` calls `Passes::DrawQueue`.
-It sorts the queue's places by bucket, then key, then sequence (the
-game's own order), and draws each chunk's lists in turn: a pass list's ops
+`Scene::Draw` calls `DrawOrder::Draw`, `render::DrawQueue` calls
+`Passes::DrawQueue`. It sorts the places with `DrawOrder::Sort`: by bucket,
+then key, then the order they were added in (a stable sort: the game's
+queue broke ties with its count of adds), and draws each chunk's lists in
+turn: a pass list's ops
 are applied by `native/scene/frame.cpp`, and a draw list is drawn by
 `SceneDraws::PrepareList`/`DrawList`. Before the pass opens,
 `PrepareList` resolves textures, loads them, and makes any layer-array
@@ -319,7 +324,8 @@ glyphs (`hooks/strings_and_font.cpp`, `Font::DrawPass`) and the screen
 fades' color rectangles (`ColorRect::RecordFlat`) call `AddQuad`,
 `AddText` or `AddColorRect`. Consecutive UI draws in one render queue
 bucket share **one list**, whose marker goes to the queue where the first
-of them would have gone (`MarkerFor`, `NoteAdded`). Vertices are the
+of them would have gone (`MarkerFor`, `NoteAdded`), while nothing else
+was added to the draw order since (`DrawOrder::Adds`). Vertices are the
 game's 1280x720 screen pixels (24 bytes), and each packet gets one frame
 mesh. Block 0 is the screen scale and half-pixel offset. Programs:
 `kColored`, `kTextured`, `kFont` plus the channel (the font's four pages
@@ -412,8 +418,10 @@ Log lines to watch:
 - "not drawn": a material none of our programs takes. The whole shape is
   missing from the frame.
 - `merged objects: ...`: array caps, grow failures, mismatched classes.
-- `draws: list N put in no open chunk` and `render queue add of chunk
-  ... not one of this frame's`: a list that never reached the queue.
+- `draws: list N put in no open chunk` and `draws: draw order add of
+  chunk ... not one of this frame's`: a list that never reached the queue.
+- `draw order: chunk ... given a NaN key` (once): drawn with key 0 (the
+  game's queue looped for good on a NaN key).
 - `base::Unreached` (a named stop): a path that still wrote the old
   command list, reached in play. It needs porting to `draws::`.
 

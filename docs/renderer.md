@@ -4,10 +4,11 @@ The game draws through a renderer of our own: a regular PC renderer over a
 small graphics API of ours, `gpu::Backend`, with a Vulkan 1.3 backend
 (every platform) and a Direct3D 11 backend (Windows only). The game logic
 keeps building its frame the way it always has. Its frame passes, camera
-passes and post effects set targets, clear, resolve and queue chunks in its
-render queue. What it records, though, is our own pass lists and draw lists
-(`src/draws/`), not 360 commands. The render thread walks the queue in the
-game's order and draws those lists into render targets of its own. Every
+passes and post effects set targets, clear, resolve and hand chunks to its
+render queue, which is now only `draws::DrawOrder`. What it records, though,
+is our own pass lists and draw lists (`src/draws/`), not 360 commands. The
+render thread draws those lists in the game's order into render targets of
+its own. Every
 shader is hand-written GLSL. Render targets are GPU images at the game's
 size times a resolution scale, and a resolve becomes a GPU copy or draw into
 the destination texture's image. There's no EDRAM, no 360 command list, no
@@ -48,7 +49,8 @@ optional Xbox gamma table and fitted into the window with black bars.
   posts an Update and a Draw. On a logic pass the Update ticks the game.
   The Draw runs the game's draw code, which writes this frame's packet
   (`draws::`: block updates, meshes, draw lists, pass lists) and hands
-  chunks to the render queue. At the end of the pass,
+  chunks to the render queue (`draws::DrawOrder::Add`). At the end of the
+  pass,
   `FrameDriver::WaitForFrame` (`frame_pacing/renderer_hooks.cpp`) hands the
   packet over (`draws::HandOver`), waits for the frame in flight, and then
   paces the next pass (see "Frame pacing").
@@ -68,8 +70,8 @@ waits until its slot's earlier frame is done.
 
 ### The renderer's start
 
-The renderer starts on the first thing it's asked to draw (the render
-queue, the front buffer resolve or a movie frame). `Renderer::Init` picks
+The renderer starts on the first thing it's asked to draw (the frame's
+draws, the front buffer resolve or a movie frame). `Renderer::Init` picks
 the backend, opens the window on the main thread (SDL's window calls
 belong there) and works out the resolution scale. Then it sets up `Passes`:
 the shown image, 1x1 white and zero placeholder textures, the texture
@@ -79,17 +81,20 @@ runs with nothing drawn.
 
 ### Inside a frame
 
-1. `RenderQueue::Replay` (`graphics/render_queue.cpp`), called by the
-   game's frame driver, calls `render::DrawQueue`. The name "Replay" is the
-   game function's; nothing replays 360 commands.
-2. `Passes::DrawQueue` takes the packet's places for that queue. It sorts
-   them as the game's render queue did (bucket, then key, then sequence)
-   and draws each chunk's lists in order.
+1. `Scene::Draw` (`frame_driver/frame_driver.cpp`), called by the game's
+   frame driver, calls `draws::DrawOrder::Draw` (`draws/draw_order.h`, in
+   place of the game's `RenderQueue::Replay`), which calls
+   `render::DrawQueue`.
+2. `Passes::DrawQueue` takes the packet's places and sorts them as the
+   game's render queue did (`DrawOrder::Sort`: bucket, then key, then the
+   order they were added in), and draws each chunk's lists in order.
 3. `Passes::DrawSceneList` handles each list:
    - A **pass list** (`draws::PassOp`, recorded by `draws::frame::Chain`) is
      applied by `scene_frame::Apply`. Each op does the work of one of the
      game's old commands: render and sampler states, render and depth
-     targets, saving and restoring the bound set, viewport, scissor, blend
+     targets, saving and restoring the bound set (and restoring the
+     device's boot-time targets, `kRestoreTargets`, which
+     `DrawOrder::SaveDefaultTargets` keeps), viewport, scissor, blend
      control, clear, resolve, begin and end tiling, and a movie's frame.
      Shader and constant ops are recorded but nothing reads them.
    - A **draw list** is drawn into the bound targets. It gets a pass over

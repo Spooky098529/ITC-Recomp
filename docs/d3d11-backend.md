@@ -37,7 +37,7 @@ What follows is how it was when this was written (2026-11-27).
 Above the seam, backend-neutral already:
 
 - the game's command list and its replay (`src/command_list/`,
-  `src/graphics/render_queue.cpp`, `replay_commands.cpp`,
+  `src/draws/draw_order.cpp`, `replay_commands.cpp`,
   `single_commands.cpp`);
 - `render::` (`src/render/state.{h,cpp}`): what the handlers set, as values
   (render states, blend, samplers, the bound shaders, declaration, streams,
