@@ -203,9 +203,9 @@ and counted.
   `off` is a PC monitor: no change. It's skipped on D3D11 at feature level
   10_x, which has no compute shaders.
 - **`--motion_blur`** (on): when false, the motion blur's full-screen quad
-  is left out (`post_effects/record.cpp`). In the code, the velocity pass
-  and the two resolves around it are still recorded. The glow is always
-  drawn.
+  is left out (`post_effects/record.cpp`) and so are the velocity pass's
+  scene draws (`draws/shadows/shadows.cpp`); its clear and the two resolves
+  around it are still recorded. The glow is always drawn.
 - **Movies** (FFmpeg's frames, see [movies.md](movies.md)) are uploaded as
   three planes (Y, U, V) into per-frame images. `Backend::DrawMovie`
   (`glsl/movie.frag`, BT.709) draws them over the bound target's top-left
@@ -317,7 +317,7 @@ the code's defaults:
 | `--delta_time` | `false` | The race simulation stepped every frame |
 | `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
 | `--hdr` | `true` | The 3D view in float (false: 8-bit) |
-| `--motion_blur` | `true` | The motion blur's quad |
+| `--motion_blur` | `true` | The motion blur's quad and its velocity pass's draws |
 | `--xbox_gamma` | `off` | `off`, `hdtv`, `power` |
 | `--texture_filtering`, `--filter_ui_sprites`, `--ui_sprite_filter` | `16x`, `true`, `bilinear` | See [textures.md](textures.md) and [draws.md](draws.md) |
 
@@ -419,9 +419,7 @@ amdgpu's per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`): about
 408 MiB of VRAM and 82 MiB of GTT, ~490 MiB in all. The renderer's own
 count (the "GPU memory:" line, `native/gpu_memory.h`) says only ~335 MB.
 It leaves out the course's and cars' mesh buffers and the uniform blocks,
-and its count of resolve destinations can go negative. Its kind names are
-also stale: `kMirror`, printed as "arena", counts nothing since the vertex
-arena was removed.
+and its count of resolve destinations can go negative.
 
 ## What's left and known limits
 
@@ -436,8 +434,7 @@ arena was removed.
   its samples are averaged and its float color goes into the 8-bit frame.
   Drawing it straight into the frame would remove a resolve and an image
   per scale.
-- Leftovers in the code from the 360 command replay:
-  `Renderer_ReplayingLogicList` has no callers. The names `Replay`,
+- Leftovers in the code from the 360 command replay: the names `Replay`,
   `kRenderReplay` and `tick_replay_dump_frames` remain. `native/buffers.*`
   still tracks physical-memory writes for the texture cache.
 - Known visual issues: [known-issues.md](known-issues.md).

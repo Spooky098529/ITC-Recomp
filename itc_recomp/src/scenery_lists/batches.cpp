@@ -28,10 +28,6 @@ ITC_FLAG_BOOL(scenery_batches_main, true, "ITC",
               "--scenery_batches for the main passes' color draws (pass types 0-2)");
 ITC_FLAG_BOOL(scenery_batches_offset_pairs, true, "ITC",
               "--scenery_batches for the passes with the +28 shader pairs");
-ITC_FLAG_BOOL(scenery_batches_depth, true, "ITC",
-              "--scenery_batches for the shadows' and the bloom targets' depth");
-ITC_FLAG_BOOL(scenery_batches_prepass, true, "ITC",
-              "--scenery_batches for the main pass's depth pre-pass");
 
 namespace scenery_batches {
 
@@ -341,92 +337,6 @@ void Build(uint32_t model) {
     }
     segments += uint32_t(b.segments.size());
   }
-  // The depth passes' groups: each mask's group 0 materials by their
-  // render states 100 and 56 (stable), a group of one drawn as before.
-  struct BuiltDepth {
-    uint32_t shape, mask;
-    std::vector<Segment> groups;
-    std::vector<uint8_t> joined;
-  };
-  std::vector<BuiltDepth> built_depth;
-  uint32_t depth_before = 0, depth_after = 0;
-  for (uint32_t m = 0; m < kDepthKinds.size(); m++) {
-    for (uint32_t i = 0; i < count; i++) {
-      const Copied& c = copied[i];
-      if (!c.ok || c.materials < 2) {
-        continue;
-      }
-      struct Pick {
-        uint32_t j, state_100, cull;
-      };
-      const std::vector<uint8_t>* main_joined = nullptr;
-      for (const Built& b : built) {
-        if (b.pass == 0 && b.shape == i) {
-          main_joined = &b.joined;
-        }
-      }
-      std::vector<Pick> order;
-      for (uint32_t j = 0; j < c.materials; j++) {
-        const uint8_t* r = c.records + j * kRecordBytes;
-        const DepthKind& kind = kDepthKinds[m];
-        // The main pass's depth only where its color draw is joined too:
-        // the same triangles, in the same order, so the color draw's depth
-        // test meets the same depths (a strip's and a list's can differ).
-        if (!kind.flagged && !(main_joined && j < main_joined->size() && (*main_joined)[j])) {
-          continue;
-        }
-        if ((kind.mask == 0 || (Word(r, 404) & kind.mask) != 0) &&
-            (kind.flagged || Word(r, 388) == 0)) {
-          order.push_back({j, Word(r, 112), Word(r, 344)});
-        }
-      }
-      std::stable_sort(order.begin(), order.end(), [](const Pick& x, const Pick& y) {
-        return x.state_100 != y.state_100 ? x.state_100 < y.state_100 : x.cull < y.cull;
-      });
-      BuiltDepth b;
-      b.shape = i;
-      b.mask = m;
-      b.joined.assign(c.materials, 0);
-      for (size_t n = 0; n < order.size(); n++) {
-        if (n == 0 || order[n].state_100 != order[n - 1].state_100 ||
-            order[n].cull != order[n - 1].cull) {
-          b.groups.emplace_back();
-        }
-        Segment& g = b.groups.back();
-        const uint32_t j = order[n].j;
-        if (c.triangles[j].empty()) {
-          continue;
-        }
-        g.indices.insert(g.indices.end(), c.triangles[j].begin(), c.triangles[j].end());
-        if (!g.first) {
-          g.first = c.records + j * kRecordBytes;
-        }
-        g.records.push_back(c.block + kBlockHead + j * kRecordBytes);
-        b.joined[j] = 1;
-      }
-      uint32_t joined = 0;
-      for (size_t n = 0; n < b.groups.size();) {
-        if (b.groups[n].records.size() < 2) {
-          for (uint32_t record : b.groups[n].records) {
-            b.joined[(record - c.block - kBlockHead) / kRecordBytes] = 0;
-          }
-          b.groups.erase(b.groups.begin() + std::ptrdiff_t(n));
-        } else {
-          joined += uint32_t(b.groups[n].records.size());
-          n++;
-        }
-      }
-      if (b.groups.empty()) {
-        continue;
-      }
-      if (m == 2) {
-        depth_before += joined;
-        depth_after += uint32_t(b.groups.size());
-      }
-      segments += uint32_t(b.groups.size());
-      built_depth.push_back(std::move(b));
-    }
-  }
   uint32_t data_bytes = 0, shapes_copied = 0;
   for (const Copied& c : copied) {
     if (!c.ok) {
@@ -445,11 +355,6 @@ void Build(uint32_t model) {
   }
   for (const Built& b : built) {
     for (const Segment& g : b.segments) {
-      data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
-    }
-  }
-  for (const BuiltDepth& b : built_depth) {
-    for (const Segment& g : b.groups) {
       data_bytes += Align(uint32_t(g.indices.size()) * 4, 256);
     }
   }
@@ -480,9 +385,6 @@ void Build(uint32_t model) {
   plan.shapes_address = shapes;
   plan.shape_count = count;
   for (auto& shapes : plan.shapes) {
-    shapes.resize(count);
-  }
-  for (auto& shapes : plan.depth) {
     shapes.resize(count);
   }
   plan.shape_copies.resize(count);
@@ -537,9 +439,6 @@ void Build(uint32_t model) {
       pass_shapes[i].copy = &s;
       pass_shapes[i].copies = plan.copies;
     }
-    for (auto& depth_shapes : plan.depth) {
-      depth_shapes[i].copy = &s;
-    }
   }
   for (Built& b : built) {
     Shape& s = plan.shapes[b.pass][b.shape];
@@ -553,16 +452,6 @@ void Build(uint32_t model) {
       out.vertex_first = std::move(g.vertex_first);
       out.vertex_count = std::move(g.vertex_count);
       out.groups = std::make_shared<Groups>();
-    }
-    s.joined = std::move(b.joined);
-  }
-  for (BuiltDepth& b : built_depth) {
-    DepthShape& s = plan.depth[b.mask][b.shape];
-    for (Segment& g : b.groups) {
-      DepthGroup& out = s.groups.emplace_back();
-      out.index_buffer = put(g.first, g.indices);
-      out.primitives = uint32_t(g.indices.size() / 3);
-      out.records = std::move(g.records);
     }
     s.joined = std::move(b.joined);
   }
@@ -604,8 +493,8 @@ void Build(uint32_t model) {
                  meshes, shapes_copied);
   }
   native::ModelPages_GiveBack(data);
-  ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws, depth {} in {}", model,
-               draws_before, draws_after, depth_before, depth_after);
+  ITC_LOG_INFO("scenery_batches: model {:08X}: {} materials in {} draws", model, draws_before,
+               draws_after);
   std::lock_guard lock(g_mutex);
   // (A plan moved keeps its vectors' elements where they are: the shapes'
   // copy pointers stay good.)
@@ -654,17 +543,6 @@ void HandOver(uint32_t model) {
     return;
   }
   native::ModelPages_GiveBack(plan->vertex_data);
-}
-
-const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
-                                           uint32_t with_flagged) {
-  const bool flagged = (with_flagged & 0xFF) != 0;
-  for (size_t m = 0; m < kDepthKinds.size(); m++) {
-    if (kDepthKinds[m].mask == mask && kDepthKinds[m].flagged == flagged) {
-      return &plan.depth[m];
-    }
-  }
-  return nullptr;
 }
 
 std::shared_ptr<const Plan> Find(uint32_t model) {

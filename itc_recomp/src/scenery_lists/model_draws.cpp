@@ -837,8 +837,7 @@ uint32_t FirstIn(const PlainShape& sh, int32_t group) {
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,
-                                        const std::array<uint32_t, 9>& context,
-                                        const scenery_batches::DepthShape* joined) {
+                                        const std::array<uint32_t, 9>& context) {
   ITC_NATIVE_RUNNING("sub_82596D48 Model::DrawShapeDepth");
   static_cast<void>(context);
   const int32_t which = (group & 0xFF) != 0 ? 1 : 0;
@@ -1469,11 +1468,9 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
                                             uint32_t caller_r24,
-                                            const scenery_batches::Shape* joined,
-                                            const scenery_batches::DepthShape* depth_joined) {
+                                            const scenery_batches::Shape* joined) {
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
-  static_cast<void>(depth_joined);
   static_cast<void>(caller_r24);
   SceneryDraw draw;
   if (schema::SceneryModel(model).header() == 0) {

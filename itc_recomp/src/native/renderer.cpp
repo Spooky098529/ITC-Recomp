@@ -109,9 +109,9 @@ ITC_FLAG_INT32(native_renderer_dump_every, 0, "ITC",
                "this many seconds of a race (a debugging aid)");
 ITC_FLAG_STRING(native_renderer_dump, "", "ITC",
                 "Directory to dump frames into, as PFM files (the shown image, the frame's "
-                "resolves, then the frame with textures hidden): once 10 s into a race, and "
-                "again whenever a file named 'now' appears in it (a debugging aid; see "
-                "docs/archived_docs/native-renderer.md)");
+                "resolves, then the frame with textures hidden): once 600 frames into a race, "
+                "and again whenever a file named 'now' appears in it (a debugging aid; see "
+                "docs/renderer.md)");
 ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
@@ -747,7 +747,6 @@ namespace {
 // (render thread).
 std::mutex g_lists_mutex;
 std::deque<bool> g_lists;
-bool g_replaying_logic_list = true;
 uint64_t g_lists_missing = 0, g_lists_queued_most = 0;
 }  // namespace
 
@@ -764,9 +763,7 @@ void Renderer_OnReplayStart() {
     if (g_lists.empty()) {
       // Not handed over by WaitForFrame: taken as a logic pass's.
       g_lists_missing++;
-      g_replaying_logic_list = true;
     } else {
-      g_replaying_logic_list = g_lists.front();
       g_lists.pop_front();
       // Our draws' packet handed over with this list (draws::HandOver runs
       // just before Renderer_OnListHandedOver: one each, in order). A list
@@ -775,10 +772,6 @@ void Renderer_OnReplayStart() {
       g_scene_packet = draws::Take();
     }
   }
-}
-
-bool Renderer_ReplayingLogicList() {
-  return g_replaying_logic_list;
 }
 
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most) {
@@ -802,8 +795,8 @@ void Renderer_EndFrame() {
 namespace native::gpu_memory {
 
 std::string Describe() {
-  static constexpr const char* kKinds[] = {"textures", "resolved", "images",   "staging",
-                                           "arena",    "constants", "other"};
+  static constexpr const char* kKinds[] = {"textures", "resolved",  "images",
+                                           "staging",  "constants", "other"};
   static constexpr const char* kObjects[] = {"views", "samplers", "descriptor pools",
                                              "pipelines"};
   static_assert(std::size(kKinds) == size_t(Kind::kCount));

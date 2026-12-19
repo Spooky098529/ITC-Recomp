@@ -35,8 +35,6 @@
 
 ITC_FLAG_DECLARE(bool, scenery_batches_main);
 ITC_FLAG_DECLARE(bool, scenery_batches_offset_pairs);
-ITC_FLAG_DECLARE(bool, scenery_batches_depth);
-ITC_FLAG_DECLARE(bool, scenery_batches_prepass);
 ITC_FLAG_DECLARE(std::string, native_renderer_dump);
 
 namespace course_scenery {
@@ -138,17 +136,8 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
     const uint32_t frame = f - kDepthFrame;
     const std::array<uint32_t, 9> context = {kDepthContextReturn, 1, mask, 0, shape,
                                              depth_r28, model, world, view_projection};
-    // --scenery_batches: the shape's depth groups a draw each.
-    const std::shared_ptr<const scenery_batches::Plan> plan = scenery_batches::Find(model);
-    const std::vector<scenery_batches::DepthShape>* shapes =
-        plan && ITC_FLAG(scenery_batches_depth) ? scenery_batches::DepthShapes(*plan, mask, 1)
-                                                 : nullptr;
-    const scenery_batches::DepthShape* joined =
-        shapes && shape < shapes->size() && !(*shapes)[shape].groups.empty()
-            ? &(*shapes)[shape]
-            : nullptr;
     const auto draw = scenery_lists::DrawShapeDepth(model, view_projection, world, shape,
-                                                    0, mask, 1, frame, context, joined);
+                                                    0, mask, 1, frame, context);
     FlushOff();
     if (!draw) {
       // Its original (never seen in play: a chunk open on another list, or
@@ -231,16 +220,9 @@ void DrawArea(const scenery_lists::DrawCalls& draws,
       const uint32_t frame = f - scenery_lists::kSceneryDrawShapeFrame;
       const uint32_t chain = Load(frame);
       Store(frame, f);
-      // The main pass's depth (depth_too): its depth groups.
-      const std::vector<scenery_batches::DepthShape>* depth =
-          plan && depth_too && ITC_FLAG(scenery_batches_prepass) && !MergeSwitchedOff()
-              ? scenery_batches::DepthShapes(*plan, 0, 0)
-              : nullptr;
-      const scenery_batches::DepthShape* depth_joined =
-          depth && i < depth->size() && !(*depth)[i].groups.empty() ? &(*depth)[i] : nullptr;
       const auto drawn = scenery_lists::SceneryDrawShape(draws, frame, model, view_projection,
                                                          world, i, depth_too, 0, 0, pair_offset,
-                                                         pass.address, joined, depth_joined);
+                                                         pass.address, joined);
       FlushOff();
       if (!drawn) {
         Store(frame, chain);

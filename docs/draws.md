@@ -334,7 +334,8 @@ change. The render thread fills block 2 with each texture's reader scale.
 The recorders keep what isn't a draw (targets, resolves, clears) as pass
 ops in the chunk they hold open (`frame::Pending`, `FlushPending`), so ops
 and draws stay in the order the game recorded them. `--motion_blur`
-(default `true`, `motion_blur` in `itc.toml`) turns the motion blur off.
+(default `true`, `motion_blur` in `itc.toml`) turns the motion blur off,
+its velocity pass's draws with it.
 
 ## The frame's structure (`draws/frame/`)
 
@@ -385,7 +386,6 @@ Both are in `itc.toml` (see [settings.md](settings.md)).
 | `--scene_test_draw` | false | A moving colored quad in the main view through our path |
 | `--scenery_batches_main` | true | Merging for the main passes (off: every material alone) |
 | `--scenery_batches_offset_pairs` | true | Merging for the +28 passes |
-| `--scenery_batches_depth`, `--scenery_batches_prepass` | true | Read, but no effect: the depth groups they pick are built and never used (see below) |
 
 With `--native_renderer_dump=<dir>`, creating a file `<dir>/nomerge`
 switches off the course's main merge (checked about once a second), so the
@@ -409,10 +409,6 @@ Check changes with an attract race and frame dumps
 ## Known limits and leftovers
 
 - The cars aren't merged (a draw per material).
-- `scenery_batches` still builds depth groups (`DepthShapes`, for the
-  shadow, velocity and pre-pass depth), but `DrawShapeDepth` and
-  `SceneryDrawShape` ignore them. The shadows system draws from its own
-  meshes, and the course has no pre-pass.
 - `native::LayerArrays::TakeStats` ("arrays, layers, copies, missing,
   mismatched, over the cap") has no caller, so the arrays' stats aren't
   logged.

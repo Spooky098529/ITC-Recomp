@@ -71,7 +71,7 @@ differs, it's in the table above.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `width`, `height` | 0, 0 | 0 and 0: a 1280x720 window at the game's own resolution. Otherwise the window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept, whatever `itc.toml`'s comment says). Non-16:9 windows and screens get black bars |
+| `width`, `height` | 0, 0 | 0 and 0: a 1280x720 window at the game's own resolution. Otherwise the window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars |
 | `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
 | `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate. The `toggle_fullscreen` hotkey uses it too. On Wayland the compositor scales instead |
 | `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
@@ -83,7 +83,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `renderer` | `"vulkan"` | `"vulkan"`, or `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically). Linux always uses Vulkan. `docs/d3d11-backend.md` |
-| `motion_blur` | true | The game's blur at speed. false: a sharp picture; only the blur's full-screen quad is skipped (the velocity pass is still drawn, [renderer.md](renderer.md)). The glow around lights is always drawn |
+| `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is always drawn |
 | `hdr` | true | The 3D view drawn in floating point as the game does, keeping the brightest lights above white for the glow and blur. false: 8-bit color, lighter on the GPU, the glow a little dimmer |
 | `filter_ui_sprites` | true | Filter all the HUD's and menus' 2D elements (the game draws many unfiltered, made for 1:1 pixels at 720p, so they look blocky above it) |
 | `ui_sprite_filter` | `"bilinear"` | How filtered 2D elements are drawn: `"bilinear"` (the game's), `"sharp_bilinear"` (close to unfiltered without jagged edges), `"bicubic"` |
