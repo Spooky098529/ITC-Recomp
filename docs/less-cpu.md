@@ -426,7 +426,8 @@ are hand ports.
    `PlainRangeOther` (`memory/mapping.cpp:158`) call `StackBytes` before
    `BlobBytes`, which already covers stacks (`HandleBytes`, `guest.h:117-125`,
    dropped it for that reason). Remove them.
-4. **The Windows frame cap spins 1-2 ms (checked).** Medium on Windows.
+4. **Skipped for now (2026-12-19): it spins only while a frame waits for the cap, time that's idle anyway (power, not frame rate), and CPU-bound PCs rarely wait.**
+   **The Windows frame cap spins 1-2 ms (checked).** Medium on Windows.
    `frame_pacing/time_step.cpp:236-262`: at 144 fps, 1 ms of a 6.9 ms frame
    is ~14% of the main thread's core (2 ms on the Windows 7 path; the compat
    build calls `SwitchToThread` instead of spinning). Linux uses
