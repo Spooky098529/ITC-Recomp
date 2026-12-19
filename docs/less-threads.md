@@ -2,15 +2,18 @@
 
 A read-only survey (2026-12-19), done by four agents, of the threads the game
 runs and which of them a 2-core CPU can do without, since the game chokes on
-one. Nothing was changed, built or measured: the rankings are estimates from
-reading the code, and "probably" marks what was inferred. Paths are relative
+one. The survey itself changed, built and measured nothing: its rankings are
+estimates from reading the code, and "probably" marks what was inferred.
+Items since done (1, 2, 3, 7 and parts of 6) say so at their start, with
+what was changed and checked. Paths are relative
 to `itc_recomp/src/` unless they start with `itc_recomp/` or `docs/`. Check
 each item on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`
 before and after.
 
 ## The threads
 
-About 13 threads in a race, not counting the GPU and sound drivers' own.
+About 11 threads in a race, not counting the GPU and sound drivers' own
+(13 before XAudio's master and worker went, item 2).
 
 Nothing is pinned to a core. A thread's "processor" is only the byte at +268
 (`kPcrCurrentCpu`, 0x10C) of its per-thread block, which the game reads
@@ -26,7 +29,8 @@ detached `std::thread` each), called from two places only:
 
 - `CreateThread` `sub_825BA380` (`frame_driver/thread.cpp:39-60`, through
   `Thread::Begin` `sub_8258DF18`);
-- `XAudioEngine::Init` `sub_8245C198` (`xaudio/engine.cpp:1170-1190`).
+- `XAudioEngine::Init` `sub_8245C198` (`xaudio/engine.cpp`), only with
+  `--xaudio_inline_mix=false` since item 2.
 
 A third, `Device::CreateWorkers` `sub_822B6D70` (the tiling worker, row 16),
 went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
@@ -36,7 +40,7 @@ went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
 | 1 | Host main: SDL window and events | `app/main.cpp:183-197`, `291` (`SDL_WaitEvent`; pads updated from `Gamepads_Read`) | Light | Keep |
 | 2 | Waiter (joins the game's main thread) | `app/main.cpp:285-290` | Asleep | No cost |
 | 3 | Game main thread: tick, Draw, pacing | `app/main.cpp:284` | Busy | Keep |
-| 4 | Native audio: 187.5 mixes a second, mostly handing each to XAudio's master and waiting | `audio/native_audio.cpp:128`, loop `247-275` | Busy | Keep |
+| 4 | Native audio: 187.5 mixes a second, each run on this thread (item 2; before, handed to XAudio's master and waited for) | `audio/native_audio.cpp:128`, loop `247-275` | Busy | Keep |
 | 5 | SDL's audio device thread (`StreamCallback`) | `audio/native_audio.cpp:316-382` | Light | Keep (SDL's) |
 | 6 | WASAPI management thread (Windows, SDL's) | — | Idle | — |
 | 7 | D3D11 submit thread (`--d3d11_submit_thread`, default on; Vulkan has none) | `gpu/d3d11/submit_thread.cpp:205`; flag `native/renderer.cpp:80`, `416` | Busy every frame | Off on 2 cores (item 6; the launcher's "D3D11 Threaded Rendering") |
@@ -49,8 +53,8 @@ went with the graphics library's `Device::Init` on 2026-12-19 (item 7).
 | 15 | XAudio worker `sub_8245BED0` | `xaudio/engine.cpp:1055-1066` | Not made by default | Cut (item 2, done) |
 | 16 | Predicated tiling worker `sub_822B69A8` | Removed 2026-12-19 (was `graphics/predicated_tiling.cpp`) | None: no longer made | Cut (item 7, done) |
 
-A race needs three busy threads (game main, render, one audio mixer) plus
-light ones (SDL's window and audio, the archive loader). Cuttable: the D3D11
+A race needs three busy threads (game main, render, native audio, which
+now does all the mixing) plus light ones (SDL's window and audio, the archive loader). Cuttable: the D3D11
 submit thread on 2 cores or fewer (XAudio's master and worker and the
 tiling worker are gone, items 2 and 7).
 
@@ -145,7 +149,7 @@ tiling worker are gone, items 2 and 7).
    come close to a livelock. Fix: block on a counter and condition variable
    notified when the processors clear their slots (like `g_barrier`,
    `engine.cpp:192-217`), or at least pause, then yield, then sleep. Still
-   matters after item 2.
+   matters after item 2 (done this way, above).
 
 4. **Kernel spin locks never block.** Medium, mostly moot after item 2:
    with the inline mix, an attract race's `--log_xaudio_waits` shows the
