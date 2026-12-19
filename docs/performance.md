@@ -85,21 +85,26 @@ What's SIMD now:
   and ARM that matches `dpps` bit for bit (a NaN's payload can differ).
 - The UI quads' vertex reads.
 - XAudio's equal-rate stereo copy (`resampler.cpp`'s `CopyStereo` and
-  `CopyStereoScalar`): 8 frames a pass, `pshufb` (main), SSE2 shifts
-  (compat) or `vld2q_s16` (ARM) to split and swap the samples, the output
-  swapped with `guest::SwapVector` or `vrev32q_u8`. Audio, so not held to
-  bit for bit; not yet checked with a standalone program.
+  `CopyStereoScalar`): 8 frames a pass, SSE2 shifts (main and compat) or
+  `vld2q_s16` (ARM) to split the host-order samples, plain stores. Audio,
+  so not held to bit for bit; not yet checked with a standalone program.
 - XAudio's volume meter (`objects.cpp`'s `MeterChannel` and
-  `MeterFoldDowns`, for `VolumeMeter::Process`): raw SSE2 (the swap by
-  `guest::SwapVector`, so `pshufb` on main and SSE2 shifts on compat) or
-  NEON, four scalar lanes elsewhere. Not bit for bit (four partial sums);
-  checked against the old loops with a standalone program on the main and
-  compat paths (sums of squares within 1e-6 relative, peaks and counts the
-  same), the ARM path compile-checked.
+  `MeterFoldDowns`, for `VolumeMeter::Process`): raw SSE2 or NEON over the
+  host-order mix buffers, four scalar lanes elsewhere. Not bit for bit
+  (four partial sums); checked against the old loops with a standalone
+  program on the main and compat paths (sums of squares within 1e-6
+  relative, peaks and counts the same), the ARM path compile-checked.
 - `XAudioMatrix::Mix`'s overwrite (`kernels_native::MatrixMixRampOver`) and
   a stage sum's first ramp (`MatrixMixRampSet`), through the simde helpers
-  of `kernels_native.cpp`. The overwrite is bit for bit with the translated
-  loop (the same steps in the same order).
+  of `kernels_native.cpp`. The overwrite keeps the translated loop's steps
+  in the same order.
+- The XMA decoder's output (`xma_stream.cpp`'s `ToSamples`): FFmpeg's
+  planar floats to host-order 16-bit samples 8 frames at a time through
+  simde (clamp, x 32767, `cvtps2dq`, `packssdw`, interleaved for stereo),
+  the same values as the scalar loop's `cvtss2si`.
+- The car sounds' wave banks (`car_sounds.cpp`'s `WaveBankToHostOrder`):
+  each 16-bit PCM sample swapped once when a bank arrives (SSE2 shifts or
+  NEON's `vrev16`).
 - `NormalizeVectors`, the car scene draw's vector loads, the shadows'
   matrix product, and xxHash (`base::Hash64`, which picks SSE2 or NEON
   itself).
@@ -126,6 +131,17 @@ happen once, where data is loaded from the game's files. Some 360-order
 data is still read with swaps on warm paths, such as the light files and
 the camera path files. The schema's storage kinds and what's left of E5
 are in [memory.md](memory.md).
+
+XAudio's mix buffers follow it since 2026-12-19: every voice, submix and
+master buffer, the 5.1 frame handed to the output, and the reverb's input
+and output channels hold floats in the host's byte order, and the samples
+the resampler reads are host order too (the XMA decoder writes them so,
+and the car sounds' 16-bit PCM wave banks are swapped once as they arrive).
+Before, each kernel swapped on both sides (five SSE2 instructions a vector
+on compat). What still swaps: the reverb core's own state and its stack
+frame stay big-endian (its inputs are swapped once into big-endian copies,
+2 KB a call), and a lifted resampler kernel's output (none run in play).
+Details in [audio.md](audio.md), "Byte order".
 
 When adding code on a hot path, don't read the game's file data with
 per-access swaps. Convert it at load, or keep a host copy.

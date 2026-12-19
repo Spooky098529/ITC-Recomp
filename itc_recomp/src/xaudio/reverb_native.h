@@ -1,7 +1,10 @@
 // XAudio's reverb core (ReverbCore::Process, sub_82463B90) as native code:
 // its delay lines, all-passes, filters and mixes as loops over host bytes,
 // in place of the translated schedule (reverb_core.cpp, reverb_stages.cpp:
-// the 360's registers, spills and guest addresses). Audio isn't game state,
+// the 360's registers, spills and guest addresses; reverb_core.cpp, which
+// the parts' comments cite, was removed on 2026-12-19 with the mix buffers'
+// move to the host's byte order, and is in the git history; reverb_stages.cpp
+// is kept for the harness's register steps only). Audio isn't game state,
 // so the results needn't match the translated code's bit for bit: the
 // network (reverb_native_network.cpp) runs four elements at a time with
 // plain float multiplies and adds, the vector paths' multiply-adds are a
@@ -11,10 +14,14 @@
 // stages' scalar fallbacks (taps too close for four frames at a time) keep
 // the translated code's operations.
 //
-// The core (309,712 bytes, in the heap), the original's stack frame and the
-// input and output buffers stay in the guest's byte order (big endian): the
-// game's memory, and the buffers the parts hand each other in the frame. Each
-// part reaches them through host pointers translated once (Ctx).
+// The core (309,712 bytes, in the heap) and the original's stack frame stay
+// in the guest's byte order (big endian): the game's memory, and the buffers
+// the parts hand each other in the frame. Each part reaches them through host
+// pointers translated once (Ctx). The input and output channels are mix
+// buffers, in the host's byte order (docs/audio.md, "Byte order"): the
+// inputs are swapped once into big-endian copies the early chains and the
+// tail read (ReverbCoreProcess), and the tail writes the outputs in the
+// host's order (StoreHost).
 //
 // No fused multiply-adds on any build: x86-64-v2 has none, and the ARM
 // build turns contraction off (CMakeLists.txt).
@@ -28,11 +35,6 @@
 #include <cstring>
 
 namespace xaudio {
-
-// The translated ReverbCore::Process (reverb_core.cpp): the native one's
-// fallback, and reverb_native=false's.
-uint64_t ReverbCoreProcessTranslated(uint64_t core, uint32_t inputs, uint32_t outputs,
-                                     uint32_t sp);
 
 namespace reverb_native {
 
@@ -88,6 +90,11 @@ inline uint8_t* Align16(uint8_t* p) {
                                        reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL))));
 }
 #endif
+// stvx's vector (its lanes in the translated code's order) as four floats in
+// the host's byte order, in memory order: the lanes reversed (no byte swap).
+[[gnu::always_inline]] inline void StoreHost(uint8_t* p, Vec value) {
+  simde_mm_store_si128(reinterpret_cast<Vec*>(Align16(p)), simde_mm_shuffle_epi32(value, 0x1B));
+}
 
 // Four frames a vector (the stages without a recurrence from frame to frame
 // but their lines'): floats in host order, the lanes in memory order.
@@ -153,8 +160,8 @@ inline void S(uint8_t* p, float value) { StoreW(p, std::bit_cast<uint32_t>(value
 
 // What every part is handed: the core, the frame and the buffers, each as
 // its guest address and its host bytes (translated once by the orchestrator,
-// reverb_native_core.cpp, which falls back to the translated code when any
-// of them isn't plain host memory with the guest address's low four bits).
+// reverb_native_core.cpp, which leaves the call out when any of them isn't
+// plain host memory with the guest address's low four bits; not seen).
 struct Ctx {
   uint32_t core = 0;            // the translated code's r30 on entry
   uint8_t* core_bytes = nullptr;  // [core, core + kCoreBytes)
@@ -162,12 +169,14 @@ struct Ctx {
   uint8_t* frame = nullptr;     // [r1, r1 + kFrameSpan)
   // The input channels as the prologue picks them by the core's stereo
   // flag: a (the frame's word at 148, the first early chain's input) and b
-  // (the word at 144, the second's). 256 floats each.
+  // (the word at 144, the second's). 256 floats each; the bytes are their
+  // big-endian copies (and the 16 bytes after each channel).
   uint32_t input_a = 0, input_b = 0;
   const uint8_t* input_a_bytes = nullptr;
   const uint8_t* input_b_bytes = nullptr;
-  // The outputs (256 floats each), as the frame's words at 316, 308, 300
-  // and 292 hold them: front left, front right, back left, back right.
+  // The outputs (256 floats each, host order), as the frame's words at 316,
+  // 308, 300 and 292 hold them: front left, front right, back left, back
+  // right.
   uint32_t front_left = 0, front_right = 0, back_left = 0, back_right = 0;
   uint8_t* front_left_bytes = nullptr;
   uint8_t* front_right_bytes = nullptr;

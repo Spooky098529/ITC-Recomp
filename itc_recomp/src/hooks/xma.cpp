@@ -3,8 +3,8 @@
 // no XMA contexts, registers or hardware. A source voice's XMA object (voice
 // +184) is an opaque handle (a small block from our allocation layer) for an Object here,
 // and the voice reaches it only through these helpers. Each stream decodes
-// its sound into one flat buffer of big-endian 16-bit samples in guest
-// memory (the voice's recompiled update reads the samples there), and
+// its sound into one flat buffer of 16-bit samples in the host's byte order
+// in guest memory (the voice's resampler kernels read the samples there), and
 // answers "how many ready, where, how many taken" from a position. "Ready"
 // is capped at the size of the output ring the object would have had, so
 // the voice never sees more than it could on the 360. Lock, wait and unlock

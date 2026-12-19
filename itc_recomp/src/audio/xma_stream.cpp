@@ -9,7 +9,7 @@ extern "C" {
 #include <libavutil/mem.h>
 }
 
-#include <simde/x86/sse.h>
+#include <simde/x86/sse2.h>
 
 #include <algorithm>
 #include <cmath>
@@ -126,23 +126,62 @@ void Stream::SetLoop(uint32_t start_bit, uint32_t end_bit, uint32_t skip_subfram
   loops_left_ = loop_end_ > loop_start_ ? count : 0;
 }
 
+namespace {
+
+// FFmpeg's planar floats to 16-bit samples in the host's byte order
+// (interleaved for stereo): clamped to [-1, 1], x 32767, rounded as
+// cvtss2si rounds (MXCSR's mode, to nearest; lrintf in the Windows C runtime
+// is a software nearbyintf with a status read on every sample). Eight frames
+// at a time (simde: SSE2 on x86, NEON on ARM), then one at a time.
+int16_t ToSample(float s) {
+  return int16_t(simde_mm_cvtss_si32(simde_mm_set_ss(std::clamp(s, -1.0f, 1.0f) * 32767.0f)));
+}
+
+simde__m128i ToInts(const float* p) {
+  const simde__m128 x = simde_mm_loadu_ps(p);
+  const simde__m128 clamped =
+      simde_mm_min_ps(simde_mm_max_ps(x, simde_mm_set1_ps(-1.0f)), simde_mm_set1_ps(1.0f));
+  return simde_mm_cvtps_epi32(simde_mm_mul_ps(clamped, simde_mm_set1_ps(32767.0f)));
+}
+
+void ToSamples(const float* const* planes, uint32_t channels, uint32_t samples, uint8_t* out) {
+  uint32_t i = 0;
+  if (channels == 1) {
+    for (; i + 8 <= samples; i += 8) {
+      const simde__m128i v = simde_mm_packs_epi32(ToInts(planes[0] + i), ToInts(planes[0] + i + 4));
+      simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(out + 2 * size_t(i)), v);
+    }
+  } else if (channels == 2) {
+    for (; i + 8 <= samples; i += 8) {
+      for (uint32_t h = 0; h < 8; h += 4) {
+        // [l0 l1 l2 l3 r0 r1 r2 r3], then the halves interleaved.
+        const simde__m128i v =
+            simde_mm_packs_epi32(ToInts(planes[0] + i + h), ToInts(planes[1] + i + h));
+        const simde__m128i frames = simde_mm_unpacklo_epi16(v, simde_mm_unpackhi_epi64(v, v));
+        simde_mm_storeu_si128(reinterpret_cast<simde__m128i*>(out + 4 * size_t(i + h)), frames);
+      }
+    }
+  }
+  for (; i < samples; i++) {
+    for (uint32_t c = 0; c < channels; c++) {
+      const int16_t v = ToSample(planes[c][i]);
+      std::memcpy(out + 2 * (size_t(i) * channels + c), &v, 2);
+    }
+  }
+}
+
+}  // namespace
+
 void Stream::Drain() {
   AVFrame* frame = decoder_->frame;
   while (avcodec_receive_frame(decoder_->context, frame) == 0) {
     const uint32_t samples = std::min(uint32_t(frame->nb_samples), capacity_ - decoded_);
     uint8_t* out = buffer_ + size_t(decoded_) * channels_ * 2;
-    for (uint32_t i = 0; i < samples; i++) {
-      for (uint32_t c = 0; c < channels_; c++) {
-        const float s = reinterpret_cast<const float*>(frame->extended_data[c])[i];
-        // lrintf as cvtss2si: the same rounding (MXCSR's, to nearest),
-        // without the Windows C runtime's software nearbyintf (a status
-        // read and its own rounding on every sample).
-        const int32_t v =
-            simde_mm_cvtss_si32(simde_mm_set_ss(std::clamp(s, -1.0f, 1.0f) * 32767.0f));
-        *out++ = uint8_t(uint16_t(v) >> 8);
-        *out++ = uint8_t(v);
-      }
+    const float* planes[8] = {};
+    for (uint32_t c = 0; c < channels_ && c < 8; c++) {
+      planes[c] = reinterpret_cast<const float*>(frame->extended_data[c]);
     }
+    ToSamples(planes, std::min<uint32_t>(channels_, 8), samples, out);
     decoded_ += samples;
   }
 }

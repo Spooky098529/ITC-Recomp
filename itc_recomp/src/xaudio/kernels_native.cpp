@@ -12,25 +12,12 @@
 
 #include <simde/x86/sse4.1.h>
 
-#include <atomic>
 #include <bit>
 #include <climits>
 #include <cmath>
 #include <cstring>
-#include <vector>
-
-ITC_FLAG_BOOL(xaudio_kernels_native, true, "Audio",
-              "XAudio's resampler and matrix mix kernels as native code (false: the "
-              "translated ones)");
-ITC_FLAG_BOOL(check_xaudio_kernels, false, "Audio",
-              "Run the translated resampler and matrix mix kernels and the native ones on the "
-              "same memory each call, and log where they differ (a diagnostic, slow)");
 
 namespace xaudio::kernels_native {
-
-bool On() { return ITC_FLAG(xaudio_kernels_native); }
-bool Checking() { return ITC_FLAG(check_xaudio_kernels); }
-
 
 namespace {
 
@@ -47,35 +34,22 @@ uint8_t* Bytes(uint32_t address, uint64_t size) {
   return guest::PlainRange(address, uint32_t(size));
 }
 
-int32_t Sample(const uint8_t* p) {  // a big-endian 16-bit sample
-  uint16_t v;
+// The input's samples and the mix buffers are in the host's byte order (the
+// XMA decoder writes host-order samples, the car sounds' wave banks are
+// swapped once when they arrive; docs/audio.md, "Byte order").
+int32_t Sample(const uint8_t* p) {  // a 16-bit sample
+  int16_t v;
   std::memcpy(&v, p, 2);
-  return int16_t(__builtin_bswap16(v));
+  return v;
 }
-void StoreWord(uint8_t* p, uint32_t value) {
-  value = __builtin_bswap32(value);
-  std::memcpy(p, &value, 4);
-}
+void StoreWord(uint8_t* p, uint32_t value) { std::memcpy(p, &value, 4); }
 
-// The four big-endian words of a vector, byte-swapped in place (the lanes in
-// memory order).
-[[gnu::always_inline]] inline Vec SwapWords(Vec x) {
-#if defined(ITC_COMPAT_CPU)
-  // The halfwords' bytes swapped, then the words' halfwords: five SSE2
-  // instructions. The shifts pinned, or the compiler sees a byte swap and
-  // makes it nine (unpacked to words, reversed, packed again).
-  x = simde_mm_or_si128(Pin(simde_mm_slli_epi16(x, 8)), Pin(simde_mm_srli_epi16(x, 8)));
-  return simde_mm_shufflehi_epi16(simde_mm_shufflelo_epi16(x, 0xB1), 0xB1);
-#else
-  return simde_mm_shuffle_epi8(
-      x, simde_mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
-#endif
-}
+// Four floats of a mix buffer (the lanes in memory order).
 [[gnu::always_inline]] inline Vec Load(const uint8_t* p) {
-  return SwapWords(simde_mm_loadu_si128(reinterpret_cast<const Vec*>(p)));
+  return simde_mm_loadu_si128(reinterpret_cast<const Vec*>(p));
 }
 [[gnu::always_inline]] inline void Store(uint8_t* p, Vec v) {
-  simde_mm_storeu_si128(reinterpret_cast<Vec*>(p), SwapWords(v));
+  simde_mm_storeu_si128(reinterpret_cast<Vec*>(p), v);
 }
 Vec Splat(uint32_t bits) { return simde_mm_set1_epi32(int32_t(bits)); }
 Vec SplatFloat(double value) { return Splat(std::bit_cast<uint32_t>(float(value))); }
@@ -88,10 +62,9 @@ Vec GuestVector(uint32_t address) {
 }
 
 // The input's 16-bit samples four frames at a time: a frame's 32-bit word
-// (its two big-endian samples) put in a lane, then each lane's halfwords
-// byte-swapped and sign-extended: `first` the word's first sample, `second`
-// its second. The same integers as Sample's, without a load, swap and insert
-// a sample.
+// (its two samples) put in a lane, then each lane's halfwords sign-extended:
+// `first` the word's first sample, `second` its second. The same integers as
+// Sample's, without a load and insert a sample.
 uint32_t Word(const uint8_t* p) {
   uint32_t v;
   std::memcpy(&v, p, 4);
@@ -106,8 +79,7 @@ struct SamplePair {
   Vec first, second;
 };
 [[gnu::always_inline]] inline SamplePair SplitWords(Vec words) {
-  const Vec x = simde_mm_or_si128(simde_mm_slli_epi16(words, 8), simde_mm_srli_epi16(words, 8));
-  return {simde_mm_srai_epi32(simde_mm_slli_epi32(x, 16), 16), simde_mm_srai_epi32(x, 16)};
+  return {simde_mm_srai_epi32(simde_mm_slli_epi32(words, 16), 16), simde_mm_srai_epi32(words, 16)};
 }
 // Mono: each frame's sample and the next (2 bytes on), at `in` + offset[k].
 [[gnu::always_inline]] inline SamplePair MonoFrames(const uint8_t* in, const uint32_t* offset) {
@@ -384,8 +356,8 @@ std::optional<uint64_t> ResampleVector(uint32_t state, uint64_t input, uint64_t 
 //     in the translated kernel it's vectorized as the pairwise sum the
 //     hardware's dpps makes (checked in the executable; a test program that
 //     inlined it otherwise summed in order).
-// The same float operations under the same mode, so the same bits
-// (--check_xaudio_kernels, against the translated kernel through simde).
+// The same float operations under the same mode, so the same bits (checked
+// against the translated kernel through simde while it was kept).
 struct FrameWeights {
   float volume, low, high;  // the weights' lanes 1, 2 and 3
 };
@@ -467,11 +439,28 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
   const uint64_t in_guest = uint64_t(uint32_t(uint64_t(offset)) << 1) + s.input();
   uint64_t left = uint64_t(s.output_frames()) - written;  // r8 (r7 in stereo)
   const uint64_t available = uint64_t(s.input_end()) - position_frames;  // r25
-  if (int32_t(uint32_t(left)) <= 0 || uint32_t(left) > 4096 || uint32_t(available) == 0 ||
-      uint32_t(available) > 0x10000) {
+  if (int32_t(uint32_t(left)) <= 0 || uint32_t(left) > 4096 || uint32_t(available) == 0) {
     return std::nullopt;
   }
-  const uint64_t in_bytes = uint64_t(uint32_t(available)) * kStride;
+  // The input frames the call can read: up to the frame after the last
+  // output frame's (a whole wave can be the input; only these are resolved).
+  uint64_t needed = uint32_t(available);
+  {
+    const double start = double(s.fraction()) * double(int64_t(1) << 32);
+    const double reach = start > 0 ? start : 0;
+    const double ratio = double(s.ratio());
+    if (ratio >= 0 && ratio < 256) {
+      const uint64_t last = uint64_t((reach + ratio * double(uint32_t(left)) *
+                                      double(int64_t(1) << 32)) / double(int64_t(1) << 32));
+      if (last + 3 < needed) {
+        needed = last + 3;
+      }
+    }
+  }
+  if (needed > 0x40000) {
+    return std::nullopt;
+  }
+  const uint64_t in_bytes = needed * kStride;
   const uint8_t* in = Bytes(uint32_t(in_guest), in_bytes);
   uint8_t* out = Bytes(uint32_t(out_guest), (stereo ? 1024 : 0) + uint64_t(uint32_t(left)) * 4);
   if (in == nullptr || out == nullptr) {
@@ -479,11 +468,13 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
   }
   const uint32_t kept = s.last_sample_0_address();
   // A sample at a byte offset from the input: from the host bytes resolved
-  // above (every read the loops make lies in them), through guest:: if not.
+  // above (every read the loops make lies in them), through guest:: if not
+  // (its bytes as they lie: host order).
   const auto at = [&](uint32_t offset) {
-    return Splat(uint32_t(offset + 2 <= in_bytes
-                              ? Sample(in + offset)
-                              : int32_t(int16_t(guest::LoadU16(uint32_t(in_guest) + offset)))));
+    return Splat(uint32_t(
+        offset + 2 <= in_bytes
+            ? Sample(in + offset)
+            : int32_t(int16_t(__builtin_bswap16(guest::LoadU16(uint32_t(in_guest) + offset))))));
   };
   // The scalar mode's work first, then the vector mode's to the end: two mode
   // changes a call instead of four (the two parts share nothing).
@@ -617,124 +608,7 @@ std::optional<uint64_t> ResampleScalar(uint32_t state) {
   return state;
 }
 
-// --- The check ---
-
-constexpr int kMaxRegions = 4;
-thread_local struct {
-  uint8_t* bytes[kMaxRegions];
-  Region region[kMaxRegions];
-  std::vector<uint8_t> before[kMaxRegions], after[kMaxRegions];
-} t_check;
-std::atomic<uint64_t> g_calls{0}, g_differed{0};
-std::atomic<int> g_logged{0};
-
 }  // namespace
-
-bool Snapshot::Take(std::initializer_list<Region> regions) {
-  count_ = 0;
-  for (const Region& r : regions) {
-    uint8_t* p = Bytes(r.guest, r.size);
-    if (p == nullptr || count_ == kMaxRegions) {
-      return false;
-    }
-    t_check.bytes[count_] = p;
-    t_check.region[count_] = r;
-    t_check.before[count_].assign(p, p + r.size);
-    count_++;
-  }
-  return true;
-}
-
-void Snapshot::KeepTranslated() {
-  for (int i = 0; i < count_; i++) {
-    t_check.after[i].assign(t_check.bytes[i], t_check.bytes[i] + t_check.region[i].size);
-  }
-}
-
-namespace {
-bool Written(const Region& r, uint32_t at) { return r.written == 0 || ((r.written >> (at / 4)) & 1) != 0; }
-// The written words of `from` copied over `to`.
-void CopyWritten(const Region& r, uint8_t* to, const uint8_t* from) {
-  if (r.written == 0) {
-    std::memcpy(to, from, r.size);
-    return;
-  }
-  for (uint32_t at = 0; at + 4 <= r.size; at += 4) {
-    if (Written(r, at)) {
-      std::memcpy(to + at, from + at, 4);
-    }
-  }
-}
-std::atomic<uint64_t> g_raced{0};
-}  // namespace
-
-void Snapshot::Restore() {
-  for (int i = 0; i < count_; i++) {
-    CopyWritten(t_check.region[i], t_check.bytes[i], t_check.before[i].data());
-  }
-}
-
-void Snapshot::RestoreTranslated() {
-  for (int i = 0; i < count_; i++) {
-    CopyWritten(t_check.region[i], t_check.bytes[i], t_check.after[i].data());
-  }
-}
-
-void Snapshot::Compare(const char* name, uint64_t translated, uint64_t native) {
-  // Inputs another thread changed while the two ran: not comparable.
-  for (int i = 0; i < count_; i++) {
-    const Region& r = t_check.region[i];
-    for (uint32_t at = 0; at + 4 <= r.size; at += 4) {
-      if (Written(r, at)) {
-        continue;
-      }
-      const uint8_t* before = t_check.before[i].data() + at;
-      if (std::memcmp(before, t_check.after[i].data() + at, 4) != 0 ||
-          std::memcmp(before, t_check.bytes[i] + at, 4) != 0) {
-        g_raced++;
-        return;
-      }
-    }
-  }
-  bool differed = translated != native;
-  if (differed && g_logged++ < 40) {
-    ITC_LOG_ERROR("xaudio kernels check: {} returned {:016X} translated, {:016X} native", name,
-                  translated, native);
-  }
-  for (int i = 0; i < count_; i++) {
-    const Region& r = t_check.region[i];
-    const uint8_t* a = t_check.after[i].data();
-    const uint8_t* b = t_check.bytes[i];
-    uint32_t first = r.size, words = 0;
-    for (uint32_t at = 0; at + 4 <= r.size; at += 4) {
-      if (Written(r, at) && std::memcmp(a + at, b + at, 4) != 0) {
-        first = first == r.size ? at : first;
-        words++;
-      }
-    }
-    if (words != 0) {
-      differed = true;
-      if (g_logged++ < 40) {
-        uint32_t x, y, z;
-        std::memcpy(&x, a + first, 4);
-        std::memcpy(&y, b + first, 4);
-        std::memcpy(&z, t_check.before[i].data() + first, 4);
-        ITC_LOG_ERROR(
-            "xaudio kernels check: {} differs in {} words of region {}, the first at +{} (guest "
-            "{:08X}): {:08X} before, {:08X} translated, {:08X} native",
-            name, words, i, first, r.guest + first, __builtin_bswap32(z), __builtin_bswap32(x),
-            __builtin_bswap32(y));
-      }
-    }
-  }
-  const uint64_t calls = ++g_calls;
-  const uint64_t bad = differed ? ++g_differed : g_differed.load();
-  if (calls % 20000 == 0) {
-    ITC_LOG_INFO("xaudio kernels check: {} calls checked, {} differed ({} skipped: inputs set "
-                 "by another thread meanwhile)",
-                 calls, bad, g_raced.load());
-  }
-}
 
 std::optional<uint64_t> ResampleMonoVector(uint32_t state, uint64_t input, uint64_t output,
                                            uint64_t frames) {
@@ -760,9 +634,6 @@ std::optional<uint64_t> RampLoop(uint64_t out, uint64_t in, Vec level0, Vec per_
     return out;
   }
   const uint32_t blocks = ((vectors - 1) >> 2) + 1;  // 16 frames each
-  if (((uint32_t(out) | uint32_t(in)) & 15) != 0) {
-    return std::nullopt;
-  }
   uint8_t* o = Bytes(uint32_t(out), uint64_t(blocks) * 64);
   const uint8_t* i = Bytes(uint32_t(in), uint64_t(blocks) * 64);
   if (o == nullptr || i == nullptr) {
@@ -855,9 +726,6 @@ void MatrixMixRampInto(float* sum, const uint8_t* in, uint32_t first, uint32_t l
 
 bool MatrixMixRampOver(uint32_t out, uint32_t in, uint32_t first, uint32_t level,
                        uint32_t step) {
-  if (((out | in) & 15) != 0) {
-    return false;
-  }
   uint8_t* o = Bytes(out, 1024);
   const uint8_t* i = Bytes(in, 1024);
   if (o == nullptr || i == nullptr) {

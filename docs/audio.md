@@ -15,7 +15,7 @@ there are no XMA contexts or registers and no Audio Worker.
 | Path | What |
 |---|---|
 | `itc_recomp/src/audio/native_audio.cpp` | The output: our "native audio" thread, the SDL3 streams, and the game's render driver object hooked to them (`sub_824657E0` register, `sub_82465870` submit, `sub_824658C8` destructor) |
-| `src/audio/output_mix.*` | The 5.1 frame (six big-endian channel runs) to interleaved 5.1 or a stereo fold, with a movie's stereo added to the front channels |
+| `src/audio/output_mix.*` | The 5.1 frame (six channel runs of host-order floats) to interleaved 5.1 or a stereo fold, with a movie's stereo added to the front channels |
 | `src/audio/render_driver.*` | `AudioRenderDriver::Destroy` (`sub_824658C8`) as plain C++ |
 | `src/audio/xma_stream.*`, `xma_packets.*` | One XMA sound decoded into a flat buffer and read by position; the packet and frame walk (library `itc_xma`) |
 | `src/hooks/xma.cpp` | XAudio's XMA object (`XmaObject::*`, `sub_8245C650` to `sub_8245D4D0`, and the frame walk `sub_8246A5F8`) over `xma_stream` |
@@ -48,7 +48,9 @@ Adapters for each subsystem are in `src/hooks/` (`xaudio.cpp`,
 - **Car engines and effects**: PCM, 16-bit mono 44.1 kHz. Each car has
   `<car>_on` and `<car>_off` banks; `car_se` holds the other effects. The car
   sounds read these banks through their own wave bank views and play them on
-  XAudio voices directly, not through XACT cues.
+  XAudio voices directly, not through XACT cues. Their samples are swapped
+  to the host's byte order once when a bank arrives (see "Byte order"
+  below).
 - **Music**: XMA stereo, the 17 race tracks `bgm_tmp_01` to `bgm_tmp_17` (one
   wave each, with a loop region) and `BGM_SYSTEM`. These are XACT banks the
   sound manager loads; the race's sound machine steps them.
@@ -79,8 +81,8 @@ The mixer submits its frame through `sub_82465870`, and we queue it. SDL's
 stream callback plays queued frames and gives back one credit per frame
 played. When nothing is queued, it plays silence (a "silence fill"). Between
 calls our thread waits on a condition variable, so it never polls. A frame
-is 256 samples per channel, six channels one after another, big-endian
-floats: about 5.3 ms at 48 kHz.
+is 256 samples per channel, six channels one after another, floats in the
+host's byte order: about 5.3 ms at 48 kHz.
 
 `output_mix` converts each frame. On a 5.1 device the channels pass through
 interleaved. The stereo fold adds center and back channels at -3 dB to both
@@ -131,50 +133,46 @@ code alike:
 
 The parts that dominate the mix are native loops: the resampler's kernels
 and the matrix's ramped mix (`kernels_native.cpp`) and the reverb core
-(`reverb_native_*.cpp`). The kernels keep the translated code's float
-operations in the same order, so the result is the same bit for bit, and
-`check_xaudio_kernels` runs the translated ones beside them and logs any
-difference. The reverb core doesn't match bit for bit (audio isn't game
-state). Its frame-at-a-time network, about 70% of its cost, runs its 26
-elements four at a time with SSE (they only read each other's outputs from
-the frame before), and every multiply-add is a plain multiply and add. The
-whole call runs with flush to zero on (MXCSR's FTZ and DAZ, FPCR's FZ on
-ARM). Without it, the echo rings decay into denormals after a sound stops,
-and each operation on one costs ~100 cycles: the network took 2.6 times as
-long in silence. Measured standalone, a call's network went from 5.3 µs to
-2.5 µs on x86-64-v2 and from 5.1 µs to 3.1 µs on compat, within 4e-7 of the
-old output over 5,000 frames of noise. `reverb_native=false` still runs
-the translated core. Among the kernels, the exception is
-`xaudio_accumulate_mixes`, on by default, which sums a stage's voices
-before adding them to the target. That changes the order of the additions,
-so its output isn't bit for bit. A stage's sums take
-both of `XAudioMatrix::Mix`'s adding paths: the ramped entries, and the
-"ramp from 1" (no entries, another buffer: each channel added as it is). A
-channel's first ramp in the stage sets its sum (`MatrixMixRampSet`), the
-others add to it (`MatrixMixRampInto`).
+(`reverb_native_*.cpp`). They are the only versions: the translated kernels,
+the translated reverb core and their checks (`check_xaudio_kernels`,
+`xaudio_kernels_native`, `reverb_native`, `reverb_core_fast`,
+`check_reverb_core`) were removed when the mix buffers went to the host's
+byte order (2026-12-19). The kernels keep the translated code's float
+operations in its order. The reverb core doesn't match the old one bit for
+bit (audio isn't game state). Its frame-at-a-time network, about 70% of its
+cost, runs its 26 elements four at a time with SSE (they only read each
+other's outputs from the frame before), and every multiply-add is a plain
+multiply and add. The whole call runs with flush to zero on (MXCSR's FTZ
+and DAZ, FPCR's FZ on ARM). Without it, the echo rings decay into denormals
+after a sound stops, and each operation on one costs ~100 cycles: the
+network took 2.6 times as long in silence. Measured standalone, a call's
+network went from 5.3 µs to 2.5 µs on x86-64-v2 and from 5.1 µs to 3.1 µs
+on compat, within 4e-7 of the old output over 5,000 frames of noise.
+`xaudio_accumulate_mixes`, on by default, sums a stage's voices before
+adding them to the target. That changes the order of the additions. A
+stage's sums take both of `XAudioMatrix::Mix`'s adding paths: the ramped
+entries, and the "ramp from 1" (no entries, another buffer: each channel
+added as it is). A channel's first ramp in the stage sets its sum
+(`MatrixMixRampSet`), the others add to it (`MatrixMixRampInto`).
 
 `XAudioMatrix::Mix`'s overwrite path (out = in x the ramp, the target cleared
 first) is native too (`kernels_native::MatrixMixRampOver`): it steps the
-level a vector at a time as the original's loop does, so it's bit for bit
-with the translated loop, which stays as the path with
-`xaudio_kernels_native` off. It has no check.
+level a vector at a time as the original's loop does.
 
 The volume meter (`VolumeMeter::Process`, `sub_825A6210`, in `objects.cpp`)
-reads its buffer as host bytes four samples at a time (SSE2 or NEON): four
-partial sums of squares, the peaks with `maxps`, the samples past the
-threshold counted. It's not bit for bit with the translated loops (the sums'
-order and the fold-downs' rounding change) and has no check; the translated
-loops stay for a buffer that isn't plain host memory. Its results (the
-meter's +28, +32, +36) are read only by the meter's slot +12
-(`sub_825A5E28`), reached through `XAudioVoice::GetEffectParameters`
-(`sub_824613A0`), which isn't seen in play.
+reads its buffer four samples at a time (SSE2 or NEON): four partial sums of
+squares, the peaks with `maxps`, the samples past the threshold counted.
+It's not bit for bit with the translated loops (the sums' order and the
+fold-downs' rounding change). Its results (the meter's +28, +32, +36) are
+read only by the meter's slot +12 (`sub_825A5E28`), reached through
+`XAudioVoice::GetEffectParameters` (`sub_824613A0`), which isn't seen in
+play.
 
 The equal-rate stereo copy (`CopyStereo`, `sub_8247F558`, and its fallback
 `CopyStereoScalar`, `sub_82478E60`, in `resampler.cpp`) is native SIMD code
-with no translated version and no check: 16-bit big-endian stereo input to
-the planar float output (left, right 1,024 bytes on), each sample x 2^-15 x
-its frame's volume. It takes SSE2 shifts on the compat build, `pshufb` on
-the main build and NEON on ARM, over host bytes, without MXCSR changes.
+with no translated version: 16-bit stereo input to the planar float output
+(left, right 1,024 bytes on), each sample x 2^-15 x its frame's volume. It
+takes SSE2 on x86 and NEON on ARM, over host bytes, without MXCSR changes.
 It's the kernel for 16-bit stereo voices whose rate is the mixer's (flags
 bit 0 set; bit 7 picks the scalar one), probably the decoded XMA music.
 The samples match the original's except subnormal ones (the original
@@ -182,6 +180,53 @@ flushed them). The vector path keeps the original's volume update (the
 frames' steps taken twice); the scalar path's ramp is the vector path's,
 so during a ramp its volumes can differ from the original's in the last
 bits.
+
+A kernel that can't run (its memory not plain host memory, or a scalar
+resampler call whose input reaches past 256 K frames; none seen) leaves its
+output silent and logs an error a few times ("couldn't run", "left out").
+A resampler kernel of the game's own (the lifted ones for other formats and
+channel counts, none seen in play) has its output swapped to the host's
+order after it, with a warning.
+
+### Byte order
+
+XAudio's mix buffers hold floats in the host's byte order, and so do the
+samples the resampler reads (since 2026-12-19; before, every kernel swapped
+on both sides, five SSE2 instructions a vector on compat). Who reads and
+writes them:
+
+- **Written by the resampler** (a source voice's buffer, planar, 1,024
+  bytes a channel): `kernels_native.cpp`'s four kernels and
+  `resampler.cpp`'s stereo copy, from 16-bit host-order input; the PCM
+  codec's `ZeroRest` and `XAudioBuffer::Clear` (memsets, order-neutral); a
+  lifted kernel's output, swapped after it (`SwapToHost`).
+- **The input samples**: the XMA decoder's buffer (`xma_stream.cpp`'s
+  `Drain`, host-order 16-bit), and the car sounds' wave banks, swapped once
+  as they arrive (`car_sounds::WaveBankToHostOrder`, called by RaceSounds'
+  `SetUpCar` before it sets up the views: each 16-bit PCM wave's samples,
+  the bank's signature "DNBW" then "WBND" so it's done once a load). Every
+  car bank (82 cars' `_on`/`_off` and `car_se`) is 16-bit mono PCM; the XACT
+  banks are all XMA, so no PCM reaches XAudio any other way.
+- **Mixed by the matrices** (`XAudioMatrix::Mix`, `objects.cpp`): the ramps
+  (`MatrixMixRampFrom`, `MatrixMixRamp`), the overwrite
+  (`MatrixMixRampOver`), `xaudio_accumulate_mixes`' sums (`MatrixMixRampSet`,
+  `MatrixMixRampInto`, `AddSum`), the copies and clears (`XMemCpy`,
+  `XMemSet`, order-neutral).
+- **The reverb** (`Reverb::Process`, `reverb_native_core.cpp`): the two
+  input channels swapped into big-endian copies (2 KB a call) for the
+  early chains and the tail, because the core's state and its stack frame
+  stay big-endian; the four outputs written host order by the tail
+  (`StoreHost`: the lanes reversed, no swap).
+- **The meter** (`MeterProcess`): read four samples at a time.
+- **The master's frame**: `AudioRenderDriver::Submit` (`sub_82465870`,
+  `native_audio.cpp`) copies it; `output_mix.cpp` reads it.
+- **Lifted code**: `XmaVoice::Update` (`sub_8246C320`) only clears buffers
+  (two memsets). The effects of classes 5 and 6 and the other resampler
+  kernels (lifted, not seen in play) would read or write big-endian.
+
+The `native_xaudio`, `native_xaudio_objects` and `native_xaudio_engine`
+flags' false (the lifted originals, for comparison only) no longer give
+working sound: the lifted mix code reads and writes big-endian buffers.
 
 The mixer pass that reads the category volumes (`sub_8245B808`) treats
 `XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
@@ -193,8 +238,10 @@ and effects volumes are XACT categories set by the menu sounds' helpers.
 XAudio's XMA codec reaches its XMA object only through the `XmaObject::*`
 helpers, and `src/hooks/xma.cpp` replaces all of them. The object is an
 opaque handle. Each stream decodes its sound with FFmpeg's `xma2` decoder
-(fed whole 2 KB packets) into one flat buffer of big-endian 16-bit samples
-in game memory, which the voice reads. A sound's start (`SetInputBuffer`,
+(fed whole 2 KB packets) into one flat buffer of 16-bit samples in the
+host's byte order in game memory, which the voice's resampler kernels read.
+FFmpeg's planar floats are converted 8 frames at a time (`ToSamples`:
+clamped, x 32767, rounded to nearest, packed and interleaved). A sound's start (`SetInputBuffer`,
 on the audio thread through the voice's input side) decodes only about 80 ms
 (at least the voice's ring), so starting the music doesn't hold up the mixer
 on a slow CPU; each `Unlock` (once a voice update) then decodes at most 20 ms
@@ -262,12 +309,9 @@ set as a top-level key in `itc.toml`.
 | `apply_saved_volumes` | false | Sets the saved music and effects volumes as soon as a save loads (`src/save_screen/pages_load.cpp`). Off keeps the game's own behavior: full volume until the options screen opens. In the shipped `itc.toml` |
 | `native_audio` | true | Kept for old command lines; false is ignored with a warning |
 | `native_render_driver` | true | The render driver's destructor as plain C++ (false: the lifted original) |
-| `xaudio_kernels_native` | true | Native resampler and matrix mix kernels (false: the translated ones) |
-| `reverb_native` | true | Native reverb core (false: the translated one) |
-| `reverb_core_fast` | true | The translated reverb core reads its own regions as plain host memory |
 | `xaudio_inline_mix` | true | XAudio mixes on the native audio thread, with no master or worker thread (false: the 360's two processor threads) |
 | `xaudio_accumulate_mixes` | true | Per-stage sums in the mixing threads (faster on the compat build; not bit for bit) |
-| `native_xaudio`, `native_xaudio_engine`, `native_xaudio_objects`, `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem; false runs the lifted originals at those entries (for comparison only) |
+| `native_xaudio`, `native_xaudio_engine`, `native_xaudio_objects`, `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem; false runs the lifted originals at those entries (for comparison only; XAudio's three no longer give working sound, see "Byte order") |
 
 Diagnostics (all off by default):
 
@@ -275,8 +319,6 @@ Diagnostics (all off by default):
 |---|---|
 | `log_xma` | Each XMA sound's start (data, size, channels, rate, samples, buffer, and the start's decode time), loop data and jumps, end and reset |
 | `log_xaudio_waits` | The voice lock's takes and yields and the barrier's waits, every 5 s |
-| `check_xaudio_kernels` | Runs the translated and native kernels on the same memory and logs differences (slow) |
-| `check_reverb_core` | Checks the translated reverb core's fast path against `guest::` loads and stores (slow) |
 
 ## Testing and debugging
 
@@ -298,10 +340,13 @@ Diagnostics (all off by default):
     "itc/Import Tuner Challenge (USA)/DATA/AUDIO/bgm_tmp_01.xwb" 0 out.wav
   ```
 
-- Changes to the mix kernels: run with `check_xaudio_kernels` and look for
-  logged differences (none expected). The native reverb has no such check
-  (it isn't bit for bit): compare a changed stage with the old one in a
-  standalone program, within float rounding, and have the user listen.
+- Changes to the mix kernels or the reverb: there's no translated
+  reference to check against any more. Compare a changed kernel or stage
+  with the old one in a standalone program, within float rounding, check
+  a run's output levels (a temporary log of each channel's RMS and peak in
+  `Submit` showed 0.002 to 0.2 RMS and peaks under 0.5 in an attract race
+  on 2026-12-19: not silent, not full-scale noise), and have the user
+  listen.
 - Performance work on XAudio's threads is profiled per function. They show
   up most on the compat build under Wine ([performance.md](performance.md),
   [windows.md](windows.md)).

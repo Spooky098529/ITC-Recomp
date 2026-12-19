@@ -10,9 +10,18 @@
 #include "sound_cues/sound_cues.h"
 
 #include <array>
+#include <atomic>
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstring>
+#include <utility>
+
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#endif
 
 namespace car_sounds {
 
@@ -102,6 +111,68 @@ int32_t ConvertToInt(double value) {
 }
 
 }  // namespace
+
+namespace {
+// Each 16-bit word of `bytes` bytes at p byte-swapped in place (16 bytes at a
+// time: SSE2 shifts, NEON's vrev16; then one at a time).
+void SwapHalves(uint8_t* p, uint32_t bytes) {
+  uint32_t i = 0;
+#if defined(__SSE2__)
+  for (; i + 16 <= bytes; i += 16) {
+    const __m128i x = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p + i));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(p + i),
+                     _mm_or_si128(_mm_slli_epi16(x, 8), _mm_srli_epi16(x, 8)));
+  }
+#elif defined(__aarch64__)
+  for (; i + 16 <= bytes; i += 16) {
+    vst1q_u8(p + i, vrev16q_u8(vld1q_u8(p + i)));
+  }
+#endif
+  for (; i + 2 <= bytes; i += 2) {
+    std::swap(p[i], p[i + 1]);
+  }
+}
+}  // namespace
+
+void WaveBankToHostOrder(uint32_t bank) {
+  uint8_t* header = guest::PlainRange(bank, schema::CarSoundWaveBank::kSize);
+  if (header == nullptr || std::memcmp(header, "DNBW", 4) != 0) {
+    return;  // not a big-endian bank as it arrived (already swapped: "WBND")
+  }
+  const schema::CarSoundWaveBank b(bank);
+  const schema::CarSoundWaveBankData data(b.data_offset() + bank);
+  const uint32_t entries = b.entries_offset() + bank;
+  const uint32_t waves = b.wave_data_offset() + bank;
+  const uint32_t waves_size = guest::LoadU32(bank + 44);  // the wave data segment's length
+  const uint32_t count = data.count();
+  uint32_t swapped = 0;
+  if ((data.flags() & 0x20000) != 0) {
+    // A compact bank (its entries one word a wave): none in the game.
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 4) {
+      ITC_LOG_WARN("car sounds: wave bank {:08X} is compact; its samples left big-endian", bank);
+    }
+  } else {
+    for (uint32_t i = 0; i < count; i++) {
+      const Entry e = EntryAt(entries, i);
+      const uint32_t format = e.format();
+      const uint32_t offset = e.data_offset();
+      const uint32_t length = e.length();
+      // PCM (tag 0) with 16-bit samples (bit 31): every wave of the car banks.
+      if ((format & 3) != 0 || (format >> 31) == 0 || offset > waves_size ||
+          length > waves_size - offset) {
+        continue;
+      }
+      if (uint8_t* p = guest::PlainRange(waves + offset, length)) {
+        SwapHalves(p, length);
+        swapped++;
+      }
+    }
+  }
+  std::memcpy(header, "WBND", 4);
+  ITC_LOG_DEBUG("car sounds: wave bank {:08X}: {} of {} waves' samples swapped to the host's order",
+                bank, swapped, count);
+}
 
 uint32_t WaveBankViewInit(uint32_t view, uint32_t bank) {
   ITC_NATIVE_RUNNING("sub_8210C9D8 WaveBankView::Init");

@@ -5,13 +5,11 @@
 #include "xaudio/reverb_core.h"
 #include "xaudio/reverb_native.h"
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 #include "schema/xaudio_objects.h"
 
-ITC_FLAG_BOOL(reverb_native, true, "Audio",
-              "XAudio's reverb core as native code (false: the translated one)");
+#include <atomic>
 
 namespace xaudio {
 
@@ -127,13 +125,35 @@ uint64_t Run(const Ctx& c) {
 
 uint64_t ReverbCoreProcess(uint64_t core64, uint32_t inputs, uint32_t outputs, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82463B90 ReverbCore::Process");
-  if (!ITC_FLAG(reverb_native)) {
-    return ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
-  }
   reverb_native::Ctx c;
   if (!reverb_native::Resolve(core64, inputs, outputs, sp, c)) [[unlikely]] {
-    return ReverbCoreProcessTranslated(core64, inputs, outputs, sp);
+    // Not seen: the core, the stack and the mix buffers are plain host
+    // memory. The outputs stay as Reverb::Process cleared them.
+    static std::atomic<int> logged{0};
+    if (logged.fetch_add(1) < 4) {
+      ITC_LOG_ERROR("reverb: core {:08X} left out (not plain host memory)", uint32_t(core64));
+    }
+    return 0;
   }
+  // The inputs (host order) swapped into big-endian copies, with the 16
+  // bytes past each channel the crossfading line's copy path reads; at the
+  // guest address's low four bits, as Lvx aligns down by them.
+  constexpr uint32_t kCopy = reverb_native::kChannelBytes + 16;
+  alignas(16) uint8_t copies[2][kCopy + 16];
+  const auto copy = [&](int k, uint32_t address, const uint8_t* host) {
+    uint8_t* to = copies[k] + (address & 15);
+    const uint32_t words = kCopy / 4;
+    for (uint32_t i = guest::SwapWords(host, to, words); i < words; i++) {
+      uint32_t v;
+      std::memcpy(&v, host + 4 * i, 4);
+      v = __builtin_bswap32(v);
+      std::memcpy(to + 4 * i, &v, 4);
+    }
+    return to;
+  };
+  const uint8_t* a = copy(0, c.input_a, c.input_a_bytes);
+  c.input_b_bytes = c.input_b == c.input_a ? a : copy(1, c.input_b, c.input_b_bytes);
+  c.input_a_bytes = a;
   return reverb_native::Run(c);
 }
 

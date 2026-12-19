@@ -1,6 +1,7 @@
 // One XMA sound decoded with FFmpeg's xma2 decoder into a flat buffer of
-// 16-bit big-endian samples (interleaved for stereo), read by position: the
-// game's XMA source voice asks how many samples are ready, where to read
+// 16-bit samples in the host's byte order (interleaved for stereo; the
+// resampler's kernels read them so, docs/audio.md "Byte order"), read by
+// position: the game's XMA source voice asks how many samples are ready, where to read
 // them and how many it took (B2 in docs/archived_docs/rexglue-removal.md). The decoding
 // keeps ahead of the reading; a loop is a jump of the position. No ring,
 // blocks or XMA context. Plain C++: the data and the buffer are given as

@@ -24,6 +24,15 @@ constexpr uint32_t kCarSoundBytes = 1264;
 
 // --- The wave bank views (24 bytes over an XWB in memory) ---
 
+// Not the game's: a car sounds' wave bank (an XWB in memory as the file
+// arrived, big-endian) with its 16-bit PCM waves' samples byte-swapped to
+// the host's order in place, once, for the resampler's kernels
+// (docs/audio.md, "Byte order"): the signature "DNBW" becomes "WBND" (a
+// little-endian bank's), and a bank without "DNBW" is left alone. Called by
+// RaceSounds' SetUpCar before it sets up the views (the banks have arrived
+// then).
+void WaveBankToHostOrder(uint32_t bank);
+
 // sub_8210C9D8 WaveBankView::Init: the view over `bank`; returns 0 (r3).
 uint32_t WaveBankViewInit(uint32_t view, uint32_t bank);
 // sub_8210C850 WaveBankView::Format: wave `wave`'s PCM format into `out`

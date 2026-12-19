@@ -27,6 +27,7 @@
 #include "lifted/vector_helpers.h"
 #include <simde/x86/sse4.1.h>
 
+#include <atomic>
 #include <bit>
 #include <climits>
 #include <cmath>
@@ -1180,53 +1181,8 @@ std::optional<uint64_t> XmaCodecSubmitRegion(uint32_t codec, uint32_t region,
 
 namespace {
 
-using Vec = simde__m128i;
-
-// lvx and stvx (aligned down, the words byte-swapped and the lanes in the
-// translated code's order) and lvlx, as the translated code does them.
-#if defined(ITC_COMPAT_CPU)
-// Windows' build for older CPUs (itc-compat): VectorMaskL's rows done
-// directly with SSE2, inlined (as ppc_float.h's Lvx, Lvlx, Stvx), not through
-// the general shuffle: a fifth of XAudio's threads there (2026-11-29).
-[[gnu::always_inline]] inline Vec LoadAligned(uint32_t address) {
-  return vector_helpers::ReverseBytesSse2(
-      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))));
-}
-[[gnu::always_inline]] inline Vec LoadLeft(uint32_t address) {
-  return vector_helpers::ShiftBytesUp(
-      vector_helpers::ReverseBytesSse2(
-          simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu)))),
-      address & 0xFu);
-}
-[[gnu::always_inline]] inline void StoreAligned(uint32_t address, Vec value) {
-  simde_mm_store_si128(reinterpret_cast<Vec*>(guest::Pointer(address & ~0xFu)),
-                       vector_helpers::ReverseBytesSse2(value));
-}
-#else
-Vec LoadAligned(uint32_t address) {
-  return simde_mm_shuffle_epi8(
-      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))),
-      simde_mm_load_si128(reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL)));
-}
-Vec LoadLeft(uint32_t address) {
-  return simde_mm_shuffle_epi8(
-      simde_mm_load_si128(reinterpret_cast<const Vec*>(guest::Pointer(address & ~0xFu))),
-      simde_mm_load_si128(
-          reinterpret_cast<const Vec*>(&vector_helpers::VectorMaskL[(address & 0xF) * 16])));
-}
-void StoreAligned(uint32_t address, Vec value) {
-  simde_mm_store_si128(
-      reinterpret_cast<Vec*>(guest::Pointer(address & ~0xFu)),
-      simde_mm_shuffle_epi8(value,
-                            simde_mm_load_si128(reinterpret_cast<const Vec*>(vector_helpers::VectorMaskL))));
-}
-#endif
-// vspltw of the first lane.
-Vec SplatFirst(Vec value) { return simde_mm_shuffle_epi32(value, 0xFF); }
-
-// The vector unit's float operations with flush to zero on (the translated
-// code's enableFlushMode before them); the operands in its order, each
-// passed through an empty asm so nothing moves across the control word.
+// The vector unit's flush to zero on (the translated code's enableFlushMode)
+// around the native kernels' sums.
 struct FlushToZero {  // MXCSR written only when it changes (ppc_float::Mode)
   FlushToZero() : csr(Fpscr::getcsr()) {
     if ((csr & Fpscr::FlushMask) != Fpscr::FlushMask) {
@@ -1240,20 +1196,6 @@ struct FlushToZero {  // MXCSR written only when it changes (ppc_float::Mode)
   }
   uint32_t csr;
 };
-Vec Pin(Vec value) {
-  asm volatile("" : "+x"(value));
-  return value;
-}
-Vec Add(Vec a, Vec b) {
-  return Pin(simde_mm_castps_si128(
-      simde_mm_add_ps(simde_mm_castsi128_ps(Pin(a)), simde_mm_castsi128_ps(Pin(b)))));
-}
-Vec Mul(Vec a, Vec b) {
-  return Pin(simde_mm_castps_si128(
-      simde_mm_mul_ps(simde_mm_castsi128_ps(Pin(a)), simde_mm_castsi128_ps(Pin(b)))));
-}
-// vmaddfp as the translated code computes it: a x b, then + c.
-Vec Madd(Vec a, Vec b, Vec c) { return Add(Mul(a, b), c); }
 
 // The float word at `address` as lfs loads it.
 double LoadSingle(uint32_t address) {
@@ -1548,101 +1490,28 @@ uint64_t MatrixSetLevels(uint32_t matrix, uint32_t levels, uint32_t now,
 }
 
 namespace {
-uint64_t MatrixMixRampTranslated(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
-                                 uint32_t frames) {
-  Vec v0 = LoadAligned(step);
-  const uint32_t vectors = frames >> 2;
-  FlushToZero flush;
-  Vec v11 = Add(v0, v0);
-  Vec v13 = LoadAligned(start);
-  Vec v12 = Add(v13, v0);
-  Vec v10 = Add(v11, v0);
-  v0 = Add(v11, v11);
-  v11 = Add(v13, v11);
-  v10 = Add(v13, v10);
-  if (vectors == 0) {
-    return out;
+// A mix whose channels aren't plain host memory (not seen: the mix buffers
+// are the heap's): left out, logged a few times.
+void MixLeftOut(const char* what, uint64_t out) {
+  static std::atomic<int> logged{0};
+  if (logged.fetch_add(1) < 4) {
+    ITC_LOG_ERROR("xaudio: {} into {:08X} left out (not plain host memory)", what, uint32_t(out));
   }
-  uint32_t loops = ((vectors - 1) >> 2) + 1;
-  uint32_t r10 = uint32_t(out) + 48;
-  uint64_t r11 = in + 32;  // r3 is left at its last value less 32, in full
-  const uint32_t r5 = uint32_t(out) - uint32_t(in);
-  uint64_t r3_left = out;
-  while (loops-- != 0) {
-    const uint32_t r4 = uint32_t(r11) + 16;
-    const Vec v1 = v10, v31 = v13, v30 = v12, v29 = v11;
-    r3_left = r11 - 32;
-    const uint32_t r8 = r10 - 48, r3 = uint32_t(r3_left), r7 = r10 - 32,
-                   r6 = r5 + uint32_t(r11), r31 = uint32_t(r11) - 16;
-    Vec v9 = LoadAligned(r10);
-    Vec v7 = LoadAligned(r4);
-    const Vec v4 = LoadAligned(r8);
-    v9 = Madd(v7, v1, v9);
-    Vec v6 = LoadAligned(r3);
-    Vec v8 = LoadAligned(uint32_t(r11));
-    v7 = Madd(v6, v31, v4);
-    const Vec v3 = LoadAligned(r7);
-    r11 += 64;
-    const Vec v2 = LoadAligned(r6);
-    v13 = Add(v13, v0);
-    const Vec v5 = LoadAligned(r31);
-    v8 = Madd(v8, v29, v2);
-    v6 = Madd(v5, v30, v3);
-    v12 = Add(v12, v0);
-    v11 = Add(v11, v0);
-    v10 = Add(v10, v0);
-    StoreAligned(r10, v9);
-    r10 += 64;
-    StoreAligned(r8, v7);
-    StoreAligned(r6, v8);
-    StoreAligned(r7, v6);
-  }
-  return r3_left;
 }
 }  // namespace
 
-// Native code (kernels_native.h), the translated one its fallback and
-// --check_xaudio_kernels' reference.
+// Native code (kernels_native.h; the mix buffers in the host's byte order).
 uint64_t MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
                        uint32_t frames) {
   ITC_NATIVE_RUNNING("sub_82466310 XAudioMatrix::MixRamp");
-  const uint32_t bytes = frames >= 4 ? ((((frames >> 2) - 1) >> 2) + 1) * 64 : 0;
-  return kernels_native::Run(
-      "XAudioMatrix::MixRamp", {{uint32_t(out), bytes != 0 ? bytes : 16}},
-      [&] { return MatrixMixRampTranslated(out, in, start, step, frames); },
-      [&] { return kernels_native::MatrixMixRamp(out, in, start, step, frames); });
+  if (const std::optional<uint64_t> r = kernels_native::MatrixMixRamp(out, in, start, step, frames)) {
+    return *r;
+  }
+  MixLeftOut("XAudioMatrix::MixRamp", out);
+  return out;
 }
 
 namespace {
-
-// The 4-float ramp vectors at the frame's +128 (the start: `first` x the
-// constants at +160 + `level`) and +144 (the step, splatted), from the
-// words at the frame's +84, +80 and +88, as the translated code makes them
-// (the step's first splat stored at +144 and the level's at +128 before
-// they're overwritten).
-Vec RampVectors(uint32_t frame) {
-  const Vec constants = LoadAligned(frame + 160);
-  Vec v0 = SplatFirst(LoadLeft(frame + 84));
-  StoreAligned(frame + 144, v0);
-  const Vec v13 = SplatFirst(LoadLeft(frame + 80));
-  {
-    FlushToZero flush;
-    v0 = Madd(v0, constants, v13);
-  }
-  StoreAligned(frame + 128, v13);
-  StoreAligned(frame + 128, v0);
-  StoreAligned(frame + 144, SplatFirst(LoadLeft(frame + 88)));
-  return v0;
-}
-
-// The four constants (0x82000A34, 0x82000A30, 0x820021E8, 0x820021E4: the
-// lanes' frame offsets 0 to 3, probably) to the frame's +160.
-void RampConstants(uint32_t frame) {
-  CopyFloat(frame + 160, 0x82000A34);
-  CopyFloat(frame + 164, 0x82000A30);
-  CopyFloat(frame + 168, 0x820021E8);
-  CopyFloat(frame + 172, 0x820021E4);
-}
 
 void XMemSetCall(uint32_t destination, uint32_t bytes, uint32_t return_address,
                  uint32_t sp, const GuestCall& call) {
@@ -1713,9 +1582,7 @@ void AddSums(StageSums::Target& target) {
     if (uint8_t* bytes = guest::PlainRange(out, 1024)) {
       kernels_native::AddSum(bytes, target.sums[c]);
     } else {
-      for (uint32_t k = 0; k < 256; k++) {
-        guest::StoreFloat(out + 4 * k, guest::LoadFloat(out + 4 * k) + target.sums[c][k]);
-      }
+      MixLeftOut("XAudioMatrix::Mix's sums", out);
     }
   }
   target.used = 0;
@@ -1851,8 +1718,7 @@ bool CopyIntoSums(StageSums& sums, uint32_t frame, uint32_t target_format,
 }  // namespace
 
 void BeginStageMixes() {
-  if (!ITC_FLAG(xaudio_accumulate_mixes) || !kernels_native::On() ||
-      kernels_native::Checking()) {
+  if (!ITC_FLAG(xaudio_accumulate_mixes)) {
     return;
   }
   if (!t_stage_sums) {
@@ -1945,57 +1811,20 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
       const bool overwrite = m.overwrite() != 0;
       const double first = double(float(difference * LoadSingle(0x82008058)));
       const double each = double(float(first * LoadSingle(0x820021F8)));
-      // The ramp's start and steps as the original leaves them in its frame
-      // (+80 the level, +84 the step a frame, +88 a vector's, the vectors at
-      // +128 and +144) for MixRamp to read back.
-      const auto ramp_in_frame = [&] {
-        guest::StoreFloat(frame + 80, float(level));
-        RampConstants(frame);
-        guest::StoreFloat(frame + 84, float(first));
-        guest::StoreFloat(frame + 88, float(each));
-        return RampVectors(frame);
-      };
+      const uint32_t first_bits = std::bit_cast<uint32_t>(float(first));
+      const uint32_t level_bits = std::bit_cast<uint32_t>(float(level));
+      const uint32_t each_bits = std::bit_cast<uint32_t>(float(each));
+      // Native (the original's ramp from those values; its frame, which
+      // nothing reads after, left out): added into the target, or
+      // overwriting it (out = in x the ramp).
       if (!overwrite) {
-        // Native: the ramp from those values, the frame left out (nothing
-        // reads it after).
-        kernels_native::Run(
-            "XAudioMatrix::Mix's ramp", {{out, 1024}},
-            [&] {
-              ramp_in_frame();
-              return MatrixMixRampTranslated(out, in, frame + 128, frame + 144, 256);
-            },
-            [&] {
-              return kernels_native::MatrixMixRampFrom(
-                  out, in, std::bit_cast<uint32_t>(float(first)),
-                  std::bit_cast<uint32_t>(float(level)), std::bit_cast<uint32_t>(float(each)),
-                  256);
-            });
-        entry.set_level(float(goal));
-        continue;
-      }
-      // Overwritten: out = in x the ramp. Native (the same floats, the frame
-      // left out), else the translated loop.
-      if (kernels_native::On() &&
-          kernels_native::MatrixMixRampOver(out, in, std::bit_cast<uint32_t>(float(first)),
-                                            std::bit_cast<uint32_t>(float(level)),
-                                            std::bit_cast<uint32_t>(float(each)))) {
-        entry.set_level(float(goal));
-        continue;
-      }
-      Vec v0 = ramp_in_frame();
-      {
-        FlushToZero flush;
-        for (uint32_t k = 0; k < 64; k++) {
-          const Vec v12 = v0;
-          Vec v13 = LoadAligned(in + 16 * k);
-          v13 = Mul(v13, v12);
-          const Vec v11 = LoadAligned(frame + 144);
-          v0 = Add(v0, v11);
-          StoreAligned(out + 16 * k, v13);
+        if (!kernels_native::MatrixMixRampFrom(out, in, first_bits, level_bits, each_bits, 256)) {
+          MixLeftOut("XAudioMatrix::Mix's ramp", out);
         }
+      } else if (!kernels_native::MatrixMixRampOver(out, in, first_bits, level_bits, each_bits)) {
+        MixLeftOut("XAudioMatrix::Mix's overwrite", out);
       }
       entry.set_level(float(goal));
-      StoreAligned(frame + 128, v0);
     }
   } else if (source != target && guest::LoadU8(frame + 97) != 0) {
     uint32_t offset = 0;
@@ -2014,33 +1843,12 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
         XMemCpyCall(out, in, 1024, 0x824667A0, frame, call);
         continue;
       }
-      // A ramp from 1.0 by 0: each channel added as it is (native: from
-      // those values, the frame left out).
-      kernels_native::Run(
-          "XAudioMatrix::Mix's ramp from 1", {{out, 1024}},
-          [&] {
-            RampConstants(frame);
-            CopyFloat(frame + 88, 0x82000A30);
-            CopyFloat(frame + 84, 0x82000A34);
-            CopyFloat(frame + 80, 0x82000A34);
-            const Vec constants = LoadAligned(frame + 160);
-            Vec v0 = SplatFirst(LoadLeft(frame + 84));
-            StoreAligned(frame + 144, v0);
-            const Vec v13 = SplatFirst(LoadLeft(frame + 88));
-            {
-              FlushToZero flush;
-              v0 = Madd(v0, constants, v13);
-            }
-            StoreAligned(frame + 128, v13);
-            StoreAligned(frame + 128, v0);
-            StoreAligned(frame + 144, SplatFirst(LoadLeft(frame + 80)));
-            return MatrixMixRampTranslated(out, in, frame + 128, frame + 144, 256);
-          },
-          [&] {
-            return kernels_native::MatrixMixRampFrom(out, in, guest::LoadU32(0x82000A34),
-                                                     guest::LoadU32(0x82000A30),
-                                                     guest::LoadU32(0x82000A34), 256);
-          });
+      // A ramp from 1.0 by 0: each channel added as it is.
+      if (!kernels_native::MatrixMixRampFrom(out, in, guest::LoadU32(0x82000A34),
+                                             guest::LoadU32(0x82000A30),
+                                             guest::LoadU32(0x82000A34), 256)) {
+        MixLeftOut("XAudioMatrix::Mix's ramp from 1", out);
+      }
     }
   }
   SpinRelease(thread, call);
@@ -2051,15 +1859,13 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
 
 namespace {
 
-// The meter's sums four samples at a time: SSE2 on x86-64 (the byte swap by
-// guest::SwapVector, pshufb on the main build and SSE2 shifts on compat),
-// NEON on ARM64, four scalar lanes elsewhere.
+// The meter's sums four samples at a time (the mix buffers' floats in the
+// host's byte order): SSE2 on x86-64, NEON on ARM64, four scalar lanes
+// elsewhere.
 #if defined(__SSE2__)
 using F4 = __m128;
 using U4 = __m128i;
-inline F4 LoadBig4(const uint8_t* p) {
-  return _mm_castsi128_ps(guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))));
-}
+inline F4 Load4(const uint8_t* p) { return _mm_loadu_ps(reinterpret_cast<const float*>(p)); }
 inline F4 Splat4(float x) { return _mm_set1_ps(x); }
 inline U4 ZeroU4() { return _mm_setzero_si128(); }
 inline F4 Add4(F4 a, F4 b) { return _mm_add_ps(a, b); }
@@ -2077,7 +1883,7 @@ inline void StoreU4(uint32_t* out, U4 v) { _mm_storeu_si128(reinterpret_cast<__m
 #elif defined(__aarch64__)
 using F4 = float32x4_t;
 using U4 = uint32x4_t;
-inline F4 LoadBig4(const uint8_t* p) { return vreinterpretq_f32_u8(vrev32q_u8(vld1q_u8(p))); }
+inline F4 Load4(const uint8_t* p) { return vld1q_f32(reinterpret_cast<const float*>(p)); }
 inline F4 Splat4(float x) { return vdupq_n_f32(x); }
 inline U4 ZeroU4() { return vdupq_n_u32(0); }
 inline F4 Add4(F4 a, F4 b) { return vaddq_f32(a, b); }
@@ -2094,13 +1900,9 @@ struct F4 {
 struct U4 {
   uint32_t v[4];
 };
-inline F4 LoadBig4(const uint8_t* p) {
+inline F4 Load4(const uint8_t* p) {
   F4 r;
-  for (int i = 0; i < 4; i++) {
-    uint32_t w;
-    std::memcpy(&w, p + 4 * i, 4);
-    r.v[i] = std::bit_cast<float>(__builtin_bswap32(w));
-  }
+  std::memcpy(r.v, p, 16);
   return r;
 }
 inline F4 Splat4(float x) { return {{x, x, x, x}}; }
@@ -2148,7 +1950,7 @@ uint32_t CountOf(U4 counts) {
   return lanes[0] + lanes[1] + lanes[2] + lanes[3];
 }
 
-// One channel's 256 samples (big-endian floats at `p`): the sum of squares,
+// One channel's 256 samples (floats at `p`): the sum of squares,
 // the peak magnitude and how many magnitudes are past the threshold. Four
 // partial sums, so not the original's rounding.
 struct MeterSums {
@@ -2162,7 +1964,7 @@ MeterSums MeterChannel(const uint8_t* p, float threshold) {
   U4 counts[2] = {ZeroU4(), ZeroU4()};
   for (uint32_t b = 0; b < 1024; b += 64) {
     for (int k = 0; k < 4; k++) {
-      const F4 x = LoadBig4(p + b + 16 * k);
+      const F4 x = Load4(p + b + 16 * k);
       const F4 magnitude = Abs4(x);
       squares[k] = Add4(squares[k], Mul4(x, x));
       peaks[k & 1] = Peak4(peaks[k & 1], magnitude);
@@ -2175,7 +1977,7 @@ MeterSums MeterChannel(const uint8_t* p, float threshold) {
           CountOf(counts[0]) + CountOf(counts[1])};
 }
 
-// The two fold-downs of a 6-channel buffer (channel 0's big-endian floats at
+// The two fold-downs of a 6-channel buffer (channel 0's floats at
 // `p`, 1,024 bytes a channel): left = front left + side x surround left +
 // center x the center's scale, right the same with the right channels; each
 // one's peak magnitude and how many magnitudes are past the threshold.
@@ -2188,9 +1990,9 @@ FoldDownSums MeterFoldDowns(const uint8_t* p, float side, float center, float th
   F4 peak_left = Splat4(0), peak_right = Splat4(0);
   U4 past_left = ZeroU4(), past_right = ZeroU4();
   for (uint32_t b = 0; b < 1024; b += 16) {
-    const F4 c = Mul4(LoadBig4(p + 2048 + b), cs);
-    const F4 left = Abs4(Add4(Add4(Mul4(LoadBig4(p + 4096 + b), s), LoadBig4(p + b)), c));
-    const F4 right = Abs4(Add4(Add4(Mul4(LoadBig4(p + 5120 + b), s), LoadBig4(p + 1024 + b)), c));
+    const F4 c = Mul4(Load4(p + 2048 + b), cs);
+    const F4 left = Abs4(Add4(Add4(Mul4(Load4(p + 4096 + b), s), Load4(p + b)), c));
+    const F4 right = Abs4(Add4(Add4(Mul4(Load4(p + 5120 + b), s), Load4(p + 1024 + b)), c));
     peak_left = Peak4(peak_left, left);
     peak_right = Peak4(peak_right, right);
     past_left = CountOver4(past_left, left, t);
@@ -2215,12 +2017,15 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
   }
   const double zero = LoadSingle(0x82000A34);
   const double threshold = double(XaudioObjectsGlobals::meter_threshold());
-  double counted = zero;  // f10: also the second fold-down's sum
-  uint32_t sample = 0;    // r8: runs on across the channels
+  const double counted = zero;
   // The buffer's channels as host bytes (1,024 a channel), read four samples
-  // at a time; else the translated loops below, a sample at a time.
+  // at a time; none read when they aren't plain host memory (not seen: the
+  // mix buffers are the heap's).
   const uint32_t buffer_samples = XAudioBufferFormatOut(frame + 80).samples();
   const uint8_t* host = channels != 0 ? guest::PlainRange(buffer_samples, channels << 10) : nullptr;
+  if (host == nullptr) {
+    channels = 0;
+  }
   if (meter_channels != 0) {
     const double scale = LoadSingle(0x82008058);
     for (uint32_t c = 0; c < m.channels(); c = (c + 1) & 0xFF) {
@@ -2232,30 +2037,10 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
       const uint32_t index =
           uint32_t(int64_t(int32_t(slot)) * int64_t(int32_t(m.channels()))) + c;
       if (c < channels && host != nullptr) {
-        // sample runs from 0 across the channels: channel c's are at c x 256.
         const MeterSums s = MeterChannel(host + (c << 10), float(threshold));
         peak = s.peak;
         sum = ThresholdSum(s.past, threshold);
         squares = double(float(std::sqrt(double(float(double(s.squares) * scale)))));
-        sample = (sample + 256) & 0xFFFF;
-      } else if (c < channels) {
-        const uint32_t samples = buffer_samples;
-        for (uint32_t k = 0; k < 256; k++) {
-          const uint32_t at = (sample & 0xFFFF) * 4 + samples;
-          const double x = LoadSingle(at);
-          const double magnitude = std::bit_cast<double>(std::bit_cast<uint64_t>(x) & ~(1ull << 63));
-          squares = double(float(base::Fma(x, x, squares)));
-          if (!(peak > magnitude)) {
-            peak = magnitude;
-          }
-          const double again = std::bit_cast<double>(
-              std::bit_cast<uint64_t>(LoadSingle(at)) & ~(1ull << 63));
-          sample = (sample + 1) & 0xFFFF;
-          if (again > threshold) {
-            sum = double(float(sum + threshold));
-          }
-        }
-        squares = double(float(std::sqrt(double(float(squares * scale)))));
       }
       guest::StoreFloat(m.rms() + index * 4, float(squares));
       guest::StoreFloat(index * 4 + m.threshold_sums().address, float(sum));
@@ -2271,39 +2056,6 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
                       ThresholdSum(f.past_right, threshold));
     guest::StoreFloat(m.peaks().values_address() + 24, f.peak_left);
     guest::StoreFloat(m.peaks().values_address() + 28, f.peak_right);
-  } else if (m.channels() == 8 && channels == 6) {
-    const uint32_t samples = buffer_samples;
-    double peak_left = counted, peak_right = counted, sum_left = counted;
-    const double side = LoadSingle(0x82001BE4);
-    const double center = LoadSingle(0x8200295C);
-    const auto at = [&](uint32_t k) { return LoadSingle(samples + 4 * k); };
-    const auto magnitude = [](double x) {
-      return std::bit_cast<double>(std::bit_cast<uint64_t>(x) & ~(1ull << 63));
-    };
-    for (uint32_t i = 0; i < 256; i++) {
-      const double c = double(float(at(i + 512) * center));
-      double left = double(float(base::Fma(at(i + 1024), side, at(i))));
-      double right = double(float(base::Fma(at(i + 1280), side, at(i + 256))));
-      left = double(float(left + c));
-      right = double(float(right + c));
-      if (!(peak_left > magnitude(left))) {
-        peak_left = magnitude(left);
-      }
-      if (!(peak_right > magnitude(right))) {
-        peak_right = magnitude(right);
-      }
-      if (magnitude(left) > threshold) {
-        sum_left = double(float(sum_left + threshold));
-      }
-      if (magnitude(right) > threshold) {
-        counted = double(float(counted + threshold));
-      }
-    }
-    // The fold-downs to slots 6 and 7 of the arrays' first words.
-    guest::StoreFloat(m.threshold_sums().values_address() + 24, float(sum_left));
-    guest::StoreFloat(m.threshold_sums().values_address() + 28, float(counted));
-    guest::StoreFloat(m.peaks().values_address() + 24, float(peak_left));
-    guest::StoreFloat(m.peaks().values_address() + 28, float(peak_right));
   }
   const uint32_t history = m.history_slot() + 1;
   m.set_history_slot(history);

@@ -78,7 +78,7 @@ namespace native_audio {
 namespace {
 
 // A frame as the game's XAudio mixes it: 256 samples a channel, 6 channels
-// one after another, big-endian floats, at 48 kHz.
+// one after another, floats in the host's byte order, at 48 kHz.
 constexpr uint32_t kFrequency = 48000;
 constexpr uint32_t kChannels = 6;
 constexpr uint32_t kChannelSamples = 256;
