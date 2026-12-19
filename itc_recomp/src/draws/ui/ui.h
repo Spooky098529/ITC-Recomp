@@ -59,7 +59,10 @@ enum Variant : uint32_t {
   // The font: the vertex color, its alpha times one channel of the font's
   // texture (its four pages packed in the channels): kFont + the channel.
   kFont = 2,
-  kVariantCount = 6,
+  // kTextured drawn with --ui_sprite_filter's sharp_bilinear or bicubic.
+  kTexturedSharp = 6,
+  kTexturedBicubic = 7,
+  kVariantCount = 8,
 };
 
 // --- game thread ---
