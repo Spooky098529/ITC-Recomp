@@ -11,7 +11,9 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "gpu/backend.h"
@@ -123,7 +125,11 @@ class SceneDraws {
   bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);
   gpu::View* ResolveView(const draws::Texture& texture, uint32_t binding, uint32_t stage,
                          gpu::ImageType type);
-  gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding);
+  // world: a course or car draw (--texture_filtering may apply).
+  gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding, bool world);
+  // --log_samplers: each distinct sampler (by system, program, binding, the
+  // game's states and the texture's size and levels) logged once.
+  void LogSampler(const draws::Draw& draw, uint32_t binding);
   // A layer class's first texture object (its fetch words give the class's
   // level range to the samplers), 0 if it has none.
   uint32_t ClassObject(uint32_t id);
@@ -192,6 +198,7 @@ class SceneDraws {
   std::vector<gpu::View*> views_;
   std::vector<gpu::Sampler*> samplers_;
   uint32_t texture_skips_logged_ = 0;
+  std::unordered_set<std::string> samplers_logged_;  // --log_samplers' keys
 };
 
 }  // namespace native

@@ -81,6 +81,11 @@ struct ChoiceSpec {
 inline constexpr ChoiceSpec kMsaaChoices[] = {
     {"game", "Game default"}, {"off", "Off"}, {"2x", "2x"}, {"4x", "4x"}, {"8x", "8x"},
 };
+inline constexpr ChoiceSpec kTextureFilteringChoices[] = {
+    {"game", "Game default"}, {"bilinear", "Bilinear"}, {"trilinear", "Trilinear"},
+    {"2x", "Anisotropic 2x"}, {"4x", "Anisotropic 4x"}, {"8x", "Anisotropic 8x"},
+    {"16x", "Anisotropic 16x"},
+};
 inline constexpr ChoiceSpec kGammaChoices[] = {
     {"off", "Off"}, {"hdtv", "HDTV"}, {"power", "Power"},
 };

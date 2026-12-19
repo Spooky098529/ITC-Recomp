@@ -56,6 +56,13 @@ class TextureCache {
   // A sampler as the stage's state describes it (render::StageSampler), for
   // the texture in `fetch` (its level range; a cube map clamps to the edge).
   gpu::Sampler* GetSampler(const render::SamplerState& state, const uint32_t fetch[6]);
+  // Diagnostics (--log_samplers): the sampler GetSampler makes for these, and
+  // the texture's size, levels (min_level to max_level) and whether it's a
+  // cube. False when the fetch words give no layout (the sampler as for one
+  // level).
+  bool DescribeSampler(const render::SamplerState& state, const uint32_t fetch[6],
+                       gpu::SamplerDesc& desc, uint32_t& width, uint32_t& height,
+                       uint32_t& min_level, uint32_t& max_level, bool& cube) const;
   // The post-swizzle signedness of each component, 2 bits each (the
   // translator's swizzled signs byte; the shaders no longer apply them:
   // a texture with signs is logged).

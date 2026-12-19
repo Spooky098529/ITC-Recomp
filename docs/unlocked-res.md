@@ -73,6 +73,26 @@ GLSL (`src/native/glsl/scene/`); the translator and the SDK are gone.
   150-151 fps at the 144 cap (two seconds at 138-139), the render thread at
   ~48-57% of a core (waiting on the cap); "looks sick".
 
+## Texture filtering (`texture_filtering`, 2026-12-19)
+
+What each system samples with, measured by `--log_samplers` (each distinct
+sampler logged once at `SceneDraws::MakeTextureSet`, with the game's
+anisotropy table and Vulkan's limit) in an attract race: the course's main
+textures trilinear with 2x anisotropy (`MaxAnisotropy` 3, the game's table
+`0 0 2 2 3 3 3 4`, so 2x), full mip chains, no LOD bias; the cars' textures
+trilinear, no anisotropy; some car draws point-sampled with no mips (the
+filters the frame's heads leave at their keys, `draws/cars/cars.cpp`; not
+looked at yet); sprites trilinear; post and UI linear or point on one-level
+textures. Nothing was broken: at 720p and above 2x blurs the road at a
+slant. `texture_filtering` in `itc.toml` (`--texture_filtering`): `game`,
+`bilinear`, `trilinear`, `2x`, `4x`, `8x` or `16x` (the default), applied in
+`TextureCache`'s `DescFromState` to course and car textures with mips the
+game samples linearly with linear mips (`render::SamplerState::world`, set
+by `SamplerFrom`); the rest stays as the game sets it. Both backends take
+`SamplerDesc::max_anisotropy` (Vulkan clamps to the device's limit, D3D11 to
+16). Frame dumps of an attract race: 16x sharper on the far road's lane
+markings (15-27% more local contrast than `game`).
+
 ## Anti-aliasing (`msaa`, 2026-12-06)
 
 The game picks MSAA per surface: 2x for the 3D view (pitch 1040), 4x for

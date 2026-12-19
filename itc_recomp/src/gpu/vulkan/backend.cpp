@@ -433,6 +433,9 @@ bool Backend::CreateDevice() {
   std::copy(std::begin(properties.pipelineCacheUUID), std::end(properties.pipelineCacheUUID),
             context_.pipeline_cache_uuid.begin());
   context_.sampler_mirror_clamp_to_edge = enabled12.samplerMirrorClampToEdge;
+  ITC_LOG_INFO("Vulkan: sampler anisotropy {}, up to {}x",
+               context_.sampler_anisotropy ? "supported" : "not supported",
+               context_.max_sampler_anisotropy);
 
   if (gpu::LogGpuFrameTime()) {
     uint32_t family_count = 0;

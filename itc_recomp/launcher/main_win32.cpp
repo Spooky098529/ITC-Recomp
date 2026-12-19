@@ -608,13 +608,16 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 9 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 10 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
     y += kRow;
     Label(page, "Anti-aliasing", x + 12, y);
     Choice(page, "msaa", "game", kMsaaChoices, field, y);
+    y += kRow;
+    Label(page, "Texture filtering", x + 12, y);
+    Choice(page, "texture_filtering", "16x", kTextureFilteringChoices, field, y);
     y += kRow;
     Label(page, "Xbox 360 gamma", x + 12, y);
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
