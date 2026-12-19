@@ -53,17 +53,26 @@ again.
 
 | Setting | What it does |
 |---|---|
-| `max_fps` | The frame cap (144 by default); `0` is unlimited. |
+| `delta_time` | Unlock FPS: races stepped every frame instead of at the game's 30 Hz (`false` by default; experimental). |
+| `max_fps` | The frame cap with Unlock FPS (144 by default); `0` is unlimited. |
 | `vsync` | Vsync (`false` by default). |
 | `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
-| `fullscreen` | Fills the screen, drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
+| `fullscreen` | Fills the screen (borderless), drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
+| `exclusive_fullscreen` | In fullscreen, switches the screen's display mode instead (`false` by default). |
+| `capture_mouse` | Hides the mouse cursor and keeps it in the window (`false` by default). |
 | `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
 | `motion_blur` | The game's blur of the picture at speed (`true` by default). |
+| `hdr` | The 3D view drawn in floating point, as the game does (`true` by default); off is lighter on the GPU. |
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
+| `merge_draws` | Fewer draws a frame, for older PCs and handhelds (`false` by default; experimental). |
+| `filter_ui_sprites`, `ui_sprite_filter` | Filters the HUD's and menus' 2D elements above 720p (`true`, `"bilinear"` by default; also `"sharp_bilinear"` or `"bicubic"`). |
+| `replay_filters` | The attract mode's and replays' color filters (`true` by default). |
 | `smooth_chase_camera` | Smooths out the chase camera moving in and out at high speed (`false` by default: the game's own camera). |
 | `apply_saved_volumes` | Sets your saved music and effects volumes as soon as the save loads (`false` by default: the original game only sets them once you open the options). |
+| `lift_pod_needles` | Keeps the cockpit's three small gauge needles from flickering into their dials (`true` by default). |
+| `still_parked_rims` | Draws the parking areas' parked cars' rims still instead of motion-blurred (`false` by default: the game's own look). |
 | `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
 | `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |
