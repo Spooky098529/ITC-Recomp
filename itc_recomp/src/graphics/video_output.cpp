@@ -171,6 +171,12 @@ void UnlockDevice(uint32_t video_output, uint32_t local) {
 
 uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp, const GuestCall& call) {
   ITC_NATIVE_RUNNING("sub_8258D998 VideoOutput::ResolveFrontBuffer");
+  // The boot's first draw, logged in every build: tools/scripted_run.sh
+  // waits for it, and a boot without it stalled (docs/testing.md).
+  static std::atomic<bool> first_resolve_logged{false};
+  if (!first_resolve_logged.exchange(true, std::memory_order_relaxed)) {
+    ITC_LOG_INFO("boot: first front buffer resolve (sub_8258D998)");
+  }
   const uint32_t frame = sp - 112;
   guest::StoreU32(frame, sp);
   const schema::VideoOutput vo(video_output);

@@ -206,7 +206,7 @@ Options for automated runs (`src/hooks/title_screen.cpp`):
 `--skip_intro --attract_after_s=1` starts an attract race about a second
 after launch; `itc_recomp/tools/attract_race.sh` uses exactly that (with
 `--replay_filters=false`). `--skip_intro` has sometimes stalled the boot
-(no `native running (game): sub_8258D998 VideoOutput::ResolveFrontBuffer`
+(no `boot: first front buffer resolve (sub_8258D998)`
 line in the log); restart it.
 
 The main menu's two multiplayer items, Xbox Live and split screen, do

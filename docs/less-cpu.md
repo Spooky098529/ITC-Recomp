@@ -20,7 +20,7 @@ Small, local fixes with a likely payoff:
 - D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1).
 - D3D11's per-draw vertex-info update nobody reads (D3D11 2).
 - SDL's 1 ms gamepad polling (Threads 6).
-- `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 4).
+- `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 4; done).
 
 Larger structural wins:
 
@@ -423,7 +423,8 @@ Clean: `race_update`, `race_overlays/updates.cpp`, `matrix_math`,
    global table load, an index, 3 compares); the heap's path is one compare.
    ~5.6k r1-relative sites. Fix: thread stacks in the heap block, or check
    the handle range first.
-4. **`ITC_NATIVE_RUNNING` reads a `thread_local` on every call (checked).**
+4. **Done (2026-12-19): compiled out of release builds.**
+   **`ITC_NATIVE_RUNNING` reads a `thread_local` on every call (checked).**
    Low-medium (Windows). `base/log.h:91-100` reads
    `base::log_detail::in_harness` at 12,479 sites, the top of every lifted
    function and hand port. Fix: one static flag without the harness split,

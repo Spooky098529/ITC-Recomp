@@ -87,7 +87,18 @@ struct InHarnessScope {
 // "native running (game): <name>" the first time the game runs it and
 // "native running (harness): <name>" the first time a harness does, so a
 // log shows which native functions ran, and how. One relaxed load a call
-// after that.
+// after that (plus the thread_local read, several loads on Windows).
+// Compiled out of release builds (NDEBUG), where it ran on every call for a
+// diagnostic; -DITC_NATIVE_RUNNING_LOG=ON brings it back for drive checks.
+#if !defined(NDEBUG) && !defined(ITC_NATIVE_RUNNING_LOG)
+#define ITC_NATIVE_RUNNING_LOG 1
+#endif
+#if !defined(ITC_NATIVE_RUNNING_LOG)
+#define ITC_NATIVE_RUNNING(name) \
+  do {                           \
+    (void)sizeof(name);          \
+  } while (0)
+#else
 #define ITC_NATIVE_RUNNING(name)                                          \
   do {                                                                    \
     static std::atomic<bool> itc_native_ran_[2] = {false, false};         \
@@ -98,3 +109,4 @@ struct InHarnessScope {
       ITC_LOG_INFO("native running ({}): {}",                             \
                    itc_harness_ ? "harness" : "game", name);              \
   } while (0)
+#endif
