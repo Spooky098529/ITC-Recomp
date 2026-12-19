@@ -169,18 +169,4 @@ void UnlockDevice(uint32_t video_output, uint32_t local) {
   lock.semaphore.release();
 }
 
-uint32_t ResolveFrontBuffer(uint32_t video_output, uint32_t sp, const GuestCall& call) {
-  ITC_NATIVE_RUNNING("sub_8258D998 VideoOutput::ResolveFrontBuffer");
-  const uint32_t frame = sp - 112;
-  guest::StoreU32(frame, sp);
-  const schema::VideoOutput vo(video_output);
-  const uint32_t front = vo.front_buffer_index();
-  const uint32_t device = vo.device<schema::View>().address;
-  guest::StoreU32(frame + 100, 0);
-  guest::StoreU32(frame + 92, 0);
-  const double z = double(Globals::resolve_z());
-  const uint32_t texture = guest::LoadU32(vo.front_buffer_0_address() + 4 * front);
-  return uint32_t(call(0x822AFA58, frame, 0x8258D9E8, {device, 0, 0, texture, 0, 0, 0, 0}, z));
-}
-
 }  // namespace graphics::video_output

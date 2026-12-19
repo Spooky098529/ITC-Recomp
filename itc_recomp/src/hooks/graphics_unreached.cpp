@@ -29,3 +29,11 @@ ITC_GRAPHICS_UNREACHED(822AE340, "Device::PatchVertexShader")
 // (Device::WakeWorker sub_822B6A78, raised by no one: no GPU runs a command
 // buffer); the worker thread's lifted original still names it.
 ITC_GRAPHICS_UNREACHED(822B6780, "Device::WorkerJob")
+
+// The video output's per-frame bookkeeping: FrameDriver::Present
+// (frame_pacing/renderer_hooks.cpp) keeps only the front buffer index's flip
+// and Scene::Draw (frame_driver/) no longer calls BeginFrame. Their lifted
+// originals still name them.
+ITC_GRAPHICS_UNREACHED(8258D958, "VideoOutput::BeginFrame")
+ITC_GRAPHICS_UNREACHED(8258D9F8, "VideoOutput::UnbindAll")
+ITC_GRAPHICS_UNREACHED(8258DAA8, "VideoOutput::WaitForVblank")

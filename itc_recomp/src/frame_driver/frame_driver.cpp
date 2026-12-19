@@ -134,14 +134,8 @@ void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls) {
              0x82098924);
 }
 
-void VideoOutputBeginFrame(uint32_t video_output, const SetGpr& set_gpr) {
-  ITC_NATIVE_RUNNING("sub_8258D958 VideoOutput::BeginFrame");
-  set_gpr(schema::VideoOutput(video_output).device<schema::View>().address, 32, 96);
-  G::set_vblank_count(0);
-}
-
 uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
-                   const app_states::AppCalls& calls, const SetGpr& set_gpr) {
+                   const app_states::AppCalls& calls) {
   ITC_NATIVE_RUNNING("sub_82098940 Scene::Draw");
   calls.set_register(29, device);
   calls.set_register(30, scene);
@@ -152,33 +146,11 @@ uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
           ? GetVideoOutput(interface)
           : calls.call(target, interface, std::nullopt, std::nullopt, 0x82098968);
   calls.set_register(31, video_output);
-  VideoOutputBeginFrame(video_output, set_gpr);
   const Scene s(scene);
   const uint32_t queue = s.render_queue_address();
   calls.call(s.render_queue_vtable().replay(), queue, uint64_t(device),
              uint64_t(video_output), 0x82098994);
   return video_output;
-}
-
-void VideoOutputUnbindAll(uint32_t video_output, const UnbindCalls& calls) {
-  ITC_NATIVE_RUNNING("sub_8258D9F8 VideoOutput::UnbindAll");
-  constexpr uint64_t kTop = 0x8000000000000000ull;
-  const schema::VideoOutput vo(video_output);
-  calls.set_register(29, video_output);
-  calls.set_register(30, kTop);
-  for (uint32_t stage = 0; stage < 16; stage++) {
-    calls.set_register(31, stage);
-    calls.set_texture(vo.device<schema::View>().address, stage, kTop >> (stage + 20));
-  }
-  for (uint32_t stream = 0; stream < 4; stream++) {
-    calls.set_register(31, stream);
-    const uint32_t shift = ((((95 - stream) * 21846u) >> 16) & 0xFFFF) + 20;
-    calls.set_stream_source(vo.device<schema::View>().address, stream, (shift & 0x40) ? 0 : kTop >> (shift & 0x3F));
-  }
-  calls.set_register(31, 4);
-  calls.set_indices(vo.device<schema::View>().address);
-  calls.set_pixel_shader(vo.device<schema::View>().address);
-  calls.set_vertex_shader(vo.device<schema::View>().address);
 }
 
 }  // namespace frame_driver
