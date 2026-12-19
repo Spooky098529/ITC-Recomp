@@ -305,10 +305,6 @@ fd::SceneSetUpCalls SceneSetUpCallsOn(lifted::Regs& ctx) {
     lifted::CallFromContext(ctx, target);
     return ctx.r3.u32;
   };
-  calls.render_queue_construct = [&ctx, call](uint32_t queue) {
-    ctx.r3.u64 = queue;
-    call(0x825915E0, 0x82098AD0);
-  };
   calls.create_declaration = [&ctx, call](uint32_t elements, uint32_t return_address) {
     ctx.r3.u64 = elements;
     return call(0x822A8980, return_address);

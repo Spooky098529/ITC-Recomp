@@ -40,9 +40,9 @@ class Passes {
   // applied, or its draws in the pass the bound targets give.
   void BeginScenePacket(const draws::Packet* packet);
   void DrawSceneList(uint32_t list);
-  // Render queue `queue`'s chunks from the packet's places, in the queue's
-  // order (render::DrawQueue).
-  void DrawQueue(uint32_t queue);
+  // The packet's chunks from its places, in the draw order's order
+  // (render::DrawQueue, draws::DrawOrder::Sort).
+  void DrawQueue();
   // A clear (render::Clear: flags, a D3DCOLOR, Z, stencil) and a resolve
   // (render::Resolve).
   void Clear(uint32_t flags, uint32_t color, float z,

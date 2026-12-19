@@ -18,6 +18,7 @@
 #include "state.h"
 #include "draw_registers.h"
 #include "draws/draws.h"
+#include "draws/draw_order.h"
 #include "native/scene_draws.h"
 
 #include <algorithm>
@@ -1521,31 +1522,14 @@ void Passes::DrawSceneList(uint32_t list) {
   s.scene->DrawList(list, pass);
 }
 
-void Passes::DrawQueue(uint32_t queue) {
+void Passes::DrawQueue() {
   State& s = *state_;
   const draws::Packet* packet = s.scene->packet();
   if (!packet) {
     return;
   }
-  // As RenderQueue::Replay sorted its pass list: each bucket in turn, its
-  // items by key, equal keys by sequence (the queue's count of adds: no two
-  // the same).
   std::vector<const draws::Place*>& order = s.queue_order;
-  order.clear();
-  for (const draws::Place& place : packet->places) {
-    if (place.queue == queue) {
-      order.push_back(&place);
-    }
-  }
-  std::sort(order.begin(), order.end(), [](const draws::Place* a, const draws::Place* b) {
-    if (a->bucket != b->bucket) {
-      return a->bucket < b->bucket;
-    }
-    if (a->key != b->key) {
-      return a->key < b->key;
-    }
-    return a->sequence < b->sequence;
-  });
+  draws::DrawOrder::Sort(*packet, order);
   for (const draws::Place* place : order) {
     for (const uint32_t list : packet->chunks[place->chunk - 1]) {
       DrawSceneList(list);

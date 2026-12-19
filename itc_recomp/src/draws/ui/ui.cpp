@@ -12,10 +12,10 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "draws/draws.h"
+#include "draws/draw_order.h"
 #include "gpu/types.h"
 #include "guest.h"
 #include "render/state.h"
-#include "schema/device_shaders.h"
 #include "schema/mode_tick.h"
 #include "schema/ui_movies.h"
 #include "schema/ui_movies_game.h"
@@ -46,31 +46,29 @@ struct Pending {
 };
 std::vector<Pending> g_draws;
 
-// The run open: our list for a render queue's bucket, while the queue's
-// sequence (+0.1 an Add) stays where our last Add to it left it.
+// The run open: our list for a render queue's bucket, while nothing else
+// was added to the draw order (DrawOrder::Adds) since our last Add.
 struct Run {
   bool open = false;
   uint32_t queue = 0, bucket = 0, list = 0;
-  uint32_t sequence = 0;  // the float's bits after our last Add
+  uint64_t sequence = 0;  // DrawOrder::Adds after our last Add
 };
 Run g_run;
 // A list opened by the last AddQuad or AddText, its marker not yet handed.
 std::optional<uint32_t> g_marker_list;
 
-uint32_t SequenceBits(uint32_t queue) {
-  return std::bit_cast<uint32_t>(schema::RenderQueue(queue).state().sequence());
-}
+uint64_t Adds() { return DrawOrder::Get().Adds(); }
 
 uint32_t ListFor(uint32_t queue, uint32_t bucket) {
   if (g_run.open && g_run.queue == queue && g_run.bucket == bucket &&
-      SequenceBits(queue) == g_run.sequence) {
+      Adds() == g_run.sequence) {
     return g_run.list;
   }
   g_run.open = true;
   g_run.queue = queue;
   g_run.bucket = bucket;
   g_run.list = OpenList(Target::kAny);
-  g_run.sequence = ~SequenceBits(queue);  // not open again until NoteAdded
+  g_run.sequence = ~Adds();  // not open again until NoteAdded
   g_marker_list = g_run.list;
   return g_run.list;
 }
@@ -384,7 +382,7 @@ std::optional<uint32_t> MarkerFor() {
 
 void NoteAdded(uint32_t queue) {
   if (g_run.open && g_run.queue == queue) {
-    g_run.sequence = SequenceBits(queue);
+    g_run.sequence = Adds();
   }
 }
 

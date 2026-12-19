@@ -75,9 +75,9 @@ using SetGpr = std::function<void(uint32_t device, uint32_t vertex, uint32_t pix
 void FlipPrimitiveWord();
 
 // sub_820988C8 Scene::Update (tick handler 18): sub_82591838 (the 360
-// command list at +8, which the original flipped and began here, is gone), then the render queue's (+64) slots 6 (RenderQueue::Flip,
-// returning to 0x82098910) and 2 (ClearRecording, 0x82098924) as guest
-// calls, r30 and r31 as the original sets them.
+// command list at +8, which the original flipped and began here, is gone),
+// then what the render queue's (+64) slots 6 (Flip) and 2 (ClearRecording)
+// did: DrawOrder::Clear (draws/draw_order.h).
 void SceneUpdate(uint32_t scene, const app_states::AppCalls& calls);
 
 // sub_8258D958 VideoOutput::BeginFrame (probably): `set_gpr` on the device
@@ -89,10 +89,9 @@ void VideoOutputBeginFrame(uint32_t video_output, const SetGpr& set_gpr);
 // from `interface`'s slot 3 (FrameDriver::GetVideoOutput's plain C++ where the
 // slot is it, else a guest call returning to 0x82098968),
 // VideoOutput::BeginFrame on it (from a 96-byte frame, through `set_gpr`),
-// the empty sub_82106540 left out, then the render queue's slot 5
-// (RenderQueue::Replay with the device and the video output, a guest call
-// returning to 0x82098994: its per-frame replay wrap kept). r29 to r31 as
-// the original sets them. Returns the video output (the original's r3, as
+// the empty sub_82106540 left out, then what the render queue's slot 5
+// (Replay) did: DrawOrder::Draw (draws/draw_order.h). r29 to r31 as the
+// original sets them. Returns the video output (the original's r3, as
 // the empty call leaves it).
 uint32_t SceneDraw(uint32_t scene, uint32_t interface, uint32_t device,
                    const app_states::AppCalls& calls, const SetGpr& set_gpr);

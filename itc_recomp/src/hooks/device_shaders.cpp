@@ -7,11 +7,8 @@
 // the native one skips the pair itself. Its only caller in play is
 // sub_822A8958, whose adapter calls its plain C++, so it has no adapter of
 // its own; the entry's fallback runs it recompiled with the wrapper's skip.
-// PassList::PassList (sub_82590B38) likewise: only RenderQueue::RenderQueue
-// calls it. PassList::Clear (sub_8258EB38) has no adapter either: its
-// callers in play (the queue's constructor, PassList::PassList and
-// RenderQueue::ClearRecording, src/hooks/render_queue.cpp) call its plain
-// C++.
+// The render queue's constructor and pass lists are gone
+// (src/hooks/draw_order.cpp).
 
 #include "guest.h"
 #include "lifted/names.h"
@@ -32,8 +29,7 @@ ITC_FLAG_BOOL(native_device_shaders, true, "ITC",
               "Run the graphics device's shader setters (docs/functions/device-shaders.md: "
               "D3DDevice_SetVertexShader sub_822A8958 with Device::SetVertexShader "
               "sub_822A8808, SetPixelShader sub_822A8618, SetVertexDeclaration sub_822A8960) "
-              "and the render queue: RenderQueue::RenderQueue sub_825915E0, PassList::PassList "
-              "sub_82590B38 (both always, their lists host objects; PassList::Clear sub_8258EB38 under them and RenderQueue::ClearRecording) natively instead of through "
+              "natively instead of through "
               "the translated code (the same writes to the bound objects, the register shadow "
               "and the dirty masks; checked by --run_harnesses=device_shaders)");
 ITC_FLAG_DECLARE(bool, refcount_global_lock);
@@ -100,10 +96,4 @@ ITC_NATIVE_ENTRY(822A8960, ITC_FLAG(native_device_shaders)) {
   dsh::SetVertexDeclaration(ctx.r3.u32, ctx.r4.u32);  // r3: the device, as given
 }
 
-// r3: the queue, as given (the original returns it).
-// Always the plain C++ (its host lists; the original, once run with
-// --native_heap=false or an allocation refused, is gone).
-ITC_NATIVE_ENTRY_ALWAYS(825915E0) {
-  ctx.fpscr.disableFlushMode();
-  dsh::RenderQueueConstruct(ctx.r3.u32);
-}
+

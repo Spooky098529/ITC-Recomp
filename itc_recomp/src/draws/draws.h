@@ -201,17 +201,14 @@ struct MeshUpdate {
   uint32_t bytes_at, size;   // in Packet::bytes
 };
 
-// The frame's order (docs/archived_docs/shader-rework.md, "Step 5's state"): where the
-// game hands a chunk to the render queue (RenderQueue::Add: a bucket, a key,
-// and the queue's count of adds so far), its place; the render thread draws
-// the chunks' lists in the order the queue sorted them: by bucket, then key,
-// then sequence (graphics/render_queue.h). A chunk is a run of lists, drawn
-// one after another.
+// The frame's order: where the game hands a chunk to its render queue
+// (DrawOrder::Add, draws/draw_order.h: a bucket and a key), its place; the
+// render thread draws the chunks' lists sorted by bucket, then key, then the
+// order they were added in (DrawOrder::Sort). A chunk is a run of lists,
+// drawn one after another.
 struct Place {
-  uint32_t queue;     // the render queue object (the game's: one in play)
   uint32_t bucket;
-  float key;
-  float sequence;     // the queue's state +84 at the add
+  float key;          // never NaN (DrawOrder::Add)
   uint32_t chunk;     // Chunk's number (1-based)
 };
 
@@ -283,11 +280,11 @@ uint32_t NewChunk(std::initializer_list<uint32_t> lists);
 uint32_t OpenChunk();
 void ChunkAdd(uint32_t list);
 void CloseChunk();
-// RenderQueue::Add's place for `chunk` (graphics/render_queue.cpp): not
-// placed for a chunk not this frame's (logged). RenderQueue::ClearRecording's:
-// the queue's places so far dropped.
+// DrawOrder::Add's place for `chunk` (draws/draw_order.h): not placed for a
+// chunk not this frame's (logged). DrawOrder::Clear's: the places so far
+// dropped.
 void AddPlace(const Place& place);
-void ClearPlaces(uint32_t queue);
+void ClearPlaces();
 // With the frame's command list (main thread).
 void HandOver();
 
