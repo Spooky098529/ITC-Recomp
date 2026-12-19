@@ -893,7 +893,8 @@ the fixed-step timers in the simulation are: the full list, by area, in
 `docs/delta-time-timers.md`. Steps 1 to 3, a physics audit and the unit
 tests' fixes are done; the user's drive at 144 fps (2026-12-18) found the
 handling correct, with three things left stepping at 30 Hz (the cockpit
-look on the right stick, the light trails, the cars in rival intros).
+look on the right stick, the light trails, the cars in rival intros), fixed
+on `delta-time-fixes` and merged into `main`.
 `docs/unit-tests.md` is the physics' unit tests (`itc_recomp/unit_tests/`,
 2026-12-18, merged into `main`): the car physics called without the game on
 cars made from scratch, comparing delta time's forms with the old 1/60 s step
