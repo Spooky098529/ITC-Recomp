@@ -304,7 +304,16 @@ class Window : public QWidget {
     auto* picture = new QGroupBox("Picture");
     form = new QFormLayout(picture);
 #ifdef _WIN32
-    form->addRow("Renderer", Choice("renderer", "vulkan", kRendererChoices));
+    QComboBox* renderer = Choice("renderer", "vulkan", kRendererChoices);
+    form->addRow("Renderer", renderer);
+    // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
+    QCheckBox* threaded = Check("d3d11_submit_thread", "D3D11 Threaded Rendering", true);
+    form->addRow("", threaded);
+    const auto enable_threaded = [renderer, threaded] {
+      threaded->setEnabled(renderer->currentData().toString() == "d3d11");
+    };
+    enable_threaded();
+    QObject::connect(renderer, &QComboBox::currentIndexChanged, threaded, enable_threaded);
 #endif
     form->addRow("Anti-aliasing",
                  Choice("msaa", "game", kMsaaChoices));

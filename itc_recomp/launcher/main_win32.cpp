@@ -21,6 +21,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace launcher {
@@ -465,7 +466,9 @@ class Window {
                 page, NextId());
   }
 
-  void Choice(HWND page, const char* key, const char* fallback,
+  // Returns the list; its items are `choices` in order, then the current
+  // value if the list doesn't have it.
+  HWND Choice(HWND page, const char* key, const char* fallback,
               std::span<const ChoiceSpec> choices, int x, int y) {
     HWND box = Combo(page, x, y, 200);
     // The values, by item; one the list doesn't have stays as it is.
@@ -491,6 +494,7 @@ class Window {
         config_.SetString("", key, (*values)[size_t(index)]);
       }
     });
+    return box;
   }
 
   // A number box: an edit with arrows. Returns the arrows (UDM_GETPOS32).
@@ -608,10 +612,24 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 11 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 12 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
-    Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
+    HWND renderer = Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
+    y += kRow;
+    // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
+    HWND threaded = Check(page, "d3d11_submit_thread", "D3D11 Threaded Rendering", true, field, y);
+    const auto enable_threaded = [renderer, threaded] {
+      const LRESULT index = SendMessageW(renderer, CB_GETCURSEL, 0, 0);
+      EnableWindow(threaded, index >= 0 && size_t(index) < std::size(kRendererChoices) &&
+                                 std::string_view(kRendererChoices[index].value) == "d3d11");
+    };
+    enable_threaded();
+    handlers_[GetDlgCtrlID(renderer)] = [enable_threaded](int code) {
+      if (code == CBN_SELCHANGE) {
+        enable_threaded();
+      }
+    };
     y += kRow;
     Label(page, "Anti-aliasing", x + 12, y);
     Choice(page, "msaa", "game", kMsaaChoices, field, y);
