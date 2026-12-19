@@ -20,7 +20,7 @@ Uses AI assistance (Claude Code).
   CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
   without it (eg. Athlon II, Phenom II, Core 2)
   can run `win-amd64-compat` zip, which only requires SSE3 but lacks some speedups offered by newer instruction sets.
-- A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers, that should include for example:
+- A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers is recommended, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
   - AMD Radeon RX 400 series or newer
   - Intel Iris Xe (11th-gen Core laptops) or Arc
