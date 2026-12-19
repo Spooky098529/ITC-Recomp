@@ -692,13 +692,18 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
   }
   factory->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);  // SDL handles fullscreen
   if (options_.vsync) {
-    // One frame queued ahead at most: with a sync interval of 1 and a frame
-    // cap a little faster than the screen (60 against 59.94 Hz), the queue
-    // would otherwise fill and hold every frame three refreshes late.
     tearing_ = false;
+  }
+  // The frames queued: Present blocks past them, the only wait for the GPU
+  // (Backend::WaitFrame's comment). With vsync one frame ahead at most: with
+  // a sync interval of 1 and a frame cap a little faster than the screen (60
+  // against 59.94 Hz), the queue would otherwise fill and hold every frame
+  // three refreshes late. Without, the frames in flight (DXGI's default 3).
+  {
     ComPtr<IDXGIDevice1> dxgi_device1;
     if (SUCCEEDED(device_.As(&dxgi_device1))) {
-      dxgi_device1->SetMaximumFrameLatency(1);
+      dxgi_device1->SetMaximumFrameLatency(
+          options_.vsync ? 1 : std::clamp<UINT>(UINT(frames_.size()), 1, 16));
     }
   }
   ITC_LOG_INFO("D3D11: {}{} (feature level {}; D3D11.1 {}; constant buffer offsets {}; {} swap "
@@ -934,8 +939,16 @@ bool Backend::CreateOwnResources() {
   return true;
 }
 
-// Frames: each slot's frame waited for (an event query) before its slot's
-// resources are used again.
+// Frames: nothing waits for the GPU at a frame's start. DXGI throttles the
+// frames queued (SetMaximumFrameLatency: 1 with vsync, 2 without, the frames
+// in flight), Present blocking in the driver; the dynamic buffers discard on
+// each frame's first map (the driver renames them while the GPU reads the
+// old memory); uploads are UpdateSubresource, copied at the call; D3D11
+// keeps a released object until the GPU is done with it; and a readback's
+// Map(READ) waits for its copy itself. Only timestamps wait for their frame
+// (WaitFrame), to be read when the slot comes round again. (Waited for
+// every frame until 2026-12-19: a polling wait whose Sleep(1) took ~15.6 ms
+// on Windows 10 and later, docs/less-threads.md.)
 void Backend::WaitFrame(Frame& frame) {
   call_times::Scope call_time(call_times::kWaitFrame);
   if (!frame.submitted) {
@@ -996,7 +1009,10 @@ void Backend::FinishReadbacks(Frame& frame) {
 uint32_t Backend::BeginFrame() {
   call_times::Scope call_time(call_times::kBeginFrame);
   Frame& frame = frames_[frame_index_];
-  WaitFrame(frame);
+  frame_serial_++;
+  if (frame.disjoint) {
+    WaitFrame(frame);
+  }
   FinishReadbacks(frame);
   if (frame.disjoint) {
     // The slot's last frame is done, so its timestamps are there, or close:
@@ -1037,7 +1053,9 @@ uint32_t Backend::BeginFrame() {
   for (BlockSource& held : block_sources_) {
     held = {};
   }
-  // The slot's stream bytes are free again (its last frame is done).
+  // The stream buffer is discarded at the frame's first map: only this
+  // slot's bytes go there.
+  std::fill(stream_.limit.begin(), stream_.limit.end(), 0);
   if (frame_index_ < stream_.slots) {
     stream_.limit[frame_index_] = kStreamSlotBytes;
   }
@@ -1124,8 +1142,10 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     context_->End(frame.ended.Get());
     context_->End(frame.disjoint.Get());
   }
-  context_->End(frame.done.Get());
-  frame.submitted = true;
+  if (frame.disjoint) {
+    context_->End(frame.done.Get());
+    frame.submitted = true;
+  }
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
   LogCounts();
   call_times::EndOfFrame();
@@ -1681,8 +1701,9 @@ bool Backend::WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& r
     return false;
   }
   if (!stream_.mapped) {
-    const D3D11_MAP map = stream_.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE
-                                              : D3D11_MAP_WRITE_DISCARD;
+    const D3D11_MAP map = stream_.discarded_frame == frame_serial_
+                              ? D3D11_MAP_WRITE_NO_OVERWRITE
+                              : D3D11_MAP_WRITE_DISCARD;
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context_->Map(stream_.buffer.Get(), 0, map, 0, &mapped))) {
       limit = std::min(limit, in);
@@ -1690,7 +1711,7 @@ bool Backend::WriteStream(Buffer* staging, Buffer* buffer, const BufferUpload& r
       return false;
     }
     stream_.mapped = static_cast<uint8_t*>(mapped.pData);
-    stream_.mapped_once = true;
+    stream_.discarded_frame = frame_serial_;
     counts_.stream_maps++;
   }
   std::memcpy(stream_.mapped + slot * kStreamSlotBytes + in,
@@ -2045,7 +2066,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   RefreshSwizzles(vertex, pixel);
   // The constant blocks: the bytes written at their offsets (`sizes`, else
   // the whole ranges) copied from our memory into the buffer the shaders
-  // read (no frame in flight reads the slot's ranges). Only what was written
+  // read: DISCARD at the frame's first bind (the driver renames the buffer;
+  // every bind copies all four blocks, so nothing bound needs the old
+  // bytes), NO_OVERWRITE after (the frame's ranges are its own). Only what was written
   // is copied: a float block's range is 256 constants, of which a shader is
   // given a few dozen (the rest stale ring bytes no shader reads); the whole
   // range was ~14% of the render thread on an Athlon II (docs/windows.md,
@@ -2060,14 +2083,15 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   ID3D11Buffer* buffers[4];
   UINT first[4], number[4];
   D3D11_MAPPED_SUBRESOURCE mapped{};
-  const D3D11_MAP map = c.mapped_once ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
+  const D3D11_MAP map =
+      c.discarded_frame == frame_serial_ ? D3D11_MAP_WRITE_NO_OVERWRITE : D3D11_MAP_WRITE_DISCARD;
   bool bound = false;
   if (!constant_offsets_) {
     bound = BindBlocksWithoutOffsets(c, offsets, sources, sizes, buffers);
     std::fill(first, first + 4, 0u);
     std::fill(number, number + 4, 0u);
   } else if (SUCCEEDED(context_->Map(c.buffer.Get(), 0, map, 0, &mapped))) {
-    c.mapped_once = true;
+    c.discarded_frame = frame_serial_;
     const uint64_t total = (c.desc.size + 255) & ~uint64_t(255);
     for (int i = 0; i < 4; i++) {
       const uint64_t written = sizes ? std::min(sizes[i], c.ranges[i]) : c.ranges[i];

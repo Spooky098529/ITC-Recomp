@@ -77,7 +77,9 @@ struct BufferObject {
   ComPtr<ID3D11Buffer> buffer;  // none for staging and read-back memory
   std::unique_ptr<uint8_t[]> memory;  // host-visible: what Mapped gives
   uint32_t ranges[4] = {};            // DescribeConstants
-  bool mapped_once = false;
+  // The frame (Backend::frame_serial_) of the buffer's last DISCARD map: the
+  // first map of each frame discards, the rest don't overwrite.
+  uint64_t discarded_frame = 0;
 };
 
 struct ShaderObject {
@@ -307,6 +309,8 @@ class Backend final : public gpu::Backend {
     bool depth = false;
   };
   struct Frame {
+    // Waited for only with timestamps (--log_gpu_frame_time,
+    // --log_frame_costs), to read them: nothing else waits for a frame.
     ComPtr<ID3D11Query> done;
     bool submitted = false;
     // --log_gpu_frame_time: timestamps at the frame's start and after its
@@ -411,6 +415,7 @@ class Backend final : public gpu::Backend {
   gpu::GpuFrameTimes gpu_times_;
   int gpu_misses_logged_ = 0;
   uint32_t frame_index_ = 0;
+  uint64_t frame_serial_ = 0;  // BeginFrame's count (BufferObject::discarded_frame)
   uint32_t record_frame_ = 0;  // MakeTextureSet's slot (BeginRecording)
   bool split_ = false;
 
@@ -443,11 +448,12 @@ class Backend final : public gpu::Backend {
   // The stream region (SetStreamRegion: the vertex arena's inline slots,
   // ~100-200 uploads of a few hundred bytes a frame, D3D11's
   // UpdateSubresource each before): the first kStreamSlotBytes of each slot
-  // also in a dynamic buffer, written by Map(WRITE_NO_OVERWRITE) (DISCARD the
-  // first time) and bound in the arena's place. A slot's bytes there are free
-  // again once BeginFrame has waited for its last frame, as the arena's are.
-  // An upload past them, or into another slot than the frame's, goes to the
-  // arena, and the slot's offsets from it on are bound from there this frame.
+  // also in a dynamic buffer, written by Map(WRITE_NO_OVERWRITE) (DISCARD on
+  // each frame's first map: only the frame's own slot holds bytes there) and
+  // bound in the arena's place. An upload past them, or into another slot
+  // than the frame's, goes to the arena, and the slot's offsets from it on
+  // are bound from there this frame. (Unused since the shader rework: nothing
+  // calls SetStreamRegion.)
   static constexpr uint64_t kStreamSlotBytes = 2u << 20;
   struct Stream {
     const BufferObject* arena = nullptr;
@@ -455,7 +461,7 @@ class Backend final : public gpu::Backend {
     uint32_t slots = 0;
     ComPtr<ID3D11Buffer> buffer;
     uint8_t* mapped = nullptr;
-    bool mapped_once = false;
+    uint64_t discarded_frame = 0;  // as BufferObject's
     std::vector<uint64_t> limit;  // each slot's: offsets in it below are in the buffer
   } stream_;
   // Where an arena offset's bytes are in the stream buffer, or UINT64_MAX.

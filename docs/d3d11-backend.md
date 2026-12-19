@@ -465,10 +465,12 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
   the draws' four constant blocks are ranges of one buffer
   (`*SetConstantBuffers1`, offsets of 256 bytes), copied from our memory
   into a dynamic buffer at each `BindResources` (`MAP_WRITE_NO_OVERWRITE`:
-  no frame in flight reads the slot's ranges). The device and swapchain
-  (flip discard, tearing allowed where DXGI has it) are made on the window's
-  thread (`AttachWindow`), used on the render thread; frames in flight are
-  event queries waited for at the slot's next `BeginFrame`. Uploads are
+  no frame in flight reads the slot's ranges; since 2026-12-19 the frame's
+  first map is a `DISCARD`, see "Frames in flight" below). The device and
+  swapchain (flip discard, tearing allowed where DXGI has it) are made on
+  the window's thread (`AttachWindow`), used on the render thread; frames in
+  flight were event queries waited for at the slot's next `BeginFrame`
+  (until 2026-12-19). Uploads are
   `UpdateSubresource` in place (D3D11 orders them with the draws).
 - **Shaders.** Each port's HLSL is found by its SPIR-V array
   (`kGamePortsHlsl`, written by `compile_game.py`; linked in on Windows
@@ -578,6 +580,20 @@ it's there:
   Since 2026-12-04 (`d3d11-driver-calls`) each stage is given only the
   blocks its shaders declare (vertex b0, b1, b3; pixel b0, b2, b3), so a
   renamed block is bound to one stage (`docs/windows.md`, round fifteen).
+- **Frames in flight** (since 2026-12-19, `less-threads`): nothing waits for
+  the GPU at a frame's start, as in usual D3D11 code. DXGI limits the frames
+  queued (`SetMaximumFrameLatency`: 1 with vsync, 2 without, the frames in
+  flight), so `Present` blocks in the driver. The constant buffer (and the
+  unused stream buffer) map with `DISCARD` on each frame's first map and
+  `NO_OVERWRITE` after, so the driver renames it while the GPU reads the old
+  copy; every `BindResources` copies all four blocks, so no binding needs
+  the old bytes. Every other dynamic buffer discards on each map, uploads
+  are `UpdateSubresource`, released objects live until the GPU is done, and
+  the frame dump's `Map(READ)` waits for its copy. Only timestamps
+  (`--log_gpu_frame_time`, `--log_frame_costs`) still wait for their frame's
+  event query (`WaitFrame`), and `WaitIdle` waits on one. Before, every
+  `BeginFrame` polled its slot's query: a yield for 1 ms, then `Sleep(1)`,
+  ~15.6 ms on Windows 10 and later (`docs/less-threads.md`, item 6).
 - **Per-frame vertices** (since 2026-12-04, `d3d11-driver-calls`): the
   vertex arena's inline slots (`gpu::Backend::SetStreamRegion`) are also
   kept in a dynamic buffer, written by `Map(WRITE_NO_OVERWRITE)` and bound

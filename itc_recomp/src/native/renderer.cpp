@@ -68,7 +68,8 @@ ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
               "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
               "as the largest block, so each discard renames less of the driver's memory");
 ITC_FLAG_BOOL(d3d11_wait_without_flush, true, "ITC",
-              "D3D11: wait for frames polling the GPU without flushing after the first poll, "
+              "D3D11: wait for a frame (timestamps and WaitIdle only) polling the GPU without "
+              "flushing after the first poll, "
               "sleeping after a millisecond, rather than flushing and yielding on every poll");
 ITC_FLAG_BOOL(vsync, false, "ITC",
               "Each frame waits for its own screen refresh, none replaced by the next before "

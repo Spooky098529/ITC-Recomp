@@ -65,8 +65,11 @@ optional Xbox gamma table and fitted into the window with black bars.
   them ([d3d11-backend.md](d3d11-backend.md)).
 
 The main thread records frame N+1 while the render thread draws frame N.
-The GPU has two frames in flight (`kFramesInFlight = 2`). `BeginFrame`
-waits until its slot's earlier frame is done.
+The GPU has two frames in flight (`kFramesInFlight = 2`). On Vulkan
+`BeginFrame` waits until its slot's earlier frame is done (a fence). D3D11
+doesn't wait there: DXGI's frame latency (2, or 1 with vsync) blocks
+`Present` instead, and its dynamic buffers discard on each frame's first map
+([d3d11-backend.md](d3d11-backend.md), "Frames in flight").
 
 ### The renderer's start
 

@@ -154,6 +154,14 @@ tiling worker is gone, item 7).
    (`backend.cpp:949-954`). Fix: a high-resolution waitable timer, or a
    D3D11.3 fence's event.
 
+   **The GPU wait: done (2026-12-19), differently.** Nothing needed it but
+   the constant buffer's `NO_OVERWRITE` maps, so it went: that buffer now
+   discards on each frame's first map, and DXGI's frame latency (2, or 1
+   with vsync) throttles at `Present` (`docs/d3d11-backend.md`, "Frames in
+   flight"). Only timestamps and `WaitIdle` still poll a query. Whether the
+   submit thread pays off on 2 cores is now only its CPU cost: still to
+   measure.
+
 7. **Done (2026-12-19): the tiling worker is gone, with the rest of the
    graphics library.** The survey found that `Device::Init` called
    `CreateWorkers` `sub_822B6D70`, which made one thread whose loop woke
@@ -204,5 +212,5 @@ tiling worker is gone, item 7).
 
 ## Suggested order
 
-Items 1 and 2 first, then 3, then 5 and 6 (7 is done).
+Items 1 and 2 first, then 3, then 5 and 6 (7 is done, and 6's GPU wait).
 Check each on a 2-core PC with `--log_thread_cpu=true --log_frame_times=true`.
