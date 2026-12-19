@@ -127,7 +127,7 @@ harness gives
 both versions the same time through stand-in clocks on its own thread
 (`helpers::SetClocksForHarness`). `sub_825D55E0`, under `AudioUpdate`,
 is `XACTTrackInstance::CheckDone` (`xact-tracks.md`, native). Before, the
-voice's methods were ready (XAudio's entry points are ours, `--native_xaudio`);
+voice's methods were ready (XAudio's entry points are ours);
 the waves call through their owner's vtable (the tracks' and events'
 code, still recompiled), the renderer's slots +4, +12 and +24
 (`xact.md`, recompiled) and the voice's (this file), so a native wave

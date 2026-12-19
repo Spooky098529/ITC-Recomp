@@ -14,7 +14,7 @@
 // zero, the scalar unit's without); the stack words the original leaves are
 // written too (`sp` is the stack pointer the original is called with).
 // Built with strict floating point and no contraction (CMakeLists.txt).
-// Adapters: src/hooks/xaudio_objects.cpp (behind --native_xaudio_objects).
+// Adapters: src/hooks/xaudio_objects.cpp.
 
 #pragma once
 

@@ -10,7 +10,7 @@
 // XMA codec's functions that reach its XMA object stay with B2's rows
 // (docs/functions/audio.md): they're called through `call`. Built with
 // strict floating point and no contraction (CMakeLists.txt). Adapters:
-// src/hooks/xaudio_objects.cpp (behind --native_xaudio_objects).
+// src/hooks/xaudio_objects.cpp.
 
 #pragma once
 

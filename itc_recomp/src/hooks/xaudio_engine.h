@@ -1,6 +1,6 @@
 // XAudio's engine and mixer's register steps (src/xaudio/engine.h,
 // docs/functions/xaudio-engine.md), shared by the adapters
-// (src/hooks/xaudio_engine.cpp, behind --native_xaudio_engine) and the
+// (src/hooks/xaudio_engine.cpp) and the
 // harness (without the flag). Each takes the original's registers and
 // leaves r3 as the original does.
 

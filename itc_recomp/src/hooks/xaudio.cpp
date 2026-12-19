@@ -20,44 +20,6 @@
 #include <type_traits>
 #include "lifted/sdk.h"
 
-ITC_FLAG_BOOL(native_xaudio, true, "ITC",
-              "Run the parts of XAudio's voices made native (docs/functions/xaudio.md: "
-              "XAudio::SourceOutputFormat sub_8245DC88, XAudioSubmixVoice::Describe "
-              "sub_8245F010, XAudio::DefaultMatrix sub_8245EC40, XAudioBuffer::Size "
-              "sub_8245FA28 and Clear sub_8245F8E8, XAudioVoice::EngineBuffer sub_8245DEB0, "
-              "GetType sub_8245E318, GetFormat sub_8245E328, SetFormatWords sub_82461140, "
-              "AddRef sub_8245F860, sub_8245FB00 and XAudio::AddStat sub_8245F640; the interface "
-              "thunks sub_8245D610, sub_8245D630, sub_8245F6B0 and sub_8245F6D0, Release "
-              "sub_8245F878, XAudioObject::Free sub_8245AAD8, ApplyVolume sub_8245DFC0, "
-              "StopAndReset sub_8245DD60, SetEffectParameters sub_82461418, ReleaseOutputs "
-              "sub_82460A58, SetOutputMatrices sub_82460AB8 and SetFormat sub_82460778; "
-              "XAudioSourceVoice::Describe sub_8245E010 and Reformat sub_8245DCF0, XAudio::Alloc "
-              "sub_8245EF80 (XMemAlloc's plain C++ while --native_heap routes the heap), "
-              "XAudioBuffer::ClearThunk sub_8245FA10 and XAudioVoice::BaseSize sub_82461158; the "
-              "buffer's constructor sub_8245F750 and Create sub_8245FA80, XAudioVoice::Construct "
-              "sub_82461500, XAudio::DefaultAllocator sub_824605E8 and GetAllocator sub_82460688 "
-              "(both only while --native_heap routes the heap where they allocate); the voice with "
-              "outputs' ConstructOutputs sub_82460738, OutputsSize sub_824607C8, SetOutput "
-              "sub_82460998 and SetOutputVoices sub_82460BF0 (with sub_8245F228), Pass "
-              "sub_82461070, Destroy sub_82461240, CreateObject sub_82461308 and ProcessEffect "
-              "sub_82461678; XAudioSourceVoice::Size sub_8245E0D8 and Init sub_8245E348, "
-              "XAudioVoice::CreateEffects sub_82461600, InitBase sub_82461D50 and InitOutputs "
-              "sub_82460880, XAudioSubmixVoice::Init sub_8245F230 and Pass sub_8245EFA0, "
-              "ProcessEffects sub_82461E88 and MixToOutputs sub_82460CB8; under the voice lists' "
-              "spin lock (taken as the original does), XAudioSourceVoice::GetState sub_8245DDC8, "
-              "StartLater sub_8245E7D0 and CancelPendingStart sub_8245E428, XAudioVoice::Play "
-              "sub_82461798, Activate sub_82460EF0, Deactivate sub_82460D50 and StopOrTail "
-              "sub_824619B0, XAudio::WaitForVoice sub_8245AE60; XAudioSourceVoice::Start "
-              "sub_8245EBA0, Stop sub_8245E9F0 and Pass sub_8245DED0, the voices' constructors "
-              "sub_8245E6A8 and sub_8245F298, destructors sub_82460B50, sub_8245E1B8, "
-              "sub_8245E7A0, sub_8245F108 and sub_8245F3A0, XAudioVoice::CreateSource "
-              "sub_8245EAA0 and CreateSubmix sub_8245F3D0; the API entry points sub_82459DB0 to "
-              "sub_8245A7C8 but XAudioShutDown, with the callback's registration sub_8245A5E8, the commit sub_8245A6E8 and XAudioInitialize sub_8245A760 with sub_8245A410 (no adapter of its own) (under the API lock, the game's "
-              "critical section taken as the original does); their "
-              "calls into the recompiled objects through the translated code) natively "
-              "instead of through the translated code (the same reads and writes; XAudio's two "
-              "locks are the game's, taken as the original does; checked by --run_harnesses=xaudio)");
-
 namespace hooks {
 
 namespace xa = xaudio;
@@ -997,7 +959,7 @@ ITC_REGS_STEP(XAudioApiCreateSubmixVoice) {
 }  // namespace hooks
 
 #define ITC_XAUDIO_ADAPTER(address, step)   \
-  ITC_NATIVE_ENTRY(address, ITC_FLAG(native_xaudio)) { \
+  ITC_NATIVE_ENTRY_ALWAYS(address) { \
     hooks::step(ctx);                 \
   }
 
@@ -1022,7 +984,7 @@ ITC_XAUDIO_ADAPTER(82460688, XAudioGetAllocator)
 ITC_XAUDIO_ADAPTER(82460BF0, XAudioSetOutputVoices)
 // sub_8245F228 is only a jump to SetOutputVoices, with no plain C++ of its
 // own: its print is here.
-ITC_NATIVE_ENTRY(8245F228, ITC_FLAG(native_xaudio)) {
+ITC_NATIVE_ENTRY_ALWAYS(8245F228) {
   ITC_NATIVE_RUNNING("sub_8245F228 XAudioSubmixVoice::SetOutputVoices (jump)");
   hooks::XAudioSetOutputVoices(ctx);
 }

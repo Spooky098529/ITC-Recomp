@@ -1,6 +1,6 @@
 // XAudio's factory objects' register steps (src/xaudio/objects.h,
 // docs/functions/xaudio-objects.md), shared by the adapters
-// (src/hooks/xaudio_objects.cpp, behind --native_xaudio_objects) and the
+// (src/hooks/xaudio_objects.cpp) and the
 // harness (without the flag). Each takes the original's registers and
 // leaves r3 as the original does, in full.
 

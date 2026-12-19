@@ -228,10 +228,6 @@ writes them:
 - **Lifted code**: the effects of classes 5 and 6 and the other resampler
   kernels (lifted, not seen in play) would read or write big-endian.
 
-The `native_xaudio`, `native_xaudio_objects` and `native_xaudio_engine`
-flags' false (the lifted originals, for comparison only) no longer give
-working sound: the lifted mix code reads and writes big-endian buffers.
-
 The mixer pass that reads the category volumes (`sub_8245B808`) treats
 `XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
 too. So `XAudioGetVoiceCategoryVolume` is never asked. The game's own music
@@ -331,7 +327,7 @@ set as a top-level key in `itc.toml`.
 | `native_render_driver` | true | The render driver's destructor as plain C++ (false: the lifted original) |
 | `xaudio_inline_mix` | true | XAudio mixes on the native audio thread, with no master or worker thread (false: the 360's two processor threads) |
 | `xaudio_accumulate_mixes` | true | Per-stage sums in the mixing threads (faster on the compat build; not bit for bit) |
-| `native_xaudio`, `native_xaudio_engine`, `native_xaudio_objects`, `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem; false runs the lifted originals at those entries (for comparison only; XAudio's three no longer give working sound, see "Byte order") |
+| `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem. Not read since the rewiring (the dispatch table stores the flag but never checks it), so false changes nothing |
 
 Diagnostics (all off by default):
 
