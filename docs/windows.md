@@ -111,7 +111,7 @@ Platform code lives behind `_WIN32`. The main places:
   parameter is incorrect"), so when the device won't open,
   `src/audio/native_audio.cpp` retries on SDL's DirectSound driver; the
   endpoint line names the driver in use. Check with `llvm-objdump -p`
-  after adding Windows calls. Not run on Vista itself (no such machine).
+  after adding Windows calls. Plays on a Vista test PC (D3D11, sound through DirectSound).
 - `src/debug/thread_cpu.cpp`: `--log_thread_cpu` uses `GetThreadTimes`.
 - The D3D11 backend (`src/gpu/d3d11/`) is built only on Windows. It picks
   the flip model and D3D11.1 features by Windows version (`RtlGetVersion`):
