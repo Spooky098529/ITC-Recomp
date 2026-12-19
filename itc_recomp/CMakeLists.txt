@@ -421,8 +421,6 @@ set(ITC_SOURCES
     src/hooks/direct_calls.cpp
     src/graphics/render_queue.cpp
     src/graphics/resolve.cpp
-    src/hooks/predicated_tiling.cpp
-    src/graphics/predicated_tiling.cpp
     src/hooks/post_effects.cpp
     src/post_effects/post_effects.cpp
     src/post_effects/create.cpp

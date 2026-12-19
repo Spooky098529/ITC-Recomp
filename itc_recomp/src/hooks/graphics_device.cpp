@@ -17,7 +17,6 @@
 #include "graphics/device_state.h"
 #include "hooks/command_buffer.h"
 #include "hooks/device_state_calls.h"
-#include "hooks/predicated_tiling.h"
 #include "helpers/clock.h"
 #include "helpers/console_settings.h"
 #include "lifted/sdk.h"
@@ -25,7 +24,6 @@
 using guest_call::InFrame;
 
 ITC_FLAG_DECLARE(bool, native_device_state);
-ITC_FLAG_DECLARE(bool, native_predicated_tiling);
 
 namespace {
 
@@ -221,18 +219,6 @@ ITC_NATIVE_ENTRY_ALWAYS(822AD298) {
     ctx.lr = 0x822AD338;
     lifted::Enter(ctx, game::Device::SetUpRing);  // the ring and command buffer
     if (ctx.r3.u32) {
-      return;
-    }
-    ctx.r3.u64 = device;
-    ctx.lr = 0x822AD348;
-    // The worker threads: Device::CreateWorkers' plain C++ with
-    // --native_predicated_tiling (src/hooks/predicated_tiling.cpp).
-    if (ITC_FLAG(native_predicated_tiling)) {
-      hooks::NativeCreateWorkers(ctx);
-    } else {
-      lifted::CallFromContext(ctx, 0x822B6D70);
-    }
-    if (!ctx.r3.u32) {
       return;
     }
     guest::StoreU32(device + 20008, 0xFFFFFFFF);
