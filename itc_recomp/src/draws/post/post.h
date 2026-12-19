@@ -1,5 +1,5 @@
-// Post through our renderer (docs/shader-rework.md, step 4;
-// docs/shader-rework-step4-post.md): the post effects' full-screen draws
+// Post through our renderer (docs/archived_docs/shader-rework.md, step 4;
+// docs/archived_docs/shader-rework-step4-post.md): the post effects' full-screen draws
 // (the glow's bright pass, history, star, merge, blurs and add; the motion
 // blur's composite; the color filter, which is the attract replay's sepia
 // or grayscale; the target filter) and the scene target's screen rectangles
@@ -23,7 +23,7 @@
 // programs described on the render thread by native/scene/post.cpp. Its
 // draws name draws::Program::kPost and their Kind in Draw::variant.
 //
-// Our draws are the only path (docs/shader-rework.md, step 5; the 360
+// Our draws are the only path (docs/archived_docs/shader-rework.md, step 5; the 360
 // command list is gone).
 
 #pragma once

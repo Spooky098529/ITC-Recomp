@@ -3,7 +3,7 @@
 // the millisecond tick count (GetTickCount). The counter is also the
 // timebase code reads with mftb (REX_QUERY_TIMEBASE in guest_code.h; the
 // SDK's guest clock at the same 50 MHz before E2). See B6 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

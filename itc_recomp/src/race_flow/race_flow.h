@@ -1,4 +1,4 @@
-// The race flow natively (B7 in docs/rexglue-removal.md; the functions are
+// The race flow natively (B7 in docs/archived_docs/rexglue-removal.md; the functions are
 // in docs/functions/race-flow.md): one of the race mode's state machines
 // (race mode + 97548, RaceFlow::), which picks how each racer's input record
 // is filled through a race. Plain C++ over guest memory (the machine is

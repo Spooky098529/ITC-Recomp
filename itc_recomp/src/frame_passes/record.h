@@ -1,6 +1,6 @@
 // FramePasses::Record's chains, split in three parts (record.cpp holds the
 // whole; record_part1.cpp to record_part3.cpp the heads). Since step 5 of
-// the shader rework (docs/shader-rework-step5-frame.md) each head's chain is
+// the shader rework (docs/archived_docs/shader-rework-step5-frame.md) each head's chain is
 // a pass list of ours (draws/frame/frame.h) instead of slots of the 360
 // command list: its ops, in the original's order, and a marker chunk handed
 // to the render queue where the head went. Internal to src/frame_passes/.

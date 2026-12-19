@@ -1,4 +1,4 @@
-// The UI movie library as plain C++ (B7 in docs/rexglue-removal.md; the
+// The UI movie library as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/ui-movies.md). Movies are guest objects
 // (loaded files whose offsets were turned into pointers) that recompiled
 // code reads and writes, so these work on guest memory (level 1 of "The

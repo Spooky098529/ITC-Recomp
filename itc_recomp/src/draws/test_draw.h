@@ -1,4 +1,4 @@
-// --scene_test_draw (docs/shader-rework.md, step 2): a quad drawn through
+// --scene_test_draw (docs/archived_docs/shader-rework.md, step 2): a quad drawn through
 // our own path (draws/draws.h) into the main view, moving once a tick, to
 // check the packet, the marker, blocks kept on the GPU and our pipelines.
 

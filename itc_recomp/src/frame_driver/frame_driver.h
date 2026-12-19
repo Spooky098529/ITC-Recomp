@@ -1,5 +1,5 @@
 // The frame driver at framework + 76 and the app's scene at framework + 80 as
-// plain C++ (B7 in docs/rexglue-removal.md; the functions are in
+// plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/frame-driver.md, the fields in docs/known-data.md, "driver"
 // and "app scene"). Both are guest objects the recompiled code shares
 // (FrameDriver::Init, WaitForFrame and StartFrame stay recompiled, blocked by

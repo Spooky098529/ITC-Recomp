@@ -1,4 +1,4 @@
-// The AI drivers as plain C++ (B7 in docs/rexglue-removal.md; the
+// The AI drivers as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/ai-drivers.md, the layouts in
 // docs/known-data.md: "AI driver", "AI path", "AI corner record", "AI
 // other-racer record", "AI skill"). The drivers' table ([0x826C6074], 7

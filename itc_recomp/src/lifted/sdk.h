@@ -1,7 +1,7 @@
-// The lift runtime's imports (docs/loops/lift-sweep.md, "The pieces", 3):
+// The lift runtime's imports (docs/archived_docs/loops/lift-sweep.md, "The pieces", 3):
 // the game's calls to kernel and XAM imports, answered by our code
 // (src/imports/native_imports.h) since E1 and E2. The SDK's context and
-// its functions are gone since E4 (docs/rexglue-removal.md, "E4: the
+// its functions are gone since E4 (docs/archived_docs/rexglue-removal.md, "E4: the
 // plan", step 3).
 
 #pragma once
@@ -26,7 +26,7 @@ Result Import(ImportFunction* function, const Args& args);
 inline const char* ImportName(ImportFunction* function) { return function->name; }
 
 // --log_imports (src/lifted/import_log.cpp, E1's measure in
-// docs/rexglue-removal.md): notes one import call, its caller's return
+// docs/archived_docs/rexglue-removal.md): notes one import call, its caller's return
 // address and thread (r13).
 void NoteImport(ImportFunction* function, const Args& args);
 bool LoggingImports();

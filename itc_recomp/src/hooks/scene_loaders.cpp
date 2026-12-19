@@ -737,7 +737,7 @@ ITC_SCENE_LOADERS(820D74C0, SceneLoadersCarPartsDeletingDestruct)
 ITC_SCENE_LOADERS(820D6798, SceneLoadersCockpitDeletingDestruct)
 ITC_SCENE_LOADERS(820D89B8, SceneLoadersTrafficDeletingDestruct)
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address (no dispatch entry). Each runs its register step above (the plain
 // C++, or the original where it declines), leaving r3 as the step does.
 #define ITC_SCENE_LOADERS_DIRECT(address, step) \

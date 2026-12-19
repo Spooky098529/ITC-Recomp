@@ -1,4 +1,4 @@
-"""Compiles our hand-written scene programs (docs/shader-rework.md, steps 3
+"""Compiles our hand-written scene programs (docs/archived_docs/shader-rework.md, steps 3
 and 4), a system at a time, into ../../generated_scene_<system>.h and
 ../../generated_scene_<system>_hlsl.h, checked in so the build doesn't need
 a shader compiler. Run from anywhere after changing a system's shaders or
@@ -8,7 +8,7 @@ the header its module reads:
 
 With no system named, every system with programs is compiled. A system is
 a module in systems/ (systems/<system>.py; "Step 4's groundwork" in
-docs/shader-rework.md): the course's (systems/course.py) is the model. A
+docs/archived_docs/shader-rework.md): the course's (systems/course.py) is the model. A
 module gives:
 
     NAME            the system ("course": native::scene_course, the files

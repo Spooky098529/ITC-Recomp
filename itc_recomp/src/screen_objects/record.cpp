@@ -1,6 +1,6 @@
 // ScreenObject::Record (sub_82130978, docs/functions/screen-objects.md): the
-// nitrous's radial blur, through our renderer (docs/shader-rework.md, step 5;
-// docs/shader-rework-step5-frame.md). Written by hand from lift.py's
+// nitrous's radial blur, through our renderer (docs/archived_docs/shader-rework.md, step 5;
+// docs/archived_docs/shader-rework-step5-frame.md). Written by hand from lift.py's
 // translation of generated/ (the version before 2026-12-18 in history).
 //
 // The original recorded one chunk of the scene's command list: the camera

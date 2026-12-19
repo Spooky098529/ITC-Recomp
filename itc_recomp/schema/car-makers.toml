@@ -1,4 +1,4 @@
-# The schema of docs/functions/car-makers.md's objects (docs/e5-native.md, step 2):
+# The schema of docs/functions/car-makers.md's objects (docs/archived_docs/e5-native.md, step 2):
 # seeded by tools/schema_seed.py from the measure, then edited by hand.
 # Field types: u8 u16 u32 u64 s8 s16 s32 f32 f64, ptr (with `to`), fn
 # (a function's address), bytes (with `count`). `measure` is the type's

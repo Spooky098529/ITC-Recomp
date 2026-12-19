@@ -1,5 +1,5 @@
 // The car model's file-loaded callbacks as plain C++ (B7 in
-// docs/rexglue-removal.md; docs/functions/car-models.md):
+// docs/archived_docs/rexglue-removal.md; docs/functions/car-models.md):
 // CarModel::OnFileLoaded (sub_820D47A8, set a's) and OnFileLoadedB
 // (sub_820D4F80, set b's), the same code but for two strings, where the
 // XPR2 comes from and the buffer's release. Guest data shared with the

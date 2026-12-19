@@ -304,7 +304,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82106618) {
   hooks::BootDataLoadSteps(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round. LoadingScreen::AddMovie and sub_822912A0: r3 = the asset
 // id; r3 the serial (UiMovie::Load's). The movie calls from the adder's own
 // 112-byte frame (below the caller's r1), with the original's return address

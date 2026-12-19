@@ -13,7 +13,7 @@
 #include <vector>
 
 ITC_FLAG_STRING(pad_ticks_record, "", "ITC",
-                "File to record every pad read into, a line a read (docs/pad-replay.md)");
+                "File to record every pad read into, a line a read (docs/archived_docs/pad-replay.md)");
 ITC_FLAG_STRING(pad_ticks_play, "", "ITC",
                 "File of recorded pad reads to answer the game's reads from, in order");
 

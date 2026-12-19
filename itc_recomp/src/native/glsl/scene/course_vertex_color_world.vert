@@ -1,5 +1,5 @@
 // The course's vertex-colored surfaces with a world position and normal
-// (docs/shader-rework.md, step 3: the kind "vertex_color_world", the game's
+// (docs/archived_docs/shader-rework.md, step 3: the kind "vertex_color_world", the game's
 // shader pairs 2021-2027 and 2035-2048's point lights). Written by hand for our draws: the
 // 88-byte vertex of draws/course.h as typed inputs, the pass and material
 // blocks by name. The pixel side is course_vertex_color_world.frag.

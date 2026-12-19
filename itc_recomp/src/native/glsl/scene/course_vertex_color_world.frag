@@ -1,5 +1,5 @@
 // The course's vertex-colored surfaces with a world position and normal
-// (docs/shader-rework.md, step 3: the kind "vertex_color_world"). See
+// (docs/archived_docs/shader-rework.md, step 3: the kind "vertex_color_world"). See
 // course_vertex_color_world.vert.
 //
 // A base texture (texture 0) and, with TWO_TEXTURES, a detail (texture 1)

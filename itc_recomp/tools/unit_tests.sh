@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds and runs the physics' unit tests (itc_unit_tests,
-# docs/unit-tests.md) in a build folder of their own, instrumented for
+# docs/archived_docs/unit-tests.md) in a build folder of their own, instrumented for
 # clang's source-based coverage, then writes the coverage reports.
 #
 #   itc_recomp/tools/unit_tests.sh [build dir] [test name filter...]

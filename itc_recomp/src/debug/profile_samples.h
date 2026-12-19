@@ -7,7 +7,7 @@
 // signals it as it runs (profile_samples.cpp's Linux part). The counts, by
 // thread, second and stack, go to <file> with the loaded modules to name
 // them. itc_recomp/tools/samples_report.py reads it with the build's map
-// (Windows) or executable (Linux) (docs/windows.md, "Sampling on the
+// (Windows) or executable (Linux) (docs/archived_docs/windows.md, "Sampling on the
 // player's machine").
 
 #pragma once

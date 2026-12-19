@@ -2,7 +2,7 @@
 // and the notifications' listener, src/hooks/notify.cpp) as plain C++, for
 // the adapters and native callers alike. System link and Xbox Live are
 // Xbox-only: the socket isn't made and the XNet calls give the SDK's "not
-// available" answers. See B5 in docs/rexglue-removal.md.
+// available" answers. See B5 in docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

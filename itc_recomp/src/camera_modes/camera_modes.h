@@ -250,7 +250,7 @@ int64_t PathLoad(uint32_t buffer, uint32_t id, const archive::LoadCall& load);
 // value x 24 + the curves); the buffer's +4 = the first path, +24 = 3, +8 =
 // the last path.
 void PathOnLoaded(uint32_t data, uint32_t buffer);
-// A camera path file in host order (docs/hot-path-host-order.md, waves A1
+// A camera path file in host order (docs/archived_docs/hot-path-host-order.md, waves A1
 // and C): CameraPath::OnLoaded fixes the blob up as the original does (its
 // keys' indexes made addresses), then swaps its words in place to host order
 // (every field of the file is a 32-bit word). From then on its readers
@@ -502,7 +502,7 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
 // DirectorUpdate's end, the cameras' own update: slot 0 of the camera
 // (+68528), and in split screen of the second (+68532), through
 // `calls.slot0`; Viewport::Update of viewport 0, and of viewport 1 when
-// split. Also delta time's per-pass camera step (docs/delta-time.md, step 2).
+// split. Also delta time's per-pass camera step (docs/archived_docs/delta-time.md, step 2).
 void DirectorCameraUpdate(uint32_t director, const DirectorUpdateCalls& calls);
 // Delta time: the intro's (view 3) and the cutscene's (view 5) camera on a
 // render-only pass after the pass's simulation steps: what the latest tick's

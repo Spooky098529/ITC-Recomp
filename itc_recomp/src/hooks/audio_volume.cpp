@@ -1,5 +1,5 @@
 // The audio library's mixer pass that reads the voice category volumes
-// (sub_8245B808; B2 in docs/rexglue-removal.md, docs/functions/audio.md)
+// (sub_8245B808; B2 in docs/archived_docs/rexglue-removal.md, docs/functions/audio.md)
 // without its two XAudio imports: XAudioGetVoiceCategoryVolumeChangeMask
 // answered 0 (no category's volume changed) every time, as the SDK did, so
 // XAudioGetVoiceCategoryVolume was never asked. The rest are guest calls, in

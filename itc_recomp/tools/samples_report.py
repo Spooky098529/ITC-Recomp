@@ -21,7 +21,7 @@ nearest functions of ours that led there.
 
 The map must be the same build's as the executable that wrote the samples
 (itc.map for itc.exe, itc-compat.map for itc-compat.exe): see
-docs/windows.md, "Sampling on the player's machine". For a Linux run (x86-64
+docs/archived_docs/windows.md, "Sampling on the player's machine". For a Linux run (x86-64
 or ARM64), give the executable itself, unstripped (named with llvm-nm).
 """
 

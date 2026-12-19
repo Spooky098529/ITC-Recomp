@@ -6,7 +6,7 @@
 // render thread, mostly SetVertexShader's AddRef and Release. The stwcx is
 // already a compare-and-swap on the guest word, and no code changes the
 // count under the global lock by a plain store (see "The shader reference
-// count" in docs/native-renderer.md), so the same loop without the lock is
+// count" in docs/archived_docs/native-renderer.md), so the same loop without the lock is
 // still atomic with every other thread's.
 //
 // The behavior is otherwise the library's: AddRef returns the new count

@@ -428,6 +428,8 @@ bool Backend::CreateDevice() {
   context_.demote_to_helper_invocation = enabled13.shaderDemoteToHelperInvocation;
   context_.sampler_anisotropy = enabled.features.samplerAnisotropy;
   context_.max_sampler_anisotropy = properties.limits.maxSamplerAnisotropy;
+  max_image_size_ = properties.limits.maxImageDimension2D;
+  max_array_layers_ = properties.limits.maxImageArrayLayers;
   context_.vendor_id = properties.vendorID;
   context_.device_id = properties.deviceID;
   std::copy(std::begin(properties.pipelineCacheUUID), std::end(properties.pipelineCacheUUID),

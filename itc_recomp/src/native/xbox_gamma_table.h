@@ -5,7 +5,7 @@
 // builds one for the display type the kernel reports
 // (VdGetCurrentDisplayGamma): each was captured with the SDK set to that
 // type for one run. See "Gamma" in
-// docs/native-renderer.md.
+// docs/archived_docs/native-renderer.md.
 #pragma once
 #include <cstdint>
 

@@ -498,11 +498,11 @@ ITC_RACE_SETUP(82101900, RaceSetupStagesClear)
 // (c_runtime::VectorConstruct, --native_c_runtime) calls its plain C++ when
 // handed its address, as RaceData::RaceData's does.
 
-// For the fallback originals (docs/missing-functions.md): RaceStages::Reset,
+// For the fallback originals (docs/archived_docs/missing-functions.md): RaceStages::Reset,
 // r3 = the list; r3 as the original leaves it (its step).
 ITC_DIRECT_ENTRY(82101860) { hooks::RaceSetupStagesReset(ctx); }
 
-// For the fallback originals (docs/missing-functions.md): the race data's
+// For the fallback originals (docs/archived_docs/missing-functions.md): the race data's
 // pieces with register steps (each maps r3 to r6, f1 and r1 as its original
 // and leaves r3 and f1 as it does; the original where the step declines).
 ITC_DIRECT_ENTRY(820FF808) { hooks::RaceSetupRacerRecordInit(ctx); }

@@ -1,4 +1,4 @@
-// The state digest (--state_digest, docs/e5-native.md "Checks"): one log
+// The state digest (--state_digest, docs/archived_docs/e5-native.md "Checks"): one log
 // line a race tick with a hash of the racers' state, so two runs of the pad
 // replay can be compared tick by tick and the first tick that differs found.
 

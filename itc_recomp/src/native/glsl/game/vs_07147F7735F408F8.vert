@@ -1,6 +1,6 @@
 #version 450
 // Vertex shader 07147F7735F408F8 (vs_03), first found in 00000587.part at 0x445E0
-// Written by tools/shader_port from the game's microcode; docs/shaders.md explains it.
+// Written by tools/shader_port from the game's microcode; docs/archived_docs/shaders.md explains it.
 #extension GL_GOOGLE_include_directive : require
 #define XE_VERTEX
 #define XE_FLOAT_CONSTANTS 14

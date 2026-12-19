@@ -859,7 +859,7 @@ uint32_t CreateSurface(uint32_t width, uint32_t height, uint32_t format,
       SetSurfaceHeader(width, height, format, multisample, parameters, header);
   const SurfaceHeader h(header);
   h.set_common(h.common() | 0x00100000);
-  // No EDRAM is taken (docs/pc-renderer.md, step 4): our renderer gives each
+  // No EDRAM is taken (docs/archived_docs/pc-renderer.md, step 4): our renderer gives each
   // surface an image of its own, keyed by the surface object, and never
   // reads the base. The original took tiles from the EDRAM allocator
   // (graphics/edram.h, removed with it) when no `parameters` fixed the base, failing when
@@ -1328,7 +1328,7 @@ uint32_t DestroySurface(uint32_t surface, uint32_t common) {
   ITC_NATIVE_RUNNING("sub_822A6268 Resource::DestroySurface");
   if (!(common & 0x40000000)) {
     // (Its EDRAM, +0 bit 0x80000000, was freed here: surfaces take none
-    // since docs/pc-renderer.md step 4.)
+    // since docs/archived_docs/pc-renderer.md step 4.)
     if (SurfaceHeader(surface).hi_z() & 1) {
       G::set_hi_z_taken(0);
     }

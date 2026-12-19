@@ -12,7 +12,7 @@
 // materials as before. The buffer is in segments, a vertex shader each
 // (the renderer draws one vertex shader a draw).
 //
-// Merged objects (docs/scenery-batches.md): the main passes' (+0 pairs')
+// Merged objects (docs/archived_docs/scenery-batches.md): the main passes' (+0 pairs')
 // segments read a copy of the shape's streams, a vertex for each material
 // using it, stream 0's with kLayerWords after each vertex (its material's
 // textures' layers, then its TexOffsetVS: vertex c9-c12's x and y). At the
@@ -135,39 +135,9 @@ struct Shape {
   const ShapeCopy* copy = nullptr;  // the plan's (its shape_copies)
 };
 
-// The depth passes' (Model::DrawShapeDepth: the shadows' and the bloom
-// targets' depth) joined materials: one draw a group of a shape's group 0
-// materials with the same render states 100 and 56 (+112, +344), the only
-// state the depth recorder sets a material (no textures or shaders). The
-// states are read from the group's records when it's recorded (56 can be
-// flipped while the game runs); a group whose records then differ is drawn
-// a material at a time.
-struct DepthGroup {
-  uint32_t index_buffer = 0;      // its header (32 bytes)
-  uint32_t primitives = 0;        // its triangles
-  std::vector<uint32_t> records;  // its materials' records
-};
-struct DepthShape {
-  const ShapeCopy* copy = nullptr;  // the plan's
-  std::vector<DepthGroup> groups;
-  std::vector<uint8_t> joined;  // by group 0 material: in a group
-};
-// The depth recorder's material picks: its mask (the record's +404 shared
-// with it when not 0) and whether it takes the records with +388 set
-// (with_flagged). The bloom targets' depth {0, true}, the shadows'
-// {1, true}, the main pass's depth (SceneryDrawShape's depth_too)
-// {0, false}.
-struct DepthKind {
-  uint32_t mask;
-  bool flagged;
-};
-constexpr std::array<DepthKind, 3> kDepthKinds = {{{0, true}, {1, true}, {0, false}}};
-
 struct Plan {
   // By kPairOffsets' index, then shape index (no segments: none).
   std::array<std::vector<Shape>, kPairOffsets.size()> shapes;
-  // By kDepthKinds' index, then shape index (no groups: none).
-  std::array<std::vector<DepthShape>, kDepthKinds.size()> depth;
   std::vector<ShapeCopy> shape_copies;  // by shape index
   std::vector<uint32_t> copied_objects;  // the copied shapes' own buffers (sorted)
   uint32_t data = 0;          // the joined indices (AllocPhysicalEx's)
@@ -193,10 +163,6 @@ std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** cop
 // given back to the system (native/model_pages.h; the copied shapes' copies
 // hold what they draw).
 void HandOver(uint32_t model);
-// The depth shapes for the recorder's `mask` and `with_flagged`, or null
-// (a pick with none).
-const std::vector<DepthShape>* DepthShapes(const Plan& plan, uint32_t mask,
-                                           uint32_t with_flagged);
 // Merged objects: material n of the segment's vertices given its words
 // (its layers and offsets in `groups`), written into the copy in its byte
 // order (the renderer copies them in again, as a memcpy's write).

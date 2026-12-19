@@ -38,7 +38,7 @@ namespace harness {
 namespace {
 
 // The register steps of the functions whose adapters went once their
-// callers were native (docs/loops/b7-loop.md, "Removing an adapter"): the
+// callers were native (docs/archived_docs/loops/b7-loop.md, "Removing an adapter"): the
 // cases run the plain C++ through these, against the recompiled versions.
 
 // sub_8211A660: r4 = a node, r5 = a number (r3 left).

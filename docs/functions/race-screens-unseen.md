@@ -7,7 +7,7 @@ makers and teardowns, the page object `ScreenPages::` and the menu list
 the race HUD machine's handlers ([`race-hud-machine.md`](race-hud-machine.md))
 through the in-race screens' holder (`[0x826D84F0]`,
 [`race-hud-object.md`](race-hud-object.md)). Names are ours. None of
-their functions was seen in play (`docs/coverage.md`); by the user's
+their functions was seen in play (`docs/archived_docs/coverage.md`); by the user's
 call (2026-11-12, to minimize recompiled code) they still get rows and
 are mapped and ported like any others.
 
@@ -149,11 +149,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

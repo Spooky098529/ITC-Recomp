@@ -1,6 +1,6 @@
 // The native renderer: draws our own draws (draws/draws.h) with Vulkan or
-// Direct3D 11 in its own window. See docs/native-renderer.md and
-// docs/shader-rework.md.
+// Direct3D 11 in its own window. See docs/archived_docs/native-renderer.md and
+// docs/archived_docs/shader-rework.md.
 
 #pragma once
 
@@ -10,11 +10,10 @@ namespace native {
 
 // Main thread, as a pass's command list is handed to the render thread
 // (before Renderer::WaitForFrame): whether a logic pass recorded it. Render
-// thread, as a frame's replay starts: takes the next list's. Then whether
-// the list being replayed came from a logic pass (--native_renderer_mirror_by_tick).
+// thread, as a frame's replay starts: takes the next list's (and its draws'
+// packet).
 void Renderer_OnListHandedOver(bool logic_pass);
 void Renderer_OnReplayStart();
-bool Renderer_ReplayingLogicList();
 // Since the last call: frames replayed with no list handed over, and the
 // most lists waiting at a frame's start.
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);
@@ -25,7 +24,7 @@ void Renderer_TakeListStats(uint64_t& missing, uint64_t& most);
 void Renderer_FrontBufferResolve(uint32_t device, uint32_t front_buffer);
 
 // Render thread, in Movie::RenderFrame (src/hooks/movies.cpp): a
-// movie's frame drawn over render target 0 of `device` (docs/native-movies.md):
+// movie's frame drawn over render target 0 of `device` (docs/archived_docs/native-movies.md):
 // the Y plane (width x height) and the half-size U and V, rows with no padding.
 void Renderer_DrawMovie(uint32_t device, uint32_t width, uint32_t height,
                         const uint8_t* y, const uint8_t* u, const uint8_t* v);

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<!-- itcconfig.exe's manifest (docs/launcher.md): the themed common
+<!-- itcconfig.exe's manifest (docs/archived_docs/launcher.md): the themed common
      controls (version 6), dpi-aware, Windows 7 to 11, no elevation. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity type="win32" name="ITC.itcconfig" version="1.0.0.0" processorArchitecture="amd64"/>

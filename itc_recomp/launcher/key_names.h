@@ -1,4 +1,4 @@
-// Key names for itcconfig's bindings (docs/launcher.md): the key pressed, by
+// Key names for itcconfig's bindings (docs/archived_docs/launcher.md): the key pressed, by
 // its physical place on the keyboard, named as SDL names it, which is what
 // the game reads back (SDL_GetScancodeFromName in src/input/keyboard.cpp
 // and src/app/hotkeys.cpp).

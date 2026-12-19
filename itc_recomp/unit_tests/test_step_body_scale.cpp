@@ -1,4 +1,4 @@
-// step_scale.h itself (docs/delta-time.md, step 3a): DeltaStep() and its
+// step_scale.h itself (docs/archived_docs/delta-time.md, step 3a): DeltaStep() and its
 // scope, StepScale() and SubstepScale(), PerStep(), the per-vehicle
 // DeltaStepState and where it's erased, and the world share's default.
 // The old form here is the scope closed (DeltaStep() false: every caller's

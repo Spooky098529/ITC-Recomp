@@ -1,4 +1,4 @@
-// The type 4 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 4 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/title-screen.md, the globals in
 // docs/known-data.md): the title screen the boot leads to. The mode's Init
 // and delegate functions, the title load's machine (the type 4 block's

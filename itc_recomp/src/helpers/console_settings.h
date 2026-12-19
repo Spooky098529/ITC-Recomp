@@ -1,7 +1,7 @@
 // The console's settings the game reads (the kernel's ExGetXConfigSetting),
 // as plain C++: the answers the SDK gave
 // (rexglue-sdk/src/kernel/xboxkrnl/xboxkrnl_xconfig.cpp), fixed. See B5 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

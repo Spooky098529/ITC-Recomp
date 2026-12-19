@@ -1,4 +1,4 @@
-// The minimap's map (docs/shader-rework.md, step 5: the kind "fog", a
+// The minimap's map (docs/archived_docs/shader-rework.md, step 5: the kind "fog", a
 // model's own pair: the game's vs_0F5D4997 with ps_7436AD1E): the vertex
 // placed by the pass block's view-projection (world x view-projection for
 // these draws), its color times the material's, and how far it is inside

@@ -1,4 +1,4 @@
-// The type 12 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 12 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/network-mode.md, the globals in
 // docs/known-data.md): the game's Xbox Live mode (the network battle and
 // time attack). Its screens are made native as any front-end mode's, and

@@ -796,6 +796,9 @@ bool SubmitThread::DrawMovie(Image* const planes[3], Image* target, const Rect& 
 }
 
 bool SubmitThread::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) {
+  if (!inner_->HasCompute()) {
+    return true;  // skipped below feature level 11_0 (Backend::ApplyGamma)
+  }
   if (!d3d11::Backend::Object(image).uav) {
     return false;
   }

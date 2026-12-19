@@ -1,4 +1,4 @@
-// The car's part loads as plain C++ (B7 in docs/rexglue-removal.md;
+// The car's part loads as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // docs/functions/car-models.md): the wheels (scene pool 5) with their rims'
 // and brakes' asset ids, the cockpit body's set (scene pool 2) and the
 // interior's parts (scene pool 3). Guest data shared with the recompiled code, so

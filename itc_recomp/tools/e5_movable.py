@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""E5 step 3's pick list (docs/loops/e5-loop.md, "Step 3"): the schema's
+"""E5 step 3's pick list (docs/archived_docs/loops/e5-loop.md, "Step 3"): the schema's
 types that can move to host memory by themselves, by area.
 
 A schema type (itc_recomp/schema/*.toml) is movable when, over every

@@ -1,5 +1,5 @@
-// The cars' programs (docs/shader-rework.md, step 4; "Step 4's groundwork";
-// docs/shader-rework-step4-cars.md): draws::Program::kCars draws'
+// The cars' programs (docs/archived_docs/shader-rework.md, step 4; "Step 4's groundwork";
+// docs/archived_docs/shader-rework-step4-cars.md): draws::Program::kCars draws'
 // Draw::variant to their shaders, from native/generated_scene_cars.h
 // (compile_scene.py, with native/glsl/scene/systems/cars.py), and the
 // lookups the game thread picks a program with (draws/cars/cars.h).

@@ -1,4 +1,4 @@
-// The racer controllers as plain C++ (B7 in docs/rexglue-removal.md; the
+// The racer controllers as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/racer-controllers.md, the layouts in
 // docs/known-data.md: "car input record", 0x826C5B30, "race flow", "control
 // map", 0x826C5B4C, the race data's +0x59AE4). What fills each car's 20-byte
@@ -238,7 +238,7 @@ uint32_t OnState34(uint32_t sp, const Calls& calls);
 // leaves (the driver's skill, +6048, or StartRace's).
 uint64_t Setup(uint32_t index, uint32_t id, uint32_t hold, uint32_t sp);
 
-// Delta time's camera stick (docs/delta-time.md, "Delta time fixes"): the
+// Delta time's camera stick (docs/archived_docs/delta-time.md, "Delta time fixes"): the
 // input record's halfword +12 (the camera stick, view 1's look angle) for
 // the racer `index` as PlayerControl::ReadPad (or DriveByAiWithPad) would
 // write it from the pad now, for a camera between the game's ticks. Only

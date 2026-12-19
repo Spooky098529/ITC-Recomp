@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The guest functions our C++ in itc_recomp/src still reaches, per native
 function: the outgoing edges static_map.py gives functions that are ours
-(docs/coverage.md, "The static map"). Imported by static_map.py; run alone
+(docs/archived_docs/coverage.md, "The static map"). Imported by static_map.py; run alone
 it prints a summary and, for the functions given, their native edges.
 
 usage: src_edges.py [sub_XXXXXXXX ...]

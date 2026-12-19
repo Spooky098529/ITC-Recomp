@@ -1,4 +1,4 @@
-// The old form against delta time's (docs/unit-tests.md, "The comparison"):
+// The old form against delta time's (docs/archived_docs/unit-tests.md, "The comparison"):
 // the same game time stepped once at 1/60 s the original way (no
 // DeltaStepScope: DeltaStep() false, the original's constants and
 // arithmetic) and cut into shorter steps delta time's way (each inside a

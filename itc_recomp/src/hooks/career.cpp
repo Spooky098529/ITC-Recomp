@@ -354,7 +354,7 @@ CAREER_ADAPTER(82114268, CareerSetUpEvent)
 CAREER_ADAPTER(821104D8, CareerCarSetModelAndClass)
 CAREER_ADAPTER(82116CE0, CareerGarageAdd)
 
-// For the fallback originals (docs/missing-functions.md): lifted code calls
+// For the fallback originals (docs/archived_docs/missing-functions.md): lifted code calls
 // these hand ports by address. Each leaves r3 as the original does.
 ITC_DIRECT_ENTRY(82110590) { hooks::CareerDayBlockAddWord4832(ctx); }
 // ResultRecord::Fill: r3 = the 48-byte record, r4 = the race data; r3 = the

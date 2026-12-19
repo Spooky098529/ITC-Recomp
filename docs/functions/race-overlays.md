@@ -45,7 +45,7 @@ VirtualAlloc and VirtualFree), `sub_825A6880` (probably operator new) and
 `../loops/leads.md`. The overlays allocate guest memory (their objects,
 views and texture tables through `sub_82295398`, the texture set through
 `sub_825A6880`): since 2026-10-22 native code allocates through the
-allocation layer (`src/memory/heap.h`, `docs/native-memory.md`), so the
+allocation layer (`src/memory/heap.h`, `docs/archived_docs/native-memory.md`), so the
 creation side no longer waits on that; the update side doesn't allocate. Made native
 from the bottom up by the B7 loop (2026-10-22): plain C++ in
 `itc_recomp/src/race_overlays/`, adapters in `src/hooks/race_overlays.cpp`
@@ -181,11 +181,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

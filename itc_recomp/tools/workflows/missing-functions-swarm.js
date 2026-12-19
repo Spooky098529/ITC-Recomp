@@ -8,7 +8,7 @@ export const meta = {
 }
 
 const BRIEF = `You are one unit of a swarm on branch missing-functions (repo: the current one; work from itc_recomp/).
-Read docs/missing-functions.md first (the problem and the mechanism).
+Read docs/archived_docs/missing-functions.md first (the problem and the mechanism).
 
 The task: hand ports (plain C++ in src/<area>/) lost their dispatch entries when their adapters were deleted, and
 the fallback originals (src/lifted/originals.cpp, generated, ~442,000 lines) still call them by constant address.
@@ -50,7 +50,7 @@ lifted code call the PORT. Map registers exactly as before; there's no needs_ori
 Where to write:
 - In the hooks file of one of YOUR areas (src/hooks/<area>.cpp, the area's own adapters) when the shim needs something
   private there (a step, a GuestCalls class). Put shims after the area's existing entries with a one-line comment
-  "For the fallback originals (docs/missing-functions.md)".
+  "For the fallback originals (docs/archived_docs/missing-functions.md)".
 - Otherwise in src/hooks/direct/unit_<N>.cpp (already in the build; add the includes you need).
 - Edit only: your areas' hooks files, your areas' own src/<area>/ headers and sources (only to expose a port), and your
   unit file. Nothing else: not originals.cpp, entries.h, names.h, CMakeLists, generated/, other areas. Other agents are

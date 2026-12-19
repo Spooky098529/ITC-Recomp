@@ -2049,7 +2049,7 @@ void ManagerLists(Context& h, const Block& manager, const Block& vehicles) {
     // number has Traffic::PickModel read below its tables, where the
     // original reads what earlier calls left on the stack (their register
     // saves), which native callees don't write on the guest stack (Stack
-    // leftovers in docs/loops/expected-differences.md).
+    // leftovers in docs/archived_docs/loops/expected-differences.md).
     const uint32_t frame = sp - 2000;
     uint32_t racers = 0, traffic = 0, events = 0;
     for (const bool wild : {false, true}) {

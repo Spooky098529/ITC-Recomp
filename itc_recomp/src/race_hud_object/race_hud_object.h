@@ -1,5 +1,5 @@
 // The race's HUD object (RaceHud::, at +16 of the race screens' holder
-// [0x826D84F0]) as plain C++ (B7 in docs/rexglue-removal.md; the functions
+// [0x826D84F0]) as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/race-hud-object.md): its gauges, the dashboard's
 // nodes, the signs and the racers' bars. The HUD, its UI movies and the
 // vehicles are guest objects shared with the recompiled code, so these work

@@ -1,4 +1,4 @@
-// The course's lit, normal-mapped surfaces (docs/shader-rework.md, step 3:
+// The course's lit, normal-mapped surfaces (docs/archived_docs/shader-rework.md, step 3:
 // the kind "lit_projected_bump", shader pairs 2014-2020): the vertex stage.
 // Written for our draws: the 88-byte vertex of draws/course.h as typed
 // inputs, the pass and lights blocks by name.

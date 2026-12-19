@@ -517,7 +517,7 @@ ITC_RACE_STATES(820FF458, RaceStatesTimeAdd)
 // --native_race_states switches those callers. The register steps stay for
 // the harness.
 
-// For the fallback originals (docs/missing-functions.md)
+// For the fallback originals (docs/archived_docs/missing-functions.md)
 ITC_DIRECT_ENTRY(821622A8) { hooks::RaceStatesPositionNotAfter(ctx); }
 ITC_DIRECT_ENTRY(82162330) { hooks::RaceStatesRouteDistance(ctx); }
 ITC_DIRECT_ENTRY(82162D80) { hooks::RaceStatesRank(ctx); }

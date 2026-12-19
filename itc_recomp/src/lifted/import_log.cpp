@@ -1,5 +1,5 @@
 // --log_imports: which SDK imports the game calls, from where and on which
-// thread (E1's first step, "E1: the plan" in docs/rexglue-removal.md). Every
+// thread (E1's first step, "E1: the plan" in docs/archived_docs/rexglue-removal.md). Every
 // import goes through lifted::Import, which calls NoteImport while the flag
 // is on. Logged: each new (import, caller's return address, thread) once,
 // and every 30 s each import's call count so far. Threads are told apart by
@@ -21,7 +21,7 @@
 ITC_FLAG_BOOL(log_imports, false, "ITC",
               "Log the SDK imports the game calls: each new import, caller (return "
               "address) and thread (r13) once, and every 30 s each import's call count "
-              "(src/lifted/import_log.cpp; E1 in docs/rexglue-removal.md)");
+              "(src/lifted/import_log.cpp; E1 in docs/archived_docs/rexglue-removal.md)");
 
 namespace lifted {
 

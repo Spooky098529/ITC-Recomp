@@ -1,4 +1,4 @@
-// The host viewport our lists' passes draw with (docs/pc-renderer.md, step
+// The host viewport our lists' passes draw with (docs/archived_docs/pc-renderer.md, step
 // 3), from the renderer's own state (render/state.h).
 
 #pragma once

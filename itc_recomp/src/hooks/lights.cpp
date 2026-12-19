@@ -1,6 +1,6 @@
 // Lights::FindNearest (sub_820F4128) done natively: the lights nearest a
 // point, nearest first. See docs/functions/functions.md for what it does, and "The main
-// thread" in docs/native-renderer.md for why (13% of the main thread).
+// thread" in docs/archived_docs/native-renderer.md for why (13% of the main thread).
 //
 // The translated original spends most of its time per light tested on
 // switching the flush-to-zero mode around each vector instruction (an MXCSR
@@ -11,7 +11,7 @@
 // 1/sqrt and one Newton step), so the same lights pass. The lights that do are
 // then merged and sorted one by one as the original does.
 //
-// The light file is in host order (wave C of docs/hot-path-host-order.md:
+// The light file is in host order (wave C of docs/archived_docs/hot-path-host-order.md:
 // course_scenery::LightFileToHostOrder swaps it once where it's parsed), so
 // the lights and their groups' words are read without swaps; the kept
 // lights are written back in the guest's order for the car lighting.
@@ -41,7 +41,7 @@ ITC_FLAG_BOOL(native_nearest_lights, true, "ITC",
 
 namespace {
 
-// The scan's four-lane float operations, per CPU (docs/arm-port.md): the
+// The scan's four-lane float operations, per CPU (docs/archived_docs/arm-port.md): the
 // same IEEE operations in the same order on both, so the same results.
 #if defined(__aarch64__)
 using V4 = float32x4_t;

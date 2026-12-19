@@ -1308,7 +1308,7 @@ void VehicleTick(uint32_t vehicle, uint32_t racer, uint32_t car, uint32_t flag,
   }
 }
 
-// --- Vehicle::Tick split for delta time (docs/delta-time.md, step 2) ---
+// --- Vehicle::Tick split for delta time (docs/archived_docs/delta-time.md, step 2) ---
 
 void VehicleTickSnapshot(uint32_t vehicle) {
   const uint32_t v = vehicle;

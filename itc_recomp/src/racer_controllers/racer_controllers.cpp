@@ -573,7 +573,7 @@ void PostMessage(uint32_t owner, uint32_t message) {
   record.set_arg1(0);
 }
 
-// --- Delta time's camera stick (docs/delta-time.md, "Delta time fixes") ---
+// --- Delta time's camera stick (docs/archived_docs/delta-time.md, "Delta time fixes") ---
 
 namespace {
 

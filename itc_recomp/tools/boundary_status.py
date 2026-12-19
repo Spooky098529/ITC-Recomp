@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measures the SDK boundary: every recompiled function that calls a kernel
 import directly (the pipeline under "The boundary" in
-docs/rexglue-removal.md), and where each stands, from the code in
+docs/archived_docs/rexglue-removal.md), and where each stands, from the code in
 itc_recomp/src and the Status column of docs/functions/ (read with
 check_function_statuses.py's own code). Reports only; changes nothing.
 

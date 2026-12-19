@@ -1,4 +1,4 @@
-// The race's update natively (B7 in docs/rexglue-removal.md; the functions
+// The race's update natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/race-update.md): the race scene's (`[0x826D82D4]`)
 // update in its machine's state 38, its scenery load in state 1, and what
 // they call. Plain C++ over guest memory (the scene, the cars and the scene
@@ -97,7 +97,7 @@ uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
 // their diagnostics' wraps), Stages::Copy and memcpy where they refuse
 // through `call`; RemakeCarModel's callees as it makes them. Returns r3 as
 // the original leaves it. Without `with_logic` (delta time's per-pass copy
-// of the pose, docs/delta-time.md, step 2) only the draw blocks are filled:
+// of the pose, docs/archived_docs/delta-time.md, step 2) only the draw blocks are filled:
 // no model remade, no pool index released.
 uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots,
                     bool with_logic = true);

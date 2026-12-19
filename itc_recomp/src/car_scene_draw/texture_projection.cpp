@@ -40,7 +40,7 @@ constexpr uint32_t kFrustum = 784;
 
 // The multiplies' return addresses (frame interpolation notes them; the one
 // at 0x82599644 is the temporary camera of "The headlight beam far from the
-// origin" in docs/frame-interpolation.md).
+// origin" in docs/archived_docs/frame-interpolation.md).
 constexpr uint32_t kMultiplyCenter = 0x8259936C;
 constexpr uint32_t kMultiplyScale = 0x82599644;
 constexpr uint32_t kMultiplyFlip = 0x825996EC;

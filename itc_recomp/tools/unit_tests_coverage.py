@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The unit tests' uncovered lines and branches, function by function
-(docs/unit-tests.md, "Reading the coverage").
+(docs/archived_docs/unit-tests.md, "Reading the coverage").
 
     unit_tests_coverage.py <llvm-cov export JSON> <repo-relative prefix>... > out.txt
 

@@ -2,7 +2,7 @@
 // signed in, with the name and XUID the SDK gave
 // (rexglue-sdk/src/system/xam/user_profile.cpp), and this title's id. The
 // game's XDK wrappers (XUserGetName and the others) answer from here through
-// src/hooks/user.cpp. See B5 in docs/rexglue-removal.md.
+// src/hooks/user.cpp. See B5 in docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

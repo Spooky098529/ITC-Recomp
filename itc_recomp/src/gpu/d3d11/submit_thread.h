@@ -1,5 +1,5 @@
 // The D3D11 backend with its context's calls on a thread of their own
-// (--d3d11_submit_thread, docs/windows.md, round thirteen): the render thread
+// (--d3d11_submit_thread, docs/archived_docs/windows.md, round thirteen): the render thread
 // records a frame's calls (state, constants, draws, passes, copies, uploads,
 // the present) into chunks handed to the submit thread, which makes them on
 // the D3D11 backend (d3d11/backend.h) in order. On an Athlon II X4 the D3D11
@@ -59,6 +59,8 @@ class SubmitThread final : public gpu::Backend {
   uint32_t MaxSamples(Format format, uint32_t wanted) const override {
     return inner_->MaxSamples(format, wanted);
   }
+  uint32_t MaxImageSize() const override { return inner_->MaxImageSize(); }
+  uint32_t MaxArrayLayers() const override { return inner_->MaxArrayLayers(); }
   Sampler* CreateSampler(const SamplerDesc& desc) override { return inner_->CreateSampler(desc); }
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;
@@ -199,7 +201,7 @@ class SubmitThread final : public gpu::Backend {
   // commands, as Vulkan's): an upload between the draws that sample its
   // image makes the driver keep the image's earlier contents for them (the
   // merged draws' material tables, ~90 a frame, kept the Athlon's NVIDIA
-  // driver's worker threads busy; docs/scenery-batches.md).
+  // driver's worker threads busy; docs/archived_docs/scenery-batches.md).
   bool holding_ = false;
   std::vector<Chunk*> held_chunks_;
   Chunk* uploads_ = nullptr;

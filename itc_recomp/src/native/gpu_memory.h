@@ -18,7 +18,6 @@ enum class Kind {
   kResolved,   // resolve destinations (textures drawn into)
   kImage,      // Passes::State::CreateImage: targets, dummies, the shown frame
   kStaging,    // texture upload staging buffers
-  kMirror,     // the vertex arena (vertex_arena.h)
   kConstants,  // constant blocks
   kOther,      // the gamma table
   kCount

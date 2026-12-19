@@ -1,4 +1,4 @@
-// The shadow passes' depth draws (docs/shader-rework-step4-shadows.md):
+// The shadow passes' depth draws (docs/archived_docs/shader-rework-step4-shadows.md):
 // out the object's layer weight (the ground shadows' passes keep one
 // channel of it, by the draw's write mask; the depth passes have no color
 // target), its alpha against the material's reference ("greater or equal",

@@ -1,4 +1,4 @@
-// The scene target's passes as plain C++ (B7 in docs/rexglue-removal.md;
+// The scene target's passes as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/scene-target.md, the scene target's
 // fields in docs/known-data.md, 0x8266D08C): the chunks that bind the scene
 // target's surfaces, clear them, resolve them into its 1280 x 720 texture

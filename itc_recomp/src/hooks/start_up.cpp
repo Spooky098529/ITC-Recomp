@@ -1,6 +1,6 @@
 // The C runtime's start-up checks (from xstart), without their kernel calls:
 // the PAL-50 check and the heap check. Both run once at boot. See B5 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/functions.h"

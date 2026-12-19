@@ -1,4 +1,4 @@
-// The front end's menu helpers natively (B7 in docs/rexglue-removal.md; the
+// The front end's menu helpers natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/menu-helpers.md): Menu::Step and
 // Menu::Pressed, which about a hundred front-end screens step their menus
 // (68-byte objects, "front-end menu" in docs/known-data.md) and read their

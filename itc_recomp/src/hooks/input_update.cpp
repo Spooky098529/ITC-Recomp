@@ -19,7 +19,7 @@
 // written through that, the same bytes as the views' loads and stores by
 // offset, which went out of line per field (the owner's layout found again
 // each time); a Fields per pad and processor still cost ~25 lookups a tick.
-// See "Input::Update" in docs/pause-menu-fix.md for the layout.
+// See "Input::Update" in docs/archived_docs/pause-menu-fix.md for the layout.
 
 #include "input_update.h"
 #include "action_mappers/action_mappers.h"
@@ -70,7 +70,7 @@ struct Scope {
 };
 
 // The devices' vtable slot 1 (their values' address) for the two kinds bound
-// in every race (see "Step 0 results" in docs/pause-menu-fix.md), done here;
+// in every race (see "Step 0 results" in docs/archived_docs/pause-menu-fix.md), done here;
 // any other device is called.
 constexpr uint32_t kPhysicalPadValues = 0x820988B8;  // device + 8
 constexpr uint32_t kLogicalPadValues = 0x82591B30;   // device + 36

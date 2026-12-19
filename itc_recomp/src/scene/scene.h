@@ -1,4 +1,4 @@
-// The car scene as plain C++ (B7 in docs/rexglue-removal.md; the functions
+// The car scene as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/scene.md): the 5,536-byte object at [0x826C2E44]
 // that holds the cars' models wherever cars are shown, its shared assets
 // (scene + 64, 4,880 bytes), its set-up record (scene + 4) and the first

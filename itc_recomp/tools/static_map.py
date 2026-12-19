@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """B7's static map: the call graph of every recompiled function, what's
 reachable from the game's `main`, and what's left to make native in it
-(docs/loops/b7-loop.md, "B7's goal"). Reports only; changes nothing in
-the code. Writes docs/loops/static-map.md (made fresh on every run) and
+(docs/archived_docs/loops/b7-loop.md, "B7's goal"). Reports only; changes nothing in
+the code. Writes docs/archived_docs/loops/static-map.md (made fresh on every run) and
 itc_recomp/coverage/static_map.tsv (one line per function).
 
 usage: static_map.py [--no-write] [--image <path>]
@@ -32,7 +32,7 @@ Reads:
                check_function_statuses.py's code; ours as b7_status.py
                decides it (an override not Wrapped, or Native, Merged or
                Dropped)
-  coverage     itc_recomp/coverage/seen_in_play.txt (docs/coverage.md)
+  coverage     itc_recomp/coverage/seen_in_play.txt (docs/archived_docs/coverage.md)
   src/         our C++ (src_edges.py): for each function with C++ (its
                override, or a definition holding ITC_NATIVE_RUNNING("sub_X
                ..."), followed through the plain C++ it calls), the guest
@@ -63,7 +63,7 @@ The graph:
             the parent builds whose entries lie just after it), is folded
             into the parent: its edges and lines are the parent's
   excluded  the libraries replaced wholesale ("Rules that still hold" in
-            docs/loops/b7-loop.md): sub_822B8F10 (the HLSL compiler) and
+            docs/archived_docs/loops/b7-loop.md): sub_822B8F10 (the HLSL compiler) and
             the movie library's ranges 82481A70-82575B07 and
             825DC200-825FC1B8, with everything reachable only through them;
             a function there that game code still running as PPC calls
@@ -93,7 +93,7 @@ ROOT = os.path.abspath(os.path.join(TOOLS, "..", ".."))
 GENERATED = os.path.join(ROOT, "itc_recomp", "generated", "default")
 SEEN = os.path.join(ROOT, "itc_recomp", "coverage", "seen_in_play.txt")
 IMAGE = os.path.join(ROOT, "itc", "xex_image", "default.bin")
-REPORT = os.path.join(ROOT, "docs", "loops", "static-map.md")
+REPORT = os.path.join(ROOT, "docs", "archived_docs", "loops", "static-map.md")
 TSV = os.path.join(ROOT, "itc_recomp", "coverage", "static_map.tsv")
 
 MAIN = "sub_82090108"
@@ -952,7 +952,7 @@ def write_report(m, path, tsv_path):
     w("")
     w("Made by `itc_recomp/tools/static_map.py` on every run; never edit it by "
       "hand (run the tool again). What it reads, how edges are found and its "
-      "gaps: the tool's docstring and \"The static map\" in `docs/coverage.md`.")
+      "gaps: the tool's docstring and \"The static map\" in `docs/archived_docs/coverage.md`.")
     w("")
     w(f"Made {datetime.date.today().isoformat()} at commit `{commit}` (`{branch}`).")
     w("")

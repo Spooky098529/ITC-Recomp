@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """B7's groups: which recompiled functions can be made native together
-next (docs/loops/b7-loop.md, "Groups"). Reports only; changes nothing.
+next (docs/archived_docs/loops/b7-loop.md, "Groups"). Reports only; changes nothing.
 
 usage: b7_groups.py [--static] [--cap <lines>] [root ...]
        b7_groups.py --removable [function ...]
@@ -10,7 +10,7 @@ usage: b7_groups.py [--static] [--cap <lines>] [root ...]
   --cap  the size (generated lines) above which a group's migration is
          best split into parts, a hint, not a limit (default 1500)
   --static  the static graph instead of the coverage list
-         (static_map.py, docs/loops/static-map.md): every function
+         (static_map.py, docs/archived_docs/loops/static-map.md): every function
          reachable from main counts as running, never seen in play or
          not, and the callees include the indirect ones (address
          constants, vtables and tables read from the image); an ours
@@ -26,7 +26,7 @@ usage: b7_groups.py [--static] [--cap <lines>] [root ...]
          fallback to the original in play), and nothing may call the
          function indirectly (a vtable or a function pointer: direct calls
          are all this graph has); see "Removing an adapter" in
-         docs/loops/b7-loop.md.
+         docs/archived_docs/loops/b7-loop.md.
 
 Native code is plain C++ without ctx, so it can only call what's already
 ours: functions become native from the bottom of the call graph up. For a
@@ -46,7 +46,7 @@ and aren't ours are its blockers; with none, the group is ready.
   imports   kernel imports the group calls directly (mostly the core's
             locks and memory); listed, not counted as blockers
 
-Uses itc_recomp/coverage/seen_in_play.txt (docs/coverage.md), the statuses
+Uses itc_recomp/coverage/seen_in_play.txt (docs/archived_docs/coverage.md), the statuses
 in docs/functions/ (check_function_statuses.py's code) and the overrides in
 itc_recomp/src. Direct calls only, as in the generated code.
 """

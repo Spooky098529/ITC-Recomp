@@ -1,4 +1,4 @@
-// itcconfig: the settings window (docs/launcher.md), Windows', in plain
+// itcconfig: the settings window (docs/archived_docs/launcher.md), Windows', in plain
 // Win32 (Windows 7 and later; the Qt one, main_qt.cpp, is Linux's). It
 // edits itc.toml next to it (video, input and key bindings), and its "Save
 // config and launch" button writes the file, with first_time_launch = false,

@@ -241,7 +241,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8220BAC0) {
 }
 ITC_SAVE_DATA_ADAPTER(82221D00, SaveDataResetPlayer)
 
-// For the fallback originals (docs/missing-functions.md): the functions
+// For the fallback originals (docs/archived_docs/missing-functions.md): the functions
 // with no adapter above, through their register steps.
 // Stats::Stats: r3 = the stats.
 ITC_DIRECT_ENTRY(821056C0) { hooks::SaveDataStatsConstruct(ctx); }

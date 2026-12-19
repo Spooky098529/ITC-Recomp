@@ -6,7 +6,7 @@ export const meta = {
   ],
 }
 
-// args.units: [{ name, files }] (docs/loops/e5-loop.md, "Step 9 as one
+// args.units: [{ name, files }] (docs/archived_docs/loops/e5-loop.md, "Step 9 as one
 // swarm"): `files` the directories and files of src/ the unit reads (the
 // scheduler's: two units sharing a file never run at once).
 const UNITS = args.units
@@ -46,7 +46,7 @@ The repo root is where CLAUDE.md is; branch e5-native-16-11-26 (stay on it). Sev
 - Edit only your unit's files (below). Never edit itc_recomp/src/guest.h, itc_recomp/src/guest_code.h, itc_recomp/src/memory/, itc_recomp/src/lifted/, itc_recomp/src/schema/, itc_recomp/src/image/, itc_recomp/tools/, or docs/functions/ rows (propose row changes in your report: the user reviews rows before they're written). itc_recomp/src/harnesses/ isn't built: leave it alone. If a fix needs a change outside your files, describe it in for_lead instead.
 - American English. Nothing the player can see may change: the same game, tick for tick, on the same input (the lead checks with tools/tick_replay.sh). Keep the same loads and stores in the same order, the same bytes.`
 
-const HOW = `Read first: docs/loops/e5-loop.md, "Step 9 as one swarm" (and "Step 7 as one swarm" before it); the groundwork commit (git show 95c5f19f): itc_recomp/src/guest.h (memory::BlockPointer, guest::Pointer, the Load/Store functions, CopyU32s, StoreU32s, ForEachHostPart) and itc_recomp/src/memory/mapping.cpp.
+const HOW = `Read first: docs/archived_docs/loops/e5-loop.md, "Step 9 as one swarm" (and "Step 7 as one swarm" before it); the groundwork commit (git show 95c5f19f): itc_recomp/src/guest.h (memory::BlockPointer, guest::Pointer, the Load/Store functions, CopyU32s, StoreU32s, ForEachHostPart) and itc_recomp/src/memory/mapping.cpp.
 What changed: until now, guest memory was one flat 4 GB mapping at \`base\`, so host address = base + guest address held for every address. Now it doesn't: the heap (guest 0x10000 + 384 MiB), the image (0x82000000 + 0x9B0000) and the physical memory (0x7F000000, 0xA0000000 and up) are separate host blocks; the stacks, blobs and host objects are elsewhere behind handles (0x60000000-0x7EFFFFFF). Only guest.h's functions translate. \`base\` (and memory::Base()) is now a range with nothing mapped: anything computing a host address from it faults.
 What to find, in your unit's code (read it: grep finds the obvious forms, but the base may be held under another name, passed into a helper, or offset on another line):
 1. A host address made from base or memory::Base() plus a guest address: base + x, base[x], &base[x], reinterpret_cast<T*>(base + x), memcpy/memset/memcmp/std::copy on base + x, a pointer to base kept in a member or a global (mem, membase, guest_base, m_base, ...) and offset later.

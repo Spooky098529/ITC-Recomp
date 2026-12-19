@@ -160,7 +160,7 @@ ITC_TEXTURE_COMPRESSION_ADAPTER(823F6298, TextureCompressionDxtEncodeRow)
 ITC_TEXTURE_COMPRESSION_ADAPTER(823F6B70, TextureCompressionImageCodecDelete)
 ITC_TEXTURE_COMPRESSION_ADAPTER(823F6BC0, TextureCompressionDxtCodecDelete)
 
-// For the fallback originals (docs/missing-functions.md): XGCompressSurface,
+// For the fallback originals (docs/archived_docs/missing-functions.md): XGCompressSurface,
 // DxtColor::PackR5G6B5 and DxtColor::FitEndpoints, mapped as their removed
 // adapters did.
 ITC_DIRECT_ENTRY(8235AAC0) {
@@ -214,7 +214,7 @@ ITC_DIRECT_ENTRY(82420AB8) {
   }
   ctx.r5.s64 = ctx.r5.s64 + 8;
 }
-// For the fallback originals (docs/missing-functions.md): Blitter::CopyRows,
+// For the fallback originals (docs/archived_docs/missing-functions.md): Blitter::CopyRows,
 // Blitter::ConvertRows, ImageCodec::Prepare and ImageCodec::Create, mapped as
 // their removed adapters did.
 // r3 = the blitter; r3 0, E_FAIL or CopyBlocks' (made by lis: sign-extended).
@@ -264,7 +264,7 @@ ITC_DIRECT_ENTRY(823F6C60) {
   }
   ctx.r3.u64 = *r3;
 }
-// For the fallback originals (docs/missing-functions.md): ImageCodec::
+// For the fallback originals (docs/archived_docs/missing-functions.md): ImageCodec::
 // ImageCodec and DxtCodec::DxtCodec, mapped as their removed adapters did.
 // r3 = the codec, r4 = the description, r5 = bits per pixel, r6 = the kind;
 // r3 the codec; the original where the port declines or without the native
@@ -295,7 +295,7 @@ ITC_DIRECT_ENTRY(823F5FA0) {
   }
   ctx.r3.u64 = *r3;
 }
-// For the fallback originals (docs/missing-functions.md): ImageCodec's
+// For the fallback originals (docs/archived_docs/missing-functions.md): ImageCodec's
 // destructor and DxtColor::EncodeBlock, mapped as their harness steps did.
 // r3 = the codec; r3 the original's (+92); the original where the port
 // declines or without the native heap.
@@ -329,7 +329,7 @@ ITC_DIRECT_ENTRY(82420F50) {
   ctx.r3.u64 = 0;
 }
 
-// For the fallback originals (docs/missing-functions.md): DxtCodec's
+// For the fallback originals (docs/archived_docs/missing-functions.md): DxtCodec's
 // destructor, r3 = the codec; r3 ~ImageCodec's (+92); the original where the
 // port declines or without the native heap.
 ITC_DIRECT_ENTRY(823EA770) {

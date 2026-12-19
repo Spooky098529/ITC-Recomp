@@ -1,0 +1,279 @@
+# Settings and flags
+
+Every setting is a flag in our own registry (`itc_recomp/src/base/flags.*`):
+it can be given on the command line (`--name=value`) or in `itc.toml` next to
+the executable, and the command line wins. The shipped `itc.toml`
+(`itc_recomp/itc.toml`, copied into every release zip by CI) holds the
+player settings with comments; `itcconfig`, the settings window next to
+`itc`, edits that file for players and opens on the first launch. The same
+mechanism carries many developer flags (logging, frame dumps, test aids),
+which players never need.
+
+## How flags and itc.toml combine
+
+`main` (`itc_recomp/src/app/main.cpp`) does, in order:
+
+1. `base::flags::ParseCommandLine`: `--name=value`, `--name value`, and for
+   booleans `--name` or `--no-name`; the last of a repeated flag wins.
+2. `base::flags::LoadConfig(<executable's folder>/itc.toml)`: each
+   `name = value` line sets that flag unless the command line already did.
+   A `[table]` header prefixes the keys after it (`[hotkeys]` then
+   `quit = ...` is the flag `hotkeys.quit`). Any registered flag may be set
+   there, not only the ones the shipped file lists. Values are TOML basic or
+   literal strings or bare words (booleans, numbers); `#` starts a comment.
+3. If `first_time_launch` is true, `itcconfig` is started in the game's
+   place (below).
+4. The game's files are found: `game_data_root` (command line or
+   `itc.toml`), else the executable's folder. A missing folder stops the
+   program with a message box.
+5. The log opens (unless `log_level = "off"`), and only then are problems
+   reported as warnings: unknown flags on the command line, and unknown
+   settings or bad values in `itc.toml` (`flags: itc.toml: unknown setting
+   ...`). The game runs on regardless. `--log_flags` logs every flag's
+   value.
+
+The code's defaults and the shipped `itc.toml` differ in a few places, which
+matters when running without that file (a build folder, or a file that
+doesn't list the setting):
+
+| Flag | Code default | Shipped `itc.toml` |
+| --- | --- | --- |
+| `first_time_launch` | false | true |
+| `max_fps` | 0 (unlimited) | 144 |
+| `fullscreen` | true | false |
+| `log_level` | `"info"` (logs written) | `"off"` |
+
+The build folder's own `itc.toml` (under `itc_recomp/out/`, not in git) is
+the one test runs read; it may hold settings since removed, which are
+warned about as unknown and ignored.
+
+## The player settings (itc_recomp/itc.toml)
+
+In the file's order. All take effect at the next start. "Default" in these
+tables is the shipped `itc.toml`'s value; where the code's own default
+differs, it's in the table above.
+
+### Launch
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `first_time_launch` | true | `itc` opens `itcconfig` in its place while true; "Save config and launch" sets it false |
+
+### Frame rate
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `delta_time` | false | "Unlock FPS": the race's simulation (cars, physics, cameras) steps every frame by the frame's time instead of the fixed 30 Hz tick. Off, races show the game's 30 ticks a second whatever the cap (frames between ticks repeat the tick's picture). Experimental; `docs/delta-time.md` |
+| `max_fps` | 144 | Frame rate cap; 0 for unlimited. Mostly useful with `delta_time` |
+| `vsync` | false | Each frame waits for its own screen refresh, so none is replaced before it's shown. Suggested when races look like they drop to 30 fps for seconds at a time |
+
+### Window and resolution
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `width`, `height` | 0, 0 | 0 and 0: a 1280x720 window at the game's own resolution. Otherwise the window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars |
+| `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
+| `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate. The `toggle_fullscreen` hotkey uses it too. On Wayland the compositor scales instead |
+| `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
+
+See `docs/renderer.md` for how the resolution and black bars are drawn.
+
+### Graphics
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `renderer` | `"vulkan"` | `"vulkan"`, or `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically). Linux always uses Vulkan. `docs/d3d11-backend.md` |
+| `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is always drawn |
+| `hdr` | true | The 3D view drawn in floating point as the game does, keeping the brightest lights above white for the glow and blur. false: 8-bit color, lighter on the GPU, the glow a little dimmer |
+| `filter_ui_sprites` | true | Filter all the HUD's and menus' 2D elements (the game draws many unfiltered, made for 1:1 pixels at 720p, so they look blocky above it) |
+| `ui_sprite_filter` | `"bilinear"` | How filtered 2D elements are drawn: `"bilinear"` (the game's), `"sharp_bilinear"` (close to unfiltered without jagged edges), `"bicubic"` |
+| `msaa` | `"game"` | Anti-aliasing where the game uses it (3D view, mirror, reflections, minimap, menus' 3D pictures): `"game"` (2x for the 3D view, 4x for the rest), `"off"`, or `"2x"`, `"4x"`, `"8x"` everywhere (as far as the GPU goes) |
+| `texture_filtering` | `"16x"` | The course's and cars' textures: `"game"` (2x anisotropic on the course, trilinear on the cars), `"bilinear"`, `"trilinear"`, or `"2x"` to `"16x"` anisotropic. Other textures stay as the game sets them |
+| `car_reflections` | true | The reflections on every car (paint, windows, wheels) and the picture in the wing mirrors. Each draws the scene again: a large part of the CPU's work a frame |
+| `hud_mirror` | true | The rear-view mirror in the in-car views (also a second scene draw) |
+| `xbox_gamma` | `"off"` | The 360's output gamma table: `"off"` (as made for a PC monitor), `"hdtv"` (darker mid-tones and shadows, as on an HDTV), `"power"` (lighter shadows) |
+
+Texture and shader details: `docs/textures.md`, `docs/shaders.md`.
+
+### Game tweaks
+
+Changes to the game's own behavior, each named for what it fixes:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `smooth_chase_camera` | false | The chase camera moves in and out with tiny per-tick speed wobbles at high speed (the game's behavior); true smooths that out, real braking and accelerating still move it |
+| `apply_saved_volumes` | false | The game applies the saved music and effects volumes only when the options screen opens, so music plays at full volume after a boot; true applies them as the save loads |
+| `lift_pod_needles` | true | The three small gauges left of the cockpit dash: needles drawn 0.3 mm off their dials so they don't flicker into them |
+| `still_parked_rims` | false | Parked cars in the parking areas are drawn with the blurred fast-spinning rim look (the game's behavior); true draws them still |
+| `replay_filters` | true | The attract mode's and replays' random black-and-white, sepia or bright filter over each TV camera shot; false leaves the picture unfiltered (test runs always pass false) |
+
+### Logging
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `log_level` | `"off"` | `"off"`, or `"info"` to write logs to `logs/itc_<n>.log` next to `itc` (one file a run, the next number). The flag also takes `trace`, `debug`, `warn`, `error`, `critical` |
+
+### Controls
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `input_type` | `"gamepad"` | `"gamepad"`, or `"keyboard"`: player 1 plays with the keyboard alone, by the bindings below |
+| `[keyboard_menu]` | (17 actions) | Keys for the menus' actions (`up` ... `move_right`); they press the pad controls the menus read |
+| `[keyboard_race]` | (15 actions) | Keys for the race's actions (`steer_left` ... `pause`), followed whatever buttons the game's options give them |
+| `[hotkeys]` | `toggle_fullscreen = "F11, Alt+Return"`, `quit = "Ctrl+Q"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
+
+Key names are SDL's ("Return", "Left Shift", "Keypad 8"), comma-separated,
+`""` for none. The full tables with defaults are in `docs/input.md`.
+
+## The settings window (itcconfig)
+
+A separate program next to `itc`, in `itc_recomp/launcher/`. It only edits
+`itc.toml` in its own folder; it never talks to the game.
+
+- Linux: Qt 6 Widgets (`launcher/main_qt.cpp`). CMake builds it when it
+  finds Qt 6 (any version; CI's Ubuntu 22.04 has 6.2), else skips it with a
+  status line. It links the system's Qt dynamically, so players need Qt 6
+  installed to run it (the game doesn't). CI's Linux zips (x86-64 and ARM64)
+  carry it.
+- Windows: a second implementation in plain Win32 (`launcher/main_win32.cpp`,
+  `itcconfig.exe`, Windows 7 and later), always built, with its manifest
+  (`launcher/itcconfig.manifest`, embedded by `launcher/itcconfig.rc`;
+  themed controls, dpi awareness) and the C runtime linked in. The compat zip
+  carries the compat build's copy (`docs/windows.md`).
+- Shared by both: `launcher/settings.h` (the binding actions and their
+  defaults, the choices and labels, the resolutions), `launcher/config_file.*`
+  (the `itc.toml` editor) and `launcher/key_names.*` (key names through SDL's
+  own scancode tables, via the shim in `launcher/sdl_shim/`).
+
+Four tabs:
+
+- **Video**: resolution (the default 1280x720 window, 1600x900, 1920x1080,
+  2560x1440, 3840x2160, or custom `width`/`height`), `fullscreen`,
+  `exclusive_fullscreen`, `capture_mouse`, `vsync`; "Unlock FPS"
+  (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
+  (Windows only), `msaa`, `texture_filtering`, `xbox_gamma`, `motion_blur`,
+  `hdr`, `car_reflections`, `hud_mirror`, `ui_sprite_filter`,
+  `filter_ui_sprites`.
+- **Input**: `input_type`.
+- **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
+  keys shown per action. Clicking one waits for a key and binds it (Clear and
+  Cancel are mouse-only, so Escape and Tab can be bound); hotkeys take Ctrl,
+  Alt and Shift held with the key. Keys past the second that the file lists
+  are kept. The prompt names the physical key as SDL does whatever the
+  layout; keys SDL can't name, or whose name holds a comma, are refused.
+- **Game options**: the "Game tweaks" above.
+
+`log_level` isn't in the window; edit the file for it.
+
+**Save config and launch** writes every setting, sets
+`first_time_launch = false`, and starts `itc`. Closing the window saves
+nothing. The file is edited line by line: a value is replaced in place
+keeping its comment, a missing setting is added after its table's last
+setting (or in a new table at the end), and the file is written beside
+itself and renamed over it.
+
+### The first launch
+
+While `first_time_launch` is true, `itc` starts `itcconfig` right after
+reading `itc.toml` (`src/app/launcher_start.cpp`), passing its own arguments
+after `--`: on Linux in its place (`execv`), on Windows beside it
+(`CreateProcessW`, then `itc.exe` exits). `itcconfig` passes them back to
+`itc` with `--first_time_launch=false` last, so a `--first_time_launch=true`
+on the command line doesn't bring the window back. Without `itcconfig` next
+to `itc`, the game just starts.
+
+## Developer flags
+
+Not for players; all off or neutral by default. Grep
+`ITC_FLAG_(BOOL|INT32|STRING)(<name>` under `itc_recomp/src` for the exact
+description. The test command in `CLAUDE.md` ("Build and run") shows the
+usual set.
+
+### Start-up and paths
+
+| Flag | Default | Does |
+| --- | --- | --- |
+| `--game_data_root=<dir>` | `""` (executable's folder) | The game's files |
+| `--log_file=<path>` | `""` (`logs/itc_<n>.log`) | The log's path |
+| `--log_verbose` | false | Trace-level logging when `log_level` is info |
+| `--log_flags` | false | Every flag's value at start-up |
+| `--video_driver=<name>` | `""` | SDL video driver (`wayland`, `x11`) |
+| `--audio_mute` | false | Mute the audio output (test launches use it in the build folder's `itc.toml`) |
+| `--audio_maxqframes=<n>` | 8 | Audio frames buffered (4-64; `docs/audio.md`) |
+| `--check_call_targets=<file>` | `""` | Look up a list of addresses (from `itc_recomp/tools/call_targets.py`) in the dispatch table, log those missing, exit (`docs/code-layout.md`) |
+| `--crash_test=<kind>` | `""` | Windows: crash on purpose to test the crash log (`access`, `abort`, `terminate`, `thread`) |
+
+### Automated runs and the title screen
+
+`--skip_intro`, `--attract_after_s`, `--attract_seed`, `--log_boot_modes`,
+`--multiplayer_menu_items` (off): see `docs/input.md`. Also
+`--pad_ticks_record=<file>`, `--pad_ticks_play=<file>` (the pad by tick),
+`--state_digest` (a hash of the racers' state each race tick, to compare
+runs) and `--log_race_changes` (races entered and left): `docs/testing.md`.
+
+### Performance logs
+
+| Flag | Logs |
+| --- | --- |
+| `--log_fps` | Frames and game ticks a second |
+| `--log_frame_times` | Where frame time goes (main thread, waits, render thread, present), every 2 s |
+| `--log_thread_cpu` | Each busy thread's CPU use by name, every 2 s |
+| `--log_render_phases` | Mean cycles a frame per phase of the render and main threads |
+| `--log_gpu_frame_time` | The GPU's time a frame (timestamp queries) |
+| `--log_frame_costs` | Each frame's kind and its render thread, submit thread and GPU time |
+| `--log_slow_frames` | In races, frames much slower than their neighbors, with what happened |
+| `--log_memory_use`, `--log_gpu_memory` | Resident memory by block, and the renderer's GPU memory, every 5 s |
+| `--profile_samples=<file>` | Thread sampling for `itc_recomp/tools/samples_report.py` (`--profile_samples_rate`, 1000) |
+
+See `docs/performance.md`.
+
+### Renderer debugging
+
+| Flag | Default | Does |
+| --- | --- | --- |
+| `--native_renderer_dump=<dir>` | `""` | Dump frames as PFM files 600 race frames into a race, and whenever `<dir>/now` appears ([renderer.md](renderer.md)) |
+| `--native_renderer_dump_at_tick=<n>` | 0 | Dump at that race tick instead |
+| `--native_renderer_dump_every=<s>` | 0 | Dump the shown image every s seconds of a race |
+| `--tick_replay_dump_frames=<n>` | 0 | Dump n consecutive frames into the dump folder's `sequence/` |
+| `--native_renderer_validation` | false | The Vulkan validation layer (or the D3D11 debug layer) |
+| `--native_renderer_disk_cache` | true | Keep compiled pipelines in `cache/` next to the executable |
+| `--swapchain_images=<n>` | 0 (2 with vsync, else 4) | Swapchain images to ask Vulkan for |
+| `--d3d11_feature_level`, `--d3d11_warp`, `--d3d11_as_windows_7` | | Force D3D11's lower paths: `docs/d3d11-backend.md` |
+
+Never use `--native_renderer_verify_textures`: it breaks rendering. Shader
+and draw debugging flags (`scene_*`) are in `docs/draws.md`.
+
+### Game-logic logs and scanners
+
+`--log_file_opens` (every file the game opens), `--log_keyboard`,
+`--log_gamepads`, `--log_menu_presses`, `--log_input*`, `--log_pause_menu`
+(`docs/input.md`), `--log_xma` (`docs/audio.md`), `--log_imports`, and the
+memory scanners in `src/debug/` (`--find_idle_timer`, `--find_menu_selection`,
+`--find_per_frame_state`, `--watch_addresses`) used to find game variables.
+
+### Frame-rate workarounds (on by default)
+
+`--input_mappers_by_tick`, `--game_rand_by_tick` and the `per_tick_*` flags
+(`src/frame_pacing/per_frame_logic.cpp`) keep game state that should change
+once a tick from changing on render-only passes. They're not player
+settings; turn one off only to see what it fixes.
+
+### `native_*` flags
+
+About 200 `--native_<subsystem>` flags, on by default, are left from the
+port's subsystem-by-subsystem migration (each chose between our plain C++
+and the translated code; `docs/functions/` names them per subsystem). Turning
+one off falls back to lifted code where a fallback still exists; they aren't
+tested off and aren't meant to be changed. `--native_audio=false` is
+ignored with a warning.
+
+## Known limits
+
+- Settings are read once at start-up; nothing changes while running, except
+  fullscreen through its hotkey.
+- Unknown settings and bad values only produce log warnings, which players
+  with `log_level = "off"` never see.
+
+History: the settings window as first written, with its Win32 manifest
+problem, is in `docs/archived_docs/launcher.md`; the flag parser's move off
+the SDK in `docs/archived_docs/rexglue-removal.md` (A4).

@@ -84,7 +84,7 @@ std::unordered_map<uint32_t, Target>& Table() {
 
 // The lifted originals (lifted/originals.cpp), for an address with no entry
 // of its own: a function with plain C++ but no adapter, reached by address
-// from lifted code (docs/e5-native.md, step 0).
+// from lifted code (docs/archived_docs/e5-native.md, step 0).
 std::unordered_map<uint32_t, Entry>& Fallbacks() {
   static std::unordered_map<uint32_t, Entry> fallbacks;
   return fallbacks;
@@ -163,7 +163,7 @@ Result Call(uint32_t address, const Args& args) {
 }
 
 // An SDK import with no answer of ours: the SDK's runtime isn't made since
-// E2 (docs/rexglue-removal.md, "E2: the plan", step 5), so its imports have
+// E2 (docs/archived_docs/rexglue-removal.md, "E2: the plan", step 5), so its imports have
 // no kernel to run on: logged by name, and the program stops (as a call to
 // an address with no entry). None is called in play (--log_imports).
 [[noreturn]] void NoAnswer(ImportFunction* function, uint32_t lr) {

@@ -1,5 +1,5 @@
 // The post effects' and screen rectangles' programs on the render thread
-// (docs/shader-rework.md, step 4; docs/shader-rework-step4-post.md):
+// (docs/archived_docs/shader-rework.md, step 4; docs/archived_docs/shader-rework-step4-post.md):
 // draws::Program::kPost draws' Draw::variant (a draws::post::Kind) to their
 // shaders, from native/generated_scene_post.h (compile_scene.py, with
 // native/glsl/scene/systems/post.py).

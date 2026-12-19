@@ -1,5 +1,5 @@
-// Cars through our renderer (docs/shader-rework.md, steps 4 and 5; "Step 4's
-// groundwork"; docs/shader-rework-step4-cars.md).
+// Cars through our renderer (docs/archived_docs/shader-rework.md, steps 4 and 5; "Step 4's
+// groundwork"; docs/archived_docs/shader-rework-step4-cars.md).
 //
 // Step 5: every Model::Draw (car_draw/car_draw.cpp) whose groups' materials
 // all have a program of ours draws them from lists of ours, nothing
@@ -68,7 +68,7 @@ uint32_t MakeSegmentMesh(const SegmentStreams& streams, std::span<const uint32_t
 // A mesh MakeSegmentMesh made, no longer drawn (its plan freed).
 void DestroySegmentMesh(uint32_t mesh);
 
-// --- A part drawn whole (docs/shader-rework.md, step 5) ---
+// --- A part drawn whole (docs/archived_docs/shader-rework.md, step 5) ---
 // Model::Draw's groups drawn from lists of ours with nothing recorded: the
 // part's shape as a mesh of ours (made once, kept while its streams and
 // materials stay the same), each material a draw (its program, its blend,

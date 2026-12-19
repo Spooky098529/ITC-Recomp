@@ -1,4 +1,4 @@
-// The type 10 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 10 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type10-mode.md, the globals in
 // docs/known-data.md): the replay theater. The mode's Init and delegate
 // functions, its +32 interface, the theater's machine (the type 10 block's

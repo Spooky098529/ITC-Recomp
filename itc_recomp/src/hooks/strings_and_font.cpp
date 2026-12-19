@@ -230,7 +230,7 @@ namespace {
 }
 
 // Font::DrawPass for pass 0, drawn by our renderer
-// (docs/shader-rework-step4-hud.md): the plain C++ builds the glyphs'
+// (docs/archived_docs/shader-rework-step4-hud.md): the plain C++ builds the glyphs'
 // vertices, which go to our list for the text's bucket (the parameters' +116
 // + 1); only that list's marker is handed to the font's render queue (its
 // vtable slot 4, f1 = 0.0, from a frame like the original's, 192 bytes) when

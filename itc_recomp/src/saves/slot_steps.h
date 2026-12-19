@@ -7,7 +7,7 @@
 // so the waits pass on their next poll without a kernel call. One device,
 // room enough, one save (SystemData.bin holding TXR_DATA_1). No file or event
 // handles are made. Their adapters, for recompiled callers, are in
-// src/hooks/saves.cpp (B4, no flag). See B4 in docs/rexglue-removal.md and
+// src/hooks/saves.cpp (B4, no flag). See B4 in docs/archived_docs/rexglue-removal.md and
 // docs/functions/files-and-saves.md; the slot's fields are in
 // docs/known-data.md.
 //

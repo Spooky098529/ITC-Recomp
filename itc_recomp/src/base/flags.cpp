@@ -13,7 +13,7 @@
 #include <vector>
 
 ITC_FLAG_BOOL(log_flags, false, "ITC",
-              "Log every flag's value at start-up (A4 in docs/rexglue-removal.md: compares "
+              "Log every flag's value at start-up (A4 in docs/archived_docs/rexglue-removal.md: compares "
               "the flag parsers)");
 
 namespace base::flags {

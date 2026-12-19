@@ -739,7 +739,7 @@ ITC_TYPE2_SCREENS(82198FB8, PlateTransition19)
 // reach the originals), the flag switches those; their steps above are the
 // harness's.
 
-// For the fallback originals (docs/missing-functions.md): the hub's and the
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hub's and the
 // license plate editor's helpers the lifted batches call by address, through
 // their steps above (the ports with r1 and, where they take one, r3).
 ITC_DIRECT_ENTRY(8218DD78) { hooks::HubNextNotice2(ctx); }

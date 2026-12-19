@@ -520,7 +520,7 @@ ITC_REGS_STEP(RaceHudObjectTickPanel) {
 // native callers' flags (--native_race_hud_machine, --native_alt_hud) do;
 // the harnesses still set it.
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address, so each runs its register step directly (no dispatch entry).
 ITC_DIRECT_ENTRY(82211BE8) { hooks::RaceHudObjectMovieMask(ctx); }
 ITC_DIRECT_ENTRY(822123C8) { hooks::RaceHudObjectSetUpTimer(ctx); }
@@ -538,7 +538,7 @@ ITC_DIRECT_ENTRY(82215160) { hooks::RaceHudObjectUpdateExtraGauges(ctx); }
 ITC_DIRECT_ENTRY(822151F8) { hooks::RaceHudObjectTickRacers(ctx); }
 ITC_DIRECT_ENTRY(82215260) { hooks::RaceHudObjectInit(ctx); }
 ITC_DIRECT_ENTRY(82216A60) { hooks::RaceHudObjectMake1004(ctx); }
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches call these by address too (round of 2026-11-28).
 ITC_DIRECT_ENTRY(82211D08) { hooks::RaceHudObjectDrawPauseMenu(ctx); }
 ITC_DIRECT_ENTRY(82211FB8) { hooks::RaceHudObjectBarStep(ctx); }
@@ -551,7 +551,7 @@ ITC_DIRECT_ENTRY(82213C40) { hooks::RaceHudObjectPowInt(ctx); }
 ITC_DIRECT_ENTRY(82214790) { hooks::RaceHudObjectUpdateRacerBar(ctx); }
 ITC_DIRECT_ENTRY(822153A0) { hooks::RaceHudObjectTick(ctx); }
 ITC_DIRECT_ENTRY(82215820) { hooks::RaceHudObjectTouching(ctx); }
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code runs the ports.
 ITC_DIRECT_ENTRY(82211B98) { hooks::RaceHudObjectScreensDestruct(ctx); }
 ITC_DIRECT_ENTRY(82211D10) { hooks::RaceHudObjectDrawAfterRaceMenu(ctx); }

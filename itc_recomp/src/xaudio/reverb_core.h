@@ -1,5 +1,5 @@
 // XAudio's reverb core's signal path as plain C++ (B7 in
-// docs/rexglue-removal.md; docs/functions/xaudio-objects.md): ReverbCore::Process
+// docs/archived_docs/rexglue-removal.md; docs/functions/xaudio-objects.md): ReverbCore::Process
 // (sub_82463B90), over the stages in reverb_stages.h. Adapter:
 // src/hooks/xaudio_objects.cpp (behind --native_xaudio_objects).
 

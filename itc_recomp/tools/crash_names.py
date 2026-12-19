@@ -4,7 +4,7 @@
 The Windows build's crash logger (src/base/crash_log_win.cpp) writes
 "crash: ... at itc.exe+0x470f925" lines; Event Viewer gives "Fault offset:
 0x...". The link writes the map beside the executable (itc.map, or
-itc-compat.map), which must be the same build's (docs/windows.md, "Crash
+itc-compat.map), which must be the same build's (docs/archived_docs/windows.md, "Crash
 logs").
 
 Usage: crash_names.py <map> <log or crash.log, or offsets like 0x470f925>...

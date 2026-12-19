@@ -1,4 +1,4 @@
-// The HUD's and UI movies' pixels (docs/shader-rework-step4-hud.md): the
+// The HUD's and UI movies' pixels (docs/archived_docs/shader-rework-step4-hud.md): the
 // vertex color, times a texture or one of its channels.
 //
 // Written by hand over draws/ui/ui.h's contract; not a port of the game's

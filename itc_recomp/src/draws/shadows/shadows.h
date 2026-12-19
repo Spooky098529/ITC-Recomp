@@ -1,5 +1,5 @@
-// Shadows through our renderer (docs/shader-rework.md, step 4;
-// docs/shader-rework-step4-shadows.md): Model::DrawShapeDepth's draws into
+// Shadows through our renderer (docs/archived_docs/shader-rework.md, step 4;
+// docs/archived_docs/shader-rework-step4-shadows.md): Model::DrawShapeDepth's draws into
 // the shadow passes (the headlight projector's depth, camera passes 10, 13
 // and 16; the ground shadows from above, 11, 14 and 17, a channel a set; the
 // car's self-shadow depth, 20) drawn from our meshes (each shape's depth
@@ -17,7 +17,7 @@
 // thread by native/scene/shadows.cpp. Its draws name draws::Program::kShadows
 // and their program in Draw::variant.
 //
-// The only path (since step 5, docs/shader-rework.md): nothing of these
+// The only path (since step 5, docs/archived_docs/shader-rework.md): nothing of these
 // draws reaches the command list but the marker the render queue orders.
 
 #pragma once

@@ -6,7 +6,7 @@
 // time's (2 x 1/120, 4 x 1/240, 7 ms + 9.67 ms).
 //
 // The rigid body has no DeltaStep() branch: every rate is multiplied by the
-// dt it's given (docs/delta-time.md's audit: "the rigid body (every rate x
+// dt it's given (docs/archived_docs/delta-time.md's audit: "the rigid body (every rate x
 // the dt it's given, no damping)"). So:
 // - the momenta (force x dt, torque x dt) are linear in the step: exact up
 //   to float rounding;

@@ -1,4 +1,4 @@
-// The type 6 and 7 game modes natively (B7 in docs/rexglue-removal.md; the
+// The type 6 and 7 game modes natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type6-type7-modes.md, the layouts in
 // docs/known-data.md: "type 6 screens", "type 7 screens", "type 6 and 7
 // modes"): the front-end hubs over the player's car on the stand, their

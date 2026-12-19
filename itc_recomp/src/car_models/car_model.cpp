@@ -159,7 +159,7 @@ uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load) {
   // the state 2; loads finished before that had their callback's 3 written
   // over (the car never ready), or one finished before the others were
   // queued found none loading and finished the decals early. Never with the
-  // 360's DVD (docs/arm-port.md).
+  // 360's DVD (docs/archived_docs/arm-port.md).
   const archive::HoldPicks hold;
   bool asked = false;
   for (uint32_t i = 0; i < 6; i++) {

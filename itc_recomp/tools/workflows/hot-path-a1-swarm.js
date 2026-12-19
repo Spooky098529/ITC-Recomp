@@ -41,7 +41,7 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Several ag
 - Your unit's files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your unit needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
-const HOW = `Read first: docs/hot-path-host-order.md (whole; "Step 1: the list", sections 2 and 3, describe your unit: its row in the table is quoted below), docs/more-native.md (the translation paths: memory::ObjectWords, a type's direct(), guest::PlainRange, owner_fields::Fields, and why out-of-line translation costs), and the headers itc_recomp/src/memory/handles.h, object_words.h, owner_fields.h, host_copy.h and itc_recomp/src/guest.h. Background on the schema and storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
+const HOW = `Read first: docs/archived_docs/hot-path-host-order.md (whole; "Step 1: the list", sections 2 and 3, describe your unit: its row in the table is quoted below), docs/archived_docs/more-native.md (the translation paths: memory::ObjectWords, a type's direct(), guest::PlainRange, owner_fields::Fields, and why out-of-line translation costs), and the headers itc_recomp/src/memory/handles.h, object_words.h, owner_fields.h, host_copy.h and itc_recomp/src/guest.h. Background on the schema and storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/archived_docs/loops/e5-loop.md "Step 4: shared objects" and "Step 5 as one swarm", and tools/schema_gen.py's header comments.
 The goal for each type: per-frame code reaches it without byte swaps or address translation on each access.
 - A blob or guest-order bytes read every frame: make the data host order. Prefer a plain C++ struct in host order, built or swapped once where the data is loaded or set up (in a hand port; if the load is lifted, find the hand-ported point after it, such as an OnLoaded), and have the per-frame readers read that. Other readers of the same bytes (lifted code, other areas) must keep seeing what they saw: if any reader of those bytes you can't change remains, keep the guest copy as it is and make the host copy beside it, or skip with the reason.
 - A translation-only item: resolve the owner once (direct(), ObjectWords, typed owners passed down) and read through that, instead of translating per word.
@@ -76,7 +76,7 @@ const REPORT = {
 
 phase('Convert')
 const results = await schedule(UNITS, unit => agent(
-`You're one of several agents doing wave A1 of this game port's host-order plan (docs/hot-path-host-order.md) as one swarm, each agent for one unit. Your unit: \`${unit.name}\`.
+`You're one of several agents doing wave A1 of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md) as one swarm, each agent for one unit. Your unit: \`${unit.name}\`.
 - Types: ${unit.types}
 - The survey's notes: ${unit.notes}
 - Your files (held for you while you run): ${unit.files.join(', ')}.

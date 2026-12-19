@@ -1,4 +1,4 @@
-// Uniform blocks kept on the GPU (docs/shader-rework.md, "Step 2's design")
+// Uniform blocks kept on the GPU (docs/archived_docs/shader-rework.md, "Step 2's design")
 // for a backend that binds the four blocks as offsets into one buffer
 // described once (Vulkan's dynamic uniform buffers): every block is a slot
 // in one host-visible arena. A block that changes has a slot for each frame

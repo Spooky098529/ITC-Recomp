@@ -1,7 +1,7 @@
 // Diagnostics (--log_render_phases): where the render thread's and the main
 // thread's frames go, in CPU cycles (rdtsc), logged once a second as each
 // phase's mean a frame. Made to compare a slow machine's phases with this
-// PC's (docs/windows.md, round thirteen): the ratio a phase shows says what
+// PC's (docs/archived_docs/windows.md, round thirteen): the ratio a phase shows says what
 // that machine is slow at.
 //
 // A phase is a span of a thread's time; phases nest, and each counts only its

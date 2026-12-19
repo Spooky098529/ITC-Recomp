@@ -1,4 +1,4 @@
-// XAudio's engine and mixer as plain C++ (B7 in docs/rexglue-removal.md; the
+// XAudio's engine and mixer as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/xaudio-engine.md): the part of XAudio, the
 // Xbox 360's low-level audio library linked into the game, under its voices
 // (voices.h), translated as the game's code (the user's call for XACT,

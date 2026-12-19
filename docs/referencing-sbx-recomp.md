@@ -1,7 +1,7 @@
 # Referencing SBX-Recomp
 
 How information was taken from SBX-Recomp during B4 (files and saves, in
-`docs/rexglue-removal.md`), so it can be checked again or used the same way
+`docs/archived_docs/rexglue-removal.md`), so it can be checked again or used the same way
 later. Written 2026-10-21.
 
 ## What it is, and why it was read
@@ -101,7 +101,7 @@ asynchronous), the request states and the lock protocol around the read's APC,
 the cancel, the thread the callbacks run on, the file class's layout and users,
 the debug font and audio loaders, the saves. Their notes stop at "queues a read
 for the loader thread"; these came from reading `generated/` and the logs
-(`docs/rexglue-removal.md`, B4).
+(`docs/archived_docs/rexglue-removal.md`, B4).
 
 ## Checking it again
 

@@ -727,7 +727,7 @@ float LookAngle(int16_t stick) {
   return float(Fmuls(Fmuls(value, Lfs(0x82002BD4)), Lfs(0x820093CC)));
 }
 
-// Delta time (docs/delta-time.md, "Delta time fixes"): view 1's look angle
+// Delta time (docs/archived_docs/delta-time.md, "Delta time fixes"): view 1's look angle
 // from the followed racer's camera stick read now, on every pass, so the
 // cockpit's look turns at the frame rate (the input record, and the game
 // logic reading it, keep the tick's). Left as Update set it when the stick

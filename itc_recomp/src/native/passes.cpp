@@ -58,13 +58,13 @@ constexpr uint32_t kMainViewPitch = 1280;
 constexpr uint32_t kShownWidth = 1280, kShownHeight = 720;
 constexpr gpu::Format kShownFormat = gpu::Format::kR16G16B16A16Float;
 
-// A surface object's words (see "Resources" in docs/gpu-functions.md):
+// A surface object's words (see "Resources" in docs/archived_docs/gpu-functions.md):
 // +24 RB_SURFACE_INFO (pitch in bits 0-13, MSAA in bits 16-17), +28
 // RB_COLOR_INFO or RB_DEPTH_INFO (EDRAM base in bits 0-11, format in bits
 // 16-19).
 // A render target as the game made it (graphics::CreateSurface): +24 the
 // pitch and samples, +28 the format (and its EDRAM base, which we don't
-// use: docs/pc-renderer.md, step 4), +36 the size (width - 1 from bit 18,
+// use: docs/archived_docs/pc-renderer.md, step 4), +36 the size (width - 1 from bit 18,
 // height - 1 from bit 3).
 struct Surface {
   uint32_t pitch, msaa, edram_base, format, width, height;
@@ -201,7 +201,7 @@ struct Passes::State {
   std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
   uint32_t frames_in_flight = 0;
 
-  // Resolution scaling (see "Resolution" in docs/native-renderer.md): every
+  // Resolution scaling (see "Resolution" in docs/archived_docs/native-renderer.md): every
   // target and resolve destination is this many times its guest size, and
   // positions in the guest's pixels (viewports, resolve rectangles) are
   // scaled and rounded to whole pixels.
@@ -219,7 +219,7 @@ struct Passes::State {
 
   // A resolve that is a whole-image copy from a single-sample color target
   // hands the target's image to the destination texture instead
-  // (docs/pc-renderer.md, step 4; --native_renderer_hand_over_resolves).
+  // (docs/archived_docs/pc-renderer.md, step 4; --native_renderer_hand_over_resolves).
   bool hand_over_resolves = true;
   // The depth format can be sampled with linear filtering (the depth
   // resolves' readers' samplers may ask for it).
@@ -357,7 +357,7 @@ struct Passes::State {
   void Resolve(uint32_t flags, const int32_t* rect, uint32_t destination, const int32_t* point,
                bool level_or_slice, const float* clear_color, float clear_z,
                uint32_t clear_stencil);
-  // Predicated tiling (see "Predicated tiling" in docs/gpu-functions.md):
+  // Predicated tiling (see "Predicated tiling" in docs/archived_docs/gpu-functions.md):
   // the surfaces are drawn whole, not tile by tile, so targets made while
   // tiling are as large as the tiles together.
   bool tiling = false;

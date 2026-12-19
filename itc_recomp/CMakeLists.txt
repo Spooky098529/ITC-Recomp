@@ -1,7 +1,7 @@
 # itc - Import Tuner Challenge, native
 #
 # Our own build: no ReXGlue SDK in it (its shader translator, the last
-# piece, went with docs/pc-renderer.md's step 5, 2026-11-26); the third-party
+# piece, went with docs/archived_docs/pc-renderer.md's step 5, 2026-11-26); the third-party
 # libraries are our own copies (cmake/thirdparty.cmake).
 # generated/ (the recompiled code) stays in the repo, out of the build.
 
@@ -23,7 +23,7 @@ endif()
 # its own options (/lldltocache, not --thinlto-cache-dir).
 option(ITC_WIN_LTO "Windows: build with ThinLTO (lld-link)" OFF)
 # Windows' build for CPUs without SSSE3 and SSE4 (AMD's K10): itc-compat.exe,
-# beside itc.exe in the zip (docs/windows.md, "Older CPUs"). Its CPU flags are
+# beside itc.exe in the zip (docs/archived_docs/windows.md, "Older CPUs"). Its CPU flags are
 # in cmake/windows-cross.cmake; the SIMD code takes SSE2 paths (simde, and
 # SSE2 byte swaps in guest.h and native/textures.cpp).
 option(ITC_COMPAT_CPU "Windows: build itc-compat for CPUs without SSSE3/SSE4" OFF)
@@ -35,7 +35,7 @@ endif()
 # ARM: no fused multiply-adds the source doesn't ask for. AArch64 always has
 # FMA, and clang fuses a * b + c by default (-ffp-contract=on), rounding once
 # where x86-64-v2 (no FMA) rounds twice: the game's float results would
-# differ from the x86 builds' (docs/arm-port.md).
+# differ from the x86 builds' (docs/archived_docs/arm-port.md).
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
     add_compile_options(-ffp-contract=off)
 endif()
@@ -1025,25 +1025,25 @@ set_source_files_properties(src/c_runtime/math.cpp src/ui_movies/keys.cpp
     COMPILE_OPTIONS "-ffp-model=strict;-ffp-contract=off"
     SKIP_PRECOMPILE_HEADERS ON)
 
-# Our XMA decoding (src/audio/xma_*: B2 in docs/rexglue-removal.md) on our
+# Our XMA decoding (src/audio/xma_*: B2 in docs/archived_docs/rexglue-removal.md) on our
 # own FFmpeg, in a library of its own so only our FFmpeg's headers reach it.
 add_library(itc_xma STATIC src/audio/xma_packets.cpp src/audio/xma_stream.cpp)
 target_include_directories(itc_xma PUBLIC src)
 target_link_libraries(itc_xma PRIVATE itc_avcodec itc_simde)
 
-# The movies played through our own FFmpeg (src/movies/: docs/native-movies.md),
+# The movies played through our own FFmpeg (src/movies/: docs/archived_docs/native-movies.md),
 # in a library of its own for the same reason.
 add_library(itc_movies STATIC src/movies/player.cpp)
 target_include_directories(itc_movies PUBLIC src)
 target_link_libraries(itc_movies PRIVATE itc_avformat)
 
-# The lift sweep's functions (docs/loops/lift-sweep.md): written by
+# The lift sweep's functions (docs/archived_docs/loops/lift-sweep.md): written by
 # tools/lift.py, so taken by glob rather than listed.
 file(GLOB ITC_LIFTED_SOURCES CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/lifted/*.cpp")
 list(APPEND ITC_SOURCES ${ITC_LIFTED_SOURCES})
 
-# Step 4's systems moved to our renderer (docs/shader-rework.md, "Step 4's
+# Step 4's systems moved to our renderer (docs/archived_docs/shader-rework.md, "Step 4's
 # groundwork"): each system's game thread code in src/draws/<system>/ and
 # its render thread programs in src/native/scene/, taken by glob so the
 # systems' agents add files without editing this list.
@@ -1054,7 +1054,7 @@ list(APPEND ITC_SOURCES ${ITC_SCENE_SYSTEM_SOURCES})
 
 # The game's executable, from our sources (the recompiled code, generated/,
 # and the harnesses that compared against it, src/harnesses/, aren't built
-# since the rewiring's stage 5: docs/rexglue-removal.md, "Before E1: the
+# since the rewiring's stage 5: docs/archived_docs/rexglue-removal.md, "Before E1: the
 # rewiring"; the user's call: translated code needs no harnesses, git
 # history keeps them).
 set(ITC_HARNESSES OFF)
@@ -1071,7 +1071,7 @@ function(itc_add_executable name)
         target_compile_definitions(${name} PRIVATE ITC_NO_HARNESSES)
     endif()
 
-    # Our own copies of header-only libraries (A1 in docs/rexglue-removal.md),
+    # Our own copies of header-only libraries (A1 in docs/archived_docs/rexglue-removal.md),
     # included with their folder (<xxHash/xxhash.h>).
     target_include_directories(${name} PRIVATE thirdparty)
 
@@ -1099,7 +1099,7 @@ if(WIN32)
     target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
     target_sources(itc PRIVATE src/base/crash_log_win.cpp)
     # A symbol map beside the executable (not shipped), to name the offsets
-    # the crash logger and Event Viewer give (docs/windows.md, "Crash logs").
+    # the crash logger and Event Viewer give (docs/archived_docs/windows.md, "Crash logs").
     target_link_options(itc PRIVATE
         "LINKER:/MAP:$<TARGET_FILE_DIR:itc>/$<TARGET_FILE_BASE_NAME:itc>.map")
     if(ITC_COMPAT_CPU)
@@ -1113,7 +1113,7 @@ if(WIN32)
     endif()
 endif()
 
-# itcconfig, the settings window (docs/launcher.md): on Linux in Qt 6
+# itcconfig, the settings window (docs/archived_docs/launcher.md): on Linux in Qt 6
 # Widgets, built when Qt 6 is found; on Windows in plain Win32 (Windows 7
 # and later). SDL only for its key names.
 set(ITC_LAUNCHER_SOURCES launcher/config_file.cpp launcher/key_names.cpp)
@@ -1121,7 +1121,7 @@ if(WIN32)
     # The manifest (themed controls, dpi-aware, Windows 7 to 11, no
     # elevation) is embedded as written by itcconfig.rc, with the linker's
     # own manifest off: lld-link's merge of the two broke trustInfo, and
-    # Windows refused to start the program (docs/launcher.md).
+    # Windows refused to start the program (docs/archived_docs/launcher.md).
     add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.rc
         ${ITC_LAUNCHER_SOURCES})
     target_link_libraries(itcconfig PRIVATE SDL3::SDL3-static comctl32 shell32)
@@ -1145,11 +1145,11 @@ if(TARGET itcconfig)
 endif()
 
 # The coverage build (itc_coverage: which recompiled functions ran in play,
-# docs/coverage.md) instrumented the recompiled code, which isn't built since
+# docs/archived_docs/coverage.md) instrumented the recompiled code, which isn't built since
 # the rewiring's stage 5: no recompiled function runs. Its last list stays in
 # coverage/seen_in_play.txt.
 
-# The physics' unit tests (itc_unit_tests, docs/unit-tests.md): off by
+# The physics' unit tests (itc_unit_tests, docs/archived_docs/unit-tests.md): off by
 # default and left out of `all`; itc_recomp/tools/unit_tests.sh builds them
 # on their own in a build folder of their own instead.
 option(ITC_UNIT_TESTS "Add the physics' unit tests (itc_unit_tests)" OFF)
@@ -1158,12 +1158,12 @@ if(ITC_UNIT_TESTS)
 endif()
 
 # Decodes one XMA wave from a game bank with our FFmpeg (B2 in
-# docs/rexglue-removal.md; how to run it is at the top of the file). Not
+# docs/archived_docs/rexglue-removal.md; how to run it is at the top of the file). Not
 # built by default.
 add_executable(itc_xma_check EXCLUDE_FROM_ALL tests/xma_check.cpp)
 target_link_libraries(itc_xma_check PRIVATE itc_xma itc_avcodec)
 
-# Plays one movie through src/movies/ in real time (docs/native-movies.md; how
+# Plays one movie through src/movies/ in real time (docs/archived_docs/native-movies.md; how
 # to run it is at the top of the file). Not built by default.
 add_executable(itc_movie_check EXCLUDE_FROM_ALL tests/movie_check.cpp)
 target_link_libraries(itc_movie_check PRIVATE itc_movies)

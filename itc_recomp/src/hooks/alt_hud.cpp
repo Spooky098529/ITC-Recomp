@@ -226,7 +226,7 @@ ITC_REGS_STEP(AltHudRunMovie) {
 ITC_ALT_HUD(8220BBB0, AltHudMenuListRelease)
 ITC_ALT_HUD(82216C00, AltHudRunMovie)
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address, so each runs its register step directly (no dispatch entry).
 ITC_DIRECT_ENTRY(8220BF00) { hooks::AltHudMenuListPressedX(ctx); }
 ITC_DIRECT_ENTRY(82216C40) { hooks::AltHudSetUpGauges(ctx); }
@@ -242,7 +242,7 @@ ITC_DIRECT_ENTRY(82217690) { hooks::AltHudSetBrake(ctx); }
 ITC_DIRECT_ENTRY(822176E8) { hooks::AltHudSetSteering(ctx); }
 ITC_DIRECT_ENTRY(822178A0) { hooks::AltHudSetUpExtraGauges(ctx); }
 ITC_DIRECT_ENTRY(82217A30) { hooks::AltHudUpdateExtraGauges(ctx); }
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches call these by address too (round of 2026-11-28).
 ITC_DIRECT_ENTRY(82216B08) { hooks::AltHudPowerClass(ctx); }
 ITC_DIRECT_ENTRY(82217C70) { hooks::AltHudSetUp(ctx); }

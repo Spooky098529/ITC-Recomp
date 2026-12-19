@@ -2,7 +2,7 @@
 """Writes src/lifted/imports.h, the image's kernel and XAM imports declared
 (each a record of ours with its name, the key our answers are found by:
 src/imports/native_imports.h), and src/lifted/imports.cpp: a dispatch table entry for each of the
-image's import thunks (docs/rexglue-removal.md, "Before E1: the rewiring",
+image's import thunks (docs/archived_docs/rexglue-removal.md, "Before E1: the rewiring",
 stage 4), read from generated/default/itc_init.cpp's function mappings,
 whose names the records carry for diagnostics (--log_imports).
 
@@ -10,7 +10,7 @@ Native code that calls a kernel or XAM import by its thunk's address (the
 ports that call `kExCreateThread = 0x825DBBE4` and the like through their
 `Calls`) reaches it through lifted::Call like any other function: the
 entry runs the import through lifted::Import (our answer, or a log and a
-stop: E2 and E4 in docs/rexglue-removal.md).
+stop: E2 and E4 in docs/archived_docs/rexglue-removal.md).
 
 usage: import_entries.py
 """
@@ -31,7 +31,7 @@ def main():
         thunks = re.findall(r"\{ 0x([0-9A-F]{8}), (__imp__\w+) \}", f.read())
     thunks = sorted(set(thunks))
     lines = [
-        "// The import thunks' dispatch table entries (docs/rexglue-removal.md,",
+        "// The import thunks' dispatch table entries (docs/archived_docs/rexglue-removal.md,",
         "// \"Before E1: the rewiring\", stage 4): written by",
         "// itc_recomp/tools/import_entries.py. Don't edit it by hand: run the tool",
         "// again. A call to an import thunk's address runs the import through",
@@ -72,7 +72,7 @@ def main():
         "// again. Each is a record of ours with the import's name, known by its",
         "// address (`__imp__X`, the name the generated code gave the SDK's",
         "// function): the key lifted::Import finds our answer by",
-        "// (docs/rexglue-removal.md, \"E4: the plan\", step 3).",
+        "// (docs/archived_docs/rexglue-removal.md, \"E4: the plan\", step 3).",
         "",
         "#pragma once",
         "",

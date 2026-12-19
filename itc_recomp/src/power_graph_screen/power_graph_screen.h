@@ -1,5 +1,5 @@
 // The type 6 and 7 modes' power graph screen natively (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/power-graph-screen.md, the globals in docs/known-data.md):
 // the machine both modes register the same handlers for (UI movie 9 over
 // the car the player picked, its specs as texts, the graph itself drawn by

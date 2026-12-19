@@ -26,7 +26,7 @@ uint32_t Get(uint32_t pcr) {
 namespace {
 
 // RtlNtStatusToDosError for the statuses our code can pass (plug in data:
-// docs/rexglue-removal.md, "E4: the plan", step 2): the failures our
+// docs/archived_docs/rexglue-removal.md, "E4: the plan", step 2): the failures our
 // imports answer (src/threads/) and the file opens' (game_data/), with the
 // conversion's general rules; the rest come only from imports nothing of
 // ours answers, which stop the program. The numbers are the kernel's.

@@ -4,7 +4,7 @@
 // `--run_harnesses` names them ("all", or a comma-separated list such as
 // "time,strings"); they run once, from the first Input::Update, and the
 // game carries on. See "Checking with a harness" in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 //
 // Inputs and outputs go in a scratch area of guest memory below the stack
 // pointer (kScratchBytes at `data`), and each call runs with its stack below
@@ -63,7 +63,7 @@ struct Context {
 // value must match exactly. Mark a value as a float only when it's shown to
 // be one (f1, a vector's lanes, a field the code loads and stores as a
 // float); when unsure, compare it exactly. See "Comparing floats" in
-// docs/loops/b7-loop.md.
+// docs/archived_docs/loops/b7-loop.md.
 class Outputs {
  public:
   void Bytes(const std::vector<uint8_t>& bytes);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sends a test build to the Windows 7 runner (win7_runner.bat, docs/windows.md
+# Sends a test build to the Windows 7 runner (win7_runner.bat, docs/archived_docs/windows.md
 # "The Windows 7 runner") through the share, waits, and prints the result.
 #   ITC_WIN7_RUNNER=<the share's RUNNER folder, as mounted here>
 #   win7_job.sh <folder of the build's files> <seconds> <job name> [itc flags...]

@@ -2,7 +2,7 @@
 // 40 values are the sum of its bound devices' values (physical pads, or for
 // the "any pad" logical pad 4, logical pads 0-3), clamped. The pad lives in
 // guest memory; src/hooks/input_update.cpp gathers the devices' values and
-// stores the result. See "Logical pad" in docs/pause-menu-fix.md.
+// stores the result. See "Logical pad" in docs/archived_docs/pause-menu-fix.md.
 
 #pragma once
 

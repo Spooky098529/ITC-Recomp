@@ -206,7 +206,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821077A8) {
   lifted::original::c821077A8(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address (no dispatch entry).
 // RaceModeMember::RaceModeMember and MachineMember::MachineMember: r3 = the
 // object (left, as the originals leave it).
@@ -225,7 +225,7 @@ ITC_DIRECT_ENTRY(82152D28) {
   lifted::CallFromContext(ctx, 0x82152028);
 }
 
-// For the fallback originals (docs/missing-functions.md), this round's.
+// For the fallback originals (docs/archived_docs/missing-functions.md), this round's.
 // sub_82106A00 (the four 28-byte buffers destroyed): r3 = the object; r3 as
 // the last Free leaves it. Over the allocation layer and when each block is
 // its pages, else the original.

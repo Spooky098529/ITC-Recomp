@@ -1,5 +1,5 @@
 // The game modes and their state machines as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/game-modes.md, the layouts in docs/known-data.md: "game
 // mode", "race mode", "state machine", "transition"). The modes, their state
 // machines and the race overlays' list are guest data shared with the

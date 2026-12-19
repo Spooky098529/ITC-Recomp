@@ -1,4 +1,4 @@
-// The type 8 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 8 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type8-mode.md, the fields in
 // docs/known-data.md: "type 8 mode", "type 8 first screen and dialog"): the
 // mode's slots, its +32 interface, its first screen (Type8Screen0) and its

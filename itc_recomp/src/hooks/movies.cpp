@@ -3,7 +3,7 @@
 // --play_movies_with_ffmpeg. Slot 8 (Movie::Open, the library's player made
 // on a worker) is no longer called; slots 9 and 10 (the tick handler that
 // queues command 28, and the listener) stay recompiled. The callers read no
-// r3 but State's: the rest leave r3 as it came. See docs/native-movies.md.
+// r3 but State's: the rest leave r3 as it came. See docs/archived_docs/native-movies.md.
 
 #include "guest.h"
 #include "lifted/originals.h"
@@ -15,7 +15,7 @@
 
 ITC_FLAG_BOOL(play_movies_with_ffmpeg, true, "ITC",
               "Play the game's movies through our own FFmpeg and draw them with our renderer "
-              "(the movie class's slots, docs/native-movies.md) instead of through the movie "
+              "(the movie class's slots, docs/archived_docs/native-movies.md) instead of through the movie "
               "library linked into the game. Set at launch.");
 
 namespace mv = movies::movie;

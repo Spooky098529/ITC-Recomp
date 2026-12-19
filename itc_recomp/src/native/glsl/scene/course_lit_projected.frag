@@ -1,4 +1,4 @@
-// The course's lit materials (docs/shader-rework.md, step 3: the kind
+// The course's lit materials (docs/archived_docs/shader-rework.md, step 3: the kind
 // "lit_projected", pairs 2007-2013), pixel stage. A surface of one or two
 // textures, lit by the course's four point lights (diffuse and a
 // highlight), and, when the pass sets UseProjTex, by the light-space

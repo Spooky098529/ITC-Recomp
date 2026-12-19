@@ -1,7 +1,7 @@
 // The game's object attributes setup (sub_822970A8) natively: an adapter in
 // front of helpers::NamedObjectAttributes (src/helpers/object_attributes.cpp).
 // Its callers, the named event and timer creation (sub_82295E78, sub_825BA2B0),
-// stay recompiled: threads and sync are the core (docs/rexglue-removal.md).
+// stay recompiled: threads and sync are the core (docs/archived_docs/rexglue-removal.md).
 
 #include "guest.h"
 #include "hooks/native_entry.h"

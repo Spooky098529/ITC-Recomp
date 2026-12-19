@@ -391,7 +391,7 @@ ITC_BUILD_SCREEN(8219FE10, BuildScreenOpenStand)
 // play are SetUpStand (MoveStand and ChangeGroupOnStand never ran); their
 // register steps above are the harness's.
 
-// For the fallback originals (docs/missing-functions.md): the builds,
+// For the fallback originals (docs/archived_docs/missing-functions.md): the builds,
 // groups and stand levels' functions the lifted code calls by address.
 ITC_DIRECT_ENTRY(8219BFE8) { hooks::BuildScreenInitBuildList(ctx); }
 ITC_DIRECT_ENTRY(8219C078) { hooks::BuildScreenInitStandList(ctx); }

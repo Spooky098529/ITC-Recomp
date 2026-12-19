@@ -1,4 +1,4 @@
-// The course's route as plain C++ (B7 in docs/rexglue-removal.md; the
+// The course's route as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/track-route.md, the layout in
 // docs/known-data.md): the road as a graph of sections, each a run of
 // 84-byte slice records, and the route positions (two halfwords: a section

@@ -1,4 +1,4 @@
-// The action mappers as plain C++ (B7 in docs/rexglue-removal.md; the
+// The action mappers as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/action-mappers.md): one mapper per player
 // (2,896 bytes, vtable 0x82007F78) turning a logical pad's sticks and
 // triggers and its listener's buttons into 30 actions (ids 151-180), the
@@ -160,7 +160,7 @@ uint32_t Released(uint32_t mapper, uint32_t id);
 uint32_t AnalogValue(uint32_t mapper, uint32_t id, double* f1);
 // Slot 14 (sub_8210BA28): the u16 at +1072 + 2i.
 uint32_t AnalogRaw(uint32_t mapper, uint32_t id);
-// Delta time's camera stick (docs/delta-time.md, "Delta time fixes"): what
+// Delta time's camera stick (docs/archived_docs/delta-time.md, "Delta time fixes"): what
 // AnalogRaw(mapper, id) would answer were the mapper updated now (Update's
 // raw values and Analog's kinds and links) from its pad read fresh (the
 // sticks and triggers; the buttons as the tick's listener holds them), for a

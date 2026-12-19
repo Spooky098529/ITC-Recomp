@@ -1,6 +1,6 @@
 // Decodes one XMA wave from a game wave bank (.xwb) with our own upstream
 // FFmpeg's xma2 decoder (cmake/ffmpeg.cmake), the check for B2's step 1
-// (docs/rexglue-removal.md): prints the bank's duration, the frames the packet
+// (docs/archived_docs/rexglue-removal.md): prints the bank's duration, the frames the packet
 // headers count (audio/xma_packets.h) and the samples decoded, and writes a
 // 16-bit WAV to listen to. Build and run, from the repo root:
 //   cmake --build itc_recomp/out/build/linux-amd64-release --target itc_xma_check

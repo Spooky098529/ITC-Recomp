@@ -3,7 +3,7 @@
 // plain C++ over the same guest words the recompiled code uses (the TLS
 // indexes, the per-thread data, the lock table, the stream and handle
 // tables), one state for recompiled and native callers. By "B7's goal"
-// (docs/loops/b7-loop.md, the user's call, 2026-11-14) they call the kernel
+// (docs/archived_docs/loops/b7-loop.md, the user's call, 2026-11-14) they call the kernel
 // imports exactly as the originals do, through Calls (guest calls the
 // adapters make, src/hooks/c_runtime_core.cpp); only the imports wait for
 // the core.

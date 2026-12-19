@@ -31,7 +31,7 @@
 #include "scenery_lists/scenery_lists.h"
 
 ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
-              "A debugging aid for our car draws (docs/shader-rework.md, steps 4 and 5): their "
+              "A debugging aid for our car draws (docs/archived_docs/shader-rework.md, steps 4 and 5): their "
               "lights and material colors left black (their surfaces show black, to see which "
               "are ours)");
 
@@ -99,7 +99,7 @@ Keyed Resolve(uint32_t key) {
   return k;
 }
 
-// Blocks kept by their bytes (docs/shader-rework.md, step 6): a draw whose
+// Blocks kept by their bytes (docs/archived_docs/shader-rework.md, step 6): a draw whose
 // bytes a block holds already takes that block, so nothing is sent again
 // when the frame's order shifts; new bytes go into a block no draw has taken
 // for kUnusedFrames hand-overs, else a new one.
@@ -312,7 +312,7 @@ inline void ColorScalar(const uint8_t* p, uint8_t* o, bool w_one) {
   std::memcpy(o, f, 16);
 }
 
-// The same with SIMD (docs/simd-improvements.md, 3b): a vertex's element a
+// The same with SIMD (docs/archived_docs/simd-improvements.md, 3b): a vertex's element a
 // vector, bit for bit the scalar forms' (tested over all 65,536 halves and
 // every type and endian mode against the old Decode).
 #if defined(__SSE2__)

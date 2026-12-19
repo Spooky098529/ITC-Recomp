@@ -486,7 +486,7 @@ ITC_SCENE(820C9608, SceneUpdate)
 // sub_820C3DA0, CarScene::~CarScene sub_820C9110 and SceneAssets::Release
 // sub_820C4C80 (CarScene::Update's plain C++ calls their steps).
 
-// For the fallback originals (docs/missing-functions.md): the scene's
+// For the fallback originals (docs/archived_docs/missing-functions.md): the scene's
 // pieces through their register steps (r3 and r1 as the originals, r3 left
 // as they leave it; the original where the step declines).
 ITC_DIRECT_ENTRY(820C3C80) { hooks::SceneStartTeardownA(ctx); }

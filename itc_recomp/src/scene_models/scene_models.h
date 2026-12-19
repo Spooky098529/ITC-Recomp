@@ -1,4 +1,4 @@
-// The scene models' parts as plain C++ (B7 in docs/rexglue-removal.md; the
+// The scene models' parts as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/scene-models.md, the fields and globals in
 // docs/known-data.md): the parts' links, the records' defaults and copies,
 // the accessories' set's getter, the sound loads' callback and the car

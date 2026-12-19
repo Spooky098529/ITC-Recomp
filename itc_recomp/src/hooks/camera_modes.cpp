@@ -439,7 +439,7 @@ ITC_REGS_STEP(CameraModesStep82150A10) {
 
 // CameraPath::Request: r4 = the path buffer, r5 = the index; r3 = the
 // serial when a load was queued, else unchanged. Always natively (wave C of
-// docs/hot-path-host-order.md: the path file is host order once loaded, so
+// docs/archived_docs/hot-path-host-order.md: the path file is host order once loaded, so
 // its original, which read it in the 360's order, is retired; its fallback
 // never ran in play: the native heap and the archive's queue are on by
 // default, and the buffer's block is always a blob, which Buffer28::Free's
@@ -1606,7 +1606,7 @@ ITC_REGS_STEP(CameraModesStep82156CC0) {
 
 ITC_CAMERA_MODES_CONSTRUCT(82156CC0)
 
-// For the fallback originals (docs/missing-functions.md). (The camera
+// For the fallback originals (docs/archived_docs/missing-functions.md). (The camera
 // paths' direct entries, TrackRoute::SplinePoint 820AB6A0, Key::Value
 // 820AC178, Hermite::Basis 82293A48, CameraPath::RoutePoint 820ABDA8,
 // Curve::Evaluate 820AC060, Key::Vec3 820AC1D0 and CameraPath::Evaluate
@@ -1637,7 +1637,7 @@ ITC_DIRECT_ENTRY(82211708) {
 // Evaluate's frame where the port declines).
 ITC_DIRECT_ENTRY(82150960) { hooks::CameraModesStep82150960(ctx); }
 
-// For the fallback originals (docs/missing-functions.md): swarm unit 34's
+// For the fallback originals (docs/archived_docs/missing-functions.md): swarm unit 34's
 // shims (the stale originals round), so lifted code calls the ports.
 // Matrix::FromFloats: its register step.
 ITC_DIRECT_ENTRY(82090000) { hooks::CameraModesStep82090000(ctx); }

@@ -9,7 +9,7 @@
 #include "draws/draws.h"
 
 ITC_FLAG_BOOL(scene_test_draw, false, "ITC",
-              "A debugging aid (docs/shader-rework.md): a quad drawn into the main view "
+              "A debugging aid (docs/archived_docs/shader-rework.md): a quad drawn into the main view "
               "through our own draws' path, moving once a frame");
 
 namespace draws {

@@ -28,7 +28,7 @@ namespace harness {
 namespace {
 
 // The register steps of the file fix-ups whose adapters went once their
-// callers (CheckXmd, UiMovie::FixUpFile) were native (docs/loops/b7-loop.md,
+// callers (CheckXmd, UiMovie::FixUpFile) were native (docs/archived_docs/loops/b7-loop.md,
 // "Removing an adapter"): the cases run the plain C++ through these, against
 // the recompiled versions.
 void NativeIsXmd(PPCContext& ctx, uint8_t* base) {

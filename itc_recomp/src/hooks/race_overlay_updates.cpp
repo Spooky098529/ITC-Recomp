@@ -56,7 +56,7 @@ ITC_NATIVE_ENTRY(8212C6D0, ITC_FLAG(native_race_overlays)) {
 }
 
 // The effects' updates and recordings that were lifted until wave C of the
-// hot-path host order (docs/hot-path-host-order.md): the same registers
+// hot-path host order (docs/archived_docs/hot-path-host-order.md): the same registers
 // their lifted bodies took, r3 and f1 left as they leave them.
 // LightSprite::Update and ModelSprite::Update (slot 4): r3 = the effect.
 ITC_NATIVE_ENTRY_ALWAYS(8211E8C0) {

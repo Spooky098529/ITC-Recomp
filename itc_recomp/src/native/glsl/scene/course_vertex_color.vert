@@ -1,4 +1,4 @@
-// The course's vertex-colored materials (docs/shader-rework.md, step 3:
+// The course's vertex-colored materials (docs/archived_docs/shader-rework.md, step 3:
 // the kind "vertex_color", the game's shader pairs 2000-2006): no normal, no
 // lights. Places the vertex by the pass's view-projection (the course's
 // world is the identity) and hands the pixel stage its texture

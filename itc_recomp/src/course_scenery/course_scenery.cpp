@@ -191,7 +191,7 @@ void SetVisible(uint32_t object, uint32_t on) {
   }
   // Not the game's: the store left out when nothing changes. The loader
   // thread's MarkLoaded writes the same word; a store of the value read just
-  // before it ran would wipe out its loaded bit (docs/arm-port.md). Memory
+  // before it ran would wipe out its loaded bit (docs/archived_docs/arm-port.md). Memory
   // ends up the same.
   if (flags != old) {
     Object(object).set_flags(flags);
@@ -212,7 +212,7 @@ void SetExpiring(uint32_t object, uint32_t on) {
   }
   // Not the game's: the store left out when nothing changes. The loader
   // thread's MarkLoaded writes the same word; a store of the value read just
-  // before it ran would wipe out its loaded bit (docs/arm-port.md). Memory
+  // before it ran would wipe out its loaded bit (docs/archived_docs/arm-port.md). Memory
   // ends up the same.
   if (flags != old) {
     Object(object).set_flags(flags);

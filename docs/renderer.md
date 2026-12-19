@@ -1,0 +1,446 @@
+# The renderer
+
+The game draws through a renderer of our own: a regular PC renderer over a
+small graphics API of ours, `gpu::Backend`, with a Vulkan 1.3 backend
+(every platform) and a Direct3D 11 backend (Windows only). The game logic
+keeps building its frame the way it always has. Its frame passes, camera
+passes and post effects set targets, clear, resolve and queue chunks in its
+render queue. What it records, though, is our own pass lists and draw lists
+(`src/draws/`), not 360 commands. The render thread walks the queue in the
+game's order and draws those lists into render targets of its own. Every
+shader is hand-written GLSL. Render targets are GPU images at the game's
+size times a resolution scale, and a resolve becomes a GPU copy or draw into
+the destination texture's image. There's no EDRAM, no 360 command list, no
+command replay and no translated game shader. The frame ends as one
+1280x720 (times the scale) RGBA16F image. That image is shown through an
+optional Xbox gamma table and fitted into the window with black bars.
+
+## Where it lives
+
+| Path | What |
+|---|---|
+| `itc_recomp/src/gpu/backend.h` | `gpu::Backend`, the API the renderer calls; `gpu/types.h` its types |
+| `itc_recomp/src/gpu/vulkan/` | The Vulkan backend (`backend.*`), its functions loaded at run time through SDL (`functions.*`, our own Vulkan-Headers, no Vulkan library at build time) |
+| `itc_recomp/src/gpu/d3d11/` | The D3D11 backend (`backend.*`) and its submit thread (`submit_thread.*`): see [d3d11-backend.md](d3d11-backend.md) |
+| `itc_recomp/src/gpu/block_arena.*` | Uniform blocks as slots of one host-visible arena (Vulkan) |
+| `itc_recomp/src/gpu/frame_time_log.*` | `--log_gpu_frame_time`, `--log_frame_costs` |
+| `itc_recomp/src/native/renderer.cpp` | `Renderer`: the window, the backend's choice and set-up, the resolution scale, frame begin and end, dumps, the 5-second stats; the renderer's flags |
+| `itc_recomp/src/native/passes.cpp` | `Passes`: targets per game surface, clears, resolves, tiling, movies, the shown image, gamma, dumps; `--msaa`, `--xbox_gamma` |
+| `itc_recomp/src/native/scene/frame.cpp` | Applies a pass list's ops (targets, viewport, clears, resolves, tiling, a movie's frame) to the renderer's state |
+| `itc_recomp/src/native/scene_draws.*` | Our draws on the render thread: the frame's packet applied (blocks, meshes) and a draw list drawn (see [draws.md](draws.md)) |
+| `itc_recomp/src/render/state.*` | The renderer's own state between draws: render states, bound targets, viewport, scissor, sampler stages |
+| `itc_recomp/src/draws/frame/` | Game thread: the frame's structure recorded as pass lists (`draws::frame::Chain`) |
+| `itc_recomp/src/draws/` | Game thread: the packet of blocks, meshes and draw lists, per system ([draws.md](draws.md)) |
+| `itc_recomp/src/native/textures.*`, `layer_arrays.*`, `texture_layers.*` | Textures and resolve destinations ([textures.md](textures.md)) |
+| `itc_recomp/src/native/glsl/` | The renderer's own shaders (`resolve.*`, `movie.frag`, `gamma.comp`, `blit.frag`, `swizzle.frag`, `id.frag`) and the draws' (`scene/`); compiled headers `native/generated_*.h` ([shaders.md](shaders.md)) |
+| `itc_recomp/src/native/disk_cache.cpp` | `cache/` next to the executable |
+| `itc_recomp/src/native/gpu_memory.h` | The renderer's running count of GPU memory |
+| `itc_recomp/src/frame_pacing/` | The 30 Hz tick, render-only passes, `--max_fps`, `--delta_time` (`time_step.*`); the main and render threads' hand-off (`renderer_hooks.cpp`) |
+| `itc_recomp/src/app_start_up/scene_target.cpp` | The game's 3D view surfaces (`--hdr`) |
+| `itc_recomp/src/scene_target/`, `post_effects/` | The game's scene target passes and post effects, recorded as pass lists (`--motion_blur` in `post_effects/record.cpp`) |
+| `itc_recomp/src/app/hotkeys.cpp`, `native/app_window.cpp` | The fullscreen toggle and the window's title |
+
+## How a frame goes
+
+### Threads
+
+- **Main thread (game logic).** It runs the game's main loop. Each pass
+  posts an Update and a Draw. On a logic pass the Update ticks the game.
+  The Draw runs the game's draw code, which writes this frame's packet
+  (`draws::`: block updates, meshes, draw lists, pass lists) and hands
+  chunks to the render queue. At the end of the pass,
+  `FrameDriver::WaitForFrame` (`frame_pacing/renderer_hooks.cpp`) hands the
+  packet over (`draws::HandOver`), waits for the frame in flight, and then
+  paces the next pass (see "Frame pacing").
+- **Render thread (the game's own thread, named "render thread").**
+  `Renderer_ThreadLoop` waits for the main thread's tick-done event, then
+  draws exactly one frame: `Renderer_OnReplayStart` takes the packet,
+  `FrameDriver::DrawFrame` runs the game's frame driver, and
+  `Renderer_EndFrame` ends and presents the frame. The game's 2-vblank wait
+  isn't there.
+- **D3D11 submit thread** (D3D11 with `--d3d11_submit_thread`, on): the
+  render thread records the frame's context calls and this thread makes
+  them ([d3d11-backend.md](d3d11-backend.md)).
+
+The main thread records frame N+1 while the render thread draws frame N.
+The GPU has two frames in flight (`kFramesInFlight = 2`). `BeginFrame`
+waits until its slot's earlier frame is done.
+
+### The renderer's start
+
+The renderer starts on the first thing it's asked to draw (the render
+queue, the front buffer resolve or a movie frame). `Renderer::Init` picks
+the backend, opens the window on the main thread (SDL's window calls
+belong there) and works out the resolution scale. Then it sets up `Passes`:
+the shown image, 1x1 white and zero placeholder textures, the texture
+cache and the layer arrays. It also opens the disk cache. If any of that
+fails, the log says "couldn't start; continuing without it" and the game
+runs with nothing drawn.
+
+### Inside a frame
+
+1. `RenderQueue::Replay` (`graphics/render_queue.cpp`), called by the
+   game's frame driver, calls `render::DrawQueue`. The name "Replay" is the
+   game function's; nothing replays 360 commands.
+2. `Passes::DrawQueue` takes the packet's places for that queue. It sorts
+   them as the game's render queue did (bucket, then key, then sequence)
+   and draws each chunk's lists in order.
+3. `Passes::DrawSceneList` handles each list:
+   - A **pass list** (`draws::PassOp`, recorded by `draws::frame::Chain`) is
+     applied by `scene_frame::Apply`. Each op does the work of one of the
+     game's old commands: render and sampler states, render and depth
+     targets, saving and restoring the bound set, viewport, scissor, blend
+     control, clear, resolve, begin and end tiling, and a movie's frame.
+     Shader and constant ops are recorded but nothing reads them.
+   - A **draw list** is drawn into the bound targets. It gets a pass over
+     the bound color and depth targets (begun only when they change), the
+     viewport from the game's states (scaled, without the game's half pixel
+     when the viewport transform is on), a scissor over the whole target,
+     and the depth bias from the game's states. `SceneDraws` then draws the
+     list (see [draws.md](draws.md)). A list marked for the main view
+     (`draws::Target::kMainView`) is drawn only into the 3D view's target.
+     A list is drawn at most once a frame.
+4. The game's video output calls the front buffer resolve
+   (`hooks/video_output.cpp` -> `Renderer_FrontBufferResolve`). It records
+   which target is the frame and how big the front buffer is.
+5. `Passes::EndFrame` copies the frame into the shown image. A
+   single-sample target is blitted. A multisampled target in the shown
+   format is resolved. If there was no front buffer resolve this frame, the
+   shown image is cleared to dark blue. `--xbox_gamma` is applied next, and
+   then any dump is recorded.
+6. `Backend::EndFrame` fits the shown image into the swapchain image (a
+   linear blit, with black bars where the aspect ratios differ) and
+   submits. The frame's uploads go in a command buffer submitted before the
+   frame's own. Then it presents.
+
+### Render targets
+
+Each game surface gets its own target. The key is the surface object, its
+size, its MSAA, the format it's drawn in, and whether it was made while
+tiling (`Passes::State::GetTarget`). The surface's words (pitch, MSAA,
+format, size) are read from the object `graphics::CreateSurface` made. The
+EDRAM base is read only for the logs. A target is cleared to zero color
+(depth 1.0) when it's made.
+
+Formats (`ColorFormat`):
+
+| Game format | Drawn as |
+|---|---|
+| 8_8_8_8, 8_8_8_8_GAMMA | `R8G8B8A8Unorm` |
+| 2_10_10_10 (and AS_10_10_10_10) | `A2B10G10R10Unorm` |
+| 2_10_10_10_FLOAT (7e3), 16_16_16_16, 16_16_16_16_FLOAT | `R16G16B16A16Float` |
+| 16_16, 16_16_FLOAT | `R16G16Float` |
+| 32_FLOAT, 32_32_FLOAT | `R32Float`, `R32G32Float` |
+| every depth surface (24_8, 24_8_FLOAT) | `D32FloatS8Uint` |
+
+Other formats aren't drawn (no target).
+
+**The 3D view.** The scene target (`SceneTarget::SceneTarget`,
+`app_start_up/scene_target.cpp`) is 1280x720. The 360 drew it at 1024x576
+and upscaled it. It's the game's 7e3 float format, drawn as RGBA16F, or
+the game's 8-bit format with `--hdr=false`, and it has 2x MSAA.
+`SceneTarget::RecordPasses` resolves it and draws it over the frame one to
+one, with no upscale. The HUD is then drawn on top of the 8-bit frame.
+
+**Clears** take the whole target. The game's clear rectangles are counted
+but not used.
+
+**Predicated tiling** (the menus' 3D pictures) is drawn whole, not tile by
+tile. A target made while tiling is as large as all the tiles together
+(each side at most 8192). `EndTiling` makes one resolve of all of it.
+
+### MSAA
+
+The game draws some surfaces with MSAA: 2x for the 3D view; 4x for the
+rear-view mirror, the paint's reflection map, the minimap's outline and
+the menus' tiled pictures. `--msaa` (`game` by default) keeps those counts
+or replaces them for every surface the game draws with MSAA: `off`, `2x`,
+`4x` or `8x`. Surfaces without MSAA stay at one sample. `TargetSamples`
+caps the count at what the GPU takes for both the target's format and the
+depth format (`Backend::MaxSamples`), so color and depth always match, and
+logs a warning when it caps. D3D11 at feature level 10_0 has no
+multisampled depth ([d3d11-backend.md](d3d11-backend.md)). The 3D view is
+recognized by the game's MSAA value and pitch, never by the sample count.
+
+### Resolves
+
+`Passes::State::Resolve` takes the game's resolve flags (the XDK's
+D3DRESOLVE layout: bits 0-1 the render target, 0x4 depth, 0x100 and 0x200
+clear afterwards, bits 26-31 a signed exponent bias). The destination is
+the texture's own image in the texture cache, made at the source target's
+scale (`TextureCache::GetResolveDestination`, see
+[textures.md](textures.md)). Two paths:
+
+- **Hand-over** (`--native_renderer_hand_over_resolves`, on). A whole-image
+  copy from a single-sample target with compatible components doesn't
+  copy anything. The target's image becomes the destination texture's
+  image, and the target draws on into the image the destination held
+  before (or into a new one). The readers make up for what the copy would
+  have done: a red/blue swap through the view's swizzle, and the exponent
+  bias or a clamp through a reader scale. A depth target can be handed
+  over too, into an R32F destination with no bias, if the depth format can
+  be filtered. If the target is drawn into or read again before a clear
+  while the destination still holds its old image, that image is copied
+  back first (`RestoreContents`).
+- **Resolve draw** (`Backend::DrawResolve`, `glsl/resolve.*`; the
+  multisampled source as `resolve_ms`). This path takes the source
+  rectangle into the destination point and averages any sample count. It
+  also applies the exponent bias, swaps red and blue when the
+  destination's swizzle asks for it, and clamps when a normalized
+  destination is kept as floats.
+
+Resolves into a mip level or a volume slice (`level_or_slice`) are skipped
+and counted.
+
+### The shown image, gamma and motion blur
+
+- **The shown image** is `R16G16B16A16Float`, 1280x720 times the scale
+  (`kShownWidth`, `kShownHeight`).
+- **`--xbox_gamma`** (`off` by default): `hdtv` or `power` runs the shown
+  image through the 360 video output's gamma table for that kind of display
+  (`native/xbox_gamma_table.h`, 256 entries out of 1023, the same for R, G
+  and B). This is a compute pass, `glsl/gamma.comp` (`Backend::ApplyGamma`).
+  `off` is a PC monitor: no change. It's skipped on D3D11 at feature level
+  10_x, which has no compute shaders.
+- **`--motion_blur`** (on): when false, the motion blur's full-screen quad
+  is left out (`post_effects/record.cpp`) and so are the velocity pass's
+  scene draws (`draws/shadows/shadows.cpp`); its clear and the two resolves
+  around it are still recorded. The glow is always drawn.
+- **Movies** (FFmpeg's frames, see [movies.md](movies.md)) are uploaded as
+  three planes (Y, U, V) into per-frame images. `Backend::DrawMovie`
+  (`glsl/movie.frag`, BT.709) draws them over the bound target's top-left
+  1280x720 game pixels.
+
+## Frame pacing
+
+The game logic runs at 30 ticks a second (`frame_pacing::kTickPeriod`). An
+accumulator of real time decides each main-loop pass
+(`TimeStep_WaitForPass`, `frame_pacing/time_step.cpp`):
+
+- **In races.** When a tick is due, the next pass is a logic pass. When the
+  `--max_fps` frame slot comes first, the pass is render-only: its Update
+  messages are skipped and the game's Draw runs again without moving the
+  game on. An overdue tick always goes first. A backlog of more than a tick
+  (a loading screen) is dropped, not caught up.
+- **In menus.** Every pass is a logic pass at 30 fps. `--skip_intro`
+  releases ticks without waiting until the first race.
+
+Without `--delta_time` (off by default), a render-only pass draws the same
+game state again, so above 30 fps the tick's frame is repeated. With
+`--delta_time`, the race simulation steps every pass by `GetTimeDelta()`
+([delta-time.md](delta-time.md)).
+
+- `--max_fps` (code default `0`, unlimited; `itc.toml` ships `144`) caps
+  the passes and so the frames. On Windows the wait sleeps on a
+  high-resolution waitable timer and spins the last millisecond (2 ms with
+  the 1 ms system timer before Windows 10 1803). The compat build yields
+  instead of spinning.
+- `--vsync` (off): each frame waits for a refresh of its own. On Vulkan
+  that's FIFO with 2 swapchain images. Without vsync, Vulkan takes MAILBOX,
+  then IMMEDIATE, then FIFO, with 4 images (`--swapchain_images` overrides
+  the count). D3D11 uses a sync interval of 1.
+- `--log_fps` logs `fps <n> ticks/s <n> (late <n>, grid restarts <n>)` once
+  a second. A race shows 30 ticks/s.
+
+## Resolution, fullscreen and the window
+
+- **The window** is made on the main thread by `CreateWindowOnMainThread`
+  (`native/renderer.cpp`). It's resizable and high-DPI
+  (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, so the size is in real pixels under
+  desktop scaling), and titled `itc <version>` (`native/app_window.cpp`).
+  It's the app's only window: its key presses go to the hotkeys and the
+  keyboard controls ([input.md](input.md)). `--video_driver` picks SDL's
+  video driver (for example `wayland` or `x11`).
+- **`--width`, `--height`** (`0`): the window's size in pixels. Set one and
+  the other follows at 16:9. With neither, the window is 1280x720.
+- **`--fullscreen`** (code default `true`; `itc.toml` ships `false`):
+  borderless at the desktop's mode. With `--width`/`--height` the game
+  draws at that size and the frame is scaled to the screen.
+- **`--exclusive_fullscreen`** (`false`): fullscreen switches the display
+  mode instead, to `--width`/`--height` (or the screen's own size) at its
+  highest refresh rate, or the closest mode SDL finds. The mode stays set
+  on the window, so the `toggle_fullscreen` hotkey (F11, Alt+Return)
+  uses it too. On Wayland the compositor scales instead.
+- **`--capture_mouse`** (`false`): SDL's relative mouse mode (the cursor is
+  hidden and kept inside the window).
+- **The resolution scale** (`ResolutionScale`) is set once at start:
+  min(width / 1280, height / 720). The size used is the window's pixels
+  (the swapchain's size), or `--width`/`--height` in borderless fullscreen
+  with a size given. The scale is capped so that 1280 times it fits the
+  device's largest image (`MaxImageSize`: 8192 at D3D11 feature level
+  10_x). Every target and resolve destination is its game size times the
+  scale. Viewports, resolve rectangles and the depth bias slope are scaled
+  and rounded to whole pixels.
+- **Black bars**: the shown image keeps 16:9 inside any swapchain size
+  (`FitOffsets` in `gpu/vulkan/backend.cpp`, with its counterpart in the
+  D3D11 backend). A resize remakes the swapchain before the next present.
+  On Wayland the resize comes from SDL's pixel-size event.
+
+## The backends
+
+`gpu::Backend` (`gpu/backend.h`) is what the renderer's logic asks of the
+graphics API: images, buffers, views, samplers, shaders, pipelines (made on
+first use and kept), texture sets, uniform blocks kept on the GPU,
+passes, dynamic state, draws, copies, clears, blits, resolves, uploads,
+the present, and the renderer's own passes (resolve, movie, gamma, draw
+IDs). `src/native/` holds only this interface and `gpu::` types.
+
+- **Vulkan** (`gpu/vulkan/`): needs Vulkan 1.3 with dynamic rendering.
+  It's loaded at run time through SDL. The swapchain prefers
+  `B8G8R8A8_UNORM` or `R8G8B8A8_UNORM`. Uniform blocks are slots in one
+  host-visible arena bound as dynamic uniform buffers
+  (`gpu::BlockArena`): a block that changes gets one slot per frame in
+  flight plus one, and an update writes the next slot. The pipeline cache
+  is kept in `cache/`. `--native_renderer_validation` turns on the
+  validation layer if it's installed.
+- **Direct3D 11** (`gpu/d3d11/`, `--renderer=d3d11`, Windows only, no
+  fallback from Vulkan): feature levels 11_1 down to 10_0, the Windows 7
+  paths and the submit thread. See [d3d11-backend.md](d3d11-backend.md);
+  its flags (`--d3d11_*`, `--log_present_timing`, `--log_d3d11_stalls`)
+  are listed there. `--renderer=d3d11` anywhere but Windows logs a warning
+  and uses Vulkan.
+
+## Flags and settings
+
+Player settings (also in `itc.toml`, see [settings.md](settings.md)), with
+the code's defaults:
+
+| Flag | Default | What |
+|---|---|---|
+| `--renderer` | `vulkan` | `vulkan` or `d3d11` (Windows) |
+| `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
+| `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
+| `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |
+| `--capture_mouse` | `false` | Hide and keep the cursor in the window |
+| `--vsync` | `false` | A refresh per frame |
+| `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited |
+| `--delta_time` | `false` | The race simulation stepped every frame |
+| `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
+| `--hdr` | `true` | The 3D view in float (false: 8-bit) |
+| `--motion_blur` | `true` | The motion blur's quad and its velocity pass's draws |
+| `--xbox_gamma` | `off` | `off`, `hdtv`, `power` |
+| `--texture_filtering`, `--filter_ui_sprites`, `--ui_sprite_filter` | `16x`, `true`, `bilinear` | See [textures.md](textures.md) and [draws.md](draws.md) |
+
+Other renderer flags:
+
+| Flag | Default | What |
+|---|---|---|
+| `--native_renderer_disk_cache` | `true` | Shaders and pipelines kept in `cache/` next to the executable |
+| `--native_renderer_hand_over_resolves` | `true` | Hand-over instead of a copy (above) |
+| `--swapchain_images` | `0` | Vulkan swapchain images (0: 2 with vsync, else 4) |
+| `--video_driver` | empty | SDL video driver |
+
+## Debugging and logging
+
+All of these are off or empty by default.
+
+**Frame dumps** (`--native_renderer_dump=<dir>`). Each dump goes into
+`<dir>/<n>/` as PFM files (little-endian float RGB, rows bottom to top):
+
+- `shown.pfm`: the shown image.
+- `resolve_<i>_<address>_format<f>.pfm`: each of the frame's resolve
+  destinations.
+- `hide_memory.pfm`, then `hide_resolved.pfm`: the next frames, with every
+  texture loaded from memory replaced by a placeholder, and then every
+  resolve destination.
+
+A dump starts automatically 600 frames into a race (a frame with at least
+20 resolves counts as a race frame), and again whenever a file named `now`
+appears in `<dir>`. The game waits while a dump is written.
+
+- `--native_renderer_dump_at_tick=<t>`: dump at that race tick instead
+  (counted as `--state_digest` counts), so builds and backends dump the
+  same moment.
+- `--native_renderer_dump_every=<s>`: only `shown.pfm`, every that many
+  seconds of a race.
+- `--tick_replay_dump_frames=<n>`: instead of the timed dump, the shown
+  image of `n` frames in a row, written to `<dir>/<n>/sequence/frame_<i>_tick_<t>.pfm`.
+- `itc_recomp/tools/pfm_to_png.py <dir>` turns them into PNGs.
+  `itc_recomp/tools/compare_pfm.py a.pfm b.pfm` gives the mean difference
+  and the share of pixels that differ.
+- Attract races put a random sepia or gray filter on the screen. Run them
+  with `--replay_filters=false` so frames compare
+  (`itc_recomp/tools/attract_race.sh` passes it).
+
+**Showing other images.** `--native_renderer_show_resolve=<n>` shows the
+frame's nth resolve destination instead of the frame. Every 1,200 frames
+the log lists the frame's resolves by index ("this frame's resolves").
+
+**Logs** (most need `--log_level=info`, the code's default; `itc.toml`
+ships `off`):
+
+- Every 5 s, always: frames presented a second and skipped (no swapchain
+  image), targets, clears, resolves (handed over, copied back, skipped),
+  tilings, and the texture cache's counts.
+- Always: a "long frame" line for any present 40 ms or more after the last,
+  with the textures, shaders and pipelines made in that frame. Each target,
+  resolve pair, tiling and hand-over that makes a new image is logged once.
+- `--log_memory_use`: every 5 s, the renderer's GPU memory count, plus the
+  resident memory by block and the process's resident set
+  ([memory.md](memory.md)).
+- `--log_gpu_memory`: every 5 s, the renderer's GPU memory count by kind,
+  with views, samplers, descriptor pools and pipelines.
+- `--log_gpu_frame_time`: the GPU's time a frame (timestamp queries), mean
+  and worst, once a second.
+- `--log_frame_times`: every 2 s, where frame time goes (logic and
+  render-only work, the wait for the render thread, the frame cap, the
+  render thread's draw and CPU time, the present).
+- `--log_render_phases`: CPU cycles a frame in each phase of the render
+  and main threads (`debug/render_phases.h`).
+- `--log_frame_costs`: once a second, each frame's kind and its time on
+  the render thread, the submit thread and the GPU.
+- `--log_slow_frames`: in races, frames much slower than their neighbors,
+  with what the threads did.
+- `--log_thread_cpu`: each busy thread's CPU use every 2 s.
+- `--log_bind_repeats` (Vulkan): draws that repeat the previous draw's
+  bindings, and the driver's time in each kind of call.
+- `--log_samplers`: each distinct sampler our draws use, once.
+- `--log_uploads`: what the game thread sends the GPU through `draws::`.
+
+**Other aids:**
+
+- `--native_renderer_serialize`: waits for the GPU to be idle as each
+  frame begins, so no two frames are in flight.
+- `--native_renderer_base_level_only`: samples only each texture's first
+  mip level.
+- `--native_renderer_validation`: the Vulkan validation layer (or the D3D11
+  debug layer).
+- The draws' own aids (`--scene_test_draw`, `--scene_*_draws_black`,
+  `--scene_course_draws_only`, `--scene_post_draws_skip`,
+  `--scene_check_mesh_updates`) are in [draws.md](draws.md).
+- Don't use `--native_renderer_verify_textures`: it breaks rendering.
+- How to measure speed (uncapped runs, `profile_render_thread.sh`) is in
+  [performance.md](performance.md) and [testing.md](testing.md).
+
+## GPU memory
+
+Measured 2026-12-19 in attract races at 1280x720 with the defaults, from
+amdgpu's per-process count (`/proc/<pid>/fdinfo`, `drm-memory-*`): about
+408 MiB of VRAM and 82 MiB of GTT, ~490 MiB in all. The renderer's own
+count (the "GPU memory:" line, `native/gpu_memory.h`) says only ~335 MB.
+It leaves out the course's and cars' mesh buffers and the uniform blocks,
+and its count of resolve destinations can go negative.
+
+## What's left and known limits
+
+- The resolution scale doesn't follow a resized window or a fullscreen
+  toggle while the game runs. The window changes, and the frame is scaled
+  into it.
+- Resolves into a mip level or volume slice aren't done (skipped,
+  counted). Clear rectangles clear the whole target.
+- Menus run at 30 fps. Without `--delta_time`, races show a new picture
+  only on each 30 Hz tick, whatever `--max_fps` is.
+- The 3D view is still resolved and copied over the frame before the HUD:
+  its samples are averaged and its float color goes into the 8-bit frame.
+  Drawing it straight into the frame would remove a resolve and an image
+  per scale.
+- Leftovers in the code from the 360 command replay: the names `Replay`,
+  `kRenderReplay` and `tick_replay_dump_frames` remain. `native/buffers.*`
+  still tracks physical-memory writes for the texture cache.
+- Known visual issues: [known-issues.md](known-issues.md).
+
+History: how the renderer grew (the emulated GPU, the command replay, the
+vertex arena, the translated shaders, the earlier resolution work) is in
+`docs/archived_docs/native-renderer.md`, `pc-renderer.md`,
+`shader-rework.md`, `shader-rework-step5-frame.md`, `unlocked-res.md` and
+`gpu-functions.md`.

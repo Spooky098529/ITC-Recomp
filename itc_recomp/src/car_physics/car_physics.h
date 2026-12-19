@@ -1,4 +1,4 @@
-// The car physics as plain C++ (B7 in docs/rexglue-removal.md; the
+// The car physics as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/car-physics.md): the rigid body, the
 // vehicle's physics step and the collision world. The objects are guest
 // objects shared with the recompiled code, so these work on guest memory,

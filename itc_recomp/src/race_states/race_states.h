@@ -1,5 +1,5 @@
 // The race's states and the race's progress as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/race-states.md): the race mode's state machine at +107168
 // (RaceStates::, its handlers) and the race's progress at [0x826D82E8]
 // (RaceProgress::, 7,248 bytes: four racer slots of 536 bytes from +40, the

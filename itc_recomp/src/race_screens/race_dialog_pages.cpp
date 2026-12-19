@@ -1,7 +1,7 @@
 // The confirm dialog's save pages and the replay save functions they call
 // (docs/functions/race-screens.md, save-interface.md): see
 // race_dialog_pages.h. Never seen in play: ported so RaceDialog::Update's
-// dispatch by address finds them (docs/known-issues.md, "Calls by address
+// dispatch by address finds them (docs/archived_docs/known-issues.md, "Calls by address
 // with no dispatch entry").
 
 #include "race_screens/race_dialog_pages.h"

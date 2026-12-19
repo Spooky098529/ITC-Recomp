@@ -4,7 +4,7 @@
 // RtlUnicodeToMultiByteN) are answered the SDK's way: bytes widened as they
 // are, characters above 255 narrowed to '?'. UTF-8 goes through the game's
 // own converters. src/hooks/strings.cpp is the adapter. See B6 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

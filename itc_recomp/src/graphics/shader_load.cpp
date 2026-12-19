@@ -88,7 +88,7 @@ uint64_t LoadShaders(uint32_t device, uint64_t mask, uint32_t scratch) {
   // The vertex shader isn't patched for the declaration (the original's
   // patch in place or in a copy, sub_822AE340 and sub_822AEBF0): the
   // renderer takes the fetches' fields from the declaration and the strides
-  // (docs/pc-renderer.md, step 2). What stays is the declaration's id (the
+  // (docs/archived_docs/pc-renderer.md, step 2). What stays is the declaration's id (the
   // renderer keys its shader lookups by it) and the strides loaded.
   if (differs) {
     // The original remaps the vertex shader's exports to the pixel shader's

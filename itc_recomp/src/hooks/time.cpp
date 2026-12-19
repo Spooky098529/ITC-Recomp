@@ -1,7 +1,7 @@
 // The game's time functions natively: adapters in front of src/helpers/time.cpp.
 // The time zone comes from the console's settings as the SDK answered them
 // (src/helpers/console_settings.h; the game's sub_8229B440, B5 in
-// docs/rexglue-removal.md). GetLocalTime works out the bias (the game's
+// docs/archived_docs/rexglue-removal.md). GetLocalTime works out the bias (the game's
 // sub_82297678, no longer called) itself.
 
 #include "guest.h"

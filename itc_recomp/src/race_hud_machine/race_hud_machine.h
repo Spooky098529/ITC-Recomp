@@ -1,4 +1,4 @@
-// The race HUD machine natively (B7 in docs/rexglue-removal.md; the
+// The race HUD machine natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/race-hud-machine.md): one of the race
 // mode's state machines (race mode + 128664, RaceHudMachine::), whose
 // handlers drive the race HUD and the in-race screens' holder

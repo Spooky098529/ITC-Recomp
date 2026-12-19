@@ -1,4 +1,4 @@
-// Vulkan, loaded at runtime through SDL (see docs/native-renderer.md): no
+// Vulkan, loaded at runtime through SDL (see docs/archived_docs/native-renderer.md): no
 // Vulkan library at build time, only the headers.
 
 #pragma once

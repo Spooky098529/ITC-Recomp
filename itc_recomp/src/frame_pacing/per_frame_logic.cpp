@@ -477,7 +477,7 @@ std::vector<uint8_t> g_overlay_cameras;  // as of the logic pass's overlays
 // (kept from pass to pass rather than allocated on each).
 std::vector<uint8_t> g_overlay_cameras_current;
 
-// Delta time (docs/delta-time.md, step 3b; only with --delta_time). The car
+// Delta time (docs/archived_docs/delta-time.md, step 3b; only with --delta_time). The car
 // overlays place their children on the tick (CarOverlays::Update, logic
 // passes only), while the cars move on every pass. On a render-only pass
 // that stepped, the recording moves what follows a car to this pass and puts
@@ -939,7 +939,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821594B8) {
 // race overlays: the light trails behind headlights and tail lights) and
 // single sprites (sub_821281A8: the marker above opponents), recorded as the
 // game leaves them (frame interpolation's blend of their corners went with
-// the replay, docs/shader-rework.md).
+// the replay, docs/archived_docs/shader-rework.md).
 namespace {
 // The recorders' work: their plain C++ (src/sprites/world_sprites.h). With
 // --native_world_sprites off the originals would record into the 360

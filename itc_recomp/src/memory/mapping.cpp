@@ -62,7 +62,7 @@ bool Map() {
   ITC_LOG_INFO("memory: heap at {}, image at {}, physical at {}",
                static_cast<void*>(g_heap), static_cast<void*>(g_image),
                static_cast<void*>(g_physical));
-  // The handles' table (docs/e5-native.md step 3; handles.h).
+  // The handles' table (docs/archived_docs/e5-native.md step 3; handles.h).
   SetUpHandles();
   return true;
 }

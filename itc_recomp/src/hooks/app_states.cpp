@@ -822,7 +822,7 @@ ITC_APP_STATES_ADAPTER(820ADC60, AppLayerApplyOp)
 ITC_APP_STATES_ADAPTER(820ACD38, AppToggleOnChild)
 ITC_APP_STATES_ADAPTER(820AD760, AppLayerStateToggleOff)
 ITC_APP_STATES_ADAPTER(820AE1C8, AppStatesOnMessage)
-// Wave B (docs/hot-path-host-order.md): the layer's destructor, step, exit
+// Wave B (docs/archived_docs/hot-path-host-order.md): the layer's destructor, step, exit
 // and queue slots, the reverse walk, and the two list removes, in place of
 // their lifted copies.
 ITC_APP_STATES_ADAPTER(820AD190, AppLayerDestruct)
@@ -866,7 +866,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82092968) {
   debug::MenuSelectionScan_After(kind.c_str(), update);
 }
 
-// For the fallback originals (docs/missing-functions.md): the message
+// For the fallback originals (docs/archived_docs/missing-functions.md): the message
 // vector's, the operation list's and the layers' functions through their
 // register steps (each maps r3 to r7 and r1 as its original, builds the
 // AppCalls over ctx, and leaves r3 as the original; the original where the

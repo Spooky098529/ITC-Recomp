@@ -1,4 +1,4 @@
-// The file layer's functions as plain C++ (B7 in docs/rexglue-removal.md; the
+// The file layer's functions as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/file-layer.md): the file objects' class
 // chain (GameFile over AsyncFile over File) and the path objects (Path, the
 // game's GamePath). The objects live on recompiled callers' stacks, so these

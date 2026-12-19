@@ -1,6 +1,6 @@
 // The game's shader objects' microcode, known by its hash (XXH3-64 of the
 // raw big-endian words): the draws pick their programs by the hashes of the
-// game's shaders (docs/shaders.md).
+// game's shaders (docs/archived_docs/shaders.md).
 
 #pragma once
 

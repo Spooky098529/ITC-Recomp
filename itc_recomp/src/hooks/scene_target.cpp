@@ -124,7 +124,7 @@ void hooks::SceneTargetRecordPassesOrOriginal(lifted::Regs& ctx) {
   hooks::SceneTargetRecordPasses(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // TexturedRect::RecordFlat sub_8217AA98: r3 = the rectangle, r5 = the
 // bucket; its chunk handed to the render queue (r3 as that call leaves it).
 ITC_DIRECT_ENTRY(8217AA98) { RecordFlatAndSubmit(ctx); }

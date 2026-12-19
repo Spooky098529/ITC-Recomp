@@ -2,7 +2,7 @@
 // SSE has no single instruction for (vperm, the shifts, the conversions),
 // and the load and store mask tables, as the generated code called them.
 // Copied from the ReXGlue SDK's include/rex/ppc/intrinsics.h (only what our
-// code uses, x86-64 only) for E4 (docs/rexglue-removal.md, "E4: the plan",
+// code uses, x86-64 only) for E4 (docs/archived_docs/rexglue-removal.md, "E4: the plan",
 // step 2). Its notice:
 //
 //   Copyright (c) 2026 Tom Clay <tomc@tctechstuff.com>
@@ -193,7 +193,7 @@ inline simde__m128i simde_mm_sllv_epi8(simde__m128i a, simde__m128i count) {
 }  // namespace vector_helpers
 
 #if !defined(__SSSE3__) && (defined(__SSE2__) || defined(_M_X64))
-// Windows' build for CPUs without SSSE3 (itc-compat, docs/windows.md, "Older
+// Windows' build for CPUs without SSSE3 (itc-compat, docs/archived_docs/windows.md, "Older
 // CPUs"): simde's pshufb there is a scalar loop over the 16 bytes, and the
 // translated code byte-swaps nearly every vector it loads or stores with
 // one (2,415 of the lifted code's 3,175 shuffles take VectorMaskL's first

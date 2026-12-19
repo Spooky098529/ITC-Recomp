@@ -1,4 +1,4 @@
-// The type 2 mode's dialog natively (B7 in docs/rexglue-removal.md; the
+// The type 2 mode's dialog natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type2-dialog.md, the globals in
 // docs/known-data.md): the machine at the type 2 mode block's +0x1E4C8, its
 // four dialogs over UI movies 16 to 19 (two yes/no questions, two notices),

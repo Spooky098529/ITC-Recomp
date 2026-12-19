@@ -1,4 +1,4 @@
-// The type 5 front-end mode natively (B7 in docs/rexglue-removal.md; the
+// The type 5 front-end mode natively (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/type5-mode.md, the globals in
 // docs/known-data.md): the parking area's mode. The mode's Init and delegate
 // functions, its +32 interface, and its dialog's machine (the type 5 block's

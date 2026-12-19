@@ -1,4 +1,4 @@
-// The build screen natively (B7 in docs/rexglue-removal.md; the functions
+// The build screen natively (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/build-screen.md): the front-end screen over the
 // screen data [0x826D8448] and UI movie 6 whose levels are the states of
 // the transition machine [0x826D843C], its menu lists [0x826D8440] and

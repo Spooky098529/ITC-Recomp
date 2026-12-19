@@ -1,5 +1,5 @@
 // Lifted functions that recorded into the 360 command list (gone,
-// docs/shader-rework.md, step 5), made native over their dispatch entries:
+// docs/archived_docs/shader-rework.md, step 5), made native over their dispatch entries:
 // Movie::OnTick (seen in play: it draws the playing movie's frame through a
 // pass list of ours), and named stops for those never seen in play
 // (Accessory::RecordEntry, sub_821356B0, DebugText's draw).

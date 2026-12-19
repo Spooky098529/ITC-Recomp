@@ -27,7 +27,9 @@ Uses AI assistance (Claude Code).
   - Steam Deck
 
   On Windows, Direct3D 11 (`renderer = "d3d11"`) also runs on older GPUs
-  without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series.
+  without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series, and
+  Direct3D 10-class GPUs (GeForce 8 to 200 series, Radeon HD 2000 to
+  4000; untested on real hardware, no MSAA on Direct3D 10.0 GPUs).
 - Your own copy of the game, extracted from a backup.
 
 ## Install
@@ -119,7 +121,7 @@ window, `itcconfig`, when Qt 6 is installed). Put them in the game folder
 with `itc_recomp/itc.toml`.
 
 The Windows version is cross-compiled on Linux (clang and Microsoft's
-libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
+libraries fetched with xwin); see [docs/archived_docs/windows.md](docs/archived_docs/windows.md).
 
 ## Documentation
 
@@ -127,33 +129,33 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
   functions (their table, split by subsystem).
 - [docs/known-data.md](docs/known-data.md): the game's globals and object
   fields worked out so far.
-- [docs/delta-time.md](docs/delta-time.md): Unlock FPS, the race
+- [docs/archived_docs/delta-time.md](docs/archived_docs/delta-time.md): Unlock FPS, the race
   simulation stepped every frame, and
-  [docs/unit-tests.md](docs/unit-tests.md) the physics' unit tests.
-- [docs/frame-interpolation.md](docs/frame-interpolation.md): how frame
+  [docs/archived_docs/unit-tests.md](docs/archived_docs/unit-tests.md) the physics' unit tests.
+- [docs/archived_docs/frame-interpolation.md](docs/archived_docs/frame-interpolation.md): how frame
   interpolation worked, before v0.9.9.
-- [docs/title-screen.md](docs/title-screen.md): the boot and the attract race.
-- [docs/known-issues.md](docs/known-issues.md): known issues.
-- [docs/gpu-functions.md](docs/gpu-functions.md): how the game drives the
+- [docs/archived_docs/title-screen.md](docs/archived_docs/title-screen.md): the boot and the attract race.
+- [docs/archived_docs/known-issues.md](docs/archived_docs/known-issues.md): known issues.
+- [docs/archived_docs/gpu-functions.md](docs/archived_docs/gpu-functions.md): how the game drives the
   GPU.
-- [docs/native-renderer.md](docs/native-renderer.md): the native renderer's
+- [docs/archived_docs/native-renderer.md](docs/archived_docs/native-renderer.md): the native renderer's
   design and progress.
-- [docs/pc-renderer.md](docs/pc-renderer.md): the renderer that replaced
-  it, and [docs/shaders.md](docs/shaders.md) its shaders.
-- [docs/shader-rework.md](docs/shader-rework.md): the game drawing through
-  our renderer directly, and [docs/scenery-batches.md](docs/scenery-batches.md)
+- [docs/archived_docs/pc-renderer.md](docs/archived_docs/pc-renderer.md): the renderer that replaced
+  it, and [docs/archived_docs/shaders.md](docs/archived_docs/shaders.md) its shaders.
+- [docs/archived_docs/shader-rework.md](docs/archived_docs/shader-rework.md): the game drawing through
+  our renderer directly, and [docs/archived_docs/scenery-batches.md](docs/archived_docs/scenery-batches.md)
   the merged draws.
 - [docs/d3d11-backend.md](docs/d3d11-backend.md): the Direct3D 11 renderer,
   Windows 7 and older GPUs.
-- [docs/native-audio.md](docs/native-audio.md): how the game's audio works
+- [docs/archived_docs/native-audio.md](docs/archived_docs/native-audio.md): how the game's audio works
   and how it was made native.
-- [docs/unlocked-res.md](docs/unlocked-res.md): drawing at other
+- [docs/archived_docs/unlocked-res.md](docs/archived_docs/unlocked-res.md): drawing at other
   resolutions.
-- [docs/windows.md](docs/windows.md): the Windows build, how it's made and
-  tested, and [docs/arm-port.md](docs/arm-port.md) the ARM Linux build.
-- [docs/launcher.md](docs/launcher.md): the settings window, and
-  [docs/keyboard.md](docs/keyboard.md) the keyboard controls.
-- [docs/rexglue-removal.md](docs/rexglue-removal.md): how the port was
+- [docs/archived_docs/windows.md](docs/archived_docs/windows.md): the Windows build, how it's made and
+  tested, and [docs/archived_docs/arm-port.md](docs/archived_docs/arm-port.md) the ARM Linux build.
+- [docs/archived_docs/launcher.md](docs/archived_docs/launcher.md): the settings window, and
+  [docs/archived_docs/keyboard.md](docs/archived_docs/keyboard.md) the keyboard controls.
+- [docs/archived_docs/rexglue-removal.md](docs/archived_docs/rexglue-removal.md): how the port was
   made native without ReXGlue.
-- [docs/e5-native.md](docs/e5-native.md): the game's objects and memory
+- [docs/archived_docs/e5-native.md](docs/archived_docs/e5-native.md): the game's objects and memory
   made native, the last step.

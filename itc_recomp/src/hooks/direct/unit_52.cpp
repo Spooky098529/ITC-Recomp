@@ -1,4 +1,4 @@
-// Direct entries for the fallback originals (docs/missing-functions.md):
+// Direct entries for the fallback originals (docs/archived_docs/missing-functions.md):
 // hand ports with no adapter that lifted/originals.cpp calls by a constant
 // address, reached through ITC_DIRECT_ENTRY's lifted::entry::e<address>.
 // Swarm unit 52's shims that need nothing private to an area's hooks file.
@@ -242,7 +242,7 @@ ITC_DIRECT_ENTRY(82596B18) { hooks::SceneryListsModelDrawShape(ctx); }
 ITC_DIRECT_ENTRY(82596D48) { hooks::SceneryListsDrawShapeDepth(ctx); }
 // SceneLights::RecordProjectors and RecordDirections: wrote into the 360
 // command list's slots for Recorder::RecordSceneLights (gone with the list,
-// docs/shader-rework.md, step 5; our draws take the same values from
+// docs/archived_docs/shader-rework.md, step 5; our draws take the same values from
 // scenery_lists::SceneLightsValues). Never reached in play.
 ITC_DIRECT_ENTRY(82589B58) { base::Unreached("sub_82589B58 SceneLights::RecordProjectors"); }
 ITC_DIRECT_ENTRY(8258B980) { base::Unreached("sub_8258B980 SceneLights::RecordDirections"); }

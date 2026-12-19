@@ -1,5 +1,5 @@
 // The collision world's narrow phase and its shapes as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/collision.md):
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/collision.md):
 // the box shape, the shape record each collision object carries at its +32,
 // the query a pair is solved with and its contact. The objects are guest
 // objects shared with the recompiled code, so these work on guest memory,

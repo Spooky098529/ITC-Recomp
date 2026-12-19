@@ -1,4 +1,4 @@
-// The race's end natively (B7 in docs/rexglue-removal.md; the functions are
+// The race's end natively (B7 in docs/archived_docs/rexglue-removal.md; the functions are
 // in docs/functions/race-end.md and, for RaceMode::NextMode, race-loading.md):
 // the race mode's next-mode query (its slot 6, run every tick) and the mode
 // it answers once the race is over. Plain C++ over guest memory (the race

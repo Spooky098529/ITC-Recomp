@@ -1,5 +1,5 @@
 // The car list the type 6 and 7 panel screens show natively (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/car-list.md,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/car-list.md,
 // the fields in docs/known-data.md, "car list"): PanelSet's panels (the
 // tabs F, the car rows E, the colors D, the car's info C) and their panel
 // groups. Plain C++ over guest memory (the panels are shared with the

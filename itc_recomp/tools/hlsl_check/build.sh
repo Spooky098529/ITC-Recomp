@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds hlsl_check.exe into itc_recomp/out/tools/ with the cross toolchain
-# (clang and the xwin SDK, docs/windows.md). Run from the repo root.
+# (clang and the xwin SDK, docs/archived_docs/windows.md). Run from the repo root.
 set -e
 XWIN=itc_recomp/out/xwin-sdk
 mkdir -p itc_recomp/out/tools

@@ -5,7 +5,7 @@
 // per logical pad, and the listeners' first objects are of the same class.
 // The objects live in guest memory, where the action mappers read them;
 // src/hooks/input_update.cpp copies the fields in and out. See "The input
-// processors" in docs/pause-menu-fix.md.
+// processors" in docs/archived_docs/pause-menu-fix.md.
 
 #pragma once
 

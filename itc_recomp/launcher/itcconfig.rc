@@ -3,5 +3,5 @@
 // CMakeLists.txt): lld-link merging ours into its default rewrote trustInfo
 // with namespace prefixes (ms_asmv1:level), which Windows rejects (event 62,
 // SideBySide: "The required attribute level is missing"), and the program
-// didn't start (docs/launcher.md).
+// didn't start (docs/archived_docs/launcher.md).
 1 24 "itcconfig.manifest"

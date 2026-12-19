@@ -1,5 +1,5 @@
 // The race world and the racers' manager as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/race-world.md): the race mode's state machine at +116812
 // (RaceWorld::), the racers' manager at [0x826D82F4] (RaceManager::: 80
 // entries of 28 bytes from +4, the racers' list at +2308, the vehicle slot
@@ -152,7 +152,7 @@ using Original = std::function<void(uint32_t address, uint32_t sp, uint32_t r3)>
 // the count read again each pass. `frame`: the original's 128 bytes;
 // `call`: Vehicle::Tick's guest calls.
 void TickVehicles(uint32_t frame, const vehicle::GuestCall& call);
-// TickVehicles split for delta time's per-pass step (docs/delta-time.md,
+// TickVehicles split for delta time's per-pass step (docs/archived_docs/delta-time.md,
 // step 2; --delta_time only): the same walk over the racers, each doing one
 // part of Vehicle::Tick: its status snapshot (vehicle::VehicleTickSnapshot),
 // its VehicleStatus::Update (VehicleTickStatus) or one physics step of `dt`
@@ -561,12 +561,12 @@ void Stream(uint32_t manager, uint32_t sp, bool heap, const MakeCalls& make);
 // original's 128 bytes (nothing kept in it). r3 isn't kept (the state
 // machine's handler call doesn't read it).
 //
-// With --delta_time (docs/delta-time.md, step 2) the last three are replaced
+// With --delta_time (docs/archived_docs/delta-time.md, step 2) the last three are replaced
 // by the status snapshot, SimSteps with GetTimeDelta() in n steps
 // (frame_pacing::SimStep_Count), VehicleStatus::Update and TrackCollision's
 // contact flags, and the world noted for the render-only passes' steps.
 void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make);
-// Delta time's simulation steps (docs/delta-time.md, step 2): `steps` times,
+// Delta time's simulation steps (docs/archived_docs/delta-time.md, step 2): `steps` times,
 // each racer's physics step of `step_dt` (SimStepVehicles), the collision
 // world's update with it (TrackCollisionWorldStep) and
 // RaceManager::RefreshVehicles. `frame`: RaceWorld::Tick's.

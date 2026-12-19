@@ -28,7 +28,7 @@ uint32_t WriteSegmentTail(uint32_t device, uint32_t position) {
   const uint32_t read_position = (generation & 3) | write;
   d.set_tail_generation(generation);
   d.set_tail_position(write);
-  // The segment is done at once (docs/pc-renderer.md, step 3): its read
+  // The segment is done at once (docs/archived_docs/pc-renderer.md, step 3): its read
   // position and fence go straight into the progress block, as the
   // original does for a hung GPU, and the tail's packets (the invalidate and
   // the two EVENT_WRITE_SHD the GPU would make those writes with) are left

@@ -1,4 +1,4 @@
-// The car parts (docs/shader-rework.md, step 4: the cars), vertex stage.
+// The car parts (docs/archived_docs/shader-rework.md, step 4: the cars), vertex stage.
 // Written for our draws: the vertex of draws/cars/car.h as typed
 // inputs, the run's parts' matrices (block 1) picked by the vertex's part,
 // the material (block 3) and the scene (block 0) by their car.h slots. One

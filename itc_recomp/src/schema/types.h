@@ -1,4 +1,4 @@
-// Every type of the schema, declared (docs/e5-native.md, step 2): written by
+// Every type of the schema, declared (docs/archived_docs/e5-native.md, step 2): written by
 // itc_recomp/tools/schema_gen.py. Don't edit it by hand.
 
 #pragma once

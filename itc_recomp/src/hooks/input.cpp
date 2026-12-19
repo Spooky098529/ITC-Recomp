@@ -1,5 +1,5 @@
 // The action mappers' update (sub_8210B018) once a tick
-// (--input_mappers_by_tick). See docs/pause-menu-fix.md.
+// (--input_mappers_by_tick). See docs/archived_docs/pause-menu-fix.md.
 //
 // sub_8210B018 updates every action mapper (sub_8210C370 each), which
 // rebuilds the held, pressed and fired words the menus and the car read and

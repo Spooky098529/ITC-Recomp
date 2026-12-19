@@ -1170,7 +1170,7 @@ uint32_t ViewportLookAt(uint32_t viewport, uint32_t eye, uint32_t target) {
 }
 
 // The passes' chunks are pass lists of ours since step 5 of the shader
-// rework (draws/frame/frame.h, docs/shader-rework-step5-frame.md): each
+// rework (draws/frame/frame.h, docs/archived_docs/shader-rework-step5-frame.md): each
 // chunk the original recorded is a chain of ops in its order, with a
 // marker chunk in its place.
 

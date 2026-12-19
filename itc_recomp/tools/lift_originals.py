@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Lifts the originals our C++ still calls (`__imp__sub_X`) into
-src/lifted/originals.{cpp,h} (docs/loops/lift-sweep.md): each function's
+src/lifted/originals.{cpp,h} (docs/archived_docs/loops/lift-sweep.md): each function's
 plain C++ translation and its uniform entry `lifted::original::eX`, which
 our code calls through `lifted::Enter` in place of `__imp__sub_X`. They
 aren't registered in the dispatch table and have no REX_FUNC of their own
@@ -64,7 +64,7 @@ def main(argv):
     emitting = set(lifted_before)  # direct calls only to lift.py's functions
     lift.mark_needs_lr(infos, emitting)
     cpp = [
-        "// The originals our C++ still called (docs/loops/lift-sweep.md): written by",
+        "// The originals our C++ still called (docs/archived_docs/loops/lift-sweep.md): written by",
         "// itc_recomp/tools/lift_originals.py from generated/. Don't edit it by hand:",
         "// run the tool again.",
         "",
@@ -102,14 +102,14 @@ def main(argv):
         cpp.append("")
         emitted.append(n)
     names = emitted
-    # The schema's views the functions name (docs/e5-native.md, step 2).
+    # The schema's views the functions name (docs/archived_docs/e5-native.md, step 2).
     at = cpp.index('#include "lifted/sdk.h"') + 1
     cpp[at:at] = [f'#include "{h}"' for h in sorted(lift.VIEW_HEADERS)]
     for n in names:
         cpp.extend(lift.emit_entry(infos[n]))
         cpp.append("")
     # Every original, the function an address with no entry runs
-    # (lifted::Call's fallback, docs/e5-native.md, step 0).
+    # (lifted::Call's fallback, docs/archived_docs/e5-native.md, step 0).
     cpp += ["namespace {", "", "const Registration kFallbacks[] = {"]
     cpp += [f"    {{0x{n[4:]}, {lift.ename(n)}}}," for n in names]
     cpp += ["};", "",

@@ -1,7 +1,7 @@
 // The graphics library's device set-up, natively and without its kernel
 // video calls (Vd*): what our renderer needs from each function is kept, the
 // rest left out. The steps that stay are the library's own (recompiled)
-// functions, called as guest code. See B3 in docs/rexglue-removal.md.
+// functions, called as guest code. See B3 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/names.h"

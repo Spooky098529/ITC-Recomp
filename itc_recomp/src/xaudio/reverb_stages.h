@@ -1,4 +1,4 @@
-// Stages of XAudio's reverb core as plain C++ (B7 in docs/rexglue-removal.md;
+// Stages of XAudio's reverb core as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // docs/functions/xaudio-objects.md): the leaves ReverbCore::Process
 // (sub_82463B90, reverb_core.h) runs over its 256-frame blocks. Each works
 // on its stage's guest state and the core's float buffers, in the original's

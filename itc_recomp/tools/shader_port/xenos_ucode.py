@@ -53,7 +53,7 @@ def parse_file(b):
             if n == 0 or o + 4 + 4 * n > end:
                 break
             vals = struct.unpack(">%df" % n, b[o + 4:o + 4 + 4 * n])
-            reg = (where & 0xFFF) // 16 + 208  # see docs/shaders.md, "Literal constants"
+            reg = (where & 0xFFF) // 16 + 208  # see docs/archived_docs/shaders.md, "Literal constants"
             for k in range(n // 4):
                 literals[reg + k] = vals[4 * k:4 * k + 4]
             o += 4 + 4 * n

@@ -97,7 +97,7 @@ jobs:
           name="itc-${version}-linux-amd64"
           mkdir -p "dist/${name}"
           cp itc_recomp/out/build/linux-amd64-release/itc "dist/${name}/"
-          # The settings window (docs/launcher.md; needs the player's Qt 6).
+          # The settings window (docs/archived_docs/launcher.md; needs the player's Qt 6).
           cp itc_recomp/out/build/linux-amd64-release/itcconfig "dist/${name}/"
           # Players' settings, with comments (the scripts stay for testing).
           cp itc_recomp/itc.toml "dist/${name}/"

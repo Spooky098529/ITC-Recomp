@@ -4,7 +4,7 @@
 # can be driven past the title screen without the user: menus, a race,
 # saves. Prints the log's path, how many seconds ran at 30 ticks/s and the
 # errors in the log, as attract_race.sh does. See
-# docs/pad-replay.md.
+# docs/archived_docs/pad-replay.md.
 #
 #   itc_recomp/tools/scripted_run.sh <recording> [extra flags]
 #

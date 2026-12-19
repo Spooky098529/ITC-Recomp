@@ -5,7 +5,7 @@ objects the game makes on the stack around a whole-file load (the debug
 font, the archives' TOCs, `TXR_XACT.xgs`, the audio banks, the loader
 thread's loose files), their class chain, the path objects that turn a
 name into a full path with sprintf, and the game's path buffer the
-movie class used. Worked on as B7 in `docs/rexglue-removal.md`; B4 made
+movie class used. Worked on as B7 in `docs/archived_docs/rexglue-removal.md`; B4 made
 the file calls under it native at the kernel boundary (`src/hooks/file_class.cpp`,
 `src/game_data/`: nothing the game opens goes through the SDK's VFS).
 
@@ -101,11 +101,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

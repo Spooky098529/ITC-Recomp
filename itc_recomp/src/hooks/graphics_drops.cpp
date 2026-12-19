@@ -1,7 +1,7 @@
 // The graphics library's functions whose work isn't needed on PC, dropped
 // (status Dropped in docs/functions/functions.md): they only made kernel video calls
 // (Vd*) the SDK stubs, or wrote packets for the 360's display hardware,
-// which our renderer doesn't read. See B3 in docs/rexglue-removal.md.
+// which our renderer doesn't read. See B3 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "hooks/native_entry.h"
@@ -34,7 +34,7 @@ ITC_NATIVE_ENTRY_ALWAYS(822B2610) {
 // and, had the file been there, set 82953E28 to build each shader a second
 // way and compare. The file never is, and nothing else reads either byte, so
 // this is the build (sub_822B8230) with the arguments as they came. B4 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 ITC_NATIVE_ENTRY_ALWAYS(822B8868) {
   
   lifted::CallFromContext(ctx, 0x822B8230);

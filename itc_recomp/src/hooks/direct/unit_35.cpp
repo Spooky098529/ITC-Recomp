@@ -1,4 +1,4 @@
-// Direct entries for the fallback originals (docs/missing-functions.md):
+// Direct entries for the fallback originals (docs/archived_docs/missing-functions.md):
 // hand ports with no adapter that lifted/originals.cpp calls by a constant
 // address, reached through ITC_DIRECT_ENTRY's lifted::entry::e<address>.
 // Swarm unit 35's shims that need nothing private to an area's hooks file.
@@ -8,7 +8,7 @@
 
 namespace dl = data_load;
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round (lifted code calling these by address ran the stale
 // originals).
 

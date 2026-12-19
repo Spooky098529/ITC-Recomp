@@ -1,5 +1,5 @@
 // The kernel's events, semaphores and waits, for the game (E1, step 2:
-// docs/rexglue-removal.md, "E1: the plan").
+// docs/archived_docs/rexglue-removal.md, "E1: the plan").
 //
 // Kernel objects in the game's memory (KEVENT, KSEMAPHORE) keep their state
 // where the original kernel kept it: the dispatcher header's type (+0: 0 a

@@ -1,7 +1,7 @@
 // The player's profile as the game reads it (XUserReadProfileSettings, from
 // the network manager), as plain hardcoded data: the 26 settings it asks
 // for, in its order, with the values the SDK gave. See B5 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

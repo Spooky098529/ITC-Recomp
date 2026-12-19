@@ -181,7 +181,7 @@ uint32_t LayerStateToggleOff(uint32_t state, uint32_t return_address,
 uint32_t StatesOnMessage(uint32_t states, uint32_t interface, uint32_t message,
                          uint32_t frame, const AppCalls& calls);
 
-// --- The layer's other slots (wave B of docs/hot-path-host-order.md) ---
+// --- The layer's other slots (wave B of docs/archived_docs/hot-path-host-order.md) ---
 
 // The functors the step and the exit hand the walks.
 constexpr uint32_t kStepChild = 0x820ACD40;

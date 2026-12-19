@@ -153,7 +153,7 @@ ITC_NATIVE_ENTRY_ALWAYS(820F9768) {
   lifted::original::c820F9768(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): r3 = the linear
+// For the fallback originals (docs/archived_docs/missing-functions.md): r3 = the linear
 // index (FromIndex: r3 the packed position, zero-extended as the original's
 // lwz); r3 = the route, r4 = &the point, r5 = the section (SectionOutcode:
 // r3 the outcode).

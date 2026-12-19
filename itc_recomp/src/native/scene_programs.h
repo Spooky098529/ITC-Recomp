@@ -1,4 +1,4 @@
-// The course's programs (docs/shader-rework.md, step 3): our hand-written
+// The course's programs (docs/archived_docs/shader-rework.md, step 3): our hand-written
 // course shaders (native/glsl/scene/course_*, compiled by compile_scene.py
 // into generated_scene_course.h) by kind and variant (draws/course.h). The
 // game thread picks a draw's (course::ProgramOfPair); the render thread
@@ -22,7 +22,7 @@ bool Describe(draws::course::Program program, gpu::ShaderDesc& vertex, gpu::Shad
 // such program.
 const char* Name(draws::course::Program program);
 
-// --- Step 4's families (docs/shader-rework.md, "Step 4's groundwork") ---
+// --- Step 4's families (docs/archived_docs/shader-rework.md, "Step 4's groundwork") ---
 // A program of a family other than the test's and the course's: its two
 // shaders for Backend::CreateShader (the vertex input's bindings and
 // attributes, the pixel textures' types and samplers), each pixel texture

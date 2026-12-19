@@ -1,5 +1,5 @@
 // The collision world's owner and the track's collision as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/collision-world.md): the track's collision mesh (at
 // 0x826C5B1C) and route (0x826C5B10), the track positions, the ground and
 // wall queries the collision world calls, and the world's reset and tick.
@@ -397,14 +397,14 @@ uint32_t TrackCollisionResetWorld();
 // the count. `frame`: the original's 144 bytes; `guest` the update's guest
 // calls (its adapter's).
 void TrackCollisionTick(uint32_t frame, const car_physics::CollisionGuestCall& guest);
-// TrackCollisionTick split for delta time (docs/delta-time.md, step 2;
+// TrackCollisionTick split for delta time (docs/archived_docs/delta-time.md, step 2;
 // --delta_time only): TrackCollisionWorldStep is its world update with `dt`
 // (0.0 when the cars don't collide), after each simulation step;
 // TrackCollisionFlags its racers' contact flags and off-ground counter, once
 // a tick, from the contacts of the world updates since the last call (kept
 // by TrackCollisionWorldStep: a kind the last update lacks is put back into
 // the world's contacts, and the tick's strengths are summed;
-// docs/delta-time.md, "The physics audit"). Both return early as it does
+// docs/archived_docs/delta-time.md, "The physics audit"). Both return early as it does
 // while the mesh or the route isn't loaded. TrackCollisionClearTickContacts
 // drops what's kept and the pairs' owed solve time (a mode change).
 void TrackCollisionWorldStep(double dt, uint32_t frame,

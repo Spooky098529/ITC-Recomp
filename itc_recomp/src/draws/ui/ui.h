@@ -1,5 +1,5 @@
-// UI through our renderer (docs/shader-rework.md, steps 4 and 5;
-// docs/shader-rework-step4-hud.md): the HUD's and UI movies' quads (the quad
+// UI through our renderer (docs/archived_docs/shader-rework.md, steps 4 and 5;
+// docs/archived_docs/shader-rework-step4-hud.md): the HUD's and UI movies' quads (the quad
 // recorders' callers: pictures and primitives, the mirror quad, the rival
 // logo), the font's glyphs (Font::DrawPass) and the screen fades' color
 // rectangles (ColorRect::RecordFlat) drawn by our own programs, our lists'

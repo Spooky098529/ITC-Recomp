@@ -124,7 +124,7 @@ ITC_NATIVE_ENTRY_ALWAYS(822A9EE8) {
   lifted::original::c822A9EE8(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md): Mesh::LoadShaders
+// For the fallback originals (docs/archived_docs/missing-functions.md): Mesh::LoadShaders
 // sub_82594D20, r3 = the model, r4 = the shader section (no return value
 // read). With --native_models, over the allocation layer with the memory
 // blocks' host lock, as its removed adapter; where VertexShader::Init's plain C++ declines, its

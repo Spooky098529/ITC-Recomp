@@ -3,7 +3,7 @@
 // guest memory. Called by our physical pad read (physical_pad.h), which
 // replaced the game's only caller of its XInput wrappers (sub_825BA3F0,
 // sub_825BA3F8, sub_825BA408; no longer called). See
-// docs/rexglue-removal.md, B1.
+// docs/archived_docs/rexglue-removal.md, B1.
 
 #pragma once
 
@@ -49,7 +49,7 @@ uint32_t XInput_GetCapabilities(uint32_t user, uint32_t flags, XInputCapabilitie
 uint32_t XInput_SetState(uint32_t user, uint16_t left_motor, uint16_t right_motor);
 
 // The gamepad `user` holds now, for a read between the game's ticks (delta
-// time's camera stick, docs/delta-time.md, "Delta time fixes"), as
+// time's camera stick, docs/archived_docs/delta-time.md, "Delta time fixes"), as
 // XInput_GetState would give it: no packet counted and nothing recorded for
 // the pad by tick. False when not connected, and while the pad by tick plays
 // (the game's own reads are the input then).

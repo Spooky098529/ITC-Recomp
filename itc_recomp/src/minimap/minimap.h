@@ -1,4 +1,4 @@
-// The race's minimap's parts as plain C++ (B7 in docs/rexglue-removal.md;
+// The race's minimap's parts as plain C++ (B7 in docs/archived_docs/rexglue-removal.md;
 // the functions are in docs/functions/minimap.md, the fields and globals in
 // docs/known-data.md): the race manager's lookups, the course set's points,
 // the markers' 80-slot lists, their triangles and the transform they're

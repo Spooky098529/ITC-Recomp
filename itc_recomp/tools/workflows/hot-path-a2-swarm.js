@@ -43,7 +43,7 @@ The repo root is where CLAUDE.md is; branch host-memory (stay on it). Other agen
 - Your files (below) are yours for this run. Another file may be edited by another agent at the same time: edit one only when your work needs it, keep the edit small, and if the Edit tool says the file changed since you read it, read it again and redo the edit.
 - American English in code and comments. No absolute local paths anywhere (the repo is public).`
 
-const READ = `Read first: docs/hot-path-host-order.md (whole: wave A2 in "Step 1: the list" sections 2 and 3, "Wave A1", and "Leftovers"), docs/more-native.md, and the headers itc_recomp/src/vehicle_accessors/vectors.h, itc_recomp/src/matrix_math/matrix_math.h, itc_recomp/src/car_physics/host_body.h, itc_recomp/src/car_physics/float_ops.h, itc_recomp/src/guest.h and itc_recomp/src/memory/handles.h. For the schema's storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/loops/e5-loop.md "Step 4: shared objects", and tools/schema_gen.py's header comments.`
+const READ = `Read first: docs/archived_docs/hot-path-host-order.md (whole: wave A2 in "Step 1: the list" sections 2 and 3, "Wave A1", and "Leftovers"), docs/archived_docs/more-native.md, and the headers itc_recomp/src/vehicle_accessors/vectors.h, itc_recomp/src/matrix_math/matrix_math.h, itc_recomp/src/car_physics/host_body.h, itc_recomp/src/car_physics/float_ops.h, itc_recomp/src/guest.h and itc_recomp/src/memory/handles.h. For the schema's storage kinds (host, dual, blob, guest; bytes fields kept in guest order): docs/archived_docs/loops/e5-loop.md "Step 4: shared objects", and tools/schema_gen.py's header comments.`
 
 const LEFT = {
   type: 'array',
@@ -82,7 +82,7 @@ const REPORT = {
 
 phase('Library')
 const lib = await agent(
-`You're the first step of wave A2 of this game port's host-order plan (docs/hot-path-host-order.md): the host-order overloads of the vector library and the matrix math, which the physics units after you will call.
+`You're the first step of wave A2 of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md): the host-order overloads of the vector library and the matrix math, which the physics units after you will call.
 Your files: itc_recomp/src/vehicle_accessors/vectors.h, vectors.cpp, itc_recomp/src/matrix_math/matrix_math.h, matrix_math.cpp, and (for the leftover below) itc_recomp/src/track_collision/track_wall_query.cpp.
 ${RULES}
 ${READ}
@@ -97,14 +97,14 @@ Report: the overloads added (names and signatures, in for_lead, so the units aft
 
 phase('Build')
 const build = await agent(
-`Wave A2 of the host-order plan (docs/hot-path-host-order.md): the library step just added host-order overloads to itc_recomp/src/vehicle_accessors/vectors.h/.cpp and itc_recomp/src/matrix_math/matrix_math.h/.cpp (and may have edited itc_recomp/src/track_collision/track_wall_query.cpp). No other agent is running now. Your task: build and fix compile errors.
+`Wave A2 of the host-order plan (docs/archived_docs/hot-path-host-order.md): the library step just added host-order overloads to itc_recomp/src/vehicle_accessors/vectors.h/.cpp and itc_recomp/src/matrix_math/matrix_math.h/.cpp (and may have edited itc_recomp/src/track_collision/track_wall_query.cpp). No other agent is running now. Your task: build and fix compile errors.
 From the repo root: cmake --build itc_recomp/out/build/linux-amd64-release -j$(nproc) 2>&1 | grep -E "error|FAILED" (run it in the foreground with a long timeout; a build with ThinLTO takes several minutes). Fix each error in those files only. Repeat until it builds. Don't run the game, don't commit. If an error needs a change outside those files, make the smallest one and say so.
 Report as plain text: whether it built, what you fixed, anything left.`,
   { label: 'a2:build', phase: 'Build' })
 
 phase('Convert')
 const results = await schedule(UNITS, unit => agent(
-`You're one of several agents doing wave A2 of this game port's host-order plan (docs/hot-path-host-order.md) as one swarm, each for one unit. Your unit: \`${unit.name}\`.
+`You're one of several agents doing wave A2 of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md) as one swarm, each for one unit. Your unit: \`${unit.name}\`.
 - What: ${unit.what}
 - Your files (held for you while you run): ${unit.files.join(', ')}.
 ${RULES}

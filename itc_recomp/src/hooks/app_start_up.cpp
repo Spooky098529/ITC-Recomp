@@ -912,7 +912,7 @@ bool hooks::RenderManagerSlotDirect(lifted::Regs& ctx, uint32_t function) {
   return true;
 }
 
-// For the fallback originals (docs/missing-functions.md): XNetStartup
+// For the fallback originals (docs/archived_docs/missing-functions.md): XNetStartup
 // (sub_82575B08) has no adapter; no arguments, r3 = 0 or 1627. Its memcpy
 // from XNet::Configure's frame below the original's 496-byte one.
 ITC_DIRECT_ENTRY(82575B08) {
@@ -926,7 +926,7 @@ ITC_DIRECT_ENTRY(82575B08) {
   ctx.r3.u64 = r3;
 }
 
-// For the fallback originals (docs/missing-functions.md): App::StartUp's
+// For the fallback originals (docs/archived_docs/missing-functions.md): App::StartUp's
 // callees, the scene target's, font's, sound manager's, camera class's,
 // network's and movie class's constructors and set-ups (r3 left as the
 // originals leave it; the originals with the flags off).

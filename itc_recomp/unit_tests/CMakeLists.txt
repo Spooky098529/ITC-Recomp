@@ -1,4 +1,4 @@
-# The physics' unit tests (docs/unit-tests.md): itc_unit_tests, a standalone
+# The physics' unit tests (docs/archived_docs/unit-tests.md): itc_unit_tests, a standalone
 # executable built from the car physics' sources and the code they reach,
 # with small stubs (stubs.cpp) where they reach lifted code or other
 # subsystems. It runs without the game: no window, no game

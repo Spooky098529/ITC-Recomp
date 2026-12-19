@@ -1,8 +1,8 @@
 #!/bin/bash
 # Generates the files FFmpeg's configure makes, for the build of upstream
 # FFmpeg (itc_recomp/thirdparty/FFmpeg, a submodule) with only what the game's
-# data needs: the xma2 decoder (B2 in docs/rexglue-removal.md) and, for the
-# movies (docs/native-movies.md), the asf demuxer and the wmv3 and wmav2
+# data needs: the xma2 decoder (B2 in docs/archived_docs/rexglue-removal.md) and, for the
+# movies (docs/archived_docs/native-movies.md), the asf demuxer and the wmv3 and wmav2
 # decoders. Keeps them in itc_recomp/thirdparty/ffmpeg-config/<platform>/:
 # config.h, config_components.h, libavutil/avconfig.h and ffversion.h,
 # libavcodec's codec, parser and bsf lists, libavformat's demuxer, muxer and
@@ -14,8 +14,8 @@
 #   itc_recomp/tools/ffmpeg_config.sh
 #
 # Run from the repo root. Needs clang, make, for Windows the xwin SDK
-# (itc_recomp/out/xwin-sdk, docs/windows.md), and for ARM Linux an aarch64
-# sysroot (itc_recomp/out/aarch64-sysroot, docs/arm-port.md). Local paths in config.h's
+# (itc_recomp/out/xwin-sdk, docs/archived_docs/windows.md), and for ARM Linux an aarch64
+# sysroot (itc_recomp/out/aarch64-sysroot, docs/archived_docs/arm-port.md). Local paths in config.h's
 # FFMPEG_CONFIGURATION (the configure line) are replaced, as the repo is
 # public.
 set -eu

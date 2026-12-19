@@ -837,8 +837,7 @@ uint32_t FirstIn(const PlainShape& sh, int32_t group) {
 std::optional<DepthDraw> DrawShapeDepth(uint32_t model, uint32_t view_projection,
                                         uint32_t world, uint32_t shape, uint32_t group,
                                         uint32_t mask, uint32_t with_flagged, uint32_t frame,
-                                        const std::array<uint32_t, 9>& context,
-                                        const scenery_batches::DepthShape* joined) {
+                                        const std::array<uint32_t, 9>& context) {
   ITC_NATIVE_RUNNING("sub_82596D48 Model::DrawShapeDepth");
   static_cast<void>(context);
   const int32_t which = (group & 0xFF) != 0 ? 1 : 0;
@@ -1077,7 +1076,7 @@ bool CheckGroups(const scenery_batches::Shape& shape, const scenery_batches::Seg
   return true;
 }
 
-// The course's draws through our renderer (docs/shader-rework.md, step 5):
+// The course's draws through our renderer (docs/archived_docs/shader-rework.md, step 5):
 // what RecordShapeCheckedAt would record for the shape's `group` (with the
 // shaders set: SceneryDrawShape's), as our draws in its order: a merged
 // group's draw where its first material is, every other material drawn
@@ -1469,11 +1468,9 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                                             uint32_t shape, uint32_t depth_too, uint32_t c76,
                                             uint32_t range, uint32_t pair_offset,
                                             uint32_t caller_r24,
-                                            const scenery_batches::Shape* joined,
-                                            const scenery_batches::DepthShape* depth_joined) {
+                                            const scenery_batches::Shape* joined) {
   ITC_NATIVE_RUNNING("sub_82147D88 SceneryModel::DrawShape");
   static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
-  static_cast<void>(depth_joined);
   static_cast<void>(caller_r24);
   SceneryDraw draw;
   if (schema::SceneryModel(model).header() == 0) {
@@ -1484,7 +1481,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     draw.r3 = 0;
     return draw;
   }
-  // The course's draws (docs/shader-rework.md, step 5): the shape drawn by
+  // The course's draws (docs/archived_docs/shader-rework.md, step 5): the shape drawn by
   // our lists, a chunk of ours a group where its entry would go; no depth
   // pre-pass (our color draws write the depth). A course pass's shape (its
   // view-projection the pass's, the identity world, no range) takes the
@@ -1560,7 +1557,7 @@ namespace {
 // Why GatherModelShapeDraws last refused a material, for the "not drawn" log.
 const char* g_model_refusal = "";
 
-// Model::DrawShape's shape as our draws (docs/shader-rework.md, step 5): each
+// Model::DrawShape's shape as our draws (docs/archived_docs/shader-rework.md, step 5): each
 // material of `group` a draw alone from the shape's copy (batches.h,
 // ShapeCopy), what ModelRecordShapeChecked records for it gathered (its
 // shaders' kind, c13 and its hook, pixel c63-c67, the blend from the models'
@@ -1793,7 +1790,7 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
                                  uint32_t view_projection, uint32_t world, uint32_t shape,
                                  uint32_t c76, uint32_t range, const char* who) {
   SceneryDraw draw;
-  // Our draws (docs/shader-rework.md, step 5: the course set's model and the
+  // Our draws (docs/archived_docs/shader-rework.md, step 5: the course set's model and the
   // other models drawn so), as SceneryDrawShape's: a marker entry a group
   // where its entry would go, nothing else recorded (no depth pre-pass: our
   // color draws write the depth).
@@ -2262,7 +2259,7 @@ std::optional<uint32_t> PointListDraw(const DrawCalls& calls, uint32_t frame,
   return r3;
 }
 
-// --- Our car draws' values, nothing recorded (docs/shader-rework.md, step 5;
+// --- Our car draws' values, nothing recorded (docs/archived_docs/shader-rework.md, step 5;
 // draws/cars/cars.h) ---
 
 void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]) {

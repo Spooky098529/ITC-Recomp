@@ -1,4 +1,4 @@
-// The program's start ("A4 brought forward" in docs/rexglue-removal.md):
+// The program's start ("A4 brought forward" in docs/archived_docs/rexglue-removal.md):
 // our own `main`, which sets up the flags, the paths, the log and SDL, maps
 // guest memory (src/memory/mapping.h), writes the image's data into it
 // (compiled in since E5's step 8: src/image/image.h), starts our audio output and the game's main
@@ -216,7 +216,7 @@ void RequestQuit() {
 ITC_FLAG_BOOL(first_time_launch, false, "UI",
               "Start itcconfig (the settings window, next to the executable) instead of "
               "the game; it sets this back to false in itc.toml when it saves "
-              "(docs/launcher.md)");
+              "(docs/archived_docs/launcher.md)");
 
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "

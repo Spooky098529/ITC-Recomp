@@ -15,7 +15,7 @@ save data (`sub_82105620`), two constant switches (`825C8388`,
 Mostly leaves with many callers in the car code; the physics itself (the
 rigid body's integration, the vehicle's physics set-up `sub_820B5670` and
 `sub_820B5B08`, the collision world's pairs) is not in this file (see
-`docs/loops/leads.md`). The fields are in `docs/known-data.md` (the
+`docs/archived_docs/loops/leads.md`). The fields are in `docs/known-data.md` (the
 vehicle, its wheels, the rigid body, the collision object, contacts, the
 scene's pools, the race data). Shared with `race-overlays.md`, which keeps
 their rows: `Model::HasPoint` (`sub_820D9DB0`) and `Model::PointPosition`
@@ -82,11 +82,11 @@ Status:
   `PATCH:`).
 - **Lifted**: translated from `generated/` by `itc_recomp/tools/lift.py`
   into plain C++ in `itc_recomp/src/lifted/` (the lift sweep,
-  `docs/loops/lift-sweep.md`): typed parameters, registers as locals,
+  `docs/archived_docs/loops/lift-sweep.md`): typed parameters, registers as locals,
   calls direct or through the dispatch table. While the SDK or code not
   native yet still reaches it, its entry for them is an override in
   `src/lifted/` (deleted when nothing reaches it that way).
-- **Host**: E5 (`docs/e5-native.md`, steps 3 to 5): our C++ whose objects
+- **Host**: E5 (`docs/archived_docs/e5-native.md`, steps 3 to 5): our C++ whose objects
   are host structs (host byte order, host pointers, made with `new` or
   kept in containers), read and written as C++ members instead of by
   offset in guest memory. A Native or Lifted function becomes Host when

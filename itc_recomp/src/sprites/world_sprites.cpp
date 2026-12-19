@@ -92,13 +92,13 @@ Coordinates ListCoordinates(uint32_t across, uint32_t down, double one, double e
 
 // What the overlays' chunks leave to the pass (the states in effect where
 // the render queue replays them, the same at every overlay chunk; read from
-// the replay's state at their draws, docs/shader-rework-step4-sprites.md).
+// the replay's state at their draws, docs/archived_docs/shader-rework-step4-sprites.md).
 constexpr uint8_t kOverlayZFunc = 6;      // gpu::CompareOp: greater or equal
 constexpr uint32_t kOverlayCull = 0;      // render state 56 when +72 is 3 or above
 constexpr uint32_t kOverlayMipFilter = 1;  // sampler state 24
 constexpr uint32_t kOverlayAddress = 0;    // sampler states 0, 4, 8
 
-// The sprite or list drawn by our renderer (docs/shader-rework-step4-sprites.md).
+// The sprite or list drawn by our renderer (docs/archived_docs/shader-rework-step4-sprites.md).
 // The object's states as the original's recording set them (its +72 the cull
 // mode, its +68 the blend), the states the recording left to the pass as they
 // were where its chunk was replayed (z test on, greater or equal; the blend's

@@ -459,7 +459,7 @@ ITC_AI_DRIVERS(8213BDF0, JoinCornersByExit(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
 ITC_AI_DRIVERS(8213BE80, ctx.r3.u64 = JoinCornersByEntry(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32))
 
 // The other steps whose lifted copies are retired (wave B of
-// docs/hot-path-host-order.md): their lifted callers call these entries.
+// docs/archived_docs/hot-path-host-order.md): their lifted callers call these entries.
 
 // AiDriver::LimitSlide: r3 = the driver (kept), r4 = the corner record,
 // r5 = &the flag.
@@ -509,7 +509,7 @@ ITC_AI_DRIVERS(8213A1B8, {
 // AiPath::NoteFixedSections: r3 = the path.
 ITC_AI_DRIVERS(8213C248, ctx.r3.u64 = NoteFixedSections(ctx.r3.u32, ctx.r1.u32))
 
-// --- For the fallback originals (docs/missing-functions.md) ---
+// --- For the fallback originals (docs/archived_docs/missing-functions.md) ---
 
 // Ports with no adapter that lifted/originals.cpp calls by address. `frame`
 // is the original's own frame (its size below the caller's stack pointer,
@@ -567,7 +567,7 @@ ITC_AI_DRIVERS_DIRECT(821456A0, UpdateOtherTimer(ctx.r3.u32, ctx.r4.u32, ctx.r5.
 // r3 = the driver, r4 = &the count.
 ITC_AI_DRIVERS_DIRECT(82145CA8, ctx.r3.u64 = ReactToOthers(ctx.r3.u32, ctx.r4.u32, ctx.r1.u32 - 240))
 
-// For the fallback originals (docs/missing-functions.md): the ports the
+// For the fallback originals (docs/archived_docs/missing-functions.md): the ports the
 // lift.py batches call by address. r3 = the driver (AccumulateSteer,
 // PickTargetBehind) or &the angle (WrapAngle).
 ITC_AI_DRIVERS_DIRECT(82138F00, AccumulateSteer(ctx.r3.u32))
@@ -580,7 +580,7 @@ ITC_AI_DRIVERS_DIRECT(8213CB30,
 ITC_AI_DRIVERS_DIRECT(8213CD50,
                       ctx.r3.u64 = AvoidOnRight(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r1.u32 - 160))
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 // r3 = the driver, kept.
 ITC_AI_DRIVERS_DIRECT(8213AD48, InitPath(ctx.r3.u32))
 // r3 = the skill, kept.

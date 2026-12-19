@@ -274,7 +274,7 @@ ITC_NATIVE_ENTRY_ALWAYS(821E7368) {
   hooks::TuningMachineStart(ctx);
 }
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 ITC_DIRECT_ENTRY(821CFFC8) { hooks::TuningMachineLoadUnlockedParts(ctx); }
 ITC_DIRECT_ENTRY(821DA4B0) { hooks::TuningMachineLoadCurrentChoices(ctx); }
 ITC_DIRECT_ENTRY(821DAD58) { hooks::TuningMachineSetPrices(ctx); }

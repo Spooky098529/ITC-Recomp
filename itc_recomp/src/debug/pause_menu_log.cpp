@@ -13,7 +13,7 @@
 // It also counts the mappers' updates (sub_8210B018) and the calls to the
 // mapper's read slots, once a second by caller, slot, action, pass type and
 // whether the game is paused, to find any reader on render-only passes
-// before the mappers are updated once a tick (docs/pause-menu-fix.md,
+// before the mappers are updated once a tick (docs/archived_docs/pause-menu-fix.md,
 // "Step 1").
 
 #include "debug/pause_menu_log.h"

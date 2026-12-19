@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    # The ARM64 build (docs/arm-port.md), natively on GitHub's arm64 runner, in
+    # The ARM64 build (docs/archived_docs/arm-port.md), natively on GitHub's arm64 runner, in
     # its own workflow so it runs beside the x86 one. Built inside 22.04 so the
     # binary needs glibc 2.35 at most, as the x86 zip does.
     runs-on: ubuntu-24.04-arm
@@ -98,7 +98,7 @@ jobs:
           name="itc-${version}-linux-arm64"
           mkdir -p "dist/${name}"
           cp itc_recomp/out/build/linux-arm64-release/itc "dist/${name}/"
-          # The settings window (docs/launcher.md; needs the player's Qt 6).
+          # The settings window (docs/archived_docs/launcher.md; needs the player's Qt 6).
           cp itc_recomp/out/build/linux-arm64-release/itcconfig "dist/${name}/"
           # Players' settings, with comments (the scripts stay for testing).
           cp itc_recomp/itc.toml "dist/${name}/"

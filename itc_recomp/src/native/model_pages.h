@@ -1,5 +1,5 @@
 // The course's model data given back to the system once nothing reads it
-// on the CPU (docs/pc-renderer.md, step 2b; done by the vertex arena before
+// on the CPU (docs/archived_docs/pc-renderer.md, step 2b; done by the vertex arena before
 // the replay of 360 commands went): a model's data block (its vertex and
 // index data, after the block's header page) has its whole pages dropped at
 // the render thread's next frame start, unless the block was freed first

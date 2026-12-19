@@ -1,4 +1,4 @@
-// Command-line flags for our code (A4 in docs/rexglue-removal.md): our own
+// Command-line flags for our code (A4 in docs/archived_docs/rexglue-removal.md): our own
 // registry and parser, in place of the SDK's. Flags are defined at file scope,
 // outside any namespace, and a flag defined in another file is declared
 // before use:

@@ -1,4 +1,4 @@
-// The sound cues as plain C++ (B7 in docs/rexglue-removal.md; the functions
+// The sound cues as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the functions
 // are in docs/functions/sound-cues.md): the game's sound manager
 // (AudioManager), its Sounds and bank pairs, and the game's thin wrapper
 // over XACT and X3DAudio (the emitters, the bank holders, the listener).

@@ -271,7 +271,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8209F430) {
   ctx.lr = saved_lr;
 }
 
-// For the fallback originals (docs/missing-functions.md): hand ports with
+// For the fallback originals (docs/archived_docs/missing-functions.md): hand ports with
 // no adapter that lifted/originals.cpp calls by address. The floats as the
 // originals' (no flush to zero).
 // InputClient::InputClient: r3 = the node (left), r4 = the type.
@@ -316,7 +316,7 @@ ITC_DIRECT_ENTRY(8210C078) {
 ITC_DIRECT_ENTRY(8259C7B8) { ClientListConstruct(ctx.r3.u32); }
 ITC_DIRECT_ENTRY(8259C960) { ClientListAdd(ctx.r3.u32); }
 
-// For the fallback originals (docs/missing-functions.md): the set-up's and
+// For the fallback originals (docs/archived_docs/missing-functions.md): the set-up's and
 // the update's ports called by address from lifted code, with the checks
 // their callers' adapters make (the original where one fails).
 // ActionMappers::Configure: r3 = the settings' index; r3 and f1-f3 as the

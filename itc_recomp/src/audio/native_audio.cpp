@@ -1,4 +1,4 @@
-// Our own audio output (docs/native-audio.md).
+// Our own audio output (docs/archived_docs/native-audio.md).
 //
 // The game's XAudio mixes on the CPU (guest code) and hands 6-channel frames
 // to a render driver. The SDK's driver runs the mixer on its Audio Worker
@@ -10,7 +10,7 @@
 // sounds are decoded by our own code (hooks/xma.cpp), so the SDK's XMA
 // decoder isn't set up.
 //
-// Since E2 (step 5, docs/rexglue-removal.md) this is a class of its own,
+// Since E2 (step 5, docs/archived_docs/rexglue-removal.md) this is a class of its own,
 // started from main(), not an audio system in the SDK's runtime (which
 // isn't made any more); --native_audio=false (the SDK's driver) is gone.
 

@@ -6,7 +6,7 @@ export const meta = {
   ],
 }
 
-// args.areas: this batch's areas (docs/loops/e5-loop.md, "Step 3 as a
+// args.areas: this batch's areas (docs/archived_docs/loops/e5-loop.md, "Step 3 as a
 // swarm"). args.lifted_sites: true once lift.py replaces allocation and free
 // calls in lifted code (the schema's host_alloc and host_free); before
 // that, a type allocated or freed in lifted code is skipped.
@@ -33,9 +33,9 @@ The repo root (where CLAUDE.md is), branch e5-native-16-11-26 (stay on it). Seve
 - Never build (no cmake, no ninja), never run the game, never run git commands that change anything, never run tools/lift.py, tools/lift_originals.py, tools/type_map.py or the full tools/schema_gen.py (only: python3 -I itc_recomp/tools/schema_gen.py --area <your area>, and python3 -I itc_recomp/tools/schema_check.py <your area>).
 - Edit only your own files: itc_recomp/schema/<area>.toml and your area's hand-port files (itc_recomp/src/<area with _>/ and itc_recomp/src/hooks/<area with _>.cpp/.h, or the files whose functions are your area's rows). A change needed in another file goes in your report. Never hand-edit itc_recomp/src/schema/ or itc_recomp/src/lifted/ (generated). Don't change docs/functions/ rows: propose row changes in your report (the user reviews rows before they're written).
 - If the Edit tool says a file changed since you read it, read it again and redo the edit.
-- American English. Nothing the player can see may change: the same game, tick for tick, on the same input (the lead checks with the state digest). Where an object lives and how it's allocated may change (the user's call, docs/e5-native.md "Decided").`
+- American English. Nothing the player can see may change: the same game, tick for tick, on the same input (the lead checks with the state digest). Where an object lives and how it's allocated may change (the user's call, docs/archived_docs/e5-native.md "Decided").`
 
-const PILOT = `How a move goes: docs/loops/e5-loop.md, "Step 3: private objects to the host" and its "The pilot" (read them first), and the pilot's commit (git show 98123e00: Type2DialogData; read-only git is fine). In short: the type gets storage = "host" in its schema file; its view then holds a handle (memory/handles.h) and reads a host struct (schema_gen.py's host_type: Data members, accessors, _bits(), New, Delete; no _address()); where the original allocated it, the code calls schema::<Type>::New(base) and keeps the handle where it kept the address (a global, a field, a register it returns); where the original freed it, <view>.Delete(), returning what the free returned (VirtualFree and HeapFree: 1). Lifted code reaching it through typed loads and stores is re-emitted by the lead (lift.py turns them into _bits() calls); a raw access the tools couldn't type faults on the handle when reached and names the type.`
+const PILOT = `How a move goes: docs/archived_docs/loops/e5-loop.md, "Step 3: private objects to the host" and its "The pilot" (read them first), and the pilot's commit (git show 98123e00: Type2DialogData; read-only git is fine). In short: the type gets storage = "host" in its schema file; its view then holds a handle (memory/handles.h) and reads a host struct (schema_gen.py's host_type: Data members, accessors, _bits(), New, Delete; no _address()); where the original allocated it, the code calls schema::<Type>::New(base) and keeps the handle where it kept the address (a global, a field, a register it returns); where the original freed it, <view>.Delete(), returning what the free returned (VirtualFree and HeapFree: 1). Lifted code reaching it through typed loads and stores is re-emitted by the lead (lift.py turns them into _bits() calls); a raw access the tools couldn't type faults on the handle when reached and names the type.`
 
 const REPORT = {
   type: 'object',
@@ -70,7 +70,7 @@ const REPORT = {
 }
 
 const LIFTED_RULE = LIFTED_SITES
-  ? `An allocation or free in lifted code (itc_recomp/src/lifted/, a function with no hand port) is replaced by lift.py from your schema file: list it in the type's host_alloc and host_free (see docs/loops/e5-loop.md, "lift.py's host_alloc and host_free", for the form) instead of editing lifted code.`
+  ? `An allocation or free in lifted code (itc_recomp/src/lifted/, a function with no hand port) is replaced by lift.py from your schema file: list it in the type's host_alloc and host_free (see docs/archived_docs/loops/e5-loop.md, "lift.py's host_alloc and host_free", for the form) instead of editing lifted code.`
   : `If any allocation or free of a type is in lifted code (itc_recomp/src/lifted/, a function with no hand port: check src/lifted/entries.h for an entry e<address>), skip the type ("allocated in lifted code"): lift.py can't replace those calls yet.`
 
 phase('Move')

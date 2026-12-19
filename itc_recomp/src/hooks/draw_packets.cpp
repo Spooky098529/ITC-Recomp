@@ -1,5 +1,5 @@
 // The graphics library's draws: their GPU packets' writers dropped
-// (docs/pc-renderer.md, step 3: no GPU runs the command buffer), and the
+// (docs/archived_docs/pc-renderer.md, step 3: no GPU runs the command buffer), and the
 // draws themselves stopped (below): only the replay of 360 commands made
 // them.
 
@@ -36,13 +36,13 @@ ITC_NATIVE_ENTRY_ALWAYS(8229EF48) {
 // BeginIndexedVertices sub_825BDDC0): their callers are the render
 // commands' handlers (the tables 0x8265EDE0 and 0x8265ED48) and the
 // primitive drawer, which only the replay of 360 commands ran; the game
-// records none since docs/shader-rework.md's step 5, and the replay is
+// records none since docs/archived_docs/shader-rework.md's step 5, and the replay is
 // gone. Every draw is ours (draws/draws.h): one reaching these would draw
 // nothing, so the program stops, named.
 namespace {
 [[noreturn]] void LibraryDraw(const char* name, uint32_t caller) {
   ITC_LOG_ERROR("native renderer: the library's {} called from {:08X}: only the replay of 360 "
-                "commands drew this way, and it's gone (docs/shader-rework.md)",
+                "commands drew this way, and it's gone (docs/archived_docs/shader-rework.md)",
                 name, caller);
   std::abort();
 }

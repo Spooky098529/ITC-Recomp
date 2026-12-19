@@ -323,11 +323,11 @@ ITC_REGS_STEP(CarSceneDrawRoot) {
 // the harness and the wraps: the wrapped functions' are called by their wraps
 // in src/debug/frame_state_diff.cpp (ITC_FRAME_STATE_WRAP_CAR_SCENE_DRAW).
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 ITC_DIRECT_ENTRY(82597150) { hooks::CarSceneDrawBoxExtend(ctx); }
 ITC_DIRECT_ENTRY(825971E8) { hooks::CarSceneDrawVector16Size(ctx); }
 ITC_DIRECT_ENTRY(825976C8) { hooks::CarSceneDrawPlaneIntersect3(ctx); }
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code runs the ports.
 ITC_DIRECT_ENTRY(82597210) { hooks::CarSceneDrawBoxFromPoints(ctx); }
 ITC_DIRECT_ENTRY(825972A8) { hooks::CarSceneDrawPerspective(ctx); }

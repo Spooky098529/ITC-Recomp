@@ -50,13 +50,19 @@ ITC_FLAG_BOOL(log_gpu_memory, false, "ITC",
 ITC_FLAG_BOOL(log_memory_use, false, "ITC",
               "Log every 5 s the resident memory by block (the heap, the image, the "
               "physical memory: touched pages) and the process's resident set, with the "
-              "renderer's GPU memory (docs/pc-renderer.md, step 0)");
+              "renderer's GPU memory (docs/archived_docs/pc-renderer.md, step 0)");
 ITC_FLAG_BOOL(native_renderer_validation, false, "ITC",
               "Enable the Vulkan validation layer for the native renderer, if installed");
 ITC_FLAG_BOOL(d3d11_as_windows_7, false, "ITC",
               "D3D11: leave out what Windows 7 lacks even where it's there (Direct3D 11.1: "
               "ClearView and constant buffer offsets; the flip model swap chain), to test "
               "those paths");
+ITC_FLAG_STRING(d3d11_feature_level, "", "ITC",
+                "D3D11: make the device at this feature level alone (11_0, 10_1 or 10_0), to "
+                "test the Direct3D 10-class paths; empty: the highest the GPU has");
+ITC_FLAG_BOOL(d3d11_warp, false, "ITC",
+              "D3D11: make the device on WARP, Microsoft's software rasterizer (strict about "
+              "feature level rules), rather than the GPU");
 ITC_FLAG_BOOL(d3d11_sized_constant_blocks, true, "ITC",
               "D3D11 without constant buffer offsets (Windows 7): each draw's constant blocks "
               "in a buffer sized to what it wrote (256 bytes to 64 KB) rather than one as big "
@@ -85,7 +91,7 @@ ITC_FLAG_BOOL(native_renderer_serialize, false, "ITC",
 ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
-              "(docs/pc-renderer.md, step 4)");
+              "(docs/archived_docs/pc-renderer.md, step 4)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
               "Draw the game's velocity-based motion blur; false leaves the frame unblurred "
               "(post_effects/record.cpp)");
@@ -103,9 +109,9 @@ ITC_FLAG_INT32(native_renderer_dump_every, 0, "ITC",
                "this many seconds of a race (a debugging aid)");
 ITC_FLAG_STRING(native_renderer_dump, "", "ITC",
                 "Directory to dump frames into, as PFM files (the shown image, the frame's "
-                "resolves, then the frame with textures hidden): once 10 s into a race, and "
-                "again whenever a file named 'now' appears in it (a debugging aid; see "
-                "docs/native-renderer.md)");
+                "resolves, then the frame with textures hidden): once 600 frames into a race, "
+                "and again whenever a file named 'now' appears in it (a debugging aid; see "
+                "docs/renderer.md)");
 ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
@@ -142,6 +148,8 @@ using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kFramesInFlight = 2;
 constexpr uint32_t kDefaultWidth = 1280, kDefaultHeight = 720;
+// The widest or tallest of the game's surfaces (its frame's width).
+constexpr uint32_t kLargestGuestSide = 1280;
 
 // The window's size from --width and --height (one alone keeps 16:9).
 gpu::Extent2D WindowSize() {
@@ -158,7 +166,7 @@ gpu::Extent2D WindowSize() {
 }
 
 // How many times the game's own resolution (1280x720 frame, 1024x576 3D
-// view) is drawn (see "Resolution" in docs/native-renderer.md): in
+// view) is drawn (see "Resolution" in docs/archived_docs/native-renderer.md): in
 // fullscreen with --width or --height, the largest that fits them;
 // otherwise the largest that fits the window's pixels (`pixels`, the
 // swapchain's size).
@@ -387,6 +395,19 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.debug = ITC_FLAG(native_renderer_validation);
     options.as_windows_7 = ITC_FLAG(d3d11_as_windows_7);
+    const std::string& level = ITC_FLAG(d3d11_feature_level);
+    if (level == "11_0") {
+      options.feature_level = D3D_FEATURE_LEVEL_11_0;
+    } else if (level == "10_1") {
+      options.feature_level = D3D_FEATURE_LEVEL_10_1;
+    } else if (level == "10_0") {
+      options.feature_level = D3D_FEATURE_LEVEL_10_0;
+    } else if (!level.empty()) {
+      ITC_LOG_WARN("native renderer: --d3d11_feature_level={}: not 11_0, 10_1 or 10_0; the "
+                   "highest there is",
+                   level);
+    }
+    options.warp = ITC_FLAG(d3d11_warp);
     options.sized_constant_blocks = ITC_FLAG(d3d11_sized_constant_blocks);
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     options.vsync = ITC_FLAG(vsync);
@@ -422,8 +443,18 @@ bool Renderer::Init() {
     ITC_LOG_INFO("native renderer: sized by the window's {}x{} pixels (no swapchain yet)", width,
                  height);
   }
-  if (!passes_.Init(*backend_, kFramesInFlight,
-                    ResolutionScale({output.width, output.height}))) {
+  // The scale no larger than lets the widest of the game's surfaces (1280,
+  // wider than its 1024x1024 maps) fit the device's largest image (8192 at
+  // D3D11's feature level 10_x).
+  float scale = ResolutionScale({output.width, output.height});
+  const float max_scale = float(backend_->MaxImageSize()) / float(kLargestGuestSide);
+  if (scale > max_scale) {
+    ITC_LOG_WARN("native renderer: resolution scale {} capped at {}: the device's images are "
+                 "at most {} wide",
+                 scale, max_scale, backend_->MaxImageSize());
+    scale = max_scale;
+  }
+  if (!passes_.Init(*backend_, kFramesInFlight, scale)) {
     return false;
   }
   return true;
@@ -716,7 +747,6 @@ namespace {
 // (render thread).
 std::mutex g_lists_mutex;
 std::deque<bool> g_lists;
-bool g_replaying_logic_list = true;
 uint64_t g_lists_missing = 0, g_lists_queued_most = 0;
 }  // namespace
 
@@ -733,9 +763,7 @@ void Renderer_OnReplayStart() {
     if (g_lists.empty()) {
       // Not handed over by WaitForFrame: taken as a logic pass's.
       g_lists_missing++;
-      g_replaying_logic_list = true;
     } else {
-      g_replaying_logic_list = g_lists.front();
       g_lists.pop_front();
       // Our draws' packet handed over with this list (draws::HandOver runs
       // just before Renderer_OnListHandedOver: one each, in order). A list
@@ -744,10 +772,6 @@ void Renderer_OnReplayStart() {
       g_scene_packet = draws::Take();
     }
   }
-}
-
-bool Renderer_ReplayingLogicList() {
-  return g_replaying_logic_list;
 }
 
 void Renderer_TakeListStats(uint64_t& missing, uint64_t& most) {
@@ -771,8 +795,8 @@ void Renderer_EndFrame() {
 namespace native::gpu_memory {
 
 std::string Describe() {
-  static constexpr const char* kKinds[] = {"textures", "resolved", "images",   "staging",
-                                           "arena",    "constants", "other"};
+  static constexpr const char* kKinds[] = {"textures", "resolved",  "images",
+                                           "staging",  "constants", "other"};
   static constexpr const char* kObjects[] = {"views", "samplers", "descriptor pools",
                                              "pipelines"};
   static_assert(std::size(kKinds) == size_t(Kind::kCount));

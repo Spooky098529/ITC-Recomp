@@ -5,7 +5,7 @@
 // TOCs, DEBFONT.XPR, TXR_XACT.xgs) and the loader thread's loose files (the
 // audio banks). A path on another device than game:\ (none in play) goes to
 // the recompiled open, and its handle to the recompiled read, seek and close.
-// See B4 in docs/rexglue-removal.md.
+// See B4 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/functions.h"

@@ -1,5 +1,5 @@
 // The kernel's variables the game's image imports, plugged in (E2 step 2,
-// docs/rexglue-removal.md "E2: the plan"): see kernel_variables.cpp.
+// docs/archived_docs/rexglue-removal.md "E2: the plan"): see kernel_variables.cpp.
 
 #pragma once
 

@@ -1,5 +1,5 @@
 // The type 6 and type 7 modes' screen constructors as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/screen-constructors.md, the blocks' layouts in
 // docs/known-data.md: "type 6 screens", "type 7 screens"). The screens are
 // guest data shared with the recompiled code, so these store into guest

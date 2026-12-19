@@ -161,7 +161,7 @@ void GlobalsCase(Context& h, Results& results,
 const uint32_t kLengths[] = {0, 1, 2, 3, 4, 5, 7, 8, 15, 16, 17, 31, 64, 200, 450};
 
 // The register steps of the functions whose adapters went once their
-// callers were native (docs/loops/b7-loop.md, "Removing an adapter"): the
+// callers were native (docs/archived_docs/loops/b7-loop.md, "Removing an adapter"): the
 // cases run the plain C++ through these, against the recompiled versions;
 // where the plain C++ refuses (the error paths the adapters left to the
 // original), the original runs, as the adapters did.

@@ -1,4 +1,4 @@
-// The route file's host-order copy (docs/hot-path-host-order.md, wave B).
+// The route file's host-order copy (docs/archived_docs/hot-path-host-order.md, wave B).
 // The route file (TrackRouteFile, [kRoute + 0]) is a blob in the 360's byte
 // order, written only while it loads (TrackRoute::OnLoaded relocates its
 // tables and applies the race's route bits) and read every tick by the

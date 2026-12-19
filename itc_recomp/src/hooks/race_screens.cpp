@@ -683,7 +683,7 @@ ITC_RACE_SCREENS(82219C30, RaceScreensCareerResultsPage3)
 // their only callers, Open and the race HUD machine's AwardPrize, are native
 // and call their plain C++; their steps are the harness's.
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 ITC_DIRECT_ENTRY(8220BA28) { hooks::RaceScreensPagesFinish(ctx); }
 ITC_DIRECT_ENTRY(8220D6A0) { hooks::RaceScreensPauseMenuSaveOptions(ctx); }
 ITC_DIRECT_ENTRY(8220F840) { hooks::RaceScreensPauseMenuLoadData(ctx); }
@@ -695,7 +695,7 @@ ITC_DIRECT_ENTRY(8221BB48) { hooks::RaceScreensAfterRaceMenuDraw(ctx); }
 ITC_DIRECT_ENTRY(8220FA88) { hooks::RaceScreensPauseMenuOpen(ctx); }
 ITC_DIRECT_ENTRY(8221B5C8) { hooks::RaceScreensAfterRaceMenuSetUpItems(ctx); }
 ITC_DIRECT_ENTRY(8221BA68) { hooks::RaceScreensAfterRaceMenuOpen(ctx); }
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals round (2026-11-28), so lifted code calls the ports.
 ITC_DIRECT_ENTRY(8220C020) { hooks::RaceScreensListFired(ctx); }
 ITC_DIRECT_ENTRY(8220C4C8) { hooks::RaceScreensPauseMenuDestroy(ctx); }

@@ -1,5 +1,5 @@
 // The graphics library's command list (docs/functions/command-list.md) is
-// gone (docs/shader-rework.md, step 5): the game's draws go into our lists
+// gone (docs/archived_docs/shader-rework.md, step 5): the game's draws go into our lists
 // (src/draws/), and nothing records into it or replays it. Its functions'
 // entries stay only for the lifted originals that still name them
 // (lifted/originals.cpp, behind native ports, never run in play): each

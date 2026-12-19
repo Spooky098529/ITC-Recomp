@@ -1,0 +1,254 @@
+# Audio
+
+All of the game's sound runs in our own code. The game's copies of the
+Xbox 360's audio libraries (XACT for sound banks and cues, XAudio for
+voices and mixing, X3DAudio for 3D panning) are translated C++: hand ports
+in `itc_recomp/src/xact/`, `src/xaudio/` and `src/car_sounds/`, with the rest
+of the library code lifted (`src/lifted/`). XMA-compressed sounds (the music
+and the menu sounds) are decoded by our own build of upstream FFmpeg's
+`xma2` decoder. Our audio output takes the 5.1 frames XAudio's mixer makes
+and plays them through SDL3. No SDK or emulated audio hardware is involved:
+there are no XMA contexts or registers and no Audio Worker.
+
+## Where it lives
+
+| Path | What |
+|---|---|
+| `itc_recomp/src/audio/native_audio.cpp` | The output: our "native audio" thread, the SDL3 streams, and the game's render driver object hooked to them (`sub_824657E0` register, `sub_82465870` submit, `sub_824658C8` destructor) |
+| `src/audio/output_mix.*` | The 5.1 frame (six big-endian channel runs) to interleaved 5.1 or a stereo fold, with a movie's stereo added to the front channels |
+| `src/audio/render_driver.*` | `AudioRenderDriver::Destroy` (`sub_824658C8`) as plain C++ |
+| `src/audio/xma_stream.*`, `xma_packets.*` | One XMA sound decoded into a flat buffer and read by position; the packet and frame walk (library `itc_xma`) |
+| `src/hooks/xma.cpp` | XAudio's XMA object (`XmaObject::*`, `sub_8245C650` to `sub_8245D4D0`, and the frame walk `sub_8246A5F8`) over `xma_stream` |
+| `src/hooks/audio_volume.cpp` | The mixer pass that reads the voice category volumes (`sub_8245B808`), without its two kernel imports |
+| `src/xaudio/` | XAudio: voices (`voices.*`), engine and mixer (`engine.*`), factory objects (`objects.*`: codecs, packet queue, matrices, meter), the resampler, the reverb (`reverb_*`), native kernels (`kernels_native.*`), the 360's float rules (`ppc_float.h`) |
+| `src/xact/` | XACT: the engine, names, pools and settings (`xact.*`), tracks and events (`tracks.*`), its voice class and waves (`waves.*`, `voices.cpp`) |
+| `src/sound_cues/` | The game's sound manager (`AudioManager`, at `[0x826C5C80]`), its sounds, bank pairs, emitters and listener |
+| `src/car_sounds/` | The car sounds over XAudio voices and wave bank views, and X3DAudio (`x3daudio.*`) |
+| `src/menu_sounds/` | The helpers the screens play sounds and set the sound options through |
+| `src/race_sounds/` | The race mode's sound machine: car sounds and the race's music steps |
+| `src/hooks/voice.cpp` | Voice chat's engine left out (see below) |
+| `itc_recomp/cmake/ffmpeg.cmake`, `tools/ffmpeg_config.sh` | Our FFmpeg build (see [movies.md](movies.md) for the movie decoders in it) |
+| `src/threads/` | The kernel imports XAudio's threads, locks, events and semaphores use |
+
+Adapters for each subsystem are in `src/hooks/` (`xaudio.cpp`,
+`xaudio_engine.cpp`, `xaudio_objects.cpp`, `xact.cpp`, `xact_tracks.cpp`,
+`xact_waves.cpp`, `sound_cues.cpp`, `car_sounds.cpp`, `menu_sounds.cpp`,
+`race_sounds.cpp`). The function tables are in `docs/functions/`: `audio.md`
+(the render driver, the XMA layer, the category volumes), `xaudio.md`,
+`xaudio-engine.md`, `xaudio-objects.md`, `xact.md`, `xact-tracks.md`,
+`xact-waves.md`, `sound-cues.md`, `car-sounds.md`, `menu-sounds.md`,
+`race-sounds.md`.
+
+## The game's sounds
+
+`DATA/AUDIO` holds one global settings file (`TXR_XACT.xgs`), 19 sound banks
+(`.xsb`) and 102 wave banks (`.xwb`, ~69 MB). The wave banks are XACT2-era
+(version 39), big-endian.
+
+- **Car engines and effects**: PCM, 16-bit mono 44.1 kHz. Each car has
+  `<car>_on` and `<car>_off` banks; `car_se` holds the other effects. The car
+  sounds read these banks through their own wave bank views and play them on
+  XAudio voices directly, not through XACT cues.
+- **Music**: XMA stereo, the 17 race tracks `bgm_tmp_01` to `bgm_tmp_17` (one
+  wave each, with a loop region) and `BGM_SYSTEM`. These are XACT banks the
+  sound manager loads; the race's sound machine steps them.
+- **Menu sounds**: XMA mono, `SB_SYSTEM_SE`.
+
+All XMA banks are streaming banks. XMA decoding only ever plays the music
+and the menu sounds.
+
+## How it works
+
+### The output
+
+`native_audio::Start()` is called from `src/app/main.cpp` and starts one
+thread of ours, "native audio" (`threads::StartThread`, with a guest stack
+and per-thread block so it can run game code). On Windows it runs at
+`THREAD_PRIORITY_HIGHEST`. Without that, a slow CPU let the main and render
+threads hold it past its queue, which you heard as crackle.
+
+At boot, the game's XAudio registers its mixer callback (`XAudio::MixerCallback`,
+`sub_8245FBE0`) with its render driver object. Our hook on `sub_824657E0`
+gives it a client: an SDL3 audio stream on the default playback device, 48
+kHz float. The stream is 6 channels unless the device has 2 or fewer, and
+then it's stereo. The handle (`0x4954000n`) goes in the driver object's +16.
+
+Pacing works on credits. Each client starts with `audio_maxqframes` credits
+(8, clamped to 4-64). Our thread runs the mixer callback once per credit.
+The mixer submits its frame through `sub_82465870`, and we queue it. SDL's
+stream callback plays queued frames and gives back one credit per frame
+played. When nothing is queued, it plays silence (a "silence fill"). Between
+calls our thread waits on a condition variable, so it never polls. A frame
+is 256 samples per channel, six channels one after another, big-endian
+floats: about 5.3 ms at 48 kHz.
+
+`output_mix` converts each frame. On a 5.1 device the channels pass through
+interleaved. The stereo fold adds center and back channels at -3 dB to both
+sides, drops the LFE and scales by 1 / (1 + 0.707). The result is clamped to
+[-1, 1]. A playing movie's stereo is added to the front channels before the
+fold ([movies.md](movies.md)). `audio_mute` writes silence in place of every
+frame, the movie's sound included.
+
+### XAudio
+
+XAudio mixes every playing voice on the CPU: resampling, volume, the output
+matrices, the reverb, and submix stages. The mixer callback runs on our
+thread. XAudio's engine has processor threads too, `XAudio::MasterThread`
+(`sub_8245BE08`) and `XAudio::WorkerThread` (`sub_8245BED0`), made by its set-up
+through `ExCreateThread`. The mix wakes them with the kernel event at
+`0x82954EF8`, waits on `0x82954EE8`, and releases workers through the
+semaphore at `0x82954ED4`. Those kernel objects are the game's own, used
+through the kernel imports exactly as the original does; our answers are in
+`src/threads/events.cpp`. The stage barrier sleeps on a condition variable
+until another processor arrives, so it doesn't yield-loop.
+
+The game's locks are taken as the original takes them, by native and lifted
+code alike:
+
+- **The voice lists' spin lock** (`0x82954F10`): the word holds its owner's
+  r13. It's taken with a host compare-and-swap that spins 128 times with a
+  pause before each yield (`src/threads/spin_locks.cpp`). IRQL is plugged in.
+- **XAudio's API lock** (`0x8264D518`) and the mixer's lock (`0x8264D4F8`):
+  kernel critical sections. Each is a host lock found by its address, with
+  the struct's recursion count kept readable
+  (`src/threads/critical_sections.cpp`).
+
+The parts that dominate the mix are native loops: the resampler's kernels
+and the matrix's ramped mix (`kernels_native.cpp`) and the reverb core
+(`reverb_native_*.cpp`). Each keeps the translated code's float operations
+in the same order, so the result is the same bit for bit. Each has a
+`check_*` flag that runs the translated version beside it and logs any
+difference. The exception is `xaudio_accumulate_mixes`, on by default, which
+sums a stage's voices before adding them to the target. That changes the
+order of the additions, so its output isn't bit for bit.
+
+The mixer pass that reads the category volumes (`sub_8245B808`) treats
+`XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
+too. So `XAudioGetVoiceCategoryVolume` is never asked. The game's own music
+and effects volumes are XACT categories set by the menu sounds' helpers.
+
+### XMA
+
+XAudio's XMA codec reaches its XMA object only through the `XmaObject::*`
+helpers, and `src/hooks/xma.cpp` replaces all of them. The object is an
+opaque handle. Each stream decodes its sound with FFmpeg's `xma2` decoder
+(fed whole 2 KB packets) into one flat buffer of big-endian 16-bit samples
+in game memory, which the voice reads. The decoding keeps about one second
+ahead of the read position (`DecodeAhead`, run in `Unlock`). "Ready" is
+capped at the size of the output ring the voice asked for, so the voice
+never sees more than it would on the 360. Loops are jumps of the read
+position. Loop points come from the game's loop data, which gives bit
+offsets and subframe counts, and are turned into sample positions by the
+same frame walk the game uses (`xma_packets.h`, `sub_8246A5F8`). The
+decoder drops the first 64 samples of the timeline. Lock and the hardware
+wait have nothing to wait for and answer at once. The reads of the XMA
+registers at boot answer "no hardware".
+
+FFmpeg is the submodule `itc_recomp/thirdparty/FFmpeg`, built by
+`cmake/ffmpeg.cmake` from the configure output that `tools/ffmpeg_config.sh`
+keeps in `thirdparty/ffmpeg-config/<platform>/` (configure never runs in the
+build). The libraries are `itc_avutil`, `itc_avcodec` and `itc_avformat`.
+Only the `xma2`, `wmv3` and `wmav2` decoders and the `asf` demuxer are built.
+Run `ffmpeg_config.sh` again after moving the submodule to another release.
+
+### XACT, the sound manager and the game's sounds
+
+XACT is translated as the game's own code, not replaced by a host library:
+no host library reads these XACT2-era big-endian banks. The engine, the cues,
+the global settings and variables, tracks and events, waves and XACT's voice
+class are hand ports where they were made native (`src/xact/`), and lifted
+code elsewhere. XACT's waves call XAudio's entry points through their plain
+C++ (`xaudio::FrameBelow`). XACT's engine work runs from
+`AudioManager::Update` (`AudioEngine::DoWork`, `sub_8259D1A8`).
+
+Above XACT sits the game's sound manager (`AudioManager`, `[0x826C5C80]`, in
+`src/sound_cues/`). It loads bank pairs, plays cues, keeps the listener and
+emitters, frees released banks and removes stopped sounds each update.
+Three users sit on top of it:
+
+- **Menu sounds** (`src/menu_sounds/`): `PlayCue2D` and the category volume
+  setters, reached through the manager's slots.
+- **Race sounds** (`src/race_sounds/`): a state machine of the race mode (race
+  mode + 138284) that runs the car sounds and steps the race's music.
+- **Car sounds** (`src/car_sounds/`): per car, engine, tire and other parts
+  on XAudio voices, positioned by X3DAudio (`x3daudio.cpp`, translated with
+  the 360's float roundings).
+
+### Voice chat
+
+The voice engine (XHV) is never made. The network manager's voice set-up
+(`sub_8214F6E8`, `src/hooks/voice.cpp`) stores what the original stores
+around it and leaves the engine pointer at 0. Nothing in play reads it,
+and no voice thread exists. Voice chat is an Xbox feature, mapped and not
+ported.
+
+## Flags and settings
+
+Defaults verified against the `ITC_FLAG_*` definitions. Any flag can be
+set as a top-level key in `itc.toml`.
+
+| Flag | Default | What |
+|---|---|---|
+| `audio_mute` | false | Silence on output (game and movies). Test build folders set it in their own `itc.toml`; the shipped one doesn't have it |
+| `audio_maxqframes` | 8 | Frames queued ahead per client (4-64): lower is less latency, more risk of silence fills |
+| `apply_saved_volumes` | false | Sets the saved music and effects volumes as soon as a save loads (`src/save_screen/pages_load.cpp`). Off keeps the game's own behavior: full volume until the options screen opens. In the shipped `itc.toml` |
+| `native_audio` | true | Kept for old command lines; false is ignored with a warning |
+| `native_render_driver` | true | The render driver's destructor as plain C++ (false: the lifted original) |
+| `xaudio_kernels_native` | true | Native resampler and matrix mix kernels (false: the translated ones) |
+| `reverb_native` | true | Native reverb core (false: the translated one) |
+| `reverb_core_fast` | true | The translated reverb core reads its own regions as plain host memory |
+| `xaudio_accumulate_mixes` | true | Per-stage sums in the mixing threads (faster on the compat build; not bit for bit) |
+| `native_xaudio`, `native_xaudio_engine`, `native_xaudio_objects`, `native_xact`, `native_xact_tracks`, `native_xact_waves`, `native_sound_cues`, `native_car_sounds`, `native_menu_sounds`, `native_race_sounds` | true | The hand ports of each subsystem; false runs the lifted originals at those entries (for comparison only) |
+
+Diagnostics (all off by default):
+
+| Flag | What |
+|---|---|
+| `log_xma` | Each XMA sound's start (data, size, channels, rate, samples, buffer), loop data and jumps, end and reset |
+| `log_xaudio_waits` | The voice lock's takes and yields and the barrier's waits, every 5 s |
+| `check_xaudio_kernels` | Runs the translated and native kernels on the same memory and logs differences (slow) |
+| `check_reverb_native` | The same for the reverb core (slow) |
+| `check_reverb_core` | Checks the translated reverb core's fast path against `guest::` loads and stores (slow) |
+
+## Testing and debugging
+
+- With `--log_level=info`, the output logs its endpoint (device name,
+  channels, rate, channels submitted), each client registered, and every 10
+  s each client's frames played, silence fills and frames queued. A healthy
+  run plays 1,875 frames in 10 s (48,000 / 256 a second) with 0 silence
+  fills in a race. Silence fills are heard as gaps or crackle. The game
+  registers one client at boot and keeps it.
+- An attract race (`itc_recomp/tools/attract_race.sh`) exercises the
+  music, car sounds and XACT. Whether it sounds right has to be heard: the
+  user listens.
+- `itc_xma_check` (`itc_recomp/tests/xma_check.cpp`, not built by default)
+  decodes one wave of a bank with our FFmpeg and writes a 16-bit WAV:
+
+  ```sh
+  cmake --build itc_recomp/out/build/linux-amd64-release --target itc_xma_check
+  itc_recomp/out/build/linux-amd64-release/itc_xma_check \
+    "itc/Import Tuner Challenge (USA)/DATA/AUDIO/bgm_tmp_01.xwb" 0 out.wav
+  ```
+
+- Changes to the mix kernels or the reverb: run with the matching `check_*`
+  flag and look for logged differences (none expected).
+- Performance work on XAudio's threads is profiled per function. They show
+  up most on the compat build under Wine ([performance.md](performance.md),
+  [windows.md](windows.md)).
+
+## What's left and known limits
+
+- The output always opens SDL's default playback device. It's 5.1 or a
+  stereo fold, nothing else (no 7.1, no device pick in the settings).
+- XAudio's and XACT's kernel objects and critical sections are still the
+  game's own structs, served by our kernel import answers. They aren't
+  host objects held directly by the code that uses them.
+- Much of XACT and XAudio is lifted code, not hand ports (the engine's
+  set-up, for one). It works, but reads as translated PowerPC.
+- The game's own bug with saved volumes after a boot is kept by default
+  (`apply_saved_volumes`, [known-issues.md](known-issues.md)).
+- Settings that matter to players: [settings.md](settings.md).
+
+History: how the output replaced the SDK's driver, the measurements of its
+Audio Worker, and the XMA plan are in `docs/archived_docs/native-audio.md`
+(and B2 in `docs/archived_docs/rexglue-removal.md`).

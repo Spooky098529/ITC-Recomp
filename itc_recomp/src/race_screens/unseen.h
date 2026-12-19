@@ -1,5 +1,5 @@
 // The in-race screens never seen in play natively (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/race-screens-unseen.md), ported by the user's call
 // (2026-11-12, to minimize the code left recompiled). Plain C++ over guest
 // memory, with the originals' loads and stores in their order, as the other

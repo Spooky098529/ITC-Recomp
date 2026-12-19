@@ -1,4 +1,4 @@
-// Handles (docs/e5-native.md, "A bridge while both shapes exist"; step 3):
+// Handles (docs/archived_docs/e5-native.md, "A bridge while both shapes exist"; step 3):
 // a 32-bit value standing for an object that lives in host memory, where
 // code still in guest shape holds it (a guest object's field, a register
 // passed to code not yet converted). The schema's views of a host type

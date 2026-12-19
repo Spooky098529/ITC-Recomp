@@ -1,6 +1,6 @@
 // The two 300 x 150 textures a car model composes on the CPU from five of
 // the scene's TGA images (probably its license plate), as plain C++ (B7 in
-// docs/rexglue-removal.md; docs/functions/car-models.md): sub_820ED6D0 with
+// docs/archived_docs/rexglue-removal.md; docs/functions/car-models.md): sub_820ED6D0 with
 // the image lookup sub_820C4DD8 and the rectangle copy sub_820ED630. Guest
 // data shared with the recompiled code, so these work on guest memory with
 // the originals' loads and stores in their order, their frames' words

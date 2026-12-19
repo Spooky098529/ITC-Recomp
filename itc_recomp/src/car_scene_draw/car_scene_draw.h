@@ -1,4 +1,4 @@
-// The car scene's draw as plain C++ (B7 in docs/rexglue-removal.md; the
+// The car scene's draw as plain C++ (B7 in docs/archived_docs/rexglue-removal.md; the
 // functions are in docs/functions/car-scene-draw.md, the fields in
 // docs/known-data.md). The data is guest data shared with the recompiled
 // code, so these work on guest memory with the originals' loads and stores

@@ -1,4 +1,4 @@
-// The car parts' unlit materials (docs/shader-rework.md, step 4: the cars),
+// The car parts' unlit materials (docs/archived_docs/shader-rework.md, step 4: the cars),
 // pixel stage: the vertex color, times a color texture if there is one.
 // Written for our draws: the material (block 3, draws/cars/car.h) by its
 // slots, the textures by binding (as cars/lit.frag's).

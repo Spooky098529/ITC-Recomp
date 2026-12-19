@@ -1,5 +1,5 @@
 // The front end's small screen helpers natively (B7 in
-// docs/rexglue-removal.md; the functions are in
+// docs/archived_docs/rexglue-removal.md; the functions are in
 // docs/functions/front-end-screen-helpers.md): the 852-byte modes' releases
 // (vtable slot 1 of types 2, 4, 5, 9, 10 and 12), the save screen's and the
 // options' dialog text setters with the steps above them, and the car cards.

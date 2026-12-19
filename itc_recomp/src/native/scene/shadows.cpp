@@ -1,5 +1,5 @@
-// The shadow passes' programs on the render thread (docs/shader-rework.md,
-// step 4; docs/shader-rework-step4-shadows.md): draws::Program::kShadows
+// The shadow passes' programs on the render thread (docs/archived_docs/shader-rework.md,
+// step 4; docs/archived_docs/shader-rework-step4-shadows.md): draws::Program::kShadows
 // draws' Draw::variant (draws::shadows::Variant) to their shaders, from
 // native/generated_scene_shadows.h (compile_scene.py, with
 // native/glsl/scene/systems/shadows.py).

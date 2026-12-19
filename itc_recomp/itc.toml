@@ -23,8 +23,7 @@ max_fps = 144
 vsync = false
 
 # Resolution. With width and height at 0, the game runs in a 1280x720
-# window at its own resolution, its 3D view drawn at 1024x576 and upscaled,
-# as on the console.
+# window at 1280x720.
 #   width, height  the window's size in pixels; the game is drawn at the
 #                  largest 16:9 resolution that fits it. Set one alone and
 #                  the other follows at 16:9.

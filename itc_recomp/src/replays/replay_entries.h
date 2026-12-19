@@ -1,4 +1,4 @@
-// A race's replay as delta time's own entries (docs/delta-time.md; only with
+// A race's replay as delta time's own entries (docs/archived_docs/delta-time.md; only with
 // --delta_time). With the flag on, the race simulation steps on every
 // main-loop pass by GetTimeDelta(), so the game's own replay (player 0's
 // input record once a tick, InputRecording::Append and Next) drifts: the

@@ -1,4 +1,4 @@
-// The pad by tick (docs/pad-replay.md, "By tick"): every pad read the game
+// The pad by tick (docs/archived_docs/pad-replay.md, "By tick"): every pad read the game
 // makes (once a tick per user, PhysicalPad_Read) recorded to a file
 // (--pad_ticks_record), or answered from one (--pad_ticks_play), so a replay
 // gives the game the same input on the same ticks every run, unlike the

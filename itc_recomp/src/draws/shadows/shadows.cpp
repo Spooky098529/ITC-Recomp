@@ -27,8 +27,9 @@
 #include "scenery_lists/scenery_lists.h"
 #include "vehicle_accessors/vectors.h"
 
+ITC_FLAG_DECLARE(bool, motion_blur);
 ITC_FLAG_BOOL(scene_shadows_log, false, "ITC",
-              "docs/shader-rework-step4-shadows.md: log the shadow passes' draws (keys, the "
+              "docs/archived_docs/shader-rework-step4-shadows.md: log the shadow passes' draws (keys, the "
               "shapes dropped, meshes) every 300 frames");
 
 namespace draws::shadows {
@@ -458,6 +459,9 @@ Recorded RecordDepth(const DepthCall& c) {
   out.list = draws::OpenList(draws::Target::kAny);
   if (!pass) {
     return out;  // (not a shadow key: the caller checks IsShadowKey)
+  }
+  if (IsVelocityKey(c.key) && !ITC_FLAG(motion_blur)) {
+    return out;  // --motion_blur off: the velocities aren't drawn (nothing reads them)
   }
   std::lock_guard lock(g_mutex);
   ShapeMesh* s = MeshFor(c.model, c.shape_at);

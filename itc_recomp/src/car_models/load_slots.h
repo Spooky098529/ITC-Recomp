@@ -1,5 +1,5 @@
 // The car models' load slots and the deferred releases as plain C++ (B7 in
-// docs/rexglue-removal.md; docs/functions/car-models.md): a 24-byte load
+// docs/archived_docs/rexglue-removal.md; docs/functions/car-models.md): a 24-byte load
 // slot (+0 the request, +4 -1 when free, +12 shared, +16 the buffer, +20 the
 // state) and the first pool set's records of releases put off (20 bytes:
 // four words, +16 the state). Guest data shared with the recompiled code, so

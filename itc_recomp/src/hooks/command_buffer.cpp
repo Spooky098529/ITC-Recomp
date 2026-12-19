@@ -174,7 +174,7 @@ ITC_NATIVE_ENTRY_ALWAYS(822AC470) {
 // runs them (our renderer draws from the command list replay), and what a
 // segment's tail had the GPU write (its fence and read position) is written
 // at once (graphics::command_buffer::WriteSegmentTail): nothing to do.
-// (Until step 3 of docs/pc-renderer.md, src/native/gpu_link.cpp walked the
+// (Until step 3 of docs/archived_docs/pc-renderer.md, src/native/gpu_link.cpp walked the
 // buffers here and made their fences, memory writes and interrupts.)
 ITC_NATIVE_ENTRY_ALWAYS(8229E3F0) {
   ITC_NATIVE_RUNNING("sub_8229E3F0 Device::Kick (dropped)");

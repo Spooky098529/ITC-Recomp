@@ -2,7 +2,7 @@
 // without its kernel calls. System link and Xbox Live are Xbox-only: the
 // system link socket isn't made, and the XNet wrappers give the SDK's "not
 // available" answers as fixed values. And Network::Update stubbed with the
-// data the game reads from it. See B5 in docs/rexglue-removal.md.
+// data the game reads from it. See B5 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/functions.h"

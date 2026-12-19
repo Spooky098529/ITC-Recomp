@@ -4,7 +4,7 @@
 // dropped: no mount points or devices). Names match whatever their case on
 // Linux (the game asks for CAR_SE.XWB, the file is car_se.xwb). Read-only:
 // the game writes only its save (src/saves/). See B4 in
-// docs/rexglue-removal.md.
+// docs/archived_docs/rexglue-removal.md.
 
 #pragma once
 

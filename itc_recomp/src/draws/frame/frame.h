@@ -1,4 +1,4 @@
-// The frame's structure through our renderer (docs/shader-rework-step5-frame.md):
+// The frame's structure through our renderer (docs/archived_docs/shader-rework-step5-frame.md):
 // the game's frame passes (frame_passes/), camera passes (cameras/) and
 // screen fades (mode_tick/) record their targets, clears, viewports,
 // scissors, resolves and state into a pass list of ours (draws::PassOp)

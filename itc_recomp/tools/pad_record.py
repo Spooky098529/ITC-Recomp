@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Records a gamepad's input for pad_play.py (see docs/pad-replay.md).
+"""Records a gamepad's input for pad_play.py (see docs/archived_docs/pad-replay.md).
 
   itc_recomp/tools/pad_record.py <recording.jsonl> [--pad NAME]
 

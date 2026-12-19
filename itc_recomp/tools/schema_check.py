@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the schema (itc_recomp/schema/*.toml, docs/e5-native.md, step 2)
+"""Checks the schema (itc_recomp/schema/*.toml, docs/archived_docs/e5-native.md, step 2)
 against the game's code: every load and store the measure (tools/type_map.py)
 attributes to a type the schema describes must be a field of it, at its
 offset and width. It reads the original instructions of every function the

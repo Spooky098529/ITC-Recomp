@@ -1,4 +1,4 @@
-// The originals our C++ still called (docs/loops/lift-sweep.md): written by
+// The originals our C++ still called (docs/archived_docs/loops/lift-sweep.md): written by
 // itc_recomp/tools/lift_originals.py from generated/. Don't edit it by hand:
 // run the tool again.
 

@@ -1,5 +1,5 @@
-// The native renderer's passes (docs/native-renderer.md,
-// docs/shader-rework.md): a target of our own per bound surface, cleared,
+// The native renderer's passes (docs/archived_docs/native-renderer.md,
+// docs/archived_docs/shader-rework.md): a target of our own per bound surface, cleared,
 // drawn into by our own draws' lists (draws/draws.h, native/scene_draws.h)
 // in the order the frame's packet gives, and resolved into the destination
 // textures' images, which later draws sample. The 360 commands' replay
@@ -29,13 +29,13 @@ class Passes {
   ~Passes();
 
   // resolution_scale: every target and resolve destination is drawn this
-  // many times its guest size (see "Resolution" in docs/native-renderer.md).
+  // many times its guest size (see "Resolution" in docs/archived_docs/native-renderer.md).
   bool Init(gpu::Backend& backend, uint32_t frames_in_flight,
             float resolution_scale);
 
   // Render thread. Before a frame's first pass.
   void BeginFrame(uint32_t frame_index);
-  // Our own draws (docs/shader-rework.md, draws/draws.h): the frame's
+  // Our own draws (docs/archived_docs/shader-rework.md, draws/draws.h): the frame's
   // packet (blocks updated, meshes made), and a list: a pass list's ops
   // applied, or its draws in the pass the bound targets give.
   void BeginScenePacket(const draws::Packet* packet);
@@ -50,11 +50,11 @@ class Passes {
   void Resolve(uint32_t flags, const int32_t* rect,
                uint32_t destination, const int32_t* point, bool level_or_slice,
                const float* clear_color, float clear_z, uint32_t clear_stencil);
-  // Predicated tiling (see "Predicated tiling" in docs/gpu-functions.md):
+  // Predicated tiling (see "Predicated tiling" in docs/archived_docs/gpu-functions.md):
   // begun, then ended with one resolve of the whole tiled target.
   void BeginTiling(uint32_t width, uint32_t height, float clear);
   void EndTiling(uint32_t flags, uint32_t destination, float clear);
-  // A movie's frame (docs/native-movies.md), drawn over render target 0 of
+  // A movie's frame (docs/archived_docs/native-movies.md), drawn over render target 0 of
   // `device`: the Y plane (width x height) and the half-size U and V, rows
   // with no padding, stretched over the target's top-left 1280x720 guest
   // pixels, as the movie library drew them.
@@ -81,7 +81,7 @@ class Passes {
   gpu::Extent2D EndFrame(int32_t show_resolve, bool dump,
                          const std::string& dump_prefix = "shown", bool dump_resolves = true);
   // Hand a pass's image to its resolve's destination texture when the
-  // resolve is a whole-image copy (on by default; docs/pc-renderer.md,
+  // resolve is a whole-image copy (on by default; docs/archived_docs/pc-renderer.md,
   // step 4).
   void set_hand_over_resolves(bool hand_over);
   // A debugging aid: the dump's frames with the textures from memory, or

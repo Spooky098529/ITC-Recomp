@@ -9,7 +9,7 @@
 // memory, +132 the block list. A source on a handle that isn't ours (a path
 // on another device, none in play) goes to the recompiled methods, which
 // then read ahead through the SDK. Its Seek (+56) and Skip (+52) only set +88
-// and +48, and stay recompiled. See B4 in docs/rexglue-removal.md.
+// and +48, and stay recompiled. See B4 in docs/archived_docs/rexglue-removal.md.
 
 #include "guest.h"
 #include "lifted/names.h"

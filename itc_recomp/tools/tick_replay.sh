@@ -1,5 +1,5 @@
 #!/bin/bash
-# Plays a pad recording by tick (--pad_ticks_play, docs/pad-replay.md "By
+# Plays a pad recording by tick (--pad_ticks_play, docs/archived_docs/pad-replay.md "By
 # tick") with the state digest on (--state_digest), stops a few seconds after
 # the recording ends, and compares the races' digests with a baseline: the
 # same input on the same ticks, so the same game gives the same digest, tick
@@ -13,8 +13,8 @@
 # baseline when a change is meant to change the game. Run from the repo
 # root, after building; no virtual pad (unlike scripted_run.sh).
 # ITC_WINE=1: the Windows build (win-amd64-cross-release) under Wine, with
-# its own prefix (docs/windows.md), against the same baseline; ITC_WINE=compat
-# its build for older CPUs (itc-compat.exe, docs/windows.md "Older CPUs").
+# its own prefix (docs/archived_docs/windows.md), against the same baseline; ITC_WINE=compat
+# its build for older CPUs (itc-compat.exe, docs/archived_docs/windows.md "Older CPUs").
 set -u
 TICKS=${1:-itc_recomp/pad_recordings/race_test.ticks}; shift || true
 BASELINE=${1:-itc_recomp/pad_recordings/race_test.digest}; shift || true

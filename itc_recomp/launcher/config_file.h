@@ -1,4 +1,4 @@
-// itc.toml as lines of text, for itcconfig (docs/launcher.md): settings
+// itc.toml as lines of text, for itcconfig (docs/archived_docs/launcher.md): settings
 // read and written in place, so the file's comments, order and spacing stay.
 // Only the subset itc.toml uses (src/base/flags.cpp, LoadConfig): `key =
 // value` lines, top-level or in a [table], with a basic or literal string or

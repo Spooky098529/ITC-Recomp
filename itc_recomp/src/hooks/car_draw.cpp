@@ -435,7 +435,7 @@ ITC_REGS_STEP(CarDrawUpdate) {
   LeaveLeft(ctx, left);
 }
 
-// A direct entry's draw (docs/missing-functions.md): the plain C++ with the
+// A direct entry's draw (docs/archived_docs/missing-functions.md): the plain C++ with the
 // area's calls from the register view, r3 as the original leaves it. No
 // callees check: there's no original to fall back to, and the native
 // callers call these the same way.
@@ -490,7 +490,7 @@ void CarDrawDirect(lifted::Regs& ctx, Draw draw) {
 ITC_CAR_DRAW(820D06F0, CarDrawCarPartDraw)
 #undef ITC_CAR_DRAW
 
-// For the fallback originals (docs/missing-functions.md): the hand ports
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
 // with no adapter that lifted/originals.cpp calls by address. r1 is the
 // stack; the callers' r24 and r28 aren't carried (diagnostic only), so 0.
 #define ITC_CAR_DRAW_DIRECT(address, ...)                                    \
@@ -572,7 +572,7 @@ ITC_DIRECT_ENTRY(82597FE0) {
   car_draw::MatrixShadow(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32, ctx.r1.u32);
 }
 
-// For the fallback originals (docs/missing-functions.md), called by the
+// For the fallback originals (docs/archived_docs/missing-functions.md), called by the
 // lift.py batches by address.
 // WorkMem::AllocVertexBuffer: r3 = &the header out, r4 = the bytes; r3 the
 // memory. The original where the plain C++ declines (a debug message).
@@ -602,7 +602,7 @@ ITC_DIRECT_ENTRY(82594E88) {
   hooks::LeaveLeft(ctx, *left);
 }
 
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round. r1 is the stack; the callers' r24 and r28 aren't carried
 // (diagnostic only), so 0.
 #define ITC_CAR_DRAW_DIRECT(address, ...)                                    \

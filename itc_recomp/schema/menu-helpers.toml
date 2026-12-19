@@ -1,4 +1,4 @@
-# The schema of docs/functions/menu-helpers.md's objects (docs/e5-native.md, step 2).
+# The schema of docs/functions/menu-helpers.md's objects (docs/archived_docs/e5-native.md, step 2).
 # Field types: u8 u16 u32 u64 s8 s16 s32 f32 f64, ptr (with `to`), fn
 # (a function's address), bytes (with `count`). `measure` is the type's
 # name in tools/type_map.py's tables.

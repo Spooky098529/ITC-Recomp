@@ -77,9 +77,9 @@ const REPORT = {
 
 phase('Clean up')
 const results = await schedule(UNITS, u => agent(
-`You're one of several agents doing the last pass of this game port's host-order plan (docs/hot-path-host-order.md): clearing its Leftovers list, one agent per area. Your area: \`${u.name}\`.
+`You're one of several agents doing the last pass of this game port's host-order plan (docs/archived_docs/hot-path-host-order.md): clearing its Leftovers list, one agent per area. Your area: \`${u.name}\`.
 
-Read first: docs/hot-path-host-order.md (the paragraph "Native code takes pointers", the results of waves A1, A2, B, C and D, and the whole "Leftovers" section: other waves may have cleared an entry since it was written), docs/more-native.md, itc_recomp/src/hooks/native_entry.h, lifted/lifted.h, vehicle_accessors/vectors.h, matrix_math/matrix_math.h, interpolation/blend_state.h (wave D's NotedMatrix interface), car_physics/vehicle_host.h, guest.h, memory/handles.h.
+Read first: docs/archived_docs/hot-path-host-order.md (the paragraph "Native code takes pointers", the results of waves A1, A2, B, C and D, and the whole "Leftovers" section: other waves may have cleared an entry since it was written), docs/archived_docs/more-native.md, itc_recomp/src/hooks/native_entry.h, lifted/lifted.h, vehicle_accessors/vectors.h, matrix_math/matrix_math.h, interpolation/blend_state.h (wave D's NotedMatrix interface), car_physics/vehicle_host.h, guest.h, memory/handles.h.
 
 Your entries: ids ${u.ids.join(', ')} in a JSON list of the Leftovers entries the lead writes (path given at run time) (a JSON list; each entry has id, wave, unit and text: the Leftovers entry as written in the plan). Read that file and take only your ids.
 

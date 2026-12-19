@@ -61,7 +61,7 @@ bool ModelMembersDestructible(uint32_t model);
 // blended in place (sub_8258BCD8; +20 = 0). The original handed it to
 // [0x8296B910]'s slot 1 when set (a job on a worker thread, released through
 // Model::QueueJobRelease's command 22); in place here either way, so nothing
-// goes on the command list (docs/shader-rework.md, step 5). Returns r3 and
+// goes on the command list (docs/archived_docs/shader-rework.md, step 5). Returns r3 and
 // f1 as the original leaves them.
 // `regs`: the registers the original passes on to its calls unchanged.
 struct SkinShapeRegs {

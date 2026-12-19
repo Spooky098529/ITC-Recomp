@@ -1,6 +1,6 @@
 // What the graphics library's vertex shader patcher (sub_822AE340,
 // docs/functions/functions.md) makes of one vertex fetch for a vertex
-// declaration, as plain C++ (docs/pc-renderer.md, step 2): the renderer
+// declaration, as plain C++ (docs/archived_docs/pc-renderer.md, step 2): the renderer
 // takes each fetch's fields from the declaration and the stream strides
 // with it, so the library's patch of the shader's microcode doesn't run.
 //

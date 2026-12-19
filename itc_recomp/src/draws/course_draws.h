@@ -1,4 +1,4 @@
-// The course's draws through our renderer (docs/shader-rework.md, steps 3
+// The course's draws through our renderer (docs/archived_docs/shader-rework.md, steps 3
 // and 5): a merged group, or a material drawn alone, that
 // SceneryModel::DrawShape would record into the 360 command list is a draw
 // in our list instead, its mesh range (course_meshes), program

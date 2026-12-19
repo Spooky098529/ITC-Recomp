@@ -1,5 +1,5 @@
 // SDK imports the game calls answered by our own code instead of the SDK's
-// (E1 and E2, docs/rexglue-removal.md). Each group registers its imports
+// (E1 and E2, docs/archived_docs/rexglue-removal.md). Each group registers its imports
 // with a function telling whether its flag is on (read once, at the first
 // lookup: objects made by ours and the SDK's don't mix); lifted::Import,
 // which every call to an import goes through, runs ours for those on.

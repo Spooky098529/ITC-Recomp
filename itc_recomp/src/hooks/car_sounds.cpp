@@ -727,18 +727,18 @@ ITC_NATIVE_ENTRY_ALWAYS(8210CDE8) {
 ITC_NATIVE_ENTRY_ALWAYS(82480780) { hooks::CarSoundsX3DEmitterAngle(ctx); }
 ITC_NATIVE_ENTRY_ALWAYS(82481708) { hooks::CarSoundsX3DDelay(ctx); }
 
-// For the fallback originals (docs/missing-functions.md): they call these by
+// For the fallback originals (docs/archived_docs/missing-functions.md): they call these by
 // address, so each runs its register step directly (no dispatch entry).
 ITC_DIRECT_ENTRY(82480818) { hooks::CarSoundsX3DEvaluateCurve(ctx); }
 ITC_DIRECT_ENTRY(82480F80) { hooks::CarSoundsX3DPan(ctx); }
-// For the fallback originals (docs/missing-functions.md): the lift.py
+// For the fallback originals (docs/archived_docs/missing-functions.md): the lift.py
 // batches call these by address too (X3DAudioCalculate's step for every
 // flag, EmitterAngle and Delay included).
 ITC_DIRECT_ENTRY(82481880) { hooks::CarSoundsX3DCalculate(ctx); }
 ITC_DIRECT_ENTRY(824819B8) { hooks::CarSoundsX3DVecDot(ctx); }
 ITC_DIRECT_ENTRY(824819E0) { hooks::CarSoundsX3DVecSub(ctx); }
 ITC_DIRECT_ENTRY(82481A18) { hooks::CarSoundsX3DVecCross(ctx); }
-// For the fallback originals (docs/missing-functions.md): the stale
+// For the fallback originals (docs/archived_docs/missing-functions.md): the stale
 // originals' round, each its register step.
 ITC_DIRECT_ENTRY(82480918) { hooks::CarSoundsX3DCurves(ctx); }
 ITC_DIRECT_ENTRY(82480BA8) { hooks::CarSoundsX3DCone(ctx); }

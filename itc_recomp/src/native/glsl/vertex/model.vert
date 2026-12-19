@@ -28,7 +28,7 @@
 #define tex_offset(i) TexOffsetVS(i)
 #endif
 
-// LAYERS (a merged draw's layer version; docs/scenery-batches.md, merged
+// LAYERS (a merged draw's layer version; docs/archived_docs/scenery-batches.md, merged
 // objects): three fetches after the shader's own (LAYERS, LAYERS_1,
 // LAYERS_2: the last ten words of stream 0's vertex) give its textures'
 // layers (stages 0 and 1, passed on in interpolator LAYERS_REG) and its

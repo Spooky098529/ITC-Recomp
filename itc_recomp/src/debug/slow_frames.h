@@ -6,7 +6,7 @@
 // HLSL compiles apart); on the main thread, how late the tick's list came and
 // the logic's work for it; on any thread, the game's file reads. Every 10 s,
 // how many slow frames there were and how many had each kind of work, to
-// tell streaming from other causes (docs/known-issues.md, "Microstutter
+// tell streaming from other causes (docs/archived_docs/known-issues.md, "Microstutter
 // while driving").
 
 #pragma once

@@ -1,6 +1,6 @@
 // The boot mode (the game mode of type 3, which plays the boot movies) and
 // the modes' other methods in 82106040-82108160 as plain C++ (B7 in
-// docs/rexglue-removal.md; the functions are in docs/functions/boot-mode.md,
+// docs/archived_docs/rexglue-removal.md; the functions are in docs/functions/boot-mode.md,
 // the layouts in docs/known-data.md: "boot mode"). The mode, its state
 // machine, the message rings and the movie globals are guest data shared with
 // the recompiled code, so these work on guest memory, with the originals'

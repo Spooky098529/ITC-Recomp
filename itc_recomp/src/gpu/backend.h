@@ -64,6 +64,10 @@ class Backend {
   // The most samples, up to `wanted` (a power of 2), an image of `format`
   // can have as a target that is sampled and copied (1 at least).
   virtual uint32_t MaxSamples(Format format, uint32_t wanted) const = 0;
+  // The largest width or height a 2D image can have, and the most layers an
+  // image array can have (D3D11 at feature level 10_x: 8192 and 512).
+  virtual uint32_t MaxImageSize() const = 0;
+  virtual uint32_t MaxArrayLayers() const = 0;
 
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;
@@ -129,7 +133,7 @@ class Backend {
                              Buffer* constants, const uint32_t offsets[4],
                              const uint32_t sizes[4], const uint8_t* const sources[4]) = 0;
 
-  // Uniform blocks kept on the GPU (docs/shader-rework.md, "Step 2's
+  // Uniform blocks kept on the GPU (docs/archived_docs/shader-rework.md, "Step 2's
   // design"), for the draws that don't come from the replay: made once (with
   // `initial` bytes, or zeros), rewritten only when their owner changes them.
   // `changes`: UpdateBlock may be called (at most once a frame, after

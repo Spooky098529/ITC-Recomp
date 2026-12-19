@@ -608,7 +608,7 @@ void TickVehicles(uint32_t frame, const vehicle::GuestCall& call) {
   }
 }
 
-// Delta time's split of TickVehicles (docs/delta-time.md, step 2): the same
+// Delta time's split of TickVehicles (docs/archived_docs/delta-time.md, step 2): the same
 // walk over the racers, each doing one part of Vehicle::Tick.
 namespace {
 

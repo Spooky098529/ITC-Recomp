@@ -797,14 +797,14 @@ ITC_SECOND_SET(820ECE40, SecondSetSceneWheelsConstruct)
 ITC_SECOND_SET(820E6E70, SecondSetSceneTrafficConstruct)
 ITC_SECOND_SET(820DB330, SecondSetSceneModelConstruct)
 
-// For the fallback originals (docs/missing-functions.md).
+// For the fallback originals (docs/archived_docs/missing-functions.md).
 ITC_DIRECT_ENTRY(820E6980) { hooks::SecondSetTrafficPointsDestruct(ctx); }
 ITC_DIRECT_ENTRY(82594A60) { hooks::SecondSetModelStreamData(ctx); }
 ITC_DIRECT_ENTRY(82594A78) { hooks::SecondSetModelStreamSize(ctx); }
 ITC_DIRECT_ENTRY(82594A90) { hooks::SecondSetModelStreamData2(ctx); }
 ITC_DIRECT_ENTRY(82594AA8) { hooks::SecondSetModelStreamSize2(ctx); }
 
-// For the fallback originals (docs/missing-functions.md): the hand ports
+// For the fallback originals (docs/archived_docs/missing-functions.md): the hand ports
 // lifted code calls by address, through their register steps above (each
 // keeps its step's fallback to the original where the port doesn't run).
 ITC_DIRECT_ENTRY(820CE8D8) { hooks::SecondSetPointSetNode(ctx); }
