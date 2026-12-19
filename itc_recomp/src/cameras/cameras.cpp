@@ -668,8 +668,10 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
   uint32_t depth = 0;
   if (type <= 2) {
     guest::StoreU32(local, vo::LockDevice(calls.video_output(0)));
-    color = gr::GetRenderTarget(guest::LoadU32(local), 0);
-    depth = gr::GetDepthStencilSurface(guest::LoadU32(local));
+    // The default surfaces (src/graphics/default_surfaces.h): the device
+    // isn't read.
+    color = gr::GetRenderTarget(0);
+    depth = gr::GetDepthStencilSurface();
     vo::UnlockDevice(calls.video_output(1), local);
   } else if (type >= 5 && type <= 9) {
     if (Mode(1) == 1) {

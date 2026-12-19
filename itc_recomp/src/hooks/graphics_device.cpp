@@ -14,6 +14,7 @@
 
 #include "base/flags.h"
 #include "display/display.h"
+#include "graphics/default_surfaces.h"
 #include "graphics/device_state.h"
 #include "hooks/command_buffer.h"
 #include "hooks/device_state_calls.h"
@@ -131,6 +132,7 @@ ITC_NATIVE_ENTRY_ALWAYS(822ACE00) {
         return;
       }
       guest::StoreU32(device + kDeviceRenderTarget, surface);
+      graphics::SetDefaultRenderTarget(surface);
       // Set as render target 0 (Device::SetRenderTarget's plain C++ with
       // --native_device_state, src/graphics/device_state.h).
       if (ITC_FLAG(native_device_state)) {
@@ -158,6 +160,7 @@ ITC_NATIVE_ENTRY_ALWAYS(822ACE00) {
         return;
       }
       guest::StoreU32(device + kDeviceDepthSurface, surface);
+      graphics::SetDefaultDepthSurface(surface);
       // Set as the depth surface (as render target 0).
       if (ITC_FLAG(native_device_state)) {
         ctx.fpscr.disableFlushMode();
