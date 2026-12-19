@@ -178,10 +178,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82482B18) {
   
   const uint32_t object = ctx.r3.u32;
   const schema::MovieLib82482B18R3 self(object);
-  // The device's copy of the presentation parameters (+0 width, +4 height).
-  const schema::VideoPresentParameters parameters(schema::Device(self.unknown_56()).presentation_parameters_address());
-  const float width = float(parameters.width());
-  const float height = float(parameters.height());
+  // The back buffer's size: the display's (src/display/display.h), which
+  // Device::SetUpDisplay makes the back buffer (the original read the
+  // device's copy of the presentation parameters, +13188 and +13192).
+  const float width = float(display::kWidth);
+  const float height = float(display::kHeight);
   self.set_unknown_132(width);
   self.set_unknown_136(height);
   const float display_aspect = display::kWidescreen ? kAspect16x9 : kAspect4x3;
