@@ -442,6 +442,192 @@ void SwapEndian(uint8_t* data, size_t size, xenos::Endian endian) {
   }
 }
 
+// SwapEndian while copying: src's bytes swapped in registers and stored to
+// dst, which is only written (staging is mapped, possibly write-combined
+// memory: never read back). The same result as copying, then SwapEndian.
+void SwapEndianCopy(const uint8_t* src, uint8_t* dst, size_t size, xenos::Endian endian) {
+  if (endian != xenos::Endian::k8in16 && endian != xenos::Endian::k8in32 &&
+      endian != xenos::Endian::k16in32) {
+    std::memcpy(dst, src, size);
+    return;
+  }
+  size_t i = 0;
+#if defined(__SSSE3__)
+  __m128i shuffle;
+  switch (endian) {
+    case xenos::Endian::k8in16:
+      shuffle = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      break;
+    case xenos::Endian::k8in32:
+      shuffle = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+      break;
+    default:
+      shuffle = _mm_setr_epi8(2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13);
+      break;
+  }
+  for (; i + 16 <= size; i += 16) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), _mm_shuffle_epi8(v, shuffle));
+  }
+#elif defined(__SSE2__)
+  const bool swap_bytes = endian != xenos::Endian::k16in32;
+  const bool swap_halves = endian != xenos::Endian::k8in16;
+  for (; i + 16 <= size; i += 16) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + i));
+    if (swap_bytes) {
+      v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+    }
+    if (swap_halves) {
+      v = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                              _MM_SHUFFLE(2, 3, 0, 1));
+    }
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + i), v);
+  }
+#elif defined(__aarch64__)
+  switch (endian) {
+    case xenos::Endian::k8in16:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(dst + i, vrev16q_u8(vld1q_u8(src + i)));
+      }
+      break;
+    case xenos::Endian::k8in32:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(dst + i, vrev32q_u8(vld1q_u8(src + i)));
+      }
+      break;
+    default:
+      for (; i + 16 <= size; i += 16) {
+        vst1q_u8(dst + i, vreinterpretq_u8_u16(vrev32q_u16(vreinterpretq_u16_u8(vld1q_u8(src + i)))));
+      }
+      break;
+  }
+#endif
+  // The tail as SwapEndian's (i is a multiple of 16, so of its units); bytes
+  // after the last whole unit copied as they are.
+  switch (endian) {
+    case xenos::Endian::k8in16:
+      for (; i + 2 <= size; i += 2) {
+        dst[i] = src[i + 1];
+        dst[i + 1] = src[i];
+      }
+      break;
+    case xenos::Endian::k8in32:
+      for (; i + 4 <= size; i += 4) {
+        dst[i] = src[i + 3];
+        dst[i + 1] = src[i + 2];
+        dst[i + 2] = src[i + 1];
+        dst[i + 3] = src[i];
+      }
+      break;
+    default:
+      for (; i + 4 <= size; i += 4) {
+        dst[i] = src[i + 2];
+        dst[i + 1] = src[i + 3];
+        dst[i + 2] = src[i];
+        dst[i + 3] = src[i + 1];
+      }
+      break;
+  }
+  for (; i < size; i++) {
+    dst[i] = src[i];
+  }
+}
+
+// 4444 texels (16 bits, swapped by `endian` first) expanded to 8888: each
+// nibble n, from the lowest, becomes the byte n * 17 (n | n << 4). Reads
+// `texels` * 2 bytes of src, writes `texels` * 4 bytes of dst (only written).
+void Expand4444To8888(const uint8_t* src, uint8_t* dst, size_t texels, xenos::Endian endian) {
+  size_t i = 0;
+#if defined(__SSE2__)
+  // One expansion for compat and main: bytes split into low and high
+  // nibbles, interleaved (a texel's four nibbles in channel order), then
+  // x | x << 4 (16-bit shifts carry nothing across bytes: each is <= 15).
+  const __m128i nibble = _mm_set1_epi8(0x0F);
+#if defined(__SSSE3__)
+  bool swap = true;
+  __m128i shuffle = _mm_setzero_si128();
+  switch (endian) {
+    case xenos::Endian::k8in16:
+      shuffle = _mm_setr_epi8(1, 0, 3, 2, 5, 4, 7, 6, 9, 8, 11, 10, 13, 12, 15, 14);
+      break;
+    case xenos::Endian::k8in32:
+      shuffle = _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12);
+      break;
+    case xenos::Endian::k16in32:
+      shuffle = _mm_setr_epi8(2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13);
+      break;
+    default:
+      swap = false;
+      break;
+  }
+#else
+  const bool swap_bytes = endian == xenos::Endian::k8in16 || endian == xenos::Endian::k8in32;
+  const bool swap_halves = endian == xenos::Endian::k8in32 || endian == xenos::Endian::k16in32;
+#endif
+  for (; i + 8 <= texels; i += 8) {
+    __m128i v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(src + 2 * i));
+#if defined(__SSSE3__)
+    if (swap) {
+      v = _mm_shuffle_epi8(v, shuffle);
+    }
+#else
+    if (swap_bytes) {
+      v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+    }
+    if (swap_halves) {
+      v = _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                              _MM_SHUFFLE(2, 3, 0, 1));
+    }
+#endif
+    __m128i lo = _mm_and_si128(v, nibble);
+    __m128i hi = _mm_and_si128(_mm_srli_epi16(v, 4), nibble);
+    __m128i a = _mm_unpacklo_epi8(lo, hi);
+    __m128i b = _mm_unpackhi_epi8(lo, hi);
+    a = _mm_or_si128(a, _mm_slli_epi16(a, 4));
+    b = _mm_or_si128(b, _mm_slli_epi16(b, 4));
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 4 * i), a);
+    _mm_storeu_si128(reinterpret_cast<__m128i*>(dst + 4 * i + 16), b);
+  }
+#elif defined(__aarch64__)
+  const uint8x16_t nibble = vdupq_n_u8(0x0F);
+  for (; i + 8 <= texels; i += 8) {
+    uint8x16_t v = vld1q_u8(src + 2 * i);
+    switch (endian) {
+      case xenos::Endian::k8in16:
+        v = vrev16q_u8(v);
+        break;
+      case xenos::Endian::k8in32:
+        v = vrev32q_u8(v);
+        break;
+      case xenos::Endian::k16in32:
+        v = vreinterpretq_u8_u16(vrev32q_u16(vreinterpretq_u16_u8(v)));
+        break;
+      default:
+        break;
+    }
+    uint8x16x2_t z = vzipq_u8(vandq_u8(v, nibble), vshrq_n_u8(v, 4));
+    vst1q_u8(dst + 4 * i, vsliq_n_u8(z.val[0], z.val[0], 4));
+    vst1q_u8(dst + 4 * i + 16, vsliq_n_u8(z.val[1], z.val[1], 4));
+  }
+#endif
+  // The tail (under 8 texels; all of them without SIMD), 8 texels at a time:
+  // swapped in a small buffer as SwapEndian swaps the row (2 * i is a
+  // multiple of 16, so of its units), then expanded.
+  while (i < texels) {
+    uint8_t tail[16];
+    size_t count = std::min<size_t>(texels - i, 8);
+    std::memcpy(tail, src + 2 * i, 2 * count);
+    SwapEndian(tail, 2 * count, endian);
+    for (size_t t = 0; t < count; i++, t++) {
+      uint16_t v;
+      std::memcpy(&v, tail + 2 * t, 2);
+      for (uint32_t c = 0; c < 4; c++) {
+        dst[4 * i + c] = uint8_t(((v >> (4 * c)) & 0xF) * 17);
+      }
+    }
+  }
+}
+
 // A row of a tiled level, gathered: blocks [x, x + count) of row y. The
 // tiled layout keeps runs of 16 bytes contiguous (8 for 1-byte blocks: the
 // micro tile's 8 columns), aligned in x, so whole runs are copied at once
@@ -821,6 +1007,10 @@ struct TextureCache::State {
   uint64_t Hash(const Texture& texture) const;
   gpu::View* GetSwizzledView(Texture& texture, uint32_t swizzle, gpu::ImageType natural);
   uint64_t upload_serial = 0;
+  // Upload's buffers, kept across uploads: the copies for the backend and a
+  // tiled row's gathered bytes.
+  std::vector<gpu::ImageUpload> upload_copies;
+  std::vector<uint8_t> upload_row;
   bool Upload(Texture& texture);
 };
 
@@ -1010,8 +1200,10 @@ bool TextureCache::State::Upload(Texture& t) {
   g_frame_costs.texture_bytes += needed;
 
   Frame& frame_data = frames[frame];
-  std::vector<gpu::ImageUpload> copies;
-  std::vector<uint8_t> row;
+  std::vector<gpu::ImageUpload>& copies = upload_copies;
+  std::vector<uint8_t>& row = upload_row;
+  copies.clear();
+  const bool expand = f.conversion == Conversion::k4444To8888;
   for (uint32_t level = first_level; level <= l.max_level; level++) {
     Placement p = Place(l, f, level);
     uint32_t level_width = std::max(l.width >> level, 1u);
@@ -1019,34 +1211,37 @@ bool TextureCache::State::Upload(Texture& t) {
     uint32_t width_blocks = DivideUp(level_width, f.block_width);
     uint32_t height_blocks = DivideUp(level_height, f.block_height);
     uint32_t row_bytes = width_blocks * f.bytes_per_block;
-    row.resize(row_bytes);
+    uint32_t out_row_bytes = width_blocks * out_bytes_per_block;
+    if (l.tiled && row.size() < row_bytes) {
+      row.resize(row_bytes);
+    }
     for (uint32_t layer = 0; layer < l.layers; layer++) {
       uint32_t layer_address = p.address + layer * p.layer_stride;
       uint8_t* out = frame_data.staging_mapped + staging_used;
       for (uint32_t y = 0; y < height_blocks; y++) {
-        // Gather a row of blocks, swap, then convert into staging.
+        // A row swapped (and converted) while copied into staging: untiled
+        // rows straight from physical memory, tiled ones gathered into `row`
+        // first. Staging is only written, never read back.
+        uint8_t* out_row = out + size_t(y) * out_row_bytes;
+        const uint8_t* in;
         if (l.tiled) {
           GatherTiledRow(row.data(), layer_address, p.x, y + p.y, width_blocks,
                          p.pitch_blocks, bytes_per_block_log2);
+          in = row.data();
         } else {
           uint32_t address =
               layer_address + (y + p.y) * p.row_pitch_bytes + p.x * f.bytes_per_block;
-          if (address + row_bytes <= kPhysicalMemorySize) {
-            std::memcpy(row.data(), PhysicalHostAddress(address), row_bytes);
+          if (address + row_bytes > kPhysicalMemorySize) {
+            // Past physical memory: nothing read, the row left zero.
+            std::memset(out_row, 0, out_row_bytes);
+            continue;
           }
+          in = PhysicalHostAddress(address);
         }
-        SwapEndian(row.data(), row_bytes, t.endian);
-        uint8_t* out_row = out + size_t(y) * width_blocks * out_bytes_per_block;
-        if (f.conversion == Conversion::k4444To8888) {
-          for (uint32_t x = 0; x < width_blocks; x++) {
-            uint16_t v;
-            std::memcpy(&v, row.data() + 2 * x, 2);
-            for (uint32_t c = 0; c < 4; c++) {
-              out_row[4 * x + c] = uint8_t(((v >> (4 * c)) & 0xF) * 17);
-            }
-          }
+        if (expand) {
+          Expand4444To8888(in, out_row, width_blocks, t.endian);
         } else {
-          std::memcpy(out_row, row.data(), row_bytes);
+          SwapEndianCopy(in, out_row, row_bytes, t.endian);
         }
       }
       gpu::ImageUpload copy;

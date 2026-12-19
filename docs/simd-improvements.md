@@ -257,4 +257,37 @@ identical for the exact changes), and for speed, `profile_render_thread.sh`
 
 ## Progress
 
-Nothing started.
+**2026-12-19, one swarm on `simd-update`:** the SIMD changes done.
+- Step 1: `LoadWords` through `SwapWords`, and `StoreWords` through `SwapStoreU32s`.
+- Step 2: `SwapEndianCopy` and `Expand4444To8888` in `native/textures.cpp`, with
+  untiled rows going straight from physical memory to staging. `Upload`'s
+  vectors are kept in `State`. Untiled rows past physical memory are now
+  zero-filled (before, they got the row buffer's stale bytes).
+- Step 5 (3a, 3b): the skinned cars' conversion.
+  - `Half` uses bit arithmetic.
+  - Attributes are converted a column at a time with SIMD.
+  - The skinned layout (indices, ranges) is cached.
+  - Converting once a frame was skipped: skin output is written anew for each
+    draw, and nothing proves it's the same between passes.
+  - Writing straight into the packet's frame mesh was skipped: it needs
+    `draws.h` and `draws.cpp`.
+- Section 9: `ShapeVisible`'s transposed path also on ARM, and `WordsOf` (one
+  store per vector); the UI quads' reads.
+
+Each change was tested against the old code with standalone programs, on the
+compat (SSE2) and x86-64-v2 paths, and on the scalar `#else` path where there
+is one. All results are bit-identical; `ShapeVisible` alone can differ in a
+NaN's payload. The ARM paths were only compile-checked: there's no ARM
+emulator here.
+
+All three targets built with no warnings in the changed files. An attract race
+(`attract_race.sh 30 --state_digest=true`, the dump at tick 300) matched the
+baseline's digest over 860 ticks in three runs. The frame dumps were
+byte-identical to the baseline's. Runs vary between two frames whatever the
+build, from the light trails' timing: the baseline binary gives both too.
+Texture loading at race load was 32.7-34.1 ms against 33.6-36.8 ms, within
+noise.
+
+Left: steps 3, 4 and 6-7 (profile, dead guest copies, which `mem-usage` has
+partly done, the packet and uploads). The ARM paths still need running on ARM
+hardware.

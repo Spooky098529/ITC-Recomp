@@ -520,9 +520,11 @@ inline void StoreFloat(uint32_t address, float value) {
 // of an Athlon II's raw accesses).
 inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
   // Plain memory (the heap, the image, the physical memory, a blob or the
-  // stack): translated once, the words byte-swapped straight out of it.
+  // stack): translated once, the words byte-swapped straight out of it,
+  // four at a time through SwapWords (left scalar by the compiler once
+  // inlined), the rest one by one.
   if (const uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
-    for (uint32_t i = 0; i < count; i++) {
+    for (uint32_t i = SwapWords(p, reinterpret_cast<uint8_t*>(out), count); i < count; i++) {
       uint32_t v;
       std::memcpy(&v, p + 4 * i, 4);
       out[i] = __builtin_bswap32(v);
@@ -540,9 +542,7 @@ inline void LoadWords(uint32_t address, uint32_t count, uint32_t* out) {
 
 inline void StoreWords(uint32_t address, uint32_t count, const uint32_t* words) {
   if (uint8_t* p = PlainRange(address, 4 * count)) [[likely]] {
-    for (uint32_t i = 0; i < count; i++) {
-      StoreU32At(p + 4 * i, words[i]);
-    }
+    SwapStoreU32s(p, reinterpret_cast<const uint8_t*>(words), count);
     return;
   }
   if (memory::IsHandle(address) && !memory::StackBytes(address, 4 * count) &&

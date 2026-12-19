@@ -9,6 +9,14 @@
 #include <limits>
 #include <unordered_map>
 
+#if defined(__SSSE3__)
+#include <tmmintrin.h>
+#elif defined(__SSE2__)
+#include <emmintrin.h>
+#elif defined(__aarch64__)
+#include <arm_neon.h>
+#endif
+
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
@@ -176,26 +184,40 @@ float Float(uint32_t bits) {
   return f;
 }
 
-// A word of a stream as the 360's vertex fetch sees it (course_meshes'):
-// read in the host's order, then swapped by its endian mode.
-uint32_t FetchWord(const uint8_t* p, uint32_t endian) {
-  uint32_t v;
-  std::memcpy(&v, p, 4);
-  switch (endian & 3) {
-    case 1:
-      return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
-    case 2:
-      return __builtin_bswap32(v);
-    case 3:
-      return v >> 16 | v << 16;
-    default:
-      return v;
-  }
-}
-
 bool Normalizes(uint64_t vertex_shader) {
   return std::find(std::begin(kNormalizing), std::end(kNormalizing), vertex_shader) !=
          std::end(kNormalizing);
+}
+
+// --- The vertices' conversion (car.h's layout from the 360's streams) ---
+
+// A word of a stream as the 360's vertex fetch sees it (course_meshes'):
+// read in the host's order, then swapped by its endian mode `E`.
+template <uint32_t E>
+inline uint32_t SwapWord(uint32_t v) {
+  if constexpr (E == 1) {
+    return (v & 0xFF00FF00u) >> 8 | (v & 0x00FF00FFu) << 8;
+  } else if constexpr (E == 2) {
+    return __builtin_bswap32(v);
+  } else if constexpr (E == 3) {
+    return v >> 16 | v << 16;
+  } else {
+    return v;
+  }
+}
+template <uint32_t E>
+inline uint32_t FetchWordAs(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return SwapWord<E>(v);
+}
+uint32_t FetchWord(const uint8_t* p, uint32_t endian) {
+  switch (endian & 3) {
+    case 1: return FetchWordAs<1>(p);
+    case 2: return FetchWordAs<2>(p);
+    case 3: return FetchWordAs<3>(p);
+    default: return FetchWordAs<0>(p);
+  }
 }
 
 // The 360's D3DDECLTYPE values the cars' declarations use (bits 0-5 the
@@ -221,92 +243,373 @@ uint32_t ElementSize(uint32_t type) {
   }
 }
 
-float Half(uint32_t h) {
-  const uint32_t sign = h >> 15 & 1, exponent = h >> 10 & 31, mantissa = h & 1023;
-  float v;
-  if (exponent == 0) {
-    v = std::ldexp(float(mantissa), -24);
-  } else if (exponent == 31) {
-    v = mantissa ? std::numeric_limits<float>::quiet_NaN() : std::numeric_limits<float>::infinity();
-  } else {
-    v = std::ldexp(float(mantissa | 1024), int(exponent) - 25);
+constexpr uint32_t kOneBits = 0x3F800000u;  // 1.0f
+
+// A half's float bits, exact (halves widen without rounding): normals by
+// moving the exponent and mantissa into place, denormals as the mantissa
+// times 2^-24 (exact, the product normal), infinities kept, NaNs made the
+// quiet NaN 0x7FC00000 (their payload dropped) with the sign kept.
+[[maybe_unused]] inline uint32_t HalfBits(uint32_t h) {
+  const uint32_t sign = (h & 0x8000u) << 16, em = h & 0x7FFFu;
+  if (em >= 0x7C00u) {
+    return sign | (em == 0x7C00u ? 0x7F800000u : 0x7FC00000u);
   }
-  return sign ? -v : v;
+  if (em >= 0x400u) {
+    return sign | ((em << 13) + (112u << 23));
+  }
+  uint32_t bits;
+  const float f = float(em) * 0x1p-24f;
+  std::memcpy(&bits, &f, 4);
+  return sign | bits;
 }
 
 // A half-float pair's word with x in its low 16 bits, from a fetched word:
 // the 8-in-32 swap leaves the pair's first half (x) high (course_meshes').
-uint32_t HalfPair(uint32_t fetched, uint32_t endian) {
-  return (endian & 3) == 2 ? fetched >> 16 | fetched << 16 : fetched;
+template <uint32_t E>
+inline uint32_t HalfPair(uint32_t fetched) {
+  return E == 2 ? fetched >> 16 | fetched << 16 : fetched;
 }
 
-// An element's components as four floats (those it lacks left as given).
-void Decode(const uint8_t* p, uint32_t type, uint32_t endian, float f[4]) {
-  switch (type) {
-    case kFloat2:
-    case kFloat3:
-    case kFloat4: {
-      const uint32_t n = type == kFloat2 ? 2 : type == kFloat3 ? 3 : 4;
-      for (uint32_t c = 0; c < n; c++) {
-        f[c] = Float(FetchWord(p + 4 * c, endian));
-      }
-      if (n == 2) {
-        f[2] = 0.0f;
-        f[3] = 1.0f;
-      } else if (n == 3) {
-        f[3] = 1.0f;
-      }
-      break;
-    }
-    case kFloat16x4:
-    case kFloat16x2: {
-      const uint32_t words = type == kFloat16x4 ? 2 : 1;
-      for (uint32_t w = 0; w < words; w++) {
-        const uint32_t pair = HalfPair(FetchWord(p + 4 * w, endian), endian);
-        f[2 * w] = Half(pair & 0xFFFF);
-        f[2 * w + 1] = Half(pair >> 16);
-      }
-      if (words == 1) {
-        f[2] = 0.0f;
-        f[3] = 1.0f;
-      }
-      break;
-    }
-    case kD3dColor: {
-      // The fetched word is 0xAARRGGBB; the swizzle zyxw gives r, g, b, a.
-      const uint32_t w = FetchWord(p, endian);
-      f[0] = float(w >> 16 & 0xFF) / 255.0f;
-      f[1] = float(w >> 8 & 0xFF) / 255.0f;
-      f[2] = float(w & 0xFF) / 255.0f;
-      f[3] = float(w >> 24) / 255.0f;
-      break;
-    }
-    default:
-      break;
+// A D3DCOLOR's fetched word (0xAARRGGBB; the swizzle zyxw gives r, g, b, a)
+// with its bytes in that order from the lowest: 0xAABBGGRR.
+inline uint32_t ColorRgba(uint32_t w) {
+  return (w & 0xFF00FF00u) | (w >> 16 & 0xFFu) | (w & 0xFFu) << 16;
+}
+
+// An element's components as four floats in `o` (16 bytes), for one
+// vertex: scalar (the paths without SIMD and nothing else).
+template <uint32_t E, uint32_t N>
+inline void FloatsScalar(const uint8_t* p, uint8_t* o) {
+  uint32_t w[4] = {0, 0, 0, kOneBits};
+  for (uint32_t c = 0; c < N; c++) {
+    w[c] = FetchWordAs<E>(p + 4 * c);
+  }
+  std::memcpy(o, w, 16);
+}
+template <uint32_t E, uint32_t Words>
+inline void HalvesScalar(const uint8_t* p, uint8_t* o, bool w_one) {
+  uint32_t w[4] = {0, 0, 0, kOneBits};
+  for (uint32_t i = 0; i < Words; i++) {
+    const uint32_t pair = HalfPair<E>(FetchWordAs<E>(p + 4 * i));
+    w[2 * i] = HalfBits(pair & 0xFFFF);
+    w[2 * i + 1] = HalfBits(pair >> 16);
+  }
+  if (w_one) {
+    w[3] = kOneBits;
+  }
+  std::memcpy(o, w, 16);
+}
+template <uint32_t E>
+inline void ColorScalar(const uint8_t* p, uint8_t* o, bool w_one) {
+  const uint32_t c = ColorRgba(FetchWordAs<E>(p));
+  float f[4];
+  for (uint32_t i = 0; i < 4; i++) {
+    f[i] = float(c >> (8 * i) & 0xFF) / 255.0f;
+  }
+  if (w_one) {
+    f[3] = 1.0f;
+  }
+  std::memcpy(o, f, 16);
+}
+
+// The same with SIMD (docs/simd-improvements.md, 3b): a vertex's element a
+// vector, bit for bit the scalar forms' (tested over all 65,536 halves and
+// every type and endian mode against the old Decode).
+#if defined(__SSE2__)
+// Each 32-bit lane swapped by endian mode `E` (FetchWord's).
+template <uint32_t E>
+inline __m128i SwapLanes(__m128i v) {
+  if constexpr (E == 1) {
+    return _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+  } else if constexpr (E == 2) {
+#if defined(__SSSE3__)
+    return _mm_shuffle_epi8(v, _mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+#else
+    // SSE2 alone (itc-compat): each 16-bit half's bytes, then the halves.
+    v = _mm_or_si128(_mm_slli_epi16(v, 8), _mm_srli_epi16(v, 8));
+    return _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                               _MM_SHUFFLE(2, 3, 0, 1));
+#endif
+  } else if constexpr (E == 3) {
+    return _mm_shufflehi_epi16(_mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1)),
+                               _MM_SHUFFLE(2, 3, 0, 1));
+  } else {
+    return v;
   }
 }
+inline __m128i Load32(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return _mm_cvtsi32_si128(int(v));
+}
+inline __m128i Select(__m128i mask, __m128i a, __m128i b) {
+  return _mm_or_si128(_mm_and_si128(mask, a), _mm_andnot_si128(mask, b));
+}
+inline __m128i OneW() { return _mm_setr_epi32(0, 0, 0, int(kOneBits)); }
+inline __m128i WithOneW(__m128i v) {
+  return _mm_or_si128(_mm_and_si128(v, _mm_setr_epi32(-1, -1, -1, 0)), OneW());
+}
+// Four halves (zero-extended 32-bit lanes) as HalfBits gives them: one
+// integer path for compat and the main build (neither has F16C).
+inline __m128i HalvesToFloats(__m128i h) {
+  const __m128i sign = _mm_slli_epi32(_mm_and_si128(h, _mm_set1_epi32(0x8000)), 16);
+  const __m128i em = _mm_and_si128(h, _mm_set1_epi32(0x7FFF));
+  const __m128i normal = _mm_add_epi32(_mm_slli_epi32(em, 13), _mm_set1_epi32(112 << 23));
+  const __m128i small =
+      _mm_castps_si128(_mm_mul_ps(_mm_cvtepi32_ps(em), _mm_set1_ps(0x1p-24f)));
+  __m128i bits = Select(_mm_cmplt_epi32(em, _mm_set1_epi32(0x400)), small, normal);
+  bits = Select(_mm_cmpeq_epi32(em, _mm_set1_epi32(0x7C00)), _mm_set1_epi32(0x7F800000), bits);
+  bits = Select(_mm_cmpgt_epi32(em, _mm_set1_epi32(0x7C00)), _mm_set1_epi32(0x7FC00000), bits);
+  return _mm_or_si128(bits, sign);
+}
+template <uint32_t E, uint32_t N>
+inline void FloatsVector(const uint8_t* p, uint8_t* o) {
+  __m128i v;
+  if constexpr (N == 4) {
+    v = _mm_loadu_si128(reinterpret_cast<const __m128i*>(p));
+  } else if constexpr (N == 3) {
+    v = _mm_unpacklo_epi64(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(p)), Load32(p + 8));
+  } else {
+    v = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p));
+  }
+  v = SwapLanes<E>(v);  // the lanes past N stay 0 (0.0f)
+  if constexpr (N < 4) {
+    v = _mm_or_si128(v, OneW());
+  }
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(o), v);
+}
+template <uint32_t E, uint32_t Words>
+inline void HalvesVector(const uint8_t* p, uint8_t* o, bool w_one) {
+  __m128i v = Words == 2 ? _mm_loadl_epi64(reinterpret_cast<const __m128i*>(p)) : Load32(p);
+  // The fetch's swap and HalfPair's together: x in each word's low half.
+  // Modes 1 and 2: each half's bytes exchanged; mode 3: the halves.
+  v = SwapLanes<(E == 2 ? 1 : E)>(v);
+  v = HalvesToFloats(_mm_unpacklo_epi16(v, _mm_setzero_si128()));
+  if (Words == 1) {
+    v = _mm_or_si128(v, OneW());  // z, w from the zero halves: 0, then 1
+  } else if (w_one) {
+    v = WithOneW(v);
+  }
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(o), v);
+}
+template <uint32_t E>
+inline void ColorVector(const uint8_t* p, uint8_t* o, bool w_one) {
+  __m128i v = _mm_cvtsi32_si128(int(ColorRgba(FetchWordAs<E>(p))));
+  v = _mm_unpacklo_epi16(_mm_unpacklo_epi8(v, _mm_setzero_si128()), _mm_setzero_si128());
+  // Divided by 255, as the scalar form (not the reciprocal's product).
+  v = _mm_castps_si128(_mm_div_ps(_mm_cvtepi32_ps(v), _mm_set1_ps(255.0f)));
+  if (w_one) {
+    v = WithOneW(v);
+  }
+  _mm_storeu_si128(reinterpret_cast<__m128i*>(o), v);
+}
+#define ITC_CARS_VECTOR 1
+#elif defined(__aarch64__)
+template <uint32_t E>
+inline uint8x16_t SwapLanes(uint8x16_t v) {
+  if constexpr (E == 1) {
+    return vrev16q_u8(v);
+  } else if constexpr (E == 2) {
+    return vrev32q_u8(v);
+  } else if constexpr (E == 3) {
+    return vreinterpretq_u8_u16(vrev32q_u16(vreinterpretq_u16_u8(v)));
+  } else {
+    return v;
+  }
+}
+template <uint32_t E>
+inline uint8x8_t SwapLanes8(uint8x8_t v) {
+  if constexpr (E == 1) {
+    return vrev16_u8(v);
+  } else if constexpr (E == 2) {
+    return vrev32_u8(v);
+  } else if constexpr (E == 3) {
+    return vreinterpret_u8_u16(vrev32_u16(vreinterpret_u16_u8(v)));
+  } else {
+    return v;
+  }
+}
+inline uint8x8_t Load32x8(const uint8_t* p) {
+  uint32_t v;
+  std::memcpy(&v, p, 4);
+  return vreinterpret_u8_u32(vset_lane_u32(v, vdup_n_u32(0), 0));
+}
+template <uint32_t E, uint32_t N>
+inline void FloatsVector(const uint8_t* p, uint8_t* o) {
+  uint8x16_t v;
+  if constexpr (N == 4) {
+    v = vld1q_u8(p);
+  } else if constexpr (N == 3) {
+    v = vcombine_u8(vld1_u8(p), Load32x8(p + 8));
+  } else {
+    v = vcombine_u8(vld1_u8(p), vdup_n_u8(0));
+  }
+  uint32x4_t w = vreinterpretq_u32_u8(SwapLanes<E>(v));  // lanes past N stay 0
+  if constexpr (N < 4) {
+    w = vsetq_lane_u32(kOneBits, w, 3);
+  }
+  vst1q_u32(reinterpret_cast<uint32_t*>(o), w);
+}
+template <uint32_t E, uint32_t Words>
+inline void HalvesVector(const uint8_t* p, uint8_t* o, bool w_one) {
+  uint8x8_t b = Words == 2 ? vld1_u8(p) : Load32x8(p);
+  b = SwapLanes8<(E == 2 ? 1 : E)>(b);  // as the SSE2 path's
+  const uint16x4_t h = vreinterpret_u16_u8(b);
+  uint32x4_t w = vreinterpretq_u32_f32(vcvt_f32_f16(vreinterpret_f16_u16(h)));
+  // NaNs as HalfBits makes them (vcvt keeps their payload, quieted).
+  const uint32x4_t wide = vmovl_u16(h);
+  const uint32x4_t nan = vcgtq_u32(vandq_u32(wide, vdupq_n_u32(0x7FFF)), vdupq_n_u32(0x7C00));
+  const uint32x4_t nan_bits =
+      vorrq_u32(vshlq_n_u32(vandq_u32(wide, vdupq_n_u32(0x8000)), 16), vdupq_n_u32(0x7FC00000));
+  w = vbslq_u32(nan, nan_bits, w);
+  if (Words == 1 || w_one) {
+    w = vsetq_lane_u32(kOneBits, w, 3);  // (Words 1: z from a zero half, 0)
+  }
+  vst1q_u32(reinterpret_cast<uint32_t*>(o), w);
+}
+template <uint32_t E>
+inline void ColorVector(const uint8_t* p, uint8_t* o, bool w_one) {
+  const uint8x8_t b = vreinterpret_u8_u32(vdup_n_u32(ColorRgba(FetchWordAs<E>(p))));
+  const uint32x4_t c = vmovl_u16(vget_low_u16(vmovl_u8(b)));
+  // Divided by 255, as the scalar form (not the reciprocal's product).
+  float32x4_t f = vdivq_f32(vcvtq_f32_u32(c), vdupq_n_f32(255.0f));
+  if (w_one) {
+    f = vsetq_lane_f32(1.0f, f, 3);
+  }
+  vst1q_f32(reinterpret_cast<float*>(o), f);
+}
+#define ITC_CARS_VECTOR 1
+#endif
+
+// A declaration's element as ConvertVertices takes it.
+struct Element {
+  bool present = false;
+  uint32_t stream = 0, offset = 0, type = 0;
+};
+// By our layout's attribute: position, normal, tangent, color, uv0-2.
+constexpr uint32_t kTo[7] = {V::kPosition, V::kNormal, V::kTangent, V::kColor,
+                             V::kUv0, V::kUv1, V::kUv2};
+
+// Vertices converted a block at a time, an attribute column at a time
+// (the type and endian mode known for the column's loop), so a block's
+// output stays in the cache between columns.
+constexpr uint32_t kBlockVertices = 64;
+
+template <uint32_t E, uint32_t N>
+void FloatColumn(const uint8_t* p, uint32_t stride, uint32_t count, uint8_t* o) {
+  for (uint32_t v = 0; v < count; v++, p += stride, o += V::kStride) {
+#if defined(ITC_CARS_VECTOR)
+    FloatsVector<E, N>(p, o);
+#else
+    FloatsScalar<E, N>(p, o);
+#endif
+  }
+}
+template <uint32_t E, uint32_t Words>
+void HalfColumn(const uint8_t* p, uint32_t stride, uint32_t count, uint8_t* o, bool w_one) {
+  for (uint32_t v = 0; v < count; v++, p += stride, o += V::kStride) {
+#if defined(ITC_CARS_VECTOR)
+    HalvesVector<E, Words>(p, o, w_one);
+#else
+    HalvesScalar<E, Words>(p, o, w_one);
+#endif
+  }
+}
+template <uint32_t E>
+void ColorColumn(const uint8_t* p, uint32_t stride, uint32_t count, uint8_t* o, bool w_one) {
+  for (uint32_t v = 0; v < count; v++, p += stride, o += V::kStride) {
+#if defined(ITC_CARS_VECTOR)
+    ColorVector<E>(p, o, w_one);
+#else
+    ColorScalar<E>(p, o, w_one);
+#endif
+  }
+}
+// `w_one`: the position's w made 1 (all but kFloat4's keep the decode's).
+template <uint32_t E>
+void Column(uint32_t type, const uint8_t* p, uint32_t stride, uint32_t count, uint8_t* o,
+            bool w_one) {
+  switch (type) {
+    case kFloat2: FloatColumn<E, 2>(p, stride, count, o); break;
+    case kFloat3: FloatColumn<E, 3>(p, stride, count, o); break;
+    case kFloat4: FloatColumn<E, 4>(p, stride, count, o); break;
+    case kFloat16x4: HalfColumn<E, 2>(p, stride, count, o, w_one); break;
+    case kFloat16x2: HalfColumn<E, 1>(p, stride, count, o, w_one); break;
+    case kD3dColor: ColorColumn<E>(p, stride, count, o, w_one); break;
+    default: break;
+  }
+}
+
+// The segment's vertices (`in.vertex_count` of them) in car.h's layout at
+// `out`, every byte written; `elements` by our layout's attribute, each
+// present one's stream, offset and type checked against `in` already.
+void ConvertVertices(const Element (&elements)[7], const SegmentStreams& in, uint8_t* out) {
+  for (uint32_t first = 0; first < in.vertex_count; first += kBlockVertices) {
+    const uint32_t count = std::min(kBlockVertices, in.vertex_count - first);
+    uint8_t* block = out + size_t(first) * V::kStride;
+    for (uint32_t a = 0; a < 7; a++) {
+      uint8_t* o = block + kTo[a];
+      const Element& el = elements[a];
+      if (!el.present) {
+        // None: zeros, the color white.
+        const float c = a == 3 ? 1.0f : 0.0f;
+        const float f[4] = {c, c, c, c};
+        for (uint32_t v = 0; v < count; v++) {
+          std::memcpy(o + size_t(v) * V::kStride, f, 16);
+        }
+        continue;
+      }
+      const uint32_t stride = in.strides[el.stream];
+      const uint8_t* p = in.bytes[el.stream] + size_t(first) * stride + el.offset;
+      const bool w_one = a == 0 && el.type != kFloat4;
+      switch (in.endians[el.stream] & 3) {
+        case 1: Column<1>(el.type, p, stride, count, o, w_one); break;
+        case 2: Column<2>(el.type, p, stride, count, o, w_one); break;
+        case 3: Column<3>(el.type, p, stride, count, o, w_one); break;
+        default: Column<0>(el.type, p, stride, count, o, w_one); break;
+      }
+    }
+    for (uint32_t v = 0; v < count; v++) {
+      uint8_t* o = block + size_t(v) * V::kStride;
+      if (in.words_at == kNoWords) {
+        // A part's own mesh: part 0, layers and offsets 0.
+        std::memset(o + V::kLayers, 0, V::kStride - V::kLayers);
+        continue;
+      }
+      const uint32_t e = in.endians[0];
+      const uint8_t* w = in.bytes[0] + size_t(first + v) * in.strides[0] + in.words_at;
+      const uint32_t part = uint32_t(Float(FetchWord(w, e)));
+      const uint32_t layers[2] = {uint32_t(Float(FetchWord(w + 4, e))),
+                                  uint32_t(Float(FetchWord(w + 8, e)))};
+      std::memcpy(o + V::kLayers, layers, 8);
+      for (uint32_t i = 0; i < 8; i++) {
+        const uint32_t bits = FetchWord(w + 12 + 4 * i, e);
+        std::memcpy(o + V::kOffsets01 + 4 * i, &bits, 4);
+      }
+      std::memcpy(o + V::kPart, &part, 4);
+      std::memset(o + V::kPart + 4, 0, V::kStride - V::kPart - 4);  // the padding
+    }
+  }
+}
+
+// --- end of the vertices' conversion ---
 
 }  // namespace
 
 namespace {
 
-// The segment's vertices in car.h's layout (`out`); false when its
-// declaration has an element the layout doesn't take.
-bool ConvertSegment(const SegmentStreams& in, std::vector<uint8_t>& out) {
+// The declaration's elements by our layout's attribute (D3DVERTEXELEMENT9
+// as the library keeps them: +24 the count, +52 12-byte elements: +0 the
+// stream, +2 the offset, +4 the type, +9 the usage, +10 the usage index),
+// each checked against the streams' count and strides; false when it has
+// an element the layout doesn't take, or no position.
+bool ReadDeclaration(const SegmentStreams& in, Element (&elements)[7]) {
   if (!in.declaration || in.stream_count == 0 || in.stream_count > 3) {
     return false;
   }
-  // The declaration's elements (D3DVERTEXELEMENT9 as the library keeps
-  // them: +24 the count, +52 12-byte elements: +0 the stream, +2 the
-  // offset, +4 the type, +9 the usage, +10 the usage index).
-  struct Element {
-    bool present = false;
-    uint32_t stream = 0, offset = 0, type = 0;
-  };
-  // By our layout's attribute: position, normal, tangent, color, uv0-2.
-  Element elements[7];
-  constexpr uint32_t kTo[7] = {V::kPosition, V::kNormal, V::kTangent, V::kColor,
-                               V::kUv0, V::kUv1, V::kUv2};
+  for (Element& el : elements) {
+    el = Element{};
+  }
   const uint32_t count = guest::LoadU32(in.declaration + 24);
   if (count > 32) {
     return false;
@@ -343,53 +646,33 @@ bool ConvertSegment(const SegmentStreams& in, std::vector<uint8_t>& out) {
     }
     elements[to] = el;
   }
-  if (!elements[0].present) {
+  return elements[0].present;
+}
+
+// The vertices converted for a mesh, kept between conversions so they're
+// neither allocated nor zero-filled again (game thread only).
+std::vector<uint8_t> g_converted;
+
+// The segment's vertices in car.h's layout (g_converted, its size the
+// vertices'); false when its declaration has an element the layout doesn't
+// take.
+bool ConvertSegment(const SegmentStreams& in) {
+  Element elements[7];
+  if (!ReadDeclaration(in, elements)) {
     return false;
   }
-  out.assign(size_t(in.vertex_count) * V::kStride, 0);
-  const uint32_t e = in.endians[0];
-  for (uint32_t v = 0; v < in.vertex_count; v++) {
-    uint8_t* o = out.data() + size_t(v) * V::kStride;
-    for (uint32_t a = 0; a < 7; a++) {
-      float f[4] = {0.0f, 0.0f, 0.0f, a == 3 ? 1.0f : 0.0f};
-      if (a == 3) {
-        f[0] = f[1] = f[2] = 1.0f;  // no color: white
-      }
-      if (elements[a].present) {
-        const Element& el = elements[a];
-        Decode(in.bytes[el.stream] + size_t(v) * in.strides[el.stream] + el.offset, el.type,
-               in.endians[el.stream], f);
-      }
-      if (a == 0) {
-        f[3] = elements[0].type == kFloat4 ? f[3] : 1.0f;
-      }
-      std::memcpy(o + kTo[a], f, 16);
-    }
-    if (in.words_at == kNoWords) {
-      continue;  // a part's own mesh: part 0, layers and offsets 0
-    }
-    const uint8_t* w = in.bytes[0] + size_t(v) * in.strides[0] + in.words_at;
-    const uint32_t part = uint32_t(Float(FetchWord(w, e)));
-    const uint32_t layers[2] = {uint32_t(Float(FetchWord(w + 4, e))),
-                                uint32_t(Float(FetchWord(w + 8, e)))};
-    std::memcpy(o + V::kLayers, layers, 8);
-    for (uint32_t i = 0; i < 8; i++) {
-      const uint32_t bits = FetchWord(w + 12 + 4 * i, e);
-      std::memcpy(o + V::kOffsets01 + 4 * i, &bits, 4);
-    }
-    std::memcpy(o + V::kPart, &part, 4);
-  }
+  g_converted.resize(size_t(in.vertex_count) * V::kStride);  // every byte written below
+  ConvertVertices(elements, in, g_converted.data());
   return true;
 }
 
 }  // namespace
 
 uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
-  std::vector<uint8_t> out;
-  if (!ConvertSegment(in, out)) {
+  if (!ConvertSegment(in)) {
     return 0;
   }
-  return draws::MakeMesh(out, V::kStride, indices);
+  return draws::MakeMesh(g_converted, V::kStride, indices);
 }
 
 void DestroySegmentMesh(uint32_t mesh) {
@@ -675,6 +958,10 @@ uint64_t ShaderHash(uint32_t object, uint32_t address_at, uint32_t size_at) {
 struct PartMaterialMesh {
   uint32_t record = 0, index_buffer = 0, primitive_type = 0, draw_count = 0;
   uint32_t first_index = 0, index_count = 0;
+  // What ReadTriangles read the indices by: the index buffer header's +0
+  // and +28, the record's +340 (the count) and +348 (the primitive type);
+  // a skinned shape's kept indices are checked against them.
+  uint32_t index_words[4] = {};
 };
 struct PartMesh {
   uint32_t mesh = 0;
@@ -685,6 +972,15 @@ struct PartMesh {
   uint64_t used = 0;
   bool failed = false;
   bool skinned = false;  // `mesh` a frame mesh, made for each draw
+  // A skinned shape's, kept between its draws (the morph or skin moves only
+  // its vertices): its declaration's elements, its streams' count and
+  // strides they were checked against, its indices and the largest.
+  bool layout = false;  // these made
+  Element elements[7];
+  uint32_t streams = 0;
+  uint32_t strides[3] = {};
+  std::vector<uint32_t> indices;
+  uint32_t max_index = 0;
 };
 struct PartKey {
   uint32_t model, shape;
@@ -696,6 +992,41 @@ struct PartKeyHash {
 std::unordered_map<PartKey, PartMesh, PartKeyHash> g_part_meshes;
 uint64_t g_part_frame = 0;  // hand-overs so far
 constexpr uint64_t kPartMeshUnused = 1800;  // hand-overs a mesh is kept unused
+
+void ReadIndexWords(uint32_t record, uint32_t (&words)[4]) {
+  words[0] = guest::LoadU32(record + 352);
+  words[1] = guest::LoadU32(record + 352 + 28);
+  words[2] = guest::LoadU32(record + 340);
+  words[3] = guest::LoadU32(record + 348);
+}
+
+// Whether `mesh`'s materials are the shape's as it is now (their records
+// and index buffers; with `index_words`, what their indices were read by
+// too).
+bool MaterialsCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape,
+                      const scenery_lists::PartShape& shape1, bool index_words) {
+  const uint32_t count = uint32_t(std::max(shape.count, 0) + std::max(shape1.count, 0));
+  if (mesh.materials.size() != count) {
+    return false;
+  }
+  for (uint32_t i = 0; i < count; i++) {
+    const bool first = i < uint32_t(std::max(shape.count, 0));
+    const uint32_t record = first ? shape.first + 512 * i
+                                  : shape1.first + 512 * (i - uint32_t(std::max(shape.count, 0)));
+    const PartMaterialMesh& m = mesh.materials[i];
+    if (m.record != record || guest::LoadU32(record + 352 + 24) != m.index_buffer) {
+      return false;
+    }
+    if (index_words) {
+      uint32_t words[4];
+      ReadIndexWords(record, words);
+      if (std::memcmp(words, m.index_words, sizeof(words)) != 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 // Whether `mesh` was made from the shape as it is now.
 bool PartMeshCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape,
@@ -710,20 +1041,55 @@ bool PartMeshCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape
       return false;
     }
   }
-  const uint32_t count = uint32_t(std::max(shape.count, 0) + std::max(shape1.count, 0));
-  if (mesh.materials.size() != count) {
+  return MaterialsCurrent(mesh, shape, shape1, false);
+}
+
+// Whether a skinned shape's kept layout (its elements and indices) is the
+// shape's as it is now: the same declaration, streams and strides, and
+// materials whose indices were read by the same words.
+bool SkinnedLayoutCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape,
+                          const scenery_lists::PartShape& shape1) {
+  if (!mesh.layout || mesh.declaration != shape.declaration || mesh.streams != shape.streams) {
     return false;
   }
-  for (uint32_t i = 0; i < count; i++) {
-    const bool first = i < uint32_t(std::max(shape.count, 0));
-    const uint32_t record = first ? shape.first + 512 * i
-                                  : shape1.first + 512 * (i - uint32_t(std::max(shape.count, 0)));
-    const PartMaterialMesh& m = mesh.materials[i];
-    if (m.record != record || guest::LoadU32(record + 352 + 24) != m.index_buffer) {
+  for (uint32_t k = 0; k < shape.streams; k++) {
+    if (mesh.strides[k] != shape.strides[k]) {
       return false;
     }
   }
-  return true;
+  return MaterialsCurrent(mesh, shape, shape1, true);
+}
+
+// The shape's streams as `in` (their headers' words noted in `mesh`): the
+// vertices they all hold, 0 when one can't be read.
+uint32_t ReadStreams(const scenery_lists::PartShape& shape, PartMesh& mesh, SegmentStreams& in) {
+  const uint32_t* buffers = shape.skinned ? shape.skinned_buffers : shape.buffers;
+  in.declaration = shape.declaration;
+  in.stream_count = shape.streams;
+  in.words_at = kNoWords;
+  uint32_t vertices = UINT32_MAX;
+  for (uint32_t k = 0; k < shape.streams; k++) {
+    const uint32_t header = buffers[k];
+    mesh.buffers[k] = header;
+    if (!header || shape.strides[k] == 0) {
+      return 0;
+    }
+    mesh.words[k][0] = guest::LoadU32(header + 24);
+    mesh.words[k][1] = guest::LoadU32(header + 28);
+    const uint32_t size = (mesh.words[k][1] >> 2 & 0xFFFFFF) * 4;
+    in.endians[k] = mesh.words[k][1] & 3;
+    in.strides[k] = shape.strides[k];
+    in.bytes[k] = guest::PlainRange(mesh.words[k][0] & ~3u, size);
+    if (!in.bytes[k]) {
+      return 0;
+    }
+    vertices = std::min(vertices, size / shape.strides[k]);
+  }
+  if (vertices == UINT32_MAX) {
+    return 0;
+  }
+  in.vertex_count = vertices;
+  return vertices;
 }
 
 // The shape's mesh, made (again) when there's none or the shape changed;
@@ -732,7 +1098,8 @@ bool PartMeshCurrent(const PartMesh& mesh, const scenery_lists::PartShape& shape
 // A skinned shape's streams are the morph's or skin's output (Model::
 // MorphShape, Model::SkinShape: blended in place before the draw, written
 // anew for each draw), so its vertices are read again for each draw, into a
-// frame mesh.
+// frame mesh; its declaration's elements and its indices are kept while its
+// layout stays the same (SkinnedLayoutCurrent).
 const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   const auto shape = scenery_lists::PartShapeInfo(model, shape_index, 0);
   const auto shape1 = scenery_lists::PartShapeInfo(model, shape_index, 1);
@@ -745,6 +1112,19 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
       PartMeshCurrent(mesh, *shape, *shape1)) {
     return mesh.mesh ? &mesh : nullptr;
   }
+  if (shape->skinned && mesh.skinned && SkinnedLayoutCurrent(mesh, *shape, *shape1)) {
+    // Only the vertices read again.
+    mesh.mesh = 0;  // (the last draw's frame mesh went with its packet)
+    SegmentStreams in;
+    const uint32_t vertices = ReadStreams(*shape, mesh, in);
+    if (vertices == 0 || mesh.max_index >= vertices) {
+      return nullptr;
+    }
+    g_converted.resize(size_t(vertices) * V::kStride);  // every byte written
+    ConvertVertices(mesh.elements, in, g_converted.data());
+    mesh.mesh = draws::FrameMesh(g_converted, V::kStride, mesh.indices);
+    return mesh.mesh ? &mesh : nullptr;
+  }
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
   }
@@ -752,36 +1132,15 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   mesh.used = g_part_frame;
   mesh.skinned = shape->skinned;
   mesh.declaration = shape->declaration;
-  const uint32_t* buffers = shape->skinned ? shape->skinned_buffers : shape->buffers;
   // Kept as failed (made again only when the shape changes).
   mesh.failed = true;
   SegmentStreams in;
-  in.declaration = shape->declaration;
-  in.stream_count = shape->streams;
-  in.words_at = kNoWords;
-  uint32_t vertices = UINT32_MAX;
-  for (uint32_t k = 0; k < shape->streams; k++) {
-    const uint32_t header = buffers[k];
-    mesh.buffers[k] = header;
-    if (!header || shape->strides[k] == 0) {
-      return nullptr;
-    }
-    mesh.words[k][0] = guest::LoadU32(header + 24);
-    mesh.words[k][1] = guest::LoadU32(header + 28);
-    const uint32_t size = (mesh.words[k][1] >> 2 & 0xFFFFFF) * 4;
-    in.endians[k] = mesh.words[k][1] & 3;
-    in.strides[k] = shape->strides[k];
-    in.bytes[k] = guest::PlainRange(mesh.words[k][0] & ~3u, size);
-    if (!in.bytes[k]) {
-      return nullptr;
-    }
-    vertices = std::min(vertices, size / shape->strides[k]);
-  }
-  if (vertices == 0 || vertices == UINT32_MAX) {
+  const uint32_t vertices = ReadStreams(*shape, mesh, in);
+  if (vertices == 0) {
     return nullptr;
   }
-  in.vertex_count = vertices;
   std::vector<uint32_t> indices;
+  uint32_t max_index = 0;
   const scenery_lists::PartShape* shapes[2] = {&*shape, &*shape1};
   for (const scenery_lists::PartShape* sh : shapes) {
     for (int32_t j = 0; j < sh->count; j++) {
@@ -789,6 +1148,7 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
       PartMaterialMesh& m = mesh.materials.emplace_back();
       m.record = record;
       m.index_buffer = guest::LoadU32(record + 352 + 24);
+      ReadIndexWords(record, m.index_words);
       const uint8_t* r = guest::PlainRange(record, 512);
       std::vector<uint32_t> triangles;
       if (!r || !scenery_batches::ReadTriangles(r, triangles)) {
@@ -798,6 +1158,7 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
         if (t >= vertices) {
           return nullptr;
         }
+        max_index = std::max(max_index, t);
       }
       m.first_index = uint32_t(indices.size());
       m.index_count = uint32_t(triangles.size());
@@ -808,11 +1169,19 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     return nullptr;
   }
   if (mesh.skinned) {
-    std::vector<uint8_t> vertices;
-    if (!ConvertSegment(in, vertices)) {
+    if (!ReadDeclaration(in, mesh.elements)) {
       return nullptr;
     }
-    mesh.mesh = draws::FrameMesh(vertices, V::kStride, indices);
+    g_converted.resize(size_t(vertices) * V::kStride);  // every byte written
+    ConvertVertices(mesh.elements, in, g_converted.data());
+    mesh.indices = std::move(indices);
+    mesh.max_index = max_index;
+    mesh.streams = shape->streams;
+    for (uint32_t k = 0; k < shape->streams; k++) {
+      mesh.strides[k] = shape->strides[k];
+    }
+    mesh.layout = true;
+    mesh.mesh = draws::FrameMesh(g_converted, V::kStride, mesh.indices);
   } else {
     mesh.mesh = MakeSegmentMesh(in, indices);
   }
