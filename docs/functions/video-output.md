@@ -3,89 +3,48 @@
 The game's video output (`VideoOutput`, at frame driver + 64, vtable
 `0x8206CAF8`): the object between the game's frame driver
 (`FrameDriver::Init`, `FrameDriver::DrawFrame`, `FrameDriver::Present` in
-`functions.md`) and the graphics library's device, which it makes and
-holds (+140). Besides the display set-up, the front buffers' resolve and
-flip and the vblank wait, it holds the **device lock** (+224, a
-semaphore of count 1): every thread that uses the device outside the
+`frame-driver.md`) and the graphics library's device, which it makes and
+holds (+140), with the game's sync primitives it reaches.
+
+**What runs now.** `VideoOutput::SetUpDisplay` (`src/hooks/video_mode.cpp`,
+once from `FrameDriver::Init`) fills the presentation parameters at +16,
+makes the device as a zeroed 20,480-byte block (only its address is
+passed around; stored at `[0x820007B0]`, the kernel's `VdGlobalDevice`), the default render target
+and depth surface (`MakeDefaultSurfaces`: device +12184 and +12200, and
+`graphics::DefaultRenderTarget` and `DefaultDepthSurface`,
+`src/graphics/default_surfaces.h`), the two front buffers and the safe
+area. `FrameDriver::Present` (`src/frame_pacing/renderer_hooks.cpp`)
+only flips the front buffer index (+268), and
+`VideoOutput::ResolveFrontBuffer` (`src/hooks/video_output.cpp`) hands
+that front buffer to `Renderer_FrontBufferResolve`; our renderer shows
+the frame and paces it. `BeginFrame`, `UnbindAll`, `WaitForVblank`,
+`Device::Swap` and `Device::Resolve` are named stops
+(`src/hooks/graphics_unreached.cpp`).
+
+**The device lock** (+224): every thread that uses the device outside the
 render thread's frame takes it first (`VideoOutput::LockDevice`, which
-also marks the device as owned by the calling thread at device +10760,
-and returns the device) and gives it back after
-(`VideoOutput::UnlockDevice`); the render thread holds it for the whole
-frame (`FrameDriver::DrawFrame`, the device kept at frame driver + 384 while
-held). The earlier maps called the pair "the device's state saved and
-restored" (`cameras.md`, `strings-and-font.md`): it's a lock, not a
-state save. The object they reach it through, `[0x8266D088]`'s vtable
-slot 7 then slot 3, is probably the app's frame driver and then its video
-output (`0x8266D088` stored by `sub_8209B378`, from the app's set-up
-`sub_82106548`; the slots not read). Under the lock, this file has the
-game's sync primitives it reaches (the semaphore, the event, the
-critical section and scoped lock wrappers, the waits): the core's, as
-`../rexglue-removal.md` puts threads and sync ("Shared sync objects"),
-all of them on kernel imports (`RtlInitializeCriticalSection`,
-`RtlEnterCriticalSection`, `RtlLeaveCriticalSection`,
-`NtWaitForSingleObjectEx`, `NtSetEvent`, `NtCreateEvent` through
-`CreateEvent`). How the frame ends is in `../gpu-functions.md` ("The end
-of a frame"). Mapped by the B7 loop (`../loops/b7-loop.md`) from its lead
-in `../loops/leads.md` (the graphics device's resource calls under the
-camera passes), 2026-10-24.
+returns the device) and gives it back after (`VideoOutput::UnlockDevice`);
+the render thread holds it for the whole frame (`FrameDriver::DrawFrame`).
+`VideoOutput::VideoOutput`, `LockDevice` and `UnlockDevice` are plain C++
+(`src/graphics/video_output.cpp`, adapters in
+`src/hooks/video_output.cpp`, `--native_video_output`, set at launch)
+over a host `std::binary_semaphore` of count 1 in place of the guest
+semaphore at +224 (a semaphore, not a mutex: another thread may give it
+back), whose bytes are no longer written. Since 2026-12-19 the lock no
+longer marks the device's owning thread (+10760, read by nothing):
+`Device::AcquireThreadOwnership` and `ReleaseThreadOwnership` are no-op
+entries for the lifted code that still calls them
+(`src/hooks/graphics_dropped.cpp`). The game's `Semaphore`, `Event`,
+critical section and wait wrappers below are the core's, on kernel
+imports, lifted or overridden for their other users (the archive loader's
+semaphores and the rest).
 
-The lock's callers seen in play are in other subsystems: the camera
-passes (`CameraPasses::MakeRenderTarget`, `CameraPass::SetUpSurfaces`
-and its type 0-2 chunk `sub_820A2F94`, `cameras.md`), the font
-(`Font::Font`, `strings-and-font.md`), `FrameDriver::DrawFrame`
-(`functions.md`), the scene's constructor `sub_82098A98` and
-`sub_820AE5D0` (leads), the resource makers `sub_8209B070`,
-`sub_82132CE0` and `sub_82138A18` (a lead), and `sub_820962B8`,
-`sub_8209BE88`, `sub_820AE528`, `sub_8212F0B8`, `sub_82133C60`,
-`sub_82138C38` (a lead added by this map). The device's thread word is
-also taken and given back by the movie player's thread (`sub_82492E00`,
-the boot movie's lead).
-
-Graphics: what our Vulkan renderer needs stays native, the rest is
-Dropped (the user's rule). The rows say which kind each looks like; none
-is decided here. Kept-kind: the lock itself (it orders the main thread's
-resource making and releasing against the render thread's frame, whose
-replay our renderer runs and whose textures and buffers it reads from
-guest memory), the front buffers' flip and the Swap (the renderer
-presents there, `src/hooks/graphics_device.cpp`), the unbinding at the
-frame's end (the references it drops are the game's). Dropped-kind,
-probably: the device's thread word (+10760: written by the lock, read in
-play only by `Resource::Lock`'s packet path, which its native code leaves
-out, `graphics-resources.md`; its other readers in the library never
-run), the GPU register split packets (`sub_822A8A60`: nothing reads the
-library's packets since the emulated GPU went, "the library's remaining
-packet writers" in `../native-renderer.md`), and the vblank count the
-scene's draw clears (read only by the original `WaitForVblank`). The sync
-primitives aren't graphics: making them native replaces kernel imports
-(the user's call, as for `Edram::Alloc`'s critical section in
-`graphics-resources.md`).
-
-Made native (B7 loop, 2026-10-24, `--native_video_output`, harness
-`video_output`; the user's call, option (a)): the device lock alone, over
-a host `std::binary_semaphore` of count 1 in place of the guest semaphore
-at +224 (a semaphore, not a mutex: one may be given back by another
-thread than the one that took it). The semaphore is reached only through
-`VideoOutput::VideoOutput`, `LockDevice` and `UnlockDevice`, which are
-native together (`src/graphics/video_output.cpp`, one host semaphore a
-video output, found by its address; the flag switches all three, so it's
-set at launch), so every user of the lock goes through one
-implementation; the guest semaphore's bytes are no longer written. The
-device's thread word (+10760) is written as the game does (with the
-current thread's id, `sub_825B9A60`, through the SDK's `XThread`). The
-game's `Semaphore`, `Event`, critical section and wait wrappers stay
-recompiled for their other callers (the archive loader's four semaphores
-and the rest): the core's shared sync.
-
-The schema (E5 step 2, `itc_recomp/schema/video-output.toml`, header
-`src/schema/video_output.h`): `VideoOutput` (308 bytes, with the
-presentation parameters at +16 as `params_*` fields),
-`VideoPresentParameters`, the sync wrappers `Event`, `Semaphore` and
-`ScopedLock`, `VideoOutputDeviceHolder` (`UnlockDevice`'s word), the
-never-seen device blocks and debug text objects, and the vblank words and
-`resolve_z` in `[globals]`. `src/graphics/video_output.cpp` and
-`src/hooks/video_mode.cpp` reach the video output through it; the
-device's thread word (+10760) and parameters copy (+13188) stay offsets
-until `device-state.toml`'s `Device` is switched to.
+The schema: `itc_recomp/schema/video-output.toml` (header
+`src/schema/video_output.h`), through which `src/graphics/video_output.cpp`
+and `src/hooks/video_mode.cpp` reach the video output. Until 2026-12-19
+the video output set up and drove the library's real device (its ring,
+command buffer, vblank callback and Swap); that history is in git and
+`../archived_docs/`.
 
 Status:
 
@@ -145,16 +104,16 @@ run it after changing either, on any branch.
 | Address | Name | Status | Notes |
 |---|---|---|---|
 | `sub_8258DB18` | `VideoOutput::VideoOutput` | Overridden | r3 = the video output (frame driver + 64), once at boot from `FrameDriver::Init` (`82092358`). +0 the vtable `0x8206CAF8`; the device lock (+224) made (`Semaphore::Init`); +140 (the device), +144, +148, +268 (the front buffer index), +272 and +276 (the front buffers), +280, +284, +288, +296 and +300 (the display's width and height) = 0; bytes +264, +265, +266, +292 = 0 and +267 = 255; the vblank count `0x8296BD30` = 0. Kept-kind: the fields are the game's (the display's size is read by the camera passes and `Viewport::Init`, `cameras.md`). Native in `src/graphics/video_output.cpp` (`--native_video_output`, harness `video_output`): the same stores, and in place of `Semaphore::Init` on +224 a host `std::binary_semaphore` of count 1 for this video output (the user's call, 2026-10-24), found by its address by `LockDevice` and `UnlockDevice`; the guest semaphore's 40 bytes are no longer written (nothing else reads them: the release `sub_8258DBA8` never runs). Harness: the group "VideoOutput::VideoOutput (sub_8258DB18), its semaphore at +224 (expected to differ)" (every case: the original makes an event and a critical section there, the native code leaves the bytes as they were); everything else matches. The adapter stays (its caller `FrameDriver::Init` is recompiled). |
-| `sub_8258D568` | `VideoOutput::SetUpDisplay` | Overridden | `src/hooks/video_mode.cpp`, without `XGetVideoMode` (its answer went to +152..+199 and was never read: shown by overwriting it; left zeroed). Once at boot, from `FrameDriver::Init` (`820923F0`), r3 = the video output (`Renderer + 64`), r6 = the vblank interval (2; +304 = 1 for 0 or 1, 2, 3 for 4, 0 for `0x80000000`). Zeroes and fills the presentation parameters at +16 (124 bytes: 1280x720, render target format `0x18280186`, a depth surface `0x1A220197`, +60 = 1 for no library front buffer), two physical blocks (`sub_82296550`: 64 KB to +96, 1 MB to +104, with their sizes), makes the device (`sub_8229DB38`, to +140), +296/+300 = size, two front buffers (`sub_822A5D08`, format `0x28280106`, to +272 and +276), Z function 6, the viewport (0, 0, size, Z 0-1), the four render targets' format switches on, `sub_822A1EE8`/`sub_822A1F20`/`sub_822A1F58` with 0, the vblank callback (`sub_8229DA20(device, sub_8258D4D8)`), and the safe area (5%-95% of the size: +208 x, +212 y, +216 width, +220 height; 64, 36, 1152, 648). Returns the device, or 0. |
+| `sub_8258D568` | `VideoOutput::SetUpDisplay` | Overridden | `src/hooks/video_mode.cpp`. Since 2026-12-19: fills the presentation parameters, makes the device as a zeroed 20,480-byte block (`sub_8229D850`) stored at `[0x820007B0]` with the parameters' copy at +13188, the default render target and depth surface (`MakeDefaultSurfaces`: device +12184, +12200 and `src/graphics/default_surfaces.h`), the two front buffers and the safe area. `Device::Init`, the ring and command buffer blocks, the setter calls, the viewport and the vblank callback are left out. |
 | `sub_8258D8C8` | `VideoOutput::LockDevice` | Overridden | r3 = the video output: waits for the device lock (`Semaphore::Wait` on +224), marks the device (+140) as the calling thread's (`Device::AcquireThreadOwnership`) and returns the device. Its callers keep the device in a local and pass that local's address to `VideoOutput::UnlockDevice`. Called by the render thread once a frame (`FrameDriver::DrawFrame`, holding it for the frame) and by the main thread around resource making and releasing (19 callers, 15 seen in play: the camera passes' render targets and surfaces, the font's shaders, the scene's constructor, the race's passes, the boot movie's end `sub_820AE528`, whose wait for the render thread is the boot stall with `--skip_intro`, "No GPU plugin" in `../native-renderer.md`). The earlier maps called it "the device's state saved". Kept-kind (the lock orders the main thread's resource calls against the render thread's frame); its thread word Dropped-kind (below). Native in `src/graphics/video_output.cpp` (`--native_video_output`, harness `video_output`): the host semaphore made by the constructor taken (`std::binary_semaphore::acquire`, in place of `Semaphore::Wait`), then `Device::AcquireThreadOwnership`'s plain C++, and the device (+140, read again as the original does) returned. The adapter stays (its callers are recompiled). |
 | `sub_8258D908` | `VideoOutput::UnlockDevice` | Overridden | r3 = the video output, r4 = the address of the local holding the device (`VideoOutput::LockDevice`'s answer): the device's thread word cleared (`Device::ReleaseThreadOwnership`), the local = 0, then the device lock given back (`Semaphore::Signal` on +224). Same callers as `LockDevice` (`FrameDriver::DrawFrame` passes renderer + 384), and `CameraPasses::MakeRenderTarget`'s case 0 (`sub_8209FC7C`). The earlier maps called it "the device's state restored". Kept-kind. Native in `src/graphics/video_output.cpp` (`--native_video_output`, harness `video_output`): `Device::ReleaseThreadOwnership`'s plain C++, the local = 0, then the host semaphore given back (`release`, in place of `Semaphore::Signal`); a give-back with the lock not held (the game's semaphore would count to 2, a binary semaphore can't; never seen) is logged and skipped. r3 is left as it came (the original leaves `Semaphore::Signal`'s leftover; no caller reads it). The adapter stays (its callers are recompiled). |
-| `sub_8258D958` | `VideoOutput::BeginFrame` (probably) | Native | r3 = the video output: `sub_822A8A60(device, 0, 32, 96)` (probably SetShaderGPRAllocation: 32 vertex and 96 pixel registers, written as packets into the device's command buffer, registers `0x5C8` and `0xD00`) and the vblank count `0x8296BD30` = 0. Once a frame, from `Scene::Draw` (`frame-driver.md`). Dropped-kind, probably: nothing reads the library's packets since the emulated GPU went, and the vblank count is read only by the original `VideoOutput::WaitForVblank` (overridden). Read in full (B7 loop, 2026-11-13). Native (B7 loop, 2026-11-13; named `VideoOutput::BeginFrame`, probably): `frame_driver::VideoOutputBeginFrame` (`src/frame_driver/`), called by `Scene::Draw`'s plain C++; no adapter (its only caller is ours): `Device::SetShaderGprAllocation`'s plain C++ (`graphics::device_state`, its packets left out as there) from a 96-byte frame and its own 112-byte one (`hooks::AppSceneDraw`; the original with `--native_device_state` off), then the vblank count 0. Covered by `Scene::Draw`'s harness cases (`frame_driver`). |
-| `sub_8258D998` | `VideoOutput::ResolveFrontBuffer` | Overridden | `src/native/replay_hooks.cpp`: resolves render target 0 into a front buffer at the frame's end; the native renderer shows that target ("The end of a frame" in `gpu-functions.md`). That wrap (`Renderer_FrontBufferResolve`) is kept; inside it the work is plain C++ (`graphics::video_output::ResolveFrontBuffer`, `src/graphics/video_output.h`, `--native_replay_commands`, 2026-11-15, read from `generated/`): in its 112-byte frame, `Device::Resolve` (`sub_822AFA58`, a guest call through its wrap, return address `0x8258D9E8` as the original's, which `scripted_run.sh`'s boot mark logs) with r3 = the device (+140), r4, r5, r7-r10 = 0, r6 = the front buffer texture at video output + 4 x (68 + [+268]), f1 = the float at `0x82000A34`, the frame's +92 and +100 = 0; returns Resolve's r3. No harness (the render path): checked by frame dumps and the pad replay with the render command handlers. |
-| `sub_8258DAA8` | `VideoOutput::WaitForVblank` | Overridden | `src/frame_pacing/renderer_hooks.cpp`. Waited for the 2-vblank interval (on the event at `8296BD34`, with the vblank counts at `8296BD2C`/`8296BD30`); now only makes the preceding device call (`sub_822A0718`). The only reader of those counts and the only waiter on that event. |
+| `sub_8258D958` | `VideoOutput::BeginFrame` | Dropped | Cleared `0x8296BD30` and set the device's shader register split; nothing reads either (2026-12-19). `Scene::Draw` leaves it out; a named stop (`src/hooks/graphics_unreached.cpp`). |
+| `sub_8258D998` | `VideoOutput::ResolveFrontBuffer` | Overridden | r3 = the video output: resolved render target 0 into a front buffer at the frame's end (the original: `Device::Resolve`, `sub_822AFA58`, with r3 = the device (+140), r6 = the front buffer texture at video output + 4 × (68 + [+268]), f1 = the float at `0x82000A34`). From the frame driver's listener 3 (`sub_82091BC0`), once a frame. Ours (`src/hooks/video_output.cpp`): the front buffer at video output + 4 × (68 + [+268]) handed to `Renderer_FrontBufferResolve(front_buffer)`, without the device, which shows that target ("The end of a frame" in `gpu-functions.md`); the library's Resolve is no longer called (2026-12-19). Logs "boot: first front buffer resolve" once, which `scripted_run.sh` waits for. |
+| `sub_8258DAA8` | `VideoOutput::WaitForVblank` | Dropped | Our backend paces the frame (2026-12-19). A named stop. |
 | `sub_8258DC58` | `VideoOutput::Present` | Lifted | r3 = the video output: `sub_822A8A60(device, 0, 0, 0)` (probably the GPU register split put back to its default, packets), `VideoOutput::WaitForVblank` (overridden), then Swap (`sub_822A08A0`, overridden: the native renderer presents there) with the front buffer at +272 + 4 × (+268), and +268 flipped (0 and 1). Once a frame, from `FrameDriver::Present` (`frame-driver.md`). Kept-kind (the flip and the Swap; `VideoOutput::ResolveFrontBuffer` reads +268); its packet call Dropped-kind, probably. Blocked by `sub_822A8A60` (`Device::SetShaderGprAllocation`, `device-state.md`). Left recompiled by the B7 loop (2026-11-13): a harness would run `Device::Swap`'s override, which hands the frame to our renderer and waits on the frame throttle's fence, so no case world can be built for it; `FrameDriver::Present` above it waits with it. Lifted by `lift.py` (2026-11-15, `src/lifted/batch_020.cpp`, `--native_lifted_020`). |
-| `sub_8258D9F8` | `VideoOutput::UnbindAll` | Overridden | r3 = the video output: every texture stage unset (`sub_822A6008(device, stage, 0, 1 << 63 >> (stage + 20))`, stages 0-15), every stream (`sub_822A3758(device, stream, 0, 0, 0, a mask)`, streams 0-3), the index buffer (`sub_822A3908(device, 0)`) and both shaders (`sub_822A8618`, `sub_822A8958` with 0, probably the pixel and vertex shader), dropping the frame's references. Once a frame after `VideoOutput::Present`, from `FrameDriver::Present`; also from the unseen `sub_8258DBA8` (the video output's release). Kept-kind (the references are the game's). Blocked by the device's state setters (`device-state.md`) and the primitive drawer's lead (`sub_822A8618`, `sub_822A8958`). Read in full (B7 loop, 2026-11-13): the streams' masks bit 63 >> 51, 51, 51 and 50 (`(95 - stream) × 21846 >> 16`, plus 20); a 112-byte frame (r29 the video output, r30 bit 63, r31 the count). Ours: `frame_driver::VideoOutputUnbindAll` (`src/frame_driver/`) behind `hooks::VideoOutputUnbindAll` (`src/hooks/frame_driver.cpp`, `--native_frame_driver`): the setters guest calls through their adapters (their plain C++ and wraps kept), returning where the original's do, r29 to r31 as the original's. The adapter stays (`FrameDriver::Present` is recompiled). Harness `frame_driver`: 20 cases (a big device with nothing bound), the same; frame 600 of an attract race at 30 fps without interpolation identical with `--native_frame_driver=false` and between two native runs. |
-| `sub_8229D9D0` | `Device::AcquireThreadOwnership` | Overridden | Probably. r3 = the device: device +10760 = the current thread's id (`sub_825B9A60`; when +10760 was already set it calls `sub_825B9A60` once more and drops the answer, probably a debug check's leftover). From `VideoOutput::LockDevice` and the movie player's thread (`sub_82492E00`); also the unseen `sub_8258DBA8` and `sub_82491A68`. Dropped-kind, probably: in play only `Resource::Lock`'s packet path read +10760 (to pick packets or the device's pending flush range), and its native code leaves that out (`graphics-resources.md`); the library's other readers (`sub_8229D8A0`, `sub_822B1CB0`) never run. Native in `src/graphics/video_output.cpp` (`--native_video_output`, harness `video_output`): the thread word written exactly as the game does (kept, B7: no behavior change; the original's dropped extra id read is a leaf load, left out), returning the id as the original leaves it in r3; called directly by `LockDevice`'s plain C++. The adapter stays (the movie player's thread is recompiled). |
-| `sub_8229DA10` | `Device::ReleaseThreadOwnership` | Overridden | Probably. r3 = the device: an `eieio`, then device +10760 = 0. From `VideoOutput::UnlockDevice`, `FrameDriver::Init` (after `VideoOutput::SetUpDisplay`: the device made on the main thread let go) and the movie player's thread (`sub_82492E00`). Dropped-kind, probably (the thread word, as above). Native in `src/graphics/video_output.cpp` (`--native_video_output`, harness `video_output`): a release fence for the `eieio`, then the word = 0 (kept, as the game writes it); called directly by `UnlockDevice`'s plain C++. The adapter stays (`FrameDriver::Init` and the movie player's thread are recompiled). |
+| `sub_8258D9F8` | `VideoOutput::UnbindAll` | Dropped | Unbound the device's textures, streams and shaders once a frame; the device holds nothing (2026-12-19). A named stop. |
+| `sub_8229D9D0` | `Device::AcquireThreadOwnership` | Dropped | Wrote device +10760, read by nothing; no-op entry (lifted callers remain), and `LockDevice` no longer calls it (2026-12-19). |
+| `sub_8229DA10` | `Device::ReleaseThreadOwnership` | Dropped | As `AcquireThreadOwnership`. |
 | `sub_825925F0` | `Semaphore::Init` | Lifted | r3 = the semaphore (40 bytes): +0 its event (`Event::Create`: auto-reset, not set), +4 a critical section (`InitializeCriticalSection`, 28 bytes), +32 the count = 1, +36 = 1 (probably the maximum; not read by `Wait` or `Signal`); returns r3. From `VideoOutput::VideoOutput` (the device lock) and the static set-ups `sub_825D9200`, `sub_825D9238`, `sub_825D9270`, `sub_825D92A8` (the archive loader's four, below). The destructor `sub_82592638` (the critical section's do-nothing `sub_82106540`, `Event::Close`) never runs. The core's sync: `NtCreateEvent` (through `CreateEvent`, `files-and-saves.md`) and `RtlInitializeCriticalSection`. Stays recompiled (the user's call, 2026-10-24): the core's shared sync, kept for its other callers; the device lock no longer reaches it (the native `VideoOutput::` functions use a host semaphore). For the archive's four, the static set-ups still make the guest objects (the event, the critical section, the count 1 at +32) at start-up; with `--native_archive` nothing waits on them: their host semaphores start at 1 too and write their counts back to +32 (`src/archive/semaphores.h`). Lifted by `lift.py` (2026-11-15, `src/lifted/batch_020.cpp`, `--native_lifted_020`). |
 | `sub_82592670` | `Semaphore::Wait` | Overridden | The archive loader's four (`0x826BAAE0`, `0x826BAAB8`, `0x826BAA68`, `0x826BAA90`) routed to host counting semaphores (`archive::HostSemaphore::Wait`, `src/archive/semaphores.cpp`, adapter in `src/hooks/archive.cpp`; the user's call, 2026-10-28), with `--native_archive` (read once, at `Archive::Init`: the loader and main threads share them, so it never switches while running); every other semaphore through the original (`__imp__`). Their counts are mirrored into the guest +32 for the recompiled readers (the queueing and the picker behind their flag). Harness `archive`: the host semaphore against this class on a semaphore of its own (60 cases of counts and steps; 20,000 hand-offs between two threads). r3 = the semaphore: under its critical section (+4), while the count (+32) is 0 or less, leaves it, waits on the event (+0) with no timeout (`Event::Wait`) and enters again; then the count down by 1. r3 read by no caller (left as it is for the four). From `VideoOutput::LockDevice` and the archive loader (`files-and-saves.md`: `sub_8209D490`, `sub_8209D730`, `sub_8209D7B0`, `sub_8209D950`, `sub_8209DB90`, `sub_8209DC18`, the loader thread's override `sub_8209E118` and `Archive::Init`'s, which take the host ones directly); also the unseen `sub_8209DB20` and `sub_8258DBA8`. The core's sync: `RtlEnterCriticalSection`, `RtlLeaveCriticalSection`, `NtWaitForSingleObjectEx`. The class stays recompiled for the other semaphores (the user's calls, 2026-10-24 and 2026-10-28); the device lock no longer reaches it (the native `VideoOutput::` functions use a host semaphore). Read in full. The adapter stays though every caller in play is ours (`b7_groups.py --removable` lists it): it's what routes the recompiled code still reaching the four (the originals behind `--native_archive`, the harness's recompiled sides) to the host semaphores, and it runs the class for every other semaphore. |
 | `sub_825926E8` | `Semaphore::Signal` | Overridden | The archive loader's four routed to their host semaphores (`archive::HostSemaphore::Signal`; as `Semaphore::Wait`, with `--native_archive`), every other one through the original. r3 = the semaphore: the count (+32) up by 1 under its critical section (+4), then its event (+0) set (`Event::Signal`). r3 read by no caller. From `VideoOutput::UnlockDevice` and the archive loader (as `Semaphore::Wait`, with the recompiled loose read `sub_8209DFA8`, which reaches the host request-done one through this adapter; also the Dropped `sub_8209D808`). The core's sync: `RtlEnterCriticalSection`, `RtlLeaveCriticalSection`, `NtSetEvent`. The class stays recompiled for the other semaphores. Read in full. The adapter stays: the recompiled loose read calls it. |

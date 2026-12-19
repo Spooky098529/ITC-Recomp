@@ -24,22 +24,24 @@ They are command list recorders: the list and its allocators are in
 [`command-list.md`](command-list.md), which keeps recorders out of its
 rows, so they get this file. The commands and their items are in
 `../gpu-functions.md` ("Command table", "Pass command items", "Predicated
-tiling"). Every command recorded here is replayed and read by our
-renderer: 23 and 24 (their handlers store the surfaces at device +12184
-to +12196 and +12200, which `src/native/passes.cpp` reads to pick each
-pass's target and depth), 29 (render targets 0-3 and depth back from the
-saved set at `0x82970BC0`: mask 143 = `0x8F` everywhere here), 25 (the
-resolve the renderer turns into a copy into +24's image by its fetch
-constant, `State::Resolve`), 26 (Clear: flags 49 = render target 0, Z and
-stencil; color `0xFF000000`; Z 0.0), 32 and 33 (BeginTiling and
-EndTiling, whose per-tile resolves go through `Device::Resolve`'s wrap),
-1, 2 and 4 (render states, sampler states, the texture), 13, 5 and 15
-(the helper object's inline quad, drawn by the renderer's inline draw)
-and 36 (a chain's end). So by the graphics call ("native if the renderer
-needs it, else Dropped", `../loops/b7-loop.md`'s "Precedent first"),
-nothing here is Dropped; EDRAM isn't emulated, but these are the binds and
-resolves the renderer works from. Chunks are queued with
-`RenderQueue::Add` (`device-shaders.md`; r5 the bucket, f1 0.0 from
+tiling"). Each chunk the original recorded is now a pass list of ours
+(`draws::frame::Chain`, `src/scene_target/scene_target.cpp`), its marker
+chunk handed to the queue in its place; the render thread applies the ops
+(`native::scene_frame::Apply`, `src/native/scene/frame.cpp`) to the
+renderer's own state (`src/render/state.h`), and no device field is read:
+23 and 24 (`kRenderTarget`, `kDepthTarget`: the bound targets), 29
+(`kRestoreTargets`: render targets 0-3 and depth back to the set saved
+at boot by `draws::DrawOrder::SaveDefaultTargets`; mask 143 = `0x8F`
+everywhere here), 25 (the resolve into +24's texture), 26 (Clear: flags
+49 = render target 0, Z and stencil; color `0xFF000000`; Z 0.0), 32 and
+33 (`kBeginTiling`, `kEndTiling`: the menus' tiled view, our own passes,
+`render::BeginTiling` and `EndTiling`), and 1 and 2 (render and sampler
+states around the textured rectangle, itself drawn through our post
+draws, `draws::post`). So by the graphics call ("native
+if the renderer needs it, else Dropped"), nothing here is Dropped; EDRAM
+isn't emulated, but these are the binds and resolves the renderer works
+from. Chunks are queued with
+`RenderQueue::Add` (`device-shaders.md`, `draws::DrawOrder::Add` since 2026-12-19; r5 the bucket, f1 0.0 from
 `0x82000A34`) through the scene's render manager `[0x826BABA0]` (slot 8
 `sub_820944D8`, `app-start-up.md`; its answer's slot 2 the render queue), and the
 textured rectangle's on the list at `[0x826D83D0 + 4]` with the queue at
