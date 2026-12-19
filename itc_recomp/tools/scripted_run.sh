@@ -2,8 +2,8 @@
 # Runs the game with the standard flags and replays a recorded gamepad
 # (pad_record.py) into it through a virtual pad (pad_play.py), so the game
 # can be driven past the title screen without the user: menus, a race,
-# saves. Prints the log's path, how many seconds ran at 30 ticks/s, errors
-# in the log, and any harness results, as attract_race.sh does. See
+# saves. Prints the log's path, how many seconds ran at 30 ticks/s and the
+# errors in the log, as attract_race.sh does. See
 # docs/pad-replay.md.
 #
 #   itc_recomp/tools/scripted_run.sh <recording> [extra flags]
@@ -16,15 +16,17 @@
 # (no such line in 30 s), the game is restarted once. The user's own pad
 # can stay plugged in: SDL is told to ignore it (REAL_PAD, its USB ids), so
 # the virtual pad is the game's only pad. Extra flags go on the game's
-# command line; a flag given here can't be given again.
+# command line; the last of a repeated flag wins, so they override these.
 set -u
 RECORDING=${1:?usage: scripted_run.sh <recording> [extra flags]}; shift
 PAD_DELAY=${PAD_DELAY:-3}
-# The boot's first draw. Until 2026-10-25 this was the movie library's draw
-# ("called from 8248466C"), which no longer runs since the movies play
-# through our FFmpeg (--play_movies_with_ffmpeg), so every replay since then
-# "stalled". The first resolve comes ~20 ms before where that line did.
-BOOT_MARK='Resolve (822AFA58) called from 8258D9E8'
+# The boot's first draw: the first front buffer resolve's native running
+# line. Until 2026-10-25 this was the movie library's draw ("called from
+# 8248466C"); until 2026-12-18 the replay's "Resolve (822AFA58) called from
+# 8258D9E8", logged by the replay the shader rework's step 5 deleted (every
+# replay since "stalled"). 8258D9E8 is inside sub_8258D998, so this is the
+# same point.
+BOOT_MARK='native running (game): sub_8258D998 VideoOutput::ResolveFrontBuffer'
 REAL_PAD=${REAL_PAD:-0x2E24/0x072F}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 TOOLS=$(dirname "$0")
@@ -86,4 +88,3 @@ echo "end: $ending"
 # A second can log 31 ticks (the tick clock against the log's seconds).
 echo "seconds at 30 ticks/s: $(grep -cE 'ticks/s 3[01]\b' "$L")"
 echo "error lines: $(grep -ciE '\berror\b' "$L")"
-grep 'harness:' "$L" | grep -v DIFFERS | sed 's/^.*harness: /harness: /'

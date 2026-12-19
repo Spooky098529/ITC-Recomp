@@ -13,11 +13,11 @@ table, split by subsystem into one file per area since 2026-10-20
 `files-and-saves.md` B4's, `audio.md` B2's; B7's subsystems in their
 own files, such as `c-runtime.md` and `ui-movies.md`).
 `docs/known-data.md` lists the globals and object fields worked out.
-`docs/frame-interpolation.md` is how frame interpolation works (the
-frame's structure, the passes, what's blended), every diagnostic option,
-and what didn't work; `docs/title-screen.md` the boot and the attract
-race; `docs/known-issues.md` the known issues. `docs/gpu-functions.md` covers how the game drives the GPU (the
-render command replay and the graphics library), and
+`docs/frame-interpolation.md` is how frame interpolation worked (history:
+it was deleted in the shader rework's step 5, 2026-12-18; delta time
+replaces it); `docs/title-screen.md` the boot and the attract
+race; `docs/known-issues.md` the known issues. `docs/gpu-functions.md` covers how the game drove the GPU (the
+render command replay, deleted in step 5, and the graphics library), and
 `docs/native-renderer.md` is the plan and progress of the native renderer
 that replaced the emulated GPU, and (its last section) the investigation
 of the render thread's performance. `docs/native-audio.md` is the same for
@@ -110,16 +110,17 @@ Vulkan 1.3, and why not OpenGL.
 `docs/arm-port.md` is the ARM Linux build (on `arm`, 2026-12-11 to 12):
 NEON beside the raw x86 intrinsics, cross-compiled here
 (`linux-arm64-cross-release`), running on an ARM Android handheld under DroidDeck; the archive's load race it exposed (the callers' state and request
-now written by `Archive::Queue`, `archive::LoadMarks`, every build); left:
-the dropped barriers' audit, CI, speed.
+now written by `Archive::Queue`, `archive::LoadMarks`, every build); CI in
+its own workflow (`build-linux-arm64.yml`, 2026-12-12); left: the dropped
+barriers' audit, speed.
 `docs/pc-renderer.md` is the plan for a regular PC-style renderer (on
 `pc-renderer`, since 2026-11-26): no EDRAM, GPU data in GPU memory, the
 game's shaders as GLSL with PC inputs (from SBX-Recomp's tool, with its
 author's OK); `docs/conventional-renderer.md`, the first attempt, is a dead
 end kept for its research. Step 0 (`--log_memory_use`) measured ~1.9 GB of
 system memory, 1.09 GB of it the renderer's two mirrors; step 1 replaced
-the mirrors with a device-local vertex arena (`src/native/vertex_arena.*`):
-GTT ~1,690 -> ~630 MB; step 2's first part draws every shader from GLSL
+the mirrors with a device-local vertex arena (`src/native/vertex_arena.*`,
+deleted since in the shader rework's step 5): GTT ~1,690 -> ~630 MB; step 2's first part draws every shader from GLSL
 (SBX-Recomp's ports and hand-written shaders, `docs/shaders.md`); later steps took the
 draw state off the SDK's register file, removed the GPU kick and the draw
 packets, and the SDK itself (`docs/pc-renderer.md`, steps 3 and 5).
@@ -901,12 +902,13 @@ cars made from scratch, comparing delta time's forms with the old 1/60 s step
 (`CompareForms`), with coverage reports; run
 `itc_recomp/tools/unit_tests.sh [build dir] [filter]` (its own build folder,
 the game's build untouched); a case is a `test_<area>.cpp` in that folder.
-`docs/simd-improvements.md` is the plan (2026-12-18, not started) for SIMD
+`docs/simd-improvements.md` is SIMD (planned 2026-12-18, its steps done on
+`simd-update` and merged into `main` 2026-12-19)
 in the merged objects, the draw path, texture loads and the cars' draws,
 for all three builds (compat SSE2, x86-64-v2, ARM NEON), with the non-SIMD
 wins the survey found.
-`docs/hot-path-host-order.md` is the plan (not started, 2026-12-04) for
-the hot paths without byte swapping: the game's objects they touch as
+`docs/hot-path-host-order.md` is the hot paths without byte swapping
+(planned 2026-12-04, done on `host-memory`, merged into `main` 2026-12-13): the game's objects they touch as
 host-order structs, swapped only at file loads (part of E5's step 10).
 `docs/pause-menu-fix.md` is the pause menu's too-fast input repeat: fixed
 (the action mappers updated once a tick, `--input_mappers_by_tick`), and a
@@ -916,8 +918,9 @@ that add to values the update doesn't put back were re-added on every
 render-only pass; now skipped there (`--per_tick_ui_movie_tracks`, a
 workaround for frame rates above 30).
 `docs/cockpit-dial-interpolation.md` is the cockpit dials: native dial
-updates, the needles' angles from the tick and their position on the
-blended car (`--native_cockpit_dials`), and the TODO for smooth needles.
+updates (`--native_cockpit_dials`); the needles read the gauges every frame
+with `--delta_time`, at the tick without it (the blending it describes went
+with interpolation).
 `docs/more-native.md` is the logic thread's register boundary (on
 `more-native`, 2026-12-06 to 07, merged into `main` 2026-12-07): the survey of calls between native and lifted
 code, `lifted::TryDirect`, what a swarm made direct (main thread -4.4%
@@ -926,15 +929,15 @@ state digest, both against a baseline from the build before a change).
 `docs/scenery-batches.md` is fewer draws for low-end PCs' draw-bound
 drivers. The course's and the light trails' draws are always merged (the
 `merge_draws` setting, read by nothing since the shader rework's step 5,
-was removed 2026-12-19); the cars aren't merged since step 5. The plan is merged objects (on `merged-objects`,
-since 2026-12-16, its first section): a section's pieces grouped and drawn
+was removed 2026-12-19); the cars aren't merged since step 5. The plan is merged objects (on `merged-objects`
+from 2026-12-16, merged into `main` 2026-12-18; its first section): a section's pieces grouped and drawn
 with the game's own shaders' layer versions, textures in arrays by class,
 each vertex's layers and texture offset in a copy of the streams; the
 course's main passes done (~2,100 -> ~950 draws a frame). The table
 approach before it (`game-speedup`, one merged pixel shader and a
 per-material table) is superseded, kept as history.
-`docs/shader-rework.md` is the plan (on `merged-objects`, since
-2026-12-17) for the game logic drawing through our renderer instead of the
+`docs/shader-rework.md` is the plan (on `merged-objects` from
+2026-12-17, merged into `main` 2026-12-18) for the game logic drawing through our renderer instead of the
 360's command queue: data kept on the GPU (uploaded once, re-sent when its
 owner changes it), conventional hand-written shaders, system by system, the
 course first; step 0 measured what doesn't need re-sending. Since step 5
@@ -1061,29 +1064,26 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   race is the game's, not a rendering bug. Run attract races with
   `--replay_filters=false` (the user's call, 2026-12-17): no filter, so
   frames from different runs and builds compare (`attract_race.sh` passes
-  it; a later flag overrides). Never screenshot the user's desktop. Without the GPU plugin, `--skip_intro` sometimes
-  stalls the boot (no "Resolve (822AFA58) called from 8258D9E8" in the
-  log; "called from 8248466C" before the movies moved to our FFmpeg):
-  restart it.
+  it; a later flag overrides). Never screenshot the user's desktop.
+  `--skip_intro` has sometimes stalled the boot (no "native running
+  (game): sub_8258D998 VideoOutput::ResolveFrontBuffer" in the log, the
+  marker `scripted_run.sh` waits for): restart it.
 - `itc_recomp/tools/attract_race.sh <seconds> [flags]` runs such a race
-  with the standard flags and prints the log's path, the seconds raced,
-  error lines and harness results. `--run_harnesses=all` (or a list)
-  compares native functions with the recompiled ones on the same inputs
-  (`src/harnesses/`); every function made native gets harness cases there
-  in the same change (see "Checking with a harness" in
-  `docs/rexglue-removal.md`).
+  with the standard flags and prints the log's path, the seconds raced
+  and the error lines. (The harnesses, `src/harnesses/` and
+  `--run_harnesses`, aren't built since the rewiring's stage 5.)
 - Run the game in the background. The user plays: they start a race, drive
   near an opponent and quit, then say what they saw.
 - Logs go to `itc_recomp/out/build/linux-amd64-release/logs/itc_<n>.log`,
   newest first by `ls -t` (one file a run, no rotation since A2's logger;
   older logs may have an `itc_<n>.1.log`). The race starts where `fps` jumps above 30.
-- `generated/` is the recompiled code. Find a function with
+- `generated/` is the recompiled code, kept as the reference and the
+  tools' input; it isn't built. Find a function with
   `grep -n "DEFINE_REX_FUNC(sub_XXXXXXXX)" itc_recomp/generated/default/*.cpp`,
-  or a call site with `grep -ln "lr = 0xXXXXXXXX;"`. Override a function by
-  defining `extern "C" REX_FUNC(sub_XXXXXXXX)` in `src/` and calling
-  `__imp__sub_XXXXXXXX`. Only one override per function can exist (the link
-  fails with "multiple definition" otherwise), so `grep -rn sub_XXXXXXXX
-  itc_recomp/src` first.
+  or a call site with `grep -ln "lr = 0xXXXXXXXX;"`. What runs is ours:
+  native code in `src/` or lifted code in `src/lifted/` (entries by
+  address in `src/lifted/entries.h`); find it with
+  `grep -rn sub_XXXXXXXX itc_recomp/src`.
 
 ## Test builds for the user
 
@@ -1099,239 +1099,63 @@ cp itc_recomp/itc.toml $D/
 ```
 
 Release and test zips ship `itc.toml` (the player settings, with comments;
-command-line options win over it). Since 2026-10-20 the once-a-frame mirrors
-are on by default (and the native renderer always draws: its switches,
-`--native_renderer` and `--native_renderer_exclusive`, went in B3), and without
+command-line options win over it). Without
 `--game_data_root` the game's files are looked for next to the executable
 (`src/app/main.cpp`, our own start-up since 2026-11-15; the flag is read
 before `itc.toml` loads), so a bare `./itc` plays as released.
 
-## Status (`main`, 2026-10-20, v0.4.7.1)
+## Status (`main`, 2026-12-19, v0.9.9)
 
-Frame interpolation for races is working: logic runs at 30 Hz and frames are
-blended between ticks. The world, cameras, wheels (other cars' too, paired
-by position), lights, shadows, headlights (including their light on other
-cars' bodies), other cars' lighting passing street lamps, tunnels, the race
-start countdown, the HUD, the marker above opponents, the light trails, the
-texture animations (flashing lights, signs, the off-ramp chevron), the
-minimap triangle's flashing, the car's reflections, buildings' lighting,
-play time and the glow (bloom; `src/interpolation/glow.cpp`, v0.3.9) are all done. Interpolation is
-on by default (marked experimental in `itc.toml`, which also turns logging
-off); `max_fps = 30` there gives the original 30 fps. On `merged-objects`
-since the shader rework's step 5 (2026-12-18), interpolation's draw-state
-code is deleted with the replay it was built on (`interpolate_draw_state`
-is gone): frames above 30 fps repeat the tick's frame unless step 7's
-`--delta_time` (off by default) steps the race simulation every frame
-(`docs/delta-time.md`; merged into `main` 2026-12-18).
-Our renderer always draws the glow (`--glow`, the emulated GPU's switch
-from SDK patch 0001, went with the patch in E4); `--motion_blur=false` leaves out the motion blur (on by default;
-defined in `src/native/renderer.cpp` since SDK patch 0002 was removed). Known issues are in
-`docs/known-issues.md`.
+The game draws through our own renderer (`src/draws/` over `gpu::Backend`:
+Vulkan, or D3D11 on Windows with `renderer = "d3d11"`) with hand-written
+shaders; since the shader rework's step 5 (2026-12-18) there's no 360
+command list, replay or translated game shader (`docs/shader-rework.md`).
+The course's and the light trails' draws are always merged
+(`docs/scenery-batches.md`); the cars are drawn a draw per material.
 
-Other resolutions (v0.4.0, merged from `unlocked-resolution`):
-`--width`/`--height` and `--fullscreen`, off by default (a 1280x720 window
-at the game's own resolution out of the box); at other sizes every pass is
-drawn scaled and the 3D view at the full resolution, with black bars on
-shapes other than 16:9. See `docs/unlocked-res.md` (a more native frame
-without the game's upscale draw is for later).
+The game logic runs at 30 ticks a second. Frame interpolation went with the
+replay (`docs/frame-interpolation.md` and `docs/tick-replay.md` are its
+history): with the defaults, frames above 30 fps repeat the tick's frame.
+`--delta_time` (`delta_time` in `itc.toml`, "Unlock FPS" in the settings
+window; off by default) steps the race simulation every frame instead
+(`docs/delta-time.md`, with its fixes for the cockpit look, the light trails
+and the rival intro's cameras).
 
-Pause menu (merged from `pause-menu`, 2026-10-18, released in v0.4.5): the
-action mappers' update (`sub_8210B018`) runs on logic passes only
-(`--input_mappers_by_tick`, on by default, `src/hooks/input.cpp`), so the
-pause menu's input repeat counts ticks at any frame rate; the old
-workaround (`--pause_workaround`, the pause screen held at 30 fps) is
-removed. See `docs/pause-menu-fix.md`. The pause sub-menus' arrow (merged
-from `pause-menu-arrow`, 2026-10-18, released in v0.4.5): at 144 fps it slid
-too far, because UI movie tracks that add to values the update doesn't put
-back were applied again on render-only passes; now skipped there
-(`--per_tick_ui_movie_tracks`, on by default). Its trail, and its snap to a
-front-end menu's first item, are the game's own (seen on a 360 video).
+Other settings players have: other resolutions and fullscreen
+(`--width`/`--height`, `--fullscreen`; a 1280x720 window out of the box,
+`docs/unlocked-res.md`), the motion blur (`--motion_blur`, on), the Xbox 360
+gamma (`--xbox_gamma=off|hdtv|power`, off), the attract mode's filters
+(`replay_filters`) and the rest in `itc.toml`, edited by `itcconfig`
+(`docs/launcher.md`). Textures loaded from game memory are freed when a race
+ends (`TextureCache_RaceLeft`) and when the game loads new data over them.
+Sound goes through our own audio output (`--native_audio`, on;
+`docs/native-audio.md`). Known issues are in `docs/known-issues.md`.
 
-The rival logo (merged from `rival-logo-flicker`, 2026-10-18, released in v0.4.5):
-the rival intro cutscene's logo flickered above 30 fps, drawn during its
-Update handler (`82159948`, `sub_821594B8`) on logic passes only. A native
-override runs the cutscene on logic passes and only the logo's draw
-(`sub_82211A28`) on render-only passes (`--redraw_rival_logo`, on by
-default). See "The rival logo at the race start" in `docs/frame-interpolation.md`.
-
-Cockpit dials (merged from `cockpit-dial-interpolation`, 2026-10-19,
-released in v0.4.5): the dial updates (`sub_820E42E8`, `sub_820E45A8`) are native
-(`src/hooks/cockpit_dials.cpp`, `--native_cockpit_dials`, on by default).
-The needles' angles come from the tick's gauge values (30 Hz steps, as on
-the 360) and their position from the car blended to the frame; the game
-draws the tick pose (it culls with the tick's camera) and the blend replays
-the frame pose as a live pose (`BlendState_SetLivePose`: world kept, camera
-blended). Before, blending the needles' matrices cut across the dials, and
-the turbo gauge fell to its rest angle between ticks. TODO: blend the
-angles, or run the game logic at a higher tick rate. See
-`docs/cockpit-dial-interpolation.md`; the functions are in
-`docs/functions/functions.md`.
-
-Headlight beam far from the origin (merged from `headlight-flicker`,
-2026-10-19): far out (x ≈ -8,000 m), the beam lagged the car or flickered,
-as the headlight projector's depth offset, read back from its matrix,
-drifts with distance and failed the cut check's 1% (and renumbered it).
-Camera numbers and the cut check no longer use it
-(`--camera_ids_ignore_depth_offset`), and numbers stay with their camera
-address while a projection drifts (`--sticky_camera_ids`); both on.
-`--double_precision_blending` is kept off (nothing visible). The cockpit
-judder far out is the game's own (Known issues). See "The headlight beam
-far from the origin" in `docs/frame-interpolation.md`.
-
-Motion blur (merged from `beam-stepping`, 2026-10-19): the headlight beam
-on the road sometimes looked like it updated at 30 Hz. It was the motion
-blur over it: its previous view-projection (vertex c100 x4, copied by
-`sub_821363F0`) is the same matrix all tick, but copied from the view's
-+8080 on logic passes and +8144 on others, and copies pair by address, so
-only logic frames blended it and the blur's length jumped once a tick.
-Now noted under the logic pass's address and blended on every frame
-(`--motion_blur_by_tick`, on); the user judged it fixed at 4K. The motion
-blur is also optional now: `--motion_blur=false` (on by default, in
-`itc.toml`), defined in `src/native/renderer.cpp`; SDK patch 0002
-(the emulated GPU's toggle) is removed. The cameras refused far from the
-origin were ruled out: a temporary in `sub_82598768`, never drawn
-(`--log_blend_state` now names each refused camera's source). See
-"Motion blur reads the 30 Hz tick" in `docs/native-renderer.md`.
-
-Graphics memory (merged from `memory-leak`, 2026-10-19, released in
-v0.4.6): textures were never freed,
-so graphics memory grew by ~60-130 MB a race load and ~1 MB/s while
-driving (seen on the Steam Deck, 1 GB of VRAM). Now textures loaded from
-guest memory are freed when a race ends (`TextureCache_RaceLeft`, from
-`GameMessages_OnPassFinished`) and when the game loads a new one over
-their memory after writing there (its texture streaming), and a resolve
-destination when a new one is made over its memory at another address
-(the race's glow chain, made again per race); all destroyed after the
-frames in flight. No flags (measured free: 486.0 against 486.4 fps).
-VRAM peaks at ~380-510 MB instead of growing without end; a 6.5-minute
-race levels off at ~155 MB of textures. `--log_gpu_memory` logs what the
-renderer holds. See "Textures are never freed" in `docs/native-renderer.md`.
-
-Xbox 360 gamma (merged from `xbox-gamma`, 2026-10-16; released in v0.4.3):
-`--xbox_gamma=off|hdtv|power`, off by default (`itc.toml` sets `off` and
-lists the choices). The display gamma tables the game writes at boot,
-copied into `src/native/xbox_gamma_table.h` (not read from the SDK), are
-applied to the frame by a compute pass; `hdtv` looked pretty close to the
-360 to the user. See "Gamma" in `docs/native-renderer.md`'s known issues.
-
-Windows (merged from `windows`, 2026-10-16; released in v0.4.1, experimental):
-cross-compiled on Linux with xwin, ThinLTO (`ITC_WIN_LTO`), `itc.toml`
-for settings, the C runtime linked in (the Visual C++ DLLs in the zip
-until 2026-11-28), `d3dcompiler_47.dll` in the zip, `itc-compat.exe` beside
-`itc.exe` for CPUs without SSSE3/SSE4 (AMD's K10; `itc.exe` starts it there;
-Windows only, the user's call; "Older CPUs" in `docs/windows.md`), and a
-CI job beside Linux's. Tested only under Wine: ~26% slower than Linux
-there before ThinLTO, which then gave +3.1%. See `docs/windows.md`.
-
-The game draws with our own Vulkan renderer (the native renderer, exclusive
-mode; merged from `native-renderer`): the emulated GPU plugin isn't loaded
-or shipped. Uncapped attract race: ~330 fps mean against the emulated GPU's
-155 (~320 before `replay-allocations`: interpolation's constant replay
-no longer allocates per upload, finds products in a flat table and
-blends lighting vectorized, see "Profile of 2026-10-15, after v0.3.7" in
-`docs/native-renderer.md`; 258 before `redundant-state`: draws no longer record state calls that
-repeat the previous draw's, and the constant replay's diagnostics run only
-with their flags; see "Performance: repeated state calls" in
-`docs/native-renderer.md`; ~285 before `descriptor-reuse`: constant blocks
-the same as the last written are reused, and constants are copied from
-guest memory run by run with a vectorized byte swap, see "Performance:
-reading constants from guest memory"). Since then (`blend-math`, `read-registers`): blends planned once a tick,
-cameras blended once a frame, guest words byte-swapped with `pshufb`, and
-the register shadow read only where the library's dirty masks say
-("Performance: the render thread" in `docs/native-renderer.md`: "Done on
-`blend-math`", "Register reads", "Against v0.3.7"); then (`mirrors-fix`)
-the guest memory mirrors given memcpy's writes once a frame instead of
-checked draw by draw (on by default; "Hypothesis to test: the
-mirrors updated once a tick"). All released in v0.3.8: ~430 fps uncapped
-in an attract race with the standard flags (2026-10-15). Translated shaders and pipelines are kept on disk (`cache/` next to
-the executable), and textures are reloaded when the game's memcpy writes
-them instead of being hashed (`docs/texture-handling-optimization.md`);
-merged from `perf-debug` for Steam Deck hitches. Its known issues (boot movie, gamma, textures, window resizing,
-remaining packet writers, speed) are milestone 7 in
-`docs/native-renderer.md`.
-
-Sound goes through our own audio output (`--native_audio`, on by default,
-since v0.3.2): our thread runs the game's mixer, replacing the
-SDK's Audio Worker, whose polling took ~80% of a core. The SDK's XMA
-decoder is kept. See `docs/native-audio.md`.
+Builds: Linux x86-64, Linux ARM64 (`docs/arm-port.md`), Windows and Windows
+compat (`itc-compat.exe` for CPUs without SSSE3/SSE4; `docs/windows.md`),
+with SIMD for each (`docs/simd-improvements.md`).
 
 Releases are made by pushing a `v*` tag, `vX.Y`, `vX.Y.Z` or `vX.Y.Z.W`
 (a release without improvements gets a fourth number, like `v0.4.7.1`,
-or a letter, like `v0.9.2b`, the user's call for a fix to a release: the
-SDK's `rex_version.cmake` that refused letters is gone, and our build only
-takes `git describe` for the window title, `cmake/version.cmake`, checked
-2026-12-11): CI builds the zip and publishes a
-GitHub release with generated notes, which are then replaced with notes
-written for players: title "vX.Y.Z: <summary>", and just a couple of
-bullet points naming the changes (not the long layout of v0.3.5 and
-earlier). `build-linux.yml` configures with `clang-20`/`clang++-20` by
-name: since 2026-10-16 its build dependencies pull in Ubuntu 22.04's clang
-14 package, which replaces `/usr/bin/clang` (the SDK needs 18 or newer).
-A tag runs both `build-linux.yml` and `build-windows.yml`, and
-both zips go on the release (see "CI" in `docs/windows.md`). Linux
-release zips (`v*` tags only) are fully stripped (`strip --strip-all`: no
-debug info or symbol table, nothing for gdb to go on, as the user wants;
-the dynamic symbols stay, as loading needs them); CI artifacts from other
-runs, local builds and test zips keep both for debugging.
-Stripping doesn't change speed (2026-10-16: 431.5 against 432.0 fps mean,
-two alternating uncapped attract races each).
+or a letter, like `v0.9.2b`, the user's call for a fix to a release; our
+build only takes `git describe` for the window title, `cmake/version.cmake`):
+CI builds the zips and publishes a GitHub release with generated notes,
+which are then replaced with notes written for players: title "vX.Y.Z:
+<summary>", and just a couple of bullet points naming the changes. A tag
+runs `build-linux.yml`, `build-linux-arm64.yml`, `build-windows.yml` and
+`build-windows-compat.yml`, and their zips all go on the release (see "CI"
+in `docs/windows.md`). `build-linux.yml` configures with
+`clang-20`/`clang++-20` by name (Ubuntu 22.04's clang 14 package would
+otherwise replace `/usr/bin/clang`). Linux release zips (`v*` tags only) are
+fully stripped (`strip --strip-all`: no debug info or symbol table, as the
+user wants; the dynamic symbols stay, as loading needs them); CI artifacts
+from other runs, local builds and test zips keep both for debugging.
+Stripping doesn't change speed (2026-10-16: 431.5 against 432.0 fps mean).
 
 Not done yet:
 
-- Menus still run at 30 fps (the front end's; the pause menu runs at the
-  race's rate; see Known issues).
-- Other per-object draws (caller `0x82596D9C`) use projective matrices that
-  aren't blended, so they step at 30 Hz; what they draw isn't known yet
-  (see Known issues; `--log_moving_products` lists them).
-- General renderer load: the render thread is the limit (flat out on the
-  Steam Deck, at ~7 µs a draw), so any cut in the cost of a draw helps.
-  Since v0.3.7, `blend-math` and `read-registers` cut
-  ~12% of the render thread's cycles a draw (by profile, attract race;
-  not yet checked on the Deck). Where the render thread's time goes, what's
-  done and what's next: "Performance: the render thread" in
-  `docs/native-renderer.md`. Since `mirrors-fix` (merged): the
-  mirrors are updated at frame starts instead of checked draw by draw
-  (`--native_renderer_mirror_by_tick` and `--native_renderer_mirror_to_both`,
-  on by default): -14.7% render thread cycles a frame,
-  checked in attract races and a race the user drove ("Hypothesis to test:
-  the mirrors updated once a tick" and what follows it). Then (2026-10-16)
-  `Buffers_OnCommand`, `ReplayStats_OnCommand` and `GetRenderer` stopped
-  setting up big stack frames on every call (ThinLTO had inlined their
-  logging or start-up into them; ~-2% and ~150k cycles a frame, see
-  "`Buffers_OnCommand`'s cost"). Merged from `texture-binding`
-  (2026-10-16): texture views and samplers answered from a table by the
-  fetch constant's words, and each stage's last texture set reused when
-  unchanged: -6.9% render thread cycles a frame and +2.8% uncapped fps
-  against the `main` before it ("Texture binding" in
-  `docs/native-renderer.md`). Merged from `shader-lookup` (2026-10-16):
-  shader lookups kept by what draws read from the shader objects instead
-  of hashing the microcode every draw: -5.2% render thread cycles a
-  frame; the main thread is now about as busy as the render thread on
-  this PC, so `profile_render_thread.sh` skips `Main XThread` ("Shader
-  lookup" in `docs/native-renderer.md`). Merged from `allocate-slots`
-  (2026-10-16): the main thread had become the limit on this PC (99% of
-  a core, the render thread 87%); `CommandList::AllocateSlots` (~51,000
-  calls a frame) done natively with its diagnostics out of line: -14.4%
-  main thread cycles a frame, +3.6% uncapped fps ("The main thread" in
-  `docs/native-renderer.md`; `ITC_THREAD=main profile_render_thread.sh`
-  profiles it). Merged from `perf-investigate` (2026-10-16): the lights
-  nearest a point (`sub_820F4128`, ~6,240 lights tested a call, ~3 calls
-  a frame) found natively, four lights tested at once with the same
-  results: -14.1% main thread cycles a frame, +0.9% fps; the render
-  thread (94%) limits again, the main thread at 84% ("Lights::FindNearest"
-  in `docs/native-renderer.md`). Merged from `camera-ids` (2026-10-17):
-  `CameraIds::Of` (~3,300 calls a frame, ~250 distinct matrices) keeps
-  each matrix's camera number in a 1,024-entry table by its bytes
-  (`--cache_camera_ids`), 98% hits, same numbers: -16.7% main thread
-  cycles a frame, +0.7% fps (render thread limits; "CameraIds::Of" in
-  `docs/native-renderer.md`). Merged from `drawstate-investigate`
-  (2026-10-17, released in v0.4.4 with the three before it: main thread
-  -41.7% cycles a frame against v0.4.3): the tick's products worked out once a tick and shared by
-  its frames (`--publish_by_tick`), `Note`'s per-frame maps as flat tables
-  and its lookups in the order noted, the billboards' cameras blended once a
-  frame (`--cache_billboard_cameras`), guest matrices loaded and stored four
-  words at a time: -22.0% main thread cycles a frame, render thread
-  unchanged ("DrawState::Note and AfterDraw" in `docs/native-renderer.md`;
-  next leads there: the game's `sub_821298C0` and `sub_8209C6E0`). A larger lead, working
-  draws out once a tick: `docs/tick-replay.md`. Still to decide: the old
-  per-draw path's future, and a Steam Deck test.
+- Menus run at 30 fps (the front end's; the pause menu runs at the race's
+  rate).
+- The cars' draws aren't merged (step 4's merged car parts went with step
+  5; they saved only ~45-60 draws a frame, `docs/scenery-batches.md`).
+- The new shaders not yet looked at on the Windows 7 PC's Fermi GPU (D3D11).

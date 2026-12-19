@@ -9,21 +9,20 @@
 # into its own directory with the build's cache/; logs go to <dir>/logs),
 # records the render thread 14-26 s after launch with
 # `perf record -e cycles:u`, and counts the frames drawn meanwhile from the
-# --log_fps lines. Prints the thread's million cycles a frame and, for each
-# symbol matching the pattern (an extended regex, default
-# BlendState_ReplayConstants), its share and thousand cycles a frame. The
+# --log_fps lines. Prints the thread's million cycles a frame and, when a
+# pattern is given (an extended regex), each matching symbol's share and
+# thousand cycles a frame. The
 # profile is kept as itc_recomp/out/profiles/<name>.data for perf report.
 # ITC_ARGS adds flags to the game's command line (e.g. to compare one build
-# with an option on and off); a default flag it names again is left out (the
-# game rejects a flag given twice), e.g.
-# ITC_THREAD=main records the main thread ("the main thread", which records the
-# game's command lists) instead; the figures are then that thread's.
+# with an option on and off); a default flag it names again is left out.
+# ITC_THREAD=main records the main thread (the game logic) instead; the
+# figures are then that thread's.
 set -e
-D=$1; NAME=$2; PATTERN=${3:-BlendState_ReplayConstants}
+D=$1; NAME=$2; PATTERN=${3:-}
 B=itc_recomp/out/build/linux-amd64-release; G="$PWD/itc/Import Tuner Challenge (USA)"
 mkdir -p itc_recomp/out/profiles; O=itc_recomp/out/profiles/$NAME.data
 # As players get it: our audio and a window, not
-# fullscreen (the SDK's --fullscreen defaults to true).
+# fullscreen (--fullscreen defaults to true).
 defaults=(--native_audio=true
   --game_data_root="$G" --max_fps=0 --log_fps=true
   --skip_intro --attract_after_s=1 --fullscreen=false)
@@ -56,5 +55,6 @@ if (( frames == 0 )); then echo "$NAME: no frames counted (did the race start? s
 total=$(perf report -i "$O" --stdio 2>/dev/null | grep -m1 "Event count" | awk '{print $NF}')
 awk -v n="$NAME" -v f="$frames" -v t="$total" -v w="$WHAT" \
   'BEGIN{printf "%s: %d frames, %s %.3f Mcycles a frame\n", n, f, w, t/f/1e6}'
+[ -n "$PATTERN" ] || exit 0
 perf report -i "$O" --no-children --sort sym --stdio 2>/dev/null | grep -E "$PATTERN" | head -20 |
   awk -v f="$frames" -v t="$total" '{s=$1; sub(/%/,"",s); $1=$2=""; printf "  %6.2f%% %8.1f kcycles a frame %s\n", s, t*s/100/f/1e3, substr($0,1,90)}'

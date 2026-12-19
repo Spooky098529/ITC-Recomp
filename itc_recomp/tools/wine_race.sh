@@ -1,8 +1,7 @@
 #!/bin/bash
 # Runs an attract race under Wine on D3D11's Windows 7 paths (no constant
 # buffer offsets, no flip model) with itc-compat.exe from the compat build,
-# then prints the log's path, errors, seconds at 30 ticks/s and the last
-# tick replay line. The prefix is itc_recomp/out/wineprefix (DXVK in it:
+# then prints the log's path, errors and seconds at 30 ticks/s. The prefix is itc_recomp/out/wineprefix (DXVK in it:
 # docs/windows.md, "Testing under Wine").
 #
 #   itc_recomp/tools/wine_race.sh <seconds> [extra flags]
@@ -22,4 +21,3 @@ timeout "$SECS" wine "$B/${ITC_EXE:-itc-compat.exe}" --native_audio=true --game_
 sleep 2; wineserver -k 2>/dev/null
 L=$(ls -t "$B"/logs/itc_*.log | head -1); echo "log: $L"
 echo "errors: $(grep -ciE '\berror\b' "$L")  seconds at 30 ticks/s: $(grep -cE 'ticks/s 3[01]\b' "$L")"
-grep -E "tick replay:" "$L" | tail -1 | cut -c1-200
