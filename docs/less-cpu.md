@@ -548,3 +548,43 @@ Found in a profile of an uncapped attract race (2026-12-19, every thread,
    quads, built per light per frame (`sprites/billboards.cpp:467`, from
    `sprites/billboard_record.cpp:137`). It has a SIMD fast path and its work
    is per light, so it looks like real work, not waste. Low priority.
+
+   **Where it stands (profile of 2026-12-19, after the changes above).**
+   Sprites and billboards together went from 5.0% of the process to 2.0%
+   (`ResetSprites` 2.5% to 0.03%). The billboards are about 1.6%, spread
+   over `AddBillboards` 0.54%, `RecordBillboards` 0.50%, `DrawLightGroups`
+   0.31%, `DrawBillboards` 0.15% and the guest-call wrappers about 0.1%;
+   the block lookups (0.04%) and the light meshes' lookup
+   (`FlushLightFiles`, 0.02%) are no longer a cost. What's left is the
+   cost of about 420 draws a frame: each group builds a draw record, opens
+   a list, makes its marker chunk and calls the render queue twice
+   (`scene_of` and the queue's `vtable_call`). Stopped here; the larger
+   symbols at the top of the profile come first.
+
+   **Later, maybe: merging the groups.** Shared by every group in a camera
+   pass: the transform and camera blocks, the program and its 6 vertices,
+   most of the render state (cull off, depth test greater or equal, no
+   depth writes, the ops, the sampler's filters and address mode), the
+   render queue's layer (`Pass(set).layer()`, every chunk at depth 0.0, so
+   their order in the queue is the order they're handed in), and the light
+   mesh (the groups of one light file share it). Per group: the lights'
+   range (`first_instance`, count), the material's texture (it can be
+   animated: the flashing), and the alpha and blend modes (the blend
+   state, the alpha test's material block, and alpha mode 1024's depth
+   bias). So groups with the same texture and modes, in the same set and
+   light file, are next to each other in the queue at the same layer and
+   could be one draw with a longer instance range.
+   - Merging per frame would cost the CPU what it saves (comparing about
+     420 groups a frame). Do it once, at the light file's parse: an area's
+     groups are always drawn together (`Scenery::DrawArea` per visible
+     area), so work out per area which groups merge, and lay their lights
+     out next to each other in the file's mesh (or keep a small table of
+     ranges).
+   - Catches: two groups merge only if their textures always show the same
+     frame (the same animation, or none); a merge changes the order the
+     lights are drawn in, which matters for the alpha-blended ones; and it
+     adds a structure beside the game's groups.
+   - A smaller step without merging: build the parts of the draw record
+     the pass shares once a pass and fill only the texture, lights' range
+     and blend fields per group. That trims `AddBillboards`, not the list,
+     the chunk and the two queue calls a group.
