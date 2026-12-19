@@ -326,7 +326,10 @@ void EndStageMixes();
 // channel) of +36, +32 and +28; with 8 meter channels over a 6-channel
 // buffer, the two fold-downs to slots 6 and 7 of the arrays' first words;
 // +24 up by one, +44 = 1 when it reaches +16; 0. `frame` is its (112
-// bytes).
+// bytes). The samples four at a time from host bytes (SSE2 or NEON; not
+// the translated loops' rounding), those loops kept for a buffer that isn't
+// plain host memory. Its results are read only by the meter's slot +12
+// (sub_825A5E28), not seen in play.
 uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame);
 
 // --- The render driver's set-up and the reverb's small parts ---

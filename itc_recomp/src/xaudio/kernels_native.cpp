@@ -790,6 +790,18 @@ std::optional<uint64_t> RampLoop(uint64_t out, uint64_t in, Vec level0, Vec per_
   return in + uint64_t(blocks - 1) * 64;
 }
 
+// The level's four vectors of a 16-frame block, from the start (lanes:
+// frames 0 to 3) and the step a vector, as RampLoop makes them.
+struct RampLevels {
+  Vec level[4];
+  Vec four;
+};
+RampLevels StartLevels(Vec level0, Vec per_vector) {
+  const Vec two = Add(per_vector, per_vector);
+  const Vec three = Add(two, per_vector);
+  return {{level0, Add(level0, per_vector), Add(level0, two), Add(level0, three)}, Add(two, two)};
+}
+
 }  // namespace
 
 std::optional<uint64_t> MatrixMixRamp(uint64_t out, uint64_t in, uint32_t start, uint32_t step,
@@ -838,6 +850,43 @@ void MatrixMixRampInto(float* sum, const uint8_t* in, uint32_t first, uint32_t l
     level1 = Add(level1, four);
     level2 = Add(level2, four);
     level3 = Add(level3, four);
+  }
+}
+
+bool MatrixMixRampOver(uint32_t out, uint32_t in, uint32_t first, uint32_t level,
+                       uint32_t step) {
+  if (((out | in) & 15) != 0) {
+    return false;
+  }
+  uint8_t* o = Bytes(out, 1024);
+  const uint8_t* i = Bytes(in, 1024);
+  if (o == nullptr || i == nullptr) {
+    return false;
+  }
+  Mode mode;
+  mode.Vector();
+  const Vec per_vector = Splat(step);
+  Vec v = Madd(Splat(first), RampConstants(), Splat(level));
+  // One step after another, as the original's loop: the same levels bit for
+  // bit (four independent chains, as RampLoop's, would round differently).
+  for (uint32_t b = 0; b < 1024; b += 16) {
+    Store(o + b, Mul(Load(i + b), v));
+    v = Add(v, per_vector);
+  }
+  return true;
+}
+
+void MatrixMixRampSet(float* sum, const uint8_t* in, uint32_t first, uint32_t level,
+                      uint32_t step) {
+  Mode mode;
+  mode.Vector();
+  RampLevels r = StartLevels(Madd(Splat(first), RampConstants(), Splat(level)), Splat(step));
+  Vec* s = reinterpret_cast<Vec*>(sum);
+  for (uint32_t b = 0; b < 1024; b += 64, s += 4) {
+    for (int k = 0; k < 4; k++) {
+      s[k] = Mul(Load(in + b + 16 * k), r.level[k]);
+      r.level[k] = Add(r.level[k], r.four);
+    }
   }
 }
 

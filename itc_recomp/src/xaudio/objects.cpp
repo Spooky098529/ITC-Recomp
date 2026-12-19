@@ -1728,6 +1728,34 @@ void AddAllSums(StageSums& sums) {
   sums.count = 0;
 }
 
+// The thread's sums for a target (its channel 0's guest address), a new one
+// when it has none yet (all of them added first when they're full).
+StageSums::Target& SumsFor(StageSums& sums, uint32_t samples) {
+  if (StageSums::Target* target = PendingFor(sums, samples)) {
+    return *target;
+  }
+  if (sums.count == StageSums::kTargets) {
+    AddAllSums(sums);
+  }
+  StageSums::Target& target = sums.targets[sums.count++];
+  target.samples = samples;
+  target.used = 0;
+  return target;
+}
+
+// A ramp (MatrixMixRampInto's values) into a target's channel sum: set by
+// the channel's first ramp in the stage, added to by the others.
+void RampIntoSum(StageSums::Target& target, uint32_t channel, const uint8_t* in, uint32_t first,
+                 uint32_t level, uint32_t step) {
+  float* sum = target.sums[channel];
+  if ((target.used & (1u << channel)) == 0) {
+    target.used |= 1u << channel;
+    kernels_native::MatrixMixRampSet(sum, in, first, level, step);
+  } else {
+    kernels_native::MatrixMixRampInto(sum, in, first, level, step);
+  }
+}
+
 // Mix's entries summed into the thread's sums (the spin lock held on entry,
 // released on return when it returns true): each entry's ramp worked out as
 // the loop in Mix does (the same entries skipped) and its level set to its
@@ -1773,15 +1801,7 @@ bool MixIntoSums(StageSums& sums, const XAudioMatrix& m, uint32_t frame, uint32_
     goals[count] = float(goal);
     count++;
   }
-  StageSums::Target* target = PendingFor(sums, target_samples);
-  if (target == nullptr) {
-    if (sums.count == StageSums::kTargets) {
-      AddAllSums(sums);
-    }
-    target = &sums.targets[sums.count++];
-    target->samples = target_samples;
-    target->used = 0;
-  }
+  StageSums::Target& target = SumsFor(sums, target_samples);
   for (uint32_t e = 0; e < count; e++) {
     MatrixEntry(set[e]).set_level(goals[e]);
   }
@@ -1789,12 +1809,41 @@ bool MixIntoSums(StageSums& sums, const XAudioMatrix& m, uint32_t frame, uint32_
   FlushToZero flush;  // the vector mode once, so the ramps' own sets don't write MXCSR
   for (uint32_t e = 0; e < count; e++) {
     const Ramp& r = ramps[e];
-    float* sum = target->sums[r.channel];
-    if ((target->used & (1u << r.channel)) == 0) {
-      std::memset(sum, 0, sizeof(target->sums[0]));
-      target->used |= 1u << r.channel;
-    }
-    kernels_native::MatrixMixRampInto(sum, r.in, r.first, r.level, r.step);
+    RampIntoSum(target, r.channel, r.in, r.first, r.level, r.step);
+  }
+  return true;
+}
+
+// Mix's "ramp from 1" (no entries, not overwriting, another buffer: each
+// channel the source has added as it is) into the thread's sums, under the
+// same terms as MixIntoSums: the spin lock held on entry, released on return
+// when it returns true; false, with nothing done, when a channel isn't plain
+// host memory, 16-byte aligned, or past the sums' channels. The ramp from
+// 1.0 by 0 is exact, so only the order of the additions changes.
+bool CopyIntoSums(StageSums& sums, uint32_t frame, uint32_t target_format,
+                  uint32_t source_format, uint32_t thread, const GuestCall& call) {
+  const uint32_t target_samples = XAudioBufferFormatOut(target_format).samples();
+  const uint32_t source_samples = XAudioBufferFormatOut(source_format).samples();
+  const uint32_t target_channels = guest::LoadU8(frame + 97);
+  const uint32_t source_channels = guest::LoadU8(frame + 113);
+  // The original stops at the first channel the source doesn't have.
+  const uint32_t channels = target_channels < source_channels ? target_channels : source_channels;
+  if (channels == 0) {
+    SpinRelease(thread, call);
+    return true;
+  }
+  const uint8_t* in = guest::PlainRange(source_samples, channels << 10);
+  if (channels > StageSums::kChannels || ((target_samples | source_samples) & 15) != 0 ||
+      in == nullptr || guest::PlainRange(target_samples, channels << 10) == nullptr) {
+    return false;
+  }
+  StageSums::Target& target = SumsFor(sums, target_samples);
+  SpinRelease(thread, call);
+  // first 0.0, level 1.0, step 0.0: the constants the original's ramp uses.
+  const uint32_t zero = guest::LoadU32(0x82000A34), one = guest::LoadU32(0x82000A30);
+  FlushToZero flush;
+  for (uint32_t c = 0; c < channels; c++) {
+    RampIntoSum(target, c, in + (c << 10), zero, one, zero);
   }
   return true;
 }
@@ -1859,6 +1908,11 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
       CountSums(*sums, true);
       return 0;
     }
+    if (entries == 0 && m.overwrite() == 0 && source != target &&
+        CopyIntoSums(*sums, frame, target_format, source_format, thread, call)) {
+      CountSums(*sums, true);
+      return 0;
+    }
     CountSums(*sums, false);
     // Mixed into as the original does: this stage's sums for it first.
     if (StageSums::Target* pending =
@@ -1916,6 +1970,15 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
                   std::bit_cast<uint32_t>(float(level)), std::bit_cast<uint32_t>(float(each)),
                   256);
             });
+        entry.set_level(float(goal));
+        continue;
+      }
+      // Overwritten: out = in x the ramp. Native (the same floats, the frame
+      // left out), else the translated loop.
+      if (kernels_native::On() &&
+          kernels_native::MatrixMixRampOver(out, in, std::bit_cast<uint32_t>(float(first)),
+                                            std::bit_cast<uint32_t>(float(level)),
+                                            std::bit_cast<uint32_t>(float(each)))) {
         entry.set_level(float(goal));
         continue;
       }
@@ -1986,6 +2049,161 @@ uint64_t MatrixMix(uint32_t matrix, uint32_t source, uint32_t target,
 
 // --- The volume meter ---
 
+namespace {
+
+// The meter's sums four samples at a time: SSE2 on x86-64 (the byte swap by
+// guest::SwapVector, pshufb on the main build and SSE2 shifts on compat),
+// NEON on ARM64, four scalar lanes elsewhere.
+#if defined(__SSE2__)
+using F4 = __m128;
+using U4 = __m128i;
+inline F4 LoadBig4(const uint8_t* p) {
+  return _mm_castsi128_ps(guest::SwapVector(_mm_loadu_si128(reinterpret_cast<const __m128i*>(p))));
+}
+inline F4 Splat4(float x) { return _mm_set1_ps(x); }
+inline U4 ZeroU4() { return _mm_setzero_si128(); }
+inline F4 Add4(F4 a, F4 b) { return _mm_add_ps(a, b); }
+inline F4 Mul4(F4 a, F4 b) { return _mm_mul_ps(a, b); }
+inline F4 Abs4(F4 x) { return _mm_and_ps(x, _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF))); }
+// The original's peak step lane by lane: peak > x ? peak : x (maxps' rule,
+// so x on a NaN).
+inline F4 Peak4(F4 peak, F4 x) { return _mm_max_ps(peak, x); }
+// Each lane's count +1 where x > t (false on a NaN).
+inline U4 CountOver4(U4 count, F4 x, F4 t) {
+  return _mm_sub_epi32(count, _mm_castps_si128(_mm_cmpgt_ps(x, t)));
+}
+inline void Store4(float* out, F4 v) { _mm_storeu_ps(out, v); }
+inline void StoreU4(uint32_t* out, U4 v) { _mm_storeu_si128(reinterpret_cast<__m128i*>(out), v); }
+#elif defined(__aarch64__)
+using F4 = float32x4_t;
+using U4 = uint32x4_t;
+inline F4 LoadBig4(const uint8_t* p) { return vreinterpretq_f32_u8(vrev32q_u8(vld1q_u8(p))); }
+inline F4 Splat4(float x) { return vdupq_n_f32(x); }
+inline U4 ZeroU4() { return vdupq_n_u32(0); }
+inline F4 Add4(F4 a, F4 b) { return vaddq_f32(a, b); }
+inline F4 Mul4(F4 a, F4 b) { return vmulq_f32(a, b); }
+inline F4 Abs4(F4 x) { return vabsq_f32(x); }
+inline F4 Peak4(F4 peak, F4 x) { return vbslq_f32(vcgtq_f32(peak, x), peak, x); }
+inline U4 CountOver4(U4 count, F4 x, F4 t) { return vsubq_u32(count, vcgtq_f32(x, t)); }
+inline void Store4(float* out, F4 v) { vst1q_f32(out, v); }
+inline void StoreU4(uint32_t* out, U4 v) { vst1q_u32(out, v); }
+#else
+struct F4 {
+  float v[4];
+};
+struct U4 {
+  uint32_t v[4];
+};
+inline F4 LoadBig4(const uint8_t* p) {
+  F4 r;
+  for (int i = 0; i < 4; i++) {
+    uint32_t w;
+    std::memcpy(&w, p + 4 * i, 4);
+    r.v[i] = std::bit_cast<float>(__builtin_bswap32(w));
+  }
+  return r;
+}
+inline F4 Splat4(float x) { return {{x, x, x, x}}; }
+inline U4 ZeroU4() { return {{0, 0, 0, 0}}; }
+inline F4 Add4(F4 a, F4 b) {
+  for (int i = 0; i < 4; i++) a.v[i] += b.v[i];
+  return a;
+}
+inline F4 Mul4(F4 a, F4 b) {
+  for (int i = 0; i < 4; i++) a.v[i] *= b.v[i];
+  return a;
+}
+inline F4 Abs4(F4 x) {
+  for (int i = 0; i < 4; i++) x.v[i] = std::fabs(x.v[i]);
+  return x;
+}
+inline F4 Peak4(F4 peak, F4 x) {
+  for (int i = 0; i < 4; i++) peak.v[i] = peak.v[i] > x.v[i] ? peak.v[i] : x.v[i];
+  return peak;
+}
+inline U4 CountOver4(U4 count, F4 x, F4 t) {
+  for (int i = 0; i < 4; i++) count.v[i] += x.v[i] > t.v[i] ? 1 : 0;
+  return count;
+}
+inline void Store4(float* out, F4 v) { std::memcpy(out, v.v, 16); }
+inline void StoreU4(uint32_t* out, U4 v) { std::memcpy(out, v.v, 16); }
+#endif
+
+// A peak vector's lanes folded with the original's rule (from 0, as each
+// channel's peak starts), and a count vector's lanes added.
+float PeakOf(F4 peaks) {
+  float lanes[4];
+  Store4(lanes, peaks);
+  float peak = 0;
+  for (const float x : lanes) {
+    if (!(peak > x)) {
+      peak = x;
+    }
+  }
+  return peak;
+}
+uint32_t CountOf(U4 counts) {
+  uint32_t lanes[4];
+  StoreU4(lanes, counts);
+  return lanes[0] + lanes[1] + lanes[2] + lanes[3];
+}
+
+// One channel's 256 samples (big-endian floats at `p`): the sum of squares,
+// the peak magnitude and how many magnitudes are past the threshold. Four
+// partial sums, so not the original's rounding.
+struct MeterSums {
+  float squares, peak;
+  uint32_t past;
+};
+MeterSums MeterChannel(const uint8_t* p, float threshold) {
+  const F4 t = Splat4(threshold);
+  F4 squares[4] = {Splat4(0), Splat4(0), Splat4(0), Splat4(0)};
+  F4 peaks[2] = {Splat4(0), Splat4(0)};
+  U4 counts[2] = {ZeroU4(), ZeroU4()};
+  for (uint32_t b = 0; b < 1024; b += 64) {
+    for (int k = 0; k < 4; k++) {
+      const F4 x = LoadBig4(p + b + 16 * k);
+      const F4 magnitude = Abs4(x);
+      squares[k] = Add4(squares[k], Mul4(x, x));
+      peaks[k & 1] = Peak4(peaks[k & 1], magnitude);
+      counts[k & 1] = CountOver4(counts[k & 1], magnitude, t);
+    }
+  }
+  float lanes[4];
+  Store4(lanes, Add4(Add4(squares[0], squares[1]), Add4(squares[2], squares[3])));
+  return {(lanes[0] + lanes[1]) + (lanes[2] + lanes[3]), PeakOf(Peak4(peaks[0], peaks[1])),
+          CountOf(counts[0]) + CountOf(counts[1])};
+}
+
+// The two fold-downs of a 6-channel buffer (channel 0's big-endian floats at
+// `p`, 1,024 bytes a channel): left = front left + side x surround left +
+// center x the center's scale, right the same with the right channels; each
+// one's peak magnitude and how many magnitudes are past the threshold.
+struct FoldDownSums {
+  float peak_left, peak_right;
+  uint32_t past_left, past_right;
+};
+FoldDownSums MeterFoldDowns(const uint8_t* p, float side, float center, float threshold) {
+  const F4 t = Splat4(threshold), s = Splat4(side), cs = Splat4(center);
+  F4 peak_left = Splat4(0), peak_right = Splat4(0);
+  U4 past_left = ZeroU4(), past_right = ZeroU4();
+  for (uint32_t b = 0; b < 1024; b += 16) {
+    const F4 c = Mul4(LoadBig4(p + 2048 + b), cs);
+    const F4 left = Abs4(Add4(Add4(Mul4(LoadBig4(p + 4096 + b), s), LoadBig4(p + b)), c));
+    const F4 right = Abs4(Add4(Add4(Mul4(LoadBig4(p + 5120 + b), s), LoadBig4(p + 1024 + b)), c));
+    peak_left = Peak4(peak_left, left);
+    peak_right = Peak4(peak_right, right);
+    past_left = CountOver4(past_left, left, t);
+    past_right = CountOver4(past_right, right, t);
+  }
+  return {PeakOf(peak_left), PeakOf(peak_right), CountOf(past_left), CountOf(past_right)};
+}
+
+// The original adds the threshold once for each sample past it.
+float ThresholdSum(uint32_t past, double threshold) { return float(double(past) * threshold); }
+
+}  // namespace
+
 uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_825A6210 VolumeMeter::Process");
   const VolumeMeter m(meter);
@@ -1999,6 +2217,10 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
   const double threshold = double(XaudioObjectsGlobals::meter_threshold());
   double counted = zero;  // f10: also the second fold-down's sum
   uint32_t sample = 0;    // r8: runs on across the channels
+  // The buffer's channels as host bytes (1,024 a channel), read four samples
+  // at a time; else the translated loops below, a sample at a time.
+  const uint32_t buffer_samples = XAudioBufferFormatOut(frame + 80).samples();
+  const uint8_t* host = channels != 0 ? guest::PlainRange(buffer_samples, channels << 10) : nullptr;
   if (meter_channels != 0) {
     const double scale = LoadSingle(0x82008058);
     for (uint32_t c = 0; c < m.channels(); c = (c + 1) & 0xFF) {
@@ -2009,8 +2231,15 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
       const uint32_t slot = history - uint32_t(int64_t(int32_t(quotient)) * int64_t(int32_t(length)));
       const uint32_t index =
           uint32_t(int64_t(int32_t(slot)) * int64_t(int32_t(m.channels()))) + c;
-      if (c < channels) {
-        const uint32_t samples = XAudioBufferFormatOut(frame + 80).samples();
+      if (c < channels && host != nullptr) {
+        // sample runs from 0 across the channels: channel c's are at c x 256.
+        const MeterSums s = MeterChannel(host + (c << 10), float(threshold));
+        peak = s.peak;
+        sum = ThresholdSum(s.past, threshold);
+        squares = double(float(std::sqrt(double(float(double(s.squares) * scale)))));
+        sample = (sample + 256) & 0xFFFF;
+      } else if (c < channels) {
+        const uint32_t samples = buffer_samples;
         for (uint32_t k = 0; k < 256; k++) {
           const uint32_t at = (sample & 0xFFFF) * 4 + samples;
           const double x = LoadSingle(at);
@@ -2033,8 +2262,17 @@ uint64_t MeterProcess(uint32_t meter, uint32_t buffer, uint32_t frame) {
       guest::StoreFloat(index * 4 + m.peaks().address, float(peak));
     }
   }
-  if (m.channels() == 8 && channels == 6) {
-    const uint32_t samples = XAudioBufferFormatOut(frame + 80).samples();
+  if (m.channels() == 8 && channels == 6 && host != nullptr) {
+    const FoldDownSums f = MeterFoldDowns(host, float(LoadSingle(0x82001BE4)),
+                                          float(LoadSingle(0x8200295C)), float(threshold));
+    guest::StoreFloat(m.threshold_sums().values_address() + 24,
+                      ThresholdSum(f.past_left, threshold));
+    guest::StoreFloat(m.threshold_sums().values_address() + 28,
+                      ThresholdSum(f.past_right, threshold));
+    guest::StoreFloat(m.peaks().values_address() + 24, f.peak_left);
+    guest::StoreFloat(m.peaks().values_address() + 28, f.peak_right);
+  } else if (m.channels() == 8 && channels == 6) {
+    const uint32_t samples = buffer_samples;
     double peak_left = counted, peak_right = counted, sum_left = counted;
     const double side = LoadSingle(0x82001BE4);
     const double center = LoadSingle(0x8200295C);

@@ -84,6 +84,17 @@ What's SIMD now:
 - `ShapeVisible`: simde `dp_ps` on x86-64-v2, a transposed path on compat
   and ARM that matches `dpps` bit for bit (a NaN's payload can differ).
 - The UI quads' vertex reads.
+- XAudio's volume meter (`objects.cpp`'s `MeterChannel` and
+  `MeterFoldDowns`, for `VolumeMeter::Process`): raw SSE2 (the swap by
+  `guest::SwapVector`, so `pshufb` on main and SSE2 shifts on compat) or
+  NEON, four scalar lanes elsewhere. Not bit for bit (four partial sums);
+  checked against the old loops with a standalone program on the main and
+  compat paths (sums of squares within 1e-6 relative, peaks and counts the
+  same), the ARM path compile-checked.
+- `XAudioMatrix::Mix`'s overwrite (`kernels_native::MatrixMixRampOver`) and
+  a stage sum's first ramp (`MatrixMixRampSet`), through the simde helpers
+  of `kernels_native.cpp`. The overwrite is bit for bit with the translated
+  loop (the same steps in the same order).
 - `NormalizeVectors`, the car scene draw's vector loads, the shadows'
   matrix product, and xxHash (`base::Hash64`, which picks SSE2 or NEON
   itself).

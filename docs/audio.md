@@ -147,7 +147,27 @@ old output over 5,000 frames of noise. `reverb_native=false` still runs
 the translated core. Among the kernels, the exception is
 `xaudio_accumulate_mixes`, on by default, which sums a stage's voices
 before adding them to the target. That changes the order of the additions,
-so its output isn't bit for bit.
+so its output isn't bit for bit. A stage's sums take
+both of `XAudioMatrix::Mix`'s adding paths: the ramped entries, and the
+"ramp from 1" (no entries, another buffer: each channel added as it is). A
+channel's first ramp in the stage sets its sum (`MatrixMixRampSet`), the
+others add to it (`MatrixMixRampInto`).
+
+`XAudioMatrix::Mix`'s overwrite path (out = in x the ramp, the target cleared
+first) is native too (`kernels_native::MatrixMixRampOver`): it steps the
+level a vector at a time as the original's loop does, so it's bit for bit
+with the translated loop, which stays as the path with
+`xaudio_kernels_native` off. It has no check.
+
+The volume meter (`VolumeMeter::Process`, `sub_825A6210`, in `objects.cpp`)
+reads its buffer as host bytes four samples at a time (SSE2 or NEON): four
+partial sums of squares, the peaks with `maxps`, the samples past the
+threshold counted. It's not bit for bit with the translated loops (the sums'
+order and the fold-downs' rounding change) and has no check; the translated
+loops stay for a buffer that isn't plain host memory. Its results (the
+meter's +28, +32, +36) are read only by the meter's slot +12
+(`sub_825A5E28`), reached through `XAudioVoice::GetEffectParameters`
+(`sub_824613A0`), which isn't seen in play.
 
 The mixer pass that reads the category volumes (`sub_8245B808`) treats
 `XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
