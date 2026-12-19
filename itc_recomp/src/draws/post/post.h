@@ -3,7 +3,8 @@
 // (the glow's bright pass, history, star, merge, blurs and add; the motion
 // blur's composite; the color filter, which is the attract replay's sepia
 // or grayscale; the target filter) and the scene target's screen rectangles
-// (the race's upscale of its 1024x576 view, the menus' tiled frame, the
+// (the race's view copied over the screen one to one, the original's
+// upscale of its 1024x576 view; the menus' tiled frame; the
 // shrink of mode 0), drawn by our own programs from the game thread.
 //
 // The recorders (post_effects/record.cpp, scene_target/scene_target.cpp)
