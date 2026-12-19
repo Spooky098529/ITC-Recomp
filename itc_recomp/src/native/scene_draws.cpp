@@ -47,7 +47,7 @@ gpu::AddressMode AddressMode(uint32_t mode) {
 // ApplySamplerState and MapSampler): a filter is linear when it's linear or
 // anisotropic (4); anisotropic filters take their anisotropy from the
 // game's table by MaxAnisotropy.
-render::SamplerState SamplerFrom(const draws::Texture& t) {
+render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
   render::SamplerState m;
   m.address[0] = AddressMode(t.address_u);
   m.address[1] = AddressMode(t.address_v);
@@ -66,6 +66,9 @@ render::SamplerState SamplerFrom(const draws::Texture& t) {
     m.max_anisotropy = aniso >= 1 ? float(1u << (aniso - 1)) : 0.0f;
   }
   m.mip_lod_bias = std::bit_cast<float>(t.lod_bias);
+  m.world = world && m.min_filter == gpu::Filter::kLinear &&
+            m.mag_filter == gpu::Filter::kLinear && m.mip_mode == gpu::MipMode::kLinear &&
+            !m.base_level_only;
   return m;
 }
 }  // namespace
@@ -514,11 +517,12 @@ gpu::View* SceneDraws::ResolveView(const draws::Texture& texture, uint32_t bindi
   }
 }
 
-gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t binding) {
+gpu::Sampler* SceneDraws::ResolveSampler(const draws::Texture& texture, uint32_t binding,
+                                         bool world) {
   // fetch_[binding] was set by ResolveView for the binding's texture (its
   // level range; a cube clamps to the edge).
   render::SamplerState& state = sampler_states_[binding];
-  state = SamplerFrom(texture);
+  state = SamplerFrom(texture, world);
   return textures_->GetSampler(state, fetch_[binding]);
 }
 
@@ -651,7 +655,9 @@ bool SceneDraws::MakeTextureSet(const Program& program, const draws::Draw& draw,
       // A sampler with no texture of its own: its fetch words unset.
       std::fill(std::begin(fetch_[i]), std::end(fetch_[i]), 0u);
     }
-    samplers_[i] = ResolveSampler(draw.textures[i], i);
+    samplers_[i] = ResolveSampler(
+        draw.textures[i], i,
+        draw.program == draws::Program::kCourse || draw.program == draws::Program::kCars);
     if (!samplers_[i]) {
       return false;
     }

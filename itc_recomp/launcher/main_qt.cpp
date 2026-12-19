@@ -308,6 +308,8 @@ class Window : public QWidget {
 #endif
     form->addRow("Anti-aliasing",
                  Choice("msaa", "game", kMsaaChoices));
+    form->addRow("Texture filtering",
+                 Choice("texture_filtering", "16x", kTextureFilteringChoices));
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));

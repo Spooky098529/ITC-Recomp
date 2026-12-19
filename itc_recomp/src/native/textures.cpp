@@ -2320,6 +2320,32 @@ bool TextureCache::DecodeGuest(const uint32_t fetch_words[6],
 
 namespace {
 
+ITC_FLAG_STRING(texture_filtering, "16x", "ITC",
+                "The filtering of the course's and the cars' textures that have mips and that "
+                "the game samples linearly with linear mips: game (its own: 2x anisotropic on "
+                "the course, trilinear on the cars), bilinear, trilinear, or 2x, 4x, 8x, 16x "
+                "anisotropic (as far as the GPU goes); other textures stay as the game sets "
+                "them");
+
+// --texture_filtering, read once: -1 the game's, 0 bilinear, 1 trilinear,
+// else the anisotropy.
+int TextureFiltering() {
+  static const int setting = [] {
+    const std::string& s = ITC_FLAG(texture_filtering);
+    if (s == "game") return -1;
+    if (s == "bilinear") return 0;
+    if (s == "trilinear") return 1;
+    if (s == "2x") return 2;
+    if (s == "4x") return 4;
+    if (s == "8x") return 8;
+    if (s == "16x") return 16;
+    ITC_LOG_WARN("--texture_filtering={}: not game, bilinear, trilinear, 2x, 4x, 8x or 16x; "
+                 "the game's", s);
+    return -1;
+  }();
+  return setting;
+}
+
 // A sampler as the stage's state describes it, for a texture of these
 // levels (a cube map clamps to the edge).
 gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uint32_t min_level,
@@ -2336,6 +2362,15 @@ gpu::SamplerDesc DescFromState(const render::SamplerState& state, bool cube, uin
   desc.min_lod = float(min_level);
   desc.max_lod = float(state.base_level_only || base_level_only ? min_level : max_level);
   desc.border = state.border;
+  if (state.world && desc.max_lod > desc.min_lod) {
+    // --texture_filtering over the game's, for a world texture with mips.
+    const int filtering = TextureFiltering();
+    if (filtering >= 0) {
+      desc.min_filter = desc.mag_filter = gpu::Filter::kLinear;
+      desc.mip_mode = filtering == 0 ? gpu::MipMode::kNearest : gpu::MipMode::kLinear;
+      desc.max_anisotropy = filtering >= 2 ? float(filtering) : 0.0f;
+    }
+  }
   return desc;
 }
 

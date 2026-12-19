@@ -125,7 +125,8 @@ class SceneDraws {
   bool MakeTextureSet(const Program& program, const draws::Draw& draw, gpu::TextureSet*& set);
   gpu::View* ResolveView(const draws::Texture& texture, uint32_t binding, uint32_t stage,
                          gpu::ImageType type);
-  gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding);
+  // world: a course or car draw (--texture_filtering may apply).
+  gpu::Sampler* ResolveSampler(const draws::Texture& texture, uint32_t binding, bool world);
   // --log_samplers: each distinct sampler (by system, program, binding, the
   // game's states and the texture's size and levels) logged once.
   void LogSampler(const draws::Draw& draw, uint32_t binding);

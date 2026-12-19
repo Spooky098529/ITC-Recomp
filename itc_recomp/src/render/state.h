@@ -120,6 +120,9 @@ struct SamplerState {
   float max_anisotropy = 0.0f;
   float mip_lod_bias = 0.0f;
   gpu::BorderColor border = gpu::BorderColor::kTransparentBlack;
+  // A world texture (the course's, the cars') the game samples linearly with
+  // linear mips: --texture_filtering applies when it has mips.
+  bool world = false;
   bool operator==(const SamplerState&) const = default;
 };
 
