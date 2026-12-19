@@ -87,9 +87,17 @@ What's SIMD now:
 - `NormalizeVectors`, the car scene draw's vector loads, the shadows'
   matrix product, and xxHash (`base::Hash64`, which picks SSE2 or NEON
   itself).
+- The reverb's network (`reverb_native_network.cpp`): its 26 elements four
+  at a time in groups of the same shape, with the rings' taps and writes as
+  scalar gathers and scatters swapped four at a time (`simd::SwapWords`),
+  and the whole reverb call under flush to zero ([audio.md](audio.md)). Not
+  bit for bit, unlike the rest of this list (audio isn't game state): it
+  was checked against the old network within float rounding, and timed
+  there.
 
-These changes were checked bit for bit against the old code with
-standalone programs, on the compat and x86-64-v2 paths. **The ARM paths
+Except where a bullet says otherwise (the audio ones), these changes were
+checked bit for bit against the old code with standalone programs, on the
+compat and x86-64-v2 paths. **The ARM paths
 were only compile-checked** and still need a run on ARM hardware.
 
 ## Byte order: swap once, at load

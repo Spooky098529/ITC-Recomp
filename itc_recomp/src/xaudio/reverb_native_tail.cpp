@@ -63,8 +63,6 @@ uint64_t Tail(const Ctx& c) {
   //   back right  = wet x the second
   const Vec gain = SplatWordAt(c.C(92));
   const Vec constant = ppc_float::Lvx(0x8264D540u);
-  ppc_float::Mode mode;
-  mode.Vector();
   const Vec dry = Sub(constant, gain);
   const Vec wet = Add(gain, gain);
   const uint8_t* const in_a = c.input_a_bytes;

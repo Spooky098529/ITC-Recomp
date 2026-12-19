@@ -1,19 +1,23 @@
 // XAudio's reverb core (ReverbCore::Process, sub_82463B90) as native code:
 // its delay lines, all-passes, filters and mixes as loops over host bytes,
 // in place of the translated schedule (reverb_core.cpp, reverb_stages.cpp:
-// the 360's registers, spills and guest addresses), with the same float
-// operations in the same order, so the results are the same bit for bit
-// (--check_reverb_native runs both and compares).
+// the 360's registers, spills and guest addresses). Audio isn't game state,
+// so the results needn't match the translated code's bit for bit: the
+// network (reverb_native_network.cpp) runs four elements at a time with
+// plain float multiplies and adds, the vector paths' multiply-adds are a
+// multiply then an add, and the whole call runs with flush to zero on
+// (Run in reverb_native_core.cpp; the rings decay into denormals after a
+// sound stops, and each operation on one costs ~100 cycles without it). The
+// stages' scalar fallbacks (taps too close for four frames at a time) keep
+// the translated code's operations.
 //
 // The core (309,712 bytes, in the heap), the original's stack frame and the
 // input and output buffers stay in the guest's byte order (big endian): the
 // game's memory, and the buffers the parts hand each other in the frame. Each
 // part reaches them through host pointers translated once (Ctx).
 //
-// Built with strict floating point and no contraction (CMakeLists.txt), as
-// the translated code: ppc_float.h's Round, Fma and vector operations, and its
-// Mode for the flush to zero (off for the scalar unit's work, on for the
-// vector unit's).
+// No fused multiply-adds on any build: x86-64-v2 has none, and the ARM
+// build turns contraction off (CMakeLists.txt).
 
 #pragma once
 
@@ -25,8 +29,8 @@
 
 namespace xaudio {
 
-// The translated ReverbCore::Process (reverb_core.cpp): the reference the
-// native one is checked against, and its fallback.
+// The translated ReverbCore::Process (reverb_core.cpp): the native one's
+// fallback, and reverb_native=false's.
 uint64_t ReverbCoreProcessTranslated(uint64_t core, uint32_t inputs, uint32_t outputs,
                                      uint32_t sp);
 
@@ -86,14 +90,7 @@ inline uint8_t* Align16(uint8_t* p) {
 #endif
 
 // Four frames a vector (the stages without a recurrence from frame to frame
-// but their lines'): floats in host order, the lanes in memory order. Each
-// scalar step's vector form gives the same float bit for bit, under the same
-// mode (the scalar unit's: no flush to zero):
-//   Round(a * b), Round(a + b) on floats held as doubles: mulps, addps (the
-//     double's result is exact or rounds once more harmlessly: a double holds
-//     over twice a float's precision plus two bits);
-//   Fma (fmadds' fast path, always taken on floats): a x b + c in doubles,
-//     two lanes at a time, rounded to a float (FmaddsV).
+// but their lines'): floats in host order, the lanes in memory order.
 namespace simd {
 
 using F4 = simde__m128;
@@ -126,17 +123,10 @@ using F4 = simde__m128;
 }
 // A float (held as a double) in every lane.
 inline F4 Splat(double value) { return simde_mm_set1_ps(float(value)); }
-// fmadds on four lanes: a x b (exact in a double) + c, rounded to a double,
-// then to a float; mulsd then addsd's operand order (NaNs as theirs).
+// fmadds on four lanes: a x b, then + c (two roundings; no FMA instruction
+// on x86-64-v2, and none wanted on ARM).
 [[gnu::always_inline]] inline F4 Fmadds(F4 a, F4 b, F4 c) {
-  const simde__m128d lo =
-      simde_mm_add_pd(simde_mm_mul_pd(simde_mm_cvtps_pd(a), simde_mm_cvtps_pd(b)),
-                      simde_mm_cvtps_pd(c));
-  const simde__m128d hi = simde_mm_add_pd(
-      simde_mm_mul_pd(simde_mm_cvtps_pd(simde_mm_movehl_ps(a, a)),
-                      simde_mm_cvtps_pd(simde_mm_movehl_ps(b, b))),
-      simde_mm_cvtps_pd(simde_mm_movehl_ps(c, c)));
-  return simde_mm_movelh_ps(simde_mm_cvtpd_ps(lo), simde_mm_cvtpd_ps(hi));
+  return simde_mm_add_ps(simde_mm_mul_ps(a, b), c);
 }
 // [carry, v0, v1, v2]: a stage's outputs a frame late.
 [[gnu::always_inline]] inline F4 Late(F4 v, F4 carry) {
@@ -149,18 +139,13 @@ inline F4 Splat(double value) { return simde_mm_set1_ps(float(value)); }
 }  // namespace simd
 
 // The scalar unit's float work in single precision (the recurrences: the
-// network, the low-pass): every operand is a float, so fmuls, fadds and
-// fsubs (the double's result rounded to a float) give what the float
-// operation gives (a double holds over twice a float's precision plus two
-// bits, so rounding twice changes nothing), and fmadds is its fast path
-// (base::Fmadds: a x b exact in a double, + c rounded to a double, then to a
-// float) without checking that its operands are floats. Round marks where
-// the original rounds to a float: the float operation inside it already has.
+// network, the low-pass), in plain float operations. Round marks where the
+// original rounds to a float: the float operation inside it already has. Fma
+// is a multiply then an add (two roundings, where fmadds rounds once to a
+// double and then to a float).
 namespace single {
 inline float Round(float value) { return value; }
-inline float Fma(float a, float b, float c) {
-  return float(double(a) * double(b) + double(c));
-}
+inline float Fma(float a, float b, float c) { return a * b + c; }
 // lfs and stfs on big-endian bytes.
 inline float L(const uint8_t* p) { return std::bit_cast<float>(LoadW(p)); }
 inline void S(uint8_t* p, float value) { StoreW(p, std::bit_cast<uint32_t>(value)); }
@@ -223,7 +208,8 @@ void CrossfadeDelay256(uint8_t* state, const uint8_t* in, uint8_t* out);
 // reverb_native_mix.cpp: the two chains' taps mixed (reverb_core.cpp's
 // "The two chains' taps mixed", 32 passes of 8 frames).
 void Mix(const Ctx& c);
-// reverb_native_network.cpp: the frame-at-a-time network (256 frames).
+// reverb_native_network.cpp: the frame-at-a-time network (256 frames),
+// four elements at a time.
 void Network(const Ctx& c);
 // reverb_native_tail.cpp: the four all-passes, the two crossfading lines and
 // the outputs; returns the translated code's r3 (Process's return value).

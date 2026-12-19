@@ -1,7 +1,9 @@
 // The early chains' filters and delay lines on host bytes (reverb_native.h):
 // the one-pole low-pass (sub_82462BC8), the three-tap delay lines of 512 and
 // 2,048 entries (sub_82462CF8, sub_82463060) and the two-tap line of 1,024
-// (sub_82463578), with reverb_stages.cpp's operations in the same order.
+// (sub_82463578), with reverb_stages.cpp's operations in the same order
+// (the vector paths' fmadds a multiply then an add, the low-pass in plain
+// floats), under the flush to zero Run sets (reverb_native_core.cpp).
 
 #include "xaudio/reverb_native.h"
 
@@ -75,7 +77,6 @@ inline void LowPassFrame(float c, float one_minus_c, float g13, float term, floa
 // `index_mask` masks the byte index, `wrap` the write index.
 void DelayThreeTaps(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* out_b,
                     uint32_t index_mask, uint32_t wrap) {
-  ppc_float::ScalarMode mode;
   const uint32_t tap_1 = LoadW(line + 0);
   const double gain_1 = LoadF(line + 4);
   const uint32_t tap_2 = LoadW(line + 12);
@@ -148,7 +149,6 @@ void LowPass(uint8_t* state, const uint8_t* in, uint8_t* out, uint32_t count) {
   using single::L;
   using single::Round;
   using single::S;
-  ppc_float::ScalarMode mode;
   float y = L(state + 20);
   float s = L(state + 16);
   uint32_t next = 1;  // the first frame the single-frame loop takes (1-based)
@@ -225,7 +225,6 @@ void Delay2048(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* out_b)
 // out_a = line[w - tap a] * gain a, out_b = line[w - tap b] * gain b, then
 // the input written at w; the outputs a frame late, as the three-tap lines'.
 void Delay1024(uint8_t* line, const uint8_t* in, uint8_t* out_a, uint8_t* out_b) {
-  ppc_float::ScalarMode mode;
   const uint32_t write = LoadW(line + 24);
   uint8_t* const data = line + 32;
   const uint32_t tap_b = LoadW(line + 12);

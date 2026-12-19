@@ -131,12 +131,23 @@ code alike:
 
 The parts that dominate the mix are native loops: the resampler's kernels
 and the matrix's ramped mix (`kernels_native.cpp`) and the reverb core
-(`reverb_native_*.cpp`). Each keeps the translated code's float operations
-in the same order, so the result is the same bit for bit. Each has a
-`check_*` flag that runs the translated version beside it and logs any
-difference. The exception is `xaudio_accumulate_mixes`, on by default, which
-sums a stage's voices before adding them to the target. That changes the
-order of the additions, so its output isn't bit for bit.
+(`reverb_native_*.cpp`). The kernels keep the translated code's float
+operations in the same order, so the result is the same bit for bit, and
+`check_xaudio_kernels` runs the translated ones beside them and logs any
+difference. The reverb core doesn't match bit for bit (audio isn't game
+state). Its frame-at-a-time network, about 70% of its cost, runs its 26
+elements four at a time with SSE (they only read each other's outputs from
+the frame before), and every multiply-add is a plain multiply and add. The
+whole call runs with flush to zero on (MXCSR's FTZ and DAZ, FPCR's FZ on
+ARM). Without it, the echo rings decay into denormals after a sound stops,
+and each operation on one costs ~100 cycles: the network took 2.6 times as
+long in silence. Measured standalone, a call's network went from 5.3 µs to
+2.5 µs on x86-64-v2 and from 5.1 µs to 3.1 µs on compat, within 4e-7 of the
+old output over 5,000 frames of noise. `reverb_native=false` still runs
+the translated core. Among the kernels, the exception is
+`xaudio_accumulate_mixes`, on by default, which sums a stage's voices
+before adding them to the target. That changes the order of the additions,
+so its output isn't bit for bit.
 
 The mixer pass that reads the category volumes (`sub_8245B808`) treats
 `XAudioGetVoiceCategoryVolumeChangeMask` as always 0, the answer the SDK gave
@@ -224,7 +235,6 @@ Diagnostics (all off by default):
 | `log_xma` | Each XMA sound's start (data, size, channels, rate, samples, buffer), loop data and jumps, end and reset |
 | `log_xaudio_waits` | The voice lock's takes and yields and the barrier's waits, every 5 s |
 | `check_xaudio_kernels` | Runs the translated and native kernels on the same memory and logs differences (slow) |
-| `check_reverb_native` | The same for the reverb core (slow) |
 | `check_reverb_core` | Checks the translated reverb core's fast path against `guest::` loads and stores (slow) |
 
 ## Testing and debugging
@@ -247,8 +257,10 @@ Diagnostics (all off by default):
     "itc/Import Tuner Challenge (USA)/DATA/AUDIO/bgm_tmp_01.xwb" 0 out.wav
   ```
 
-- Changes to the mix kernels or the reverb: run with the matching `check_*`
-  flag and look for logged differences (none expected).
+- Changes to the mix kernels: run with `check_xaudio_kernels` and look for
+  logged differences (none expected). The native reverb has no such check
+  (it isn't bit for bit): compare a changed stage with the old one in a
+  standalone program, within float rounding, and have the user listen.
 - Performance work on XAudio's threads is profiled per function. They show
   up most on the compat build under Wine ([performance.md](performance.md),
   [windows.md](windows.md)).
