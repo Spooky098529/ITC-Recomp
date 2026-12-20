@@ -66,6 +66,7 @@ struct Trail {
   double factor = 80.0;      // the vehicle's +6256 at the latest logic pass
   uint32_t seed = 0, serial = 0;
   uint32_t emit_mark = 0, age_mark = 0;
+  uint32_t cleared_mark = 0;  // the logic pass ParticlesB::Reset emptied it on
   float axis_r[3] = {1.0f, 0.0f, 0.0f}, axis_u[3] = {0.0f, 1.0f, 0.0f};
   // Logging.
   uint32_t teleports = 0;
@@ -291,6 +292,24 @@ void Step(Trail& t, uint32_t effect, uint32_t overlays, uint32_t scratch, double
   if (emitting && !ok) {
     t.have_prev = false;
   }
+  // Emptied this tick (ParticlesB::Reset). Some car overlays find their
+  // model again on every tick (CarOverlays::Update's matrix check fails:
+  // their body matrix is another car's or none) and reset their children,
+  // so their trail, at the followed car's lights, is a one-tick stub: at 30
+  // fps one particle at the light at full weight. It's kept that way: one
+  // emit at a tick's weight, then moved with the light on every pass, so
+  // the stub doesn't grow and vanish each tick (a 30 Hz pulse).
+  const bool stub = t.cleared_mark == g_logic_serial;
+  if (stub && ok && t.count > 0 && t.have_prev) {
+    for (int n = 0; n < t.count; n++) {
+      for (int k = 0; k < 3; k++) {
+        At(t, n).pos[k] += now[k] - t.lamp_prev[k];
+      }
+    }
+    std::copy(std::begin(now), std::end(now), t.lamp_prev);
+    t.last_n = 0;
+    return;
+  }
   // The light's motion this pass, as a tick's (ParticlesB::Update's speed
   // depends on it nonlinearly, so it's taken per tick, then scaled by the
   // share). With no emit the last is kept, as the game keeps its +2800.
@@ -314,7 +333,7 @@ void Step(Trail& t, uint32_t effect, uint32_t overlays, uint32_t scratch, double
                                 double(G::particles_b_least_speed())));
   speed = std::min(speed, G::particles_b_most_speed());
   t.last_speed = speed;
-  if (aging) {
+  if (aging && !stub) {
     // Aged by the share, the expired dropped before the emit (so none is
     // ever declined), then moved.
     for (int n = 0; n < t.count; n++) {
@@ -342,7 +361,7 @@ void Step(Trail& t, uint32_t effect, uint32_t overlays, uint32_t scratch, double
       // One emit every pass at the light, standing for the pass's share of
       // a tick; below 30 fps (a share over 1, at most 2) one a tick's
       // share, the earlier placed where the light's line had them by now.
-      const double w = share;
+      const double w = stub ? 1.0 : share;
       const int n = std::max(1, int(std::ceil(w - 1e-3)));
       const double half = G::half();
       const float most_alpha = float(
@@ -571,6 +590,7 @@ void Clear(uint32_t effect) {
                    effect, it->second->overlays, 4 + it->second->light, it->second->count);
     }
     Restart(*it->second, effect);
+    it->second->cleared_mark = g_logic_serial;
     g_clears++;
   }
 }
