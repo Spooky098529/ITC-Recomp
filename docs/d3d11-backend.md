@@ -637,21 +637,26 @@ baseline is `x86-64-v2` (SSE4.2, POPCNT), which AMD's K10 (Athlon II,
 Phenom II) and Intel's Pentium D lack: they use the separate compat zip,
 built for x86-64 with SSE3 (`docs/windows.md`, "The two builds").
 
-### Exclusive fullscreen on Windows 7 (for later)
+### Exclusive fullscreen (2026-12-20)
 
-`--exclusive_fullscreen` (`docs/unlocked-res.md`) changes the display mode
-through SDL, the same for both backends. On Windows 8 and later the flip
-swap chain then gets independent flip (no compositor). Windows 7's bitblt
-swap chain (`Windowed = TRUE`) still goes through DWM when Aero is on: about
-one frame more latency, vsync off doesn't tear, and one more copy a frame.
-DXGI's own exclusive state (`SetFullscreenState(TRUE)`, with
-`ResizeTarget` and `ResizeBuffers`) would take the display directly, only
-on that swap chain with `exclusive_fullscreen` on. The work: DXGI and SDL
-both manage the window, so the toggle hotkey, Alt+Tab and minimize would go
-through DXGI (SDL keeping the window borderless), with DXGI's own drop out
-of fullscreen on focus loss handled; Wine can't stand in for testing it.
-Not a speedup (the low-end PC is CPU-bound); latency and pacing only. Not
-started (the user's call, 2026-12-12).
+`--exclusive_fullscreen` changes the display mode through SDL, and the
+backend takes DXGI's exclusive state on top of it (`UpdateExclusive`, before
+each present, `docs/renderer.md`): `SetFullscreenState(TRUE)` while the
+window is fullscreen and focused, `ResizeTarget` to SDL's mode, then
+`ResizeBuffers`; left before the window goes windowed or minimizes, entered
+again after an Alt+Tab. The calls run on the presenting thread (the submit
+thread's when it's on); DXGI's messages to the window are answered by the
+main thread's event loop, which never waits for it. Presents drop the
+tearing flag while exclusive (DXGI refuses it there).
+
+It matters most on Windows 7 and Vista: their bitblt swap chain
+(`Windowed = TRUE`) otherwise goes through DWM when Aero is on, about one
+frame more latency, no tearing with vsync off and one more copy a frame. On
+Windows 10 the flip swap chain already got independent flip; with
+exclusive, Windows may still turn it into that ("fullscreen
+optimizations", off on the exe's Compatibility tab). Not a speedup;
+latency and pacing only. Checked under Wine on DXVK (both swap chains:
+entered, left on focus loss, entered again); not yet on Windows itself.
 
 ## Feature level 10 (on `d3d11-fl10`, 2026-12-19)
 

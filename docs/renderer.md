@@ -304,7 +304,22 @@ races run a pass a tick. With
   mode instead, to `--width`/`--height` (or the screen's own size) at its
   highest refresh rate, or the closest mode SDL finds. The mode stays set
   on the window, so the `toggle_fullscreen` hotkey (F11, Alt+Return)
-  uses it too. On Wayland the compositor scales instead.
+  uses it too. On Wayland the compositor scales instead. On Windows the
+  backend also takes the API's exclusive fullscreen on top of SDL's mode
+  while the window is fullscreen and focused: D3D11's
+  `SetFullscreenState(TRUE)` (then `ResizeTarget` to SDL's mode, so DXGI
+  keeps its refresh rate, and `ResizeBuffers`), Vulkan's
+  `VK_EXT_full_screen_exclusive` in application-controlled mode (with
+  `VK_KHR_get_surface_capabilities2`; without them, the mode change alone,
+  logged). Each backend's `UpdateExclusive`, before a present, compares
+  SDL's window flags with its state: entered again after an Alt+Tab took it
+  away (DXGI's `GetFullscreenState`, Vulkan's exclusive-lost result from
+  acquire or present), left before the window goes windowed or while it's
+  minimized. D3D11's presents drop `DXGI_PRESENT_ALLOW_TEARING` while
+  exclusive (DXGI refuses it there; an exclusive swap chain tears without
+  it). The log says when it's wanted, entered, refused, left and lost. The
+  Vulkan part is compiled only on Windows. Checked under Wine (D3D11 on
+  DXVK, both swap chains; Wine's Vulkan has no such extension).
 - **`--capture_mouse`** (`false`): SDL's relative mouse mode (the cursor is
   hidden and kept inside the window).
 - **The resolution scale** (`ResolutionScale`) is set once at start:
