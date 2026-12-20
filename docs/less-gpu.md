@@ -35,6 +35,25 @@ unchanged), and two kinds of swizzled view made by copy: format 3
 
 ## Best first steps
 
+**Done (2026-12-20, steps 1-5).** In an attract race the Vulkan frame dump
+matched the build before exactly, and D3D11's differed only in the light
+trails' glow (they differ from run to run anyway). Notes:
+
+- D3D11 1, 2(a): the depth (format 23, RRRR) and RG16F (0 1 5 5) views are
+  plain views now; the red/blue copies are left, about 2 a frame (~1M pixels
+  at 720p). The other copies' readers: `prjtx0` does sum all four channels
+  (`course_lit_projected.frag`), but its sampler takes the ground-shadow
+  color targets, never a depth.
+- Draws 1: the D3D11 backend already bound no pixel shader for a pipeline
+  without one (`id_pixel` is set only on `GetIdPipeline`'s copy); what was
+  missing was the draws' side.
+- Shaders 1: the shadow and projector reads use level 0 inside `if
+  (projected)`; the mask (`plmask00`, an XPR that may have mips) keeps its
+  implicit level, moved into the branch. FXC keeps the branch (checked in
+  the disassembly). The bump shader's two projector reads are still outside
+  its branch.
+- Shaders 2: the taps were in four variants, `car_ps_25`, `27`, `28`, `29`.
+
 Small, local, no change to the look:
 
 1. Count D3D11's swizzle copies, then stop copying depth (D3D11 1, D3D11 2).

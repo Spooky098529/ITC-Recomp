@@ -477,8 +477,9 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
   only), compiled once with its fit's defines (`TranslatedShader::hlsl_defines`,
   carried on `gpu::ShaderDesc`) by `D3DCompile` from `d3dcompiler_47.dll`
   (loaded at start; Windows has it), kept in memory and on disk
-  (`cache/d3d11_shaders/<hash>.dxbc`, by the hash of the HLSL, profile and
-  defines). Vertex inputs are `TEXCOORD<location>`; the input layout is made
+  (`cache/d3d11_shaders/<hash>.dxbc`, by the hash of the HLSL, profile,
+  compiler flags and defines). Compiled at `D3DCOMPILE_OPTIMIZATION_LEVEL3`
+  (`kCompileFlags`; 2026-12-20, before that the default level 1). Vertex inputs are `TEXCOORD<location>`; the input layout is made
   with each pipeline.
 - **Interpolators.** D3D links a vertex shader's outputs to a pixel shader's
   inputs by register, which follows declaration order (Vulkan by location):
@@ -500,8 +501,13 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
     image through `swizzle.frag`, drawn again (every level and layer) at the
     first bind after the image is written (each image counts its writes);
     compressed images' copies are RGBA8 (RG8 for BC5), a depth image's
-    RGBA32F. Seen in races: red and blue exchanged (RGBA8,
-    A2B10G10R10), RG16F with blue and alpha 1, a depth as RRRR. A view of
+    RGBA32F. A swizzle that differs only in components the format doesn't
+    have counts as none (`CreateView`, `Components`; 2026-12-20): they read
+    as 0, 0, 1 either way, so RG16F with blue and alpha 1 and a depth as
+    RRRR (its readers use only `.x`) get the plain view. Copied in races:
+    red and blue exchanged (RGBA8, A2B10G10R10), about two a frame; the
+    5-second counts log "swizzled view copies" and their pixels, and each
+    format and swizzle is logged once as "(plain view)" or "(by copy)". A view of
     some layers of a 2D array (`ViewDesc`'s `base_layer` and `layers`,
     `FirstArraySlice` and `ArraySize`: a texture stored in its layer array's
     layer, docs/textures.md) is copied with those layers only;
@@ -600,9 +606,9 @@ it's there:
   in the arena's place, instead of an `UpdateSubresource` per upload; the
   submit thread writes a frame's uploads in a chunk in one map. On every
   D3D11 path, not only Windows 7's (`docs/windows.md`, round fifteen).
-- **Clears:** a pass's clear covers only its area (as Vulkan's). Without
-  `ClearView` (D3D11.1): `ClearRenderTargetView` where the area covers the
-  view, else a draw of the clear color over the area (`ClearPart`; an
+- **Clears:** a pass's clear covers only its area (as Vulkan's).
+  `ClearRenderTargetView` where the area covers the view (drivers' fast
+  clear), `ClearView` (D3D11.1) for a part; without it, for a part a draw of the clear color over the area (`ClearPart`; an
   integer target is cleared whole, logged once).
 - **The swap chain:** the flip model where it's there (`FLIP_DISCARD`,
   Windows 10; `FLIP_SEQUENTIAL`, Windows 8), else the bitblt model D3D11

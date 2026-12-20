@@ -317,7 +317,10 @@ Skinned shapes are rebuilt each draw from their morph output as a frame
 mesh. Meshes not drawn for a while (their car gone) are freed. Each
 **material is its own draw** (`RecordPartGroup`), including the blended
 ones. `RecordPartDepth` draws group 0 as a depth pre-pass (depth only, our
-vertex shader, so its depths match the color draws exactly).
+vertex shader, so its depths match the color draws exactly). It takes only
+materials without the alpha test, so its draws (write mask 0, no blend:
+`DepthOnly` in `native/scene_draws.cpp`) have no pixel shader and bind no
+textures (2026-12-20; before, the full lit shader ran only to write depth).
 
 The programs are the game's car pixel shaders, rewritten
 (`cars/lit.frag`, `cars/unlit.frag` with each shader's features as
