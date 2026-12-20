@@ -17,7 +17,7 @@ the GLSL by hand, without running the generators (`docs/shaders.md`).
 Small, local fixes with a likely payoff:
 
 - The lit course shader's light-space reads behind the uniform branch (GPU 1; done).
-- D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1).
+- D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1; done).
 - D3D11's per-draw vertex-info update nobody reads (D3D11 2; done).
 - SDL's 1 ms gamepad polling (Threads 3; done).
 - `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 2; done).
@@ -188,7 +188,8 @@ cached on disk.
 
 ## CPU: Direct3D 11 backend
 
-1. **`WaitQuery` can sleep 15 ms (checked).** High when GPU-bound (old GPUs),
+1. **Done (2026-12-19): nothing waits for the GPU at a frame's start; DXGI's frame latency throttles instead (`WaitFrame` only for timestamps; `docs/less-threads.md`).**
+   **`WaitQuery` can sleep 15 ms (checked).** High when GPU-bound (old GPUs),
    medium confidence. `gpu/d3d11/backend.cpp:963-968` yields for 1 ms, then
    loops on `Sleep(1)`. Only `frame_pacing/time_step.cpp:102` calls
    `timeBeginPeriod(1)`, and only without a high-resolution timer (before
