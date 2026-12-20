@@ -22,15 +22,14 @@ max_fps = 144
 # races look like they drop to 30 fps for a few seconds at a time.
 vsync = false
 
-# Resolution. With width and height at 0, the game runs in a 1280x720
-# window at 1280x720.
+# Resolution.
 #   width, height  the window's size in pixels; the game is drawn at the
 #                  largest 16:9 resolution that fits it. Set one alone and
-#                  the other follows at 16:9.
+#                  the other follows at 16:9. Both 0: a 1280x720 window, but
+#                  the screen's resolution in fullscreen.
 #   fullscreen     fill the screen (borderless, no display mode change),
-#                  drawn at the screen's resolution; with width/height,
-#                  drawn at that resolution and scaled to the screen (e.g.
-#                  to go easier on a weak GPU).
+#                  drawn at width/height's resolution and scaled to the
+#                  screen (the screen's resolution with both at 0).
 #   exclusive_fullscreen  in fullscreen, switch the screen to a display mode
 #                  instead: width/height's resolution (the screen's own
 #                  without them) at its highest refresh rate. The
@@ -39,8 +38,8 @@ vsync = false
 # At any size but 1280x720 the 3D view is drawn at the full resolution too,
 # not upscaled. Screens and windows that aren't 16:9 get black bars. Higher
 # resolutions cost GPU time only.
-width = 0
-height = 0
+width = 1280
+height = 720
 fullscreen = false
 exclusive_fullscreen = false
 # Hide the mouse cursor and keep it inside the window while it has focus

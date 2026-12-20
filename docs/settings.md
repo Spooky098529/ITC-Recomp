@@ -71,7 +71,7 @@ differs, it's in the table above.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `width`, `height` | 0, 0 | 0 and 0: a 1280x720 window at the game's own resolution. Otherwise the window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars |
+| `width`, `height` | 1280, 720 (0, 0 without `itc.toml`) | The window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars. 0 and 0: a 1280x720 window, but the screen's resolution in fullscreen (itcconfig shows and saves them as 1280x720) |
 | `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
 | `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate. The `toggle_fullscreen` hotkey uses it too. On Wayland the compositor scales instead |
 | `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
@@ -149,8 +149,8 @@ A separate program next to `itc`, in `itc_recomp/launcher/`. It only edits
 
 Four tabs:
 
-- **Video**: resolution (the default 1280x720 window, 1600x900, 1920x1080,
-  2560x1440, 3840x2160, or custom `width`/`height`), `fullscreen`,
+- **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
+  3840x2160, or custom `width`/`height`), `fullscreen`,
   `exclusive_fullscreen`, `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless

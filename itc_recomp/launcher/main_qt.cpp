@@ -228,7 +228,6 @@ class Window : public QWidget {
     auto* display = new QGroupBox("Display");
     auto* form = new QFormLayout(display);
     auto* resolution = new QComboBox;
-    resolution->addItem("Default (1280x720)");
     for (const Resolution& r : kResolutions) {
       resolution->addItem(QString("%1x%2").arg(r.width).arg(r.height));
     }
@@ -242,13 +241,16 @@ class Window : public QWidget {
     }
     width->setValue(GetInt("width", 0));
     height->setValue(GetInt("height", 0));
-    int index = custom_index;
+    // An older itc.toml's 0 and 0 (the game's 1280x720 window, but the
+    // screen's resolution in fullscreen) shows, and is saved, as 1280x720.
     if (width->value() == 0 && height->value() == 0) {
-      index = 0;
+      width->setValue(kResolutions[0].width);
+      height->setValue(kResolutions[0].height);
     }
+    int index = custom_index;
     for (int i = 0; i < int(std::size(kResolutions)); i++) {
       if (width->value() == kResolutions[i].width && height->value() == kResolutions[i].height) {
-        index = i + 1;
+        index = i;
       }
     }
     resolution->setCurrentIndex(index);
@@ -261,12 +263,9 @@ class Window : public QWidget {
     custom->setVisible(index == custom_index);
     connect(resolution, &QComboBox::currentIndexChanged, this, [=](int i) {
       custom->setVisible(i == custom_index);
-      if (i == 0) {
-        width->setValue(0);
-        height->setValue(0);
-      } else if (i != custom_index) {
-        width->setValue(kResolutions[i - 1].width);
-        height->setValue(kResolutions[i - 1].height);
+      if (i != custom_index) {
+        width->setValue(kResolutions[i].width);
+        height->setValue(kResolutions[i].height);
       }
     });
     saves_.push_back([this, width, height] {
