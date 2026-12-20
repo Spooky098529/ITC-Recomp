@@ -255,7 +255,10 @@ and draw debugging flags (`scene_*`) are in `docs/draws.md`.
 
 `--log_file_opens` (every file the game opens), `--log_keyboard`,
 `--log_gamepads`, `--log_menu_presses`, `--log_input*`, `--log_pause_menu`
-(`docs/input.md`), `--log_xma` (`docs/audio.md`), `--log_imports`, and the
+(`docs/input.md`), `--log_xma` (`docs/audio.md`), `--log_imports`,
+`--log_overlay_records` (once a second, the race overlays' records by kind:
+trails, smoke, sparks, particles B and C, light and model sprites, markers,
+with their live counts; how to tell which car effect is on screen), and the
 memory scanners in `src/debug/` (`--find_idle_timer`, `--find_menu_selection`,
 `--find_per_frame_state`, `--watch_addresses`) used to find game variables.
 
