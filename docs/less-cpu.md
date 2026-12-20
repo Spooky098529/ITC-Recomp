@@ -178,7 +178,7 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    (`:1336`), though it's the same for every part in a packet. Fix: size the
    part block to its used slots (check that part shaders read only slots
    0-7), and make the scene block once per packet.
-3. **Partly done (2026-12-20): a packet keeps its lists' and chunks' vectors across frames (`Packet::spare_lists`, `spare_chunks`), and the cars build their draws in place (`draws::AddDraw`). The course's `ours[2]` scratch and its `Draw` copies out of `Make` are left, as are textures as a span into a pool.**
+3. **Partly done (2026-12-20): a packet keeps its lists' and chunks' vectors across frames (`Packet::spare_lists`, `spare_chunks`), the cars build their draws in place (`draws::AddDraw`), and so does the course: `course_draws::Make` fills a `Draw` it's given, `SceneryDrawShape` and `ModelDrawShapeGroups` gather into kept vectors (`ScratchDraws`; a nested call gets its own) and `RecordList` adds a list with one `draws::AddDraws`. Textures as a span into a pool are left.**
    **Per-shape allocations and ~700-byte `Draw` copies (checked).** Medium,
    high confidence. `scenery_lists/model_draws.cpp:1496,1801`: `std::vector
    <draws::Draw> ours[2]` is a new local per visible shape per pass. Each
@@ -191,14 +191,16 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    thread only), keep `List` objects across packets (clear without freeing,
    or one flat array with ranges), construct draws in place, textures as a
    count plus a span into a per-packet pool.
-4. **`scenery_batches::CopyOf`: a mutex, two hash lookups and a `shared_ptr`
+4. **Done (2026-12-20): one lookup a shape (`CopyLookup`, by its first group with materials), and `Find` and `CopyOf` keep their answers on the main thread without the lock, dropped when a model is built or released (`g_generation`); `Find` still checks the model's words every call.**
+   **`scenery_batches::CopyOf`: a mutex, two hash lookups and a `shared_ptr`
    copy, twice per shape (checked).** Low-medium, high confidence.
    `scenery_lists/batches.cpp:509-527`, called from `GatherShapeDraws`
    (`model_draws.cpp:1215`) for groups 0 and 1; a miss goes to `OwnCopyOf`
    with a second mutex and map. The maps use `std::hash` on addresses. Fix:
    look up once per shape, `base::IntHash`, cache per model (plans change
    only at load and release).
-5. **The world × view-projection product up to three times per shape.**
+5. **Done (2026-12-20): `MatricesFor` keeps the last world and view-projection by their words with their product, its visibility columns and identity test, so a course pass makes one product (`SceneryDrawShape`, `ModelDrawShape`, `ModelDrawShapeGroups`; checked against the old `IsShapeVisible` for a race: the same answers and product words). Nothing read the product `ShapeVisible` stored in the caller's frame (dead stack below `RecordShape`'s frame), so `ShapeVisibleWith` doesn't store it. `DrawShapeDepth` (shadows) and `IsShapeVisible`'s other callers keep `ShapeVisible`. The corner math (`CornersVisible`) is left.**
+   **The world × view-projection product up to three times per shape.**
    Medium, high confidence. `ShapeVisible` (`model_draws.cpp:~497`, through
    byte-swapped stack bytes), `LooseViewOf` (`:1172-1174`) and the depth key
    (`:1520`, `:1814`). `IsIdentity(world)` scans 16 words per shape
@@ -214,7 +216,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    every member's `MaterialColor` (`:1048`). Fix: cache each group's finished
    `Draw` by (group, pass blocks) with a cheap revalidation; map segments by
    first record.
-7. **Model words read again per shape.** Low-medium. `IsShapeVisible` reads
+7. **Done for the course (2026-12-20): `SceneryDrawShape` reads the model's +28 and +40 once (`SceneryModelWords`), the Model paths once through `ModelWords`, and the material counts once a shape (`CountIn`). `t_range_words` is still `thread_local` (only the car parts reach it now; not checked to be game-thread only).**
+   **Model words read again per shape.** Low-medium. `IsShapeVisible` reads
    the model's +40 through `ObjectWordAt` (`:630`, a `DescribeHandle` lookup
    for part models), `ShapeAt` reads it again (`:641`), and
    `models::MaterialCount` runs twice per group (`:1820`). `ObjectWordsAt`
@@ -264,6 +267,7 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
 14. **Sprites: one list and one chunk per sprite** (`draws/sprites/sprites.cpp:90-96`),
     two allocations each. Low unless many particles; pooled lists (item 3)
     fix it.
+16. **Done (2026-12-20): `course_meshes::Flush` took its mutex once per course draw (about 400 lock pairs a frame; 2.6% of the compat main thread in Wine's SRW lock).** It's now an atomic test inline in the header, the lock only when something is queued. `Queue` runs once per shape copy as a course loads (the loader thread) or when `OwnCopyOf` makes a copy, never per frame: scroll rewrites already update the mesh in place (`WriteLayers`). An earlier profile blamed 2.3% on `vector<Pending>::push_back` and 2.6% on `av_des_crypt_mac`; both were names from another build's map (`av_des_crypt_mac`'s address was `operator new`). Name a profile with the same build's map.
 15. Small: `image_views` (`native/textures.cpp:1087`) hashes pointers with
     `std::hash`; `TakeGenerationEvents` (`:2005`) has no caller, so
     over-eager invalidation can't be ruled out (`GetResolveDestination`

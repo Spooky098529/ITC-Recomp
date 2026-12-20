@@ -223,6 +223,28 @@ no depth pre-pass, because its color draws write depth.
 Each group's or shape's list is wrapped in a chunk and handed to the
 render queue at the group key where the game's entry would have gone.
 
+### Per shape on the main thread (`model_draws.cpp`)
+
+`SceneryDrawShape` (and the Model paths, `ModelDrawShape`,
+`ModelDrawShapeGroups`) take the world and view-projection from
+`MatricesFor`, which keeps the last pair by their words with their
+product: a course pass's shapes share the identity world and the pass's
+view-projection, so the pass makes one product, which gives the
+visibility test's columns (`ShapeVisibleWith`), the loose view's product
+and the sort depth. The model's +28 and +40 and the shape's material
+counts are read once a shape, and the shape's copy is looked up once
+(`CopyLookup`) by its first group with materials.
+`scenery_batches::Find` and `CopyOf` keep their answers on the main
+thread until a model is built or released (`g_generation`), without the
+batches' lock. The draws are built in place (`course_draws::Make` fills
+a `Draw` it's given) in kept vectors (`ScratchDraws`), and `RecordList`
+adds a group's list with one `draws::AddDraws`.
+
+`course_meshes::Queue` runs once per shape copy: at load on the loader
+thread, or when `OwnCopyOf` makes a copy. `Flush` runs per course draw
+(through `GroupMesh` and `MaterialMesh`) and at the hand-over; with
+nothing queued it's one atomic load, without the lock.
+
 ### Texture arrays (`native/texture_layers.*`, `native/layer_arrays.*`)
 
 A **class** is a 2D texture's fetch words without its addresses: format,
