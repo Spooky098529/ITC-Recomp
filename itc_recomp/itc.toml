@@ -58,9 +58,8 @@ d3d11_submit_thread = true
 # slower PCs). The glow around lights is set by light_bloom.
 motion_blur = true
 
-# Light trails: the smear behind bright lights (the glow's afterimage) and
-# the red streaks behind the cars' rear lights. false turns both off, and
-# the work behind them.
+# Light trails: the smear behind bright lights (the glow's afterimage).
+# false turns it off, and the work behind it.
 light_trails = true
 
 # Light bloom: the glow around bright lights (its halo and star streaks).

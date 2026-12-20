@@ -94,9 +94,8 @@ ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "whole-image copy from a single-sample target, instead of copying "
               "(docs/archived_docs/pc-renderer.md, step 4)");
 ITC_FLAG_BOOL(light_trails, true, "ITC",
-              "Draw the trails behind lights: the glow's afterimage and the red streaks "
-              "behind the cars' rear lights; false skips both (post_effects/record.cpp, "
-              "race_overlays.cpp)");
+              "Draw the trails behind lights (the glow's afterimage); false skips it "
+              "(post_effects/record.cpp)");
 ITC_FLAG_BOOL(light_bloom, true, "ITC",
               "Draw the glow around lights (its halo and star streaks); false skips it "
               "(post_effects/record.cpp)");
