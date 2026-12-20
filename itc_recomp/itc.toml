@@ -55,13 +55,17 @@ d3d11_submit_thread = true
 
 # Motion blur: the game's blur of the picture at speed. false for a sharp
 # picture, and less work a frame (the scene isn't drawn again for it; for
-# slower PCs). The glow around lights is set by light_trails.
+# slower PCs). The glow around lights is set by light_bloom.
 motion_blur = true
 
-# Light trails: the glow around bright lights (its halo, star streaks and
-# the smear behind them) and the red streaks behind the cars' rear lights.
-# false turns both off, and the work behind them.
+# Light trails: the smear behind bright lights (the glow's afterimage) and
+# the red streaks behind the cars' rear lights. false turns both off, and
+# the work behind them.
 light_trails = true
+
+# Light bloom: the glow around bright lights (its halo and star streaks).
+# false turns it off, and the work behind it.
+light_bloom = true
 
 # HDR: the 3D view drawn in floating point, as the game does, keeping the
 # brightest lights above white for the glow and the motion blur. false

@@ -49,6 +49,7 @@
 
 ITC_FLAG_DECLARE(bool, motion_blur);
 ITC_FLAG_DECLARE(bool, light_trails);
+ITC_FLAG_DECLARE(bool, light_bloom);
 
 namespace post_effects {
 
@@ -816,10 +817,10 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   const schema::Glow g(glow);
   const uint32_t header = Header();
   RecordBeginStates();
-  // --light_trails off: no glow at all (no halo, no star streaks, no
+  // --light_bloom off: no glow at all (no halo, no star streaks, no
   // afterimage), its chunk submitted empty. The motion blur and the color
   // filter copy the frame themselves.
-  if (!ITC_FLAG(light_trails)) {
+  if (!ITC_FLAG(light_bloom)) {
     RecordEndStates();
     End();
     const uint32_t r3 =
@@ -897,6 +898,13 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
       }
     }
   }
+  // --light_trails off: no afterimage. The history's blend isn't drawn, and
+  // the history is only this frame's glow copied, as the star streaks start
+  // from it.
+  const bool trails = ITC_FLAG(light_trails);
+  if (!trails) {
+    write_history = g.no_history() == 0;
+  }
   // The alphas: the history's weight, read for each.
   set(28, reset ? zero : weight);   // v0 a
   set(68, reset ? zero : weight);   // v1 a
@@ -904,7 +912,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   set(104, quarter);  // v2 b, g, r
   set(100, quarter);
   set(96, quarter);
-  {
+  if (trails) {
     // Pair 7: the history blended over the bright pass by the quad's alpha
     // (render states 60 and 308-320 on, blend control 0x10706, then off and
     // 0x10001 again).
