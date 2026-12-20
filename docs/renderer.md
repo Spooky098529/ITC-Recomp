@@ -333,6 +333,17 @@ races run a pass a tick. With
   with a size given. The scale is capped so that 1280 times it fits the
   device's largest image (`MaxImageSize`: 8192 at D3D11 feature level
   10_x). Every target and resolve destination is its game size times the
+  scale, except the shadow and reflection targets when
+  `--shadow_resolution` or `--reflection_resolution` sets their own scale
+  (read at start; any positive number, capped per target by
+  `MaxImageSize`, logged when it caps). The camera code marks their surfaces
+  (`native/surface_classes.h`: `cameras/cameras.cpp` `SetUpSurfaces` for
+  passes 3, 4, the cube faces and 10-18, 20; the ground shadows'
+  TargetFilter surface in `post_effects/post_effects.cpp`, which must match
+  the shadow it blurs), and `GetTarget` picks the class's scale; the
+  minimap (19), the main view and the post chain keep the frame's. A target
+  keeps its own scale everywhere after: viewports, the depth bias slope,
+  resolve destinations (made at the source's scale) and the readers'
   scale. Viewports, resolve rectangles and the depth bias slope are scaled
   and rounded to whole pixels.
 - **Black bars**: the shown image keeps 16:9 inside any swapchain size
@@ -380,6 +391,7 @@ the code's defaults:
 | `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited; 30 without `--delta_time` |
 | `--delta_time` | `false` | The race simulation stepped every frame |
 | `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
+| `--shadow_resolution`, `--reflection_resolution` | `default` | `default` (the frame's scale) or a scale of the game's sizes (`1x`, `2x`, `1.5`, ...): the shadow passes' targets (10-18, 20, the ground shadows' blur), the mirror's and reflections' (3, 4, cube faces) |
 | `--hdr` | `true` | The 3D view in float (false: 8-bit) |
 | `--motion_blur` | `true` | The motion blur's quad and its velocity pass's draws |
 | `--xbox_gamma` | `off` | `off`, `hdtv`, `power` |

@@ -92,6 +92,16 @@ inline constexpr ChoiceSpec kTextureQualityChoices[] = {
     {"high", "High"}, {"medium", "Medium (less video memory)"},
     {"low", "Low (least video memory)"},
 };
+// shadow_resolution and reflection_resolution: their targets' scale of the
+// game's sizes (src/native/passes.cpp); read when the game starts.
+inline constexpr ChoiceSpec kTargetResolutionChoices[] = {
+    {"default", "Match the screen"}, {"0.5x", "0.5x"}, {"1x", "1x (Xbox 360)"},
+    {"1.5x", "1.5x"}, {"2x", "2x"}, {"3x", "3x"}, {"4x", "4x"},
+};
+inline constexpr ChoiceSpec kLogLevelChoices[] = {
+    {"off", "Off"}, {"warn", "Warnings"}, {"info", "Info (for reporting problems)"},
+    {"debug", "Debug"},
+};
 inline constexpr ChoiceSpec kGammaChoices[] = {
     {"off", "Off"}, {"hdtv", "HDTV"}, {"power", "Power"},
 };

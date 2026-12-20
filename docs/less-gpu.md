@@ -238,6 +238,10 @@ it; triangle fans unused in races.
      target's own scale (about `passes.cpp:1476`), and resolve destinations
      are keyed by scale (`native/textures.cpp:1003`). The readers' filter
      offsets come from the game's sizes (to check per reader).
+   - **Done (2026-12-20)**, as below: `native/surface_classes.h`, the
+     scale picked in `GetTarget`. Checked in attract races at 2x shadows
+     and 0.5x reflections: the targets at those sizes, the blurred ground
+     shadow lined up, the frame as at default. Speed not measured.
    - **Decided (the user, 2026-12-20): two player settings, in the
      launcher, each with a `default` that keeps today's behavior.** One for
      the shadow targets, one for the reflection targets. The main view, its

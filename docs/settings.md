@@ -96,6 +96,8 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `texture_quality` | `"high"` | The course's and cars' textures: `"high"` (as the game's files have them), `"medium"` (their largest mip level dropped: half the width and height, about a quarter of the video memory), `"low"` (two levels dropped). Never below 128 pixels on the longer side; the UI, HUD, fonts and small textures stay as they are. Read at start-up: restart the game to change it ([textures.md](textures.md)) |
 | `car_reflections` | true | The reflections on every car (paint, windows, wheels) and the picture in the wing mirrors. Each draws the scene again: a large part of the CPU's work a frame |
 | `hud_mirror` | true | The rear-view mirror in the in-car views (also a second scene draw) |
+| `shadow_resolution` | `"default"` | The shadow maps' and ground shadows' resolution: `"default"` (the screen's: the game's sizes times the resolution scale), or a scale of the game's sizes, `"1x"` the 360's (any positive number, e.g. `"0.5x"`, `"2x"`, `"1.75"`). Read at start-up ([renderer.md](renderer.md), "Resolution, fullscreen and the window") |
+| `reflection_resolution` | `"default"` | The same for the car reflections and the rear-view mirror |
 | `xbox_gamma` | `"off"` | The 360's output gamma table: `"off"` (as made for a PC monitor), `"hdtv"` (darker mid-tones and shadows, as on an HDTV), `"power"` (lighter shadows) |
 
 Texture and shader details: `docs/textures.md`, `docs/shaders.md`.
@@ -161,8 +163,10 @@ Four tabs:
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
   the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality` (with a
   note that it applies at the game's next start), `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,
-  `hdr`, `car_reflections`, `hud_mirror`, `ui_sprite_filter`,
-  `filter_ui_sprites`.
+  `hdr`, `car_reflections`, `hud_mirror`, `shadow_resolution` and
+  `reflection_resolution` (lists: Match the screen, 0.5x, 1x (Xbox 360),
+  1.5x, 2x, 3x, 4x; a number from the file not in the list is kept; with
+  the next-start note), `ui_sprite_filter`, `filter_ui_sprites`.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and
@@ -170,9 +174,8 @@ Four tabs:
   Alt and Shift held with the key. Keys past the second that the file lists
   are kept. The prompt names the physical key as SDL does whatever the
   layout; keys SDL can't name, or whose name holds a comma, are refused.
-- **Game options**: the "Game tweaks" above.
-
-`log_level` isn't in the window; edit the file for it.
+- **Game options**: the "Game tweaks" above, and `log_level` (Off,
+  Warnings, Info, Debug; the file's other levels are kept).
 
 **Save config and launch** writes every setting, sets
 `first_time_launch = false`, and starts `itc`. Closing the window saves

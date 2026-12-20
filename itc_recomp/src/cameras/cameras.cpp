@@ -15,6 +15,7 @@
 #include "graphics/video_output.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
+#include "native/surface_classes.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/post_effects.h"
@@ -676,6 +677,8 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
   } else if (type >= 5 && type <= 9) {
     if (Mode(1) == 1) {
       const uint32_t surface = calls.cube_surface(calls.render_target(1), type - 4);
+      // Drawn with pass 4's depth: the same scale (reflection_resolution).
+      native::SetSurfaceClass(surface, native::SurfaceClass::kReflection);
       const Cam pass4(Pass(4));
       color = type == 5 ? pass4.color_surface().address : surface;
       depth = pass4.depth_surface().address;
@@ -719,6 +722,15 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
     }
     depth = gr::CreateSurface(p.viewport_width(), p.viewport_height(), 0x1A220197, samples,
                               depth_parameters);
+    // Their targets' scale (native/surface_classes.h): the mirror (3) and the
+    // car reflections (4) by reflection_resolution, the minimap (19) at the
+    // frame's, the projector, ground-shadow and self-shadow passes (10-18,
+    // 20) by shadow_resolution.
+    const native::SurfaceClass surface_class = type == 3 || type == 4 ? native::SurfaceClass::kReflection
+                                               : type == 19 ? native::SurfaceClass::kFrame
+                                                            : native::SurfaceClass::kShadow;
+    native::SetSurfaceClass(color, surface_class);
+    native::SetSurfaceClass(depth, surface_class);
     vo::UnlockDevice(calls.video_output(1), local);
   }
   p.set_color_surface(color);

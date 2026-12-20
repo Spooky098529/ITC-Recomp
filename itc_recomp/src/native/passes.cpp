@@ -20,16 +20,20 @@
 #include "draws/draws.h"
 #include "draws/draw_order.h"
 #include "native/scene_draws.h"
+#include "native/surface_classes.h"
 
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 #include "xenos_types.h"
@@ -44,8 +48,62 @@ ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
                 "of display, as the Xbox 360's video output does (native renderer): off "
                 "(a PC monitor, sRGB: no change), hdtv (darker mid-tones and shadows), "
                 "power (lighter shadows)");
+ITC_FLAG_STRING(shadow_resolution, "default", "ITC",
+                "Resolution of the shadow maps and the ground shadows (native renderer): "
+                "default (the frame's resolution scale), or a scale of the game's sizes such as "
+                "0.5x, 1x (the Xbox 360's), 1.5x, 2x, 3x or 4x (any positive number); read at "
+                "start-up");
+ITC_FLAG_STRING(reflection_resolution, "default", "ITC",
+                "Resolution of the car reflections and the rear-view mirror (native "
+                "renderer): default (the frame's resolution scale), or a scale of the game's "
+                "sizes such as 0.5x, 1x (the Xbox 360's), 1.5x, 2x, 3x or 4x (any positive "
+                "number); read at start-up");
 
 namespace native {
+
+namespace {
+// The surfaces SetSurfaceClass marked (surface_classes.h), read when a
+// surface's target is made (GetTarget). A surface freed and its address
+// reused keeps its mark until marked again; a target is kept by surface,
+// size, samples and format, and no surface of another class has the same.
+std::mutex g_surface_classes_mutex;
+std::unordered_map<uint32_t, SurfaceClass> g_surface_classes;
+
+SurfaceClass ClassOf(uint32_t surface) {
+  std::lock_guard lock(g_surface_classes_mutex);
+  auto it = g_surface_classes.find(surface);
+  return it == g_surface_classes.end() ? SurfaceClass::kFrame : it->second;
+}
+
+// --shadow_resolution and --reflection_resolution: 0 for default (the
+// frame's scale), else the scale ("2x", "1.5", "0.5x").
+float TargetScaleFlag(const char* name, const std::string& value) {
+  if (value.empty() || value == "default") {
+    return 0.0f;
+  }
+  std::string number = value;
+  if (number.back() == 'x' || number.back() == 'X') {
+    number.pop_back();
+  }
+  char* end = nullptr;
+  const float scale = std::strtof(number.c_str(), &end);
+  if (number.empty() || end != number.c_str() + number.size() || !(scale > 0.0f) ||
+      !std::isfinite(scale)) {
+    ITC_LOG_WARN("--{}={}: not default or a positive scale (e.g. 2x); default", name, value);
+    return 0.0f;
+  }
+  return scale;
+}
+}  // namespace
+
+void SetSurfaceClass(uint32_t surface, SurfaceClass surface_class) {
+  std::lock_guard lock(g_surface_classes_mutex);
+  if (surface_class == SurfaceClass::kFrame) {
+    g_surface_classes.erase(surface);
+  } else {
+    g_surface_classes[surface] = surface_class;
+  }
+}
 
 namespace {
 
@@ -220,6 +278,11 @@ struct Passes::State {
   // positions in the guest's pixels (viewports, resolve rectangles) are
   // scaled and rounded to whole pixels.
   float scale = 1.0f;
+  // --shadow_resolution and --reflection_resolution (0: the frame's scale),
+  // the scales of the targets of surfaces marked SurfaceClass::kShadow and
+  // kReflection; the device's largest image side caps a target's.
+  float shadow_scale = 0.0f, reflection_scale = 0.0f;
+  uint32_t max_image_size = 8192;
   static int32_t ScaledBy(int32_t guest, float by) { return int32_t(base::LRound(guest * by)); }
   static uint32_t ScaledBy(uint32_t guest, float by) {
     return uint32_t(base::LRound(guest * by));
@@ -526,7 +589,21 @@ Target* Passes::State::GetTarget(uint32_t object,
     t.guest_extent = {std::max(t.guest_extent.width, tiling_extent.width),
                       std::max(t.guest_extent.height, tiling_extent.height)};
   }
+  const SurfaceClass surface_class = ClassOf(object);
   t.scale = scale;
+  if (surface_class == SurfaceClass::kShadow && shadow_scale > 0.0f) {
+    t.scale = shadow_scale;
+  } else if (surface_class == SurfaceClass::kReflection && reflection_scale > 0.0f) {
+    t.scale = reflection_scale;
+  }
+  const uint32_t largest = std::max(t.guest_extent.width, t.guest_extent.height);
+  if (t.scale != scale && float(largest) * t.scale > float(max_image_size)) {
+    const float capped = float(max_image_size) / float(largest);
+    ITC_LOG_WARN("native renderer: a {}x{} target's scale {} capped at {}: the device's images "
+                 "are at most {} wide",
+                 t.guest_extent.width, t.guest_extent.height, t.scale, capped, max_image_size);
+    t.scale = capped;
+  }
   t.extent = ScaledBy(t.guest_extent, t.scale);
   if (!CreateTargetImage(t)) {
     ITC_LOG_ERROR("native renderer: couldn't create a {}x{} target", t.extent.width,
@@ -535,10 +612,13 @@ Target* Passes::State::GetTarget(uint32_t object,
     return nullptr;
   }
   ITC_LOG_INFO("native renderer: {} target: surface {:08X}, pitch {}, MSAA {}, format {}; {}x{}{} "
-               "({}x{} drawn, {} samples)",
+               "({}x{} drawn, {} samples{})",
                depth ? "depth" : "color", object, surface.pitch, surface.msaa,
                surface.format, t.guest_extent.width, t.guest_extent.height,
-               tiling ? " (tiled)" : "", t.extent.width, t.extent.height, t.samples);
+               tiling ? " (tiled)" : "", t.extent.width, t.extent.height, t.samples,
+               surface_class == SurfaceClass::kShadow       ? ", a shadow target"
+               : surface_class == SurfaceClass::kReflection ? ", a reflection target"
+                                                            : "");
   stats.targets++;
   ClearValue initial;
   initial.depth = 1.0f;
@@ -945,6 +1025,14 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   s.shown_extent = s.Scaled(gpu::Extent2D{kShownWidth, kShownHeight});
   ITC_LOG_INFO("native renderer: resolution scale {}: frame and 3D view {}x{}", s.scale,
                s.shown_extent.width, s.shown_extent.height);
+  s.max_image_size = backend.MaxImageSize();
+  s.shadow_scale = TargetScaleFlag("shadow_resolution", ITC_FLAG(shadow_resolution));
+  s.reflection_scale = TargetScaleFlag("reflection_resolution", ITC_FLAG(reflection_resolution));
+  auto describe = [&](float scale) {
+    return scale > 0.0f ? std::format("{}", scale) : std::format("default ({})", s.scale);
+  };
+  ITC_LOG_INFO("native renderer: shadow targets at scale {}, reflection targets at {}",
+               describe(s.shadow_scale), describe(s.reflection_scale));
   s.frames_in_flight = frames_in_flight;
   const std::string& gamma = ITC_FLAG(xbox_gamma);
   if (gamma == "hdtv") {

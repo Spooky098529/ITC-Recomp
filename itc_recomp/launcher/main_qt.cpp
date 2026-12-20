@@ -346,6 +346,17 @@ class Window : public QWidget {
     form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
+    // Read once when the game starts, as texture_quality.
+    for (const auto& [key, label] : {std::pair{"shadow_resolution", "Shadow resolution"},
+                                     std::pair{"reflection_resolution", "Reflection resolution"}}) {
+      auto* row = new QWidget;
+      auto* row_layout = new QHBoxLayout(row);
+      row_layout->setContentsMargins(0, 0, 0, 0);
+      row_layout->addWidget(Choice(key, "default", kTargetResolutionChoices));
+      row_layout->addWidget(new QLabel("(applies when the game next starts)"));
+      row_layout->addStretch();
+      form->addRow(label, row);
+    }
     form->addRow("HUD and menu filter",
                  Choice("ui_sprite_filter", "bilinear", kUiSpriteFilterChoices));
     form->addRow("", Check("filter_ui_sprites", "Filter all HUD and menu elements", true));
@@ -364,6 +375,7 @@ class Window : public QWidget {
     form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
     form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", false));
     form->addRow("", Check("replay_filters", "Replay color filters", true));
+    form->addRow("Log level", Choice("log_level", "off", kLogLevelChoices));
     layout->addWidget(group);
     layout->addStretch();
     return page;

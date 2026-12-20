@@ -621,7 +621,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 15 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 17 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -668,6 +668,15 @@ class Window {
     y += kRow;
     Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
     y += kRow;
+    // Read once when the game starts, as texture_quality.
+    Label(page, "Shadow resolution", x + 12, y);
+    Choice(page, "shadow_resolution", "default", kTargetResolutionChoices, field, y);
+    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
+    y += kRow;
+    Label(page, "Reflection resolution", x + 12, y, 136);
+    Choice(page, "reflection_resolution", "default", kTargetResolutionChoices, field, y);
+    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
+    y += kRow;
     Label(page, "HUD and menu filter", x + 12, y);
     Choice(page, "ui_sprite_filter", "bilinear", kUiSpriteFilterChoices, field, y);
     y += kRow;
@@ -677,7 +686,7 @@ class Window {
   void GameOptionsPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Game tweaks", x, y, width, 5 * kRow + 28);
+    Group(page, L"Game tweaks", x, y, width, 6 * kRow + 28);
     y += 22;
     Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
     y += kRow;
@@ -688,6 +697,9 @@ class Window {
     Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", false, x + 150, y);
     y += kRow;
     Check(page, "replay_filters", "Replay color filters", true, x + 150, y);
+    y += kRow;
+    Label(page, "Log level", x + 12, y);
+    Choice(page, "log_level", "off", kLogLevelChoices, x + 150, y);
   }
 
   void InputPage(HWND page) {
