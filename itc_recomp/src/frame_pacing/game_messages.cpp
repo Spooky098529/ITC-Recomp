@@ -6,6 +6,7 @@
 #include "game_messages.h"
 #include "frame_pacing/sim_step.h"
 #include "frame_pacing/time_step.h"
+#include "cameras/cameras.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
 
@@ -676,6 +677,9 @@ void GameMessages_SetRenderOnlyPass(bool render_only) {
   }
   g_passes[render_only ? 1 : 0]++;
   g_render_only_pass = render_only;
+  if (g_in_race) {
+    cameras::StartPassReflections(render_only);
+  }
   g_paused = g_pause_drawn_this_pass;
   g_pause_drawn_this_pass = false;
   InputLog_OnPassStart();

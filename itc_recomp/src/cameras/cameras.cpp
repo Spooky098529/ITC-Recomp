@@ -896,7 +896,7 @@ namespace {
 // Whether this main-loop pass draws the reflection passes (4, and 5-9 in
 // mode 1): not on --delta_time's render-only passes with
 // --reflection_rate=reduced. Counts both every 5 s in races (info log).
-bool ReflectionsThisPass() {
+bool ReflectionRateReduced() {
   static const bool reduced = [] {
     const std::string& rate = ITC_FLAG(reflection_rate);
     if (rate != "full" && rate != "reduced") {
@@ -904,8 +904,16 @@ bool ReflectionsThisPass() {
     }
     return rate == "reduced";
   }();
-  const bool skip =
-      reduced && frame_pacing::DeltaTimeOn() && frame_pacing::GameMessages_IsRenderOnlyPass();
+  return reduced;
+}
+
+// The reflection passes (bit n: pass 4 + n) the last EnableForView would
+// have enabled had it drawn reflections (StartPassReflections).
+uint32_t g_reflection_passes_wanted = 0;
+
+bool ReflectionsThisPass() {
+  const bool skip = ReflectionRateReduced() && frame_pacing::DeltaTimeOn() &&
+                    frame_pacing::GameMessages_IsRenderOnlyPass();
   // Counted once a pass (a race pass calls EnableForView twice: the draw
   // step and the car scene's draw).
   static uint64_t drawn = 0, skipped = 0, counted_pass = ~0ull;
@@ -951,6 +959,7 @@ uint32_t EnableForView() {
   // the resolve destination (render target 1's texture, which only passes
   // 4-9 resolve into) as the last logic pass left it. (Render-only passes
   // are races' alone, and a race's first pass is a logic pass.)
+  g_reflection_passes_wanted = !ITC_FLAG(car_reflections) ? 0u : Mode(1) == 1 ? 0x3Fu : 1u;
   const bool reflections = ITC_FLAG(car_reflections) && ReflectionsThisPass();
   // r3 as the original leaves it (the last pass it enables) either way.
   if (Mode(1) == 1) {
@@ -963,6 +972,26 @@ uint32_t EnableForView() {
     Enable(Pass(4));
   }
   return Pass(4);
+}
+
+void StartPassReflections(bool render_only) {
+  // A race pass collects the reflection passes' scene draws (the course's
+  // and the cars' records check each pass's enabled word) before its draw
+  // step's EnableForView records their clear and resolve: the collection
+  // sees what the last pass left. Set at the pass's start to what this
+  // pass's EnableForView will decide, so both agree (else a logic pass
+  // after a render-only one cleared and resolved pass 4 with nothing drawn
+  // into it, and the cars showed an empty reflection).
+  if (!ReflectionRateReduced() || !frame_pacing::DeltaTimeOn()) {
+    return;
+  }
+  for (uint32_t n = 0; n < 6; n++) {
+    if (((g_reflection_passes_wanted >> n) & 1) != 0 && !render_only) {
+      Enable(Pass(4 + n));
+    } else {
+      Disable(Pass(4 + n));
+    }
+  }
 }
 
 void SetNear(double near) {

@@ -227,6 +227,11 @@ void Disable(uint32_t pass);
 // the mode (Mode(1)) is 1. Returns the last pass enabled (4 or 9; the
 // original leaves it in r3).
 uint32_t EnableForView();
+// At each main-loop pass's start (frame_pacing/game_messages.cpp), with
+// --reflection_rate=reduced and --delta_time: passes 4-9 enabled as this
+// pass's EnableForView will leave them (drawn on logic passes only), so the
+// scene draws collected before it agree with its clear and resolve.
+void StartPassReflections(bool render_only);
 
 // CameraPasses::SetNear (sub_820AA368): pass 0's near plane (+384) = `near`
 // (f1) as a float.

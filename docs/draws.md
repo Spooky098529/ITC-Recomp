@@ -445,7 +445,12 @@ are drawn by the sprites system (`kProgramColor`). See
   (`CameraPasses::EnableForView`, `ReflectionsThisPass` in
   `cameras/cameras.cpp`), so on render-only passes none of their draws are
   recorded and the cars read the last reflection image (it's kept in its
-  resolve destination). The 5-second log: "reflection pass 4 drawn on N
+  resolve destination). A race pass collects those passes' scene draws
+  before its draw step records their clear and resolve, reading the
+  enabled word the last pass left, so `StartPassReflections` (called at
+  each pass's start from `frame_pacing/game_messages.cpp`) sets passes 4-9
+  to this pass's decision first; without it a logic pass cleared and
+  resolved pass 4 with nothing drawn, and the reflections came out empty. The 5-second log: "reflection pass 4 drawn on N
   passes, skipped on M render-only passes".
 
 All three are in `itc.toml` (see [settings.md](settings.md)).
