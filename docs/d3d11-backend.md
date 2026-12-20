@@ -639,12 +639,18 @@ built for x86-64 with SSE3 (`docs/windows.md`, "The two builds").
 
 ### Exclusive fullscreen (2026-12-20)
 
-`--exclusive_fullscreen` changes the display mode through SDL, and the
-backend takes DXGI's exclusive state on top of it (`UpdateExclusive`, before
-each present, `docs/renderer.md`): `SetFullscreenState(TRUE)` while the
-window is fullscreen and focused, `ResizeTarget` to SDL's mode, then
-`ResizeBuffers`; left before the window goes windowed or minimizes, entered
-again after an Alt+Tab. The calls run on the presenting thread (the submit
+With `--exclusive_fullscreen`, DXGI alone changes the display mode
+(`TakeDisplayMode`: SDL keeps the window borderless at the desktop's mode,
+and still handles input, focus and the hotkey). `UpdateExclusive`, before
+each present (`docs/renderer.md`): while the window is fullscreen and
+focused, the buffers at the mode's size, `SetFullscreenState(TRUE)`,
+`ResizeTarget` to the mode, the buffers at the mode's size while exclusive;
+left before the window goes windowed or minimizes, entered again after an
+Alt+Tab (DXGI puts the desktop's mode back on focus loss). A refusal is
+logged with its code and time and tried again half a second later (an
+attempt can block a second or more while the display changes). The first
+version let SDL change the mode too: on Vista a return from the taskbar
+then had DXGI refusing (`E_FAIL`) every frame. The calls run on the presenting thread (the submit
 thread's when it's on); DXGI's messages to the window are answered by the
 main thread's event loop, which never waits for it. Presents drop the
 tearing flag while exclusive (DXGI refuses it there).

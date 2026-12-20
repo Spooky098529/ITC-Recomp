@@ -275,8 +275,10 @@ class Window : public QWidget {
     form->addRow("Resolution", resolution);
     form->addRow("", custom);
     form->addRow("", Check("fullscreen", "Fullscreen", false));
+#ifdef _WIN32
     // exclusive_fullscreen as a list (also what the toggle_fullscreen hotkey
-    // goes to, so it stays enabled in a window).
+    // goes to, so it stays enabled in a window). Windows only: there it takes
+    // the API's exclusive fullscreen.
     auto* fullscreen_mode = new QComboBox;
     fullscreen_mode->addItem("Borderless");
     fullscreen_mode->addItem("Exclusive");
@@ -285,6 +287,7 @@ class Window : public QWidget {
       config_.SetBool("", "exclusive_fullscreen", fullscreen_mode->currentIndex() == 1);
     });
     form->addRow("Fullscreen mode", fullscreen_mode);
+#endif
     form->addRow("", Check("capture_mouse", "Capture mouse", false));
     form->addRow("", Check("vsync", "Vsync", false));
     layout->addWidget(display);

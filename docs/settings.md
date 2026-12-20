@@ -155,7 +155,8 @@ Four tabs:
 - **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
   (`exclusive_fullscreen`: Borderless or Exclusive, a list; enabled in a
-  window too, as the hotkey uses it), `capture_mouse`, `vsync`; "Unlock FPS"
+  window too, as the hotkey uses it; Windows only, not in the Linux
+  launcher), `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
   the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality` (with a

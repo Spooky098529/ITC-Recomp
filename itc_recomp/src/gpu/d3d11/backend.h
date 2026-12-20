@@ -14,6 +14,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -166,6 +167,8 @@ class Backend final : public gpu::Backend {
 
   SDL_WindowFlags WindowFlags() const override { return 0; }
   std::string AttachWindow(SDL_Window* window) override;
+  bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                       uint32_t refresh_denominator) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
   // The disk cache's name for an HLSL with its profile and defines
@@ -346,9 +349,9 @@ class Backend final : public gpu::Backend {
   bool CreateDeviceAndSwapchain(HWND window);
   bool CreateOwnResources();
   bool UpdateBackBuffer();
-  // The buffers made again at the window's size in pixels: when it changed,
-  // or always with `force` (after a change of exclusive state).
-  void ResizeSwapchain(bool force);
+  // The buffers made again at the window's size in pixels (or `size`): when
+  // it changed, or always with `force` (after a change of exclusive state).
+  void ResizeSwapchain(bool force, Extent2D size = {});
   // Options::exclusive_fullscreen, before each Present: DXGI's exclusive
   // state entered while the window is fullscreen and focused (again after an
   // Alt+Tab took it away), left when it isn't.
@@ -407,7 +410,11 @@ class Backend final : public gpu::Backend {
   // tearing flag, which DXGI refuses there (an exclusive swap chain tears
   // without it).
   bool exclusive_ = false;
-  bool exclusive_failure_logged_ = false;
+  // TakeDisplayMode's: the display mode DXGI switches to (ResizeTarget).
+  DXGI_MODE_DESC exclusive_mode_{};
+  // A refused SetFullscreenState is tried again this long after (each try can
+  // block for a second or more while the display changes).
+  std::chrono::steady_clock::time_point exclusive_retry_at_{};
   bool exclusive_wanted_ = false;  // for the log: when it changes
   // Options::log_present_timing (the submit thread's or the render thread's).
   struct PresentTiming {

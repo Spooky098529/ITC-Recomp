@@ -1079,9 +1079,17 @@ void Backend::BeginRecording(uint32_t slot) {
   frame.sets_used = 0;
 }
 
-void Backend::ResizeSwapchain(bool force) {
-  int width = 0, height = 0;
-  SDL_GetWindowSizeInPixels(window_, &width, &height);
+void Backend::ResizeSwapchain(bool force, Extent2D size) {
+  int width = int(size.width), height = int(size.height);
+  // Exclusive: the display mode's (the window's size may not have caught up
+  // with DXGI's resize of it yet).
+  if ((!width || !height) && exclusive_ && exclusive_mode_.Width && exclusive_mode_.Height) {
+    width = int(exclusive_mode_.Width);
+    height = int(exclusive_mode_.Height);
+  }
+  if (!width || !height) {
+    SDL_GetWindowSizeInPixels(window_, &width, &height);
+  }
   if (width <= 0 || height <= 0 ||
       (!force && uint32_t(width) == output_size_.width &&
        uint32_t(height) == output_size_.height)) {
@@ -1101,14 +1109,28 @@ void Backend::ResizeSwapchain(bool force) {
   UpdateBackBuffer();
 }
 
-// SDL keeps managing the window and setting the display mode (renderer.cpp's
-// CreateWindowOnMainThread puts it on the window); DXGI's exclusive state is
-// taken on top of it. DXGI leaves it by itself when the window loses focus
-// (Alt+Tab): GetFullscreenState shows that, and it's entered again once SDL
-// has the window fullscreen and focused again. Before the window goes
-// windowed (the toggle_fullscreen hotkey) or while it's minimized, it's
-// left here. The calls send messages to the window, answered by the main
-// thread's event loop (which never waits for this thread).
+bool Backend::TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                              uint32_t refresh_denominator) {
+  if (!options_.exclusive_fullscreen) {
+    return false;
+  }
+  exclusive_mode_.Width = width;
+  exclusive_mode_.Height = height;
+  exclusive_mode_.RefreshRate = {refresh_numerator, refresh_denominator};
+  exclusive_mode_.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  return true;
+}
+
+// DXGI alone changes the display mode (TakeDisplayMode: SDL keeps the window
+// borderless at the desktop's mode, and handles input, focus and the
+// toggle_fullscreen hotkey). While SDL has the window fullscreen and
+// focused, DXGI's exclusive state is taken at the mode; DXGI leaves it by
+// itself when the window loses focus (Alt+Tab), putting the desktop's mode
+// back (GetFullscreenState shows that), and it's taken again once the window
+// is fullscreen and focused again. Before the window goes windowed or while
+// it's minimized, it's left here. The calls send messages to the window,
+// answered by the main thread's event loop (which never waits for this
+// thread).
 void Backend::UpdateExclusive() {
   const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
   const bool want = (flags & SDL_WINDOW_FULLSCREEN) && (flags & SDL_WINDOW_INPUT_FOCUS) &&
@@ -1119,10 +1141,12 @@ void Backend::UpdateExclusive() {
   }
   if (exclusive_ && !state) {
     ITC_LOG_INFO("D3D11: exclusive fullscreen lost (the window lost focus?)");
+    ResizeSwapchain(false);
   }
   exclusive_ = state;
   if (want != exclusive_wanted_) {
     exclusive_wanted_ = want;
+    exclusive_retry_at_ = {};
     ITC_LOG_INFO("D3D11: exclusive fullscreen {} (fullscreen {}, focused {}, minimized {}; "
                  "exclusive now {})",
                  want ? "wanted" : "not wanted", bool(flags & SDL_WINDOW_FULLSCREEN),
@@ -1132,47 +1156,56 @@ void Backend::UpdateExclusive() {
   if (want == exclusive_) {
     return;
   }
+  using Clock = std::chrono::steady_clock;
+  const auto started = Clock::now();
+  const auto ms = [&started] {
+    return std::chrono::duration<double, std::milli>(Clock::now() - started).count();
+  };
   if (!want) {
     const HRESULT hr = swapchain_->SetFullscreenState(FALSE, nullptr);
-    ITC_LOG_INFO("D3D11: exclusive fullscreen left ({}): {:08X}",
-                 (flags & SDL_WINDOW_FULLSCREEN) ? "focus lost" : "windowed", uint32_t(hr));
     exclusive_ = false;
     ResizeSwapchain(true);
+    ITC_LOG_INFO("D3D11: exclusive fullscreen left ({}): {:08X} in {:.0f} ms",
+                 (flags & SDL_WINDOW_FULLSCREEN) ? "focus lost" : "windowed", uint32_t(hr),
+                 ms());
     return;
   }
+  if (started < exclusive_retry_at_) {
+    return;
+  }
+  // The mode: TakeDisplayMode's, else the window's size at any refresh rate.
+  DXGI_MODE_DESC mode = exclusive_mode_;
+  if (!mode.Width || !mode.Height) {
+    int width = 0, height = 0;
+    SDL_GetWindowSizeInPixels(window_, &width, &height);
+    mode = {};
+    mode.Width = UINT(width);
+    mode.Height = UINT(height);
+    mode.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+  }
+  // The buffers at the mode's size first, so that DXGI enters it at that
+  // mode; then ResizeTarget for its refresh rate (left to itself, DXGI may
+  // pick another), then the buffers at the window's new size, as DXGI asks
+  // after a change of state.
+  ResizeSwapchain(true, {mode.Width, mode.Height});
   const HRESULT hr = swapchain_->SetFullscreenState(TRUE, nullptr);
   if (FAILED(hr)) {
-    // DXGI_ERROR_NOT_CURRENTLY_AVAILABLE while another window has the
-    // screen: tried again each frame, logged once.
-    if (!exclusive_failure_logged_) {
-      exclusive_failure_logged_ = true;
-      ITC_LOG_WARN("D3D11: exclusive fullscreen refused: {:08X}; borderless until it's taken",
-                   uint32_t(hr));
-    }
+    // Tried again half a second later (each try may block a while).
+    exclusive_retry_at_ = Clock::now() + std::chrono::milliseconds(500);
+    ResizeSwapchain(false);
+    ITC_LOG_WARN("D3D11: exclusive fullscreen refused: {:08X} in {:.0f} ms; tried again in "
+                 "0.5 s",
+                 uint32_t(hr), ms());
     return;
   }
   exclusive_ = true;
-  exclusive_failure_logged_ = false;
-  // The display mode SDL set (left to DXGI, it may pick another refresh
-  // rate), then the buffers at it, as DXGI asks after a change of state.
-  DXGI_MODE_DESC mode{};
-  if (const SDL_DisplayMode* sdl_mode = SDL_GetWindowFullscreenMode(window_)) {
-    mode.Width = UINT(std::lround(sdl_mode->w * sdl_mode->pixel_density));
-    mode.Height = UINT(std::lround(sdl_mode->h * sdl_mode->pixel_density));
-    mode.RefreshRate = {UINT(sdl_mode->refresh_rate_numerator),
-                        UINT(sdl_mode->refresh_rate_denominator)};
-  } else {
-    int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(window_, &width, &height);
-    mode.Width = UINT(width);
-    mode.Height = UINT(height);
-  }
-  mode.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
   const HRESULT resize_hr = swapchain_->ResizeTarget(&mode);
   ResizeSwapchain(true);
-  ITC_LOG_INFO("D3D11: exclusive fullscreen entered: {}x{} at {}/{} Hz (ResizeTarget {:08X})",
+  ITC_LOG_INFO("D3D11: exclusive fullscreen entered: {}x{} at {}/{} Hz (ResizeTarget {:08X}), "
+               "buffers {}x{}, in {:.0f} ms",
                mode.Width, mode.Height, mode.RefreshRate.Numerator,
-               mode.RefreshRate.Denominator, uint32_t(resize_hr));
+               mode.RefreshRate.Denominator, uint32_t(resize_hr), output_size_.width,
+               output_size_.height, ms());
 }
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
