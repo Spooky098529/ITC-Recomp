@@ -227,6 +227,14 @@ their own. Each is behind `DeltaTimeOn()`:
     trail. Paused, the handler doesn't run, so the trail holds.
   - Emptied at `ParticlesB::Reset`, every trail at a mode change and at
     `SimStep_ResetForReplay`; forgotten at the effect's destructor.
+- **The glow's history** (`post_effects/record.cpp`, `GlowRecord`): the
+  bloom's afterimage, blended over the bright pass by the tick's weight w
+  (history = w × history + (1 − w) × current), was written back only when
+  `RaceScene::Update` had set +48, on logic passes, so every light's glow
+  and the star streaks built from it moved at 30 Hz. On a render-only pass
+  that stepped it's written too, with w raised to the pass's share of a
+  tick (w^s, s = delta × 30), so it fades as fast in time as at 30 fps.
+  At 30 fps every pass is a logic pass, as the original.
 - **The motion blur's previous view-projection**
   (`post_effects/record.cpp`) is taken between the tick's pair by the
   tick's share, so the blur stays a tick long.
@@ -383,8 +391,9 @@ record.
 - The marker is moved by translation only. The light
   sprites (`UpdateLightSprites`, never seen in play), the skid-mark trails
   and the exhaust particles keep their tick positions.
-- The glow's and screen objects' speed follow (`RaceScene::Update`) is set
-  once a tick, and whether it steps visibly hasn't been checked.
+- The glow's and screen objects' speed follow (`RaceScene::Update`: the
+  glow's strength and history weight) is set once a tick, and whether it
+  steps visibly hasn't been checked.
 - The physics step's lifted fallback (taken only when the collision world's
   callback isn't known) runs unscaled.
 - `--find_per_frame_state` and `FrameStateDiff` don't wrap the per-pass

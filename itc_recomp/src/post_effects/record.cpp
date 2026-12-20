@@ -28,6 +28,7 @@
 #include "base/unreached.h"
 #include "draws/frame/frame.h"
 #include "draws/shadows/shadows.h"
+#include "frame_pacing/game_messages.h"
 #include "frame_pacing/sim_step.h"
 #include "frame_pacing/time_step.h"
 #include "draws/post/post.h"
@@ -38,6 +39,8 @@
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <bit>
 #include <initializer_list>
@@ -864,10 +867,28 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   set(56, quarter);  // v1 r, g, b
   set(60, quarter);
   set(64, quarter);
+  // The history is written back when +48 is set (the logic pass's update)
+  // and +44 isn't. Its weight w is a tick's: history = w * history + (1 - w)
+  // * current. On a render-only pass that stepped (delta time), the history
+  // is written too, with w raised to the pass's share of a tick, so it fades
+  // as fast in time as at 30 fps and moves every frame. At 30 fps every pass
+  // is a logic pass, as the original.
+  double weight = double(g.history_weight());
+  bool write_history = g.updated() != 0 && g.no_history() == 0;
+  if (frame_pacing::GameMessages_IsRenderOnlyPass() && g.no_history() == 0) {
+    const double share = std::clamp(
+        frame_pacing::SimStep_PassDelta() * double(frame_pacing::kTicksPerSecond), 0.0, 1.0);
+    if (share > 0.0) {
+      write_history = true;
+      if (weight > 0.0 && weight < 1.0) {
+        weight = std::pow(weight, share);
+      }
+    }
+  }
   // The alphas: the history's weight, read for each.
-  set(28, reset ? zero : double(g.history_weight()));   // v0 a
-  set(68, reset ? zero : double(g.history_weight()));   // v1 a
-  set(108, reset ? zero : double(g.history_weight()));  // v2 a
+  set(28, reset ? zero : weight);   // v0 a
+  set(68, reset ? zero : weight);   // v1 a
+  set(108, reset ? zero : weight);  // v2 a
   set(104, quarter);  // v2 b, g, r
   set(100, quarter);
   set(96, quarter);
@@ -882,8 +903,9 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.textures[0] = post::GameTexture(HeaderOf(g.history()), 1, 1, 2);
     OurQuad(Site(glow, 2), q, vertices);
   }
-  // The history resolved when +48 is set and +44 isn't.
-  if (g.updated() != 0 && g.no_history() == 0) {
+  // The history resolved when +48 is set and +44 isn't, or on a render-only
+  // pass that stepped (above).
+  if (write_history) {
     RecordResolve(glow, HeaderOf(g.history()), 0, 0xFFFFFFFDu, false);
   }
   // The star streaks (checked above), then the scene target's surfaces
