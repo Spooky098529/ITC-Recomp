@@ -46,8 +46,14 @@ constexpr uint32_t kParts = 16;       // a segment's parts (part_batches.cpp's k
 constexpr uint32_t kPartSlots = 8;
 constexpr uint32_t kWvp = 0;          // + 8 * part: 4 slots, matWVPVS (VS c0-c3), rows
 constexpr uint32_t kWorld = 4;        // + 8 * part: 4 slots, matWorldVS (VS c4-c7), rows
-constexpr uint32_t kSlots = 128;
+constexpr uint32_t kSlots = 128;     // what the shaders declare
 static_assert(kSlots == kParts * kPartSlots);
+// What's sent: every mesh's vertices carry part 0 (cars.cpp, ReadStreams:
+// kNoWords, so ConvertVertices zeroes vertex::kPart), so the shaders read
+// slots 0-7 alone and the block holds those. Vulkan binds
+// gpu::Backend::kMaxBlockSize from a block's offset and Direct3D 11 reads
+// past a bound buffer as 0. Should part numbers come back, send kSlots.
+constexpr uint32_t kSentSlots = kPartSlots;
 }  // namespace object
 
 // --- Block 3: the material (a group's first material's record, sent again

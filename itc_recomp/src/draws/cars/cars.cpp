@@ -19,7 +19,9 @@
 #endif
 
 #include "base/flags.h"
+#include "base/flat_map.h"
 #include "base/hash.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
@@ -119,16 +121,27 @@ struct PooledBlock {
 struct Pool {
   static constexpr uint64_t kUnusedFrames = 8;
   std::vector<PooledBlock> blocks;
-  std::unordered_map<uint64_t, uint32_t> by_hash;  // bytes' hash: index in blocks
+  // Bytes' hash: index in blocks (the first block to hold them; rebuilt
+  // when EndFrame frees blocks: the table has no erase).
+  base::FlatMap<uint64_t, uint32_t, base::IdentityHash> by_hash;
   std::vector<uint32_t> free;                      // indexes not in by_hash
   uint64_t frame = 0;
+  uint32_t last = UINT32_MAX;  // the block the last Take gave (a part's lists repeat it)
   uint32_t Take(const float* data, size_t floats) {
     const size_t size = floats * 4;
+    if (last != UINT32_MAX) {
+      PooledBlock& b = blocks[last];
+      if (b.bytes.size() == floats && std::memcmp(b.bytes.data(), data, size) == 0) {
+        b.used = frame;
+        return b.block;
+      }
+    }
     const uint64_t hash = base::Hash64(data, size, size);
     if (auto it = by_hash.find(hash); it != by_hash.end()) {
       PooledBlock& b = blocks[it->second];
       if (b.bytes.size() == floats && std::memcmp(b.bytes.data(), data, size) == 0) {
         b.used = frame;
+        last = it->second;
         return b.block;
       }
       // Another's bytes under the same hash: that block keeps them.
@@ -146,23 +159,34 @@ struct Pool {
     b.bytes.assign(data, data + floats);
     b.hash = hash;
     b.used = frame;
-    by_hash.try_emplace(hash, index);
+    if (by_hash.find(hash) == by_hash.end()) {
+      by_hash.Set(hash, index);
+    }
+    last = index;
     return b.block;
   }
   // At the hand-over: blocks no draw took for a while given back.
   void EndFrame() {
     frame++;
+    last = UINT32_MAX;
     if (frame % kUnusedFrames != 0) {
       return;
     }
+    bool freed = false;
     for (uint32_t i = 0; i < blocks.size(); i++) {
       PooledBlock& b = blocks[i];
       if (b.used + kUnusedFrames < frame && !b.bytes.empty()) {
-        if (auto it = by_hash.find(b.hash); it != by_hash.end() && it->second == i) {
-          by_hash.erase(it);
-        }
         b.bytes.clear();
         free.push_back(i);
+        freed = true;
+      }
+    }
+    if (freed) {
+      by_hash.clear();
+      for (uint32_t i = 0; i < blocks.size(); i++) {
+        if (!blocks[i].bytes.empty() && by_hash.find(blocks[i].hash) == by_hash.end()) {
+          by_hash.Set(blocks[i].hash, i);
+        }
       }
     }
   }
@@ -173,11 +197,19 @@ Pool g_scene_blocks, g_object_blocks, g_material_blocks;
 // hand-over.
 struct Pending {
   uint32_t list = 0, key = 0;
-  uint32_t draws = 0;  // its list's draws, given the scene block at the hand-over
-  std::array<Vec4, scene::kSlots> values{};  // the lights part (0-62) filled
-  std::vector<std::pair<uint32_t, uint32_t>> shadow_bindings;  // (draw, binding)
+  uint32_t draws = 0;   // its list's draws, given the scene block at the hand-over
+  uint32_t lights = 0;  // its scene block's slots 0-62: g_lights_sets' index
+  // Its draws' sampler 7 bindings: g_shadow_bindings[first, first + count).
+  uint32_t shadow_first = 0, shadow_count = 0;
 };
 std::vector<Pending> g_pending;
+// This frame's distinct lights (scene slots 0-62; the lists of a packet
+// mostly share one or a few), each list's by index.
+struct LightsSet {
+  Vec4 slots[63];
+};
+std::vector<LightsSet> g_lights_sets;
+std::vector<std::pair<uint32_t, uint32_t>> g_shadow_bindings;  // (draw, binding)
 
 struct Counts {
   uint64_t runs = 0, parts = 0, no_program = 0, no_mesh = 0;
@@ -764,20 +796,34 @@ struct OurDraw {
 // records them; before any, the scene's global.
 uint32_t g_environment_left = 0;
 
-// A list of `draws` sharing a scene block (the lights, the keyed values at
-// `key` filled at the hand-over) and an object block.
-uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, object::kSlots>& parts,
-                    const std::vector<OurDraw>& draws) {
-  const bool black = ITC_FLAG(scene_cars_draws_black);
-  Pending pending;
-  pending.key = key;
-  std::memcpy(pending.values.data(), lights, 63 * 16);
+// The index in g_lights_sets of `lights` (SceneLightsValues' first 63
+// slots; slots 5-62 black with --scene_cars_draws_black), added unless the
+// last set holds the same.
+uint32_t LightsIndex(const float* lights, bool black) {
+  LightsSet set;
+  std::memcpy(set.slots, lights, sizeof(set.slots));
   if (black) {
     for (uint32_t c = 5; c < 63; c++) {
-      pending.values[c] = {};
+      set.slots[c] = {};
     }
   }
-  const uint32_t object_block = g_object_blocks.Take(parts[0].data(), parts.size() * 4);
+  if (!g_lights_sets.empty() &&
+      std::memcmp(&g_lights_sets.back(), &set, sizeof(set)) == 0) {
+    return uint32_t(g_lights_sets.size() - 1);
+  }
+  g_lights_sets.push_back(set);
+  return uint32_t(g_lights_sets.size() - 1);
+}
+
+// A list of `draws` sharing a scene block (the lights, the keyed values at
+// `key` filled at the hand-over) and an object block (`object`: the part's
+// matrices, ObjectValues' first 32 floats; object::kSentSlots).
+uint32_t RecordList(uint32_t key, const float* lights, const float* object,
+                    std::span<const OurDraw> draws) {
+  const bool black = ITC_FLAG(scene_cars_draws_black);
+  const uint32_t lights_index = LightsIndex(lights, black);
+  const uint32_t shadow_first = uint32_t(g_shadow_bindings.size());
+  const uint32_t object_block = g_object_blocks.Take(object, object::kSentSlots * 4);
 
   const uint32_t list = draws::OpenList(draws::Target::kAny);
   using G = schema::SceneryListsGlobals;
@@ -909,14 +955,18 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
         x.address_u = x.address_v = 2;
       } else if (stage == 7) {
         x.kind = draws::TextureKind::kGameTexture;  // at the hand-over
-        pending.shadow_bindings.push_back({uint32_t(i), b});
+        g_shadow_bindings.push_back({uint32_t(i), b});
       }
     }
     draws::Add(list, d);
   }
+  Pending& pending = g_pending.emplace_back();
   pending.list = list;
+  pending.key = key;
   pending.draws = uint32_t(draws.size());
-  g_pending.push_back(std::move(pending));
+  pending.lights = lights_index;
+  pending.shadow_first = shadow_first;
+  pending.shadow_count = uint32_t(g_shadow_bindings.size()) - shadow_first;
   return list;
 }
 
@@ -1086,6 +1136,8 @@ uint32_t ReadStreams(const scenery_lists::PartShape& shape, PartMesh& mesh, Segm
   const uint32_t* buffers = shape.skinned ? shape.skinned_buffers : shape.buffers;
   in.declaration = shape.declaration;
   in.stream_count = shape.streams;
+  // No words: every vertex is part 0, so the object block is sent with
+  // part 0's slots alone (car.h, object::kSentSlots).
   in.words_at = kNoWords;
   uint32_t vertices = UINT32_MAX;
   for (uint32_t k = 0; k < shape.streams; k++) {
@@ -1307,8 +1359,6 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
   const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
-  std::array<Vec4, object::kSlots> parts{};
-  std::memcpy(parts[0].data(), object, 8 * 16);
   // The group's materials' place in the mesh: group 1's after group 0's.
   size_t first = 0;
   if (group.group == 1) {
@@ -1338,7 +1388,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.own_offsets = true;
     d.group = group.group;
   }
-  const uint32_t list = RecordList(group.key, lights, parts, draws);
+  const uint32_t list = RecordList(group.key, lights, object, draws);
   if (++g_counts.parts % 50000 == 1) {
     ITC_LOG_INFO("car draws: {} part groups ours; refused: {} no program, {} no mesh",
                  g_counts.parts, g_counts.no_program, g_counts.no_mesh);
@@ -1349,8 +1399,6 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
 uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
   const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
-  std::array<Vec4, object::kSlots> parts{};
-  std::memcpy(parts[0].data(), object, 8 * 16);
   std::vector<OurDraw> draws;
   for (size_t i = 0; i < group.materials.size(); i++) {
     const scenery_lists::PartMaterialDraw& m = group.materials[i];
@@ -1374,7 +1422,7 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.own_offsets = true;
     d.depth = true;
   }
-  return RecordList(group.key, lights, parts, draws);
+  return RecordList(group.key, lights, object, draws);
 }
 
 void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,
@@ -1409,20 +1457,45 @@ void OnUseProjTex(uint32_t key, bool on) {
 
 void HandOver() {
   SortEvents();
-  for (Pending& p : g_pending) {
-    const Keyed k = Resolve(p.key);
-    for (uint32_t i = 0; i < 6; i++) {
-      p.values[scene::kShadowMatrix + i] = k.slots[i];
-    }
-    const uint32_t scene_block = g_scene_blocks.Take(p.values[0].data(), p.values.size() * 4);
-    for (uint32_t i = 0; i < p.draws; i++) {
-      if (draws::Draw* d = draws::AddedDraw(p.list, i)) {
-        d->blocks[0] = scene_block;
+  // A scene block made once for each distinct (lights, key): the events are
+  // fixed during the hand-over, so a key resolves the same every time.
+  struct Made {
+    uint32_t lights, key;
+    uint32_t block;
+    uint32_t texture_words[2];
+  };
+  static std::vector<Made> made;
+  made.clear();
+  for (const Pending& p : g_pending) {
+    const Made* m = nullptr;
+    for (auto it = made.rbegin(); it != made.rend(); ++it) {
+      if (it->lights == p.lights && it->key == p.key) {
+        m = &*it;
+        break;
       }
     }
-    uint32_t words[4];
-    std::memcpy(words, k.slots[kKeyedTexture].data(), 16);
-    for (const auto& [draw, binding] : p.shadow_bindings) {
+    if (!m) {
+      const Keyed k = Resolve(p.key);
+      std::array<Vec4, scene::kSlots> values;
+      std::memcpy(values.data(), g_lights_sets[p.lights].slots, sizeof(LightsSet));
+      for (uint32_t i = 0; i < 6; i++) {
+        values[scene::kShadowMatrix + i] = k.slots[i];
+      }
+      Made& n = made.emplace_back();
+      n.lights = p.lights;
+      n.key = p.key;
+      n.block = g_scene_blocks.Take(values[0].data(), values.size() * 4);
+      std::memcpy(n.texture_words, k.slots[kKeyedTexture].data(), 8);
+      m = &n;
+    }
+    for (uint32_t i = 0; i < p.draws; i++) {
+      if (draws::Draw* d = draws::AddedDraw(p.list, i)) {
+        d->blocks[0] = m->block;
+      }
+    }
+    const uint32_t words[2] = {m->texture_words[0], m->texture_words[1]};
+    for (uint32_t s = p.shadow_first; s < p.shadow_first + p.shadow_count; s++) {
+      const auto [draw, binding] = g_shadow_bindings[s];
       if (draws::Draw* d = draws::AddedDraw(p.list, draw)) {
         draws::Texture& x = d->textures[binding];
         x.kind = draws::TextureKind::kGameTexture;
@@ -1433,6 +1506,8 @@ void HandOver() {
     }
   }
   g_pending.clear();
+  g_lights_sets.clear();
+  g_shadow_bindings.clear();
   // --scene_cars_share_skinned's counts, every 5 s.
   g_skinned.frames++;
   if (const auto now = std::chrono::steady_clock::now();
