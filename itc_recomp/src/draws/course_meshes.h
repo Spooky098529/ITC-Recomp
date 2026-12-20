@@ -12,6 +12,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -60,9 +61,20 @@ void Queue(const std::shared_ptr<ShapeMesh>& mesh, std::vector<uint8_t> vertices
            std::vector<uint32_t> indices);
 // Any thread: the mesh dropped at the next Flush (destroyed if made).
 void Release(const std::shared_ptr<ShapeMesh>& mesh);
-// Main thread: the queued meshes made and the released ones destroyed
-// (cheap when nothing is queued).
-void Flush();
+namespace detail {
+// Something is queued (set under the queue's lock, cleared by FlushPending).
+extern std::atomic<bool> g_any;
+void FlushPending();
+}  // namespace detail
+
+// Main thread: the queued meshes made and the released ones destroyed.
+// Called per course draw: with nothing queued (every frame after loading)
+// it is one load, without a call or the lock.
+inline void Flush() {
+  if (detail::g_any.load(std::memory_order_acquire)) {
+    detail::FlushPending();
+  }
+}
 
 // Main thread: vertices [first, first + count) given their layers (stages 0
 // and 1's) and their c9-c12 x and y (float words) in the mesh: the range's
