@@ -34,6 +34,7 @@
 #include "draws/post/post.h"
 #include "matrix_math/matrix_math.h"
 #include "models/model.h"
+#include "native/passes.h"
 #include "scene_target/scene_target.h"
 #include "schema/cameras.h"
 #include "schema/graphics_resources.h"
@@ -330,7 +331,9 @@ uint32_t TargetFilterRecord(uint32_t stack, uint32_t filter, const RecordCalls& 
     q.textures[0] = post::GameTexture(target, 0, 0, 2);
     q.constants = &constants;
     OurQuad(Site(filter, pass), q, FullQuad(filter, one, false));
-    RecordResolve(filter, target, 0, 0, false);
+    // (Ours: the surface's next use is the next blur's draw over all of it,
+    // opaque, so a hand-over leaves nothing to copy back.)
+    RecordResolve(filter, target, native::kResolveDiscardSource, 0, false);
   }
   RecordEndStates();
   End();
@@ -781,7 +784,10 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
     q.constants = &constants;
     OurQuad(Site(glow, 50), q, QuarterQuadVertices(glow, Lfs(0x82008828)));
   }
-  RecordResolve(glow, HeaderOf(g.star_texture()), 0, 0, false);
+  // (Ours, here and below: the quarter surface's next use is a draw over
+  // all of it, opaque (the blurs, then the next frame's bright pass), so a
+  // hand-over leaves nothing to copy back.)
+  RecordResolve(glow, HeaderOf(g.star_texture()), native::kResolveDiscardSource, 0, false);
   Ops().SamplerState(0, 20, 1);
   Ops().SamplerState(0, 16, 1);
   Ops().SamplerState(0, 24, 2);
@@ -798,7 +804,7 @@ std::optional<uint32_t> GlowRecordStar(uint32_t stack, uint32_t glow,
     q.textures[0] = post::GameTexture(HeaderOf(g.star_texture()), 1, 1, 2);
     q.constants = &constants;
     OurQuad(Site(glow, 51 + step), q, QuarterQuadVertices(glow, one));
-    RecordResolve(glow, HeaderOf(g.star_texture()), 0, 0, false);
+    RecordResolve(glow, HeaderOf(g.star_texture()), native::kResolveDiscardSource, 0, false);
   }
   // (Then alpha blend on and blend control 0x10101 for Glow::Record's add:
   // its chunk puts both back at its end.)

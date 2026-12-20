@@ -661,14 +661,18 @@ void Renderer::LogStats() {
     ITC_LOG_INFO("memory use: {}", memory::DescribeResident());
   }
   ITC_LOG_INFO("native renderer: {} targets; per frame {:.1f} clears ({:.1f} with rects), {:.1f} "
-               "resolves ({:.1f} handed over, {:.1f} targets copied back), {:.1f} skipped; {:.1f} "
+               "resolves ({:.1f} handed over, {:.1f} targets copied back, {:.1f} copy-backs "
+               "left out, {:.1f} straight into a target), {:.1f} skipped; {:.1f} "
                "clears of targets 1-3; {} resolves with unknown flags (e.g. {:08X}); {} tilings, "
-               "{} tiled resolves",
+               "{} tiled resolves; {} frames shown from their target, {} through the shown image",
                view.targets, double(view.clears) / frames, double(view.clear_rects) / frames,
                double(view.resolves) / frames, double(view.resolves_handed) / frames,
-               double(view.resolves_copied_back) / frames, double(view.resolves_skipped) / frames,
+               double(view.resolves_copied_back) / frames,
+               double(view.copy_backs_discarded) / frames,
+               double(view.resolves_into_target) / frames, double(view.resolves_skipped) / frames,
                double(view.extra_targets) / frames, view.resolve_unknown_flags,
-               view.resolve_flags_sample, view.tilings, view.tiled_resolves);
+               view.resolve_flags_sample, view.tilings, view.tiled_resolves,
+               view.frames_shown_direct, view.frames_shown_copied);
   frames_presented_ = frames_skipped_ = 0;
   const TextureCache::Stats& t = view.textures;
   ITC_LOG_INFO("native renderer: textures: {} ({} samplers); {} loaded, {} reloaded, {:.1f} MB "

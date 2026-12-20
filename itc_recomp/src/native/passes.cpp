@@ -120,6 +120,9 @@ constexpr auto kTiledTargetsIdle = std::chrono::seconds(5);
 // The movies' planes and staging buffers are freed once no movie frame has
 // been drawn for this long.
 constexpr auto kMovieIdle = std::chrono::seconds(2);
+// The shown image (Passes::EndFrame) is freed once no frame has needed it
+// for this long.
+constexpr auto kShownIdle = std::chrono::seconds(5);
 
 // The main view, which is shown: its surface (the scene target's, at the
 // screen's 1280 x 720: pitch 1280, 2x MSAA, 7e3 color drawn as RGBA16F, or
@@ -339,7 +342,18 @@ struct Passes::State {
   std::unordered_set<uint64_t> logged_tilings, logged_tiled_resolves;
 
   // What's shown, and this frame's resolve destinations (for showing one).
+  // `shown` is the shown image (kShownFormat), made at its first use
+  // (EnsureShownImage): only --xbox_gamma, dumps, show_resolve, a
+  // multisampled frame or a frame with no front buffer resolve need it;
+  // otherwise the frame's target is shown as it is. `presented` is this
+  // frame's pick.
   gpu::Image* shown = nullptr;
+  gpu::Image* presented = nullptr;
+  bool shown_failed = false;
+  Clock::time_point last_shown_use{};
+  int logged_presented = -1;  // the last way logged: 1 direct, 0 copied
+  uint32_t presented_switches = 0;  // logged at most 10 times
+  bool EnsureShownImage();
   // --xbox_gamma: a gamma table (xbox_gamma_table.h) applied to `shown` in
   // place (gamma.comp).
   const uint16_t* gamma_values = nullptr;
@@ -428,6 +442,11 @@ struct Passes::State {
   // point (x, y; 0, 0 if null).
   bool ResolveInto(Target& source, uint32_t destination,
                    const int32_t* rect, const int32_t* point, uint32_t flags);
+  // kResolveIntoFrame: the source drawn whole into `dest` (one sample, the
+  // same scale) at the same place, as ResolveInto's resolve draw would
+  // draw it into a texture.
+  bool ResolveIntoTarget(Target& source, Target& dest, uint32_t flags);
+  std::unordered_set<uint64_t> logged_target_resolves;
   // A resolve as the library's Resolve (sub_822AFA58) takes it: flags as
   // the XDK's D3DRESOLVE, from the bound surfaces; then the clears its flags
   // ask for (0x100 color, 0x200 depth and stencil).
@@ -823,7 +842,15 @@ bool Passes::State::ResolveInto(Target& source,
       }
       stats.targets++;
     }
-    source.handed_image = handed.object;
+    // What the target held is in the handed image now: copied back before
+    // the target is drawn into or read again (RestoreContents), unless its
+    // next use draws over all of it (kResolveDiscardSource).
+    if (flags & kResolveDiscardSource) {
+      source.handed_image = nullptr;
+      stats.copy_backs_discarded++;
+    } else {
+      source.handed_image = handed.object;
+    }
     std::copy(fetch, fetch + 6, source.handed_fetch);
     source.handed_scale = source.scale;
     stats.resolves_handed++;
@@ -864,6 +891,51 @@ bool Passes::State::ResolveInto(Target& source,
               fetch[1] & 0x3F, flags, dest.format};
   std::copy(fetch, fetch + 6, resolved.fetch);
   return true;
+}
+
+bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t flags) {
+  if (source.depth || dest.depth || &source == &dest || dest.samples != 1 ||
+      source.scale != dest.scale) {
+    if (logged_target_resolves.insert(1).second) {
+      ITC_LOG_WARN("native renderer: a resolve into the frame's target (pitch {}, {} samples, "
+                   "scale {}) from target pitch {} (scale {}) can't be drawn: skipped",
+                   dest.surface.pitch, dest.samples, dest.scale, source.surface.pitch,
+                   source.scale);
+    }
+    return false;
+  }
+  const uint32_t width = std::min(source.extent.width, dest.extent.width);
+  const uint32_t height = std::min(source.extent.height, dest.extent.height);
+  if (!width || !height) {
+    return false;
+  }
+  RestoreContents(source);
+  // All of the destination drawn over: what it held (or a handed image's
+  // copy-back) isn't needed.
+  if (width == dest.extent.width && height == dest.extent.height) {
+    dest.handed_image = nullptr;
+  } else {
+    RestoreContents(dest);
+  }
+  if (logged_target_resolves.insert(uint64_t(source.surface.pitch) << 32 | dest.surface.pitch)
+          .second) {
+    ITC_LOG_INFO("native renderer: target (pitch {}, MSAA {}, format {}) resolved straight into "
+                 "the frame's target (pitch {}, format {}): {}x{}",
+                 source.surface.pitch, source.surface.msaa, source.surface.format,
+                 dest.surface.pitch, dest.surface.format, width, height);
+  }
+  EndRendering();
+  backend->Use(source.image, gpu::Usage::kSampled);
+  backend->Use(dest.image, gpu::Usage::kColorTarget);
+  gpu::ResolveDraw draw;
+  draw.source = source.image;
+  draw.dest = dest.image;
+  draw.area = {0, 0, width, height};
+  draw.samples = int32_t(source.samples);
+  draw.scale = std::ldexp(1.0f, int32_t(flags) >> 26);
+  // (A normalized target clamps as it's written; a float one keeps what the
+  // source has, as a resolve between the two formats would.)
+  return backend->DrawResolve(draw);
 }
 
 void Passes::State::ReleaseMovieResources() {
@@ -1047,14 +1119,8 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
                  "is applied to the frame",
                  gamma);
   }
-  gpu::ImageDesc shown_desc;
-  shown_desc.format = gpu::Format::kR16G16B16A16Float;  // kShownFormat
-  shown_desc.width = s.shown_extent.width;
-  shown_desc.height = s.shown_extent.height;
-  shown_desc.usage = gpu::kImageCopySource | gpu::kImageCopyDest |
-                     (s.gamma_values ? gpu::kImageStorage : 0);
-  s.shown = s.NewImage(shown_desc);
-  if (!s.shown || !s.CreateDummyTextures() ||
+  // (The shown image is made at its first use: EnsureShownImage.)
+  if (!s.CreateDummyTextures() ||
       !s.textures.Init(backend, frames_in_flight)) {
     ITC_LOG_ERROR("native renderer: couldn't create the passes' resources");
     return false;
@@ -1152,7 +1218,8 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
   // Flags as the XDK's D3DRESOLVE ones, likely: bits 0-1 render target, 0x4
   // depth instead, 0x100 then clear the render target, 0x200 clear depth
   // and stencil, bits 26-31 exponent bias.
-  constexpr uint32_t kKnownFlags = 0xFC000000u | 0x300 | 0x7;
+  constexpr uint32_t kKnownFlags =
+      0xFC000000u | 0x300 | 0x7 | kResolveDiscardSource | kResolveIntoFrame;
   if (flags & ~kKnownFlags) {
     stats.resolve_unknown_flags++;
     stats.resolve_flags_sample = flags;
@@ -1162,8 +1229,18 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
   uint32_t depth_object = render::BoundTargets().depth;
   uint32_t source_object = from_depth ? depth_object : color_object;
   Target* source = source_object ? GetTarget(source_object, from_depth) : nullptr;
-  if (source && destination && !level_or_slice &&
-      ResolveInto(*source, destination, rect, point, flags)) {
+  if (flags & kResolveIntoFrame) {
+    // Into the device's render target 0, the frame (ours, kResolveIntoFrame).
+    const uint32_t dest_object = draws::DrawOrder::Get().DefaultTarget(0);
+    Target* dest = dest_object && !from_depth ? GetTarget(dest_object, false) : nullptr;
+    if (source && dest && ResolveIntoTarget(*source, *dest, flags)) {
+      stats.resolves++;
+      stats.resolves_into_target++;
+    } else {
+      stats.resolves_skipped++;
+    }
+  } else if (source && destination && !level_or_slice &&
+             ResolveInto(*source, destination, rect, point, flags)) {
     stats.resolves++;
   } else {
     stats.resolves_skipped++;
@@ -1293,11 +1370,59 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
     }
     ITC_LOG_INFO("native renderer: this frame's resolves: {}", list);
   }
-  s.backend->Use(s.shown, gpu::Usage::kCopyDest);
   gpu::Extent2D extent = s.shown_extent;
-  if (show_resolve >= 0 && size_t(show_resolve) < s.frame_resolves.size() &&
-      s.Held(s.frame_resolves[show_resolve]) &&
-      !s.frame_resolves[show_resolve].depth) {
+  const bool show_resolved = show_resolve >= 0 && size_t(show_resolve) < s.frame_resolves.size() &&
+                             s.Held(s.frame_resolves[show_resolve]) &&
+                             !s.frame_resolves[show_resolve].depth;
+  Target* const front = s.front;
+  if (!show_resolved && front && front->samples == 1 && !s.gamma_values && !dump) {
+    // The frame's target shown as it is (the backend fits it into the
+    // window): nothing needs a copy of it.
+    s.RestoreContents(*front);
+    gpu::Extent2D front_extent = s.Scaled(s.front_extent);
+    extent = {std::min({front_extent.width, front->extent.width, s.shown_extent.width}),
+              std::min({front_extent.height, front->extent.height, s.shown_extent.height})};
+    s.backend->Use(front->image, gpu::Usage::kCopySource);
+    s.presented = front->image;
+    s.stats.frames_shown_direct++;
+    // A shown image unused for a while (made for the frames before the
+    // first front buffer resolve, a dump, ...) freed, made again if needed.
+    if (s.shown && Clock::now() - s.last_shown_use >= kShownIdle) {
+      s.textures.RetirePassImage(s.shown);
+      s.shown = nullptr;
+      ITC_LOG_INFO("native renderer: the shown image unused for {} s: freed",
+                   std::chrono::duration_cast<std::chrono::seconds>(kShownIdle).count());
+    }
+    if (s.logged_presented != 1 && s.presented_switches < 10) {
+      s.logged_presented = 1;
+      s.presented_switches++;
+      ITC_LOG_INFO("native renderer: the frame is shown straight from its target ({}x{}, "
+                   "format {})",
+                   extent.width, extent.height, int(front->format));
+    }
+    return extent;
+  }
+  if (!s.EnsureShownImage()) {
+    s.presented = nullptr;
+    return {};
+  }
+  if (s.logged_presented != 0 && s.presented_switches < 10) {
+    s.logged_presented = 0;
+    s.presented_switches++;
+    std::string why;
+    auto add = [&why](const char* reason) { why += why.empty() ? reason : std::string(", ") + reason; };
+    if (show_resolved) add("show_resolve");
+    if (!front) add("no front buffer resolve");
+    if (front && front->samples != 1) add("a multisampled frame");
+    if (s.gamma_values) add("--xbox_gamma");
+    if (dump) add("a dump");
+    ITC_LOG_INFO("native renderer: the frame is shown through the shown image ({})", why);
+  }
+  s.stats.frames_shown_copied++;
+  s.presented = s.shown;
+  s.last_shown_use = Clock::now();
+  s.backend->Use(s.shown, gpu::Usage::kCopyDest);
+  if (show_resolved) {
     // A resolve destination, as is.
     const State::Resolved& resolved = s.frame_resolves[show_resolve];
     extent = {std::min(resolved.extent.width, s.shown_extent.width),
@@ -1307,9 +1432,8 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
     const gpu::Rect all{0, 0, extent.width, extent.height};
     s.backend->BlitImage(resolved.object, all, s.shown, all, gpu::Filter::kNearest);
     s.backend->Use(resolved.object, gpu::Usage::kSampled);
-  } else if (Target* front = s.front) {
+  } else if (front) {
     // The frame as the game resolves it to the front buffer.
-    s.EndRendering();
     s.RestoreContents(*front);
     s.backend->Use(front->image, gpu::Usage::kCopySource);
     gpu::Extent2D front_extent = s.Scaled(s.front_extent);
@@ -1500,7 +1624,31 @@ void Passes::WriteDump(const std::string& directory) {
 }
 
 gpu::Image* Passes::shown() const {
-  return state_->shown;
+  return state_->presented;
+}
+
+bool Passes::State::EnsureShownImage() {
+  if (shown) {
+    return true;
+  }
+  if (shown_failed) {
+    return false;
+  }
+  EndRendering();
+  gpu::ImageDesc desc;
+  desc.format = kShownFormat;
+  desc.width = shown_extent.width;
+  desc.height = shown_extent.height;
+  desc.usage = gpu::kImageCopySource | gpu::kImageCopyDest | (gamma_values ? gpu::kImageStorage : 0);
+  shown = NewImage(desc);
+  if (!shown) {
+    shown_failed = true;
+    ITC_LOG_ERROR("native renderer: couldn't create the {}x{} shown image", desc.width,
+                  desc.height);
+    return false;
+  }
+  ITC_LOG_INFO("native renderer: the shown image made ({}x{}, RGBA16F)", desc.width, desc.height);
+  return true;
 }
 
 void Passes::BeginScenePacket(const draws::Packet* packet) {

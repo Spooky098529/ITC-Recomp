@@ -354,6 +354,13 @@ haven't been redone; they saved only ~45-60 draws a frame.
 
 ## Shadows and the velocity pass (`draws/shadows/`)
 
+The depth program's alpha test compares two per-draw values (the layer
+weight's alpha and render state 100), so `RecordDepth` makes it on the CPU
+and leaves out the draws that fail (`--scene_shadows_log`'s "draws failing
+the alpha test not drawn"). The projector and self-shadow depth draws
+(write mask 0, `DepthOnly` in `native/scene_draws.cpp`) run with no pixel
+shader; the ground-shadow channel passes keep theirs for their color.
+
 `Model::DrawShapeDepth` (`model_draws.cpp`) sends every depth draw whose
 key is a shadow pass's, or the motion blur's velocity pass (keys 116 and
 119), to `shadows::RecordDepth` (`IsShadowKey`). The shadow passes are:

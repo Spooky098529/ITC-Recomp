@@ -14,6 +14,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "draws/course.h"
+#include "draws/shadows/contract.h"
 #include "guest.h"
 #include "render/sampler_constants.h"
 #include "native/gpu_memory.h"
@@ -32,12 +33,22 @@ namespace native {
 namespace {
 constexpr uint64_t kStagingFrames = 4;  // more than the frames in flight
 
-// The car depth pre-pass's draws (draws/cars/cars.cpp RecordList, d.depth):
-// the only car draws with no color channels written. They take only
-// materials without the alpha test (no discard), so they draw with no pixel
-// shader and bind no textures.
+// Draws with no pixel shader and no textures bound:
+// - the car depth pre-pass's (draws/cars/cars.cpp RecordList, d.depth): the
+//   only car draws with no color channels written. They take only materials
+//   without the alpha test (no discard).
+// - the shadow depth program's in the depth-only passes (the headlight
+//   projector's depth and the car's self-shadow: no color channels written).
+//   Its discard is a per-draw test the game thread already made
+//   (draws/shadows/shadows.cpp RecordDepth drops the draws failing it); the
+//   ground shadows' passes write a channel and keep the shader, as does the
+//   velocity program (every channel written).
 bool DepthOnly(const draws::Draw& d) {
-  return d.program == draws::Program::kCars && d.state.write_mask == 0 && !d.state.blend;
+  if (d.state.write_mask != 0 || d.state.blend) {
+    return false;
+  }
+  return d.program == draws::Program::kCars ||
+         (d.program == draws::Program::kShadows && d.variant == draws::shadows::kDepth);
 }
 
 // The game's address modes (D3D's on the 360) as the renderer's, as

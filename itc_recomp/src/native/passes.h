@@ -23,6 +23,22 @@ struct Packet;
 
 namespace native {
 
+// Resolve flags of ours, beside the game's (the XDK's D3DRESOLVE layout:
+// bits 0-2, the fragments in 4-6, 0x100, 0x200, the exponent bias in
+// 26-31; bits 16 and 17 are free there). Our own recorders set them on the
+// resolves they record (draws::frame::Chain::Resolve); the game's never do.
+// - kResolveDiscardSource: what the source holds after the resolve isn't
+//   needed: its next use draws over all of it opaquely. A hand-over then
+//   leaves nothing to copy back (Passes::State::RestoreContents).
+// - kResolveIntoFrame: the source (render target `flags & 3`) is resolved
+//   whole into the device's render target 0 (the frame: the one
+//   kRestoreTargets puts back; one sample), at the same place, instead of
+//   into the destination texture, which is left as it was. The scene
+//   target's race view uses it in place of a resolve into its texture and a
+//   quad copying that over the frame.
+inline constexpr uint32_t kResolveDiscardSource = 0x00010000u;
+inline constexpr uint32_t kResolveIntoFrame = 0x00020000u;
+
 class Passes {
  public:
   Passes();
@@ -69,10 +85,13 @@ class Passes {
   // whole into a front buffer texture (`front_buffer`, its fetch constant
   // at +28). That target is then shown.
   void FrontBufferResolve(uint32_t front_buffer);
-  // Ends the frame's drawing and puts what's to be shown into the image
-  // `shown()` returns: the frame resolved to the front buffer, or with
+  // Ends the frame's drawing and picks the image `shown()` returns (in its
+  // copy source usage), of which the returned size is shown: the frame's
+  // target itself when it can be shown as it is (one sample, no
+  // --xbox_gamma, no dump, no show_resolve), else the shown image (RGBA16F,
+  // made at its first use) with the frame copied into it, or with
   // show_resolve >= 0 that resolve of the frame's destination (a debugging
-  // aid). Returns the size of what was put there.
+  // aid).
   // dump: also copy what's shown (dump_prefix: its file name) and, with
   // dump_resolves, the frame's resolve destinations into memory, for
   // WriteDump once the frame is done (a debugging aid).
@@ -109,6 +128,12 @@ class Passes {
     // targets whose contents were copied back from a handed image (drawn
     // into or read again without a clear).
     uint64_t resolves_handed = 0, resolves_copied_back = 0;
+    // Hand-overs whose copy-back was left out (kResolveDiscardSource), and
+    // resolves drawn straight into the frame's target (kResolveIntoFrame).
+    uint64_t copy_backs_discarded = 0, resolves_into_target = 0;
+    // Frames shown from the frame's target itself, and through the shown
+    // image.
+    uint64_t frames_shown_direct = 0, frames_shown_copied = 0;
     // Predicated tilings begun, and the resolves their ends made.
     uint64_t tilings = 0, tiled_resolves = 0;
     uint32_t resolve_flags_sample = 0;

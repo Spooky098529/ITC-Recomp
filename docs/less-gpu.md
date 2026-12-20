@@ -295,7 +295,8 @@ it; triangle fans unused in races.
    - Look: at `default`, none. At `1x`, shadows and reflections as sharp as
      at 720p.
 
-2. **The shown image is a full extra pass.** Medium.
+2. **Done (2026-12-20): the frame shown from its own target, the shown image only when needed, D3D11 clearing only the bars.**
+   **The shown image is a full extra pass.** Medium.
    - Where: `native/passes.cpp:1229-1234` blits (or resolves) the frame
      into `s.shown`, an RGBA16F image (`kShownWidth` x `kShownHeight` times
      the scale, made near :962-968). On D3D11 that blit is a draw
@@ -312,7 +313,8 @@ it; triangle fans unused in races.
      black bars, or nothing when the fit covers the back buffer.
    - Look: none.
 
-3. **The 3D view is resolved, then drawn over the frame.** Medium.
+3. **Done (2026-12-20): resolved straight into the frame (`kResolveIntoFrame`).**
+   **The 3D view is resolved, then drawn over the frame.** Medium.
    - Where: `app_start_up/scene_target.cpp:269-276` (`RecordPasses`, race
      mode 1). The 2x MSAA RGBA16F view is resolved into the RGBA8 scene
      texture (a `DrawResolve` pass, `Texture2DMS.Load` in the HLSL; the
@@ -338,7 +340,8 @@ it; triangle fans unused in races.
    - Look: slightly less precision (6- and 5-bit mantissas against 7),
      probably invisible. Compare frame dumps.
 
-5. **Copy-backs after a hand-over.** Low to medium, a guess.
+5. **Done (2026-12-20): `kResolveDiscardSource` on the TargetFilter and glow resolves; 0 copy-backs a frame in a race (2-4 before), 3 left at 10_0.**
+   **Copy-backs after a hand-over.** Low to medium, a guess.
    - Where: `RestoreContents` (`native/passes.cpp:583-604`, from
      `BeginRendering` at about :456-467) copies the old image back when a
      handed-over target is bound again before a clear.
@@ -433,7 +436,8 @@ The HLSL matches the GLSL in each case below (SPIRV-Cross output).
      zero, or a light count the CPU writes in a spare slot.
    - Look: none.
 
-5. **The shadow depth pass discards on a per-draw value
+5. **Done (2026-12-20): the test on the CPU, no pixel shader for the depth-only passes.**
+   **The shadow depth pass discards on a per-draw value
    (`docs/less-cpu.md` GPU 4).** Low to medium.
    - Where: `shadows/depth.frag` compares two uniforms (`weight.a >=
      alpha_ref`), so a draw passes or fails whole; `draws/shadows/shadows.cpp:520-538`.

@@ -1285,12 +1285,14 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     ResizeSwapchain(false);
   }
   bool shown_ok = false;
-  ImageObject& source = Object(shown);
-  if (back_buffer_ && source.srv_2d && size.width && size.height) {
+  ImageObject* const source_object = shown ? &Object(shown) : nullptr;
+  if (back_buffer_ && source_object && source_object->srv_2d && size.width && size.height) {
+    ImageObject& source = *source_object;
     // The frame keeps its shape: black bars where the window's differs.
-    const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
-    context_->ClearRenderTargetView(back_buffer_.Get(), black);
+    // The frame's draw covers the rest, so only the bars are cleared (the
+    // back buffer's contents are undefined after a present).
     const Rect to = Fit(size, output_size_);
+    ClearBars(to);
     const float constants[8] = {float(to.x), float(to.y), float(to.width), float(to.height),
                                 0.0f, 0.0f, float(size.width) / float(source.desc.width),
                                 float(size.height) / float(source.desc.height)};
@@ -1303,6 +1305,10 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     EndOwnPass();
     context_->OMSetRenderTargets(0, nullptr, nullptr);
     shown_ok = true;
+  } else if (back_buffer_) {
+    // Nothing to show: black.
+    const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    context_->ClearRenderTargetView(back_buffer_.Get(), black);
   }
   LARGE_INTEGER present_start{};
   if (options_.log_present_timing || options_.vsync) {
@@ -1335,6 +1341,36 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   LogCounts();
   call_times::EndOfFrame();
   return shown_ok;
+}
+
+// The back buffer outside `to` (the frame's place) black: nothing where the
+// frame covers it all, else a draw of black over each bar (D3D11.0 has no
+// ClearView), or all of it cleared where the clear pass can't be made.
+void Backend::ClearBars(const Rect& to) {
+  const float black[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+  const int64_t right = int64_t(to.x) + to.width, bottom = int64_t(to.y) + to.height;
+  const int64_t out_width = output_size_.width, out_height = output_size_.height;
+  if (to.x <= 0 && to.y <= 0 && right >= out_width && bottom >= out_height) {
+    return;
+  }
+  if (!clear_.pixel) {
+    context_->ClearRenderTargetView(back_buffer_.Get(), black);
+    return;
+  }
+  // Left and right of the frame (its full height), above and below it.
+  const Rect bars[4] = {
+      {0, 0, uint32_t(std::max<int64_t>(to.x, 0)), output_size_.height},
+      {int32_t(right), 0, uint32_t(std::max<int64_t>(out_width - right, 0)), output_size_.height},
+      {0, 0, output_size_.width, uint32_t(std::max<int64_t>(to.y, 0))},
+      {0, int32_t(bottom), output_size_.width, uint32_t(std::max<int64_t>(out_height - bottom, 0))},
+  };
+  for (const Rect& bar : bars) {
+    if (bar.width && bar.height) {
+      BeginOwnPass(back_buffer_.Get(), bar, clear_, black);
+      context_->Draw(3, 0);
+      EndOwnPass();
+    }
+  }
 }
 
 void Backend::NotePresent(int64_t present_start_qpc) {

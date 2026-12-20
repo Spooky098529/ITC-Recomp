@@ -612,6 +612,9 @@ it's there:
   in the arena's place, instead of an `UpdateSubresource` per upload; the
   submit thread writes a frame's uploads in a chunk in one map. On every
   D3D11 path, not only Windows 7's (`docs/windows.md`, round fifteen).
+- **Presenting:** `EndFrame` draws what's shown into the back buffer and
+  clears only the black bars (`ClearBars`, with the `clear_` draw; nothing
+  when the fit covers the back buffer).
 - **Clears:** a pass's clear covers only its area (as Vulkan's).
   `ClearRenderTargetView` where the area covers the view (drivers' fast
   clear), `ClearView` (D3D11.1) for a part; without it, for a part a draw of the clear color over the area (`ClearPart`; an

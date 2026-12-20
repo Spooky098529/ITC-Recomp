@@ -391,6 +391,8 @@ class Backend final : public gpu::Backend {
   void WaitQuery(ID3D11Query* query);
   // Options::log_present_timing: after each present.
   void NotePresent(int64_t present_start_qpc);
+  // EndFrame: the back buffer black outside `to`, where the frame goes.
+  void ClearBars(const Rect& to);
 
   Options options_;
   SDL_Window* window_ = nullptr;
