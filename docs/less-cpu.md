@@ -167,7 +167,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    host-visible ring per frame in flight, filled straight from the packet and
    drawn from directly, registered with `SetStreamRegion`; the same ring for
    mesh updates.
-2. **Car part blocks are 2 KB with 128 bytes used (checked).** Medium, high
+2. **Done (2026-12-20): the object block is sent as part 0's 8 slots (128 B; every vertex carries part 0), the pool checks its last take before hashing and keeps a flat table, and the scene block is made once per distinct lights and key at the hand-over (`docs/draws.md`, Cars).**
+   **Car part blocks are 2 KB with 128 bytes used (checked).** Medium, high
    confidence on the sizes. `draws/cars/cars.cpp:1231-1232,1272` build a
    `std::array<Vec4, object::kSlots>` (128 slots) and fill 8. Per car list
    (group 0, group 1, depth) that's a `Hash64` and a `memcmp` over 2 KB in
@@ -177,7 +178,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    (`:1336`), though it's the same for every part in a packet. Fix: size the
    part block to its used slots (check that part shaders read only slots
    0-7), and make the scene block once per packet.
-3. **Per-shape allocations and ~700-byte `Draw` copies (checked).** Medium,
+3. **Partly done (2026-12-20): a packet keeps its lists' and chunks' vectors across frames (`Packet::spare_lists`, `spare_chunks`), and the cars build their draws in place (`draws::AddDraw`). The course's `ours[2]` scratch and its `Draw` copies out of `Make` are left, as are textures as a span into a pool.**
+   **Per-shape allocations and ~700-byte `Draw` copies (checked).** Medium,
    high confidence. `scenery_lists/model_draws.cpp:1496,1801`: `std::vector
    <draws::Draw> ours[2]` is a new local per visible shape per pass. Each
    `Draw` (12 `Texture`s of 40 B, `draws/draws.h:123`) is copied out of
@@ -218,12 +220,13 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    `models::MaterialCount` runs twice per group (`:1820`). `ObjectWordsAt`
    uses a `thread_local` table (`t_range_words`, `:321`); a plain static if
    it's game-thread only.
-8. **Lights and object values recomputed per part draw.** Low-medium.
+8. **Done for the lights (2026-12-20): `SceneLightsValuesCached` computes them again only when the guest bytes they're read from change, and the cars share one scene block per distinct lights and key. `ObjectValues` is per part by nature (world times view-projection) and left.**
+   **Lights and object values recomputed per part draw.** Low-medium.
    `SceneLightsValues` (252 floats: guest loads and normalizes; defined at
    `model_draws.cpp:2275`) and `ObjectValues` per part
    (`car_draw/car_draw.cpp:204-205`, `model_draws.cpp:1752-1753`). Cache per
    packet.
-9. **Partly done (2026-12-20): skinned shapes converted once a frame per distinct result and shared by the passes, their indices in a kept mesh (`docs/less-gpu.md`, Draws 5). The repeated lookups and per-call vectors are left.**
+9. **Done (2026-12-20): skinned shapes converted once a frame per distinct result and shared by the passes, their indices in a kept mesh (`docs/less-gpu.md`, Draws 5). Each material keeps its program (no `ShaderHash` on the Record calls), `PartReady`'s mesh goes to the Record calls, a shape not skinned is checked once a packet, both groups' shape info is read at once, the material counts once, and the materials and our draws go in kept vectors (`PartGroup` holds a span). The depth pre-pass still reads group 0's material state again.**
    **Skinned car parts.** Low-medium, medium confidence. Each part is
    converted again into a `FrameMesh` per draw (`cars.cpp:1115-1126`), and a
    part can be drawn by both `RecordPartGroup` and `RecordPartDepth` (cache

@@ -88,7 +88,11 @@ A frame's packet holds:
   game's D3D sampler states). A list can hold **pass ops**
   (`PassOp`, built by `draws/frame/`) in place of draws. Pass ops set
   targets, clears, viewports, scissors, resolves, predicated tiling and the
-  movie frame.
+  movie frame. `AddDraw` gives a new draw to fill in place (the cars build
+  theirs this way; `Add` copies one in). A packet keeps its lists' and
+  chunks' vectors when it's cleared (`Packet::spare_lists`,
+  `spare_chunks`), and `OpenList` and `NewChunk` take them again, so a
+  warmed-up packet allocates nothing a list.
 - **Chunks and places.** `NewChunk({lists})`, or `OpenChunk`, `ChunkAdd`
   and `CloseChunk` for chunks the game keeps open while recording (the
   post effects and the scene target), return a chunk number that the
@@ -317,7 +321,12 @@ Every `Model::Draw` for a car part (`car_draw/car_draw.cpp`, and
 lists when **every** material in its groups has a program of ours
 (`PartReady`). The part's shape becomes a mesh of ours in `car.h`'s layout
 (160 bytes a vertex, every element widened to four floats). The mesh is
-made once and kept while its streams and materials stay the same.
+made once and kept while its streams and materials stay the same; a shape
+that isn't skinned is checked once a packet, and its other passes take it
+unchecked (`PartMesh::checked_serial`). Each material keeps its program
+(`PartMaterialMesh::program`), looked up again only when its shader objects
+or their microcode words change, and `PartReady` hands its mesh to the
+`RecordPart*` calls of the same draw.
 Skinned shapes are rebuilt from their morph output as a frame mesh, once
 a frame for each distinct result: a draw whose input bytes match one
 already converted this packet (an XXH3 hash of the streams, the morph's
@@ -340,12 +349,21 @@ shader's hash. Blocks:
 - 0, the scene: lights, plus the shadow matrix, shadow map size and
   `UseProjTex`, resolved at the hand-over from what the queue's chunks
   leave at the key.
-- 1, the object: matrices.
+- 1, the object: matrices. The shaders declare 16 parts' worth (128
+  slots), but every vertex carries part 0, so only part 0's 8 slots (128
+  bytes) are sent (`object::kSentSlots`).
 - 3, the material.
+
+The scene block is made at the hand-over once for each distinct pair of
+lights and key (the frame's lists share a few lights sets,
+`g_lights_sets`). The lights come from `SceneLightsValuesCached`, computed
+again only when the guest bytes they're read from change.
 
 Blocks are pooled by their bytes, so a draw whose bytes a block already
 holds takes that block and nothing is re-sent when the frame's order
-shifts. Textures are always the game's own (`kGameTexture`): stages 0-3
+shifts. The pool checks the block its last take gave before hashing (a
+part's group and depth lists share an object block), and its hash table is
+flat (`base::FlatMap`, rebuilt when blocks are freed). Textures are always the game's own (`kGameTexture`): stages 0-3
 from the material, 6 the environment, 7 the shadow map (filled at the
 hand-over). Cars don't use the layer arrays.
 
