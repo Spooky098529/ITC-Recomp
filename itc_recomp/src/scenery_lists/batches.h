@@ -64,17 +64,10 @@ struct Group {
   mutable uint32_t material_block = 0;
   mutable bool material_sent = false;
   mutable float material_bytes[40] = {};  // draws::course::material::kSlots vec4s
-  // Bumped each time new bytes are sent to the block (the course draw
-  // cache's check that the block still holds a cached draw's bytes).
-  mutable uint32_t material_version = 0;
 };
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released
   bool made = false;
-  // Set from one counter (NextGroupsGeneration) whenever the groups are
-  // made or reset, so no two makings of any Groups share one: the course
-  // draw cache's check that `groups` is the one its draws were made with.
-  uint32_t generation = 0;
   std::vector<Group> groups;
   std::vector<int32_t> group_of;  // by material: its group, else -1
   // By material: its c9-c12 x and y (the words its vertices hold) and the
@@ -139,8 +132,6 @@ struct Shape {
   std::shared_ptr<CopiesState> copies;  // the plan's
   std::vector<Segment> segments;
   std::vector<uint8_t> joined;  // by group 0 material: in a segment
-  // By group 0 material: the segment whose first record it is, else -1.
-  std::vector<int16_t> segment_at;
   const ShapeCopy* copy = nullptr;  // the plan's (its shape_copies)
 };
 
@@ -205,8 +196,6 @@ std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, u
 const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
-// A new Groups::generation (main thread).
-uint32_t NextGroupsGeneration();
 // The model's plan, or null (none). Main thread (the plan kept there until
 // a model is built or released; the model's words checked every call).
 std::shared_ptr<const Plan> Find(uint32_t model);

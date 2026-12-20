@@ -46,7 +46,6 @@ std::vector<uint32_t> g_spare_blocks;
 struct LoneBlock {
   uint32_t block = 0;
   bool sent = false;
-  uint32_t version = 0;  // bumped at each send (LoneBlockVersion)
   float bytes[material::kSlots * 4] = {};
 };
 std::unordered_map<uint32_t, LoneBlock, base::IntHash> g_lone_blocks;
@@ -119,13 +118,6 @@ HeadState HeadBefore(uint32_t key) {
 bool Enabled() { return true; }
 
 const Counts& CountsSoFar() { return g_counts; }
-
-void CountDrawn(uint32_t count) { g_counts.drawn += count; }
-
-const uint32_t* LoneBlockVersion(uint32_t record) {
-  const auto it = g_lone_blocks.find(record);
-  return it == g_lone_blocks.end() ? nullptr : &it->second.version;
-}
 
 void ReleaseBlock(uint32_t block) {
   if (block) {
@@ -232,7 +224,6 @@ bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
       draws::UpdateBlock(g.material_block, m.data(), uint32_t(sizeof(m)));
       std::memcpy(g.material_bytes, m.data(), sizeof(m));
       g.material_sent = true;
-      g.material_version++;
     }
     material_block = g.material_block;
   } else {
@@ -245,7 +236,6 @@ bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
       draws::UpdateBlock(b.block, m.data(), uint32_t(sizeof(m)));
       std::memcpy(b.bytes, m.data(), sizeof(m));
       b.sent = true;
-      b.version++;
     }
     material_block = b.block;
   }

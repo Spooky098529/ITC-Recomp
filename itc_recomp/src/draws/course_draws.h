@@ -120,15 +120,5 @@ struct Counts {
   uint64_t drawn = 0, no_shaders = 0, no_program = 0, no_blocks = 0, no_mesh = 0;
 };
 const Counts& CountsSoFar();
-// Draws of Make's added again without Make (the course draw cache's hits,
-// scenery_lists/model_draws.cpp), counted as drawn.
-void CountDrawn(uint32_t count);
-
-// A lone material's block's version (bumped each time Make sends it new
-// bytes; null: no block yet). The pointer stays good for the program's
-// life (the blocks are never dropped). For the course draw cache: a cached
-// draw's block still holds its bytes while the version is the one seen
-// after its Make.
-const uint32_t* LoneBlockVersion(uint32_t record);
 
 }  // namespace draws::course_draws
