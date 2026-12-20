@@ -110,7 +110,10 @@ Platform code lives behind `_WIN32`. The main places:
   resampling flags SDL sets when the device's rate isn't 48 kHz ("The
   parameter is incorrect"), so when the device won't open,
   `src/audio/native_audio.cpp` retries on SDL's DirectSound driver; the
-  endpoint line names the driver in use. Check with `llvm-objdump -p`
+  endpoint line names the driver in use. Before Windows 7 it asks for
+  DirectSound before SDL's audio first starts (unless the driver hint is
+  already set), since the retry's quit and restart of SDL's audio raced the
+  main thread's event pump and crashed on Vista. Check with `llvm-objdump -p`
   after adding Windows calls. Plays on a Vista test PC (D3D11, sound through DirectSound).
 - `src/debug/thread_cpu.cpp`: `--log_thread_cpu` uses `GetThreadTimes`.
 - The D3D11 backend (`src/gpu/d3d11/`) is built only on Windows. It picks

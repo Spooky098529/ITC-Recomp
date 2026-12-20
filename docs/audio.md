@@ -76,6 +76,11 @@ At boot, the game's XAudio registers its mixer callback (`XAudio::MixerCallback`
 gives it a client: an SDL3 audio stream on the default playback device, 48
 kHz float. The stream is 6 channels unless the device has 2 or fewer, and
 then it's stereo. The handle (`0x4954000n`) goes in the driver object's +16.
+On Windows, when the default driver (WASAPI) won't open the device, it
+retries on SDL's DirectSound driver. Before Windows 7 (Vista, whose WASAPI
+refuses SDL's flags) it picks DirectSound before SDL's audio first starts,
+unless `SDL_AUDIO_DRIVER` is set: the retry quits SDL's audio, which the
+main thread's event pump may be locking, and that crashed on Vista.
 
 Pacing works on credits. Each client starts with `audio_maxqframes` credits
 (8, clamped to 4-64). Our thread runs the mixer callback once per credit.

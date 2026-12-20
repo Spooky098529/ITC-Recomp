@@ -90,6 +90,22 @@ constexpr size_t kMaxClients = 8;
 
 using Frame = std::array<float, kFrameSamples>;
 
+#ifdef _WIN32
+// Whether this is Windows 7 or later, by RtlGetVersion as the D3D11
+// backend's WindowsAtLeast8 (GetVersionEx's answer depends on the manifest).
+bool WindowsAtLeast7() {
+  using RtlGetVersionFn = LONG(WINAPI*)(OSVERSIONINFOW*);
+  OSVERSIONINFOW info{};
+  info.dwOSVersionInfoSize = sizeof(info);
+  const auto get = reinterpret_cast<RtlGetVersionFn>(
+      reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion")));
+  if (!get || get(&info) != 0) {
+    return true;
+  }
+  return info.dwMajorVersion > 6 || (info.dwMajorVersion == 6 && info.dwMinorVersion >= 1);
+}
+#endif
+
 class ItcAudioSystem;
 ItcAudioSystem* g_system = nullptr;
 
@@ -279,6 +295,16 @@ class ItcAudioSystem {
   // SDL asks for when the device's rate isn't ours ("The parameter is
   // incorrect"); DirectSound plays there.
   bool OpenStream(size_t index, SDL_AudioStream** out_stream, int* out_channels) {
+#ifdef _WIN32
+    // Before Windows 7 (Vista), DirectSound from the start: the retry below
+    // quits SDL's audio subsystem while the main thread's event pump may lock
+    // it, a use-after-free that crashed there.
+    if (SDL_WasInit(SDL_INIT_AUDIO) == 0 && !SDL_GetHint(SDL_HINT_AUDIO_DRIVER) &&
+        !WindowsAtLeast7()) {
+      ITC_LOG_INFO("native audio: Windows before 7, using SDL's DirectSound driver");
+      SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "directsound");
+    }
+#endif
     if (OpenStreamOnDriver(index, out_stream, out_channels)) {
       return true;
     }
