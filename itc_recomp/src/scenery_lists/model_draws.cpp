@@ -1721,17 +1721,41 @@ bool WalkDeps(const CacheShape& in, DepSink& sink, std::vector<const uint32_t*>&
   // The float4 table's entries the records name (the gather's and
   // CheckGroups' reads, as raw words).
   sink.Section(kDepFloat4);
+  // (The table's bytes up to the last entry named found once: one lookup,
+  // not one an entry.)
+  uint32_t last = 0;
+  bool any = false;
   for (int32_t i = 0; i < count; i++) {
     const uint8_t* r = records + size_t(i) * Record::kSize;
-    const uint32_t textures = LoadAt(r + 128);
+    const uint32_t textures = std::min(LoadAt(r + 128), 4u);
     for (uint32_t j = 0; j < textures; j++) {
       const int32_t index = int32_t(LoadAt(r + 208 + 4 * j));
       if (index != -1) {
-        uint32_t c[3];
-        LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
-        sink.Put(c[0]);
-        sink.Put(c[1]);
-        sink.Put(c[2]);
+        last = std::max(last, uint32_t(index));
+        any = true;
+      }
+    }
+  }
+  const uint8_t* const table =
+      any && last < 0x10000 ? DataRange(float4_values, (last << 4) + 12) : nullptr;
+  for (int32_t i = 0; i < count; i++) {
+    const uint8_t* r = records + size_t(i) * Record::kSize;
+    const uint32_t textures = std::min(LoadAt(r + 128), 4u);
+    for (uint32_t j = 0; j < textures; j++) {
+      const int32_t index = int32_t(LoadAt(r + 208 + 4 * j));
+      if (index != -1) {
+        if (table) [[likely]] {
+          const uint8_t* e = table + (uint32_t(index) << 4);
+          sink.Put(LoadAt(e));
+          sink.Put(LoadAt(e + 4));
+          sink.Put(LoadAt(e + 8));
+        } else {
+          uint32_t c[3];
+          LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
+          sink.Put(c[0]);
+          sink.Put(c[1]);
+          sink.Put(c[2]);
+        }
       }
     }
   }
@@ -1775,6 +1799,7 @@ bool WalkDeps(const CacheShape& in, DepSink& sink, std::vector<const uint32_t*>&
   }
   sink.Section(kDepMaterials);
   size_t lone_at = 0;
+  uint32_t last_pair = UINT32_MAX, last_shaders = 0;
   // One material as the gather's lambda reads it (`merged`: a group's).
   auto material = [&](uint32_t record, const scenery_batches::Group* merged) -> bool {
     if (!merged) {
@@ -1789,7 +1814,12 @@ bool WalkDeps(const CacheShape& in, DepSink& sink, std::vector<const uint32_t*>&
     }
     const uint8_t* r = records + (record - first);
     const uint32_t pair = LoadAt(r + 392) + in.pair_offset;
-    sink.Put(models::SharedVertexShader(pair) != 0 && models::SharedPixelShader(pair) != 0);
+    if (pair != last_pair) {
+      last_pair = pair;
+      last_shaders =
+          models::SharedVertexShader(pair) != 0 && models::SharedPixelShader(pair) != 0;
+    }
+    sink.Put(last_shaders);
     sink.Put(guest::LoadU32((LoadAt(r + 108) << 2) + G::blend_states_address()));
     const uint32_t textures = LoadAt(r + 128);
     if (p && textures != 0) {
