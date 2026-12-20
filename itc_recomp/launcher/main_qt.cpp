@@ -330,6 +330,7 @@ class Window : public QWidget {
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
     form->addRow("", Check("light_trails", "Light trails", true));
+    form->addRow("", Check("car_light_trails", "Car light trails", true));
     form->addRow("", Check("light_bloom", "Light bloom", true));
     form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));

@@ -62,6 +62,10 @@ motion_blur = true
 # false turns it off, and the work behind it.
 light_trails = true
 
+# Car light trails: the red trails behind the cars' lights. false turns them
+# off, and the work behind them.
+car_light_trails = true
+
 # Light bloom: the glow around bright lights (its halo and star streaks).
 # false turns it off, and the work behind it.
 light_bloom = true

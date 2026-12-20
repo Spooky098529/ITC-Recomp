@@ -36,8 +36,16 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include "base/flags.h"
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
+
+#include <chrono>
+
+ITC_FLAG_DECLARE(bool, car_light_trails);
+ITC_FLAG_BOOL(log_overlay_records, false, "ITC",
+              "Once a second: the race overlays' records by kind (trails, smoke, sparks, "
+              "particles B and C, light and model sprites, markers), with their live counts");
 
 #include <algorithm>
 #include <bit>
@@ -3086,6 +3094,10 @@ namespace race_overlays {
 
 bool ParticlesCUpdate(uint32_t effect, uint32_t* r3) {
   ITC_NATIVE_RUNNING("sub_8212C2F0 ParticlesC::Update");
+  // --car_light_trails off: nothing emitted, nothing to age.
+  if (!ITC_FLAG(car_light_trails)) {
+    return true;
+  }
   const schema::ParticlesC self(effect);
   const int32_t count = int32_t(self.count());
   const schema::OverlayParams table = self.params();
@@ -3430,6 +3442,81 @@ uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* 
   return r3;
 }
 
+namespace {
+
+// --log_overlay_records: each kind's records and live entries over a second.
+struct OverlayRecordStats {
+  const char* name;
+  uint32_t vtable;
+  uint64_t records = 0, live_records = 0, live_sum = 0;
+  uint32_t live_max = 0;
+};
+OverlayRecordStats g_overlay_stats[] = {
+    {"Trail", schema::Trail::kVtable},           {"Smoke", schema::Smoke::kVtable},
+    {"Sparks", schema::Sparks::kVtable},         {"ParticlesB", schema::ParticlesB::kVtable},
+    {"ParticlesC", schema::ParticlesC::kVtable}, {"LightSprite", schema::LightSprite::kVtable},
+    {"Marker", schema::Marker::kVtable},         {"ModelSprite", schema::ModelSprite::kVtable},
+    {"other", 0},
+};
+std::chrono::steady_clock::time_point g_overlay_stats_since{};
+
+void NoteOverlayRecord(uint32_t object) {
+  const uint32_t vtable = guest::VtableWord(object);
+  OverlayRecordStats* st = &g_overlay_stats[std::size(g_overlay_stats) - 1];
+  for (auto& k : g_overlay_stats) {
+    if (k.vtable == vtable) {
+      st = &k;
+      break;
+    }
+  }
+  uint32_t live = 0;
+  bool counted = true;
+  if (vtable == schema::Trail::kVtable) {
+    live = schema::Trail(object).count();
+  } else if (vtable == schema::Smoke::kVtable) {
+    live = schema::Smoke(object).count();
+  } else if (vtable == schema::Sparks::kVtable) {
+    live = schema::Sparks(object).count();
+  } else if (vtable == schema::ParticlesB::kVtable) {
+    live = schema::ParticlesB(object).count();
+  } else if (vtable == schema::ParticlesC::kVtable) {
+    live = schema::ParticlesC(object).count();
+  } else {
+    counted = false;
+  }
+  st->records++;
+  if (counted && live != 0 && live < 100000) {
+    st->live_records++;
+    st->live_sum += live;
+    st->live_max = std::max(st->live_max, live);
+  }
+  if (st == &g_overlay_stats[std::size(g_overlay_stats) - 1] && st->records == 1) {
+    ITC_LOG_INFO("overlay records: other kind, vtable {:08X}", vtable);
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (g_overlay_stats_since == std::chrono::steady_clock::time_point{}) {
+    g_overlay_stats_since = now;
+  }
+  if (now - g_overlay_stats_since < std::chrono::seconds(1)) {
+    return;
+  }
+  std::string line;
+  for (auto& k : g_overlay_stats) {
+    if (k.records == 0) {
+      continue;
+    }
+    line += std::format(" {} {} (with live {}, live max {}, mean {:.1f});", k.name, k.records,
+                        k.live_records, k.live_max,
+                        k.live_records ? double(k.live_sum) / double(k.live_records) : 0.0);
+    k.records = k.live_records = k.live_sum = 0;
+    k.live_max = 0;
+  }
+  ITC_LOG_INFO("overlay records:{}", line);
+  g_overlay_stats_since = now;
+}
+
+}  // namespace
+
 uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
                            const uint64_t (&r5_to_r10)[6], double* f1) {
   ITC_NATIVE_RUNNING("sub_82122958 CarOverlays::Record");
@@ -3531,6 +3618,12 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
         o = updates::SmokeRecord(frame, r13, object, pass, r7, r8, f);
         break;
       case 0x8212C6D0:  // ParticlesC::Record
+        // --car_light_trails off: not drawn (r3 and f1 as they came, as a
+        // hidden light sprite's record).
+        if (!ITC_FLAG(car_light_trails)) {
+          o = {object, f};
+          break;
+        }
         o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
         break;
       case 0x82129A08:  // Trail::Record
@@ -3562,6 +3655,9 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
   };
   auto record = [&](uint32_t object, uint64_t pass, uint32_t lr, uint32_t r31) {
     const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
+    if (ITC_FLAG(log_overlay_records)) [[unlikely]] {
+      NoteOverlayRecord(object);
+    }
     if (record_direct(slot7, object, pass)) [[likely]] {
       return;
     }
@@ -4719,6 +4815,10 @@ void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
   const schema::CarOverlays self(overlays);
   const uint32_t view = View(overlays, self.view_slot());
   CopyFloat(G::one_address(), frame + 92);
+  // --car_light_trails off: nothing emitted.
+  if (!ITC_FLAG(car_light_trails)) {
+    return;
+  }
   for (int32_t i = 0; i < 4; i++) {
     const uint32_t effect = LoadWord(self, self.particles_c_address() + 4 * uint32_t(i));
     if (OverlayViewHasPoint(view, 14 + i) == 0) {

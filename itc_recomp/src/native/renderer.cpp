@@ -96,6 +96,9 @@ ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
 ITC_FLAG_BOOL(light_trails, true, "ITC",
               "Draw the trails behind lights (the glow's afterimage); false skips it "
               "(post_effects/record.cpp)");
+ITC_FLAG_BOOL(car_light_trails, true, "ITC",
+              "Draw the red trails behind the cars' lights (particle effect C); false "
+              "skips their emit, update and draw (race_overlays.cpp)");
 ITC_FLAG_BOOL(light_bloom, true, "ITC",
               "Draw the glow around lights (its halo and star streaks); false skips it "
               "(post_effects/record.cpp)");

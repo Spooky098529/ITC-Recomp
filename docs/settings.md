@@ -86,6 +86,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `d3d11_submit_thread` | true | D3D11 only (the launcher's "D3D11 Threaded Rendering", greyed out on Vulkan): the Direct3D calls made on a submit thread of their own, recorded by the render thread. Frees about a quarter of the render thread on old 4-core CPUs; on 2 cores it's a third busy thread, so false may be faster (`docs/less-threads.md`, item 6). [d3d11-backend.md](d3d11-backend.md) |
 | `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom` |
 | `light_trails` | true | The trails behind lights: the glow's afterimage, the smear behind every bright light. false: none (the glow's history blend skipped, the history only each frame's glow copied, the star streaks' source) |
+| `car_light_trails` | true | The red trails behind the cars' lights (particle effect C, emitted at the model's points 14-17). false: none, and none of their work (`CarOverlays::UpdateParticlesC`'s emits, `ParticlesC::Update` and `ParticlesC::Record` skipped) |
 | `light_bloom` | true | The glow around lights: its halo and star streaks (and with them the afterimage). false: no glow, and none of its work (its chunk submitted empty, `post_effects::GlowRecord`) |
 | `hdr` | true | The 3D view drawn in floating point as the game does, keeping the brightest lights above white for the glow and blur. false: 8-bit color, lighter on the GPU, the glow a little dimmer |
 | `filter_ui_sprites` | true | Filter all the HUD's and menus' 2D elements (the game draws many unfiltered, made for 1:1 pixels at 720p, so they look blocky above it) |
@@ -157,7 +158,7 @@ Four tabs:
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
   the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality` (with a
-  note that it applies at the game's next start), `xbox_gamma`, `motion_blur`, `light_trails`, `light_bloom`,
+  note that it applies at the game's next start), `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,
   `hdr`, `car_reflections`, `hud_mirror`, `ui_sprite_filter`,
   `filter_ui_sprites`.
 - **Input**: `input_type`.
