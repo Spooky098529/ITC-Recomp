@@ -524,22 +524,24 @@ class Window {
     y += 22;
     Label(page, "Resolution", x + 12, y);
     HWND resolution = Combo(page, field, y, 200);
-    SendMessageW(resolution, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Default (1280x720)"));
     for (const Resolution& r : kResolutions) {
       SendMessageW(resolution, CB_ADDSTRING, 0,
                    reinterpret_cast<LPARAM>(
                        (std::to_wstring(r.width) + L"x" + std::to_wstring(r.height)).c_str()));
     }
     SendMessageW(resolution, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Custom"));
-    const int custom_index = int(std::size(kResolutions)) + 1;
-    const int width_value = GetInt("width", 0), height_value = GetInt("height", 0);
-    int index = custom_index;
+    const int custom_index = int(std::size(kResolutions));
+    // An older itc.toml's 0 and 0 (the game's 1280x720 window, but the
+    // screen's resolution in fullscreen) shows, and is saved, as 1280x720.
+    int width_value = GetInt("width", 0), height_value = GetInt("height", 0);
     if (width_value == 0 && height_value == 0) {
-      index = 0;
+      width_value = kResolutions[0].width;
+      height_value = kResolutions[0].height;
     }
+    int index = custom_index;
     for (int i = 0; i < int(std::size(kResolutions)); i++) {
       if (width_value == kResolutions[i].width && height_value == kResolutions[i].height) {
-        index = i + 1;
+        index = i;
       }
     }
     SendMessageW(resolution, CB_SETCURSEL, index, 0);
@@ -562,12 +564,9 @@ class Window {
       }
       const int i = int(SendMessageW(resolution, CB_GETCURSEL, 0, 0));
       show_custom(i == custom_index);
-      if (i == 0) {
-        SendMessageW(width_box, UDM_SETPOS32, 0, 0);
-        SendMessageW(height_box, UDM_SETPOS32, 0, 0);
-      } else if (i != custom_index) {
-        SendMessageW(width_box, UDM_SETPOS32, 0, kResolutions[i - 1].width);
-        SendMessageW(height_box, UDM_SETPOS32, 0, kResolutions[i - 1].height);
+      if (i != custom_index) {
+        SendMessageW(width_box, UDM_SETPOS32, 0, kResolutions[i].width);
+        SendMessageW(height_box, UDM_SETPOS32, 0, kResolutions[i].height);
       }
     };
     saves_.push_back([this, width_box, height_box] {
