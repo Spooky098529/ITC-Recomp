@@ -42,9 +42,7 @@
 
 #include <simde/x86/sse4.1.h>
 
-#include <algorithm>
 #include <bit>
-#include <format>
 #include <climits>
 #include <cmath>
 #include <cstdlib>
@@ -60,7 +58,6 @@
 
 // Vec4::Transform's entry reads it (src/debug/frame_state_diff.cpp).
 ITC_FLAG_DECLARE(bool, native_matrix_math);
-ITC_FLAG_DECLARE(bool, log_light_trails);
 
 namespace race_overlays::updates {
 
@@ -2167,31 +2164,6 @@ loc_82126338:
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   if (cr0.eq) goto loc_82126350;
   r3 = r31;
-  // --log_light_trails: why the overlays find their model again (and reset
-  // their children, the light trails included).
-  if (ITC_FLAG(log_light_trails)) {
-    const bool matrix_differs =
-        std::memcmp(guest::Pointer(uint32_t(r1) + 160), guest::Pointer(uint32_t(r1) + 96), 64) != 0;
-    uint64_t racer = r30;
-    direct::RacerId(racer);
-    float largest = 0.0f;
-    for (uint32_t k = 0; k < 16; k++) {
-      largest = std::max(largest, std::fabs(guest::LoadFloat(uint32_t(r1) + 160 + 4 * k) -
-                                            guest::LoadFloat(uint32_t(r1) + 96 + 4 * k)));
-    }
-    auto row = [&](uint32_t at) {
-      return std::format("({:.2f} {:.2f} {:.2f} {:.2f})", guest::LoadFloat(at),
-                         guest::LoadFloat(at + 4), guest::LoadFloat(at + 8),
-                         guest::LoadFloat(at + 12));
-    };
-    ITC_LOG_INFO("car overlays {:08X} find their model: matrix differs {} (largest {:.6f}; "
-                 "model x {} t {}, body x {} t {}), racer {} vs {}, vehicle {:08X} vs {:08X}",
-                 uint32_t(r31), matrix_differs, largest, row(uint32_t(r1) + 160),
-                 row(uint32_t(r1) + 208), row(uint32_t(r1) + 96), row(uint32_t(r1) + 144),
-                 uint32_t(racer),
-                 m.LoadU32(uint32_t(r31) + 836), m.LoadU32(uint32_t(r30) + 4),
-                 m.LoadU32(uint32_t(r31) + 832));
-  }
   { const lifted::Result o = FindModel(r1, r13, r3, r6, r7, r8); r3 = o.r3; f1 = o.f1; }
   r11 = m.LoadU32(uint32_t(r30) + 4);
   m.StoreU32(uint32_t(r31) + 832, uint32_t(r11));

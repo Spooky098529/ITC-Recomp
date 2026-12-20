@@ -90,18 +90,6 @@ constexpr uint32_t kProgramColor = 1;
 // quad and culling in the vertex shader (billboard.vert), the texture times
 // the color as kProgramTextured.
 constexpr uint32_t kProgramBillboard = 2;
-// The light trails (trail.vert): as kProgramTextured, but the vertex's color
-// word is two 16-bit values read as R16G16Unorm, the gray (low half) and the
-// alpha (high half), so the faint particles of a trail emitted every frame
-// keep their alpha (TrailColor).
-constexpr uint32_t kProgramTrail = 3;
-// kProgramTrail's color word: a gray and an alpha, each 0-1.
-inline uint32_t TrailColor(float gray, float alpha) {
-  auto unorm16 = [](float v) {
-    return uint32_t(v <= 0.0f ? 0.0f : v >= 1.0f ? 65535.0f : v * 65535.0f + 0.5f);
-  };
-  return unorm16(gray) | (unorm16(alpha) << 16);
-}
 
 // A sprite draw: its vertices (`topology`'s, in the game's winding), the
 // transform (16 host floats, rows as the game's), its program, texture

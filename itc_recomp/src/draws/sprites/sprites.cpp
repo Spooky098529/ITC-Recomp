@@ -208,7 +208,7 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   d.topology = sprite.topology;
   d.blocks[0] = f.transforms.Get(transform, f.number);
   d.blocks[3] = f.materials.Get(material, f.number);
-  if (sprite.program == kProgramTextured || sprite.program == kProgramTrail) {
+  if (sprite.program == kProgramTextured) {
     d.textures[0] = sprite.texture;
   }
   const uint32_t list = OpenList(Target::kAny);

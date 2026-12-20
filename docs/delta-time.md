@@ -20,8 +20,7 @@ plays as it does on the console.
 | `itc_recomp/src/frame_pacing/time_step.*` | The main loop's pacing: the 30 Hz accumulator, the frame cap, `GetTimeDelta()`, `GetTimeScale()`, `DeltaTimeOn()`, the `delta_time`, `max_fps` and `log_fps` flags |
 | `itc_recomp/src/frame_pacing/sim_step.*` | The simulation step for each pass: what runs on render-only passes, the notes about what the latest logic pass ran, the replay resets |
 | `itc_recomp/src/frame_pacing/game_messages.cpp` | The race mode's message dispatch: calls `SimStep_BeforeDraw` on render-only passes, and drops Update there |
-| `itc_recomp/src/frame_pacing/per_frame_logic.cpp` | Render-only pass handling (the UI movie replay, the race overlays' marker moved for recording, the light trails' step on every pass) |
-| `itc_recomp/src/race_overlays/light_trails.*` | The light trails' own rings: emitted, moved and aged on every pass, drawn by `ParticlesB::Record` |
+| `itc_recomp/src/frame_pacing/per_frame_logic.cpp` | Render-only pass handling (the UI movie replay, the race overlays moved for recording, the light trails) |
 | `itc_recomp/src/race_world/race_stream.cpp`, `race_world.cpp` | `RaceWorld::Tick` runs a pass's steps in place of its three simulation calls (`race_world::SimSteps`) |
 | `itc_recomp/src/vehicle/vehicle.cpp` | `VehicleSimStep` (one step of any length), `DeltaSubsteps`, the latched input edges, the status snapshot and update once a tick |
 | `itc_recomp/src/car_physics/step_scale.h` | `DeltaStepScope`, `DeltaStep()`, `StepScale()`, `SubstepScale()`, `DeltaStepState`, the collision world's shares |
@@ -190,43 +189,13 @@ their own. Each is behind `DeltaTimeOn()`:
   stepped, the overlays record with this pass's camera passes
   (`SimStep_CurrentCameraPasses`). The marker above opponents is moved by
   its car's movement since the logic pass, then put back.
-- **The light trails** (`ParticlesB`, the red streaks from the rear
-  lights; `race_overlays/light_trails.{h,cpp}`): they emit and step on
-  every race pass, logic and render-only, from a ring of their own per
-  effect (host memory, no fixed size: about 15 ticks' worth of passes, 72
-  particles at 144 fps), and `ParticlesB::Record` draws that ring instead of
-  the game's, in sprite lists of 500 when it's longer. The game's emit (`UpdateParticlesB`) and
-  update (`ParticlesB::Update`) only note that they ran this tick, so the
-  game's gates (the overlays' update, the light's model point, the debug
-  switch) still decide whether the trail emits and ages; the game's ring
-  stays empty and no game `rand` is drawn.
-  - Each pass that simulated time (`SimStep_PassDelta`, its share of a tick
-    s = delta × 30), in the race overlays' handler (`sub_8215DEA0`) after
-    the update and before the recording: every particle ages by s, those
-    past the table's life (15 ticks, 0.5 s) are dropped (before the emit,
-    so an emit is never declined), all move by the light's motion a tick ×
-    the game's speed factor (0.70 + size × |motion|, at most 0.95) × s, and
-    one particle is emitted at the light's point now (`LampPointNow`), with
-    the game's jitter and texture picks. The trail is a continuous streak
-    whose front is on the light; a particle of age a sits a × (1 − speed) ×
-    the motion a tick behind it, the original's length and spacing.
-  - Each emit stands for its share of a tick: its alpha follows its
-    continuous age (the most, then down in a line over the fade's ticks),
-    so it changes every pass, scaled so a life sums to the 30 fps trail's
-    byte-ticks, × s, with a fixed dither per particle so the small bytes
-    keep their mean. The blend is alpha over
-    (SrcAlpha / InvSrcAlpha, mode 1); with the trail's bytes of 1 to 4 a
-    linear sum is within half a percent of the 30 fps trail's opacity. The
-    size grows with the continuous age.
-  - Its random draws come from its own generator per trail (the game's LCG
-    on its own seed, reseeded at a reset), so the game's sequence doesn't
-    depend on the frame rate.
-  - Below 30 fps (a share over 1, at most 2) a pass emits two particles,
-    the earlier placed where the light's line had it. Every pass emits, at
-    any frame rate (no folding; about 650 particles at 1,300 fps). A light moving more than 15 m a tick restarts the
-    trail. Paused, the handler doesn't run, so the trail holds.
-  - Emptied at `ParticlesB::Reset`, every trail at a mode change and at
-    `SimStep_ResetForReplay`; forgotten at the effect's destructor.
+- **The light trails** (`ParticlesB`, the head and tail lights' particles):
+  each particle is moved by its velocity × the tick's share simulated so
+  far (`SimStep_TickFraction`). Sizes and fades are taken that share
+  further. A head is added where the next tick's particle will appear, from
+  the lamp's point now (`race_overlays::LampPointNow`), so the trail
+  doesn't pop. Everything is put back after recording. No emission, `rand`
+  call or counter runs on render-only passes.
 - **The glow's history** (`post_effects/record.cpp`, `GlowRecord`): the
   bloom's afterimage, blended over the bright pass by the tick's weight w
   (history = w × history + (1 − w) × current), was written back only when
@@ -334,7 +303,7 @@ record.
 | `--max_fps` | 0 (`itc.toml`: 144) | Frame cap; 0 is unlimited; set to 30 at start-up without `--delta_time` |
 | `--log_fps` | false | fps, ticks/s, late ticks and grid restarts, once a second |
 | `--log_sim_steps` | false | Once a second: passes, mean delta and steps by pass type, skipped passes, and the last 6 passes with the followed car's position |
-| `--log_light_trails` | false | The first car's light trail on every race pass (with the flag: its ring's count, the front's gap to the light, the share, the summed alpha bytes; without: the game's ring once a tick) and a summary once a second |
+| `--log_light_trails` | false | The first car's trail head on every race pass |
 | `--log_cutscene_motion` | false | One line a pass during views 3 and 5 (shot, time, camera moved or not, the cars' positions) |
 | `--log_camera_stick` | false | Each change of the stick read now, with the pass type, the view and the tick's record |
 | `--log_replay_steps` | false | Delta time replays: recording and playback starts, dropouts, mismatches, and positions at fixed ticks in the race and in the replay |
@@ -388,7 +357,7 @@ record.
   once per pass, so they're tighter at high frame rates. (Its follow share,
   `ChaseCamera::Follow`'s blend toward the car's turn, is scaled by the
   pass's time: see "The draw side and the fixes".) The TV view's shot change can fall on a render-only pass.
-- The marker is moved by translation only. The light
+- The marker and the light trails are moved by translation only. The light
   sprites (`UpdateLightSprites`, never seen in play), the skid-mark trails
   and the exhaust particles keep their tick positions.
 - The glow's and screen objects' speed follow (`RaceScene::Update`: the

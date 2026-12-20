@@ -45,13 +45,8 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
     const Attribute* attributes = billboard ? kInstanceAttributes : kAttributes;
     for (uint32_t location = 0; location < std::size(kAttributes); location++) {
       if (p.attributes & (1u << location)) {
-        gpu::Format format = attributes[location].format;
-        // The light trails: the color word as the gray and the alpha, 16 bits each.
-        if (variant == draws::sprites::kProgramTrail && location == 1) {
-          format = gpu::Format::kR16G16Unorm;
-        }
         program.vertex.attributes.push_back(
-            {location, 0, format, attributes[location].offset});
+            {location, 0, attributes[location].format, attributes[location].offset});
       }
     }
     return true;
