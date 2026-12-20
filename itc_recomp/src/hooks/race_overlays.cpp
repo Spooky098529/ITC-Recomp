@@ -216,7 +216,19 @@ ITC_OVERLAY_SET(8211E9F0, LightSpriteReset(ctx.r3.u32))
 ITC_OVERLAY_SET(8211F430, ModelSpriteReset(ctx.r3.u32))
 ITC_OVERLAY_SET(82123A00, SpriteResetStyle2(ctx.r3.u32))
 ITC_OVERLAY_SET(82129498, TrailReset(ctx.r3.u32))
-ITC_OVERLAY_SET(8212C0E8, ParticlesCReset(ctx.r3.u32))
+ITC_OVERLAY_SET(8212C0E8, ParticlesCReset(ParticlesCOf(ctx.r3.u32)))
+// ParticlesC::Init (slot 6): r3 = the effect, r4 = the set-up, r5 = the
+// capacity; r3 left as it came (CarOverlays::CreateChildren doesn't read it).
+ITC_OVERLAY_SET(8212C0C0, ParticlesCInit(ParticlesCOf(ctx.r3.u32), ctx.r4.u32, ctx.r5.u32))
+// ParticlesC::~ParticlesC (slot 0): r3 = the effect, r4 bit 0 = free it
+// (through its handle); returns r3.
+ITC_NATIVE_ENTRY(8212CB70, ITC_FLAG(native_race_overlays)) {
+  ctx.fpscr.disableFlushMode();
+  ParticlesCDestruct(ParticlesCOf(ctx.r3.u32));
+  if ((ctx.r4.u32 & 1) != 0) {
+    schema::ParticlesC(ctx.r3.u32).Delete();
+  }
+}
 ITC_OVERLAY_SET(8212CC38, MarkerReset(ctx.r3.u32))
 ITC_OVERLAY_SET(8212D6E0, SparksReset(ctx.r3.u32))
 // SmokeEmitter::Reset, Smoke::InRegion and ParticlesB::ResetEntry have no
@@ -239,7 +251,7 @@ ITC_OVERLAY_SET(8212A140, TrailConstruct(ctx.r3.u32))
 // Smoke::Smoke: SmokeEmitter::SmokeEmitter, which only it calls, is done by
 // its plain C++ (that one has no adapter).
 ITC_OVERLAY_SET(8212B2E8, SmokeConstruct(ctx.r3.u32))
-ITC_OVERLAY_SET(8212CAF8, ParticlesCConstruct(ctx.r3.u32))
+ITC_OVERLAY_SET(8212CAF8, ParticlesCConstruct(ParticlesCOf(ctx.r3.u32)))
 ITC_OVERLAY_SET(8212D620, MarkerConstruct(ctx.r3.u32))
 ITC_OVERLAY_SET(8212E9A0, SparksConstruct(ctx.r3.u32))
 // ParticlesB::ParticlesB: Particle::Particle, through the array helper, is
@@ -293,17 +305,12 @@ ITC_NATIVE_ENTRY(8212B748, ITC_FLAG(native_race_overlays)) {
   }
 }
 
-// ParticlesC::Update (its vtable's slot 4, so the adapter stays while the
-// update loop calling it is recompiled): r3 = the effect, left as the
-// original leaves it. rand is called as plain C++. Where the native version
-// declines (a capacity of 0, where the original traps), the original runs.
+// ParticlesC::Update (its vtable's slot 4): r3 = the effect's handle, left
+// as the original leaves it. rand is called as plain C++.
 ITC_NATIVE_ENTRY(8212C2F0, ITC_FLAG(native_race_overlays)) {
   ctx.fpscr.disableFlushMode();
   uint32_t r3 = ctx.r3.u32;
-  if (!ParticlesCUpdate(ctx.r3.u32, &r3)) {
-    lifted::original::c8212C2F0(ctx);
-    return;
-  }
+  ParticlesCUpdate(ParticlesCOf(ctx.r3.u32), &r3);
   ctx.r3.u64 = r3;
 }
 

@@ -52,6 +52,7 @@ ITC_FLAG_BOOL(log_overlay_records, false, "ITC",
 #include <climits>
 #include <cstddef>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <initializer_list>
@@ -60,7 +61,22 @@ namespace race_overlays {
 
 using G = schema::RaceOverlaysGlobals;
 
+schema::ParticlesCData* ParticlesCOf(uint32_t handle) {
+  schema::ParticlesCData* c = schema::ParticlesC(handle).direct();
+  if (c == nullptr) [[unlikely]] {
+    ITC_LOG_ERROR("race overlays: {:08X} is no ParticlesC host object", handle);
+    std::abort();
+  }
+  return c;
+}
+
 namespace {
+
+// ParticlesC's entries (the host struct's bytes laid out as its entries).
+schema::ParticlesCEntryData* ParticlesCEntries(schema::ParticlesCData* c) {
+  static_assert(sizeof(c->entries) == kParticlesCSlots * sizeof(schema::ParticlesCEntryData));
+  return reinterpret_cast<schema::ParticlesCEntryData*>(c->entries);
+}
 
 constexpr uint32_t kWheelBytes = schema::VehicleWheel::kSize;
 
@@ -441,11 +457,13 @@ void ParticlesBSetPosition(uint32_t effect, uint32_t position) {
   CopyVector(position, schema::ParticlesB(effect).position_address());
 }
 
-void ParticlesCSetPosition(uint32_t effect, uint32_t position, double speed) {
+void ParticlesCSetPosition(schema::ParticlesCData* c, const float position[4], double speed) {
   ITC_NATIVE_RUNNING("sub_8212C6A8 ParticlesC::SetPosition");
-  const schema::ParticlesC c(effect);
-  CopyVector(position, c.position_address());
-  c.set_speed(float(speed));
+  c->position_x = position[0];
+  c->position_y = position[1];
+  c->position_z = position[2];
+  c->position_w = position[3];
+  c->speed = float(speed);
 }
 
 void SparksSetPosition(uint32_t sparks, uint32_t position) {
@@ -790,50 +808,39 @@ float Difference(double a, double b) {
 
 }  // namespace
 
-uint32_t ParticlesCEmit(uint32_t effect, uint32_t position) {
+uint32_t ParticlesCEmit(schema::ParticlesCData* c, const float position[4]) {
   ITC_NATIVE_RUNNING("sub_8212C1C0 ParticlesC::Emit");
-  const schema::ParticlesC c(effect);
-  const uint32_t capacity = c.capacity();
-  const uint32_t count = c.count();
-  const schema::OverlayParams table = c.params();
-  if (!(capacity > count)) {
+  if (!(c->capacity > c->count)) {
     return 0;
   }
-  const uint32_t one = guest::LoadU32(G::one_address());
-  const schema::ParticlesCEntry entry(c.entries_address() + (c.newest() << 7));
-  // The doublewords copied as the original's ld and std, in its order.
-  StoreU64(entry.position_address(), LoadU64(position + 0));
-  StoreU64(entry.position_address() + 8, LoadU64(position + 8));
-  StoreU64(entry.origin_address(), LoadU64(c.position_address()));
-  StoreU64(entry.origin_address() + 8, LoadU64(c.position_address() + 8));
-  const float dx = Difference(guest::LoadFloat(position + 0),
-                              guest::LoadFloat(c.position_address()));
-  const float dy = Difference(guest::LoadFloat(position + 4),
-                              guest::LoadFloat(c.position_address() + 4));
-  const float dz = Difference(guest::LoadFloat(position + 8),
-                              guest::LoadFloat(c.position_address() + 8));
-  guest::StoreFloat(entry.velocity_address(), dx);
-  guest::StoreFloat(entry.velocity_address() + 4, dy);
-  guest::StoreFloat(entry.velocity_address() + 8, dz);
-  guest::StoreU32(entry.velocity_address() + 12, one);
-  entry.set_life(table.life());
-  CopyFloat(table.size_address(), entry.size_address());
-  const uint32_t alpha = guest::LoadU32(table.alpha_address());
-  entry.set_unknown_112(0);
-  guest::StoreU32(entry.alpha_address(), alpha);
-  const int32_t alpha_int = Fctiwz(double(std::bit_cast<float>(alpha)));
-  entry.set_shown(1);
-  entry.set_green(0);
-  entry.set_blue(0);
-  entry.set_red(255);
-  entry.set_alpha_int(uint32_t(alpha_int));
-  // The head moves on (divwu, then the remainder) and the count goes up.
-  const uint32_t next = c.newest() + 1;
-  const uint32_t size = c.capacity();
-  const uint32_t added = c.count() + 1;
-  const uint32_t quotient = size ? next / size : 0;
-  c.set_count(added);
-  c.set_newest(next - quotient * size);
+  const schema::OverlayParams table(c->params);
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  schema::ParticlesCEntryData& entry = ParticlesCEntries(c)[c->newest];
+  entry.position_x = position[0];
+  entry.position_y = position[1];
+  entry.position_z = position[2];
+  entry.position_w = position[3];
+  entry.origin_x = c->position_x;
+  entry.origin_y = c->position_y;
+  entry.origin_z = c->position_z;
+  entry.origin_w = c->position_w;
+  entry.velocity_x = Difference(position[0], c->position_x);
+  entry.velocity_y = Difference(position[1], c->position_y);
+  entry.velocity_z = Difference(position[2], c->position_z);
+  entry.velocity_w = one;
+  entry.life = table.life();
+  entry.size = std::bit_cast<float>(guest::LoadU32(table.size_address()));
+  entry.unknown_112 = 0;
+  entry.alpha = std::bit_cast<float>(guest::LoadU32(table.alpha_address()));
+  entry.shown = 1;
+  entry.green = 0;
+  entry.blue = 0;
+  entry.red = 255;
+  entry.alpha_int = uint32_t(Fctiwz(double(entry.alpha)));
+  // The head moves on (modulo the capacity, which is above the count, so
+  // not 0) and the count goes up.
+  c->count++;
+  c->newest = (c->newest + 1) % c->capacity;
   return 1;
 }
 
@@ -2471,16 +2478,45 @@ void ParticlesBResetEntry(uint32_t entry) {
                {116, '1'}, {128, 'v'}, {144, 'v'}, {160, '0'}, {164, '0'}});
 }
 
-void ParticlesCReset(uint32_t particles) {
+void ParticlesCReset(schema::ParticlesCData* c) {
   ITC_NATIVE_RUNNING("sub_8212C0E8 ParticlesC::Reset");
-  const schema::ParticlesC self(particles);
-  ApplyStores(particles, {{2704, 'z'}, {2688, '0'}, {2692, '0'}, {2696, '0'}, {2672, 'v'}});
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.entries_address() + 128 * i,
-                {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {80, '0'}, {84, '0'},
-                 {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'}, {108, '0'}, {96, '0'},
-                 {112, '0'}});
+  // The game's 0.0 and 1.0 words (as the original stores them).
+  const float zero = std::bit_cast<float>(guest::LoadU32(G::zero_address()));
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  c->speed = zero;
+  c->oldest = 0;
+  c->newest = 0;
+  c->count = 0;
+  c->position_x = zero;
+  c->position_y = zero;
+  c->position_z = zero;
+  c->position_w = one;
+  const float unit[4] = {zero, zero, zero, one};
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < c->capacity; i++) {
+    schema::ParticlesCEntryData& e = entries[i];
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&e);
+    for (size_t at : {offsetof(schema::ParticlesCEntryData, position_x),
+                      offsetof(schema::ParticlesCEntryData, origin_x),
+                      offsetof(schema::ParticlesCEntryData, velocity_x),
+                      offsetof(schema::ParticlesCEntryData, right_x),
+                      offsetof(schema::ParticlesCEntryData, up_x)}) {
+      std::memcpy(bytes + at, unit, sizeof(unit));
+    }
+    e.red = 0;
+    e.green = 0;
+    e.blue = 0;
+    e.alpha_int = 1;
+    e.size = zero;
+    e.alpha = zero;
+    e.life = 0;
+    e.shown = 0;
+    e.unknown_112 = 0;
   }
+}
+
+void ParticlesCReset(uint32_t handle) {
+  ParticlesCReset(ParticlesCOf(handle));
 }
 
 void MarkerReset(uint32_t marker) {
@@ -2700,15 +2736,41 @@ void SmokeConstruct(uint32_t smoke) {
   ApplyStores(smoke, {{32556, 'o'}, {32572, 'o'}, {32588, 'o'}, {32604, 'o'}, {32620, 'o'}});
 }
 
-void ParticlesCConstruct(uint32_t particles) {
+void ParticlesCConstruct(schema::ParticlesCData* c) {
   ITC_NATIVE_RUNNING("sub_8212CAF8 ParticlesC::ParticlesC");
-  const schema::ParticlesC self(particles);
-  ConstructOverlay(particles, schema::ParticlesC::kVtable);
-  for (uint32_t i = 0; i < 20; i++) {
-    ApplyStores(self.entries_address() + 128 * i,
-                {{12, 'o'}, {28, 'o'}, {44, 'o'}, {60, 'o'}, {76, 'o'}});
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  c->vtable = schema::Overlay::kVtable;
+  c->vtable = schema::ParticlesC::kVtable;
+  // The game's object had 20 entries; every slot is set the same.
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < kParticlesCSlots; i++) {
+    schema::ParticlesCEntryData& e = entries[i];
+    e.right_w = one;
+    e.up_w = one;
+    e.velocity_w = one;
+    e.position_w = one;
+    e.origin_w = one;
   }
-  ApplyStores(particles, {{2684, 'o'}});
+  c->position_w = one;
+}
+
+void ParticlesCInit(schema::ParticlesCData* c, uint32_t setup, uint32_t capacity) {
+  ITC_NATIVE_RUNNING("sub_8212C0C0 ParticlesC::Init");
+  if (capacity > kParticlesCSlots) [[unlikely]] {
+    ITC_LOG_ERROR("race overlays: ParticlesC::Init asked for {} entries, room for {}",
+                  capacity, kParticlesCSlots);
+    capacity = kParticlesCSlots;
+  }
+  c->capacity = capacity;
+  c->params = guest::LoadU32(setup + 8);
+  // The original's tail call through the vtable's slot 3 (ParticlesC::Reset).
+  ParticlesCReset(c);
+}
+
+void ParticlesCDestruct(schema::ParticlesCData* c) {
+  ITC_NATIVE_RUNNING("sub_8212CB70 ParticlesC::~ParticlesC");
+  c->vtable = schema::ParticlesC::kVtable;
+  c->vtable = schema::Overlay::kVtable;
 }
 
 void MarkerConstruct(uint32_t marker) {
@@ -3092,121 +3154,111 @@ bool ParticlesBUpdate(uint32_t effect) {
 
 namespace race_overlays {
 
-bool ParticlesCUpdate(uint32_t effect, uint32_t* r3) {
+void ParticlesCUpdate(schema::ParticlesCData* self, uint32_t* r3) {
   ITC_NATIVE_RUNNING("sub_8212C2F0 ParticlesC::Update");
   // --car_light_trails off: nothing emitted, nothing to age.
   if (!ITC_FLAG(car_light_trails)) {
-    return true;
+    return;
   }
-  const schema::ParticlesC self(effect);
-  const int32_t count = int32_t(self.count());
-  const schema::OverlayParams table = self.params();
-  if (count == 0) {
-    return true;
+  const int32_t count = int32_t(self->count);
+  // The capacity is above 0 whenever there's an entry (Emit needs it above
+  // the count), so the original's divisions by it can't trap here.
+  if (count == 0 || self->capacity == 0) {
+    return;
   }
-  // The capacity is read again for each division, but nothing here writes
-  // it (the entries' fields stay off the effect's own).
-  if (self.capacity() == 0) {
-    return false;
-  }
-  auto entry_at = [&](uint32_t i) { return self.entries_address() + (i << 7); };
+  const schema::OverlayParams table(self->params);
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(self);
   const double zero = G::zero();
   const double one = G::one();
-  const uint32_t zero_word = guest::LoadU32(G::zero_address());
+  const float zero_float = std::bit_cast<float>(guest::LoadU32(G::zero_address()));
   const uint32_t one_word = std::bit_cast<uint32_t>(float(one));
+  // The parameter table (in the image, unchanging).
+  const uint32_t fade_ticks = table.fade_ticks();
+  const float brightest = std::bit_cast<float>(guest::LoadU32(table.alpha_address()));
+  const float size = table.size();
 
   // Each entry from the oldest ages and fades, and its brightness gets a
   // random 0 to 2 added.
-  uint32_t index = self.oldest();
+  uint32_t index = self->oldest;
   if (count > 0) {
     const double speed_scale = G::particles_c_speed_scale();
     for (int32_t left = count; left > 0; left--) {
-      const schema::ParticlesCEntry entry(entry_at(index));
-      const int32_t life_left = int32_t(entry.life() - 1);
-      entry.set_life(uint32_t(life_left));
-      if (life_left < 0) {
-        entry.set_life(0);
+      schema::ParticlesCEntryData& entry = entries[index];
+      const int32_t life_left = int32_t(entry.life - 1);
+      entry.life = life_left < 0 ? 0 : uint32_t(life_left);
+      if (!(int32_t(entry.life) > 0)) {
+        entry.shown = 0;
+        self->count = self->count - 1;
+        self->oldest = (self->oldest + 1) % self->capacity;
       }
-      if (!(int32_t(entry.life()) > 0)) {
-        entry.set_shown(0);
-        const uint32_t next = self.oldest() + 1;
-        const uint32_t capacity = self.capacity();
-        const uint32_t remaining = self.count() - 1;
-        self.set_count(remaining);
-        self.set_oldest(next % capacity);
-      }
-      const uint32_t fade_ticks = table.fade_ticks();
-      const uint32_t brightest_word = guest::LoadU32(table.alpha_address());
-      double brightness = std::bit_cast<float>(brightest_word);
-      const uint32_t life = entry.life();
-      uint32_t brightness_word = brightest_word;
+      double brightness = brightest;
+      const uint32_t life = entry.life;
+      float alpha = brightest;
       if (fade_ticks > life) {
         double fade = float(one / double(FloatOf(int64_t(fade_ticks))));
         fade = float(fade * double(FloatOf(int64_t(int32_t(life)))));
         brightness = float(fade * brightness);
-        brightness_word = std::bit_cast<uint32_t>(float(brightness));
+        alpha = float(brightness);
       }
-      guest::StoreU32(entry.alpha_address(), brightness_word);
       if (brightness < zero) {
-        guest::StoreU32(entry.alpha_address(), zero_word);
+        alpha = zero_float;
       }
-      const uint32_t most_word = guest::LoadU32(table.alpha_address());
-      if (double(std::bit_cast<float>(most_word)) < double(entry.alpha())) {
-        guest::StoreU32(entry.alpha_address(), most_word);
+      if (double(brightest) < double(alpha)) {
+        alpha = brightest;
       }
-      double speed = float(double(self.speed()) * speed_scale);
+      double speed = float(double(self->speed) * speed_scale);
       if (speed > one) {
         speed = one;
       }
-      entry.set_alpha(float(double(entry.alpha()) * speed));
+      alpha = float(double(alpha) * speed);
       const int32_t drawn = int32_t(Rand());
       *r3 = uint32_t(drawn);
       const double added = FloatOf(int64_t(drawn % 3));
-      const float shown = float(added + double(entry.alpha()));
-      entry.set_alpha(shown);
-      entry.set_alpha_int(uint32_t(Fctiwz(double(shown))));
-      index = (index + 1) % self.capacity();
+      alpha = float(added + double(alpha));
+      entry.alpha = alpha;
+      entry.alpha_int = uint32_t(Fctiwz(double(alpha)));
+      index = (index + 1) % self->capacity;
     }
   }
 
-  // The newest entry takes the effect's position (+2,672), and each entry
-  // before it, from the newest back, is pulled to within the effect's speed
-  // (+2,704) times the table's +4 times a scale of the one after it.
-  const int32_t pulls = int32_t(self.count() - 1);
-  uint32_t capacity = self.capacity();
-  uint32_t after = (self.newest() + capacity - 1) % capacity;
+  // The newest entry takes the effect's position, and each entry before it,
+  // from the newest back, is pulled to within the effect's speed times the
+  // table's size times a scale of the one after it.
+  const int32_t pulls = int32_t(self->count - 1);
+  const uint32_t capacity = self->capacity;
+  uint32_t after = (self->newest + capacity - 1) % capacity;
   uint32_t before = (capacity + after - 1) % capacity;
   {
-    const uint32_t to = schema::ParticlesCEntry(entry_at(after)).position_address();
-    guest::StoreU32(to + 0, guest::LoadU32(self.position_address() + 0));
-    guest::StoreU32(to + 4, guest::LoadU32(self.position_address() + 4));
-    guest::StoreU32(to + 8, guest::LoadU32(self.position_address() + 8));
-    guest::StoreU32(to + 12, guest::LoadU32(self.position_address() + 12));
+    schema::ParticlesCEntryData& to = entries[after];
+    to.position_x = self->position_x;
+    to.position_y = self->position_y;
+    to.position_z = self->position_z;
+    to.position_w = self->position_w;
   }
   if (!(pulls > 0)) {
-    return true;
+    return;
   }
   const double pull_scale = G::particles_c_pull_scale();
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
+  auto bits = [](float f) { return std::bit_cast<uint32_t>(f); };
   for (int32_t left = pulls; left > 0; left--) {
-    const uint32_t a = schema::ParticlesCEntry(entry_at(after)).position_address();
-    const uint32_t b = schema::ParticlesCEntry(entry_at(before)).position_address();
-    const double ay = guest::LoadFloat(a + 4);
-    const float dx = Difference(guest::LoadFloat(a + 0), guest::LoadFloat(b + 0));
-    const float dy = Difference(ay, guest::LoadFloat(b + 4));
-    const float dz = Difference(guest::LoadFloat(a + 8), guest::LoadFloat(b + 8));
-    auto bits = [](float f) { return std::bit_cast<uint32_t>(f); };
+    const schema::ParticlesCEntryData& a = entries[after];
+    schema::ParticlesCEntryData& b = entries[before];
+    const double ax = a.position_x;
+    const double ay = a.position_y;
+    const double az = a.position_z;
+    const float dx = Difference(ax, b.position_x);
+    const float dy = Difference(ay, b.position_y);
+    const float dz = Difference(az, b.position_z);
     const simde__m128 apart = VectorOf(bits(dx), bits(dy), bits(dz), one_word);
     const simde__m128 length = Flushing(csr, flushing, Length, apart);
     const double distance = std::bit_cast<float>(WordOf(length, 0));
     if (!(distance == zero)) {
-      double most = float(double(self.speed()) * pull_scale);
-      most = float(most * double(table.size()));
-      const double ax = guest::LoadFloat(a + 0);
-      const double az = guest::LoadFloat(a + 8);
+      double most = float(double(self->speed) * pull_scale);
+      most = float(most * double(size));
       const uint32_t ratio = bits(float(most / distance));
-      const simde__m128 ratios = VectorOf(ratio, ratio, ratio, zero_word);
+      const simde__m128 ratios = VectorOf(ratio, ratio, ratio, bits(zero_float));
       // vmulfp with the difference's NaN kept where both are NaNs (the
       // translated code's mulps keeps its first operand's, seen in the
       // disassembly; the compiler may swap a plain mulps's operands).
@@ -3215,19 +3267,14 @@ bool ParticlesCUpdate(uint32_t effect, uint32_t* r3) {
       const simde__m128 quieted =
           simde_mm_or_ps(apart, simde_mm_castsi128_ps(simde_mm_set1_epi32(0x00400000)));
       const simde__m128 back = simde_mm_blendv_ps(product, quieted, apart_nan);
-      guest::StoreFloat(b + 0,
-                        Difference(ax, double(std::bit_cast<float>(WordOf(back, 0)))));
-      guest::StoreFloat(b + 4,
-                        Difference(ay, double(std::bit_cast<float>(WordOf(back, 1)))));
-      guest::StoreFloat(b + 8,
-                        Difference(az, double(std::bit_cast<float>(WordOf(back, 2)))));
-      guest::StoreU32(b + 12, one_word);
+      b.position_x = Difference(ax, double(std::bit_cast<float>(WordOf(back, 0))));
+      b.position_y = Difference(ay, double(std::bit_cast<float>(WordOf(back, 1))));
+      b.position_z = Difference(az, double(std::bit_cast<float>(WordOf(back, 2))));
+      b.position_w = std::bit_cast<float>(one_word);
     }
-    capacity = self.capacity();
     after = (capacity + after - 1) % capacity;
     before = (capacity + after - 1) % capacity;
   }
-  return true;
 }
 
 }  // namespace race_overlays
@@ -3624,7 +3671,7 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
           o = {object, f};
           break;
         }
-        o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
+        o = ParticlesCRecord(frame, r13, ParticlesCOf(object), uint32_t(pass), r7, r8, f);
         break;
       case 0x82129A08:  // Trail::Record
         o = updates::TrailRecord(frame, r13, object, pass, r6, r7, f);
@@ -4424,6 +4471,190 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
   return r3;
 }
 
+namespace {
+
+// A host vector (x, y, z, w as floats) in the lifted code's lane order (x
+// in the top lane, as VectorOf and PlainWindow::LoadV hold a guest vector),
+// and back.
+simde__m128 LoadHostVector(const void* p) {
+  const simde__m128 v = simde_mm_loadu_ps(static_cast<const float*>(p));
+  return simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+}
+void StoreHostVector(void* p, simde__m128 v) {
+  simde_mm_storeu_ps(static_cast<float*>(p), simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(0, 1, 2, 3)));
+}
+
+}  // namespace
+
+lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, schema::ParticlesCData* c,
+                                uint32_t pass, uint64_t r7, uint64_t r8, double f1) {
+  ITC_NATIVE_RUNNING("sub_8212C6D0 ParticlesC::Record");
+  // The original's 68,368-byte frame on the game's stack (its back chain at
+  // +0): the sprite list at +176 (500 sprites: corners from list +80, 64
+  // bytes a sprite; colors from +32,080; the two texture coordinate choices
+  // from +64,080 and +66,080; the count at +0x109F0, the texture at
+  // +0x109F4, the blend kind at +68). Its other words are scratch nothing
+  // reads afterwards.
+  constexpr uint32_t kFrame = 68368;
+  const uint32_t sp = uint32_t(r1) - kFrame;
+  const uint64_t frame = (r1 & 0xFFFFFFFF00000000ull) | sp;
+  const PlainWindow stack(sp, kFrame);
+  stack.SetU32(sp, uint32_t(r1));
+  const uint32_t list = sp + 176;
+  // The pass's camera (592-byte records from 0x826BAC00), its direction at
+  // +464.
+  const uint64_t camera = uint64_t(int64_t(int32_t(0x826BAC00u))) + uint64_t(pass) * 592;
+  const uint32_t direction_at = uint32_t(camera) + 464;
+
+  // SpriteList::Reset (sub_821298C0) as its entry runs it: the scalar float
+  // mode, the list reset.
+  lifted::ScalarFloatMode();
+  sprites::ResetSprites(list, sprites::kListCorners);
+  stack.SetU32(list + 0x109F0, 0);
+  stack.SetU32(list + 0x109F4, guest::LoadU32(c->texture));
+  stack.SetU32(list + 68, 2);
+
+  // The registers the original leaves for SpriteList::Draw (r6 to r9, f1),
+  // passed on as they are.
+  uint64_t r6 = 0;
+  uint64_t r9 = uint64_t(pass) * 592;
+  uint32_t drawn = 0;
+  const int32_t count = int32_t(c->count);
+  if (count > 0) {
+    r8 = uint64_t(int64_t(int32_t(0x82000000u)));
+    r9 = r8;
+    r7 = frame + 66256;
+    const PlainWindow camera_window(direction_at, 16);
+    lifted::ScalarFloatMode();
+    const double scale = G::half();
+    const double one = G::one();
+    const double zero = G::zero();
+    const uint32_t zero_word = std::bit_cast<uint32_t>(float(zero));
+    const uint32_t one_word = std::bit_cast<uint32_t>(float(one));
+    schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+    uint32_t index = c->oldest;
+    for (;;) {
+      schema::ParticlesCEntryData& e = entries[index];
+      if (e.shown != 0) {
+        r9 = camera + 464;
+        // The entry's axes facing the pass's camera: right = the camera's
+        // direction crossed with (0, 1, 0), up = right crossed with the
+        // direction, each sized by the entry's size; kept as they were when
+        // the direction is 0 long.
+        simde__m128 v0 = AsPs(camera_window.LoadV(direction_at));
+        lifted::VectorFloatMode();
+        simde__m128 v10 = Half();
+        simde__m128 v13 = Dot3(v0, v0);
+        simde__m128 v11 = RootOf(v13, v10);
+        lifted::ScalarFloatMode();
+        const double length = std::bit_cast<float>(WordOf(v11, 0));
+        if (!lifted::CompareFloat(length, zero).eq) {
+          lifted::VectorFloatMode();
+          v10 = Half();
+          lifted::ScalarFloatMode();
+          double size = e.size;
+          v13 = VectorOf(zero_word, one_word, zero_word, zero_word);
+          simde__m128 v12 = Perm135(v13);
+          v11 = Perm99(v13);
+          v13 = Perm99(v0);
+          v0 = Perm135(v0);
+          lifted::VectorFloatMode();
+          v13 = simde_mm_mul_ps(v13, v12);
+          v13 = NegMulSub(v0, v11, v13);
+          v0 = Dot3(v13, v13);
+          v11 = RootOf(v0, v10);
+          v10 = Half();
+          lifted::ScalarFloatMode();
+          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
+          const uint32_t right_scale = std::bit_cast<uint32_t>(float(size));
+          v0 = VectorOf(right_scale, right_scale, right_scale, zero_word);
+          lifted::VectorFloatMode();
+          v0 = simde_mm_mul_ps(v13, v0);
+          StoreHostVector(&e.right_x, v0);
+          v12 = Perm99(v0);
+          v13 = AsPs(camera_window.LoadV(direction_at));
+          v11 = Perm135(v0);
+          v0 = Perm135(v13);
+          v13 = Perm99(v13);
+          v0 = simde_mm_mul_ps(v12, v0);
+          v0 = NegMulSub(v11, v13, v0);
+          v12 = v0;
+          v0 = Dot3(v12, v12);
+          lifted::ScalarFloatMode();
+          size = e.size;
+          lifted::VectorFloatMode();
+          v11 = RootOf(v0, v10);
+          lifted::ScalarFloatMode();
+          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
+          const uint32_t up_scale = std::bit_cast<uint32_t>(float(size));
+          v0 = VectorOf(up_scale, up_scale, up_scale, zero_word);
+          lifted::VectorFloatMode();
+          v0 = simde_mm_mul_ps(v12, v0);
+          StoreHostVector(&e.up_x, v0);
+        }
+        // The quad: corners position - right - up, position + right - up,
+        // then those two plus up (right and up times the game's 0.5 where
+        // the original scales them, up whole in the last two), w 1.0, in the list.
+        lifted::ScalarFloatMode();
+        drawn++;
+        const double rx = float(double(e.right_x) * scale);
+        const double ry = float(double(e.right_y) * scale);
+        const double rz = float(double(e.right_z) * scale);
+        const double ux = e.up_x, uy = e.up_y, uz = e.up_z;
+        const double usx = float(ux * scale);
+        const double usy = float(uy * scale);
+        const double usz = float(uz * scale);
+        const double px = e.position_x, py = e.position_y, pz = e.position_z;
+        const double c0x = float(double(float(px - rx)) - usx);
+        const double c0y = float(double(float(py - ry)) - usy);
+        const double c0z = float(double(float(pz - rz)) - usz);
+        const double plus_z = float(pz + rz);
+        const double c1x = float(double(float(px + rx)) - usx);
+        const double c1y = float(double(float(py + ry)) - usy);
+        const double c1z = float(plus_z - usz);
+        f1 = plus_z;
+        const uint32_t corners = list + 80 + 64 * (drawn - 1);
+        const double quad[4][3] = {{c0x, c0y, c0z},
+                                   {c1x, c1y, c1z},
+                                   {float(c0x + ux), float(c0y + uy), float(c0z + uz)},
+                                   {float(ux + c1x), float(uy + c1y), float(uz + c1z)}};
+        for (uint32_t k = 0; k < 4; k++) {
+          stack.SetF(corners + 16 * k + 0, quad[k][0]);
+          stack.SetF(corners + 16 * k + 4, quad[k][1]);
+          stack.SetF(corners + 16 * k + 8, quad[k][2]);
+          stack.SetF(corners + 16 * k + 12, one);
+        }
+        // The color (red, green, blue, alpha_int) at each corner.
+        const uint32_t colors = list + 32080 + 64 * (drawn - 1);
+        for (uint32_t k = 0; k < 4; k++) {
+          stack.SetU32(colors + 16 * k + 0, e.red);
+          stack.SetU32(colors + 16 * k + 4, e.green);
+          stack.SetU32(colors + 16 * k + 8, e.blue);
+          stack.SetU32(colors + 16 * k + 12, e.alpha_int);
+        }
+        r9 = e.alpha_int;
+        stack.SetU32(list + 64080 + 4 * (drawn - 1), 4);
+        stack.SetU32(list + 66080 + 4 * (drawn - 1), 0);
+        r7 += 4;
+        if (drawn > 499) {
+          break;
+        }
+      }
+      // The next entry, wrapping after the capacity's last.
+      index = index == c->capacity - 1 ? 0 : index + 1;
+      r6++;
+      if (!(int32_t(r6) < int32_t(c->count))) {
+        break;
+      }
+    }
+  }
+  // The list's count, then the layer (Overlay::LayerFor, sub_82126630) and
+  // the list's draw (SpriteList::Draw, sub_821292B0, its native form).
+  stack.SetU32(list + 0x109F0, drawn);
+  const uint64_t layer = sprites::LayerFor(pass);
+  return sprites::DrawSpriteList(frame, r13, frame + 176, camera, layer, r6, r7, r8, r9, f1);
+}
+
 uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126FF0 OverlayView::BodyMatrixCopy");
   const uint32_t one = guest::LoadU32(G::one_address());
@@ -4820,16 +5051,20 @@ void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
     return;
   }
   for (int32_t i = 0; i < 4; i++) {
-    const uint32_t effect = LoadWord(self, self.particles_c_address() + 4 * uint32_t(i));
+    schema::ParticlesCData* effect =
+        ParticlesCOf(LoadWord(self, self.particles_c_address() + 4 * uint32_t(i)));
     if (OverlayViewHasPoint(view, 14 + i) == 0) {
       continue;
     }
     WorldPoint(view, 14 + i, frame, nullptr);
+    // The point (on the game's stack, w the 1.0 above), read once.
+    const float point[4] = {guest::LoadFloat(frame + 80), guest::LoadFloat(frame + 84),
+                            guest::LoadFloat(frame + 88), guest::LoadFloat(frame + 92)};
     if (IsBehindCamera(overlays, frame + 80) == 0) {
-      ParticlesCEmit(effect, frame + 80);
+      ParticlesCEmit(effect, point);
     }
     const double speed = SpeedKmh(view);
-    ParticlesCSetPosition(effect, frame + 80, speed);
+    ParticlesCSetPosition(effect, point, speed);
   }
 }
 

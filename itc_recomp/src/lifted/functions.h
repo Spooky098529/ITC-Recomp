@@ -602,8 +602,6 @@ lifted::Result f821292B0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 lifted::Result f821292C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t lr);
 lifted::Result f8212A1C0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1);
 lifted::Result f8212B3A8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t lr);
-lifted::Result f8212C0C0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t lr);
-lifted::Result f8212CB70(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1);
 lifted::Result f8212CBC8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t lr);
 lifted::Result f8212D680(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1);
 lifted::Result f8212EA40(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1);
@@ -4222,8 +4220,6 @@ Result e821292B0(const Args& a);
 Result e821292C8(const Args& a);
 Result e8212A1C0(const Args& a);
 Result e8212B3A8(const Args& a);
-Result e8212C0C0(const Args& a);
-Result e8212CB70(const Args& a);
 Result e8212CBC8(const Args& a);
 Result e8212D680(const Args& a);
 Result e8212EA40(const Args& a);

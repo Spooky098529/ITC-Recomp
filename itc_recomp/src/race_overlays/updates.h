@@ -53,13 +53,6 @@ lifted::Result UpdateSparks(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6,
 lifted::Result SmokeRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r7,
                            uint64_t r8, double f1);
 
-// ParticlesC::Record (sub_8212C6D0, slot 7): r3 = the effect, r4 = the
-// camera pass. In a 68,368-byte frame below `r1`, a sprite list of its
-// entries faced to the pass's camera, then Overlay::LayerFor and
-// SpriteList::Draw. Returns r3 and f1 as the original leaves them.
-lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4,
-                                uint64_t r7, uint64_t r8, double f1);
-
 // The effects' last lifted bodies on the per-tick path (hot-path host order,
 // wave C), the same way: the lifted code's registers, calls, float modes and
 // loads and stores in order, the frame translated once, the hand ports they
