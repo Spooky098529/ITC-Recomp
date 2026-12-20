@@ -14,7 +14,8 @@
 // Functions by the level they're loaded at.
 #define NATIVE_VK_GLOBAL_FUNCTIONS(X) \
   X(vkCreateInstance)                 \
-  X(vkEnumerateInstanceVersion)
+  X(vkEnumerateInstanceVersion)       \
+  X(vkEnumerateInstanceExtensionProperties)
 
 #define NATIVE_VK_INSTANCE_FUNCTIONS(X)        \
   X(vkDestroyInstance)                         \

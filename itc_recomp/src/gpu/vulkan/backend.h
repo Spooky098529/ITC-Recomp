@@ -80,6 +80,10 @@ class Backend final : public gpu::Backend {
     // by a newer one (mailbox) or torn (immediate), and one frame queued
     // ahead at most.
     bool vsync = false;
+    // Windows: VK_EXT_full_screen_exclusive's exclusive fullscreen whenever
+    // SDL has the window fullscreen and focused (UpdateExclusive), where the
+    // driver has it.
+    bool exclusive_fullscreen = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -238,6 +242,17 @@ class Backend final : public gpu::Backend {
   std::vector<VkSemaphore> render_done_;  // one per swapchain image
   bool swapchain_stale_ = false;
   std::atomic<bool> window_resized_{false};
+  // Options::exclusive_fullscreen (Windows): the swapchain made in
+  // VK_EXT_full_screen_exclusive's application-controlled mode, exclusive
+  // acquired before a present while the window is fullscreen and focused
+  // (again after an Alt+Tab took it away), released when it isn't. Its
+  // functions as void pointers (their types are in vulkan_win32.h).
+  void UpdateExclusive();
+  bool surface_capabilities2_ = false;  // the instance has VK_KHR_get_surface_capabilities2
+  bool full_screen_exclusive_ = false;  // the device's extension is enabled
+  PFN_vkVoidFunction acquire_exclusive_ = nullptr, release_exclusive_ = nullptr;
+  bool exclusive_ = false;
+  bool exclusive_failure_logged_ = false;
 
   struct Frame {
     VkCommandPool pool = VK_NULL_HANDLE;

@@ -440,6 +440,7 @@ bool Renderer::Init() {
     options.validation = ITC_FLAG(native_renderer_validation);
     options.requested_size = {WindowSize().width, WindowSize().height};
     options.vsync = ITC_FLAG(vsync);
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
   if (!OpenWindow() || !backend_->Init()) {
