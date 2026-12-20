@@ -9,9 +9,10 @@ before work starts. The focus is the D3D11 backend (`renderer = "d3d11"`);
 items that apply to Vulkan too say so. Paths are relative to
 `itc_recomp/src/`.
 
-It overlaps `docs/less-cpu.md` ("GPU: shaders", "CPU: Direct3D 11 backend"),
-an earlier survey from 2026-12-19. The items that survey already had are
-still open; they're repeated here with their numbers there.
+It overlaps `docs/less-cpu.md` ("CPU: Direct3D 11 backend"), an earlier survey
+from 2026-12-19. That survey's GPU items moved here on 2026-12-20: its shader
+items into "Shaders" (with their old numbers), its Vulkan backend's GPU side
+into "Vulkan backend".
 
 Rules that bound the fixes:
 
@@ -103,7 +104,8 @@ distance culling and no LOD.
 
 ## D3D11 backend (`gpu/d3d11/backend.cpp`)
 
-1. **Depth maps are copied into RGBA32F every frame (checked).** High,
+1. **Done (2026-12-20): depth views are plain views, no copy ("Best first steps").**
+   **Depth maps are copied into RGBA32F every frame (checked).** High,
    partly a guess on size.
    - Where: `CreateView` (about :3074-3112), `RefreshSwizzle` (:3123-3165),
      called from `RefreshSwizzles` (:2249-2259) in the bind path;
@@ -133,7 +135,8 @@ distance culling and no LOD.
      If some reader does need `.yzw`, copy into R32F at least, not RGBA32F.
    - Look: none.
 
-2. **Other swizzled views are copied every frame on D3D11.** Medium.
+2. **Partly done (2026-12-20): the RG16F views are plain views; the red/blue copies are left, about 2 a frame.**
+   **Other swizzled views are copied every frame on D3D11.** Medium.
    - Where: the same path as 1.
    - Red/blue exchanged (RGBA8, A2B10G10R10): the hand-over
      (`native/passes.cpp:690`, `bool swap = !source.depth && ((fetch[3] >>
@@ -160,7 +163,8 @@ distance culling and no LOD.
      the hand-over is the only reader.
    - Look: none.
 
-3. **Color clears always use `ClearView` with a rect (checked).** Medium on
+3. **Done (2026-12-20): whole-target clears with `ClearRenderTargetView`.**
+   **Color clears always use `ClearView` with a rect (checked).** Medium on
    AMD and NVIDIA, a guess.
    - Where: `BeginPass`, about :2492-2498:
      `context1_->ClearView(color_target_, value, &rect, 1)` whenever
@@ -224,6 +228,54 @@ switches per 1,161 draws in the log); no GPU waits in the frame
 frames in flight; flip discard with tearing, no tearing flag while
 exclusive; `ClearDepthStencilView` touches stencil only where the format has
 it; triangle fans unused in races.
+
+## Vulkan backend (`gpu/vulkan/backend.cpp`)
+
+From `docs/less-cpu.md`'s survey (2026-12-19; its Vulkan 1, 2, 3, 4, 8 and 11,
+moved here 2026-12-20). The backend's CPU-side items stay there ("CPU: Vulkan
+backend"), with what it does well.
+
+1. **Every image layout change is a full pipeline drain (checked).** GPU
+   medium-high, high confidence on the mechanism. `gpu/vulkan/backend.cpp:1939`
+   (`Backend::Use`) uses `ALL_COMMANDS` to `ALL_COMMANDS` with memory
+   read|write, one `vkCmdPipelineBarrier` per image. It runs at pass begins
+   after sampling (`native/passes.cpp:470,475`), clears, resolves
+   (`passes.cpp:763-780`), hand-overs and layer copies
+   (`native/textures.cpp:1279`, `native/layer_arrays.cpp:182,498`): tens a
+   frame. Fix: stage and access masks from the old and new layouts (a table
+   beside `vk_types::Layout`), and batch pairs into one call.
+
+2. **Clears are separate transfer clears, and every pass is LOAD/STORE.** GPU
+   medium on desktop, high on tiled GPUs (the ARM build). `passes.cpp:605-624`
+   to `backend.cpp:1782-1806`: transition to transfer, `vkCmdClearColorImage`,
+   transition back, then a LOAD pass. `PassTarget` defaults to kLoad/kStore
+   (`gpu/types.h:291-292`) and nothing sets kClear or kDontCare. Fix: keep a
+   pending clear on the target and apply it as loadOp CLEAR at the next
+   `BeginRendering`; DONT_CARE stores for depth never read again.
+
+3. **The buffer-upload barrier waits for the whole previous frame.** GPU
+   low-medium, medium confidence. `backend.cpp:1240-1245`: `ALL_COMMANDS` to
+   transfer at the first `UploadBuffer` of a frame. Only in-place updates to
+   buffers in flight need it.
+
+4. **MSAA resolves always take the shader path.** GPU medium, medium
+   confidence. Hand-over requires one sample (`passes.cpp:709`), so the 2x
+   view and the 4x mirror go through `DrawResolve`: the MSAA image goes to
+   shader-read (a decompress on AMD and NVIDIA), a descriptor set is
+   allocated and written per call (`backend.cpp:2201-2214`), and it goes back
+   next frame. Fix: `vkCmdResolveImage` when there's no bias, swap or clamp,
+   or a resolve attachment at the pass end with a DONT_CARE MSAA store.
+
+5. **Done (2026-12-20): the frame shown from its own target, the shown image only when needed (`docs/less-gpu.md`, Targets 2).**
+   **The frame is copied twice at the end.** GPU low (more at 4K). Front
+   target to the shown RGBA16F image (`passes.cpp:1211-1255`), then a blit
+   to the swapchain (`backend.cpp:783`). Without gamma or a dump, blit the
+   front target straight to the swapchain.
+
+6. **The block arena's memory type is the first host-visible coherent
+   match** (`gpu/block_arena.cpp:28`, `backend.cpp:1141`). Usually system
+   memory on discrete GPUs; prefer device-local host-visible (ReBAR) when
+   there. Low, low-medium confidence.
 
 ## Targets, resolves and the frame (`native/passes.cpp`, post effects)
 
@@ -379,82 +431,85 @@ it; triangle fans unused in races.
 
 The HLSL matches the GLSL in each case below (SPIRV-Cross output).
 
-1. **The lit course shader reads 22 textures a pixel when projection is off
+1. **Done (2026-12-20): the reads at level 0 inside `if (projected)`, the mask in the branch ("Best first steps").**
+   **The lit course shader reads 22 textures a pixel when projection is off
    (checked; `docs/less-cpu.md` GPU 1).** High.
    - Where: `course_lit_projected.frag:169-178`: 16 shadow taps, 4 mask
-     reads and 2 projector reads outside any branch, "so their levels'
-     derivatives are defined"; the HLSL
-     `k_hlsl_scene_lit_projected_ps_0..6` (`generated_scene_course_hlsl.h`,
-     about lines 3170-3360) is the same.
+   reads and 2 projector reads outside any branch, "so their levels'
+   derivatives are defined"; the HLSL
+   `k_hlsl_scene_lit_projected_ps_0..6` (`generated_scene_course_hlsl.h`,
+   about lines 3170-3360) is the same.
    - `UseProjTex` (`projected`, `scene_pass[kPassFlags].x`) is false in the
-     camera passes keyed before 161: the mirror (3), the reflection pass 4
-     and the cube faces 5-9 (`cameras/cameras.cpp:1268`, `:1321`). All 22
-     reads are thrown away there.
+   camera passes keyed before 161: the mirror (3), the reflection pass 4
+   and the cube faces 5-9 (`cameras/cameras.cpp:1268`, `:1321`). All 22
+   reads are thrown away there.
    - Fix: the bump shader's pattern (`course_lit_projected_bump.frag:141`,
-     `:197-201`): the reads inside `if (projected)`, with `textureLod(...,
-     0)` / `SampleLevel` so derivatives aren't needed. Edit all seven HLSL
-     blocks and their SPIR-V by hand.
+   `:197-201`): the reads inside `if (projected)`, with `textureLod(...,
+   0)` / `SampleLevel` so derivatives aren't needed. Edit all seven HLSL
+   blocks and their SPIR-V by hand.
    - Look: none.
 
-2. **The car shadow's 16 taps run with projection off (`docs/less-cpu.md`
+2. **Done (2026-12-20): behind the uniform branch in `car_ps_25`, `27`, `28` and `29`; the gather or comparison sampler option is still open.**
+   **The car shadow's 16 taps run with projection off (`docs/less-cpu.md`
    GPU 2).** Medium.
    - Where: `cars/lit.frag:383-384` computes `shadow_taps` before testing
-     `UseProjTex`; the HLSL at about `generated_scene_cars_hlsl.h:5531`,
-     `6264`, `6690`, `7111`, with `Sample`, not `SampleLevel`.
+   `UseProjTex`; the HLSL at about `generated_scene_cars_hlsl.h:5531`,
+   `6264`, `6690`, `7111`, with `Sample`, not `SampleLevel`.
    - Fix: the uniform branch plus `SampleLevel`.
    - Optional (softens the look slightly): four `GatherRed`s or a
-     comparison sampler (`SampleCmpLevelZero`) in place of 16 point taps,
-     for the course too.
+   comparison sampler (`SampleCmpLevelZero`) in place of 16 point taps,
+   for the course too.
 
 3. **Every course and car pixel shader can `discard` (checked;
    `docs/less-cpu.md` GPU 3).** Medium to high.
    - Where: the alpha test takes its function from the material block, and
-     function 7 ("always", written when the test is off:
-     `draws/course_draws.cpp:196-199`, `draws/cars/cars.cpp:798`) still
-     compiles the `discard` in: `course_lit_projected.frag:246`,
-     `course_vertex_color.frag:99`, `course_vertex_color_world.frag:213`,
-     `course_lit_projected_bump.frag:275`, `cars/lit.frag:419`,
-     `cars/unlit.frag:52`. 35 discards in the course HLSL, 31 in the cars'.
+   function 7 ("always", written when the test is off:
+   `draws/course_draws.cpp:196-199`, `draws/cars/cars.cpp:798`) still
+   compiles the `discard` in: `course_lit_projected.frag:246`,
+   `course_vertex_color.frag:99`, `course_vertex_color_world.frag:213`,
+   `course_lit_projected_bump.frag:275`, `cars/lit.frag:419`,
+   `cars/unlit.frag:52`. 35 discards in the course HLSL, 31 in the cars'.
    - Why: a shader that can discard and writes depth makes most GPUs test
-     and write depth late, so hidden pixels run the whole lit shader. The
-     course has no depth pre-pass.
+   and write depth late, so hidden pixels run the whole lit shader. The
+   course has no depth pre-pass.
    - Fix: a no-discard variant of each program, picked on the CPU when the
-     function is 7 (a variant bit in `draws/course.h` and the cars'
-     program table; one more entry each). Hand-made HLSL and SPIR-V.
+   function is 7 (a variant bit in `draws/course.h` and the cars'
+   program table; one more entry each). Hand-made HLSL and SPIR-V.
    - Look: none. Pairs with Draws 2 (front-to-back sort).
 
 4. **The car lights loop over lights that are off.** Medium, a guess
    (depends on how often point lights 0-3 and directional lights 1-2 are
    black).
    - Where: `cars/lit.frag:296-347` runs `DIRECTIONAL_COUNT` 3 and
-     `POINT_COUNT` 4 (`glsl/scene/systems/cars.py:116-119`) every pixel,
-     each with a `log2`/`exp2` power and about four NaN-safe
-     `scale_color`s; the HLSL is the same (e.g. `car_ps_25` around
-     `generated_scene_cars_hlsl.h:5575`). The course skips lights that are
-     off (`light_color.w <= 0.5`); the cars don't.
+   `POINT_COUNT` 4 (`glsl/scene/systems/cars.py:116-119`) every pixel,
+   each with a `log2`/`exp2` power and about four NaN-safe
+   `scale_color`s; the HLSL is the same (e.g. `car_ps_25` around
+   `generated_scene_cars_hlsl.h:5575`). The course skips lights that are
+   off (`light_color.w <= 0.5`); the cars don't.
    - Fix: a uniform `continue` when a light's color and specular are both
-     zero, or a light count the CPU writes in a spare slot.
+   zero, or a light count the CPU writes in a spare slot.
    - Look: none.
 
 5. **Done (2026-12-20): the test on the CPU, no pixel shader for the depth-only passes.**
    **The shadow depth pass discards on a per-draw value
    (`docs/less-cpu.md` GPU 4).** Low to medium.
    - Where: `shadows/depth.frag` compares two uniforms (`weight.a >=
-     alpha_ref`), so a draw passes or fails whole; `draws/shadows/shadows.cpp:520-538`.
+   alpha_ref`), so a draw passes or fails whole; `draws/shadows/shadows.cpp:520-538`.
    - Fix: make the test on the CPU (skip the draw), drop the `discard`,
-     and use no pixel shader for the depth-only passes (projector and
-     self-shadow, write mask 0). The ground-shadow channel passes still
-     need theirs.
+   and use no pixel shader for the depth-only passes (projector and
+   self-shadow, write mask 0). The ground-shadow channel passes still
+   need theirs.
    - Look: none.
 
-6. **D3D11 compiles shaders at the default optimization level (checked).**
+6. **Done (2026-12-20): `D3DCOMPILE_OPTIMIZATION_LEVEL3` (`kCompileFlags`).**
+   **D3D11 compiles shaders at the default optimization level (checked).**
    Low, nearly free.
    - Where: `gpu/d3d11/backend.cpp:834-835`, `compile_(..., "main",
-     profile, 0, 0, ...)`: flags 0, level 1.
+   profile, 0, 0, ...)`: flags 0, level 1.
    - Fix: `D3DCOMPILE_OPTIMIZATION_LEVEL3`. The compiled shaders are cached
-     in `cache/d3d11_shaders/`, so put the flags in the cache key (or bump
-     its version) so old ones aren't reused. Each shader compiles once more
-     on first use (about a second each on the low-end test PC).
+   in `cache/d3d11_shaders/`, so put the flags in the cache key (or bump
+   its version) so old ones aren't reused. Each shader compiles once more
+   on first use (about a second each on the low-end test PC).
 
 7. **Loops that may become indexable temporaries in FXC.** A guess; check
    with `fxc /Fc` disassembly. The course's light loop (`for i < 4` with a
@@ -469,19 +524,60 @@ The HLSL matches the GLSL in each case below (SPIRV-Cross output).
    that varies across vertices, which serializes constant reads on some
    D3D11 hardware. A `StructuredBuffer` (or a buffer SRV) avoids it.
 
-9. **Smaller post items (from `docs/less-cpu.md`).** The glow's first
-   bright pass is drawn and then overwritten (16 taps a quarter-resolution
-   pixel, wasted); `glow_add` reads the frame instead of using additive
-   blending; every post shader computes `textureSize` and a divide per
-   pixel; the car shaders compute per-draw products per pixel; the 9-tap
-   Gaussian could take 5 bilinear fetches if its sampler is linear.
+9. **The glow's first bright pass is overwritten (checked; less-cpu.md's GPU
+   5).** Medium, medium-high confidence. `post_effects/record.cpp:851-868`
+   (`GlowRecord`) draws `kBrightPass` twice into the quarter surface with
+   blending off (`StateFrom(false, 0x10001)`); only the threshold (c33.x)
+   differs and nothing reads the surface between them. The first is 16 taps of
+   the full-resolution frame per quarter pixel, wasted. Fix: record only the
+   second, after checking what the original does (`generated/`).
 
-Clean: no shader writes depth; `resolve.frag` is a plain average;
-`gamma.comp` is off by default.
+10. **`glow_add` re-reads the frame copy.** Low-medium, medium confidence. It
+    outputs `scene + glow`; drawing only the glow with additive blending saves
+    a full-resolution read per pixel. (less-cpu.md's GPU 7.)
+
+11. **Per-pixel `textureSize` and a divide in every post and UI shader.** Low,
+    high confidence. `scene/post/*.frag` (`kTexelRounding / size`) and
+    `ui.frag`'s `Sample` compute a per-draw constant per pixel. Fold it into
+    the UVs in `post.vert` or the reader scales. `motion_blur.frag` takes its
+    3 taps even when `moving` is false. (less-cpu.md's GPU 8.)
+
+12. **ALU in the lit shaders.** Low-medium on old GPUs. The NaN-safe
+    multiplies (`scaled`, `product`, `times`, `scale_color`) run about 4 times
+    per light per pixel in the course lit shaders and `cars/lit.frag`; keep
+    them only where a light can sit on the surface. Per-draw products are
+    computed per pixel (`PntLightColor(i).rgb * MatAmbientDiffuse.w`,
+    `DLightSpecularColor * MatSpecularColor`,
+    `cars/lit.frag:308,311,332,336`); premultiply them on the CPU. Overlaps
+    item 4. (less-cpu.md's GPU 9.)
+
+13. **Interpolants and vertex work.** Low. `course_lit_projected` passes 12
+    interpolant locations (7 projection spaces) and its vertex shader always
+    does 7 matrix products; a non-projected variant would halve them.
+    `cars/part.vert` indexes `car_object` by a per-vertex `in_part` (a
+    divergent uniform-buffer index, slow on NVIDIA). The part index is item 8.
+    (less-cpu.md's GPU 10.)
+
+14. **`gamma.comp`.** Low (`--xbox_gamma` is off by default): an in-place
+    RGBA16F storage-image read and write plus 6 SSBO loads per pixel, as its
+    own pass. Could fold into the final copy, or use a 256-entry 1D texture.
+    (less-cpu.md's GPU 11.)
+
+15. **Maybe:** the 9-tap Gaussian blur could take 5 fetches with bilinear
+    offsets, if its sampler is linear (not verified). (less-cpu.md's GPU 12.)
+
+Clean: no shader writes depth; `resolve.frag` is a plain average; `gamma.comp`
+is off by default (item 14). From less-cpu.md's survey: `velocity.*`,
+`depth.vert`, `movie.frag`, `blit.frag`, `swizzle.frag`, `resolve.vert`,
+`final_color.frag`. No fragment shader writes depth. The HLSL matches the
+GLSL. Constants are small blocks per system (course pass 12 vec4 slots, lights
+89, material 10); nothing uploads the whole constant array per draw. Half
+precision isn't worth it (Fermi ignores `min16float`).
 
 ## Draws (`native/scene_draws.cpp`, `draws/`, `scenery_lists/`)
 
-1. **The car depth pre-pass runs the full lit pixel shader (checked).**
+1. **Done (2026-12-20): the pre-pass draws without a pixel shader; the optional equal-test color draws are still open.**
+   **The car depth pre-pass runs the full lit pixel shader (checked).**
    High (the mechanism is sure; the size is a guess). Both backends.
    - Where: `RecordPartDepth` (`draws/cars/cars.cpp:1269-1297`) gives each
      pre-pass draw the material's own program (`d.program =

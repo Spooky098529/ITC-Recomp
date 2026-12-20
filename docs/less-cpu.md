@@ -1,4 +1,4 @@
-# Less CPU (and GPU): an inefficiency survey
+# Less CPU: an inefficiency survey
 
 A read-only survey of the hot paths and the graphics code (2026-12-19), done
 by eight agents, one per area. Nothing was changed, built or measured: every
@@ -9,14 +9,13 @@ and need checking before work starts. Paths are relative to
 measure"), not by this list alone.
 
 Rules that bound the fixes: game-state math stays bit for bit (rendering math
-may change rounding); shaders are fixed by editing the generated headers and
-the GLSL by hand, without running the generators (`docs/shaders.md`).
+may change rounding). The GPU items (shaders, the Vulkan backend's GPU side)
+are in `docs/less-gpu.md`.
 
 ## Best first steps
 
 Small, local fixes with a likely payoff:
 
-- The lit course shader's light-space reads behind the uniform branch (GPU 1; done).
 - D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1; done).
 - D3D11's per-draw vertex-info update nobody reads (D3D11 2; done).
 - SDL's 1 ms gamepad polling (Threads 3; done).
@@ -25,159 +24,55 @@ Small, local fixes with a likely payoff:
 Larger structural wins:
 
 - A persistent ring for frame meshes and staging (Renderer CPU 1; done).
-- Vulkan barriers by layout instead of full drains (Vulkan 1).
 - Events woken per object instead of `notify_all` (Threads 1; done).
 
-## GPU: shaders
+## GPU
 
-1. **Done (2026-12-20): the shadow and projector reads at level 0 inside `if (projected)`, the mask moved into the branch (`docs/less-gpu.md`, Shaders 1).**
-   **The lit course shader reads 24 textures per pixel when projection is
-   off (checked).** High impact, high confidence.
-   `native/glsl/scene/course_lit_projected.frag:171-178` runs 16 shadow
-   taps, 4 mask reads and 2 projector reads outside any branch "so their
-   levels' derivatives are defined". `projected` is a uniform
-   (`pass_slots[10]`), so the branch is uniform control flow. The bump
-   sibling already does it right: `textureLod` inside `if (projected)`
-   (`course_lit_projected_bump.frag:141,201`; `SampleLevel` in its HLSL).
-   The HLSL `k_hlsl_scene_lit_projected_ps_*` has the same unconditional
-   loops. Fix: copy the bump shader's pattern. Runs per pixel of every lit
-   course surface, every course pass.
-2. **Done (2026-12-20): the taps behind the uniform branch in `car_ps_25`, `27`, `28` and `29` (`docs/less-gpu.md`, Shaders 2); the comparison sampler idea is still open.**
-   **The car shadow taps run whether or not projection is on.** Medium,
-   high confidence. `cars/lit.frag:384`: `float taps = shadow_taps(v_shadow);
-   if (UseProjTex) shadow = taps;` makes 16 implicit-LOD reads per pixel;
-   the same in the HLSL `shadow_taps` (`generated_scene_cars_hlsl.h:5520,
-   6253, 6679, 7100`). Fix: `textureLod` plus the uniform branch. Related
-   (medium confidence, changes the soft look): a comparison sampler or
-   `textureGather` would cut the 16-tap compares about 4x.
-3. **Nearly every course and car pixel shader can `discard`, so early depth
-   rejection is lost on the biggest passes.** High, high confidence. The
-   alpha test (`alpha_test` / `AlphaTestPasses`, e.g.
-   `course_lit_projected.frag:246`, `course_vertex_color.frag:99`,
-   `cars/lit.frag:419`) takes its function from a material uniform, and
-   function 7 ("always") still compiles the discard in. 35 course and 31 of
-   33 car pixel shaders contain it. The course has no depth pre-pass, so
-   every overdrawn pixel runs in full. Fix: the CPU knows the function per
-   draw (`draws/course_draws.cpp:196` writes 7 when the test is off); pick a
-   no-discard variant (or a specialization constant) then.
-4. **Done (2026-12-20): the test on the CPU, no pixel shader for the depth-only passes (`docs/less-gpu.md`, Shaders 5).**
-   **The shadow depth pass discards on a per-draw value.** Medium, high
-   confidence. `scene/shadows/depth.frag` compares two uniforms
-   (`weight.a >= alphaRef`), so a whole draw passes or fails, but the
-   discard still turns off early depth and depth-only fast paths. Fix: decide
-   in `draws/shadows/shadows.cpp` `RecordDepth`, skip the draw, and drop the
-   discard.
-5. **The glow's first bright pass is overwritten (checked).** Medium,
-   medium-high confidence. `post_effects/record.cpp:830` (`GlowRecord`)
-   draws `kBrightPass` twice into the quarter surface with blending off
-   (`StateFrom(false, 0x10001)`); only the threshold (c33.x) differs and
-   nothing reads the surface between them. The first is 16 taps of the
-   full-resolution frame per quarter pixel, wasted. Fix: record only the
-   second, after checking what the original does (`generated/`).
-6. **Done (2026-12-20): resolved straight into the frame, the rect copy dropped (`kResolveIntoFrame`; `docs/less-gpu.md`, Targets 3). The resolve is still a shader draw.**
-   **The 3D view goes through two full-screen passes.** Medium-low, medium
-   confidence. The 2x MSAA view goes through the shader resolve
-   (`resolve.frag`) and then a `kRect` post draw copies it one to one. With
-   scale 1 and no swap or clamp, a hardware resolve (`vkCmdResolveImage`,
-   `ResolveSubresource`) or the rect reading the MSAA target directly would
-   drop a full-screen write and read.
-7. **`glow_add` re-reads the frame copy.** Low-medium, medium confidence. It
-   outputs `scene + glow`; drawing only the glow with additive blending saves
-   a full-resolution read per pixel.
-8. **Per-pixel `textureSize` and a divide in every post and UI shader.** Low,
-   high confidence. `scene/post/*.frag` (`kTexelRounding / size`) and
-   `ui.frag`'s `Sample` compute a per-draw constant per pixel. Fold it into
-   the UVs in `post.vert` or the reader scales. `motion_blur.frag` takes its
-   3 taps even when `moving` is false.
-9. **ALU in the lit shaders.** Low-medium on old GPUs. The NaN-safe
-   multiplies (`scaled`, `product`, `times`, `scale_color`) run about 4 times
-   per light per pixel in the course lit shaders and `cars/lit.frag`; keep
-   them only where a light can sit on the surface. Per-draw products are
-   computed per pixel (`PntLightColor(i).rgb * MatAmbientDiffuse.w`,
-   `DLightSpecularColor * MatSpecularColor`, `cars/lit.frag:308,311,332,336`);
-   premultiply them on the CPU.
-10. **Interpolants and vertex work.** Low. `course_lit_projected` passes 12
-    interpolant locations (7 projection spaces) and its vertex shader always
-    does 7 matrix products; a non-projected variant would halve them.
-    `cars/part.vert` indexes `car_object` by a per-vertex `in_part` (a
-    divergent uniform-buffer index, slow on NVIDIA).
-11. **`gamma.comp`.** Low (`--xbox_gamma` is off by default): an in-place
-    RGBA16F storage-image read and write plus 6 SSBO loads per pixel, as its
-    own pass. Could fold into the final copy, or use a 256-entry 1D texture.
-12. **Maybe:** the 9-tap Gaussian blur could take 5 fetches with bilinear
-    offsets, if its sampler is linear (not verified).
+This survey's GPU items moved to `docs/less-gpu.md` (2026-12-20). Where each
+went, for references to the old numbers: GPU 1, 2, 3 and 4 are its Shaders 1,
+2, 3 and 5; GPU 5, 7, 8, 9, 10, 11 and 12 are Shaders 9 to 15 (GPU 10's
+per-vertex part index is Shaders 8); GPU 6 is Targets 3; Vulkan 1, 2, 3, 4, 8
+and 11 are its Vulkan 1 to 6.
 
-Clean: `velocity.*`, `depth.vert`, `movie.frag`, `blit.frag`,
-`swizzle.frag`, `resolve.vert`, `final_color.frag`. No fragment shader writes
-depth. The HLSL matches the GLSL. Constants are small blocks per system
-(course pass 12 vec4 slots, lights 89, material 10); nothing uploads the
-whole constant array per draw. Half precision isn't worth it (Fermi ignores
-`min16float`).
+## CPU: Vulkan backend
 
-## GPU and CPU: Vulkan backend
+The Vulkan backend's GPU-side items (barriers, clears, the upload barrier,
+resolves, the end-of-frame copies, the block arena's memory) are in
+`docs/less-gpu.md`, "Vulkan backend", since 2026-12-20; their old numbers here
+were 1-4, 8 and 11. The items left, 5, 6, 7, 9, 10 and 12, are numbered 1 to 6
+below.
 
-1. **Every image layout change is a full pipeline drain (checked).** GPU
-   medium-high, high confidence on the mechanism. `gpu/vulkan/backend.cpp:1939`
-   (`Backend::Use`) uses `ALL_COMMANDS` to `ALL_COMMANDS` with memory
-   read|write, one `vkCmdPipelineBarrier` per image. It runs at pass begins
-   after sampling (`native/passes.cpp:470,475`), clears, resolves
-   (`passes.cpp:763-780`), hand-overs and layer copies
-   (`native/textures.cpp:1279`, `native/layer_arrays.cpp:182,498`): tens a
-   frame. Fix: stage and access masks from the old and new layouts (a table
-   beside `vk_types::Layout`), and batch pairs into one call.
-2. **Clears are separate transfer clears, and every pass is LOAD/STORE.** GPU
-   medium on desktop, high on tiled GPUs (the ARM build). `passes.cpp:605-624`
-   to `backend.cpp:1782-1806`: transition to transfer, `vkCmdClearColorImage`,
-   transition back, then a LOAD pass. `PassTarget` defaults to kLoad/kStore
-   (`gpu/types.h:291-292`) and nothing sets kClear or kDontCare. Fix: keep a
-   pending clear on the target and apply it as loadOp CLEAR at the next
-   `BeginRendering`; DONT_CARE stores for depth never read again.
-3. **The buffer-upload barrier waits for the whole previous frame.** GPU
-   low-medium, medium confidence. `backend.cpp:1240-1245`: `ALL_COMMANDS` to
-   transfer at the first `UploadBuffer` of a frame. Only in-place updates to
-   buffers in flight need it.
-4. **MSAA resolves always take the shader path.** GPU medium, medium
-   confidence. Hand-over requires one sample (`passes.cpp:709`), so the 2x
-   view and the 4x mirror go through `DrawResolve`: the MSAA image goes to
-   shader-read (a decompress on AMD and NVIDIA), a descriptor set is
-   allocated and written per call (`backend.cpp:2201-2214`), and it goes back
-   next frame. Fix: `vkCmdResolveImage` when there's no bias, swap or clamp,
-   or a resolve attachment at the pass end with a DONT_CARE MSAA store.
-5. **Redundant binds on every draw.** CPU low-medium, high confidence.
+1. **Redundant binds on every draw.** CPU low-medium, high confidence.
    `native/scene_draws.cpp:956-973` to `backend.cpp:1646,1724-1755`: each
    draw binds the pipeline, all 4 descriptor sets (the empty set 0 and
    unchanged texture sets included), the vertex and index buffers. The Vulkan
    backend tracks no bound state (D3D11 does). Frame meshes share one buffer
    with per-mesh offsets, so binds always differ; using `base_vertex` and
    `first_index` would make them repeat. `--log_bind_repeats` measures it.
-6. **Destroying any view or image throws away every frame's texture sets.**
+
+2. **Destroying any view or image throws away every frame's texture sets.**
    CPU low-medium, medium confidence. `backend.cpp:1105,1920,1924-1938`
    (`sets_stale`). With streaming and the less-VRAM trims, each retirement
    means the ~375 sets a frame are allocated and written again. Fix: key the
    sets by a never-reused view serial, or batch destroys once a frame.
-7. **Every mesh and image has its own `vkAllocateMemory`.**
+
+3. **Every mesh and image has its own `vkAllocateMemory`.**
    `backend.cpp:1002,1139`. Slow on Windows, and it counts against
    `maxMemoryAllocationCount` (4096 on some drivers). Fix: suballocate from
    large blocks.
-8. **Done (2026-12-20): the frame shown from its own target, the shown image only when needed (`docs/less-gpu.md`, Targets 2).**
-   **The frame is copied twice at the end.** GPU low (more at 4K). Front
-   target to the shown RGBA16F image (`passes.cpp:1211-1255`), then a blit
-   to the swapchain (`backend.cpp:783`). Without gamma or a dump, blit the
-   front target straight to the swapchain.
-9. **Texture uploads: 2 barriers each and a `std::vector` per call.**
+
+4. **Texture uploads: 2 barriers each and a `std::vector` per call.**
    `backend.cpp:1199-1232`. Low, only while streaming. Batch a frame's
    transitions.
-10. **The pipeline disk cache is saved on the render thread.**
-    `backend.cpp:699,901-936`: `vkGetPipelineCacheData` and a synchronous
-    file write every 10 s while pipelines are being made. Hitches on a first
-    play; move it to a thread or to loading screens.
-11. **The block arena's memory type is the first host-visible coherent
-    match** (`gpu/block_arena.cpp:28`, `backend.cpp:1141`). Usually system
-    memory on discrete GPUs; prefer device-local host-visible (ReBAR) when
-    there. Low, low-medium confidence.
-12. Minor: `DrawResolve` and `DrawMovie` allocate and write a set per call
-    (push descriptors would do); `vkResetCommandBuffer` instead of a pool
-    reset.
+
+5. **The pipeline disk cache is saved on the render thread.**
+   `backend.cpp:699,901-936`: `vkGetPipelineCacheData` and a synchronous
+   file write every 10 s while pipelines are being made. Hitches on a first
+   play; move it to a thread or to loading screens.
+
+6. Minor: `DrawResolve` and `DrawMovie` allocate and write a set per call
+   (push descriptors would do); `vkResetCommandBuffer` instead of a pool
+   reset.
 
 Clean: one `vkQueueSubmit` a frame; 2 frames in flight with the fence wait
 only on slot reuse (`backend.cpp:668`); the swapchain image acquired late;
@@ -472,9 +367,10 @@ critical sections; compat byte swaps; the heap's `std::hash<uint32_t>` maps
 ## CPU: threads, audio, input, movies, files
 
 Threads: the SDL UI thread, native audio (~188 mixes a second), SDL's audio
-device thread, XAudio's master and worker threads (not made by default since 2026-12-19: XAudio mixes on the native audio thread, `docs/less-threads.md` item 2), tiling workers (30 ms
-timeout; removed 2026-12-19 with the graphics library's device), the movie
-decoder (movies only) and the archive loader.
+device thread, XAudio's master and worker threads (not made by default since
+2026-12-19: XAudio mixes on the native audio thread, `docs/less-threads.md`
+item 2), tiling workers (30 ms timeout; removed 2026-12-19 with the graphics
+library's device), the movie decoder (movies only) and the archive loader.
 
 1. **Done (2026-12-19): each wait sleeps on its own condition variable.**
    A waiter record on the waiting thread's stack (its condition variable,
