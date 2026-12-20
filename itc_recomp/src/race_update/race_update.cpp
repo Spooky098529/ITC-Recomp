@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "car_scene_draw/ops.h"
 #include "course_scenery/course_scenery.h"
+#include "frame_pacing/sim_step.h"
 #include "guest.h"
 #include "car_physics/car_physics.h"
 #include "car_physics/vehicle_host.h"
@@ -572,6 +573,18 @@ uint64_t TickUpdate(const GuestCall& call, uint32_t stack, uint32_t slots, bool 
       j++;
       r3 = track_collision::RaceRacerCount();
       if (int32_t(j) >= int32_t(r3)) {
+        break;
+      }
+    }
+  }
+  // --log_car_yaw: the followed car's drawn matrix after the copy.
+  if (frame_pacing::SimStep_LogCarYawOn()) {
+    const uint32_t followed = track_zones::RacersVehicle(0);
+    for (int32_t v = 0; followed != 0 && v < int32_t(race_scene.car_slot_count()); v++) {
+      const uint32_t model = SlotModel(race_scene.address, uint32_t(v));
+      if (model != 0 && va::VehicleGet(uint32_t(v)) == followed) {
+        const schema::CarDrawBlock block(schema::SceneModel(model).draw_block_address());
+        frame_pacing::SimStep_LogCarYawDrawn(block.world_address(), with_logic);
         break;
       }
     }

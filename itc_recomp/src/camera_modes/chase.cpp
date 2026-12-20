@@ -17,6 +17,7 @@
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
 #include "car_physics/car_physics.h"
+#include "frame_pacing/time_step.h"
 #include "vehicle/vehicle.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
@@ -35,6 +36,8 @@
 #include "schema/scene_models.h"
 #include "schema/type6_type7_modes.h"
 #include "schema/video_output.h"
+
+#include <cmath>
 
 ITC_FLAG_BOOL(log_chase_camera, false, "Debug",
               "Log the chase camera's pull back every tick: the speed, its change from "
@@ -360,6 +363,18 @@ void ChaseFollow(uint32_t camera, double rate, double least, uint32_t frame,
   w = Fmuls(w, rate);
   if (w < least) {
     w = least;
+  }
+  // Delta time: the share taken for this pass's time (the original's for
+  // each 1/30 s), so the camera follows the car at the same pace whatever
+  // the frame's length (a long frame turned the car three times as far
+  // while the camera closed the usual share, so the car's angle on screen
+  // snapped in turns). The physics' form: what's kept is raised to the
+  // pass's scale, exactly the original's at 1/30 s.
+  if (frame_pacing::DeltaTimeOn()) {
+    const double scale = double(frame_pacing::GetTimeScale());
+    if (scale != 1.0) {
+      w = Single(1.0 - std::pow(1.0 - w, scale));
+    }
   }
   const double keep = Fsubs(one, w);
   // The rotation (+224) blended toward the last (+240) by `keep`.

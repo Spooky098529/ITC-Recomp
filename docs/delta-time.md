@@ -199,6 +199,13 @@ their own. Each is behind `DeltaTimeOn()`:
 - **The motion blur's previous view-projection**
   (`post_effects/record.cpp`) is taken between the tick's pair by the
   tick's share, so the blur stays a tick long.
+- **The chase camera's follow** (`camera_modes/chase.cpp`,
+  `ChaseFollow`): the share of the way to the car's turn the camera takes
+  each call is taken for the pass's time, 1 - pow(1 - w, scale). Taken once
+  a pass, a long frame turned the car three times as far while the camera
+  closed the usual share, so the car's angle on screen snapped in sharp
+  turns on uneven frame rates (the in-car views, fixed to the body, never
+  did).
 - **The look-back** (button 0x80) is set again by `DirectorCameraUpdate`
   when the latest tick set it, so holding it doesn't flicker.
 - **The cockpit look on the right stick** (view 1): the look angle is set on
@@ -337,10 +344,11 @@ record.
   and overlays sample only the last step's. `UpdateBackfire`'s throttle-drop
   test compares consecutive steps, so a drop spread over short steps fires
   less often.
-- The chase camera's smoothing (0.07 a call), its pull-back thresholds
-  (the speed change per call, in globals `0x826D8224` and `0x826D8228`) and
-  its speed shake are applied once per pass, so they're tighter at high
-  frame rates. The TV view's shot change can fall on a render-only pass.
+- The chase camera's pull-back thresholds (the speed change per call, in
+  globals `0x826D8224` and `0x826D8228`) and its speed shake are applied
+  once per pass, so they're tighter at high frame rates. (Its follow share,
+  `ChaseCamera::Follow`'s blend toward the car's turn, is scaled by the
+  pass's time: see "The draw side and the fixes".) The TV view's shot change can fall on a render-only pass.
 - The marker and the light trails are moved by translation only. The light
   sprites (`UpdateLightSprites`, never seen in play), the skid-mark trails
   and the exhaust particles keep their tick positions.
