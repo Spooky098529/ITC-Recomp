@@ -539,17 +539,53 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   return CornersVisible(shapes, shape, c);
 }
 
+// The visibility test's constants (one, the view's sides, -1, 0: image
+// constants nothing writes), each in all four lanes, read once.
+struct VisibleConstants {
+  simde__m128 one, left, right, minus_one, zero;
+};
+const VisibleConstants& Constants() {
+  static const VisibleConstants k = [] {
+    VisibleConstants v;
+    v.one = simde_mm_set1_ps(guest::LoadFloat(G::one_address()));
+    v.left = simde_mm_set1_ps(guest::LoadFloat(G::visible_left_address()));
+    v.right = simde_mm_set1_ps(guest::LoadFloat(G::visible_right_address()));
+    v.minus_one = simde_mm_set1_ps(guest::LoadFloat(G::minus_one_address()));
+    v.zero = simde_mm_set1_ps(guest::LoadFloat(G::zero_address()));
+    return v;
+  }();
+  return k;
+}
+
+// Lane `k` of `v` in all four lanes.
+template <int k>
+simde__m128 Splat(simde__m128 v) {
+  return simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(k, k, k, k));
+}
+
 // The rest of Model::IsShapeVisible: the shape's eight corners times the
 // product's columns `c` (c7 to c10), divided by their w and counted against
 // the view's sides.
+//
+// Four corners at a time: each batch's corners transposed (lane i corner i's
+// component k), so a column's dot product with the four is lane by lane
+// (p3 c3 + p2 c2) + (p1 c1 + p0 c0), the products and sums dpps (and the
+// transposed sums before this) makes, in the same order. The divide and
+// scales are float operations, as the original's frsp-rounded double ones
+// give the same bits (a float quotient's double rounding is innocuous: 53 >=
+// 2 * 24 + 2 bits; a float times a float is exact in double, so rounding it
+// once is the float multiply; denormal, infinite and NaN results the same).
+// The counts reach 8 or -8 only when all eight corners count the same way,
+// so the answer is whether any of the six masks has all eight corners set
+// (`near` -1 is z < 0 without w < 0, `across` -1 is x < left without
+// x > right, as the original's else-ifs count them). (Checked against the
+// per-corner scalar version this replaced, dpps and transposed dot products
+// both, on 200 million random inputs, denormals, zeros, infinities and NaNs
+// among them, under each rounding mode, with flush-to-zero on and off
+// around it: the same answers; and on every call of attract races on Linux
+// and compat.)
 uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4]) {
-  const double one = Lfs(G::one_address());
-  const double left = Lfs(G::visible_left_address());
-  const double right = Lfs(G::visible_right_address());
-  const double minus_one = Lfs(G::minus_one_address());
-  const double zero = Lfs(G::zero_address());
-  const simde__m128 c7 = c[0], c8 = c[1], c9 = c[2], c10 = c[3];
-  int32_t near = 0, across = 0, up = 0;
+  const VisibleConstants& k = Constants();
   // The shape's +96 on: its eight corners (not a ModelShape field yet),
   // read as one range when aligned (nothing below writes them): straight
   // from the model file's bytes (DataRange, as LoadDataWords finds them),
@@ -561,84 +597,73 @@ uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4])
   if (aligned && !corner_bytes) {
     guest::LoadWords(corner, 32, corners);
   }
-  // The eight corners' vector work under one flush-to-zero switch (the
-  // mode set and put back once, not per corner: the scalar work below runs
-  // with it off as before; the vector results don't depend on the order).
-  simde__m128 points[8];
+  simde__m128 p[8];
+  for (int i = 0; i < 8; i++, corner += 16) {
+    p[i] = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
+           : aligned    ? VectorOfWords(corners + 4 * i)
+                        : VectorAt(corner & ~0xFu);
+  }
+  // Each column's lanes in all four lanes: x from c10, y c9, z c8, w c7 (the
+  // point's words 0 to 3, from its top lane down).
+  const simde__m128 cols[4] = {c[3], c[2], c[1], c[0]};
+  simde__m128 s[4][4];
+  for (int j = 0; j < 4; j++) {
+    s[j][0] = Splat<0>(cols[j]);
+    s[j][1] = Splat<1>(cols[j]);
+    s[j][2] = Splat<2>(cols[j]);
+    s[j][3] = Splat<3>(cols[j]);
+  }
+  // xyzw[b][j]: batch b's (corners 4b to 4b + 3) component j. The dot
+  // products under one flush-to-zero switch (the vector unit's mode); the
+  // rest with it off, as the original's scalar steps run.
+  simde__m128 xyzw[2][4];
   {
     FlushToZero ftz;
-    for (int i = 0; i < 8; i++, corner += 16) {
-      const simde__m128 p = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
-                            : aligned    ? VectorOfWords(corners + 4 * i)
-                                         : VectorAt(corner & ~0xFu);
-#if !defined(__SSE4_1__)
-      // Without SSE4.1 (itc-compat.exe, and ARM: simde's dp_ps there is a
-      // multiply and vaddvq_f32's pairwise (p0 + p1) + (p2 + p3), the same
-      // sums as dpps, but ~8 instructions a corner more than this), dpps
-      // (base/simd_compat.h's DotProduct on compat) for the four
-      // columns at once: the point takes each dot product's lane 3, which
-      // DotProduct sums as (p3 + p2) + (p1 + p0); here the four columns'
-      // products (p times the column, as DotProduct multiplies) transposed,
-      // so lane j holds column j's p0 to p3, and summed in that order: the
-      // same operations on the same operands, lane by lane, in 7 steps
-      // instead of 4 dot products' 24 and the 3 unpacks. (Checked against
-      // DotProduct on 40 million random inputs, denormals, zeros and
-      // infinities among them, with and without flush-to-zero: the same
-      // bits; NaN inputs give a NaN either way, its payload as the
-      // compiler orders each multiply's operands, and the result here is
-      // only compared.)
-      const simde__m128 r0 = simde_mm_mul_ps(p, c7);
-      const simde__m128 r1 = simde_mm_mul_ps(p, c8);
-      const simde__m128 r2 = simde_mm_mul_ps(p, c9);
-      const simde__m128 r3 = simde_mm_mul_ps(p, c10);
-      const simde__m128 t0 = simde_mm_unpacklo_ps(r0, r1);
-      const simde__m128 t1 = simde_mm_unpacklo_ps(r2, r3);
-      const simde__m128 t2 = simde_mm_unpackhi_ps(r0, r1);
-      const simde__m128 t3 = simde_mm_unpackhi_ps(r2, r3);
-      const simde__m128 p0 = simde_mm_movelh_ps(t0, t1);
-      const simde__m128 p1 = simde_mm_movehl_ps(t1, t0);
-      const simde__m128 p2 = simde_mm_movelh_ps(t2, t3);
-      const simde__m128 p3 = simde_mm_movehl_ps(t3, t2);
-      points[i] = simde_mm_add_ps(simde_mm_add_ps(p3, p2), simde_mm_add_ps(p1, p0));
-#else
-      const simde__m128 d13 = simde_mm_dp_ps(p, c10, 0xFF);
-      const simde__m128 d11 = simde_mm_dp_ps(p, c8, 0xFF);
-      const simde__m128 d12 = simde_mm_dp_ps(p, c9, 0xFF);
-      const simde__m128 d0 = simde_mm_dp_ps(p, c7, 0xFF);
-      points[i] = Hi(Hi(d0, d12), Hi(d11, d13));
-#endif
+    // The corners in and the sums out pinned (vector_library::PinInMode),
+    // so the compiler can't move the products and sums across the mode's
+    // switches.
+    vector_library::PinInMode(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+    for (int b = 0; b < 2; b++) {
+      simde__m128 p0 = p[4 * b], p1 = p[4 * b + 1], p2 = p[4 * b + 2], p3 = p[4 * b + 3];
+      SIMDE_MM_TRANSPOSE4_PS(p0, p1, p2, p3);
+      for (int j = 0; j < 4; j++) {
+        xyzw[b][j] = simde_mm_add_ps(
+            simde_mm_add_ps(simde_mm_mul_ps(p3, s[j][3]), simde_mm_mul_ps(p2, s[j][2])),
+            simde_mm_add_ps(simde_mm_mul_ps(p1, s[j][1]), simde_mm_mul_ps(p0, s[j][0])));
+      }
+    }
+    vector_library::PinInMode(xyzw[0][0], xyzw[0][1], xyzw[0][2], xyzw[0][3], xyzw[1][0],
+                              xyzw[1][1], xyzw[1][2], xyzw[1][3]);
+  }
+  // Per mask, the corners where it's set in both batches (all eight when
+  // its sign bits are all set).
+  simde__m128 all[6];
+  for (int b = 0; b < 2; b++) {
+    const simde__m128 w = xyzw[b][3];
+    const simde__m128 scale = simde_mm_div_ps(k.one, w);
+    simde__m128 x = simde_mm_mul_ps(xyzw[b][0], scale);
+    simde__m128 y = simde_mm_mul_ps(xyzw[b][1], scale);
+    const simde__m128 z = simde_mm_mul_ps(xyzw[b][2], scale);
+    const simde__m128 behind = simde_mm_cmplt_ps(w, k.zero);
+    const simde__m128 in_front_below = simde_mm_andnot_ps(behind, simde_mm_cmplt_ps(z, k.zero));
+    x = simde_mm_or_ps(simde_mm_and_ps(behind, simde_mm_mul_ps(x, k.minus_one)),
+                       simde_mm_andnot_ps(behind, x));
+    y = simde_mm_or_ps(simde_mm_and_ps(behind, simde_mm_mul_ps(y, k.minus_one)),
+                       simde_mm_andnot_ps(behind, y));
+    const simde__m128 x_right = simde_mm_cmpgt_ps(x, k.right);
+    const simde__m128 x_left = simde_mm_andnot_ps(x_right, simde_mm_cmplt_ps(x, k.left));
+    const simde__m128 y_right = simde_mm_cmpgt_ps(y, k.right);
+    const simde__m128 y_left = simde_mm_andnot_ps(y_right, simde_mm_cmplt_ps(y, k.left));
+    const simde__m128 m[6] = {behind, in_front_below, x_right, x_left, y_right, y_left};
+    for (int i = 0; i < 6; i++) {
+      all[i] = b == 0 ? m[i] : simde_mm_and_ps(all[i], m[i]);
     }
   }
-  for (int i = 0; i < 8; i++) {
-    uint32_t point[4];
-    WordsOf(points[i], point);
-    const double w = double(AsFloat(point[3]));
-    const double scale = double(float(one / w));
-    double x = double(float(double(AsFloat(point[0])) * scale));
-    double y = double(float(double(AsFloat(point[1])) * scale));
-    const double z = double(float(double(AsFloat(point[2])) * scale));
-    if (w < zero) {
-      x = double(float(x * minus_one));
-      y = double(float(y * minus_one));
-      near++;
-    } else if (z < zero) {
-      near--;
-    }
-    if (x > right) {
-      across++;
-    } else if (x < left) {
-      across--;
-    }
-    if (y > right) {
-      up++;
-    } else if (y < left) {
-      up--;
-    }
+  int full = 0;
+  for (int i = 0; i < 6; i++) {
+    full |= simde_mm_movemask_ps(all[i]) == 0xF;
   }
-  if (across == 8 || across == -8 || up == 8 || up == -8 || near == 8 || near == -8) {
-    return 0;
-  }
-  return 1;
+  return full ? 0 : 1;
 }
 
 }  // namespace
