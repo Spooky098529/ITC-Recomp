@@ -576,8 +576,18 @@ class Window {
     y += kRow;
     Check(page, "fullscreen", "Fullscreen", false, field, y);
     y += kRow;
-    Check(page, "exclusive_fullscreen", "Exclusive fullscreen (changes the display mode)", false,
-          field, y);
+    // exclusive_fullscreen as a list (also what the toggle_fullscreen hotkey
+    // goes to, so it stays enabled in a window).
+    Label(page, "Fullscreen mode", x + 12, y);
+    HWND fullscreen_mode = Combo(page, field, y, 200);
+    SendMessageW(fullscreen_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Borderless"));
+    SendMessageW(fullscreen_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Exclusive"));
+    SendMessageW(fullscreen_mode, CB_SETCURSEL, GetBool("exclusive_fullscreen", false) ? 1 : 0,
+                 0);
+    saves_.push_back([this, fullscreen_mode] {
+      config_.SetBool("", "exclusive_fullscreen",
+                      SendMessageW(fullscreen_mode, CB_GETCURSEL, 0, 0) == 1);
+    });
     y += kRow;
     Check(page, "capture_mouse", "Capture mouse", false, field, y);
     y += kRow;
