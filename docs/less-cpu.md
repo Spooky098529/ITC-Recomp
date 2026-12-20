@@ -208,7 +208,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    one product per shape, or a per-frame cache keyed by (world,
    view-projection). Keep the product `ShapeVisible` stores if anything reads
    it.
-6. **Course draws are rebuilt from guest records every tick, every pass.**
+6. **Tried and dropped (2026-12-20): a cache of each shape group's finished draws, checked by walking everything they were made from (every record's 396 bytes, the float4 entries, shaders, blend words, textures through the provider, the material blocks' versions; 0 mismatches in 10 million checks), took the course from 21.5% to 18.2% of the main thread on compat: the check cost nearly what the rebuild did. Reverted (984d7c9a, reverted by e3ea30d0). A cache would need the game's changes to be signaled, not found by comparing.**
+   **Course draws are rebuilt from guest records every tick, every pass.**
    Medium, medium confidence; probably the largest game-thread draw cost.
    `GatherShapeDraws` (`model_draws.cpp:1241-1386`): guest reads,
    `XprTexture` calls and `course_draws::Make` per material; a linear search
