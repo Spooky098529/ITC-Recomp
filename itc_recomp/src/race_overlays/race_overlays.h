@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include "lifted/lifted.h"
+
 #include <cstdint>
 
 namespace race_overlays {
@@ -84,9 +86,6 @@ void SmokeSetVelocity(uint32_t smoke, uint32_t vector);
 void SmokeSetRegion(uint32_t smoke, uint32_t a, uint32_t b, uint32_t mode);
 // ParticlesB::SetPosition (sub_8212BA70): `position` to +2,784.
 void ParticlesBSetPosition(uint32_t effect, uint32_t position);
-// ParticlesC::SetPosition (sub_8212C6A8): `position` to +2,672 and `speed`
-// (rounded to single) to +2,704.
-void ParticlesCSetPosition(uint32_t effect, uint32_t position, double speed);
 // Sparks::SetPosition (sub_8212DF90): `position` to +28,960.
 void SparksSetPosition(uint32_t sparks, uint32_t position);
 // Trail::SetLastPosition (sub_821299D8): `position` to +64,144.
@@ -198,15 +197,6 @@ namespace race_overlays {
 
 // --- The emitters ---
 
-// ParticlesC::Emit (sub_8212C1C0): when the count (+2,696) is below the
-// capacity (+2,700, unsigned), a new 128-byte entry at the head (+2,692; the
-// entries from +112): +48 the position, +64 the effect's position (+2,672),
-// +32 their difference with w the game's 1.0, +108 life, +100 size and +104
-// alpha from the table (+108's +0, +4, +8), +92 the alpha as an integer,
-// +96 = 1, +112 = 0, colors 255, 0, 0 at +80; the head moves on (modulo the
-// capacity) and the count goes up. Returns 1, or 0 when full. (The
-// original's f1 isn't read.)
-uint32_t ParticlesCEmit(uint32_t effect, uint32_t position);
 
 // Trail::AddPoint (sub_82129598): when the count (+64,136) is below the
 // capacity (+104, signed), `state` isn't 0 and `position` is away from the
@@ -497,10 +487,6 @@ void SmokeEmitterConstruct(uint32_t emitter);
 // ParticlesB::ResetEntry (sub_8212B3E8): a 176-byte entry's vectors unit
 // vectors, +92 and +116 1, the rest 0.
 void ParticlesBResetEntry(uint32_t entry);
-// ParticlesC::Reset (sub_8212C0E8): +2,704 0.0, +2,688 to +2,696 0, the
-// position (+2,672) a unit vector, then each of the +2,700 entries (128
-// bytes from +112) cleared, the count read again each time.
-void ParticlesCReset(uint32_t particles);
 // Marker::Reset (sub_8212CC38): the camera position (+272) a unit vector,
 // +288 1, the sprite at +128 cleared.
 void MarkerReset(uint32_t marker);
@@ -566,23 +552,6 @@ bool SmokeUpdate(uint32_t smoke, uint32_t* r3);
 // there.
 bool ParticlesBUpdate(uint32_t effect);
 
-// ParticlesC::Update (sub_8212C2F0): for each of the count (+2,696)
-// entries from the oldest (+2,688; 128 bytes from +112, the index moving on
-// modulo the capacity +2,700, unsigned): life (+108) counts down to 0; at 0,
-// +96 = 0 and the oldest moves on and the count goes down (in memory; the
-// loop runs the count it started with); +104 = the table's (+108) +8 times
-// life / the table's +12 while life is below it (unsigned), clamped to 0.0
-// and the table's +8, times the effect's +2,704 x the float at 0x82002BF0
-// (at most 1.0), plus rand() % 3; +92 = that as an integer. Then the newest
-// entry (the one before +2,692) takes the effect's position (+2,672, at its
-// +48), and for count - 1 entries from there back, the entry before each is
-// pulled to within +2,704 x the float at 0x8200874C x the table's +4 of it
-// (its +48 = the next one's +48 less their difference times that over its
-// length, w 1.0; left alone at a length of 0.0). `r3` is left as the
-// original leaves it (the last rand() result, when it ran). False, with
-// nothing done, for a capacity of 0 (the original's divisions trap); the
-// original runs there.
-bool ParticlesCUpdate(uint32_t effect, uint32_t* r3);
 
 }  // namespace race_overlays
 
@@ -605,10 +574,6 @@ void TrailConstruct(uint32_t trail);
 // Smoke::Smoke (sub_8212B2E8): +116 0, vtable 0x820086F4, the 45 emitters
 // from +128 constructed (SmokeEmitterConstruct), 1.0 at +32,556 to +32,620.
 void SmokeConstruct(uint32_t smoke);
-// ParticlesC::ParticlesC (sub_8212CAF8): vtable 0x82008750; 1.0 at +12 to
-// +76 (every 16 bytes) of each of the 20 entries (128 bytes from +112) and
-// at +2,684.
-void ParticlesCConstruct(uint32_t particles);
 // Marker::Marker (sub_8212D620): vtable 0x82008784; 1.0 at +140 to +204 and
 // +284.
 void MarkerConstruct(uint32_t marker);
@@ -882,5 +847,107 @@ bool UpdateSmoke(uint32_t overlays, uint32_t frame);
 // the copy wouldn't be the library's plain one (into the physical views, or
 // sharing memory with the model's matrix); the original runs there.
 bool ModelMatrix(uint32_t out, uint32_t view);
+
+}  // namespace race_overlays
+
+namespace schema {
+struct ParticlesCData;
+}
+
+namespace race_overlays {
+
+// --- Particle effect C: the red trails behind the cars' lights ---
+//
+// A host struct (schema::ParticlesCData, schema/race-overlays.toml) with
+// room for kParticlesCSlots entries, a ring of the first `capacity` (20, as
+// the game sets it). Native code takes the struct; the handle the car
+// overlays hold (+380 + 4i) is translated once, by ParticlesCOf, where a
+// vtable call or the car overlays' word hands it over. The functions are
+// the game's, with the same results at 30 fps (docs/functions/sprites.md).
+
+inline constexpr uint32_t kParticlesCSlots = 300;
+
+// The struct behind a ParticlesC handle (logged and stopped if it isn't one).
+schema::ParticlesCData* ParticlesCOf(uint32_t handle);
+
+// ParticlesC::ParticlesC (sub_8212CAF8): the vtable (the base's, then
+// 0x82008750); 1.0 in the w of each entry's five vectors and of the
+// position (the game's object: its 20 entries).
+void ParticlesCConstruct(schema::ParticlesCData* c);
+// ParticlesC::Init (sub_8212C0C0, slot 6): the capacity = `capacity` (r5;
+// 20, at most kParticlesCSlots), the parameter table = the set-up's (r4)
+// +8, then the reset (slot 3, the original's tail call).
+void ParticlesCInit(schema::ParticlesCData* c, uint32_t setup, uint32_t capacity);
+// ParticlesC::~ParticlesC (sub_8212CB70, slot 0): the vtables put back (its
+// own, then the base's). The deleting form's free (r4 bit 0) is the
+// caller's, through the handle (the game's DeleteChildren passes 0 and
+// frees with VirtualFree, the schema's host_free).
+void ParticlesCDestruct(schema::ParticlesCData* c);
+// ParticlesC::Reset (sub_8212C0E8, slot 3): the speed 0.0, the ring empty,
+// the position a unit vector (0, 0, 0, 1), then each of the capacity's
+// entries cleared (its vectors unit vectors, colors and life 0, alpha_int
+// 1, size and alpha 0.0, hidden).
+void ParticlesCReset(schema::ParticlesCData* c);
+void ParticlesCReset(uint32_t handle);
+// ParticlesC::SetPosition (sub_8212C6A8): `position` (4 floats) to the
+// emitter's position and `speed` (rounded to single) to its speed.
+void ParticlesCSetPosition(schema::ParticlesCData* c, const float position[4], double speed);
+// ParticlesC::Emit (sub_8212C1C0): when the count is below the capacity, a
+// new entry at the head: its position `position`, its origin the emitter's
+// position, its velocity their difference (w 1.0), life, size and alpha
+// from the parameter table, alpha_int the alpha as an integer, shown,
+// colors 255, 0, 0; the head moves on (modulo the capacity) and the count
+// goes up. Returns 1, or 0 when full.
+uint32_t ParticlesCEmit(schema::ParticlesCData* c, const float position[4]);
+// ParticlesC::Update (sub_8212C2F0, slot 4, once a tick): for each of the
+// count entries from the oldest: life counts down to 0; at 0 it's hidden
+// and the oldest moves on and the count goes down (the loop runs the count
+// it started with); alpha = the table's alpha times life / the table's fade
+// ticks while life is below them, clamped to 0.0 and the table's alpha,
+// times the speed x the float at 0x82002BF0 (at most 1.0), plus rand() % 3;
+// alpha_int that as an integer. Then the newest entry takes the emitter's
+// position, and for count - 1 entries from there back, the entry before
+// each is pulled to within the speed x the float at 0x8200874C x the
+// table's size of it (left alone at a distance of 0.0). `r3` is left as the
+// original leaves it (the last rand() result, when it ran). Nothing with
+// --car_light_trails off.
+void ParticlesCUpdate(schema::ParticlesCData* c, uint32_t* r3);
+// ParticlesC::Record (sub_8212C6D0, slot 7): r4 = the camera pass. Each
+// shown entry from the oldest, its axes (right_*, up_*) faced to the pass's
+// camera (the camera's direction at +464, crossed with (0, 1, 0), sized by
+// the entry's size; kept when the direction is 0 long), a quad in a sprite
+// list (at most 500) in a 68,368-byte frame below `r1` (the game's stack;
+// the list at +176), then Overlay::LayerFor and SpriteList::Draw. Returns
+// r3 and f1 as the original leaves them (r5 to r9 passed on as it leaves
+// them).
+lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, schema::ParticlesCData* c,
+                                uint32_t pass, uint64_t r7, uint64_t r8, double f1);
+
+// Delta time's red trails (with --delta_time only; docs/delta-time.md). The
+// entries step on every race pass (ParticlesCStep) and use all
+// kParticlesCSlots slots (Init sets the capacity so, the game's 20 kept as
+// tick_capacity); the ticks keep a ring of their own (a bit a tick in
+// tick_emits) as the game's would be, only for rand()'s draws, so the game's
+// random sequence doesn't depend on the frame rate.
+//
+// CarOverlays::UpdateParticlesC's emit on a tick: the tick ring's, when it
+// has room (tick_capacity).
+void ParticlesCTickEmit(schema::ParticlesCData* c);
+// ParticlesC::Update on a tick: the tick ring's entries from the oldest,
+// rand() % 3 drawn for each (tick_jitter by the tick it was emitted in) and
+// those whose life runs out gone; `r3` the last draw, as the original's.
+void ParticlesCTickUpdate(schema::ParticlesCData* c, uint32_t* r3);
+// The race overlays' handler (per_frame_logic.cpp), on every race pass after
+// the updates and before the recording, for each car overlay: for each of
+// its four trails, an entry at the light now (its origin the emitter's
+// previous place, as Emit) when in front of the camera and the effects
+// update (+136 0 or 3), standing for `scale` ticks (this pass's simulated
+// time); the emitter set there with the speed; every entry aged by `scale`,
+// those past the table's life gone; the alpha from the continuous age
+// times the entry's share; the newest at the light and each before it the
+// game's link length x the newer one's share from it. Nothing for a scale of
+// 0 (paused, banked) but a reset's emptying (SimStep_ResetEpoch).
+// `log`: --log_light_trails' once-a-second line for the first trail.
+void ParticlesCStep(uint32_t overlays, uint32_t frame, double scale, bool log);
 
 }  // namespace race_overlays

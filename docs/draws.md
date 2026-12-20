@@ -257,6 +257,18 @@ render queue. At the hand-over, a frame's sprite vertices become one
 frame mesh. The transform and material blocks are shared between draws
 with the same bytes.
 
+**The red trails behind the cars' lights** are particle effect C
+(`ParticlesC`, four a car at the model's points 14-17, `--car_light_trails`).
+It's a host struct (`schema::ParticlesCData`, room for 300 entries, the
+game's capacity of 20 in use), and all its code is plain C++ in
+`src/race_overlays/race_overlays.cpp`: `CarOverlays::UpdateParticlesC`
+emits an entry a tick at each point, `ParticlesC::Update` ages them and
+pulls each toward the next, and `ParticlesC::Record` faces each entry's
+quad to the pass's camera into a sprite list on the game's stack, drawn by
+`sprites::DrawSpriteList` like the other overlays. With `--delta_time` the
+entries step on every race pass and use all 300 slots
+([delta-time.md](delta-time.md), "The draw side and the fixes").
+
 **The light glows' billboards are instanced**
 (`sprites/billboard_record.cpp`, `draws::sprites::AddBillboards`,
 `kProgramBillboard`): each light group is one draw of 6 vertices with an

@@ -57,6 +57,8 @@ double g_since_logic = 0.0;
 // (SimStep_PassDelta).
 double g_pass_delta = 0.0;
 uint64_t g_pass_delta_pass = ~uint64_t(0);
+// SimStep_ResetEpoch's count.
+uint32_t g_reset_epoch = 0;
 
 void NotePassDelta(double delta) {
   g_pass_delta = delta;
@@ -165,6 +167,7 @@ void SimStep_OnLogicPassStart() {
 
 void SimStep_OnModeChange() {
   SimStep_OnLogicPassStart();
+  g_reset_epoch++;
   // The tick's kept contacts are the old mode's world's.
   track_collision::TrackCollisionClearTickContacts();
   vehicle::VehicleClearInputEdges();
@@ -183,6 +186,7 @@ void SimStep_ResetForReplay() {
   // The traction counter's float is taken from its field again.
   car_physics::DeltaStepStates().clear();
   SimStep_OnLogicPassStart();
+  g_reset_epoch++;
   g_ran_pass = ~uint64_t(0);
   g_cameras_pass = ~uint64_t(0);
   g_cameras_set = 0;
@@ -223,6 +227,14 @@ uint32_t SimStep_CurrentCameraPasses() {
 
 double SimStep_TickFraction() {
   return std::clamp(g_since_logic * double(kTicksPerSecond), 0.0, 1.0);
+}
+
+double SimStep_RaceStepDelta() {
+  return g_pass_delta_pass == GameMessages_PassNumber() ? g_pass_delta : 0.0;
+}
+
+uint32_t SimStep_ResetEpoch() {
+  return g_reset_epoch;
 }
 
 double SimStep_PassDelta() {

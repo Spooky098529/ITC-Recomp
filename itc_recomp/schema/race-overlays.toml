@@ -91,7 +91,7 @@ fields = [
   { name = "sparks", offset = 328, type = "bytes", count = 32, note = "8 Sparks pointers" },
   { name = "particles_b", offset = 360, type = "bytes", count = 16, note = "4 ParticlesB pointers (model points 4-7)" },
   { name = "marker", offset = 376, type = "ptr", to = "Marker", note = "the marker above the car" },
-  { name = "particles_c", offset = 380, type = "bytes", count = 16, note = "4 ParticlesC pointers (model points 14-17; probably the exhausts)" },
+  { name = "particles_c", offset = 380, type = "bytes", count = 16, note = "4 ParticlesC handles (model points 14-17: the red trails behind the lights)" },
   { name = "model_sprites", offset = 396, type = "bytes", count = 36, note = "9 ModelSprite pointers" },
   { name = "wheels", offset = 432, type = "embed", to = "CarOverlaysWheel", count = 4, note = "12 bytes a wheel" },
   { name = "unknown_480", offset = 480, type = "bytes", count = 48, note = "cleared by the reset (with the rates after it)" },
@@ -433,43 +433,83 @@ fields = [
   { name = "particle", offset = 128, type = "bytes", count = 48, note = "an OverlayParticle" },
 ]
 
-# Particle effect C (2,720 bytes, ParticlesC::ParticlesC sub_8212CAF8; probably the exhausts).
+# Particle effect C (ParticlesC::ParticlesC sub_8212CAF8): the red trails
+# behind the cars' lights (model points 14-17). The game's object was 2,720
+# bytes, 20 entries; a host struct since 2026-12-20 with room for 300
+# entries (the capacity is still the 20 the game sets): made by
+# CarOverlays::CreateChildren (the lifted original's VirtualAlloc(2720) at
+# 0x82123830), freed by CarOverlays::DeleteChildren (its VirtualFree at
+# 0x82125B40, which returned 1) after the destructor (slot 0, r4 = 0). The
+# fields before the entries keep the game's offsets; the ones after the
+# entries moved (the game's +2672 to +2704 are +38512 to +38544 here). Only
+# native code reads it (src/race_overlays/race_overlays.cpp, through
+# ParticlesCData).
 [ParticlesC]
-size = 2720
+size = 38640
 origin = "allocated"
 vtable = 0x82008750
+storage = "host"
+host_alloc = [0x82123830]
+host_free = [{ call = 0x82125B40, reg = "r3", returns = 1 }]
 fields = [
   { name = "vtable", offset = 0, type = "u32" },
   { name = "texture", offset = 104, type = "u32", note = "SetTextures104" },
-  { name = "params", offset = 108, type = "ptr", to = "OverlayParams" },
-  { name = "entries", offset = 112, type = "bytes", count = 2560, note = "20 ParticlesCEntry" },
-  { name = "position", offset = 2672, type = "bytes", count = 16, note = "a vector" },
-  { name = "oldest", offset = 2688, type = "u32" },
-  { name = "newest", offset = 2692, type = "u32", note = "where the next entry goes" },
-  { name = "count", offset = 2696, type = "u32" },
-  { name = "capacity", offset = 2700, type = "u32" },
-  { name = "speed", offset = 2704, type = "f32" },
+  { name = "params", offset = 108, type = "ptr", to = "OverlayParams", note = "in the image (Init: its set-up's +8)" },
+  { name = "entries", offset = 112, type = "embed", to = "ParticlesCEntry", count = 300, note = "a ring of the capacity's first entries (the game's object had 20)" },
+  { name = "position_x", offset = 38512, type = "f32", note = "the emitter's position (the game's +2672)" },
+  { name = "position_y", offset = 38516, type = "f32" },
+  { name = "position_z", offset = 38520, type = "f32" },
+  { name = "position_w", offset = 38524, type = "f32", note = "1.0 at construction" },
+  { name = "oldest", offset = 38528, type = "u32", note = "the game's +2688" },
+  { name = "newest", offset = 38532, type = "u32", note = "where the next entry goes (the game's +2692)" },
+  { name = "count", offset = 38536, type = "u32", note = "the game's +2696" },
+  { name = "capacity", offset = 38540, type = "u32", note = "Init's r5 (20; the game's +2700)" },
+  { name = "speed", offset = 38544, type = "f32", note = "SetPosition's speed (the game's +2704)" },
+  { name = "tick_capacity", offset = 38548, type = "u32", note = "delta time (ours): Init's r5 (20), the once-a-tick ring's capacity; the capacity is then the 300 slots" },
+  { name = "tick_serial", offset = 38552, type = "u32", note = "delta time (ours): the ticks' ParticlesC::Update calls counted" },
+  { name = "reset_epoch", offset = 38556, type = "u32", note = "delta time (ours): the replay resets' count when last emptied" },
+  { name = "tick_emits", offset = 38560, type = "u64", note = "delta time (ours): bit k set when the tick tick_serial - k emitted in the once-a-tick ring (its life and rand() draws)" },
+  { name = "tick_jitter", offset = 38568, type = "bytes", count = 64, note = "delta time (ours): rand() % 3 drawn for the entries of tick serial n, at n % 64" },
 ]
 
-# Particle effect C's entry (128 bytes).
+# Particle effect C's entry (128 bytes; host, only inside ParticlesC).
 [ParticlesCEntry]
 size = 128
 origin = "embedded"
+storage = "host"
 fields = [
-  { name = "unknown_0", offset = 0, type = "bytes", count = 16, note = "a vector, (0, 0, 0, 1) at a reset" },
-  { name = "unknown_16", offset = 16, type = "bytes", count = 16, note = "a vector, (0, 0, 0, 1) at a reset" },
-  { name = "velocity", offset = 32, type = "bytes", count = 16, note = "a vector" },
-  { name = "position", offset = 48, type = "bytes", count = 16, note = "a vector" },
-  { name = "origin", offset = 64, type = "bytes", count = 16, note = "a vector: where it started (the emitter's position at the emit)" },
-  { name = "red", offset = 80, type = "u32" },
+  { name = "right_x", offset = 0, type = "f32", note = "the quad's half width along the camera's right, from Record ((0, 0, 0, 1) at a reset)" },
+  { name = "right_y", offset = 4, type = "f32" },
+  { name = "right_z", offset = 8, type = "f32" },
+  { name = "right_w", offset = 12, type = "f32" },
+  { name = "up_x", offset = 16, type = "f32", note = "the quad's half height, from Record ((0, 0, 0, 1) at a reset)" },
+  { name = "up_y", offset = 20, type = "f32" },
+  { name = "up_z", offset = 24, type = "f32" },
+  { name = "up_w", offset = 28, type = "f32" },
+  { name = "velocity_x", offset = 32, type = "f32", note = "the emit's position less the emitter's" },
+  { name = "velocity_y", offset = 36, type = "f32" },
+  { name = "velocity_z", offset = 40, type = "f32" },
+  { name = "velocity_w", offset = 44, type = "f32" },
+  { name = "position_x", offset = 48, type = "f32" },
+  { name = "position_y", offset = 52, type = "f32" },
+  { name = "position_z", offset = 56, type = "f32" },
+  { name = "position_w", offset = 60, type = "f32" },
+  { name = "origin_x", offset = 64, type = "f32", note = "where it started (the emitter's position at the emit)" },
+  { name = "origin_y", offset = 68, type = "f32" },
+  { name = "origin_z", offset = 72, type = "f32" },
+  { name = "origin_w", offset = 76, type = "f32" },
+  { name = "red", offset = 80, type = "u32", note = "255 at the emit" },
   { name = "green", offset = 84, type = "u32" },
   { name = "blue", offset = 88, type = "u32" },
   { name = "alpha_int", offset = 92, type = "u32", note = "the alpha (+104) as an integer (fctiwz)" },
   { name = "shown", offset = 96, type = "u32" },
   { name = "size", offset = 100, type = "f32" },
   { name = "alpha", offset = 104, type = "f32" },
-  { name = "life", offset = 108, type = "u32", note = "ticks left (an age counting up for the marker)" },
+  { name = "life", offset = 108, type = "u32", note = "ticks left" },
   { name = "unknown_112", offset = 112, type = "u32" },
+  { name = "age", offset = 116, type = "f32", note = "delta time (ours): ticks since the emit (fractional)" },
+  { name = "share", offset = 120, type = "f32", note = "delta time (ours): the ticks this entry stands for (its pass's GetTimeScale)" },
+  { name = "tick", offset = 124, type = "u32", note = "delta time (ours): the tick serial it was emitted in (its rand() % 3)" },
 ]
 
 # The sprite in the marker (+128), a light sprite (+144) and a car-model sprite (+224).

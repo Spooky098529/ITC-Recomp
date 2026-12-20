@@ -28,6 +28,7 @@
 #include "base/unreached.h"
 #include "draws/frame/frame.h"
 #include "draws/shadows/shadows.h"
+#include "frame_pacing/game_messages.h"
 #include "frame_pacing/sim_step.h"
 #include "frame_pacing/time_step.h"
 #include "draws/post/post.h"
@@ -38,6 +39,8 @@
 #include "schema/graphics_resources.h"
 #include "schema/post_effects.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <bit>
 #include <initializer_list>
@@ -45,6 +48,8 @@
 #include "base/flags.h"
 
 ITC_FLAG_DECLARE(bool, motion_blur);
+ITC_FLAG_DECLARE(bool, light_trails);
+ITC_FLAG_DECLARE(bool, light_bloom);
 
 namespace post_effects {
 
@@ -812,6 +817,17 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   const schema::Glow g(glow);
   const uint32_t header = Header();
   RecordBeginStates();
+  // --light_bloom off: no glow at all (no halo, no star streaks, no
+  // afterimage), its chunk submitted empty. The motion blur and the color
+  // filter copy the frame themselves.
+  if (!ITC_FLAG(light_bloom)) {
+    RecordEndStates();
+    End();
+    const uint32_t r3 =
+        r.Submit(header, g.sort_key(), Lfs(kZero), 0x821384E0, 0x821384F0, 0x8213850C);
+    g.set_reset(0);
+    return r3;
+  }
   // The frame resolved into +8352's texture (by the view).
   RecordResolve(glow, HeaderOf(g.frame_texture()), 0, 0xFFFFFFFDu, true);
   // (c34, +8444, +8448, 0, 0, is read by the star's merge only: its draw
@@ -864,14 +880,39 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   set(56, quarter);  // v1 r, g, b
   set(60, quarter);
   set(64, quarter);
+  // The history is written back when +48 is set (the logic pass's update)
+  // and +44 isn't. Its weight w is a tick's: history = w * history + (1 - w)
+  // * current. On a render-only pass that stepped (delta time), the history
+  // is written too, with w raised to the pass's share of a tick, so it fades
+  // as fast in time as at 30 fps and moves every frame. At 30 fps every pass
+  // is a logic pass, as the original.
+  double weight = double(g.history_weight());
+  bool write_history = g.updated() != 0 && g.no_history() == 0;
+  if (frame_pacing::GameMessages_IsRenderOnlyPass() && g.no_history() == 0) {
+    const double share = std::clamp(
+        frame_pacing::SimStep_PassDelta() * double(frame_pacing::kTicksPerSecond), 0.0, 1.0);
+    if (share > 0.0) {
+      write_history = true;
+      if (weight > 0.0 && weight < 1.0) {
+        weight = std::pow(weight, share);
+      }
+    }
+  }
+  // --light_trails off: no afterimage. The history's blend isn't drawn, and
+  // the history is only this frame's glow copied, as the star streaks start
+  // from it.
+  const bool trails = ITC_FLAG(light_trails);
+  if (!trails) {
+    write_history = g.no_history() == 0;
+  }
   // The alphas: the history's weight, read for each.
-  set(28, reset ? zero : double(g.history_weight()));   // v0 a
-  set(68, reset ? zero : double(g.history_weight()));   // v1 a
-  set(108, reset ? zero : double(g.history_weight()));  // v2 a
+  set(28, reset ? zero : weight);   // v0 a
+  set(68, reset ? zero : weight);   // v1 a
+  set(108, reset ? zero : weight);  // v2 a
   set(104, quarter);  // v2 b, g, r
   set(100, quarter);
   set(96, quarter);
-  {
+  if (trails) {
     // Pair 7: the history blended over the bright pass by the quad's alpha
     // (render states 60 and 308-320 on, blend control 0x10706, then off and
     // 0x10001 again).
@@ -882,8 +923,9 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
     q.textures[0] = post::GameTexture(HeaderOf(g.history()), 1, 1, 2);
     OurQuad(Site(glow, 2), q, vertices);
   }
-  // The history resolved when +48 is set and +44 isn't.
-  if (g.updated() != 0 && g.no_history() == 0) {
+  // The history resolved when +48 is set and +44 isn't, or on a render-only
+  // pass that stepped (above).
+  if (write_history) {
     RecordResolve(glow, HeaderOf(g.history()), 0, 0xFFFFFFFDu, false);
   }
   // The star streaks (checked above), then the scene target's surfaces

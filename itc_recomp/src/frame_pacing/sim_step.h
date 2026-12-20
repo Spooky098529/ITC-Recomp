@@ -78,5 +78,13 @@ double SimStep_TickFraction();
 // a Draw (the interior accessory's swing, SceneModel::Update), so it moves
 // with the cars and keeps the tick's pace outside races.
 double SimStep_PassDelta();
+// The time the race simulation stepped on this pass, in seconds, as
+// SimStep_PassDelta, but 0 on a pass that ran no race step (the front end,
+// a paused race, a logic pass before RaceWorld::Tick). For what's stepped
+// once a race pass under --delta_time (the lights' red trails, ParticlesC).
+double SimStep_RaceStepDelta();
+// A count of the resets that empty what's stepped once a race pass (the
+// red trails): SimStep_ResetForReplay (with --delta_time) and mode changes.
+uint32_t SimStep_ResetEpoch();
 
 }  // namespace frame_pacing

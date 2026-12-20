@@ -611,7 +611,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 12 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 15 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -645,6 +645,12 @@ class Window {
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
     Check(page, "motion_blur", "Motion blur", true, field, y);
+    y += kRow;
+    Check(page, "light_trails", "Light trails", true, field, y);
+    y += kRow;
+    Check(page, "car_light_trails", "Car light trails", true, field, y);
+    y += kRow;
+    Check(page, "light_bloom", "Light bloom", true, field, y);
     y += kRow;
     Check(page, "hdr", "HDR", true, field, y);
     y += kRow;

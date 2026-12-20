@@ -7,6 +7,9 @@
 #include "c_runtime/arrays.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
 #include "hooks/lifted_call.h"
@@ -36,14 +39,24 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include "base/flags.h"
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
+
+#include <chrono>
+#include <format>
+
+ITC_FLAG_DECLARE(bool, car_light_trails);
+ITC_FLAG_BOOL(log_overlay_records, false, "ITC",
+              "Once a second: the race overlays' records by kind (trails, smoke, sparks, "
+              "particles B and C, light and model sprites, markers), with their live counts");
 
 #include <algorithm>
 #include <bit>
 #include <climits>
 #include <cstddef>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <initializer_list>
@@ -52,7 +65,22 @@ namespace race_overlays {
 
 using G = schema::RaceOverlaysGlobals;
 
+schema::ParticlesCData* ParticlesCOf(uint32_t handle) {
+  schema::ParticlesCData* c = schema::ParticlesC(handle).direct();
+  if (c == nullptr) [[unlikely]] {
+    ITC_LOG_ERROR("race overlays: {:08X} is no ParticlesC host object", handle);
+    std::abort();
+  }
+  return c;
+}
+
 namespace {
+
+// ParticlesC's entries (the host struct's bytes laid out as its entries).
+schema::ParticlesCEntryData* ParticlesCEntries(schema::ParticlesCData* c) {
+  static_assert(sizeof(c->entries) == kParticlesCSlots * sizeof(schema::ParticlesCEntryData));
+  return reinterpret_cast<schema::ParticlesCEntryData*>(c->entries);
+}
 
 constexpr uint32_t kWheelBytes = schema::VehicleWheel::kSize;
 
@@ -433,11 +461,13 @@ void ParticlesBSetPosition(uint32_t effect, uint32_t position) {
   CopyVector(position, schema::ParticlesB(effect).position_address());
 }
 
-void ParticlesCSetPosition(uint32_t effect, uint32_t position, double speed) {
+void ParticlesCSetPosition(schema::ParticlesCData* c, const float position[4], double speed) {
   ITC_NATIVE_RUNNING("sub_8212C6A8 ParticlesC::SetPosition");
-  const schema::ParticlesC c(effect);
-  CopyVector(position, c.position_address());
-  c.set_speed(float(speed));
+  c->position_x = position[0];
+  c->position_y = position[1];
+  c->position_z = position[2];
+  c->position_w = position[3];
+  c->speed = float(speed);
 }
 
 void SparksSetPosition(uint32_t sparks, uint32_t position) {
@@ -782,50 +812,39 @@ float Difference(double a, double b) {
 
 }  // namespace
 
-uint32_t ParticlesCEmit(uint32_t effect, uint32_t position) {
+uint32_t ParticlesCEmit(schema::ParticlesCData* c, const float position[4]) {
   ITC_NATIVE_RUNNING("sub_8212C1C0 ParticlesC::Emit");
-  const schema::ParticlesC c(effect);
-  const uint32_t capacity = c.capacity();
-  const uint32_t count = c.count();
-  const schema::OverlayParams table = c.params();
-  if (!(capacity > count)) {
+  if (!(c->capacity > c->count)) {
     return 0;
   }
-  const uint32_t one = guest::LoadU32(G::one_address());
-  const schema::ParticlesCEntry entry(c.entries_address() + (c.newest() << 7));
-  // The doublewords copied as the original's ld and std, in its order.
-  StoreU64(entry.position_address(), LoadU64(position + 0));
-  StoreU64(entry.position_address() + 8, LoadU64(position + 8));
-  StoreU64(entry.origin_address(), LoadU64(c.position_address()));
-  StoreU64(entry.origin_address() + 8, LoadU64(c.position_address() + 8));
-  const float dx = Difference(guest::LoadFloat(position + 0),
-                              guest::LoadFloat(c.position_address()));
-  const float dy = Difference(guest::LoadFloat(position + 4),
-                              guest::LoadFloat(c.position_address() + 4));
-  const float dz = Difference(guest::LoadFloat(position + 8),
-                              guest::LoadFloat(c.position_address() + 8));
-  guest::StoreFloat(entry.velocity_address(), dx);
-  guest::StoreFloat(entry.velocity_address() + 4, dy);
-  guest::StoreFloat(entry.velocity_address() + 8, dz);
-  guest::StoreU32(entry.velocity_address() + 12, one);
-  entry.set_life(table.life());
-  CopyFloat(table.size_address(), entry.size_address());
-  const uint32_t alpha = guest::LoadU32(table.alpha_address());
-  entry.set_unknown_112(0);
-  guest::StoreU32(entry.alpha_address(), alpha);
-  const int32_t alpha_int = Fctiwz(double(std::bit_cast<float>(alpha)));
-  entry.set_shown(1);
-  entry.set_green(0);
-  entry.set_blue(0);
-  entry.set_red(255);
-  entry.set_alpha_int(uint32_t(alpha_int));
-  // The head moves on (divwu, then the remainder) and the count goes up.
-  const uint32_t next = c.newest() + 1;
-  const uint32_t size = c.capacity();
-  const uint32_t added = c.count() + 1;
-  const uint32_t quotient = size ? next / size : 0;
-  c.set_count(added);
-  c.set_newest(next - quotient * size);
+  const schema::OverlayParams table(c->params);
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  schema::ParticlesCEntryData& entry = ParticlesCEntries(c)[c->newest];
+  entry.position_x = position[0];
+  entry.position_y = position[1];
+  entry.position_z = position[2];
+  entry.position_w = position[3];
+  entry.origin_x = c->position_x;
+  entry.origin_y = c->position_y;
+  entry.origin_z = c->position_z;
+  entry.origin_w = c->position_w;
+  entry.velocity_x = Difference(position[0], c->position_x);
+  entry.velocity_y = Difference(position[1], c->position_y);
+  entry.velocity_z = Difference(position[2], c->position_z);
+  entry.velocity_w = one;
+  entry.life = table.life();
+  entry.size = std::bit_cast<float>(guest::LoadU32(table.size_address()));
+  entry.unknown_112 = 0;
+  entry.alpha = std::bit_cast<float>(guest::LoadU32(table.alpha_address()));
+  entry.shown = 1;
+  entry.green = 0;
+  entry.blue = 0;
+  entry.red = 255;
+  entry.alpha_int = uint32_t(Fctiwz(double(entry.alpha)));
+  // The head moves on (modulo the capacity, which is above the count, so
+  // not 0) and the count goes up.
+  c->count++;
+  c->newest = (c->newest + 1) % c->capacity;
   return 1;
 }
 
@@ -2463,16 +2482,52 @@ void ParticlesBResetEntry(uint32_t entry) {
                {116, '1'}, {128, 'v'}, {144, 'v'}, {160, '0'}, {164, '0'}});
 }
 
-void ParticlesCReset(uint32_t particles) {
+void ParticlesCReset(schema::ParticlesCData* c) {
   ITC_NATIVE_RUNNING("sub_8212C0E8 ParticlesC::Reset");
-  const schema::ParticlesC self(particles);
-  ApplyStores(particles, {{2704, 'z'}, {2688, '0'}, {2692, '0'}, {2696, '0'}, {2672, 'v'}});
-  for (uint32_t i = 0; i < self.capacity(); i++) {
-    ApplyStores(self.entries_address() + 128 * i,
-                {{48, 'v'}, {64, 'v'}, {32, 'v'}, {0, 'v'}, {16, 'v'}, {80, '0'}, {84, '0'},
-                 {88, '0'}, {92, '1'}, {100, 'z'}, {104, 'z'}, {108, '0'}, {96, '0'},
-                 {112, '0'}});
+  // The game's 0.0 and 1.0 words (as the original stores them).
+  const float zero = std::bit_cast<float>(guest::LoadU32(G::zero_address()));
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  c->speed = zero;
+  c->oldest = 0;
+  c->newest = 0;
+  c->count = 0;
+  c->position_x = zero;
+  c->position_y = zero;
+  c->position_z = zero;
+  c->position_w = one;
+  const float unit[4] = {zero, zero, zero, one};
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < c->capacity; i++) {
+    schema::ParticlesCEntryData& e = entries[i];
+    uint8_t* bytes = reinterpret_cast<uint8_t*>(&e);
+    for (size_t at : {offsetof(schema::ParticlesCEntryData, position_x),
+                      offsetof(schema::ParticlesCEntryData, origin_x),
+                      offsetof(schema::ParticlesCEntryData, velocity_x),
+                      offsetof(schema::ParticlesCEntryData, right_x),
+                      offsetof(schema::ParticlesCEntryData, up_x)}) {
+      std::memcpy(bytes + at, unit, sizeof(unit));
+    }
+    e.red = 0;
+    e.green = 0;
+    e.blue = 0;
+    e.alpha_int = 1;
+    e.size = zero;
+    e.alpha = zero;
+    e.life = 0;
+    e.shown = 0;
+    e.unknown_112 = 0;
+    e.age = 0.0f;
+    e.share = 0.0f;
+    e.tick = 0;
   }
+  // Delta time's once-a-tick ring (ours).
+  c->tick_emits = 0;
+  c->tick_serial = 0;
+  std::memset(c->tick_jitter, 0, sizeof(c->tick_jitter));
+}
+
+void ParticlesCReset(uint32_t handle) {
+  ParticlesCReset(ParticlesCOf(handle));
 }
 
 void MarkerReset(uint32_t marker) {
@@ -2692,15 +2747,47 @@ void SmokeConstruct(uint32_t smoke) {
   ApplyStores(smoke, {{32556, 'o'}, {32572, 'o'}, {32588, 'o'}, {32604, 'o'}, {32620, 'o'}});
 }
 
-void ParticlesCConstruct(uint32_t particles) {
+void ParticlesCConstruct(schema::ParticlesCData* c) {
   ITC_NATIVE_RUNNING("sub_8212CAF8 ParticlesC::ParticlesC");
-  const schema::ParticlesC self(particles);
-  ConstructOverlay(particles, schema::ParticlesC::kVtable);
-  for (uint32_t i = 0; i < 20; i++) {
-    ApplyStores(self.entries_address() + 128 * i,
-                {{12, 'o'}, {28, 'o'}, {44, 'o'}, {60, 'o'}, {76, 'o'}});
+  const float one = std::bit_cast<float>(guest::LoadU32(G::one_address()));
+  c->vtable = schema::Overlay::kVtable;
+  c->vtable = schema::ParticlesC::kVtable;
+  // The game's object had 20 entries; every slot is set the same.
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < kParticlesCSlots; i++) {
+    schema::ParticlesCEntryData& e = entries[i];
+    e.right_w = one;
+    e.up_w = one;
+    e.velocity_w = one;
+    e.position_w = one;
+    e.origin_w = one;
   }
-  ApplyStores(particles, {{2684, 'o'}});
+  c->position_w = one;
+}
+
+void ParticlesCInit(schema::ParticlesCData* c, uint32_t setup, uint32_t capacity) {
+  ITC_NATIVE_RUNNING("sub_8212C0C0 ParticlesC::Init");
+  if (capacity > kParticlesCSlots) [[unlikely]] {
+    ITC_LOG_ERROR("race overlays: ParticlesC::Init asked for {} entries, room for {}",
+                  capacity, kParticlesCSlots);
+    capacity = kParticlesCSlots;
+  }
+  c->capacity = capacity;
+  // Delta time (ParticlesCStep): the game's capacity runs the once-a-tick
+  // ring that keeps rand()'s draws to the ticks; the entries use every slot.
+  c->tick_capacity = capacity;
+  if (frame_pacing::DeltaTimeOn()) {
+    c->capacity = kParticlesCSlots;
+  }
+  c->params = guest::LoadU32(setup + 8);
+  // The original's tail call through the vtable's slot 3 (ParticlesC::Reset).
+  ParticlesCReset(c);
+}
+
+void ParticlesCDestruct(schema::ParticlesCData* c) {
+  ITC_NATIVE_RUNNING("sub_8212CB70 ParticlesC::~ParticlesC");
+  c->vtable = schema::ParticlesC::kVtable;
+  c->vtable = schema::Overlay::kVtable;
 }
 
 void MarkerConstruct(uint32_t marker) {
@@ -3084,117 +3171,117 @@ bool ParticlesBUpdate(uint32_t effect) {
 
 namespace race_overlays {
 
-bool ParticlesCUpdate(uint32_t effect, uint32_t* r3) {
+void ParticlesCUpdate(schema::ParticlesCData* self, uint32_t* r3) {
   ITC_NATIVE_RUNNING("sub_8212C2F0 ParticlesC::Update");
-  const schema::ParticlesC self(effect);
-  const int32_t count = int32_t(self.count());
-  const schema::OverlayParams table = self.params();
-  if (count == 0) {
-    return true;
+  // --car_light_trails off: nothing emitted, nothing to age.
+  if (!ITC_FLAG(car_light_trails)) {
+    return;
   }
-  // The capacity is read again for each division, but nothing here writes
-  // it (the entries' fields stay off the effect's own).
-  if (self.capacity() == 0) {
-    return false;
+  // Delta time: the entries step on every race pass (ParticlesCStep); here
+  // only the once-a-tick ring's aging and rand() draws.
+  if (frame_pacing::DeltaTimeOn()) {
+    ParticlesCTickUpdate(self, r3);
+    return;
   }
-  auto entry_at = [&](uint32_t i) { return self.entries_address() + (i << 7); };
+  const int32_t count = int32_t(self->count);
+  // The capacity is above 0 whenever there's an entry (Emit needs it above
+  // the count), so the original's divisions by it can't trap here.
+  if (count == 0 || self->capacity == 0) {
+    return;
+  }
+  const schema::OverlayParams table(self->params);
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(self);
   const double zero = G::zero();
   const double one = G::one();
-  const uint32_t zero_word = guest::LoadU32(G::zero_address());
+  const float zero_float = std::bit_cast<float>(guest::LoadU32(G::zero_address()));
   const uint32_t one_word = std::bit_cast<uint32_t>(float(one));
+  // The parameter table (in the image, unchanging).
+  const uint32_t fade_ticks = table.fade_ticks();
+  const float brightest = std::bit_cast<float>(guest::LoadU32(table.alpha_address()));
+  const float size = table.size();
 
   // Each entry from the oldest ages and fades, and its brightness gets a
   // random 0 to 2 added.
-  uint32_t index = self.oldest();
+  uint32_t index = self->oldest;
   if (count > 0) {
     const double speed_scale = G::particles_c_speed_scale();
     for (int32_t left = count; left > 0; left--) {
-      const schema::ParticlesCEntry entry(entry_at(index));
-      const int32_t life_left = int32_t(entry.life() - 1);
-      entry.set_life(uint32_t(life_left));
-      if (life_left < 0) {
-        entry.set_life(0);
+      schema::ParticlesCEntryData& entry = entries[index];
+      const int32_t life_left = int32_t(entry.life - 1);
+      entry.life = life_left < 0 ? 0 : uint32_t(life_left);
+      if (!(int32_t(entry.life) > 0)) {
+        entry.shown = 0;
+        self->count = self->count - 1;
+        self->oldest = (self->oldest + 1) % self->capacity;
       }
-      if (!(int32_t(entry.life()) > 0)) {
-        entry.set_shown(0);
-        const uint32_t next = self.oldest() + 1;
-        const uint32_t capacity = self.capacity();
-        const uint32_t remaining = self.count() - 1;
-        self.set_count(remaining);
-        self.set_oldest(next % capacity);
-      }
-      const uint32_t fade_ticks = table.fade_ticks();
-      const uint32_t brightest_word = guest::LoadU32(table.alpha_address());
-      double brightness = std::bit_cast<float>(brightest_word);
-      const uint32_t life = entry.life();
-      uint32_t brightness_word = brightest_word;
+      double brightness = brightest;
+      const uint32_t life = entry.life;
+      float alpha = brightest;
       if (fade_ticks > life) {
         double fade = float(one / double(FloatOf(int64_t(fade_ticks))));
         fade = float(fade * double(FloatOf(int64_t(int32_t(life)))));
         brightness = float(fade * brightness);
-        brightness_word = std::bit_cast<uint32_t>(float(brightness));
+        alpha = float(brightness);
       }
-      guest::StoreU32(entry.alpha_address(), brightness_word);
       if (brightness < zero) {
-        guest::StoreU32(entry.alpha_address(), zero_word);
+        alpha = zero_float;
       }
-      const uint32_t most_word = guest::LoadU32(table.alpha_address());
-      if (double(std::bit_cast<float>(most_word)) < double(entry.alpha())) {
-        guest::StoreU32(entry.alpha_address(), most_word);
+      if (double(brightest) < double(alpha)) {
+        alpha = brightest;
       }
-      double speed = float(double(self.speed()) * speed_scale);
+      double speed = float(double(self->speed) * speed_scale);
       if (speed > one) {
         speed = one;
       }
-      entry.set_alpha(float(double(entry.alpha()) * speed));
+      alpha = float(double(alpha) * speed);
       const int32_t drawn = int32_t(Rand());
       *r3 = uint32_t(drawn);
       const double added = FloatOf(int64_t(drawn % 3));
-      const float shown = float(added + double(entry.alpha()));
-      entry.set_alpha(shown);
-      entry.set_alpha_int(uint32_t(Fctiwz(double(shown))));
-      index = (index + 1) % self.capacity();
+      alpha = float(added + double(alpha));
+      entry.alpha = alpha;
+      entry.alpha_int = uint32_t(Fctiwz(double(alpha)));
+      index = (index + 1) % self->capacity;
     }
   }
 
-  // The newest entry takes the effect's position (+2,672), and each entry
-  // before it, from the newest back, is pulled to within the effect's speed
-  // (+2,704) times the table's +4 times a scale of the one after it.
-  const int32_t pulls = int32_t(self.count() - 1);
-  uint32_t capacity = self.capacity();
-  uint32_t after = (self.newest() + capacity - 1) % capacity;
+  // The newest entry takes the effect's position, and each entry before it,
+  // from the newest back, is pulled to within the effect's speed times the
+  // table's size times a scale of the one after it.
+  const int32_t pulls = int32_t(self->count - 1);
+  const uint32_t capacity = self->capacity;
+  uint32_t after = (self->newest + capacity - 1) % capacity;
   uint32_t before = (capacity + after - 1) % capacity;
   {
-    const uint32_t to = schema::ParticlesCEntry(entry_at(after)).position_address();
-    guest::StoreU32(to + 0, guest::LoadU32(self.position_address() + 0));
-    guest::StoreU32(to + 4, guest::LoadU32(self.position_address() + 4));
-    guest::StoreU32(to + 8, guest::LoadU32(self.position_address() + 8));
-    guest::StoreU32(to + 12, guest::LoadU32(self.position_address() + 12));
+    schema::ParticlesCEntryData& to = entries[after];
+    to.position_x = self->position_x;
+    to.position_y = self->position_y;
+    to.position_z = self->position_z;
+    to.position_w = self->position_w;
   }
   if (!(pulls > 0)) {
-    return true;
+    return;
   }
   const double pull_scale = G::particles_c_pull_scale();
   const uint32_t csr = Fpscr::getcsr();
   const uint32_t flushing = csr | uint32_t(Fpscr::FlushMask);
+  auto bits = [](float f) { return std::bit_cast<uint32_t>(f); };
   for (int32_t left = pulls; left > 0; left--) {
-    const uint32_t a = schema::ParticlesCEntry(entry_at(after)).position_address();
-    const uint32_t b = schema::ParticlesCEntry(entry_at(before)).position_address();
-    const double ay = guest::LoadFloat(a + 4);
-    const float dx = Difference(guest::LoadFloat(a + 0), guest::LoadFloat(b + 0));
-    const float dy = Difference(ay, guest::LoadFloat(b + 4));
-    const float dz = Difference(guest::LoadFloat(a + 8), guest::LoadFloat(b + 8));
-    auto bits = [](float f) { return std::bit_cast<uint32_t>(f); };
+    const schema::ParticlesCEntryData& a = entries[after];
+    schema::ParticlesCEntryData& b = entries[before];
+    const double ax = a.position_x;
+    const double ay = a.position_y;
+    const double az = a.position_z;
+    const float dx = Difference(ax, b.position_x);
+    const float dy = Difference(ay, b.position_y);
+    const float dz = Difference(az, b.position_z);
     const simde__m128 apart = VectorOf(bits(dx), bits(dy), bits(dz), one_word);
     const simde__m128 length = Flushing(csr, flushing, Length, apart);
     const double distance = std::bit_cast<float>(WordOf(length, 0));
     if (!(distance == zero)) {
-      double most = float(double(self.speed()) * pull_scale);
-      most = float(most * double(table.size()));
-      const double ax = guest::LoadFloat(a + 0);
-      const double az = guest::LoadFloat(a + 8);
+      double most = float(double(self->speed) * pull_scale);
+      most = float(most * double(size));
       const uint32_t ratio = bits(float(most / distance));
-      const simde__m128 ratios = VectorOf(ratio, ratio, ratio, zero_word);
+      const simde__m128 ratios = VectorOf(ratio, ratio, ratio, bits(zero_float));
       // vmulfp with the difference's NaN kept where both are NaNs (the
       // translated code's mulps keeps its first operand's, seen in the
       // disassembly; the compiler may swap a plain mulps's operands).
@@ -3203,19 +3290,14 @@ bool ParticlesCUpdate(uint32_t effect, uint32_t* r3) {
       const simde__m128 quieted =
           simde_mm_or_ps(apart, simde_mm_castsi128_ps(simde_mm_set1_epi32(0x00400000)));
       const simde__m128 back = simde_mm_blendv_ps(product, quieted, apart_nan);
-      guest::StoreFloat(b + 0,
-                        Difference(ax, double(std::bit_cast<float>(WordOf(back, 0)))));
-      guest::StoreFloat(b + 4,
-                        Difference(ay, double(std::bit_cast<float>(WordOf(back, 1)))));
-      guest::StoreFloat(b + 8,
-                        Difference(az, double(std::bit_cast<float>(WordOf(back, 2)))));
-      guest::StoreU32(b + 12, one_word);
+      b.position_x = Difference(ax, double(std::bit_cast<float>(WordOf(back, 0))));
+      b.position_y = Difference(ay, double(std::bit_cast<float>(WordOf(back, 1))));
+      b.position_z = Difference(az, double(std::bit_cast<float>(WordOf(back, 2))));
+      b.position_w = std::bit_cast<float>(one_word);
     }
-    capacity = self.capacity();
     after = (capacity + after - 1) % capacity;
     before = (capacity + after - 1) % capacity;
   }
-  return true;
 }
 
 }  // namespace race_overlays
@@ -3430,6 +3512,81 @@ uint64_t CarOverlaysReset(uint32_t sp, uint64_t r13, uint32_t overlays, double* 
   return r3;
 }
 
+namespace {
+
+// --log_overlay_records: each kind's records and live entries over a second.
+struct OverlayRecordStats {
+  const char* name;
+  uint32_t vtable;
+  uint64_t records = 0, live_records = 0, live_sum = 0;
+  uint32_t live_max = 0;
+};
+OverlayRecordStats g_overlay_stats[] = {
+    {"Trail", schema::Trail::kVtable},           {"Smoke", schema::Smoke::kVtable},
+    {"Sparks", schema::Sparks::kVtable},         {"ParticlesB", schema::ParticlesB::kVtable},
+    {"ParticlesC", schema::ParticlesC::kVtable}, {"LightSprite", schema::LightSprite::kVtable},
+    {"Marker", schema::Marker::kVtable},         {"ModelSprite", schema::ModelSprite::kVtable},
+    {"other", 0},
+};
+std::chrono::steady_clock::time_point g_overlay_stats_since{};
+
+void NoteOverlayRecord(uint32_t object) {
+  const uint32_t vtable = guest::VtableWord(object);
+  OverlayRecordStats* st = &g_overlay_stats[std::size(g_overlay_stats) - 1];
+  for (auto& k : g_overlay_stats) {
+    if (k.vtable == vtable) {
+      st = &k;
+      break;
+    }
+  }
+  uint32_t live = 0;
+  bool counted = true;
+  if (vtable == schema::Trail::kVtable) {
+    live = schema::Trail(object).count();
+  } else if (vtable == schema::Smoke::kVtable) {
+    live = schema::Smoke(object).count();
+  } else if (vtable == schema::Sparks::kVtable) {
+    live = schema::Sparks(object).count();
+  } else if (vtable == schema::ParticlesB::kVtable) {
+    live = schema::ParticlesB(object).count();
+  } else if (vtable == schema::ParticlesC::kVtable) {
+    live = schema::ParticlesC(object).count();
+  } else {
+    counted = false;
+  }
+  st->records++;
+  if (counted && live != 0 && live < 100000) {
+    st->live_records++;
+    st->live_sum += live;
+    st->live_max = std::max(st->live_max, live);
+  }
+  if (st == &g_overlay_stats[std::size(g_overlay_stats) - 1] && st->records == 1) {
+    ITC_LOG_INFO("overlay records: other kind, vtable {:08X}", vtable);
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (g_overlay_stats_since == std::chrono::steady_clock::time_point{}) {
+    g_overlay_stats_since = now;
+  }
+  if (now - g_overlay_stats_since < std::chrono::seconds(1)) {
+    return;
+  }
+  std::string line;
+  for (auto& k : g_overlay_stats) {
+    if (k.records == 0) {
+      continue;
+    }
+    line += std::format(" {} {} (with live {}, live max {}, mean {:.1f});", k.name, k.records,
+                        k.live_records, k.live_max,
+                        k.live_records ? double(k.live_sum) / double(k.live_records) : 0.0);
+    k.records = k.live_records = k.live_sum = 0;
+    k.live_max = 0;
+  }
+  ITC_LOG_INFO("overlay records:{}", line);
+  g_overlay_stats_since = now;
+}
+
+}  // namespace
+
 uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
                            const uint64_t (&r5_to_r10)[6], double* f1) {
   ITC_NATIVE_RUNNING("sub_82122958 CarOverlays::Record");
@@ -3531,7 +3688,13 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
         o = updates::SmokeRecord(frame, r13, object, pass, r7, r8, f);
         break;
       case 0x8212C6D0:  // ParticlesC::Record
-        o = updates::ParticlesCRecord(frame, r13, object, pass, r7, r8, f);
+        // --car_light_trails off: not drawn (r3 and f1 as they came, as a
+        // hidden light sprite's record).
+        if (!ITC_FLAG(car_light_trails)) {
+          o = {object, f};
+          break;
+        }
+        o = ParticlesCRecord(frame, r13, ParticlesCOf(object), uint32_t(pass), r7, r8, f);
         break;
       case 0x82129A08:  // Trail::Record
         o = updates::TrailRecord(frame, r13, object, pass, r6, r7, f);
@@ -3562,6 +3725,9 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
   };
   auto record = [&](uint32_t object, uint64_t pass, uint32_t lr, uint32_t r31) {
     const uint32_t slot7 = guest::LoadU32(guest::VtableWord(object) + 28);
+    if (ITC_FLAG(log_overlay_records)) [[unlikely]] {
+      NoteOverlayRecord(object);
+    }
     if (record_direct(slot7, object, pass)) [[likely]] {
       return;
     }
@@ -4328,6 +4494,190 @@ uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, u
   return r3;
 }
 
+namespace {
+
+// A host vector (x, y, z, w as floats) in the lifted code's lane order (x
+// in the top lane, as VectorOf and PlainWindow::LoadV hold a guest vector),
+// and back.
+simde__m128 LoadHostVector(const void* p) {
+  const simde__m128 v = simde_mm_loadu_ps(static_cast<const float*>(p));
+  return simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(0, 1, 2, 3));
+}
+void StoreHostVector(void* p, simde__m128 v) {
+  simde_mm_storeu_ps(static_cast<float*>(p), simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(0, 1, 2, 3)));
+}
+
+}  // namespace
+
+lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, schema::ParticlesCData* c,
+                                uint32_t pass, uint64_t r7, uint64_t r8, double f1) {
+  ITC_NATIVE_RUNNING("sub_8212C6D0 ParticlesC::Record");
+  // The original's 68,368-byte frame on the game's stack (its back chain at
+  // +0): the sprite list at +176 (500 sprites: corners from list +80, 64
+  // bytes a sprite; colors from +32,080; the two texture coordinate choices
+  // from +64,080 and +66,080; the count at +0x109F0, the texture at
+  // +0x109F4, the blend kind at +68). Its other words are scratch nothing
+  // reads afterwards.
+  constexpr uint32_t kFrame = 68368;
+  const uint32_t sp = uint32_t(r1) - kFrame;
+  const uint64_t frame = (r1 & 0xFFFFFFFF00000000ull) | sp;
+  const PlainWindow stack(sp, kFrame);
+  stack.SetU32(sp, uint32_t(r1));
+  const uint32_t list = sp + 176;
+  // The pass's camera (592-byte records from 0x826BAC00), its direction at
+  // +464.
+  const uint64_t camera = uint64_t(int64_t(int32_t(0x826BAC00u))) + uint64_t(pass) * 592;
+  const uint32_t direction_at = uint32_t(camera) + 464;
+
+  // SpriteList::Reset (sub_821298C0) as its entry runs it: the scalar float
+  // mode, the list reset.
+  lifted::ScalarFloatMode();
+  sprites::ResetSprites(list, sprites::kListCorners);
+  stack.SetU32(list + 0x109F0, 0);
+  stack.SetU32(list + 0x109F4, guest::LoadU32(c->texture));
+  stack.SetU32(list + 68, 2);
+
+  // The registers the original leaves for SpriteList::Draw (r6 to r9, f1),
+  // passed on as they are.
+  uint64_t r6 = 0;
+  uint64_t r9 = uint64_t(pass) * 592;
+  uint32_t drawn = 0;
+  const int32_t count = int32_t(c->count);
+  if (count > 0) {
+    r8 = uint64_t(int64_t(int32_t(0x82000000u)));
+    r9 = r8;
+    r7 = frame + 66256;
+    const PlainWindow camera_window(direction_at, 16);
+    lifted::ScalarFloatMode();
+    const double scale = G::half();
+    const double one = G::one();
+    const double zero = G::zero();
+    const uint32_t zero_word = std::bit_cast<uint32_t>(float(zero));
+    const uint32_t one_word = std::bit_cast<uint32_t>(float(one));
+    schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+    uint32_t index = c->oldest;
+    for (;;) {
+      schema::ParticlesCEntryData& e = entries[index];
+      if (e.shown != 0) {
+        r9 = camera + 464;
+        // The entry's axes facing the pass's camera: right = the camera's
+        // direction crossed with (0, 1, 0), up = right crossed with the
+        // direction, each sized by the entry's size; kept as they were when
+        // the direction is 0 long.
+        simde__m128 v0 = AsPs(camera_window.LoadV(direction_at));
+        lifted::VectorFloatMode();
+        simde__m128 v10 = Half();
+        simde__m128 v13 = Dot3(v0, v0);
+        simde__m128 v11 = RootOf(v13, v10);
+        lifted::ScalarFloatMode();
+        const double length = std::bit_cast<float>(WordOf(v11, 0));
+        if (!lifted::CompareFloat(length, zero).eq) {
+          lifted::VectorFloatMode();
+          v10 = Half();
+          lifted::ScalarFloatMode();
+          double size = e.size;
+          v13 = VectorOf(zero_word, one_word, zero_word, zero_word);
+          simde__m128 v12 = Perm135(v13);
+          v11 = Perm99(v13);
+          v13 = Perm99(v0);
+          v0 = Perm135(v0);
+          lifted::VectorFloatMode();
+          v13 = simde_mm_mul_ps(v13, v12);
+          v13 = NegMulSub(v0, v11, v13);
+          v0 = Dot3(v13, v13);
+          v11 = RootOf(v0, v10);
+          v10 = Half();
+          lifted::ScalarFloatMode();
+          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
+          const uint32_t right_scale = std::bit_cast<uint32_t>(float(size));
+          v0 = VectorOf(right_scale, right_scale, right_scale, zero_word);
+          lifted::VectorFloatMode();
+          v0 = simde_mm_mul_ps(v13, v0);
+          StoreHostVector(&e.right_x, v0);
+          v12 = Perm99(v0);
+          v13 = AsPs(camera_window.LoadV(direction_at));
+          v11 = Perm135(v0);
+          v0 = Perm135(v13);
+          v13 = Perm99(v13);
+          v0 = simde_mm_mul_ps(v12, v0);
+          v0 = NegMulSub(v11, v13, v0);
+          v12 = v0;
+          v0 = Dot3(v12, v12);
+          lifted::ScalarFloatMode();
+          size = e.size;
+          lifted::VectorFloatMode();
+          v11 = RootOf(v0, v10);
+          lifted::ScalarFloatMode();
+          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
+          const uint32_t up_scale = std::bit_cast<uint32_t>(float(size));
+          v0 = VectorOf(up_scale, up_scale, up_scale, zero_word);
+          lifted::VectorFloatMode();
+          v0 = simde_mm_mul_ps(v12, v0);
+          StoreHostVector(&e.up_x, v0);
+        }
+        // The quad: corners position - right - up, position + right - up,
+        // then those two plus up (right and up times the game's 0.5 where
+        // the original scales them, up whole in the last two), w 1.0, in the list.
+        lifted::ScalarFloatMode();
+        drawn++;
+        const double rx = float(double(e.right_x) * scale);
+        const double ry = float(double(e.right_y) * scale);
+        const double rz = float(double(e.right_z) * scale);
+        const double ux = e.up_x, uy = e.up_y, uz = e.up_z;
+        const double usx = float(ux * scale);
+        const double usy = float(uy * scale);
+        const double usz = float(uz * scale);
+        const double px = e.position_x, py = e.position_y, pz = e.position_z;
+        const double c0x = float(double(float(px - rx)) - usx);
+        const double c0y = float(double(float(py - ry)) - usy);
+        const double c0z = float(double(float(pz - rz)) - usz);
+        const double plus_z = float(pz + rz);
+        const double c1x = float(double(float(px + rx)) - usx);
+        const double c1y = float(double(float(py + ry)) - usy);
+        const double c1z = float(plus_z - usz);
+        f1 = plus_z;
+        const uint32_t corners = list + 80 + 64 * (drawn - 1);
+        const double quad[4][3] = {{c0x, c0y, c0z},
+                                   {c1x, c1y, c1z},
+                                   {float(c0x + ux), float(c0y + uy), float(c0z + uz)},
+                                   {float(ux + c1x), float(uy + c1y), float(uz + c1z)}};
+        for (uint32_t k = 0; k < 4; k++) {
+          stack.SetF(corners + 16 * k + 0, quad[k][0]);
+          stack.SetF(corners + 16 * k + 4, quad[k][1]);
+          stack.SetF(corners + 16 * k + 8, quad[k][2]);
+          stack.SetF(corners + 16 * k + 12, one);
+        }
+        // The color (red, green, blue, alpha_int) at each corner.
+        const uint32_t colors = list + 32080 + 64 * (drawn - 1);
+        for (uint32_t k = 0; k < 4; k++) {
+          stack.SetU32(colors + 16 * k + 0, e.red);
+          stack.SetU32(colors + 16 * k + 4, e.green);
+          stack.SetU32(colors + 16 * k + 8, e.blue);
+          stack.SetU32(colors + 16 * k + 12, e.alpha_int);
+        }
+        r9 = e.alpha_int;
+        stack.SetU32(list + 64080 + 4 * (drawn - 1), 4);
+        stack.SetU32(list + 66080 + 4 * (drawn - 1), 0);
+        r7 += 4;
+        if (drawn > 499) {
+          break;
+        }
+      }
+      // The next entry, wrapping after the capacity's last.
+      index = index == c->capacity - 1 ? 0 : index + 1;
+      r6++;
+      if (!(int32_t(r6) < int32_t(c->count))) {
+        break;
+      }
+    }
+  }
+  // The list's count, then the layer (Overlay::LayerFor, sub_82126630) and
+  // the list's draw (SpriteList::Draw, sub_821292B0, its native form).
+  stack.SetU32(list + 0x109F0, drawn);
+  const uint64_t layer = sprites::LayerFor(pass);
+  return sprites::DrawSpriteList(frame, r13, frame + 176, camera, layer, r6, r7, r8, r9, f1);
+}
+
 uint32_t BodyMatrixCopy(uint32_t out, uint32_t view) {
   ITC_NATIVE_RUNNING("sub_82126FF0 OverlayView::BodyMatrixCopy");
   const uint32_t one = guest::LoadU32(G::one_address());
@@ -4719,19 +5069,297 @@ void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
   const schema::CarOverlays self(overlays);
   const uint32_t view = View(overlays, self.view_slot());
   CopyFloat(G::one_address(), frame + 92);
+  // --car_light_trails off: nothing emitted.
+  if (!ITC_FLAG(car_light_trails)) {
+    return;
+  }
   for (int32_t i = 0; i < 4; i++) {
-    const uint32_t effect = LoadWord(self, self.particles_c_address() + 4 * uint32_t(i));
+    schema::ParticlesCData* effect =
+        ParticlesCOf(LoadWord(self, self.particles_c_address() + 4 * uint32_t(i)));
     if (OverlayViewHasPoint(view, 14 + i) == 0) {
       continue;
     }
     WorldPoint(view, 14 + i, frame, nullptr);
+    // The point (on the game's stack, w the 1.0 above), read once.
+    const float point[4] = {guest::LoadFloat(frame + 80), guest::LoadFloat(frame + 84),
+                            guest::LoadFloat(frame + 88), guest::LoadFloat(frame + 92)};
+    if (frame_pacing::DeltaTimeOn()) {
+      // Delta time: ParticlesCStep emits and positions on every race pass;
+      // the tick only notes its emit in the once-a-tick ring.
+      if (IsBehindCamera(overlays, frame + 80) == 0) {
+        ParticlesCTickEmit(effect);
+      }
+      continue;
+    }
     if (IsBehindCamera(overlays, frame + 80) == 0) {
-      ParticlesCEmit(effect, frame + 80);
+      ParticlesCEmit(effect, point);
     }
     const double speed = SpeedKmh(view);
-    ParticlesCSetPosition(effect, frame + 80, speed);
+    ParticlesCSetPosition(effect, point, speed);
   }
 }
+
+// Delta time's red trails (docs/delta-time.md, "The draw side and the
+// fixes"). The game emits an entry a tick at each light and ages the entries
+// a tick at a time; with --delta_time they step on every race pass that
+// simulated time instead, so the trail's front stays on the light. The
+// once-a-tick ring (tick_emits, a bit a tick) keeps what the game's own ring
+// would hold, for rand()'s draws: as many a tick, from the ticks only.
+namespace {
+
+constexpr uint32_t kTickJitterSlots = 64;
+
+// The trails emptied when a replay reset or a mode change came since they
+// were last stepped (SimStep_ResetEpoch).
+void ParticlesCSyncReset(schema::ParticlesCData* c) {
+  const uint32_t epoch = frame_pacing::SimStep_ResetEpoch();
+  if (c->reset_epoch == epoch) {
+    return;
+  }
+  c->reset_epoch = epoch;
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < kParticlesCSlots; i++) {
+    entries[i].shown = 0;
+  }
+  c->count = 0;
+  c->oldest = 0;
+  c->newest = 0;
+  c->tick_emits = 0;
+}
+
+uint32_t ParticlesCLife(const schema::ParticlesCData* c) {
+  return schema::OverlayParams(c->params).life();
+}
+
+float Distance3(const float a[3], float bx, float by, float bz) {
+  const float dx = a[0] - bx, dy = a[1] - by, dz = a[2] - bz;
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// --log_light_trails: the first car's first trail, counted once a second.
+struct TrailLog {
+  std::chrono::steady_clock::time_point last{};
+  uint64_t passes[2] = {}, unstepped[2] = {};
+  double gap_sum[2] = {}, gap_most[2] = {}, scale_sum[2] = {};
+};
+TrailLog g_trail_log;
+bool g_trail_full_logged = false;
+
+}  // namespace
+
+void ParticlesCTickEmit(schema::ParticlesCData* c) {
+  ParticlesCSyncReset(c);
+  if (uint32_t(std::popcount(c->tick_emits)) < c->tick_capacity) {
+    c->tick_emits |= 1;
+  }
+}
+
+void ParticlesCTickUpdate(schema::ParticlesCData* c, uint32_t* r3) {
+  ParticlesCSyncReset(c);
+  const int32_t life = int32_t(ParticlesCLife(c));
+  // From the oldest, as ParticlesC::Update walks its ring: a draw each, and
+  // the entries whose life runs out this tick gone (bit k: emitted k ticks
+  // ago, life - 1 - k left after this tick).
+  for (int32_t k = int32_t(kTickJitterSlots) - 1; k >= 0; k--) {
+    if (((c->tick_emits >> k) & 1) == 0) {
+      continue;
+    }
+    const int32_t drawn = int32_t(Rand());
+    *r3 = uint32_t(drawn);
+    c->tick_jitter[(c->tick_serial - uint32_t(k)) % kTickJitterSlots] = uint8_t(drawn % 3);
+    if (life - 1 - k <= 0 || k == int32_t(kTickJitterSlots) - 1) {
+      c->tick_emits &= ~(uint64_t(1) << k);
+    }
+  }
+  c->tick_serial++;
+  c->tick_emits <<= 1;
+}
+
+void ParticlesCStep(uint32_t overlays, uint32_t frame, double scale, bool log) {
+  const schema::CarOverlays self(overlays);
+  const uint32_t view = View(overlays, self.view_slot());
+  if (view == 0 || schema::OverlayView(view).model() == 0) {
+    return;
+  }
+  // CarOverlays::Update runs the effects' updates (UpdateParticlesC among
+  // them) only with +136 0 or 3; the entries age either way.
+  const uint32_t word_136 = self.race_word_28();
+  const bool emits = word_136 == 0 || word_136 == 3;
+  for (int32_t i = 0; i < 4; i++) {
+    const bool logged = log && i == 0;
+    const uint32_t handle = LoadWord(self, self.particles_c_address() + 4 * uint32_t(i));
+    schema::ParticlesCData* c = handle != 0 ? schema::ParticlesC(handle).direct() : nullptr;
+    if (c == nullptr || c->capacity == 0) {
+      continue;
+    }
+    ParticlesCSyncReset(c);
+    const bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
+    if (!(scale > 0.0) || OverlayViewHasPoint(view, 14 + i) == 0) {
+      if (logged) {
+        g_trail_log.unstepped[render_only ? 1 : 0]++;
+      }
+      continue;
+    }
+    const float s = float(scale);
+    const schema::OverlayParams table(c->params);
+    const float life = float(table.life());
+    schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+    const uint32_t capacity = c->capacity;
+
+    // The light's point now, as CarOverlays::UpdateParticlesC places it.
+    CopyFloat(G::one_address(), frame + 92);
+    WorldPoint(view, 14 + i, frame, nullptr);
+    const float point[4] = {guest::LoadFloat(frame + 80), guest::LoadFloat(frame + 84),
+                            guest::LoadFloat(frame + 88), guest::LoadFloat(frame + 92)};
+    // An entry there, its origin the emitter's previous position (Emit),
+    // standing for this pass's share of a tick. Entries are at least the
+    // slots' share of the life apart (life / (capacity - 2) ticks, 0.07 for
+    // 300 slots: every pass below ~450 fps): on a shorter pass the newest
+    // stands for this pass too (it takes the light's place below), so the
+    // slots never run out. Should they, the newest stands for the pass.
+    const float least_share = capacity > 2 ? life / float(capacity - 2) : life;
+    const bool merge = c->count != 0 &&
+        entries[(c->newest + capacity - 1) % capacity].share < least_share;
+    if (emits && merge && IsBehindCamera(overlays, frame + 80) == 0) {
+      entries[(c->newest + capacity - 1) % capacity].share += s;
+    } else if (emits && IsBehindCamera(overlays, frame + 80) == 0) {
+      if (ParticlesCEmit(c, point) != 0) {
+        schema::ParticlesCEntryData& e = entries[(c->newest + capacity - 1) % capacity];
+        e.age = 0.0f;
+        e.share = s;
+        e.tick = c->tick_serial - 1;
+      } else {
+        if (!g_trail_full_logged) {
+          g_trail_full_logged = true;
+          ITC_LOG_WARN("race overlays: a red trail's {} slots are full (scale {:.3f}): "
+                          "the newest entry stands for the passes after",
+                          capacity, scale);
+        }
+        if (c->count != 0) {
+          entries[(c->newest + capacity - 1) % capacity].share += s;
+        }
+      }
+    }
+    if (emits) {
+      ParticlesCSetPosition(c, point, SpeedKmh(view));
+    }
+
+    // Every entry ages by the share; those past the table's life go, from
+    // the oldest (the ring is in emit order).
+    uint32_t index = c->oldest;
+    for (uint32_t n = 0; n < c->count; n++) {
+      entries[index].age += s;
+      index = (index + 1) % capacity;
+    }
+    while (c->count != 0 && !(entries[c->oldest].age < life)) {
+      entries[c->oldest].shown = 0;
+      entries[c->oldest].life = 0;
+      c->oldest = (c->oldest + 1) % capacity;
+      c->count--;
+    }
+
+    if (c->count != 0) {
+      // The alpha from the continuous age (ParticlesC::Update's: the table's
+      // fading over its last ticks of life, times the speed's share, plus
+      // the tick's rand() % 3, truncated), times the entry's share of a tick:
+      // the draw adds the quads (source alpha, one), so the trail's whole
+      // brightness is as at 30 fps.
+      const uint32_t fade_ticks = table.fade_ticks();
+      const float brightest = table.alpha();
+      double speed = float(double(c->speed) * G::particles_c_speed_scale());
+      speed = std::min(speed, 1.0);
+      double rounding = 0.0;
+      index = c->oldest;
+      for (uint32_t n = 0; n < c->count; n++) {
+        schema::ParticlesCEntryData& e = entries[index];
+        const double left = double(life) - double(e.age);
+        e.life = uint32_t(std::max(0.0, std::ceil(left)));
+        double brightness = brightest;
+        if (double(fade_ticks) > left) {
+          brightness = double(brightest) * left / double(fade_ticks);
+        }
+        brightness = std::clamp(brightness, 0.0, double(std::max(brightest, 0.0f)));
+        const double jitter = c->tick_jitter[e.tick % kTickJitterSlots];
+        const double alpha = std::trunc(brightness * speed + jitter) * double(e.share);
+        e.alpha = float(alpha);
+        // The draw takes whole numbers: each entry's rounding error is
+        // carried to the next, so the trail's sum stays the 30 fps one when
+        // the shares make each entry's alpha a few units.
+        const double carried = std::max(0.0, alpha) + rounding;
+        const double whole = std::max(0.0, std::floor(carried + 0.5));
+        rounding = carried - whole;
+        e.alpha_int = uint32_t(whole);
+        index = (index + 1) % capacity;
+      }
+
+      // The newest takes the light's place and each before it is put the
+      // effect's speed x the table's size x the game's scale from the one
+      // after it, as ParticlesC::Update does, here that link times the
+      // newer entry's share (the time between the two emits).
+      uint32_t after = (c->newest + capacity - 1) % capacity;
+      entries[after].position_x = c->position_x;
+      entries[after].position_y = c->position_y;
+      entries[after].position_z = c->position_z;
+      entries[after].position_w = c->position_w;
+      const double link =
+          double(c->speed) * G::particles_c_pull_scale() * double(table.size());
+      for (uint32_t n = 1; n < c->count; n++) {
+        const uint32_t before = (after + capacity - 1) % capacity;
+        const schema::ParticlesCEntryData& a = entries[after];
+        schema::ParticlesCEntryData& b = entries[before];
+        const double dx = double(a.position_x) - b.position_x;
+        const double dy = double(a.position_y) - b.position_y;
+        const double dz = double(a.position_z) - b.position_z;
+        const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance != 0.0 && std::isfinite(distance)) {
+          const double ratio = link * double(a.share) / distance;
+          b.position_x = float(a.position_x - dx * ratio);
+          b.position_y = float(a.position_y - dy * ratio);
+          b.position_z = float(a.position_z - dz * ratio);
+          b.position_w = 1.0f;
+        }
+        after = before;
+      }
+    }
+
+    if (logged) {
+      const int t = render_only ? 1 : 0;
+      float gap = 0.0f;
+      if (c->count != 0) {
+        const schema::ParticlesCEntryData& e = entries[(c->newest + capacity - 1) % capacity];
+        gap = Distance3(point, e.position_x, e.position_y, e.position_z);
+      }
+      g_trail_log.passes[t]++;
+      g_trail_log.gap_sum[t] += gap;
+      g_trail_log.gap_most[t] = std::max(g_trail_log.gap_most[t], double(gap));
+      g_trail_log.scale_sum[t] += scale;
+      const auto now = std::chrono::steady_clock::now();
+      if (now - g_trail_log.last >= std::chrono::seconds(1)) {
+        g_trail_log.last = now;
+        auto side = [](int k) {
+          const TrailLog& l = g_trail_log;
+          const double n = double(std::max<uint64_t>(l.passes[k], 1));
+          return std::format("{} passes (unstepped {}) gap mean {:.4f} m most {:.4f} m scale "
+                             "mean {:.3f}",
+                             l.passes[k], l.unstepped[k], l.gap_sum[k] / n, l.gap_most[k],
+                             l.scale_sum[k] / n);
+        };
+        const schema::ParticlesCEntryData& head =
+            entries[(c->newest + capacity - 1) % capacity];
+        ITC_LOG_INFO("red trail: live {}/{} (tick ring {} of {}, life {} fade {} alpha {:.1f} "
+                     "size {:.3f}), speed {:.1f} km/h, newest alpha {} share {:.3f}; logic {}; "
+                     "render-only {}",
+                     c->count, capacity, std::popcount(c->tick_emits), c->tick_capacity,
+                     table.life(), table.fade_ticks(), table.alpha(), table.size(), c->speed,
+                     c->count != 0 ? head.alpha_int : 0, c->count != 0 ? head.share : 0.0f,
+                     side(0), side(1));
+        g_trail_log = {};
+        g_trail_log.last = now;
+      }
+    }
+  }
+}
+
 
 }  // namespace race_overlays
 

@@ -9,9 +9,11 @@
 #include "hooks/native_entry.h"
 
 #include "base/flags.h"
+#include "race_overlays/race_overlays.h"
 #include "race_overlays/updates.h"
 
 ITC_FLAG_DECLARE(bool, native_race_overlays);
+ITC_FLAG_DECLARE(bool, car_light_trails);
 
 namespace {
 
@@ -51,8 +53,13 @@ ITC_NATIVE_ENTRY(8212ACF0, ITC_FLAG(native_race_overlays)) {
                          ctx.r8.u64, ctx.f1.f64));
 }
 ITC_NATIVE_ENTRY(8212C6D0, ITC_FLAG(native_race_overlays)) {
-  Apply(ctx, ParticlesCRecord(ctx.r1.u64, ctx.r13.u64, ctx.r3.u64, ctx.r4.u64, ctx.r7.u64,
-                              ctx.r8.u64, ctx.f1.f64));
+  // --car_light_trails off: not drawn (r3 and f1 as they came).
+  if (!ITC_FLAG(car_light_trails)) {
+    return;
+  }
+  Apply(ctx, race_overlays::ParticlesCRecord(ctx.r1.u64, ctx.r13.u64,
+                                             race_overlays::ParticlesCOf(ctx.r3.u32), ctx.r4.u32,
+                                             ctx.r7.u64, ctx.r8.u64, ctx.f1.f64));
 }
 
 // The effects' updates and recordings that were lifted until wave C of the

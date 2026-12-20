@@ -4061,8 +4061,8 @@ inline constexpr auto& Update = lifted::entry::e8212B748;  // sub_8212B748
 
 namespace game::ParticlesC {
 inline constexpr auto& Ctor = lifted::entry::e8212CAF8;  // sub_8212CAF8
-inline constexpr auto& Dtor = lifted::f8212CB70;  // sub_8212CB70
-inline constexpr auto& Init = lifted::f8212C0C0;  // sub_8212C0C0
+inline constexpr auto& Dtor = lifted::entry::e8212CB70;  // sub_8212CB70
+inline constexpr auto& Init = lifted::entry::e8212C0C0;  // sub_8212C0C0
 inline constexpr auto& Record = lifted::entry::e8212C6D0;  // sub_8212C6D0
 inline constexpr auto& Reset = lifted::entry::e8212C0E8;  // sub_8212C0E8
 inline constexpr auto& Update = lifted::entry::e8212C2F0;  // sub_8212C2F0
