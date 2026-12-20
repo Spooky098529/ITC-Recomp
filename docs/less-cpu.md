@@ -216,7 +216,8 @@ cached on disk.
    (`native/layer_arrays.cpp:176`), so one layer uploaded redraws every layer
    and mip. Fix: generations per layer, one Begin/End per refresh, and a
    refresh count in `LogCounts`.
-4. **The submit thread holds the whole frame until `EndFrame`.** Low-medium
+4. **Partly done (2026-12-19): the frame latency is always set (1 with vsync, else the frames in flight, 2). The submit thread still holds the frame's chunks until `EndFrame`.**
+   **The submit thread holds the whole frame until `EndFrame`.** Low-medium
    (latency, not throughput). `gpu/d3d11/submit_thread.cpp:265-268,560`:
    `holding_` keeps every chunk back (the `kHandBytes` comment at `:56-58` is
    stale). With 2 frames in flight and DXGI's default latency of 3
@@ -471,7 +472,7 @@ critical sections; compat byte swaps; the heap's `std::hash<uint32_t>` maps
 ## CPU: threads, audio, input, movies, files
 
 Threads: the SDL UI thread, native audio (~188 mixes a second), SDL's audio
-device thread, XAudio's master and worker threads, tiling workers (30 ms
+device thread, XAudio's master and worker threads (not made by default since 2026-12-19: XAudio mixes on the native audio thread, `docs/less-threads.md` item 2), tiling workers (30 ms
 timeout; removed 2026-12-19 with the graphics library's device), the movie
 decoder (movies only) and the archive loader.
 
@@ -492,7 +493,8 @@ decoder (movies only) and the archive loader.
    `std::vector<Object>` (`events.cpp:250,258,363`). Fix: a waiter record
    per wait listing its objects; wake only an object's waiters, only when
    its state changed; a small inline array.
-2. **Starting an XMA sound builds an FFmpeg decoder and decodes a full
+2. **Partly done (2026-12-19): a sound's start decodes 80 ms, then 20 ms a voice update builds up the second ahead (`audio/xma_object.cpp`). The decoder is still made per sound, not kept and flushed.**
+   **Starting an XMA sound builds an FFmpeg decoder and decodes a full
    second at once.** Medium (hitches when music starts), medium confidence.
    `hooks/xma.cpp:36` (`kDecodeAheadSeconds = 1`), `97-104`;
    `audio/xma_stream.cpp:59-93`. A queued second sound starts from `Advance`
@@ -511,7 +513,8 @@ decoder (movies only) and the archive loader.
    erased from the front; MSVC's deque holds 4 floats a block, so ~24,000
    block allocations a second on Windows. Fix: a preallocated ring, copied
    in bulk.
-5. **XAudio's mix buffers are big-endian.** Low-medium on compat.
+5. **Done (2026-12-19): the mix buffers in the host's byte order (`docs/audio.md`).**
+   **XAudio's mix buffers are big-endian.** Low-medium on compat.
    `xaudio/kernels_native.cpp:62-78`, `audio/output_mix.cpp:16-20`,
    `AddSums` in `objects.cpp` swap in and out every pass. A structural job
    (host-order mix buffers).
@@ -522,7 +525,8 @@ decoder (movies only) and the archive loader.
 7. **`game_data::Read` seeks before every read** (`game_data/game_data.cpp:212`),
    throwing away stdio's buffer. Low, mostly the loader thread. Skip the
    seek when the position hasn't changed, or read at an offset.
-8. **Every `XmaObject` call takes a global mutex, a hash lookup and a
+8. **Still open; the code moved to `audio/xma_object.cpp` (`Find`) when XmaVoice went native.**
+   **Every `XmaObject` call takes a global mutex, a hash lookup and a
    `shared_ptr` copy** (`hooks/xma.cpp:66-70`), several times per voice per
    mix. Low. Store the object pointer behind the handle.
 9. The output conversion (`audio/output_mix.cpp:28-55`) is scalar with a
