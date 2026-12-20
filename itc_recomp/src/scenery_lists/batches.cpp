@@ -478,6 +478,14 @@ void Build(uint32_t model) {
       out.groups = std::make_shared<Groups>();
     }
     s.joined = std::move(b.joined);
+    s.segment_at.assign(s.joined.size(), -1);
+    for (size_t n = 0; n < s.segments.size(); n++) {
+      const uint32_t j =
+          (s.segments[n].records.front() - (copied[b.shape].block + kBlockHead)) / kRecordBytes;
+      if (j < s.segment_at.size()) {
+        s.segment_at[j] = int16_t(n);
+      }
+    }
   }
   // Our meshes of the copies (draws/course_meshes.h): made on the main
   // thread (Flush), from here queued.
@@ -955,6 +963,12 @@ void ResetGroups(Groups& groups) {
   }
   groups.groups.clear();
   groups.made = false;
+  groups.generation = NextGroupsGeneration();
+}
+
+uint32_t NextGroupsGeneration() {
+  static uint32_t next = 0;
+  return ++next;
 }
 
 void BeforeLoad(uint32_t model) {

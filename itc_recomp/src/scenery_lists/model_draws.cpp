@@ -15,6 +15,8 @@
 #include "scenery_lists/scenery_lists.h"
 #include "scenery_lists/batches.h"
 
+#include "base/flags.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
@@ -38,13 +40,22 @@
 #include <simde/x86/sse4.1.h>
 
 #include <algorithm>
+#include <chrono>
 #include <bit>
 #include <map>
 #include <optional>
+#include <span>
 #include <tuple>
 #include <unordered_map>
 #include <cstdlib>
 #include <cstring>
+
+ITC_FLAG_BOOL(course_draw_cache, true, "ITC",
+              "Keep the course's finished draws per shape and pass kind, made again only when "
+              "what they're made from changes (docs/draws.md, Cached draws)");
+ITC_FLAG_BOOL(course_draw_cache_check, false, "ITC",
+              "A debugging aid for the course draw cache: each cached draw made again as "
+              "without the cache and compared (mismatches logged), the rebuilt ones drawn");
 
 namespace scenery_lists {
 
@@ -1037,6 +1048,7 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
                 scenery_batches::Groups& groups, const SceneryModelWords& m, Texture texture) {
   const size_t count = segment.records.size();
   groups.made = true;
+  groups.generation = scenery_batches::NextGroupsGeneration();
   groups.groups.clear();
   groups.group_of.assign(count, -1);
   groups.offsets.assign(count, {});
@@ -1281,6 +1293,22 @@ struct CopyLookup {
   std::shared_ptr<const scenery_batches::Plan> plan;  // kept while drawing
 };
 
+// The copy (null: none), looked up at the first call for the shape.
+const scenery_batches::ShapeCopy* ResolveCopy(CopyLookup& lookup, uint32_t model, uint32_t shape,
+                                              uint32_t at, const scenery_batches::Shape* joined) {
+  if (!lookup.done) {
+    lookup.done = true;
+    lookup.copy = joined ? joined->copy : nullptr;
+    if (!lookup.copy && PlainShape(at).skinned() != 1) {
+      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
+      if (!lookup.copy) {
+        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+      }
+    }
+  }
+  return lookup.copy;
+}
+
 bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
                       uint32_t at, int32_t group, uint32_t c76, uint32_t pair_offset,
                       const scenery_batches::Shape* joined, const LooseView& view,
@@ -1291,17 +1319,7 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
   if (hook != kEmptyFunction) {
     g_gather.hook++;  // (counted: called for each material below)
   }
-  if (!lookup.done) {
-    lookup.done = true;
-    lookup.copy = joined ? joined->copy : nullptr;
-    if (!lookup.copy && sh.skinned() != 1) {
-      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
-      if (!lookup.copy) {
-        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
-      }
-    }
-  }
-  const scenery_batches::ShapeCopy* const copy = lookup.copy;
+  const scenery_batches::ShapeCopy* const copy = ResolveCopy(lookup, model, shape, at, joined);
   if (!copy) {
     g_gather.no_copy++;
     return false;
@@ -1487,16 +1505,12 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       }
       continue;
     }
-    const scenery_batches::Segment* segment = nullptr;
-    for (const scenery_batches::Segment& g : joined->segments) {
-      if (g.records.front() == material) {
-        segment = &g;
-        break;
-      }
-    }
-    if (!segment) {
+    // (The segment whose first record this is: Shape::segment_at.)
+    const int32_t s = size_t(i) < joined->segment_at.size() ? joined->segment_at[size_t(i)] : -1;
+    if (s < 0) {
       continue;  // with its segment
     }
+    const scenery_batches::Segment* segment = &joined->segments[size_t(s)];
     scenery_batches::Groups& groups = *segment->groups;
     if (groups.made && !CheckGroups(*joined, *segment, groups, m.float4_values())) {
       scenery_batches::ResetGroups(groups);
@@ -1547,6 +1561,428 @@ struct ScratchDraws {
   std::vector<draws::Draw>* const ours;
 };
 
+// --- The course draw cache (docs/draws.md, "Cached draws") ---
+//
+// A course pass's shape group's finished draws (SceneryDrawShape's, a pass
+// of the course's own: no loose view, no draw hook), kept by (shape, group,
+// pair offset) with what they were made from as a run of words (WalkDeps):
+// the model's words the gather reads, the c76 words, every record's bytes
+// [0, 396) (all the fields the gather, CheckGroups and MakeGroups read),
+// the float4 table's entries the records name, the segments' groups'
+// generations and, per material drawn, its shaders set, its blend word, its
+// textures as the provider answers now (animated ones through the current
+// frame) and its material block's version. A later draw walks the same
+// reads again and compares; when nothing differs the kept draws are added
+// with the current pass's blocks, without CheckGroups, MakeGroups or Make.
+// Anything else (a shape refused, a guest call possible) isn't kept.
+// Game thread only.
+
+// The record bytes compared: every field the gather reads lies below 396
+// (+392 the shared pair is the last).
+constexpr uint32_t kRecordCompared = 396;
+
+enum DepSection : uint8_t { kDepHead, kDepRecords, kDepFloat4, kDepGroups, kDepMaterials,
+                            kDepEnd, kDepSections };
+constexpr const char* kDepSectionNames[kDepSections] = {"head",   "record",   "float4",
+                                                        "groups", "material", "end"};
+
+// WalkDeps' words: appended (capture) or compared with a kept run (check),
+// the first section that differed noted.
+class DepSink {
+ public:
+  explicit DepSink(std::vector<uint32_t>& out) : out_(&out) {}
+  explicit DepSink(std::span<const uint32_t> stored) : stored_(stored) {}
+  void Section(DepSection s) { section_ = s; }
+  void Put(uint32_t w) {
+    if (out_) {
+      out_->push_back(w);
+      return;
+    }
+    if (pos_ >= stored_.size() || stored_[pos_] != w) {
+      Mismatch();
+    }
+    pos_++;
+  }
+  void PutBytes(const uint8_t* p, uint32_t words) {
+    if (out_) {
+      const size_t n = out_->size();
+      out_->resize(n + words);
+      std::memcpy(out_->data() + n, p, 4 * size_t(words));
+      return;
+    }
+    if (pos_ + words > stored_.size() ||
+        std::memcmp(stored_.data() + pos_, p, 4 * size_t(words)) != 0) {
+      Mismatch();
+    }
+    pos_ += words;
+  }
+  void Mismatch() {
+    if (ok_) {
+      ok_ = false;
+      failed_ = section_;
+    }
+  }
+  bool capturing() const { return out_ != nullptr; }
+  bool ok() const { return ok_; }
+  // Check: every kept word compared.
+  bool Done() {
+    if (!out_ && pos_ != stored_.size()) {
+      section_ = kDepEnd;
+      Mismatch();
+    }
+    return ok_;
+  }
+  DepSection failed() const { return failed_; }
+
+ private:
+  std::vector<uint32_t>* out_ = nullptr;
+  std::span<const uint32_t> stored_;
+  size_t pos_ = 0;
+  bool ok_ = true;
+  DepSection section_ = kDepHead, failed_ = kDepHead;
+};
+
+// A shape group drawn through the cache.
+struct CacheShape {
+  uint32_t model = 0, at = 0;
+  int32_t group = 0;
+  uint32_t c76 = 0, pair_offset = 0;
+  const scenery_batches::Shape* joined = nullptr;
+  const scenery_batches::ShapeCopy* copy = nullptr;
+};
+
+// What GatherShapeDraws reads for the shape group (its reads in its order
+// for the materials; nothing written), into `sink`; `lone` the lone
+// materials' block versions (capture: filled; check: the kept ones). False
+// (capture) where the draws can't be kept: a model's own shader pair, more
+// than 4 textures, a provider whose copy can't answer (a guest call), the
+// records not one plain range, no mesh, groups not made. In check, false or
+// !sink.ok() when something differs.
+bool WalkDeps(const CacheShape& in, DepSink& sink, std::vector<const uint32_t*>& lone) {
+  const SceneryModelWords m(in.model);
+  const PlainShape sh(in.at);
+  const uint32_t first = FirstIn(sh, in.group);
+  const int32_t count = CountIn(sh, in.group);
+  sink.Section(kDepHead);
+  if (count <= 0 || count > 4096 || !in.copy) {
+    sink.Mismatch();
+    return false;
+  }
+  sink.Put(in.model);
+  const uint64_t joined = uint64_t(reinterpret_cast<uintptr_t>(in.joined));
+  sink.Put(uint32_t(joined));
+  sink.Put(uint32_t(joined >> 32));
+  draws::course_meshes::Flush();
+  const uint32_t mesh = in.copy->mesh ? in.copy->mesh->mesh : 0;
+  if (mesh == 0) {  // (mesh numbers are never used again: the copy's own)
+    sink.Mismatch();
+    return false;
+  }
+  sink.Put(mesh);
+  const uint32_t provider = m.texture_provider();
+  const uint32_t set = m.animations();
+  const uint32_t float4_values = m.float4_values();
+  sink.Put(provider);
+  sink.Put(set);
+  sink.Put(float4_values);
+  sink.Put(m.sampler_state_24());
+  sink.Put(sh.sampler_state_28());
+  sink.Put(std::bit_cast<uint32_t>(float(Lfs(G::one_address()))));
+  sink.Put(std::bit_cast<uint32_t>(float(Lfs(G::zero_address()))));
+  const uint32_t c76_from = in.c76 != 0 ? in.c76 : G::pixel_c76_after_address();
+  uint32_t c76[4];
+  guest::LoadWords(c76_from, 4, c76);
+  sink.Put(c76_from);
+  for (uint32_t w : c76) {
+    sink.Put(w);
+  }
+  sink.Put(first);
+  sink.Put(uint32_t(count));
+  if (!sink.ok()) {
+    return false;
+  }
+  sink.Section(kDepRecords);
+  const uint32_t span = uint32_t(count - 1) * Record::kSize + kRecordCompared;
+  const uint8_t* const records = DataRange(first, span);
+  if (!records) {
+    sink.Mismatch();
+    return false;
+  }
+  for (int32_t i = 0; i < count; i++) {
+    const uint8_t* r = records + size_t(i) * Record::kSize;
+    if (sink.capturing() && (LoadAt(r + 392) == 0 || LoadAt(r + 128) > 4)) {
+      return false;  // a model's own pair; more than 4 textures
+    }
+    sink.PutBytes(r, kRecordCompared / 4);
+  }
+  if (!sink.ok()) {
+    return false;
+  }
+  // The float4 table's entries the records name (the gather's and
+  // CheckGroups' reads, as raw words).
+  sink.Section(kDepFloat4);
+  for (int32_t i = 0; i < count; i++) {
+    const uint8_t* r = records + size_t(i) * Record::kSize;
+    const uint32_t textures = LoadAt(r + 128);
+    for (uint32_t j = 0; j < textures; j++) {
+      const int32_t index = int32_t(LoadAt(r + 208 + 4 * j));
+      if (index != -1) {
+        uint32_t c[3];
+        LoadDataWords((uint32_t(index) << 4) + float4_values, 3, c);
+        sink.Put(c[0]);
+        sink.Put(c[1]);
+        sink.Put(c[2]);
+      }
+    }
+  }
+  if (!sink.ok()) {
+    return false;
+  }
+  const models::Provider* const p = provider != 0 ? models::ProviderAt(provider) : nullptr;
+  if (provider != 0 && !p) {
+    sink.Mismatch();
+    return false;  // the textures through guest calls
+  }
+  const bool walk_joined = in.joined && in.group == 0;
+  auto segment_of = [&](int32_t i) -> const scenery_batches::Segment* {
+    const int32_t s =
+        size_t(i) < in.joined->segment_at.size() ? in.joined->segment_at[size_t(i)] : -1;
+    return s < 0 ? nullptr : &in.joined->segments[size_t(s)];
+  };
+  auto joined_at = [&](int32_t i) {
+    return size_t(i) < in.joined->joined.size() && in.joined->joined[size_t(i)];
+  };
+  if (walk_joined) {
+    sink.Section(kDepGroups);
+    for (int32_t i = 0; i < count; i++) {
+      if (!joined_at(i)) {
+        continue;
+      }
+      const scenery_batches::Segment* segment = segment_of(i);
+      if (!segment) {
+        continue;
+      }
+      const scenery_batches::Groups& groups = *segment->groups;
+      if (!groups.made) {
+        sink.Mismatch();
+        return false;
+      }
+      sink.Put(groups.generation);
+    }
+    if (!sink.ok()) {
+      return false;
+    }
+  }
+  sink.Section(kDepMaterials);
+  size_t lone_at = 0;
+  // One material as the gather's lambda reads it (`merged`: a group's).
+  auto material = [&](uint32_t record, const scenery_batches::Group* merged) -> bool {
+    if (!merged) {
+      const scenery_batches::MaterialCopy* mc = in.copy->Of(record);
+      if (!mc || mc->primitives == 0) {
+        return true;  // nothing drawn
+      }
+    }
+    if (record < first || record - first > uint32_t(count - 1) * Record::kSize) {
+      sink.Mismatch();
+      return false;
+    }
+    const uint8_t* r = records + (record - first);
+    const uint32_t pair = LoadAt(r + 392) + in.pair_offset;
+    sink.Put(models::SharedVertexShader(pair) != 0 && models::SharedPixelShader(pair) != 0);
+    sink.Put(guest::LoadU32((LoadAt(r + 108) << 2) + G::blend_states_address()));
+    const uint32_t textures = LoadAt(r + 128);
+    if (p && textures != 0) {
+      for (uint32_t k = 0; k < textures && k < 4; k++) {
+        uint32_t id = LoadAt(r + 144 + 4 * k);
+        uint32_t index = LoadAt(r + 176 + 4 * k);
+        bool lookup = true;
+        if (set != 0 && id == 0) {
+          const uint32_t entry = AnimationCurrentFrame(set, index);
+          if (entry == 0) {
+            lookup = false;
+          } else {
+            index = AnimationWord(entry + 4);
+            id = AnimationWord(entry);
+          }
+        }
+        sink.Put(lookup ? uint32_t(p->GetXprTexture(id, index)) : 0);
+      }
+    }
+    if (LoadAt(r + 104) & 6) {
+      if (!p) {
+        sink.Mismatch();
+        return false;  // a guest call
+      }
+      sink.Put(uint32_t(p->GetXprTexture(LoadAt(r + 124), LoadAt(r + 120))));
+    }
+    if (merged) {
+      sink.Put(merged->material_version);
+    } else if (sink.capturing()) {
+      const uint32_t* version = draws::course_draws::LoneBlockVersion(record);
+      if (!version) {
+        return false;
+      }
+      lone.push_back(version);
+      sink.Put(*version);
+    } else {
+      if (lone_at >= lone.size()) {
+        sink.Mismatch();
+        return false;
+      }
+      sink.Put(*lone[lone_at++]);
+    }
+    return true;
+  };
+  if (!walk_joined) {
+    for (int32_t i = 0; i < count; i++) {
+      if (!material(first + Record::kSize * uint32_t(i), nullptr)) {
+        return false;
+      }
+    }
+  } else {
+    for (int32_t i = 0; i < count; i++) {
+      const uint32_t record = first + Record::kSize * uint32_t(i);
+      if (!joined_at(i)) {
+        if (!material(record, nullptr)) {
+          return false;
+        }
+        continue;
+      }
+      const scenery_batches::Segment* segment = segment_of(i);
+      if (!segment) {
+        continue;
+      }
+      const scenery_batches::Groups& groups = *segment->groups;
+      for (size_t n = 0; n < segment->records.size(); n++) {
+        const int32_t g = n < groups.group_of.size() ? groups.group_of[n] : -1;
+        if (g < 0) {
+          if (!material(segment->records[n], nullptr)) {
+            return false;
+          }
+        } else if (groups.groups[size_t(g)].members.front() == n) {
+          if (!material(segment->records[n], &groups.groups[size_t(g)])) {
+            return false;
+          }
+        }
+      }
+    }
+  }
+  if (!sink.capturing() && lone_at != lone.size()) {
+    sink.Mismatch();
+  }
+  return sink.Done();
+}
+
+struct CourseDrawEntry {
+  bool valid = false;
+  uint64_t used = 0;  // the cache's call count when last used
+  std::vector<uint32_t> deps;
+  std::vector<const uint32_t*> lone;
+  std::vector<draws::Draw> draws;
+};
+
+struct CourseDrawCache {
+  std::unordered_map<uint64_t, CourseDrawEntry, base::IntHash> entries;
+  uint64_t calls = 0;
+  uint64_t hits = 0, built = 0, uncacheable = 0, bypassed = 0, no_blocks = 0;
+  uint64_t missed[kDepSections] = {};
+  uint64_t checked = 0, mismatches = 0;
+  bool busy = false;  // a cached gather running (a nested shape bypasses)
+};
+CourseDrawCache g_cache;
+
+uint64_t CacheKey(uint32_t at, int32_t group, uint32_t pair_offset) {
+  return uint64_t(at) | uint64_t(group != 0) << 32 | uint64_t(pair_offset != 0) << 33;
+}
+
+// The first field where two draws differ (null: none), with both values.
+const char* DrawDiff(const draws::Draw& a, const draws::Draw& b, uint64_t& va, uint64_t& vb) {
+#define ITC_DIFF(field, name)                                  \
+  if (!(a.field == b.field)) {                                 \
+    va = uint64_t(a.field);                                    \
+    vb = uint64_t(b.field);                                    \
+    return name;                                               \
+  }
+  va = vb = 0;
+  if (!(a.program == b.program)) {
+    va = uint64_t(a.program);
+    vb = uint64_t(b.program);
+    return "program";
+  }
+  ITC_DIFF(course.kind, "course kind")
+  ITC_DIFF(course.variant, "course variant")
+  ITC_DIFF(variant, "variant")
+  if (!(a.state == b.state)) {
+    return "state";
+  }
+  ITC_DIFF(mesh, "mesh")
+  ITC_DIFF(index_mesh, "index_mesh")
+  ITC_DIFF(first_index, "first_index")
+  ITC_DIFF(index_count, "index_count")
+  ITC_DIFF(base_vertex, "base_vertex")
+  ITC_DIFF(vertex_count, "vertex_count")
+  ITC_DIFF(instance_count, "instance_count")
+  ITC_DIFF(first_instance, "first_instance")
+  ITC_DIFF(topology, "topology")
+  if (!(a.scissor == b.scissor)) {
+    return "scissor";
+  }
+  for (uint32_t i = 0; i < 4; i++) {
+    ITC_DIFF(blocks[i], "blocks")
+  }
+  ITC_DIFF(depth_bias.set, "depth_bias.set")
+  if (std::bit_cast<uint32_t>(a.depth_bias.constant) !=
+          std::bit_cast<uint32_t>(b.depth_bias.constant) ||
+      std::bit_cast<uint32_t>(a.depth_bias.slope) != std::bit_cast<uint32_t>(b.depth_bias.slope)) {
+    return "depth_bias";
+  }
+  for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+    ITC_DIFF(textures[i].kind, "texture kind")
+    ITC_DIFF(textures[i].value, "texture value")
+    ITC_DIFF(textures[i].min_filter, "texture min_filter")
+    ITC_DIFF(textures[i].mag_filter, "texture mag_filter")
+    ITC_DIFF(textures[i].mip_filter, "texture mip_filter")
+    ITC_DIFF(textures[i].address_u, "texture address_u")
+    ITC_DIFF(textures[i].address_v, "texture address_v")
+    ITC_DIFF(textures[i].address_w, "texture address_w")
+    ITC_DIFF(textures[i].max_anisotropy, "texture max_anisotropy")
+    ITC_DIFF(textures[i].lod_bias, "texture lod_bias")
+  }
+#undef ITC_DIFF
+  return nullptr;
+}
+
+// Old entries dropped now and then (shapes of models released, passes no
+// longer drawn).
+void SweepCache() {
+  constexpr uint64_t kEvery = 1u << 14, kUnused = 1u << 16;
+  if (g_cache.calls % kEvery != 0) {
+    return;
+  }
+  std::erase_if(g_cache.entries, [](const auto& e) {
+    return e.second.used + kUnused < g_cache.calls;
+  });
+  static auto last = std::chrono::steady_clock::now();
+  if (const auto now = std::chrono::steady_clock::now(); now - last >= std::chrono::seconds(5)) {
+    last = now;
+    size_t draws = 0, words = 0;
+    for (const auto& [key, e] : g_cache.entries) {
+      draws += e.draws.capacity();
+      words += e.deps.capacity();
+    }
+    ITC_LOG_INFO("course draw cache: hits {} built {} (missed: head {} record {} float4 {} "
+                 "groups {} material {} end {}; no pass blocks {}) not kept {} bypassed {}; "
+                 "checked {} mismatches {}; entries {} ({} KB)",
+                 g_cache.hits, g_cache.built, g_cache.missed[kDepHead],
+                 g_cache.missed[kDepRecords], g_cache.missed[kDepFloat4],
+                 g_cache.missed[kDepGroups], g_cache.missed[kDepMaterials],
+                 g_cache.missed[kDepEnd], g_cache.no_blocks, g_cache.uncacheable,
+                 g_cache.bypassed, g_cache.checked, g_cache.mismatches, g_cache.entries.size(),
+                 (draws * sizeof(draws::Draw) + words * 4) / 1024);
+  }
+}
+
 }  // namespace
 
 bool SceneryHasEmptyDrawHook(uint32_t model) {
@@ -1590,15 +2026,114 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     const LooseView view = LooseViewOf(mx, range);
     ScratchDraws<0> scratch;
     std::vector<draws::Draw>* const ours = scratch.ours;
+    // Each group's draws: ours, or a cache entry's.
+    std::vector<draws::Draw>* drawn[2] = {&ours[0], &ours[1]};
     // Model::MaterialCount's (the shape's +396 block), read once.
     const PlainShape sh(at);
     const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
     CopyLookup lookup;
     bool all = true;
+    // The course draw cache (above): a course pass's own shape, no draw hook.
+    const bool cache = ITC_FLAG(course_draw_cache) && view.pass_block == 0 && !g_cache.busy &&
+                       mw.vtable().draw_hook() == kEmptyFunction;
+    if (cache) {
+      g_cache.calls++;
+      SweepCache();
+    } else if (ITC_FLAG(course_draw_cache)) {
+      g_cache.bypassed++;
+    }
     for (int32_t g = 0; g < 2 && all; g++) {
-      all = counts[g] == 0 ||
-            GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
-                             view, lookup, ours[g]);
+      if (counts[g] == 0) {
+        continue;
+      }
+      const scenery_batches::ShapeCopy* copy =
+          cache ? ResolveCopy(lookup, model, shape, at, joined) : nullptr;
+      if (!copy || (joined && joined->copy != copy)) {
+        all = GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
+                               view, lookup, ours[g]);
+        continue;
+      }
+      const CacheShape in{model, at, g, c76, pair_offset, joined, copy};
+      CourseDrawEntry& e = g_cache.entries[CacheKey(at, g, pair_offset)];
+      e.used = g_cache.calls;
+      if (e.valid) {
+        DepSink check{std::span<const uint32_t>(e.deps)};
+        const bool same = WalkDeps(in, check, e.lone) && check.ok();
+        const draws::course_frame::Blocks frame = draws::course_frame::Current();
+        if (same && frame.pass && frame.lights) {
+          g_cache.hits++;
+          for (draws::Draw& d : e.draws) {
+            d.blocks[0] = frame.pass;
+            d.blocks[2] = frame.lights;
+          }
+          draws::course_draws::CountDrawn(uint32_t(e.draws.size()));
+          drawn[g] = &e.draws;
+          if (ITC_FLAG(course_draw_cache_check)) {
+            // The draws made again as without the cache, compared, and
+            // those drawn.
+            g_cache.checked++;
+            g_cache.busy = true;
+            const bool rebuilt = GatherShapeDraws(calls, record_frame, model, shape, at, g, c76,
+                                                  pair_offset, joined, view, lookup, ours[g]);
+            g_cache.busy = false;
+            DepSink after{std::span<const uint32_t>(e.deps)};
+            const bool still = WalkDeps(in, after, e.lone) && after.ok();
+            const char* field = nullptr;
+            uint64_t va = 0, vb = 0;
+            size_t at_draw = 0;
+            if (!rebuilt) {
+              field = "the rebuild refused";
+            } else if (!still) {
+              field = kDepSectionNames[after.failed()];  // the rebuild changed what's kept
+            } else if (ours[g].size() != e.draws.size()) {
+              field = "count";
+              va = e.draws.size();
+              vb = ours[g].size();
+            } else {
+              for (; at_draw < e.draws.size(); at_draw++) {
+                if ((field = DrawDiff(e.draws[at_draw], ours[g][at_draw], va, vb))) {
+                  break;
+                }
+              }
+            }
+            if (field) {
+              if (g_cache.mismatches++ < 50) {
+                ITC_LOG_WARN("course draw cache: mismatch at {:08X} group {} offset {} draw {} "
+                             "of {}: {} (cached {:X}, rebuilt {:X})",
+                             at, g, pair_offset, at_draw, e.draws.size(), field, va, vb);
+              }
+              e.valid = false;
+            }
+            drawn[g] = &ours[g];
+            all = rebuilt;
+          }
+          continue;
+        }
+        if (!same) {
+          g_cache.missed[check.failed()]++;
+        } else {
+          g_cache.no_blocks++;
+        }
+      }
+      // Made again into the entry, then what they're made from kept.
+      e.valid = false;
+      e.draws.clear();
+      e.deps.clear();
+      e.lone.clear();
+      g_cache.busy = true;
+      all = GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
+                             view, lookup, e.draws);
+      g_cache.busy = false;
+      drawn[g] = &e.draws;
+      if (all) {
+        DepSink capture{e.deps};
+        e.valid = WalkDeps(in, capture, e.lone);
+        if (e.valid) {
+          g_cache.built++;
+        } else {
+          g_cache.uncacheable++;
+        }
+      }
     }
     g_gather.shapes++;
     if (g_gather.shapes % 100000 == 1) {
@@ -1623,12 +2158,12 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
       draw.queued = false;
       draw.r3 = 0;
       for (const Group& g : groups) {
-        if (counts[g.group] == 0 || ours[g.group].empty()) {
+        if (counts[g.group] == 0 || drawn[g.group]->empty()) {
           draw.queued = false;
           draw.r3 = 0;
           continue;
         }
-        const uint32_t our_list = draws::course_draws::RecordList(ours[g.group]);
+        const uint32_t our_list = draws::course_draws::RecordList(*drawn[g.group]);
         draw.r3 = calls.submit(calls.user, RecordSceneListMarker(our_list),
                                guest::LoadU32(g.key), g.negate ? -depth : depth, frame, g.lr);
         draw.queued = true;
