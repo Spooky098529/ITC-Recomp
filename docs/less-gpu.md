@@ -37,7 +37,10 @@ unchanged), and two kinds of swizzled view made by copy: format 3
 
 **Done (2026-12-20, steps 1-5).** In an attract race the Vulkan frame dump
 matched the build before exactly, and D3D11's differed only in the light
-trails' glow (they differ from run to run anyway). Notes:
+trails' glow (they differ from run to run anyway). The user raced the
+compat build on the Vista PC (feature level 11_0): it looked correct, no
+renderer errors, and the depth view was a plain view. Speed not measured
+yet. Notes:
 
 - D3D11 1, 2(a): the depth (format 23, RRRR) and RG16F (0 1 5 5) views are
   plain views now; the red/blue copies are left, about 2 a frame (~1M pixels
