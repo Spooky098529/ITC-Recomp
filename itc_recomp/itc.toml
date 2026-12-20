@@ -36,8 +36,7 @@ vsync = false
 #                  toggle_fullscreen hotkey uses it too. On Wayland the
 #                  compositor scales instead of changing the mode.
 # The 3D view is always drawn at the full resolution, never upscaled.
-# Screens and windows that aren't 16:9 get black bars. Higher resolutions
-# cost GPU time only.
+# Screens and windows that aren't 16:9 get black bars.
 width = 1280
 height = 720
 fullscreen = false
