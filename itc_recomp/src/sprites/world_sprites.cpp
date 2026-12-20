@@ -107,7 +107,8 @@ constexpr uint32_t kOverlayAddress = 0;    // sampler states 0, 4, 8
 // a chunk holding only the list's marker handed to the render queue at the
 // layer and key (minus the transform's c3.z) the chunk had.
 uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t camera,
-                    uint32_t layer, std::span<const draws::sprites::Vertex> vertices) {
+                    uint32_t layer, std::span<const draws::sprites::Vertex> vertices,
+                    uint32_t program = draws::sprites::kProgramTextured) {
   const schema::OverlaySprite o(object);
   uint32_t a[16], b[16], product[16];
   guest::LoadWords(object, 16, a);
@@ -116,6 +117,7 @@ uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t cam
   lifted::VectorFloatMode();
   draws::sprites::Sprite sprite;
   sprite.transform = reinterpret_cast<const float*>(product);
+  sprite.program = program;
   draws::RenderState& st = sprite.state;
   st.z_enable = 1;
   st.z_write = 0;
@@ -182,6 +184,12 @@ uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camer
   return SubmitOurs(r, sprite, guest::LoadU32(sprite + 224), camera, layer, tri);
 }
 
+namespace {
+const float* g_trail_alphas = nullptr;
+}  // namespace
+
+void SetTrailAlphas(const float* alphas) { g_trail_alphas = alphas; }
+
 uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
                           uint32_t camera, uint32_t layer) {
   ITC_NATIVE_RUNNING("sub_82128750 SpriteList::Record");
@@ -206,14 +214,22 @@ uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
     const Coordinates c =
         ListCoordinates(guest::LoadU32(list + 66080 + 4 * i),
                         guest::LoadU32(list + 64080 + 4 * i), one, end, zero);
-    const draws::sprites::Vertex q[4] = {
+    draws::sprites::Vertex q[4] = {
         OurVertex(corners, Pack(corners + 32000), c.f0, c.f12),
         OurVertex(corners + 16, Pack(corners + 32016), c.f13, c.f12),
         OurVertex(corners + 32, Pack(corners + 32032), c.f0, c.f11),
         OurVertex(corners + 48, Pack(corners + 32048), c.f13, c.f11)};
+    if (g_trail_alphas != nullptr) {
+      for (draws::sprites::Vertex& v : q) {
+        v.color = draws::sprites::TrailColor(float((v.color >> 16) & 0xFF) / 255.0f,
+                                             g_trail_alphas[i]);
+      }
+    }
     vertices.insert(vertices.end(), {q[0], q[1], q[2], q[2], q[1], q[3]});
   }
-  return SubmitOurs(r, list, guest::LoadU32(list + kListState), camera, layer, vertices);
+  return SubmitOurs(r, list, guest::LoadU32(list + kListState), camera, layer, vertices,
+                    g_trail_alphas != nullptr ? draws::sprites::kProgramTrail
+                                              : draws::sprites::kProgramTextured);
 }
 
 }  // namespace sprites

@@ -31,6 +31,11 @@ uint64_t SpriteRecord(uint32_t sp, uint64_t r13, uint32_t sprite, uint32_t camer
 // frame below `sp`; returns the queue call's r3.
 uint64_t SpriteListRecord(uint32_t sp, uint64_t r13, uint32_t list,
                           uint32_t camera, uint32_t layer);
+// The light trails under delta time (race_overlays/light_trails.h): while
+// set (not null), SpriteListRecord draws with draws::sprites::kProgramTrail,
+// sprite i's alpha `alphas[i]` (0-1) and its gray its color's red byte, in
+// place of the corners' alpha bytes. Set around the trail's list draws only.
+void SetTrailAlphas(const float* alphas);
 
 // SpriteList::Draw (sub_821292B0) and Sprite::Draw (sub_82129298), the
 // lifted callers' entry points, without their registers: when the object's

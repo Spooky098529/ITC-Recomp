@@ -24,6 +24,7 @@
 #include <deque>
 #include <memory>
 #include <unordered_map>
+#include <vector>
 
 ITC_FLAG_BOOL(log_light_trails, false, "ITC",
               "Log the first car's light trail on every race pass (with --delta_time: its own "
@@ -507,9 +508,17 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
   lifted::Result o{0, *f1_inout};
   // The list drawn as it stands (a trail longer than a list's room is drawn
   // in several, oldest first).
+  // Each quad's alpha (0-1) unrounded: drawn with kProgramTrail, whose
+  // vertex keeps 16 bits of it (a byte rounded most of a trail's faint
+  // particles to 0 or 1, and they flickered on and off).
+  static std::vector<float> alphas;
+  alphas.clear();
   auto draw_list = [&] {
     guest::StoreU32(list + 0x109F0, quads);
+    sprites::SetTrailAlphas(alphas.data());
     o = sprites::DrawSpriteList(sp, r13, list, camera, layer, r6, r7, r8, 0, o.f1);
+    sprites::SetTrailAlphas(nullptr);
+    alphas.clear();
   };
   bool drew = false;
   uint32_t total_quads = 0, lists = 0;
@@ -517,10 +526,11 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
     const float half = 0.5f;
     for (int n = 0; n < t.count; n++) {
       const Particle& p = At(t, n);
-      const int32_t alpha = DrawnByte(p, table);
-      if (alpha == 0) {
+      const double exact = AlphaAt(p, table) * double(p.weight) / 255.0;
+      if (!(exact > 0.0)) {
         continue;
       }
+      const int32_t alpha = DrawnByte(p, table);
       if (quads == kListQuads) {
         lists++;
         draw_list();
@@ -558,6 +568,7 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
       }
       guest::StoreU32(list + 64080 + 4 * quads, p.pick_b);
       guest::StoreU32(list + 66080 + 4 * quads, p.pick_a);
+      alphas.push_back(float(exact));
       quads++;
       total_quads++;
     }
