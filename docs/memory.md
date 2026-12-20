@@ -86,6 +86,14 @@ cover its size rounded up to 4 KB, so `handle + offset` names the byte at
 that offset (host structs keep the guest offsets). The table has one
 `HandleEntry` per granule and is read without a lock.
 
+A host struct only native code reads can outgrow the game's object. The
+red trails behind the cars' lights (`ParticlesC`, `schema/race-overlays.toml`)
+have room for 300 entries where the game's object had 20: the fields before
+the entries keep the game's offsets, the ones after them moved, and nothing
+reaches them by the game's offsets any more (Record, Init and the
+destructor are native, and the lifted `CarOverlays::CreateChildren` and
+`DeleteChildren` only make, construct and free it).
+
 - `MakeHandle(object, size, type, layout, element)`: register an object.
   The schema's `New()` and `NewArray()` call it for host types
   (`new <Name>Data`).
