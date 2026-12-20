@@ -221,8 +221,7 @@ it; triangle fans unused in races.
      the shadow targets, one for the reflection targets. The main view, its
      post chain, the HUD and the minimap (pass 19) always keep the frame's
      scale.
-   - Proposed shape (names and choices not yet confirmed by the user; ask
-     before settling them):
+   - The shape (names and choices confirmed by the user, 2026-12-20):
      - `shadow_resolution` and `reflection_resolution` in `itc.toml`
        (`[video]`, beside `car_reflections` and `hud_mirror`), flags of the
        same name (`ITC_FLAG_STRING`, as `texture_quality` at
