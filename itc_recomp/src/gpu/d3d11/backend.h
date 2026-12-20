@@ -156,6 +156,10 @@ class Backend final : public gpu::Backend {
     // Once a second: which refreshes our presents landed in (from the
     // compositor's timing), frames never shown and refreshes with no new frame.
     bool log_present_timing = false;
+    // DXGI's exclusive fullscreen (SetFullscreenState) whenever SDL has the
+    // window fullscreen and focused: the display taken directly, without the
+    // compositor (UpdateExclusive).
+    bool exclusive_fullscreen = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -342,6 +346,13 @@ class Backend final : public gpu::Backend {
   bool CreateDeviceAndSwapchain(HWND window);
   bool CreateOwnResources();
   bool UpdateBackBuffer();
+  // The buffers made again at the window's size in pixels: when it changed,
+  // or always with `force` (after a change of exclusive state).
+  void ResizeSwapchain(bool force);
+  // Options::exclusive_fullscreen, before each Present: DXGI's exclusive
+  // state entered while the window is fullscreen and focused (again after an
+  // Alt+Tab took it away), left when it isn't.
+  void UpdateExclusive();
   // `compiled`, when given, is set if the HLSL was compiled (in neither the
   // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
@@ -392,6 +403,11 @@ class Backend final : public gpu::Backend {
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
+  // In DXGI's exclusive fullscreen (UpdateExclusive): presents without the
+  // tearing flag, which DXGI refuses there (an exclusive swap chain tears
+  // without it).
+  bool exclusive_ = false;
+  bool exclusive_failure_logged_ = false;
   // Options::log_present_timing (the submit thread's or the render thread's).
   struct PresentTiming {
     int64_t last_log_qpc = 0;
