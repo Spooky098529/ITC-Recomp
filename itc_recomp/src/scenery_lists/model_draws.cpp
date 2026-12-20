@@ -481,6 +481,22 @@ void NormalizeVectors(uint32_t count, const uint8_t* in, uint8_t* to) {
   }
 }
 
+// The product's four rows (as the translation loads them) made the columns
+// the corners are dotted with, as Model::IsShapeVisible shuffles them.
+void VisibleColumns(simde__m128 v11, simde__m128 v9, simde__m128 v12, simde__m128 v10a,
+                    simde__m128 c[4]) {
+  const simde__m128 v0 = Hi(v12, v11);
+  v12 = Lo(v12, v11);
+  v11 = Lo(v10a, v9);
+  const simde__m128 v13 = Hi(v10a, v9);
+  c[1] = Hi(v11, v12);  // c8
+  c[3] = Hi(v13, v0);   // c10
+  c[2] = Lo(v13, v0);   // c9
+  c[0] = Lo(v11, v12);  // c7
+}
+
+uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4]);
+
 // Model::IsShapeVisible's body from the model's +40 (`shapes`), which the
 // draws here read with the model's other words at once (ModelWords).
 uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
@@ -518,18 +534,21 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
     v12 = VectorOfWords(pw + 8);
     v10a = VectorOfWords(pw + 12);
   }
+  simde__m128 c[4];
+  VisibleColumns(v11, v9, v12, v10a, c);
+  return CornersVisible(shapes, shape, c);
+}
+
+// The rest of Model::IsShapeVisible: the shape's eight corners times the
+// product's columns `c` (c7 to c10), divided by their w and counted against
+// the view's sides.
+uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4]) {
+  const double one = Lfs(G::one_address());
   const double left = Lfs(G::visible_left_address());
   const double right = Lfs(G::visible_right_address());
   const double minus_one = Lfs(G::minus_one_address());
-  const simde__m128 v0 = Hi(v12, v11);
   const double zero = Lfs(G::zero_address());
-  v12 = Lo(v12, v11);
-  v11 = Lo(v10a, v9);
-  const simde__m128 v13 = Hi(v10a, v9);
-  const simde__m128 c8 = Hi(v11, v12);
-  const simde__m128 c10 = Hi(v13, v0);
-  const simde__m128 c9 = Lo(v13, v0);
-  const simde__m128 c7 = Lo(v11, v12);
+  const simde__m128 c7 = c[0], c8 = c[1], c9 = c[2], c10 = c[3];
   int32_t near = 0, across = 0, up = 0;
   // The shape's +96 on: its eight corners (not a ModelShape field yet),
   // read as one range when aligned (nothing below writes them): straight
@@ -549,7 +568,7 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   {
     FlushToZero ftz;
     for (int i = 0; i < 8; i++, corner += 16) {
-      const simde__m128 c = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
+      const simde__m128 p = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
                             : aligned    ? VectorOfWords(corners + 4 * i)
                                          : VectorAt(corner & ~0xFu);
 #if !defined(__SSE4_1__)
@@ -559,7 +578,7 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
       // (base/simd_compat.h's DotProduct on compat) for the four
       // columns at once: the point takes each dot product's lane 3, which
       // DotProduct sums as (p3 + p2) + (p1 + p0); here the four columns'
-      // products (c times the column, as DotProduct multiplies) transposed,
+      // products (p times the column, as DotProduct multiplies) transposed,
       // so lane j holds column j's p0 to p3, and summed in that order: the
       // same operations on the same operands, lane by lane, in 7 steps
       // instead of 4 dot products' 24 and the 3 unpacks. (Checked against
@@ -568,10 +587,10 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
       // bits; NaN inputs give a NaN either way, its payload as the
       // compiler orders each multiply's operands, and the result here is
       // only compared.)
-      const simde__m128 r0 = simde_mm_mul_ps(c, c7);
-      const simde__m128 r1 = simde_mm_mul_ps(c, c8);
-      const simde__m128 r2 = simde_mm_mul_ps(c, c9);
-      const simde__m128 r3 = simde_mm_mul_ps(c, c10);
+      const simde__m128 r0 = simde_mm_mul_ps(p, c7);
+      const simde__m128 r1 = simde_mm_mul_ps(p, c8);
+      const simde__m128 r2 = simde_mm_mul_ps(p, c9);
+      const simde__m128 r3 = simde_mm_mul_ps(p, c10);
       const simde__m128 t0 = simde_mm_unpacklo_ps(r0, r1);
       const simde__m128 t1 = simde_mm_unpacklo_ps(r2, r3);
       const simde__m128 t2 = simde_mm_unpackhi_ps(r0, r1);
@@ -582,10 +601,10 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
       const simde__m128 p3 = simde_mm_movehl_ps(t3, t2);
       points[i] = simde_mm_add_ps(simde_mm_add_ps(p3, p2), simde_mm_add_ps(p1, p0));
 #else
-      const simde__m128 d13 = simde_mm_dp_ps(c, c10, 0xFF);
-      const simde__m128 d11 = simde_mm_dp_ps(c, c8, 0xFF);
-      const simde__m128 d12 = simde_mm_dp_ps(c, c9, 0xFF);
-      const simde__m128 d0 = simde_mm_dp_ps(c, c7, 0xFF);
+      const simde__m128 d13 = simde_mm_dp_ps(p, c10, 0xFF);
+      const simde__m128 d11 = simde_mm_dp_ps(p, c8, 0xFF);
+      const simde__m128 d12 = simde_mm_dp_ps(p, c9, 0xFF);
+      const simde__m128 d0 = simde_mm_dp_ps(p, c7, 0xFF);
       points[i] = Hi(Hi(d0, d12), Hi(d11, d13));
 #endif
     }
@@ -637,8 +656,66 @@ namespace {
 uint32_t ShapeIn(uint32_t shapes, uint32_t shape) {
   return shape * 544 + shapes;
 }
-uint32_t ShapeAt(uint32_t model, uint32_t shape) {
-  return ShapeIn(ObjectWordAt(ModelView(model).shapes_address()), shape);
+
+// A shape's world and view-projection as the course's draws use them
+// (SceneryDrawShape, ModelDrawShapeGroups): the visibility test's columns,
+// the loose view's product and the sort depth, from one product.
+struct ShapeMatrices {
+  uint32_t world[16], view_projection[16];  // as guest::LoadWords gives them
+  vector_library::Mat4 product;             // world x view-projection
+  simde__m128 columns[4];                   // its c7 to c10 (VisibleColumns)
+  bool identity;                            // the world the identity
+};
+
+// The matrices at `world` and `view_projection` (guest addresses). Game
+// thread: the last pair's are kept, by their words, not their addresses (a
+// course pass's shapes share the identity world and the pass's
+// view-projection), so the product is made once a pass. The product is the
+// host Multiply's (the same bits as the address Multiply
+// Model::IsShapeVisible makes); nothing reads the original's copy of it in
+// the caller's frame (its r1 - 96, stack below RecordShape's frame), so it
+// isn't stored.
+ShapeMatrices MatricesFor(uint32_t world, uint32_t view_projection) {
+  static ShapeMatrices kept;
+  static bool valid = false;
+  uint32_t w[16], v[16];
+  guest::LoadWords(world, 16, w);
+  guest::LoadWords(view_projection, 16, v);
+  if (valid && std::memcmp(w, kept.world, sizeof(w)) == 0 &&
+      std::memcmp(v, kept.view_projection, sizeof(v)) == 0) [[likely]] {
+    return kept;
+  }
+  static constexpr uint32_t kIdentity[16] = {0x3F800000, 0, 0, 0, 0, 0x3F800000, 0, 0,
+                                             0, 0, 0x3F800000, 0, 0, 0, 0, 0x3F800000};
+  std::memcpy(kept.world, w, sizeof(w));
+  std::memcpy(kept.view_projection, v, sizeof(v));
+  kept.identity = std::memcmp(w, kIdentity, sizeof(w)) == 0;
+  vector_library::Mat4 wm, vm, copy;
+  static_assert(sizeof(wm) == sizeof(w));
+  std::memcpy(&wm, w, sizeof(w));
+  std::memcpy(&vm, v, sizeof(v));
+  matrix_math::Copy(copy, wm);
+  matrix_math::Multiply(kept.product, copy, vm);
+  uint32_t pw[16];
+  std::memcpy(pw, &kept.product, sizeof(pw));
+  VisibleColumns(VectorOfWords(pw + 0), VectorOfWords(pw + 4), VectorOfWords(pw + 8),
+                 VectorOfWords(pw + 12), kept.columns);
+  valid = true;
+  return kept;
+}
+
+// Model::IsShapeVisible from the shapes' table and the matrices' columns.
+uint32_t ShapeVisibleWith(uint32_t shapes, uint32_t shape, const ShapeMatrices& m) {
+  ITC_NATIVE_RUNNING("sub_825951E0 Model::IsShapeVisible");
+  return CornersVisible(shapes, shape, m.columns);
+}
+
+// The sort depth RecordObject records: its product's c3.z.
+double SortDepth(const ShapeMatrices& m) {
+  float f[16];
+  static_assert(sizeof(f) == sizeof(m.product));
+  std::memcpy(f, &m.product, sizeof(f));
+  return double(f[14]);
 }
 
 // The model's words a draw reads, each range read once a call
@@ -915,6 +992,8 @@ class SceneryModelWords {
     return schema::SceneryModelVtable(Word(0));
   }
   uint32_t shader_pairs() const { return Word(24); }              // +24
+  uint32_t header() const { return Word(28); }                    // +28
+  uint32_t shapes() const { return Word(40); }                    // +40
   uint32_t texture_provider() const { return Word(48); }          // +48
   uint32_t float4_values() const { return Word(320); }            // +320
   uint32_t sampler_state_24() const { return Word(432); }         // +432
@@ -1147,8 +1226,6 @@ void CallDrawHook(const DrawCalls& calls, uint32_t frame, uint32_t hook, uint32_
   blend_mode = guest::LoadU32(frame + 80);
 }
 
-bool IsIdentity(uint32_t address);
-
 // Where a shape that isn't a course pass's own is drawn (SceneryDrawShape,
 // ModelDrawShape; draws/course_draws.h's GroupDraw): its pass and lights
 // blocks (0: the current pass's) and whether its world is the identity.
@@ -1158,23 +1235,19 @@ struct LooseView {
   uint32_t keys[2] = {};  // the groups' queue keys (a loose view's)
 };
 
-// The pass block for a draw with this view-projection, world and range
-// (guest addresses; range 0: VS c86 as the recorders leave it), or the
-// current pass's (`view` left as it is) when it's a course pass's own.
-LooseView LooseViewOf(uint32_t view_projection, uint32_t world, uint32_t range) {
+// The pass block for a draw with these matrices and range (a guest address;
+// 0: VS c86 as the recorders leave it), or the current pass's (`view` left
+// as it is) when it's a course pass's own.
+LooseView LooseViewOf(const ShapeMatrices& m, uint32_t range) {
   LooseView view;
-  view.world_identity = IsIdentity(world);
-  if (range == 0 && view.world_identity &&
-      draws::course_frame::MatchesCurrent(view_projection)) {
+  view.world_identity = m.identity;
+  if (range == 0 && m.identity && draws::course_frame::MatchesCurrentWords(m.view_projection)) {
     return view;
   }
   // World x view-projection, as RecordObject's product.
-  vector_library::Mat4 w, product;
-  matrix_math::Copy(w, MatrixAt(world));
-  matrix_math::Multiply(product, w, MatrixAt(view_projection));
   float wvp[16];
-  static_assert(sizeof(product) == sizeof(wvp));
-  std::memcpy(wvp, &product, sizeof(wvp));
+  static_assert(sizeof(m.product) == sizeof(wvp));
+  std::memcpy(wvp, &m.product, sizeof(wvp));
   // VS c86 as the recorders set it from the range (near, far, 1 / (far -
   // near), 0), else as they put it back.
   float c86[4];
@@ -1463,19 +1536,6 @@ struct ScratchDraws {
   std::vector<draws::Draw>* const ours;
 };
 
-// Whether the matrix at `address` is the identity (the course's world).
-bool IsIdentity(uint32_t address) {
-  for (uint32_t row = 0; row < 4; row++) {
-    for (uint32_t col = 0; col < 4; col++) {
-      if (guest::LoadU32(address + 16 * row + 4 * col) != (row == col ? 0x3F800000u : 0u)) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
-
-
 }  // namespace
 
 bool SceneryHasEmptyDrawHook(uint32_t model) {
@@ -1493,11 +1553,15 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
   static_cast<void>(caller_r24);
   SceneryDraw draw;
-  if (schema::SceneryModel(model).header() == 0) {
+  const SceneryModelWords mw(model);
+  if (mw.header() == 0) {
     draw.r3 = model;
     return draw;
   }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+  const uint32_t shapes = mw.shapes();
+  // (A copy: a guest call inside the gathers could draw another shape.)
+  const ShapeMatrices mx = MatricesFor(world, view_projection);
+  if ((ShapeVisibleWith(shapes, shape, mx) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
   }
@@ -1511,13 +1575,16 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   if (draws::course_draws::Enabled()) {
     const uint32_t record_frame = frame - kRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    const uint32_t at = ShapeAt(model, shape);
-    const LooseView view = LooseViewOf(view_projection, world, range);
+    const uint32_t at = ShapeIn(shapes, shape);
+    const LooseView view = LooseViewOf(mx, range);
     ScratchDraws<0> scratch;
     std::vector<draws::Draw>* const ours = scratch.ours;
+    // Model::MaterialCount's (the shape's +396 block), read once.
+    const PlainShape sh(at);
+    const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
-      all = models::MaterialCount(model, shape, g) == 0 ||
+      all = counts[g] == 0 ||
             GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
                              view, ours[g]);
     }
@@ -1531,15 +1598,8 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                    g_gather.refused[4]);
     }
     if (all) {
-      // The sort depth RecordObject records (its product's c3.z: world times
-      // view-projection, the world the identity).
-      vector_library::Mat4 copy, product;
-      matrix_math::Copy(copy, MatrixAt(world));
-      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
-      float depth_bits[16];
-      static_assert(sizeof(product) == sizeof(depth_bits));
-      std::memcpy(depth_bits, &product, sizeof(depth_bits));
-      const double depth = double(depth_bits[14]);
+      // The sort depth RecordObject records (world times view-projection).
+      const double depth = SortDepth(mx);
       struct Group {
         int32_t group;
         uint32_t key;
@@ -1551,7 +1611,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
       draw.queued = false;
       draw.r3 = 0;
       for (const Group& g : groups) {
-        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+        if (counts[g.group] == 0 || ours[g.group].empty()) {
           draw.queued = false;
           draw.r3 = 0;
           continue;
@@ -1587,9 +1647,8 @@ const char* g_model_refusal = "";
 // material can't be drawn so (no copy, a model's own pair that isn't one of
 // our kinds, no mesh): the shape is then recorded as before.
 bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                           uint32_t shape, int32_t group, uint32_t c76, const LooseView& view,
-                           std::vector<draws::Draw>& out) {
-  const uint32_t at = ShapeAt(model, shape);
+                           uint32_t shape, uint32_t at, int32_t group, uint32_t c76,
+                           const LooseView& view, std::vector<draws::Draw>& out) {
   const int32_t count = CountAt(at, group);
   if (count <= 0) {
     return true;
@@ -1815,8 +1874,9 @@ namespace {
 // [0x8296B900] with it, read as the call finds them). `who` names the caller
 // in the logs.
 SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                                 uint32_t view_projection, uint32_t world, uint32_t shape,
-                                 uint32_t c76, uint32_t range, const char* who) {
+                                 uint32_t shapes, uint32_t view_projection, uint32_t world,
+                                 uint32_t shape, uint32_t c76, uint32_t range,
+                                 const char* who) {
   SceneryDraw draw;
   // Our draws (docs/archived_docs/shader-rework.md, step 5: the course set's model and the
   // other models drawn so), as SceneryDrawShape's: a marker entry a group
@@ -1825,22 +1885,21 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
   if (draws::course_draws::Enabled()) {
     const uint32_t record_frame = frame - kModelRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    const LooseView view = LooseViewOf(view_projection, world, range);
+    const ShapeMatrices mx = MatricesFor(world, view_projection);
+    const LooseView view = LooseViewOf(mx, range);
     ScratchDraws<1> scratch;
     std::vector<draws::Draw>* const ours = scratch.ours;
+    const uint32_t at = ShapeIn(shapes, shape);
+    // Model::MaterialCount's (the shape's +396 block), read once.
+    const PlainShape sh(at);
+    const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
-      all = models::MaterialCount(model, shape, g) == 0 ||
-            GatherModelShapeDraws(calls, record_frame, model, shape, g, c76, view, ours[g]);
+      all = counts[g] == 0 ||
+            GatherModelShapeDraws(calls, record_frame, model, shape, at, g, c76, view, ours[g]);
     }
     if (all) {
-      vector_library::Mat4 copy, product;
-      matrix_math::Copy(copy, MatrixAt(world));
-      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
-      float depth_bits[16];
-      static_assert(sizeof(product) == sizeof(depth_bits));
-      std::memcpy(depth_bits, &product, sizeof(depth_bits));
-      const double depth = double(depth_bits[14]);
+      const double depth = SortDepth(mx);
       struct Group {
         int32_t group;
         uint32_t key;
@@ -1852,7 +1911,7 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
       draw.queued = false;
       draw.r3 = 0;
       for (const Group& g : groups) {
-        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+        if (counts[g.group] == 0 || ours[g.group].empty()) {
           continue;
         }
         const uint32_t our_list = draws::course_draws::RecordList(ours[g.group]);
@@ -1895,12 +1954,13 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
     draw.r3 = model;
     return draw;
   }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+  const uint32_t shapes = ModelWords(model).shapes();
+  if ((ShapeVisibleWith(shapes, shape, MatricesFor(world, view_projection)) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
   }
-  return ModelDrawShapeGroups(calls, frame, model, view_projection, world, shape, c76, range,
-                              "Model::DrawShape");
+  return ModelDrawShapeGroups(calls, frame, model, shapes, view_projection, world, shape, c76,
+                              range, "Model::DrawShape");
 }
 
 // --- The accessories' shapes (accessories.md) ---
@@ -1911,13 +1971,15 @@ SceneryDraw AccessoryDrawShape(const DrawCalls& calls, uint32_t frame, uint32_t 
   // The two keys raised by the shape's +436 (each at most 682, compared
   // unsigned), put back after its groups.
   const uint32_t key0 = G::group0_key(), key1 = G::group1_key();
-  const uint32_t raise = guest::LoadU32(ShapeAt(accessory, shape) + 436);
+  const uint32_t shapes = ModelWords(accessory).shapes();
+  const uint32_t raise = guest::LoadU32(ShapeIn(shapes, shape) + 436);
   G::set_group0_key(std::min(raise + key0, 682u));
   G::set_group1_key(std::min(raise + key1, 682u));
   // Model::RecordShape(accessory, shape, group, 1, 0, 0) for each group:
   // no c76, no range; no header or visibility test (the original has none).
-  const SceneryDraw draw = ModelDrawShapeGroups(calls, frame, accessory, view_projection,
-                                                world, shape, 0, 0, "Accessory::DrawShape");
+  const SceneryDraw draw = ModelDrawShapeGroups(calls, frame, accessory, shapes,
+                                                view_projection, world, shape, 0, 0,
+                                                "Accessory::DrawShape");
   G::set_group0_key(key0);
   G::set_group1_key(key1);
   return draw;
