@@ -164,6 +164,12 @@ hud_mirror = true
 shadow_resolution = "default"
 reflection_resolution = "default"
 
+# How often the car reflections are drawn with Unlock FPS: "full" (every
+# frame) or "reduced" (30 times a second, as the game draws them at 30 fps;
+# less work per frame above 30 fps, the reflections lag up to 1/30 s). The
+# same at 30 fps.
+reflection_rate = "full"
+
 # Xbox 360 gamma: the console sends its picture through a gamma table made
 # for the kind of display it's connected to, so on a TV it looks darker
 # than here.

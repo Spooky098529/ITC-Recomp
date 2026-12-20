@@ -495,7 +495,13 @@ plan's: a new career stops in the car dealer (`docs/known-issues.md`).
   shaders pass the index on as `r0`): the vertex shaders add them from a
   constant block at `b4` (SPIRV-Cross's
   `--hlsl-support-nonzero-basevertex-baseinstance`), set per draw (a
-  non-indexed draw's vertex ID already counts from its first vertex).
+  non-indexed draw's vertex ID already counts from its first vertex). Only
+  vertex shaders whose HLSL names `SPIRV_Cross_BaseVertex` or
+  `BaseInstance` read it (only `resolve_vert` today; `reads_vertex_info`),
+  so it's written only for them, when its values change (2026-12-20; ~390
+  writes a frame before). Viewports and scissors are set only when they
+  change. The 5-second counts show both ("vertex info updates (N skipped,
+  unread)", "viewports (N the same as set)").
 - **What D3D11 lacks, done in the backend:**
   - views' swizzles (open question 4): a swizzled view is a copy of its
     image through `swizzle.frag`, drawn again (every level and layer) at the

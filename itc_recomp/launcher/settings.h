@@ -98,6 +98,12 @@ inline constexpr ChoiceSpec kTargetResolutionChoices[] = {
     {"default", "Match the screen"}, {"0.5x", "0.5x"}, {"1x", "1x (Xbox 360)"},
     {"1.5x", "1.5x"}, {"2x", "2x"}, {"3x", "3x"}, {"4x", "4x"},
 };
+// reflection_rate: the car reflections drawn every frame (full) or only on
+// frames that run a game tick, 30 a second (reduced); only differs with
+// Unlock FPS.
+inline constexpr ChoiceSpec kReflectionRateChoices[] = {
+    {"full", "Full"}, {"reduced", "Reduced"},
+};
 inline constexpr ChoiceSpec kLogLevelChoices[] = {
     {"off", "Off"}, {"warn", "Warnings"}, {"info", "Info (for reporting problems)"},
     {"debug", "Debug"},

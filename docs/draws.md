@@ -72,7 +72,12 @@ A frame's packet holds:
 - **Frame meshes.** `FrameMesh` holds vertices the CPU builds every frame
   (sprites, UI quads, glyphs, full-screen quads). They live only as long as
   the packet. On the render thread, all of a packet's frame meshes are
-  packed into one buffer.
+  packed into this frame's slot of a kept ring (`--scene_frame_mesh_ring`,
+  on by default; `EnsureFrameMeshRing` in `native/scene_draws.cpp`): 4
+  slots, written through a kept staging ring and copied with one
+  `UploadBuffer`, grown when a packet doesn't fit; no buffer is made a
+  frame. Off, each packet gets a buffer of its own, as before. A draw can
+  take its indices from another made mesh (`Draw::index_mesh`).
 - **Lists.** A list (`OpenList`) is a run of `Draw`s. Each draw has a
   program family (`Program`: `kTest`, `kCourse`, `kCars`, `kShadows`,
   `kSprites`, `kUi`, `kPost`) and a program within the family
@@ -313,8 +318,13 @@ lists when **every** material in its groups has a program of ours
 (`PartReady`). The part's shape becomes a mesh of ours in `car.h`'s layout
 (160 bytes a vertex, every element widened to four floats). The mesh is
 made once and kept while its streams and materials stay the same.
-Skinned shapes are rebuilt each draw from their morph output as a frame
-mesh. Meshes not drawn for a while (their car gone) are freed. Each
+Skinned shapes are rebuilt from their morph output as a frame mesh, once
+a frame for each distinct result: a draw whose input bytes match one
+already converted this packet (an XXH3 hash of the streams, the morph's
+work memory being reused within a frame) shares its frame mesh, and the
+indices are kept in a made mesh of their own (`Draw::index_mesh`), so
+frame meshes carry only vertices (`--scene_cars_share_skinned`, on by
+default; the 5-second log's "skinned shapes" line). Meshes not drawn for a while (their car gone) are freed. Each
 **material is its own draw** (`RecordPartGroup`), including the blended
 ones. `RecordPartDepth` draws group 0 as a depth pre-pass (depth only, our
 vertex shader, so its depths match the color draws exactly). It takes only
@@ -430,8 +440,15 @@ are drawn by the sprites system (`kProgramColor`). See
   mirrors (~400 draws a frame, per the flag's help text).
 - `hud_mirror` (default `true`): camera pass 3, the in-car rear-view
   mirror.
+- `reflection_rate` (default `"full"`): with `--delta_time`, `"reduced"`
+  enables passes 4-9 only on passes that run a logic tick
+  (`CameraPasses::EnableForView`, `ReflectionsThisPass` in
+  `cameras/cameras.cpp`), so on render-only passes none of their draws are
+  recorded and the cars read the last reflection image (it's kept in its
+  resolve destination). The 5-second log: "reflection pass 4 drawn on N
+  passes, skipped on M render-only passes".
 
-Both are in `itc.toml` (see [settings.md](settings.md)).
+All three are in `itc.toml` (see [settings.md](settings.md)).
 
 ## Debugging
 

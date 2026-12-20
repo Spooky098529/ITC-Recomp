@@ -391,6 +391,7 @@ the code's defaults:
 | `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited; 30 without `--delta_time` |
 | `--delta_time` | `false` | The race simulation stepped every frame |
 | `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
+| `--reflection_rate` | `full` | `full`, or `reduced`: with `--delta_time`, passes 4-9 only on logic passes ([draws.md](draws.md)) |
 | `--shadow_resolution`, `--reflection_resolution` | `default` | `default` (the frame's scale) or a scale of the game's sizes (`1x`, `2x`, `1.5`, ...): the shadow passes' targets (10-18, 20, the ground shadows' blur), the mirror's and reflections' (3, 4, cube faces) |
 | `--hdr` | `true` | The 3D view in float (false: 8-bit) |
 | `--motion_blur` | `true` | The motion blur's quad and its velocity pass's draws |

@@ -621,7 +621,7 @@ class Window {
     y += kRow + 20;
 
     // Picture.
-    Group(page, L"Picture", x, y, width, 17 * kRow + 28);
+    Group(page, L"Picture", x, y, width, 18 * kRow + 28);
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
@@ -646,10 +646,8 @@ class Window {
     Label(page, "Texture filtering", x + 12, y);
     Choice(page, "texture_filtering", "16x", kTextureFilteringChoices, field, y);
     y += kRow;
-    // Read once when the game starts: a running game keeps its textures.
     Label(page, "Texture quality", x + 12, y);
     Choice(page, "texture_quality", "high", kTextureQualityChoices, field, y);
-    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
     y += kRow;
     Label(page, "Xbox 360 gamma", x + 12, y);
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
@@ -668,14 +666,14 @@ class Window {
     y += kRow;
     Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
     y += kRow;
-    // Read once when the game starts, as texture_quality.
+    Label(page, "Reflection rate", x + 12, y);
+    Choice(page, "reflection_rate", "full", kReflectionRateChoices, field, y);
+    y += kRow;
     Label(page, "Shadow resolution", x + 12, y);
     Choice(page, "shadow_resolution", "default", kTargetResolutionChoices, field, y);
-    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
     y += kRow;
     Label(page, "Reflection resolution", x + 12, y, 136);
     Choice(page, "reflection_resolution", "default", kTargetResolutionChoices, field, y);
-    Make(L"STATIC", L"(applies at the next start)", SS_LEFT, field + 210, y + 4, 200, 20, page);
     y += kRow;
     Label(page, "HUD and menu filter", x + 12, y);
     Choice(page, "ui_sprite_filter", "bilinear", kUiSpriteFilterChoices, field, y);

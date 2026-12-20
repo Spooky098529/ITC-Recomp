@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -34,6 +35,12 @@ ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "A debugging aid for our car draws (docs/archived_docs/shader-rework.md, steps 4 and 5): their "
               "lights and material colors left black (their surfaces show black, to see which "
               "are ours)");
+
+ITC_FLAG_BOOL(scene_cars_share_skinned, true, "ITC",
+              "Our car draws' skinned shapes (the morphed wheels): a blend's vertices "
+              "converted once a frame, shared by the passes drawing the same bytes, and the "
+              "shapes' indices kept in a mesh of their own instead of sent again with each "
+              "frame mesh. Off: converted and sent for each draw, as before");
 
 namespace draws::cars {
 
@@ -741,6 +748,7 @@ KeyState StateAtKey(uint32_t key) {
 struct OurDraw {
   int32_t group = 0;            // the shape's group (group 1 doesn't set 96)
   uint32_t mesh = 0, first_index = 0, index_count = 0;
+  uint32_t index_mesh = 0;      // draws::Draw::index_mesh (0: the mesh's own)
   ProgramInfo program;
   uint32_t model = 0, record = 0;
   uint32_t textures[4] = {};
@@ -857,6 +865,7 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
       d.state.z_write = 0;
     }
     d.mesh = g.mesh;
+    d.index_mesh = g.index_mesh;
     d.first_index = g.first_index;
     d.index_count = g.index_count;
     d.blocks[0] = 0;  // the scene block, at the hand-over
@@ -984,6 +993,14 @@ struct PartMesh {
   uint32_t strides[3] = {};
   std::vector<uint32_t> indices;
   uint32_t max_index = 0;
+  // --scene_cars_share_skinned: `indices` in a made mesh of their own (0:
+  // none, each frame mesh carries them), drawn with the frame meshes'
+  // vertices (draws::Draw::index_mesh); and this packet's frame meshes
+  // (draws::PacketSerial `frame_serial`) by their streams' bytes' hash, so
+  // the passes drawing the same blend share one conversion.
+  uint32_t index_mesh = 0;
+  uint32_t frame_serial = UINT32_MAX;
+  std::vector<std::pair<uint64_t, uint32_t>> frame_meshes;
 };
 struct PartKey {
   uint32_t model, shape;
@@ -1095,14 +1112,70 @@ uint32_t ReadStreams(const scenery_lists::PartShape& shape, PartMesh& mesh, Segm
   return vertices;
 }
 
+// --scene_cars_share_skinned's counts (HandOver logs them every 5 s): a
+// skinned shape's draws, the frame meshes converted for them and their
+// bytes, and the draws that took one converted earlier in the packet.
+struct SkinnedCounts {
+  uint64_t draws = 0, converted = 0, shared = 0, bytes = 0, frames = 0;
+  std::chrono::steady_clock::time_point last_log = std::chrono::steady_clock::now();
+} g_skinned;
+
+// A skinned shape's streams' bytes (what ConvertVertices reads) hashed,
+// with how they're read.
+uint64_t StreamsHash(const SegmentStreams& in, uint32_t vertices) {
+  uint64_t h = vertices;
+  for (uint32_t k = 0; k < in.stream_count; k++) {
+    h = base::Hash64(in.bytes[k], size_t(vertices) * in.strides[k],
+                     h ^ (uint64_t(in.endians[k]) << 32 | in.strides[k]));
+  }
+  return h;
+}
+
+// A skinned shape's frame mesh for this draw (its layout made, `in` its
+// streams as now): converted, or with --scene_cars_share_skinned the one
+// converted earlier in this packet from the same bytes (each pass blends
+// the shape again, into new work memory, mostly the same as the last
+// pass's); 0 if it couldn't be made.
+uint32_t SkinnedFrameMesh(PartMesh& mesh, const SegmentStreams& in, uint32_t vertices) {
+  g_skinned.draws++;
+  const bool share = ITC_FLAG(scene_cars_share_skinned);
+  uint64_t hash = 0;
+  if (share) {
+    const uint32_t serial = draws::PacketSerial();
+    if (mesh.frame_serial != serial) {
+      mesh.frame_serial = serial;
+      mesh.frame_meshes.clear();
+    }
+    hash = StreamsHash(in, vertices);
+    for (const auto& [h, m] : mesh.frame_meshes) {
+      if (h == hash) {
+        g_skinned.shared++;
+        return m;
+      }
+    }
+  }
+  g_converted.resize(size_t(vertices) * V::kStride);  // every byte written
+  ConvertVertices(mesh.elements, in, g_converted.data());
+  const uint32_t made = mesh.index_mesh ? draws::FrameMesh(g_converted, V::kStride)
+                                        : draws::FrameMesh(g_converted, V::kStride, mesh.indices);
+  g_skinned.converted++;
+  g_skinned.bytes += g_converted.size() + (mesh.index_mesh ? 0 : mesh.indices.size() * 4);
+  if (share && made) {
+    mesh.frame_meshes.push_back({hash, made});
+  }
+  return made;
+}
+
 // The shape's mesh, made (again) when there's none or the shape changed;
 // null where it can't be made (skinned, an element or index buffer it
 // doesn't read).
 // A skinned shape's streams are the morph's or skin's output (Model::
 // MorphShape, Model::SkinShape: blended in place before the draw, written
 // anew for each draw), so its vertices are read again for each draw, into a
-// frame mesh; its declaration's elements and its indices are kept while its
-// layout stays the same (SkinnedLayoutCurrent).
+// frame mesh (shared by the packet's draws of the same bytes,
+// SkinnedFrameMesh); its declaration's elements and its indices are kept
+// while its layout stays the same (SkinnedLayoutCurrent), the indices in a
+// made mesh with --scene_cars_share_skinned.
 const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   const auto shape = scenery_lists::PartShapeInfo(model, shape_index, 0);
   const auto shape1 = scenery_lists::PartShapeInfo(model, shape_index, 1);
@@ -1123,14 +1196,13 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     if (vertices == 0 || mesh.max_index >= vertices) {
       return nullptr;
     }
-    g_converted.resize(size_t(vertices) * V::kStride);  // every byte written
-    ConvertVertices(mesh.elements, in, g_converted.data());
-    mesh.mesh = draws::FrameMesh(g_converted, V::kStride, mesh.indices);
+    mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
     return mesh.mesh ? &mesh : nullptr;
   }
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
   }
+  DestroySegmentMesh(mesh.index_mesh);
   mesh = PartMesh{};
   mesh.used = g_part_frame;
   mesh.skinned = shape->skinned;
@@ -1175,8 +1247,6 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     if (!ReadDeclaration(in, mesh.elements)) {
       return nullptr;
     }
-    g_converted.resize(size_t(vertices) * V::kStride);  // every byte written
-    ConvertVertices(mesh.elements, in, g_converted.data());
     mesh.indices = std::move(indices);
     mesh.max_index = max_index;
     mesh.streams = shape->streams;
@@ -1184,7 +1254,13 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
       mesh.strides[k] = shape->strides[k];
     }
     mesh.layout = true;
-    mesh.mesh = draws::FrameMesh(g_converted, V::kStride, mesh.indices);
+    if (ITC_FLAG(scene_cars_share_skinned)) {
+      // The indices kept (they change only with the layout): no vertices.
+      static const uint8_t kNoVertices[1] = {};
+      mesh.index_mesh = draws::MakeMesh(std::span<const uint8_t>(kNoVertices, 0), V::kStride,
+                                        mesh.indices);
+    }
+    mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
   } else {
     mesh.mesh = MakeSegmentMesh(in, indices);
   }
@@ -1249,6 +1325,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     }
     OurDraw& d = draws.emplace_back();
     d.mesh = mesh.mesh;
+    d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
     d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
@@ -1285,6 +1362,7 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     }
     OurDraw& d = draws.emplace_back();
     d.mesh = mesh.mesh;
+    d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
     d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
@@ -1355,6 +1433,20 @@ void HandOver() {
     }
   }
   g_pending.clear();
+  // --scene_cars_share_skinned's counts, every 5 s.
+  g_skinned.frames++;
+  if (const auto now = std::chrono::steady_clock::now();
+      now - g_skinned.last_log >= std::chrono::seconds(5)) {
+    if (g_skinned.draws) {
+      const double f = double(g_skinned.frames);
+      ITC_LOG_INFO("car draws: skinned shapes: a frame {:.1f} draws, {:.1f} frame meshes "
+                   "converted ({:.1f} KB), {:.1f} shared (--scene_cars_share_skinned {})",
+                   g_skinned.draws / f, g_skinned.converted / f, g_skinned.bytes / f / 1024,
+                   g_skinned.shared / f, ITC_FLAG(scene_cars_share_skinned));
+    }
+    g_skinned = {};
+    g_skinned.last_log = now;
+  }
   Fold();
   g_scene_blocks.EndFrame();
   g_object_blocks.EndFrame();
@@ -1366,6 +1458,7 @@ void HandOver() {
         if (!it->second.skinned) {
           DestroySegmentMesh(it->second.mesh);  // (a frame mesh went with its packet)
         }
+        DestroySegmentMesh(it->second.index_mesh);
         it = g_part_meshes.erase(it);
       } else {
         ++it;

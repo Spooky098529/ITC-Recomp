@@ -518,6 +518,7 @@ void Backend::ForgetBound() {
   bound_.blend = Stale<ID3D11BlendState>();
   bound_.raster = Stale<ID3D11RasterizerState>();
   bound_.vertex_info = Stale<ID3D11Buffer>();
+  viewport_known_ = scissor_known_ = false;
   std::fill(std::begin(bound_.vertex_buffers), std::end(bound_.vertex_buffers),
             Stale<ID3D11Buffer>());
   bound_.index = Stale<ID3D11Buffer>();
@@ -1947,6 +1948,12 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
   o.samplers_at_zero = desc.samplers_at_zero;
+  // The HLSL names b4's values only where it reads them (SPIRV-Cross's
+  // cbuffer SPIRV_Cross_VertexInfo): today only resolve_vert, the backend's
+  // own; none of the renderer's (the billboards' instances come through
+  // per-instance inputs, which D3D11 offsets by the first instance itself).
+  o.reads_vertex_info = vertex && (std::strstr(desc.hlsl, "SPIRV_Cross_BaseVertex") ||
+                                   std::strstr(desc.hlsl, "SPIRV_Cross_BaseInstance"));
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
 }
@@ -2524,13 +2531,15 @@ void Backend::LogCounts() {
                counts_.block_binds / frames, counts_.stream_maps / frames,
                counts_.stream_writes / frames, counts_.stream_spills / frames);
   ITC_LOG_INFO("D3D11: a frame {:.0f} draws; {:.0f} viewports ({:.0f} the same as set), {:.0f} "
-               "scissors ({:.0f} the same), {:.0f} vertex info updates; {:.0f} input layouts, {:.0f} "
+               "scissors ({:.0f} the same), {:.0f} vertex info updates ({:.0f} skipped, unread); {:.0f} "
+               "input layouts, {:.0f} "
                "topologies, {:.0f} vertex and {:.0f} pixel shaders, {:.0f} depth, {:.0f} blend and "
                "{:.0f} raster states; {:.0f} vertex and {:.0f} index buffer binds, {:.0f} view and "
                "{:.0f} sampler binds, {:.0f} fan index maps",
                counts_.draws / frames, counts_.viewports / frames, counts_.viewports_same / frames,
                counts_.scissors / frames, counts_.scissors_same / frames,
-               counts_.vertex_info / frames, counts_.layouts / frames, counts_.topologies / frames,
+               counts_.vertex_info / frames, counts_.vertex_info_unread / frames,
+               counts_.layouts / frames, counts_.topologies / frames,
                counts_.vertex_shaders / frames, counts_.pixel_shaders / frames,
                counts_.depth_states / frames, counts_.blend_states / frames,
                counts_.raster_states / frames, counts_.vertex_buffers / frames,
@@ -2621,20 +2630,44 @@ void Backend::EndPass() {
   context_->OMSetRenderTargets(0, nullptr, nullptr);
 }
 
+// Set only where it differs from what the context holds. D3D11 keeps the
+// viewport and scissor across target binds (OMSetRenderTargets doesn't
+// reset them); the own passes put viewport_ and scissor_ back
+// (EndOwnPass), and only ClearState (the destructor's) drops them.
 void Backend::SetViewport(const Viewport& v) {
   const D3D11_VIEWPORT next{v.x, v.y, v.width, v.height, v.min_depth, v.max_depth};
   counts_.viewports++;
-  counts_.viewports_same += std::memcmp(&next, &viewport_, sizeof(next)) == 0;
+  if (viewport_known_ && std::memcmp(&next, &viewport_, sizeof(next)) == 0) {
+    counts_.viewports_same++;
+    return;
+  }
   viewport_ = next;
+  viewport_known_ = true;
   context_->RSSetViewports(1, &viewport_);
 }
 
 void Backend::SetScissor(const Rect& r) {
   const D3D11_RECT next{r.x, r.y, LONG(r.x + int32_t(r.width)), LONG(r.y + int32_t(r.height))};
   counts_.scissors++;
-  counts_.scissors_same += std::memcmp(&next, &scissor_, sizeof(next)) == 0;
+  if (scissor_known_ && std::memcmp(&next, &scissor_, sizeof(next)) == 0) {
+    counts_.scissors_same++;
+    return;
+  }
   scissor_ = next;
+  scissor_known_ = true;
   context_->RSSetScissorRects(1, &scissor_);
+}
+
+// b4 written where its values differ from what it holds.
+void Backend::UpdateVertexInfo(int32_t base_vertex, int32_t first_instance) {
+  if (vertex_info_[0] == base_vertex && vertex_info_[1] == first_instance) {
+    return;
+  }
+  vertex_info_[0] = base_vertex;
+  vertex_info_[1] = first_instance;
+  const int32_t info[4] = {base_vertex, first_instance, 0, 0};
+  context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
+  counts_.vertex_info++;
 }
 
 void Backend::SetDepthBias(float constant, float slope) {
@@ -2810,12 +2843,12 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   }
   // D3D's vertex ID counts from the first vertex already; its instance ID
   // doesn't from the first instance.
-  if (vertex_info_[0] != 0 || vertex_info_[1] != int32_t(first_instance)) {
-    vertex_info_[0] = 0;
-    vertex_info_[1] = int32_t(first_instance);
-    const int32_t info[4] = {vertex_info_[0], vertex_info_[1], 0, 0};
-    context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
-    counts_.vertex_info++;
+  // b4 kept up to date only for a vertex shader that reads it (it holds what
+  // it was last written; a reader's draw writes it where that differs).
+  if (pipeline_->vertex->reads_vertex_info) {
+    UpdateVertexInfo(0, int32_t(first_instance));
+  } else if (vertex_info_[0] != 0 || vertex_info_[1] != int32_t(first_instance)) {
+    counts_.vertex_info_unread++;
   }
   counts_.draws++;
   if (!pipeline_->fan) {
@@ -2893,12 +2926,10 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
   if (!FlushDraw()) {
     return;
   }
-  if (vertex_info_[0] != base_vertex || vertex_info_[1] != int32_t(first_instance)) {
-    vertex_info_[0] = base_vertex;
-    vertex_info_[1] = int32_t(first_instance);
-    const int32_t info[4] = {vertex_info_[0], vertex_info_[1], 0, 0};
-    context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
-    counts_.vertex_info++;
+  if (pipeline_->vertex->reads_vertex_info) {  // as Draw's
+    UpdateVertexInfo(base_vertex, int32_t(first_instance));
+  } else if (vertex_info_[0] != base_vertex || vertex_info_[1] != int32_t(first_instance)) {
+    counts_.vertex_info_unread++;
   }
   counts_.draws++;
   call_times::Scope driver_time(call_times::kDriverDraw);
@@ -3291,12 +3322,7 @@ void Backend::BeginOwnPass(ID3D11RenderTargetView* target, const Rect& area, Own
   bound_.topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
   bound_.vertex_shader = fullscreen_vertex_.Get();
   bound_.pixel_shader = pass.pixel.Get();
-  if (vertex_info_[0] != 0 || vertex_info_[1] != 0) {
-    vertex_info_[0] = vertex_info_[1] = 0;
-    const int32_t info[4] = {};
-    context_->UpdateSubresource(vertex_info_buffer_.Get(), 0, nullptr, info, 0, 0);
-    counts_.vertex_info++;
-  }
+  UpdateVertexInfo(0, 0);  // resolve_vert reads the base vertex
   SetVertexInfo();
   if (pass.constants) {
     D3D11_MAPPED_SUBRESOURCE mapped{};

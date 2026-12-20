@@ -11,6 +11,8 @@
 #include "draws/cars/cars.h"
 #include "draws/frame/frame.h"
 #include "draws/course_frame.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
 #include "matrix_math/matrix_math.h"
@@ -27,6 +29,7 @@
 #include <simde/x86/sse4.1.h>
 
 #include <bit>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -38,6 +41,11 @@ ITC_FLAG_BOOL(car_reflections, true, "ITC",
 ITC_FLAG_BOOL(hud_mirror, true, "ITC",
               "Draw the rear-view mirror in the in-car views' HUD: camera pass 3, the scene "
               "drawn again behind the car");
+ITC_FLAG_STRING(reflection_rate, "full", "ITC",
+                "How often the car reflections (camera pass 4, and the cube faces 5 to 9) are "
+                "drawn with --delta_time: full (every frame) or reduced (only on frames that "
+                "run a logic tick, 30 a second as the 360 drew them; the other frames keep the "
+                "last reflection image). The same without --delta_time");
 
 namespace cameras {
 
@@ -883,6 +891,45 @@ void Disable(uint32_t pass) {
   Cam(pass).set_enabled(0);
 }
 
+namespace {
+
+// Whether this main-loop pass draws the reflection passes (4, and 5-9 in
+// mode 1): not on --delta_time's render-only passes with
+// --reflection_rate=reduced. Counts both every 5 s in races (info log).
+bool ReflectionsThisPass() {
+  static const bool reduced = [] {
+    const std::string& rate = ITC_FLAG(reflection_rate);
+    if (rate != "full" && rate != "reduced") {
+      ITC_LOG_WARN("--reflection_rate={}: not full or reduced; full", rate);
+    }
+    return rate == "reduced";
+  }();
+  const bool skip =
+      reduced && frame_pacing::DeltaTimeOn() && frame_pacing::GameMessages_IsRenderOnlyPass();
+  // Counted once a pass (a race pass calls EnableForView twice: the draw
+  // step and the car scene's draw).
+  static uint64_t drawn = 0, skipped = 0, counted_pass = ~0ull;
+  static auto last = std::chrono::steady_clock::now();
+  const uint64_t pass = frame_pacing::GameMessages_PassNumber();
+  if (pass != counted_pass) {
+    counted_pass = pass;
+    (skip ? skipped : drawn)++;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - last >= std::chrono::seconds(5)) {
+    last = now;
+    if (skipped != 0 || frame_pacing::GameMessages_InRace()) {
+      ITC_LOG_INFO("camera passes: reflection pass 4 drawn on {} passes, skipped on {} "
+                   "render-only passes",
+                   drawn, skipped);
+    }
+    drawn = skipped = 0;
+  }
+  return !skip;
+}
+
+}  // namespace
+
 uint32_t EnableForView() {
   ITC_NATIVE_RUNNING("sub_820AA1A8 CameraPasses::EnableForView");
   if (G::viewports().split() == 0) {
@@ -898,14 +945,21 @@ uint32_t EnableForView() {
       Enable(Pass(i));
     }
   }
+  // The reflection passes: with --delta_time only on logic passes (the 360
+  // drew them at 30 a second); on render-only passes they stay disabled, so
+  // nothing records their scene draws, clear or resolve, and the cars sample
+  // the resolve destination (render target 1's texture, which only passes
+  // 4-9 resolve into) as the last logic pass left it. (Render-only passes
+  // are races' alone, and a race's first pass is a logic pass.)
+  const bool reflections = ITC_FLAG(car_reflections) && ReflectionsThisPass();
   // r3 as the original leaves it (the last pass it enables) either way.
   if (Mode(1) == 1) {
-    for (uint32_t i = 4; i <= 9 && ITC_FLAG(car_reflections); i++) {
+    for (uint32_t i = 4; i <= 9 && reflections; i++) {
       Enable(Pass(i));
     }
     return Pass(9);
   }
-  if (ITC_FLAG(car_reflections)) {
+  if (reflections) {
     Enable(Pass(4));
   }
   return Pass(4);

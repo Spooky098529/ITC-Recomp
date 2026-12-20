@@ -105,6 +105,11 @@ struct Draw {
   uint32_t variant = 0;
   RenderState state;
   uint32_t mesh;  // MakeMesh's or FrameMesh's number
+  // Indexed: the indices from this made mesh's index buffer instead of
+  // `mesh`'s (0: `mesh`'s own). A skinned car shape's frame mesh holds only
+  // its vertices; its indices, which don't change, are kept in a mesh made
+  // once (draws/cars/cars.cpp).
+  uint32_t index_mesh = 0;
   // Indexed (index_count > 0): first_index, index_count, base_vertex.
   // Not indexed (index_count 0): vertex_count vertices from base_vertex.
   uint32_t first_index = 0, index_count = 0;

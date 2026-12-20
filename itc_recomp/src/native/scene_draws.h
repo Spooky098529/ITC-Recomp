@@ -8,6 +8,7 @@
 #include <span>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -150,6 +151,28 @@ class SceneDraws {
   std::unordered_map<uint64_t, Program> family_programs_;
   // This packet's frame meshes (draws::FrameMesh), in one buffer.
   std::unordered_map<uint32_t, Mesh> frame_meshes_;
+  // --scene_frame_mesh_ring: the frame meshes' ring (vertex and index
+  // buffer) and its host-visible staging twin, kStagingFrames slots of
+  // frame_mesh_slot_bytes_ each (scene_draws.cpp; more than the frames in
+  // flight, so a slot is written again only once the GPU, and D3D11's submit
+  // thread, are done with it): a packet's frame meshes go into slot frame_ %
+  // kStagingFrames of the staging, copied to the same place in the ring.
+  // Made again larger (the old pair destroyed with the staging buffers) when
+  // a packet's don't fit; false if it can't be.
+  bool EnsureFrameMeshRing(uint64_t bytes);
+  gpu::Buffer* frame_mesh_ring_ = nullptr;
+  gpu::Buffer* frame_mesh_ring_staging_ = nullptr;
+  uint64_t frame_mesh_slot_bytes_ = 0;
+  // The ring off (or not made): the last packet's own buffer.
+  gpu::Buffer* frame_mesh_buffer_ = nullptr;
+  // Logged every 5 s (LogFrameMeshes): the frame meshes and their bytes,
+  // the buffers BeginPacket made (meshes', frame meshes', staging, the
+  // ring's), the ring's growths.
+  struct FrameMeshCounts {
+    uint64_t frames = 0, meshes = 0, bytes = 0, buffers_made = 0, ring_grows = 0;
+    std::chrono::steady_clock::time_point last_log = std::chrono::steady_clock::now();
+  } frame_mesh_counts_;
+  void LogFrameMeshes();
   // Staging buffers, destroyed a few frames after their uploads.
   struct Staging {
     gpu::Buffer* buffer;

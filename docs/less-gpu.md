@@ -189,7 +189,8 @@ distance culling and no LOD.
    - Fix: a separate usage bit for blit destinations, or the flag only with
      `kImageColorTarget`.
 
-5. **The vertex-info constant (b4) updated for shaders that don't read
+5. **Done (2026-12-20): b4 written only for shaders that read it (0 writes a frame in a race, ~390 before).**
+   **The vertex-info constant (b4) updated for shaders that don't read
    it.** Low on the GPU (`docs/less-cpu.md`, D3D11 2).
    - Where: `Draw` (about :2733-2739), `DrawIndexed` (:2815-2822),
      `BeginOwnPass` (:3200-3206): an `UpdateSubresource` of b4 whenever the
@@ -203,7 +204,8 @@ distance culling and no LOD.
    - Fix: mark the programs whose HLSL uses those values and update b4 only
      for them.
 
-6. **Viewport and scissor set with unchanged values.** CPU and driver only.
+6. **Done (2026-12-20): unchanged viewports and scissors skipped (~635 of 646 a frame).**
+   **Viewport and scissor set with unchanged values.** CPU and driver only.
    `SetViewport`, `SetScissor` (about :2549-2563) always call the API; the
    counter there already knows when nothing changed. Skip the call then.
 
@@ -354,7 +356,8 @@ it; triangle fans unused in races.
    resolve each resolve through a shader (the exponent bias forces a draw).
    Targets 3 removes one.
 
-7. **Offscreen passes redraw every frame.** Medium at high frame rates, a
+7. **Done for passes 4-9 (2026-12-20): `reflection_rate = "reduced"` (default `"full"`).**
+   **Offscreen passes redraw every frame.** Medium at high frame rates, a
    guess. The 360 drew passes 4, 11, 12 and 19 at 30 a second; uncapped
    (`--delta_time`) they're drawn every frame. Drawing reflection pass 4
    (and perhaps the ground shadows) only on logic passes would cut that.
@@ -548,7 +551,8 @@ Clean: no shader writes depth; `resolve.frag` is a plain average;
      conversion in `draws/cars/cars.cpp`.
    - Look: none (check half-precision UVs on large textures).
 
-5. **Skinned car shapes and frame meshes are rebuilt and re-sent every
+5. **Done (2026-12-20): skinned shapes converted once a frame per distinct result, their indices kept; frame meshes in a kept ring (D3D11 still copies with `UpdateSubresource` from the staging ring; a DYNAMIC no-overwrite ring would need backend work).**
+   **Skinned car shapes and frame meshes are rebuilt and re-sent every
    frame.** Medium on the CPU and driver, low on the GPU.
    - Where: `draws/cars/cars.cpp:1115-1126`: each draw of a skinned shape,
      in every pass, is converted again into a new 160-byte frame mesh, and

@@ -329,14 +329,7 @@ class Window : public QWidget {
                  Choice("msaa", "game", kMsaaChoices));
     form->addRow("Texture filtering",
                  Choice("texture_filtering", "16x", kTextureFilteringChoices));
-    // Read once when the game starts: a running game keeps its textures.
-    auto* quality = new QWidget;
-    auto* quality_layout = new QHBoxLayout(quality);
-    quality_layout->setContentsMargins(0, 0, 0, 0);
-    quality_layout->addWidget(Choice("texture_quality", "high", kTextureQualityChoices));
-    quality_layout->addWidget(new QLabel("(applies when the game next starts)"));
-    quality_layout->addStretch();
-    form->addRow("Texture quality", quality);
+    form->addRow("Texture quality", Choice("texture_quality", "high", kTextureQualityChoices));
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
@@ -346,17 +339,11 @@ class Window : public QWidget {
     form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
-    // Read once when the game starts, as texture_quality.
-    for (const auto& [key, label] : {std::pair{"shadow_resolution", "Shadow resolution"},
-                                     std::pair{"reflection_resolution", "Reflection resolution"}}) {
-      auto* row = new QWidget;
-      auto* row_layout = new QHBoxLayout(row);
-      row_layout->setContentsMargins(0, 0, 0, 0);
-      row_layout->addWidget(Choice(key, "default", kTargetResolutionChoices));
-      row_layout->addWidget(new QLabel("(applies when the game next starts)"));
-      row_layout->addStretch();
-      form->addRow(label, row);
-    }
+    form->addRow("Reflection rate", Choice("reflection_rate", "full", kReflectionRateChoices));
+    form->addRow("Shadow resolution",
+                 Choice("shadow_resolution", "default", kTargetResolutionChoices));
+    form->addRow("Reflection resolution",
+                 Choice("reflection_resolution", "default", kTargetResolutionChoices));
     form->addRow("HUD and menu filter",
                  Choice("ui_sprite_filter", "bilinear", kUiSpriteFilterChoices));
     form->addRow("", Check("filter_ui_sprites", "Filter all HUD and menu elements", true));

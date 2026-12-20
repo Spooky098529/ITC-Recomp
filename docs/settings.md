@@ -98,6 +98,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `hud_mirror` | true | The rear-view mirror in the in-car views (also a second scene draw) |
 | `shadow_resolution` | `"default"` | The shadow maps' and ground shadows' resolution: `"default"` (the screen's: the game's sizes times the resolution scale), or a scale of the game's sizes, `"1x"` the 360's (any positive number, e.g. `"0.5x"`, `"2x"`, `"1.75"`). Read at start-up ([renderer.md](renderer.md), "Resolution, fullscreen and the window") |
 | `reflection_resolution` | `"default"` | The same for the car reflections and the rear-view mirror |
+| `reflection_rate` | `"full"` | How often the car reflections are drawn with Unlock FPS: `"full"` (every frame) or `"reduced"` (only on frames that run a game tick, 30 a second; the others keep the last image). The same without Unlock FPS ([draws.md](draws.md), "Settings that change how much is drawn") |
 | `xbox_gamma` | `"off"` | The 360's output gamma table: `"off"` (as made for a PC monitor), `"hdtv"` (darker mid-tones and shadows, as on an HDTV), `"power"` (lighter shadows) |
 
 Texture and shader details: `docs/textures.md`, `docs/shaders.md`.
@@ -161,12 +162,13 @@ Four tabs:
   launcher), `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
-  the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality` (with a
-  note that it applies at the game's next start), `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,
-  `hdr`, `car_reflections`, `hud_mirror`, `shadow_resolution` and
-  `reflection_resolution` (lists: Match the screen, 0.5x, 1x (Xbox 360),
-  1.5x, 2x, 3x, 4x; a number from the file not in the list is kept; with
-  the next-start note), `ui_sprite_filter`, `filter_ui_sprites`.
+  the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality`, `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,
+  `hdr`, `car_reflections`, `hud_mirror`, `reflection_rate` (Full,
+  Reduced), `shadow_resolution` and `reflection_resolution` (lists: Match
+  the screen, 0.5x, 1x (Xbox 360), 1.5x, 2x, 3x, 4x; a number from the
+  file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
+  The settings read only at start-up (`texture_quality` and the two
+  resolutions) have no note in the window.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and

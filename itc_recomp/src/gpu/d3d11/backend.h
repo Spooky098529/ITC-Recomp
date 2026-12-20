@@ -92,6 +92,9 @@ struct ShaderObject {
   std::vector<VertexAttribute> attributes;
   uint32_t textures = 0, samplers = 0;
   bool samplers_at_zero = false;  // ShaderDesc's
+  // A vertex shader whose HLSL reads b4 (SPIRV_Cross_BaseVertex or
+  // SPIRV_Cross_BaseInstance): only its draws keep b4 up to date.
+  bool reads_vertex_info = false;
 };
 
 struct PipelineObject {
@@ -471,6 +474,10 @@ class Backend final : public gpu::Backend {
   bool in_pass_ = false;
   D3D11_VIEWPORT viewport_{};
   D3D11_RECT scissor_{};
+  // Whether viewport_ and scissor_ are what the context holds (false until
+  // the first set, and after ForgetBound): SetViewport and SetScissor skip
+  // the call for the same values only then.
+  bool viewport_known_ = false, scissor_known_ = false;
   float bias_constant_ = 0.0f, bias_slope_ = 0.0f;
   float blend_constants_[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   BufferObject* vertex_buffer_ = nullptr;
@@ -579,6 +586,10 @@ class Backend final : public gpu::Backend {
     uint64_t stream_maps = 0, stream_writes = 0, stream_spills = 0;  // the stream buffer's
     // Each context call kind (and viewports and scissors set to what's set).
     uint64_t draws = 0, viewports = 0, viewports_same = 0, scissors = 0, scissors_same = 0;
+    // vertex_info: b4's updates; vertex_info_unread: draws whose base vertex
+    // or first instance differed from b4's but whose vertex shader doesn't
+    // read b4 (the update skipped).
+    uint64_t vertex_info_unread = 0;
     uint64_t vertex_info = 0, layouts = 0, topologies = 0, vertex_shaders = 0,
              pixel_shaders = 0, depth_states = 0, blend_states = 0, raster_states = 0;
     uint64_t vertex_buffers = 0, index_buffers = 0, views = 0, samplers = 0, fan_maps = 0;
@@ -589,7 +600,10 @@ class Backend final : public gpu::Backend {
     uint32_t frames = 0;
   } counts_;
   void LogCounts();
-  int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};  // base vertex, first instance (b4)
+  // b4's contents (base vertex, first instance): what the buffer holds, not
+  // the last draw's, since draws whose shader doesn't read b4 leave it.
+  int32_t vertex_info_[2] = {INT32_MIN, INT32_MIN};
+  void UpdateVertexInfo(int32_t base_vertex, int32_t first_instance);
   ComPtr<ID3D11Buffer> vertex_info_buffer_;
 
   // The backend's own.
