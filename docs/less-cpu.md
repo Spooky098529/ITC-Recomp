@@ -285,6 +285,147 @@ reuse; `GetTarget`'s cache; `buffers.cpp`'s write recording; `refcount.cpp`;
 course material and shadow blocks sent only on change; UI swaps (SIMD, on
 guest data); packets pooled.
 
+### Draw state rebuilt every frame (todo)
+
+Follows the course's item 6: places other than the course that rebuild a
+material's draw (program, render state, material block, texture bindings)
+from the game's big-endian records every pass, where an engine builds it
+once at load and updates only what changes at run time. Surveyed 2026-12-20
+(read, no profiling of its own; the shares are the compat main thread's from
+the less-cpu-2 profiles). Item 6's lesson applies to every item here: finding
+changes by comparing everything costs as much as rebuilding, so build the
+static part once (at load, or when the existing mesh or program check
+already sees a change) and patch the dynamic fields every pass
+unconditionally, without comparing.
+
+17. **Car materials: every material's state read again per draw, every pass
+    (read in detail).** Medium; the cars are 8.9%, of it `MaterialStateOf`
+    0.45%, car `RecordList` 0.74%. One path serves every car-shader model:
+    `car_draw::ModelDrawOurs` (`car_draw/car_draw.cpp`, reached through
+    `ModelDraw` and `CarPartDraw` from parts, wheels, lamps, light kits,
+    interior, cockpit and traffic) and `ModelDrawAsPart` in
+    `scenery_lists/model_draws.cpp` (the garage floor). Per part, per pass,
+    per group:
+    - `scenery_lists::PartMaterialDraws` rebuilds a `PartMaterialDraw` per
+      material: `PartMaterialInfo` (the shader pair from the model's pairs or
+      the shared table, the blend word from `car_blend_states`, render states
+      96 and 100, primitive, index buffer, draw count), `SourceOf` (about 10
+      model words), each texture through the provider
+      (`ProviderSlots::XprTexture`: the provider's host copy, else a guest
+      call), `SetsSampler6` and the environment texture.
+    - `PartReady` → `MaterialProgram`: 4 guest loads and two `memcmp`s per
+      material (the program itself is kept).
+    - `RecordList` (`draws/cars/cars.cpp`) per draw:
+      `PartMaterialStateAndOffsets` → `MaterialStateOf` (about 30 byte-swapped
+      words: c13, pixel c63-c66, the +240 floats, the color indices into the
+      float4 table, render states, cull, sampler addressing) and
+      `MaterialOffsets` (the float4 table again); a 9-slot material block
+      built and hashed into the pool (`g_material_blocks.Take`); the blend
+      word decoded into factors; the texture bindings built.
+    - `RecordPartDepth` (the depth pre-pass) reads group 0's state a second
+      time.
+    Static per material (build once, beside the program already kept in
+    `PartMaterialMesh`): the shader pair and program, the blend state, the
+    record's cull and z-write, the alpha reference, the sampler addressing,
+    the texture source kind and count, the index range. Dynamic (patch every
+    pass): the float4 table's entries (`Model::Animate` samples it per draw:
+    the textures' offsets, vertex c9-c12, and the thirds, pixel c67); c13
+    (probably the paint; its writers not checked); the globals
+    `cull_swap`, `render_state_48_off`, `sampler6_texture`; the frame's
+    state at the key (`StateAtKey`: alpha test and function, filters); the
+    order-dependent leftovers (`g_part_textures_left` for a shared pair
+    with no textures, `g_environment_left` for sampler 6), which depend on
+    the material drawn before; category 5's render target
+    (`CameraPasses::RenderTarget`, a guest call); and textures when the
+    provider's set or the replacement and override textures (+456, +460)
+    change (the garage's decals and vinyls; probably never during a race).
+    The textures could be kept per material and asked again only when the
+    provider's copy changes (`models::Provider`'s own generation, if it has
+    one; not checked).
+18. **Car parts: per-part words read again per pass (read in detail).**
+    Low-medium; `models::BlockOf` 0.44% and `OwnedWords::Load` 0.48%.
+    `ModelDrawOurs` calls `models::MaterialCount` twice a part
+    (`models/model.cpp`: `BlockOf` → `ShapesOf`, a handle lookup for the
+    model's shapes each time), `ModelDrawAsPart` per group; `CarPartDraw`
+    and the parts, lamps, wheels, traffic and light-kit loops read each part
+    record's model and shape through `OwnedWords` (an owner lookup unless an
+    `OwnerScope` holds it) every pass; `IsShapeVisible` makes its own world ×
+    view-projection and `ObjectValues` makes it again (item 5's
+    `MatricesFor` isn't used here). The counts and the shapes' addresses
+    change only when the model is built or released: keep them in
+    `PartMesh` (found already by `PartMeshFor`), and a part record's model
+    and shape per record with the scene object's lifetime (they change when
+    parts are swapped). Static.
+19. **`Model::DrawShape` and the accessories: the course's builder, outside
+    the course path (read in detail).** Medium-low, not profiled apart.
+    `GatherModelShapeDraws` (`scenery_lists/model_draws.cpp`, from
+    `ModelDrawShapeGroups`: `ModelDrawShape` for the course set's models in
+    `course_scenery/draw.cpp`, the garage stage, and `AccessoryDrawShape`)
+    does per material per pass what `GatherShapeDraws` does for the course:
+    the shader pair (`OwnPair` or the shared table), the float4 table's
+    offsets and thirds, c13, pixel c63-c67, the blend word, alpha test and
+    reference, cull, each texture through the provider with its addressing,
+    the LOD bias, the environment textures, c76, then `course_draws::Make`.
+    Dynamic as in the course: the float4 table, the model's per-draw hook
+    (`CallDrawHook`, the model's vtable slot 1, which may change c13 and the
+    blend index), group 1's alpha test from the state head, c76.
+    `course_scenery/draw.cpp` also stores the texture provider into the
+    model every frame (`set_texture_provider`) before drawing. Whatever
+    replaces the course's rebuild (the course item 6 work under way) should
+    cover this path too, since it shares `course_draws::Make` and
+    `GroupDraw`; check when that lands.
+20. **Point lists: one model's materials rebuilt for each point (read in
+    detail).** Low-medium, not profiled apart. `PointListDraw`
+    (`scenery_lists/model_draws.cpp`, from `course_scenery/collect.cpp` per
+    entry that's on) draws shape 0 of the list's two models at up to 16
+    points through `SceneryDrawShape`, so the same materials go through the
+    course's whole rebuild up to 16 times an entry, only the world matrix
+    differing. It also writes the models' texture provider and animations
+    (`set_texture_provider`, `set_animations`) every call. It rides on the
+    course's path, so the course's change helps it; beyond that, the draws
+    could be built once per list and model and only the world patched
+    (or drawn instanced, one draw per material with the points' worlds).
+21. **Shadow depth draws: each call reads the group's records again (read in
+    detail).** Low; shadows 1.7%. `shadows::RecordDepth`
+    (`draws/shadows/shadows.cpp`), per depth call (a shape per shadow pass,
+    the velocity pass too): takes `g_mutex`, finds the shape in an
+    `unordered_map` and checks its `IdentityOf` (7 guest loads), then per
+    record reads +404 (the mask), +388 (flagged), +112 (render state 100)
+    and +344 (cull) to build the runs in a new `std::vector<Run>`, and
+    builds each `Draw` on the stack and copies it in (`draws::Add`). Static
+    per shape, group, mask and `with_flagged`: the runs (records' masks,
+    flags, render state 100 and cull don't change after load; not checked
+    for writers). Keep them in `ShapeMesh`. Dynamic: the object block
+    (world × view-projection and the layer weight) and the alpha test's
+    pass or fail by the weight (per call).
+22. **Light billboards: each group's draw built every frame (read in
+    detail).** Low; the billboards were about 1.6% of the process
+    (sprites item 2). `RecordOurBillboards` (`sprites/billboard_record.cpp`)
+    per light group per camera pass (about 420 a frame) reads the material
+    (alpha mode, blend mode, light count, the lights, the texture), checks
+    the lights' range (`guest::PlainRange`), builds a `Sprite` and its
+    render state, and `AddBillboards` finds the light file's place
+    (`g_light_places`, an `unordered_map` by pointer), makes the material
+    block (a linear `memcmp` scan of the frame's `BlockCache`) and copies a
+    `Draw` into a new list. Static per group (from the light file's parse):
+    alpha and blend modes, the render state, the material block, the light
+    range and mesh. Dynamic: the texture (animated: the flashing) and the
+    pass's transform and camera blocks. Sprites item 2's "smaller step"
+    is this fix: a draw template per group made at the parse, the texture
+    and pass blocks filled per frame.
+
+Checked, not this pattern: the overlay sprites (`sprites/world_sprites.cpp`
+`SubmitOurs`: a few switches on the object's +68 and +72 per call; their
+vertices are per-frame data); the race overlays (game logic and CPU-built
+vertices, drawn through the sprite lists; no material records); the UI
+(per-quad immediate data, consecutive quads share a list); the post effects
+(each site's constants block updated only on change); the minimap;
+`car_scene_draw` (camera and projector math). The frame passes record
+vertex shader, pixel shader and constant ops (`frame::Chain`, from
+`frame_passes/`, `cameras/`, `post_effects/`, `screen_objects/`) that
+`scene_frame::Apply` (`native/scene/frame.cpp`) ignores: dead, but a few
+ops a frame.
+
 ## CPU: main-thread game logic
 
 Mostly tuned already (host-order structs, cached handles, SIMD culling).
