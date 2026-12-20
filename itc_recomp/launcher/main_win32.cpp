@@ -646,6 +646,8 @@ class Window {
     y += kRow;
     Check(page, "motion_blur", "Motion blur", true, field, y);
     y += kRow;
+    Check(page, "light_trails", "Light trails", true, field, y);
+    y += kRow;
     Check(page, "hdr", "HDR", true, field, y);
     y += kRow;
     Check(page, "car_reflections", "Car reflections", true, field, y);

@@ -48,6 +48,7 @@
 #include "base/flags.h"
 
 ITC_FLAG_DECLARE(bool, motion_blur);
+ITC_FLAG_DECLARE(bool, light_trails);
 
 namespace post_effects {
 
@@ -815,6 +816,17 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   const schema::Glow g(glow);
   const uint32_t header = Header();
   RecordBeginStates();
+  // --light_trails off: no glow at all (no halo, no star streaks, no
+  // afterimage), its chunk submitted empty. The motion blur and the color
+  // filter copy the frame themselves.
+  if (!ITC_FLAG(light_trails)) {
+    RecordEndStates();
+    End();
+    const uint32_t r3 =
+        r.Submit(header, g.sort_key(), Lfs(kZero), 0x821384E0, 0x821384F0, 0x8213850C);
+    g.set_reset(0);
+    return r3;
+  }
   // The frame resolved into +8352's texture (by the view).
   RecordResolve(glow, HeaderOf(g.frame_texture()), 0, 0xFFFFFFFDu, true);
   // (c34, +8444, +8448, 0, 0, is read by the star's merge only: its draw

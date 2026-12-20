@@ -93,6 +93,10 @@ ITC_FLAG_BOOL(native_renderer_hand_over_resolves, true, "ITC",
               "Hand a pass's image to its resolve's destination texture when the resolve is a "
               "whole-image copy from a single-sample target, instead of copying "
               "(docs/archived_docs/pc-renderer.md, step 4)");
+ITC_FLAG_BOOL(light_trails, true, "ITC",
+              "Draw the glow around lights (its halo, star streaks and afterimage) and the "
+              "red streaks behind the cars' rear lights; false skips both "
+              "(post_effects/record.cpp, race_overlays.cpp)");
 ITC_FLAG_BOOL(motion_blur, true, "ITC",
               "Draw the game's velocity-based motion blur; false leaves the frame unblurred "
               "(post_effects/record.cpp)");

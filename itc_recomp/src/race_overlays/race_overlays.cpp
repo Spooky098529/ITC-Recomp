@@ -36,8 +36,11 @@
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
+#include "base/flags.h"
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
+
+ITC_FLAG_DECLARE(bool, light_trails);
 
 #include <algorithm>
 #include <bit>
@@ -2976,6 +2979,10 @@ uint32_t ScaledWord(uint32_t address, double factor) {
 
 bool ParticlesBUpdate(uint32_t effect) {
   ITC_NATIVE_RUNNING("sub_8212B748 ParticlesB::Update");
+  // --light_trails off: nothing emitted, nothing to age or move.
+  if (!ITC_FLAG(light_trails)) {
+    return true;
+  }
   const schema::ParticlesB self(effect);
   const schema::OverlayParams table = self.params();
   int32_t count = int32_t(self.count());
@@ -3522,6 +3529,12 @@ uint64_t CarOverlaysRecord(uint32_t sp, uint64_t r13, uint32_t overlays,
         break;
       }
       case 0x8212BB20: {  // ParticlesB::Record
+        // --light_trails off: the rear lights' streaks aren't drawn (r3 and
+        // f1 as they came, as a hidden light sprite's record).
+        if (!ITC_FLAG(light_trails)) {
+          o = {object, f};
+          break;
+        }
         double f1_out = f;
         o.r3 = ParticlesBRecord(frame, r13, object, pass, r6, r7, r8, &f1_out);
         o.f1 = f1_out;
@@ -4676,7 +4689,8 @@ bool UpdateParticlesB(uint32_t overlays, uint32_t frame) {
   }
   const uint32_t view = View(overlays, self.view_slot());
   CopyFloat(G::one_address(), frame + 92);
-  if (va::DebugSwitchOff() != 0) {
+  // --light_trails off: nothing emitted, as with the game's debug switch.
+  if (va::DebugSwitchOff() != 0 || !ITC_FLAG(light_trails)) {
     return true;
   }
   const double shift = G::axle_scale();
