@@ -32,9 +32,6 @@
 ITC_FLAG_BOOL(log_sim_steps, false, "ITC",
               "With --delta_time: log once a second the passes, mean delta and simulation steps "
               "by pass type, and the player car's position on the last few passes");
-ITC_FLAG_BOOL(log_car_yaw, false, "ITC",
-              "Log on every race pass the followed car's heading: the physics' orientation, "
-              "the body's matrix, the drawn matrix, its spin and the heading's change");
 
 namespace frame_pacing {
 
@@ -87,62 +84,7 @@ RingEntry g_ring[kRing];
 int g_ring_next = 0, g_ring_count = 0;
 std::chrono::steady_clock::time_point g_last_log{};
 
-// --log_car_yaw. A matrix's heading in degrees: its third row's x and z
-// (with the second row's y, the up axis's height, to check the row's
-// meaning), and the last logged headings, for the change since.
-struct Heading {
-  float degrees = 0.0f;
-  float up = 0.0f;
-};
-Heading MatrixHeading(uint32_t matrix) {
-  Heading h;
-  const float x = guest::LoadFloat(matrix + 32);
-  const float z = guest::LoadFloat(matrix + 40);
-  h.degrees = float(std::atan2(double(x), double(z)) * 180.0 / 3.14159265358979);
-  h.up = guest::LoadFloat(matrix + 20);
-  return h;
-}
-float HeadingChange(float now, float before) {
-  float d = now - before;
-  while (d > 180.0f) {
-    d -= 360.0f;
-  }
-  while (d < -180.0f) {
-    d += 360.0f;
-  }
-  return d;
-}
-float g_yaw_last_body = 0.0f;
-float g_yaw_last_drawn = 0.0f;
-bool g_yaw_has_body = false, g_yaw_has_drawn = false;
-
-void LogCarYaw(bool render_only, double delta, int steps) {
-  const uint32_t vehicle = track_zones::RacersVehicle(0);
-  if (vehicle == 0) {
-    return;
-  }
-  const uint32_t body = schema::Vehicle(vehicle).body<schema::View>().address;
-  if (body == 0) {
-    return;
-  }
-  const Heading orientation = MatrixHeading(vehicle_accessors::RigidBodyOrientation(body));
-  const Heading matrix = MatrixHeading(vehicle_accessors::RigidBodyMatrix(body));
-  const uint32_t spin = vehicle_accessors::RigidBodyAngularVelocity(body);
-  const float change = g_yaw_has_body ? HeadingChange(matrix.degrees, g_yaw_last_body) : 0.0f;
-  ITC_LOG_INFO("car yaw: pass {} {} delta {:.3f} ms n {} orientation {:.3f} matrix {:.3f} "
-               "(up {:.3f}) change {:.3f} ({:.1f}/s) spin ({:.3f}, {:.3f}, {:.3f})",
-               GameMessages_PassNumber(), render_only ? "render" : "logic", delta * 1000.0,
-               steps, orientation.degrees, matrix.degrees, matrix.up, change,
-               delta > 0.0 ? change / delta : 0.0, guest::LoadFloat(spin + 0),
-               guest::LoadFloat(spin + 4), guest::LoadFloat(spin + 8));
-  g_yaw_last_body = matrix.degrees;
-  g_yaw_has_body = true;
-}
-
 void Note(bool render_only, double delta, int steps) {
-  if (ITC_FLAG(log_car_yaw)) {
-    LogCarYaw(render_only, delta, steps);
-  }
   if (!ITC_FLAG(log_sim_steps)) {
     return;
   }
@@ -206,22 +148,6 @@ void LogStats() {
 }
 
 }  // namespace
-
-bool SimStep_LogCarYawOn() {
-  return ITC_FLAG(log_car_yaw);
-}
-
-void SimStep_LogCarYawDrawn(uint32_t world, bool with_logic) {
-  const Heading drawn = MatrixHeading(world);
-  const float change = g_yaw_has_drawn ? HeadingChange(drawn.degrees, g_yaw_last_drawn) : 0.0f;
-  ITC_LOG_INFO("car yaw: pass {} drawn ({}) {:.3f} change {:.3f} position ({:.3f}, {:.3f}, "
-               "{:.3f})",
-               GameMessages_PassNumber(), with_logic ? "tick" : "pose only", drawn.degrees,
-               change, guest::LoadFloat(world + 48), guest::LoadFloat(world + 52),
-               guest::LoadFloat(world + 56));
-  g_yaw_last_drawn = drawn.degrees;
-  g_yaw_has_drawn = true;
-}
 
 int SimStep_Count(double delta) {
   if (delta <= 0.0) {
