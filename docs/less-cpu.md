@@ -504,3 +504,24 @@ Found in a profile of an uncapped attract race (2026-12-19, every thread,
      the pass shares once a pass and fill only the texture, lights' range
      and blend fields per group. That trims `AddBillboards`, not the list,
      the chunk and the two queue calls a group.
+3. **Done (2026-12-20): `ParticlesC::Record`'s float mode switched twice a call, not a dozen times per particle.**
+   **`race_overlays::ParticlesCRecord` (`sub_8212C6D0`), about 6% of the main
+   thread on compat** (uncapped attract race under Wine), the top symbol;
+   about 42% of its samples on `stmxcsr`/`ldmxcsr`. Ported in the lifted
+   style, its per-particle loop called `lifted::VectorFloatMode()` and
+   `ScalarFloatMode()` about 13 times per shown entry, each an MXCSR read
+   and, as the mode flipped every time, a write. Now two passes: the axes
+   (all vector work) in the vector mode, then the quads (all scalar work) in
+   the scalar mode. The camera's direction, its length and the right axis
+   before its sizing are worked out once a call. The two divisions per
+   entry (size by an axis' length) run in the vector mode and give the
+   scalar mode's float except where the size is denormal or the quotient
+   flushes to zero; those few are redone in the scalar mode. The results
+   are the same bits (a temporary hash of every call's corners and entries
+   matched over an attract race, with the scalar redo forced too); the axes
+   it stores in the entries are read only by this function. 6.2% and 6.0%
+   of the main thread to 0.9% and 0.7% (two profiles each, compat under
+   Wine). `Dot3`'s `simde_mm_dp_ps` already compiles to SSE shuffles and
+   three `addss` on compat (no scalar loop), so it stayed. Making the mode
+   functions skip `stmxcsr` would need a `thread_local` copy of the mode,
+   costly on Windows, and wouldn't remove the writes, so they stayed too.
