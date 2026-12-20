@@ -121,7 +121,7 @@ each update assumes one call per tick. With delta time,
 |---|---|---|
 | `sub_82153640` ChaseCamera::Follow | Orbit quaternion blend 0.07 a call (least 0.1) | left: applied per pass, so tighter at high frame rates |
 | `sub_82154808` ChaseCamera::Update | Pull back: speed change per call vs ±0.1 km/h, ±0.04 a call, 10% decay capped 0.02 (globals `0x826D8224`, `0x826D8228`, shared with the TV view's fallback chase camera) | left: per pass |
-| `sub_82152BD8` Camera::ShakeRandom | Two `rand()` draws an update above 150 km/h | Per pass. The draws on render-only passes are discarded by `--game_rand_by_tick`, so the logic's random sequence is kept |
+| `sub_82152BD8` Camera::ShakeRandom | Two `rand()` draws an update above 150 km/h | tick: drawn on logic passes; render-only passes put the tick's offset and amount back (no draws), so the shake snaps 30 times a second |
 | `sub_82154808` ChaseCamera::Update | Look-back (+380) for one update | per pass: set again by `DirectorCameraUpdate` when the tick set it |
 | `sub_821594B8` CameraDirector::Update | Buttons, view switching, `SetMode`, TV tracking | tick |
 | `sub_821594B8` CameraDirector::Update | View 1's look angle from the tick's input record | per pass: `LookAngleNow` from the stick read now |

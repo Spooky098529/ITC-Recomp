@@ -18,6 +18,7 @@
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
 #include "data_tables/data_tables.h"
+#include "frame_pacing/game_messages.h"
 #include "frame_pacing/time_step.h"
 #include "guest.h"
 #include "hooks/vehicle.h"
@@ -358,8 +359,56 @@ void ViewportPullBack(uint32_t viewport, double amount, uint32_t offset,
 
 // --- The shake ---
 
+namespace {
+
+// Delta time: the offset each viewport's shake drew on the latest logic pass,
+// put back on the render-only passes after it, so the shake changes 30 times
+// a second (the original's rate) at any frame rate and snaps like it does.
+struct ShakeHeld {
+  uint32_t viewport = 0;  // 0: free
+  double amount = 0;
+  uint32_t x = 0, y = 0;  // the drawn offsets' float bits
+};
+ShakeHeld g_shake_held[4];
+
+ShakeHeld* HeldShake(uint32_t viewport, bool add) {
+  for (ShakeHeld& h : g_shake_held) {
+    if (h.viewport == viewport) {
+      return &h;
+    }
+  }
+  if (!add) {
+    return nullptr;
+  }
+  for (ShakeHeld& h : g_shake_held) {
+    if (h.viewport == 0) {
+      h.viewport = viewport;
+      return &h;
+    }
+  }
+  g_shake_held[0] = {};
+  g_shake_held[0].viewport = viewport;
+  return &g_shake_held[0];
+}
+
+}  // namespace
+
 void ShakeRandom(uint32_t viewport, double amount, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82152BD8 Camera::ShakeRandom");
+  const bool delta_time = frame_pacing::DeltaTimeOn();
+  if (delta_time && frame_pacing::GameMessages_IsRenderOnlyPass()) {
+    // Between ticks: the tick's offset again, no new draws.
+    const ShakeHeld* held = HeldShake(viewport, false);
+    if (held == nullptr) {
+      return;
+    }
+    Store(frame + 96, held->x);
+    Store(frame + 100, held->y);
+    Stfs(frame + 104, Lfs(kZero));
+    Stfs(frame + 108, Lfs(kOne));
+    ViewportOffset(viewport, held->amount, frame + 96, frame);
+    return;
+  }
   constexpr uint32_t kGuard = G::shake_guard_address(), kStep = G::shake_step_address();
   const uint32_t guard = Load(kGuard);
   const double zero = Lfs(kZero);
@@ -382,6 +431,12 @@ void ShakeRandom(uint32_t viewport, double amount, uint32_t frame) {
     StoreDoubleword(frame + 80, drawn);
     const double n = Single(double(int64_t(drawn)));
     Stfs(frame + 96 + 4 * i, Fmuls(n, Lfs(kStep)));
+  }
+  if (delta_time) {
+    ShakeHeld* held = HeldShake(viewport, true);
+    held->amount = amount;
+    held->x = Load(frame + 96);
+    held->y = Load(frame + 100);
   }
   ViewportOffset(viewport, amount, frame + 96, frame);
 }

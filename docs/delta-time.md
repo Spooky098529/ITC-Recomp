@@ -291,7 +291,7 @@ by default:
 | `--per_tick_changed_ui_movies` | A UI movie changed after the logic pass's update (an animation started later in that pass) runs from its current state, which is then put back. |
 | `--per_tick_ui_movie_tracks` | On render-only passes, animation tracks that add to a value the update doesn't put back are skipped (the pause sub-menus' arrow slid ~5× too far without it). On logic passes, each adding track's target is noted as put back or not. |
 | `--per_tick_blink_timers`, `--per_tick_texture_animations`, `--per_tick_minimap_blink`, `--per_tick_play_time` | The car blink timers, texture animations, the minimap's blink clock and play time advance once a tick. |
-| `--game_rand_by_tick` (`game_messages.cpp`) | Render-only passes don't advance the game's random seed (`sub_82293568`). Otherwise camera shake and the TV camera's draws would make traffic depend on the frame rate. |
+| `--game_rand_by_tick` (`game_messages.cpp`) | Render-only passes don't advance the game's random seed (`sub_82293568`). Otherwise the TV camera's draws would make traffic depend on the frame rate. |
 | `--redraw_race_overlays`, `--redraw_rival_logo` (`game_messages.cpp`) | The race overlays and the rival intro's logo are recorded on render-only passes too. |
 
 ## Replays
@@ -385,8 +385,10 @@ record.
   test compares consecutive steps, so a drop spread over short steps fires
   less often.
 - The chase camera's pull-back thresholds (the speed change per call, in
-  globals `0x826D8224` and `0x826D8228`) and its speed shake are applied
-  once per pass, so they're tighter at high frame rates. (Its follow share,
+  globals `0x826D8224` and `0x826D8228`) are applied once per pass, so
+  they're tighter at high frame rates. (Its speed shake draws a new offset
+  on logic passes only and puts the tick's offset back on render-only
+  passes, so it snaps 30 times a second as the original does.) (Its follow share,
   `ChaseCamera::Follow`'s blend toward the car's turn, is scaled by the
   pass's time: see "The draw side and the fixes".) The TV view's shot change can fall on a render-only pass.
 - The marker and the light trails are moved by translation only. The light
