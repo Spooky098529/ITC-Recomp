@@ -563,6 +563,13 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
 void Clear(uint32_t effect) {
   const auto it = g_trails.find(effect);
   if (it != g_trails.end()) {
+    if (ITC_FLAG(log_light_trails)) {
+      ITC_LOG_INFO("light trail clear: pass {} {} effect {:08X} overlays {:08X} light {}: {} "
+                   "particles dropped",
+                   frame_pacing::GameMessages_PassNumber(),
+                   frame_pacing::GameMessages_IsRenderOnlyPass() ? "render-only" : "logic",
+                   effect, it->second->overlays, 4 + it->second->light, it->second->count);
+    }
     Restart(*it->second, effect);
     g_clears++;
   }
