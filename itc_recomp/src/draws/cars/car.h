@@ -50,9 +50,11 @@ constexpr uint32_t kSlots = 128;     // what the shaders declare
 static_assert(kSlots == kParts * kPartSlots);
 // What's sent: every mesh's vertices carry part 0 (cars.cpp, ReadStreams:
 // kNoWords, so ConvertVertices zeroes vertex::kPart), so the shaders read
-// slots 0-7 alone and the block holds those. Vulkan binds
-// gpu::Backend::kMaxBlockSize from a block's offset and Direct3D 11 reads
-// past a bound buffer as 0. Should part numbers come back, send kSlots.
+// slots 0-7 alone and the block holds those. Past them the shaders would
+// see other bytes, not zeros: Vulkan and Direct3D 11.1 bind
+// gpu::Backend::kMaxBlockSize from a block's offset (the arena's neighboring
+// blocks), and Direct3D 11.0 copies the block into a 256-byte buffer whose
+// rest is undefined. Should part numbers come back, send kSlots.
 constexpr uint32_t kSentSlots = kPartSlots;
 }  // namespace object
 
