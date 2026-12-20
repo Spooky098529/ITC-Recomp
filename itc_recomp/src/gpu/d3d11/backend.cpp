@@ -1130,7 +1130,8 @@ void Backend::RestoreWindowed() {
   const auto run = [](void* data) {
     std::unique_ptr<Restore> restore(static_cast<Restore*>(data));
     SDL_Window* window = restore->window;
-    // SDL thinks the window has its border: off then on, so it's applied.
+    // SDL thinks the window has its border: off then on, so it's applied
+    // (its frame recomputed).
     SDL_SetWindowBordered(window, false);
     SDL_SetWindowBordered(window, true);
     if (restore->size.width && restore->size.height) {

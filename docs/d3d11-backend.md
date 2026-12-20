@@ -650,7 +650,15 @@ Alt+Tab (DXGI puts the desktop's mode back on focus loss). A refusal is
 logged with its code and time and tried again half a second later (an
 attempt can block a second or more while the display changes). The first
 version let SDL change the mode too: on Vista a return from the taskbar
-then had DXGI refusing (`E_FAIL`) every frame. The calls run on the presenting thread (the submit
+then had DXGI refusing (`E_FAIL`) every frame.
+
+After the `toggle_fullscreen` hotkey leaves exclusive for a window, the
+window looked borderless at fullscreen size on Vista, though its style was
+SDL's windowed one (`16CF0000`, logged before and after
+`SetFullscreenState(FALSE)`). `RestoreWindowed` has the main thread make
+SDL apply the border again (off, then on), the windowed size and a
+centered position: checked on Vista (title bar back, F11 in and out of
+exclusive repeatedly). The calls run on the presenting thread (the submit
 thread's when it's on); DXGI's messages to the window are answered by the
 main thread's event loop, which never waits for it. Presents drop the
 tearing flag while exclusive (DXGI refuses it there).
