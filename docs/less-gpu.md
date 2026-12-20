@@ -70,11 +70,11 @@ Small, local, no change to the look:
 Larger, or changing the look:
 
 - Shadow and reflection resolution settings in the launcher, `default`
-  keeping today's scale (Targets 1; decided by the user).
+  keeping today's scale (Targets 1; decided by the user; done).
 - No-discard shader variants and a front-to-back course sort (Shaders 3,
   Draws 2).
 - The velocity pass replaced by reprojection (Draws 3).
-- The end of frame's extra full-screen passes (Targets 2, Targets 3).
+- The end of frame's extra full-screen passes (Targets 2, Targets 3; done).
 
 ## A race frame (what's drawn)
 
@@ -279,7 +279,8 @@ backend"), with what it does well.
 
 ## Targets, resolves and the frame (`native/passes.cpp`, post effects)
 
-1. **Offscreen targets are multiplied by the resolution scale (checked).**
+1. **Done (2026-12-20): `shadow_resolution` and `reflection_resolution` settings, `default` keeping the scale (details below).**
+   **Offscreen targets are multiplied by the resolution scale (checked).**
    High above 720p.
    - Where: `native/passes.cpp:529`, `t.scale = scale;` for every target in
      `Passes::State::GetTarget`.
