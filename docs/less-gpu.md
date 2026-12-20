@@ -50,8 +50,8 @@ trails' glow (they differ from run to run anyway). Notes:
 - Shaders 1: the shadow and projector reads use level 0 inside `if
   (projected)`; the mask (`plmask00`, an XPR that may have mips) keeps its
   implicit level, moved into the branch. FXC keeps the branch (checked in
-  the disassembly). The bump shader's two projector reads are still outside
-  its branch.
+  the disassembly). The bump shader's two projector reads moved into its
+  branch the same way (level 0); its shadow taps and masks already were.
 - Shaders 2: the taps were in four variants, `car_ps_25`, `27`, `28`, `29`.
 
 Small, local, no change to the look:

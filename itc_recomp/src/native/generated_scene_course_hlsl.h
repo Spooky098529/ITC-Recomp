@@ -421,22 +421,22 @@ void frag_main()
     color += (detail_color * detail.w);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _778 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _778;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _790 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _790;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _781 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _781;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _793 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _793;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -798,22 +798,22 @@ void frag_main()
     color = lerp(color, detail_color, detail.w.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _778 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _778;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _790 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _790;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _781 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _781;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _793 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _793;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1176,22 +1176,22 @@ void frag_main()
     color += (detail_color * detail.w);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1554,22 +1554,22 @@ void frag_main()
     color = lerp(color, detail_color, detail.w.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1927,22 +1927,22 @@ void frag_main()
     float alpha = clamp(base.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _758 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _758;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _770 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _770;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _761 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _761;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _773 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _773;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -2305,22 +2305,22 @@ void frag_main()
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -2684,22 +2684,22 @@ void frag_main()
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _788 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _788;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _800 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _800;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _791 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _791;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _803 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _803;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
