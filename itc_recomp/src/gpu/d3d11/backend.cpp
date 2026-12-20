@@ -1121,6 +1121,14 @@ void Backend::UpdateExclusive() {
     ITC_LOG_INFO("D3D11: exclusive fullscreen lost (the window lost focus?)");
   }
   exclusive_ = state;
+  if (want != exclusive_wanted_) {
+    exclusive_wanted_ = want;
+    ITC_LOG_INFO("D3D11: exclusive fullscreen {} (fullscreen {}, focused {}, minimized {}; "
+                 "exclusive now {})",
+                 want ? "wanted" : "not wanted", bool(flags & SDL_WINDOW_FULLSCREEN),
+                 bool(flags & SDL_WINDOW_INPUT_FOCUS), bool(flags & SDL_WINDOW_MINIMIZED),
+                 bool(state));
+  }
   if (want == exclusive_) {
     return;
   }

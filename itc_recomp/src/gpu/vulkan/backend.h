@@ -256,6 +256,7 @@ class Backend final : public gpu::Backend {
   PFN_vkVoidFunction acquire_exclusive_ = nullptr, release_exclusive_ = nullptr;
   bool exclusive_ = false;
   bool exclusive_failure_logged_ = false;
+  bool exclusive_wanted_ = false;  // for the log: when it changes
 #endif
 
   struct Frame {

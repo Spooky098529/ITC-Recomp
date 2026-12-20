@@ -811,6 +811,14 @@ void Backend::UpdateExclusive() {
   const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
   const bool want = (flags & SDL_WINDOW_FULLSCREEN) && (flags & SDL_WINDOW_INPUT_FOCUS) &&
                     !(flags & SDL_WINDOW_MINIMIZED);
+  if (want != exclusive_wanted_) {
+    exclusive_wanted_ = want;
+    ITC_LOG_INFO("native renderer: exclusive fullscreen {} (fullscreen {}, focused {}, "
+                 "minimized {}; exclusive now {})",
+                 want ? "wanted" : "not wanted", bool(flags & SDL_WINDOW_FULLSCREEN),
+                 bool(flags & SDL_WINDOW_INPUT_FOCUS), bool(flags & SDL_WINDOW_MINIMIZED),
+                 exclusive_);
+  }
   if (want == exclusive_) {
     return;
   }

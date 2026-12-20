@@ -408,6 +408,7 @@ class Backend final : public gpu::Backend {
   // without it).
   bool exclusive_ = false;
   bool exclusive_failure_logged_ = false;
+  bool exclusive_wanted_ = false;  // for the log: when it changes
   // Options::log_present_timing (the submit thread's or the render thread's).
   struct PresentTiming {
     int64_t last_log_qpc = 0;
