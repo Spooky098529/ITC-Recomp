@@ -133,9 +133,9 @@ bool ReadTable(uint32_t effect, Table* table) {
 // The alpha byte ParticlesB::Update gives a particle of `age` ticks: its
 // integer life (the table's less the updates it has had: 15 at the emit, 14
 // after its first update) and the fade from it, truncated as the original
-// (fctiwz). Kept truncated on purpose: summed over a particle's life this is
-// the original's 24 byte-ticks at factor 80; a smooth alpha from the
-// continuous age would be about 30% too bright, a truncated one from it 7%.
+// (fctiwz). It steps once a tick, so it isn't drawn: summed over a life it's
+// the 30 fps trail's brightness (24 byte-ticks at factor 80), which AlphaAt
+// is scaled to.
 int32_t ByteAt(const Particle& p, const Table& table) {
   const int32_t life = std::max(table.life - int32_t(std::ceil(p.age - 1e-4f)), 0);
   const double most = p.most_alpha;
@@ -149,13 +149,41 @@ int32_t ByteAt(const Particle& p, const Table& table) {
   return Truncate(alpha);
 }
 
-// The byte drawn: the original's, scaled by the share of a tick the emit
-// stands for so the overlapping quads add up to the 30 fps trail's opacity
-// (the blend is alpha over, SrcAlpha / InvSrcAlpha: with the trail's alphas
-// of a few 1/255 a linear sum is within half a percent of it), with a fixed
-// dither per particle so the scaled-down byte keeps its mean.
+// The alpha from the particle's continuous age, so it changes every pass
+// at any frame rate: the most while its life (the table's less its age) is
+// at least the fade's ticks, then down in a line to 0 at the end of its
+// life. Scaled so its integral over a life equals the byte-ticks the 30 fps
+// trail draws (ByteAt at ages 0, 1, ..., life - 1), so the trail is as
+// bright as the original's.
+double AlphaAt(const Particle& p, const Table& table) {
+  const double life = double(table.life);
+  const double fade = double(table.fade_ticks);
+  const double most = std::max(double(p.most_alpha), 0.0);
+  // The 30 fps trail's byte-ticks over a life.
+  double ticks = 0.0;
+  Particle at = p;
+  for (int32_t k = 0; k < table.life; k++) {
+    at.age = float(k);
+    ticks += double(ByteAt(at, table));
+  }
+  // The continuous alpha's integral over a life, per unit of `most`.
+  const double f = std::min(fade, life);
+  const double area = (life - f) + (fade > 0.0 ? f * f / (2.0 * fade) : 0.0);
+  if (!(most > 0.0) || !(area > 0.0)) {
+    return 0.0;
+  }
+  const double left = std::max(life - double(p.age), 0.0);
+  const double shape = fade > 0.0 ? std::min(left / fade, 1.0) : (left > 0.0 ? 1.0 : 0.0);
+  return shape * ticks / area;
+}
+
+// The byte drawn: AlphaAt scaled by the share of a tick the emit stands for
+// so the overlapping quads add up to the 30 fps trail's opacity (the blend
+// is alpha over, SrcAlpha / InvSrcAlpha: with the trail's alphas of a few
+// 1/255 a linear sum is within half a percent of it), with a fixed dither
+// per particle so the scaled-down byte keeps its mean.
 int32_t DrawnByte(const Particle& p, const Table& table) {
-  const double scaled = double(ByteAt(p, table)) * double(p.weight) + double(p.dither);
+  const double scaled = AlphaAt(p, table) * double(p.weight) + double(p.dither);
   return std::clamp(int32_t(std::floor(scaled)), 0, 255);
 }
 
@@ -215,7 +243,7 @@ void LogTrail(const Trail& t, const Table& table, const float now[3], double sha
   for (int n = 0; n < t.count; n++) {
     const Particle& p = At(t, n);
     sum_w += p.weight;
-    expected += double(ByteAt(p, table)) * p.weight;
+    expected += AlphaAt(p, table) * p.weight;
     bytes += DrawnByte(p, table);
   }
   const float oldest_age = t.count > 0 ? At(t, 0).age : 0.0f;
