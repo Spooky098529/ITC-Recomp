@@ -227,10 +227,15 @@ it; triangle fans unused in races.
        (`[video]`, beside `car_reflections` and `hud_mirror`), flags of the
        same name (`ITC_FLAG_STRING`, as `texture_quality` at
        `native/textures.cpp:263`).
-     - Choices: `"default"` (the frame's resolution scale, as now), then
-       fixed scales of the game's sizes, e.g. `"1x"` (the game's own size,
-       as at 720p), `"2x"`. A fixed scale above the frame's is allowed (it
-       sharpens shadows at 720p) or capped at it; decide with the user.
+     - Choices: `"default"` (the frame's resolution scale, as now), or a
+       fixed scale of the game's sizes. **Any scale is selectable (the
+       user, 2026-12-20)**: not capped at the frame's scale, so `2x` at
+       720p sharpens shadows, and below `1x` is allowed too. The launcher
+       offers a list (e.g. `0.5x`, `1x`, `1.5x`, `2x`, `3x`, `4x`), and
+       `itc.toml` takes any positive number. The only cap is the device's:
+       a target's side stays within `MaxImageSize` (8192 at D3D11 feature
+       level 10_x), as `ResolutionScale` caps the frame's, logged when it
+       caps. Targets are at least 1x1.
      - Shadow targets: the camera passes' depth and ground-shadow targets
        (10-17, 20; the table above) and the TargetFilter surfaces that blur
        the ground shadows (`post_effects/record.cpp:319-334`; they're
