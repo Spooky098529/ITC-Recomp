@@ -39,6 +39,10 @@ class SubmitThread final : public gpu::Backend {
 
   SDL_WindowFlags WindowFlags() const override { return inner_->WindowFlags(); }
   std::string AttachWindow(SDL_Window* window) override { return inner_->AttachWindow(window); }
+  bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                       uint32_t refresh_denominator) override {
+    return inner_->TakeDisplayMode(width, height, refresh_numerator, refresh_denominator);
+  }
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override {
     inner_->OpenDiskCache(directory);

@@ -14,6 +14,7 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -156,12 +157,18 @@ class Backend final : public gpu::Backend {
     // Once a second: which refreshes our presents landed in (from the
     // compositor's timing), frames never shown and refreshes with no new frame.
     bool log_present_timing = false;
+    // DXGI's exclusive fullscreen (SetFullscreenState) whenever SDL has the
+    // window fullscreen and focused: the display taken directly, without the
+    // compositor (UpdateExclusive).
+    bool exclusive_fullscreen = false;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
 
   SDL_WindowFlags WindowFlags() const override { return 0; }
   std::string AttachWindow(SDL_Window* window) override;
+  bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                       uint32_t refresh_denominator) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
   // The disk cache's name for an HLSL with its profile and defines
@@ -342,6 +349,13 @@ class Backend final : public gpu::Backend {
   bool CreateDeviceAndSwapchain(HWND window);
   bool CreateOwnResources();
   bool UpdateBackBuffer();
+  // The buffers made again at the window's size in pixels (or `size`): when
+  // it changed, or always with `force` (after a change of exclusive state).
+  void ResizeSwapchain(bool force, Extent2D size = {});
+  // Options::exclusive_fullscreen, before each Present: DXGI's exclusive
+  // state entered while the window is fullscreen and focused (again after an
+  // Alt+Tab took it away), left when it isn't.
+  void UpdateExclusive();
   // `compiled`, when given, is set if the HLSL was compiled (in neither the
   // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
@@ -392,6 +406,16 @@ class Backend final : public gpu::Backend {
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
   bool tearing_ = false;
+  // In DXGI's exclusive fullscreen (UpdateExclusive): presents without the
+  // tearing flag, which DXGI refuses there (an exclusive swap chain tears
+  // without it).
+  bool exclusive_ = false;
+  // TakeDisplayMode's: the display mode DXGI switches to (ResizeTarget).
+  DXGI_MODE_DESC exclusive_mode_{};
+  // A refused SetFullscreenState is tried again this long after (each try can
+  // block for a second or more while the display changes).
+  std::chrono::steady_clock::time_point exclusive_retry_at_{};
+  bool exclusive_wanted_ = false;  // for the log: when it changes
   // Options::log_present_timing (the submit thread's or the render thread's).
   struct PresentTiming {
     int64_t last_log_qpc = 0;

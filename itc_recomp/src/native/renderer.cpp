@@ -180,12 +180,19 @@ gpu::Extent2D WindowSize() {
 // fullscreen with --width or --height, the largest that fits them;
 // otherwise the largest that fits the window's pixels (`pixels`, the
 // swapchain's size).
+// The display mode the backend sets itself (gpu::Backend::TakeDisplayMode),
+// in pixels: the window is at the desktop's size until it does.
+gpu::Extent2D g_backend_display_mode{};
+
 float ResolutionScale(gpu::Extent2D pixels) {
   bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
   gpu::Extent2D size = (ITC_FLAG(fullscreen) && !ITC_FLAG(exclusive_fullscreen) && sized) ||
                                 !pixels.width || !pixels.height
                         ? WindowSize()
                         : pixels;
+  if (ITC_FLAG(fullscreen) && g_backend_display_mode.width && g_backend_display_mode.height) {
+    size = g_backend_display_mode;
+  }
   return std::min(float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight);
 }
 
@@ -281,7 +288,20 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
     const SDL_DisplayMode* mode = ExclusiveMode(SDL_GetDisplayForWindow(setup->window),
                                                 sized || !setup->display.width ? size
                                                                                : setup->display);
-    if (!mode || !SDL_SetWindowFullscreenMode(setup->window, mode)) {
+    // D3D11 sets it itself (DXGI's exclusive state): SDL keeps the window
+    // borderless at the desktop's mode, so the two never both change it.
+    if (mode && setup->backend->TakeDisplayMode(
+                    uint32_t(std::lround(mode->w * mode->pixel_density)),
+                    uint32_t(std::lround(mode->h * mode->pixel_density)),
+                    uint32_t(mode->refresh_rate_numerator),
+                    uint32_t(mode->refresh_rate_denominator))) {
+      g_backend_display_mode = {uint32_t(std::lround(mode->w * mode->pixel_density)),
+                                uint32_t(std::lround(mode->h * mode->pixel_density))};
+      ITC_LOG_INFO("native renderer: exclusive fullscreen mode {}x{} at {} Hz, set by the "
+                   "backend",
+                   g_backend_display_mode.width, g_backend_display_mode.height,
+                   mode->refresh_rate);
+    } else if (!mode || !SDL_SetWindowFullscreenMode(setup->window, mode)) {
       ITC_LOG_WARN("native renderer: no exclusive fullscreen mode ({}); borderless instead",
                    SDL_GetError());
     } else {
@@ -422,6 +442,7 @@ bool Renderer::Init() {
     options.wait_without_flush = ITC_FLAG(d3d11_wait_without_flush);
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
@@ -439,6 +460,9 @@ bool Renderer::Init() {
     options.validation = ITC_FLAG(native_renderer_validation);
     options.requested_size = {WindowSize().width, WindowSize().height};
     options.vsync = ITC_FLAG(vsync);
+#ifdef _WIN32
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
+#endif
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
   if (!OpenWindow() || !backend_->Init()) {

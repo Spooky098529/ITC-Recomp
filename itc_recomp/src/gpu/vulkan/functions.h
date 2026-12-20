@@ -12,9 +12,17 @@
 #include <vulkan/vulkan.h>
 
 // Functions by the level they're loaded at.
+// Windows: the instance's extensions are looked through for
+// VK_KHR_get_surface_capabilities2 (exclusive fullscreen).
+#ifdef _WIN32
+#define NATIVE_VK_WIN32_GLOBAL_FUNCTIONS(X) X(vkEnumerateInstanceExtensionProperties)
+#else
+#define NATIVE_VK_WIN32_GLOBAL_FUNCTIONS(X)
+#endif
 #define NATIVE_VK_GLOBAL_FUNCTIONS(X) \
   X(vkCreateInstance)                 \
-  X(vkEnumerateInstanceVersion)
+  X(vkEnumerateInstanceVersion)       \
+  NATIVE_VK_WIN32_GLOBAL_FUNCTIONS(X)
 
 #define NATIVE_VK_INSTANCE_FUNCTIONS(X)        \
   X(vkDestroyInstance)                         \
