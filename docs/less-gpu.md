@@ -46,8 +46,8 @@ Small, local, no change to the look:
 
 Larger, or changing the look:
 
-- Offscreen targets not multiplied by the resolution scale (Targets 1;
-  changes the shadows' and reflections' sharpness above 720p).
+- Shadow and reflection resolution settings in the launcher, `default`
+  keeping today's scale (Targets 1; decided by the user).
 - No-discard shader variants and a front-to-back course sort (Shaders 3,
   Draws 2).
 - The velocity pass replaced by reprojection (Draws 3).
@@ -216,12 +216,52 @@ it; triangle fans unused in races.
      target's own scale (about `passes.cpp:1476`), and resolve destinations
      are keyed by scale (`native/textures.cpp:1003`). The readers' filter
      offsets come from the game's sizes (to check per reader).
-   - Fix: scale 1 (or a cap, or a setting) for the camera passes' targets
-     (made at about `cameras/cameras.cpp:709`, `:720`). The main view, its
-     post chain and the HUD keep the scale.
-   - Look: changes. Shadows and reflections go back to 720p sharpness.
-     Probably wants a player setting rather than a fixed change; ask the
-     user.
+   - **Decided (the user, 2026-12-20): two player settings, in the
+     launcher, each with a `default` that keeps today's behavior.** One for
+     the shadow targets, one for the reflection targets. The main view, its
+     post chain, the HUD and the minimap (pass 19) always keep the frame's
+     scale.
+   - Proposed shape (names and choices not yet confirmed by the user; ask
+     before settling them):
+     - `shadow_resolution` and `reflection_resolution` in `itc.toml`
+       (`[video]`, beside `car_reflections` and `hud_mirror`), flags of the
+       same name (`ITC_FLAG_STRING`, as `texture_quality` at
+       `native/textures.cpp:263`).
+     - Choices: `"default"` (the frame's resolution scale, as now), then
+       fixed scales of the game's sizes, e.g. `"1x"` (the game's own size,
+       as at 720p), `"2x"`. A fixed scale above the frame's is allowed (it
+       sharpens shadows at 720p) or capped at it; decide with the user.
+     - Shadow targets: the camera passes' depth and ground-shadow targets
+       (10-17, 20; the table above) and the TargetFilter surfaces that blur
+       the ground shadows (`post_effects/record.cpp:319-334`; they're
+       resolved into from the shadow targets, so they must take the same
+       scale as their source, or the blur's rectangles won't line up).
+       Reflection targets: the mirror (3), pass 4 and the cube faces 5-9.
+     - Read at start-up (targets are made at first use and kept), like
+       `texture_quality`; the launcher notes it applies at the next start.
+   - How: `GetTarget` sets `t.scale = scale` for every target
+     (`native/passes.cpp:529`). The camera code knows which pass a surface
+     belongs to when it makes it (`gr::CreateSurface`, about
+     `cameras/cameras.cpp:709`, `:720`); record each surface's class
+     (shadow, reflection, other) where the renderer can read it, and have
+     `GetTarget` pick the class's scale. Targets are keyed by surface, so a
+     surface's class is known before its target is made. The rest already
+     follows a target's own scale: the viewport and the depth bias's slope
+     use `color ? color->scale : depth->scale` (`native/passes.cpp:1475`,
+     `:1506`, `:1512`), resolve destinations are made at the source
+     target's scale and keyed by it (`native/textures.cpp:1003`), and the
+     readers get the destination's scale. Check each reader's texel offsets
+     (the shadow PCF taps, the TargetFilter blur) come from the game's
+     sizes and not from the image's, and that a resolve between targets of
+     different scales (if any) still lines up.
+   - Launcher: `launcher/settings.h` (a `ChoiceSpec` list each, like
+     `kTextureQualityChoices`), `launcher/main_qt.cpp` (near
+     `car_reflections`, about :347) and `launcher/main_win32.cpp` (about
+     :667). Docs: `docs/settings.md` (the settings table and the Video
+     tab's list), `docs/renderer.md` ("Resolution, fullscreen and the
+     window", the flags table), the comments in `itc_recomp/itc.toml`.
+   - Look: at `default`, none. At `1x`, shadows and reflections as sharp as
+     at 720p.
 
 2. **The shown image is a full extra pass.** Medium.
    - Where: `native/passes.cpp:1229-1234` blits (or resolves) the frame
