@@ -142,6 +142,7 @@ set(ITC_SOURCES
     src/hooks/race_overlays.cpp
     src/hooks/race_overlay_updates.cpp
     src/race_overlays/race_overlays.cpp
+    src/race_overlays/light_trails.cpp
     src/race_overlays/updates.cpp
     src/hooks/vehicle_accessors.cpp
     src/vehicle_accessors/vehicle_accessors.cpp

@@ -12,6 +12,7 @@
 #include "hooks/course_scenery.h"
 #include "hooks/race_update.h"
 #include "hooks/race_world.h"
+#include "race_overlays/light_trails.h"
 #include "replays/replay_entries.h"
 #include "replays/replay_play.h"
 #include "schema/camera_modes.h"
@@ -168,6 +169,8 @@ void SimStep_OnModeChange() {
   // The tick's kept contacts are the old mode's world's.
   track_collision::TrackCollisionClearTickContacts();
   vehicle::VehicleClearInputEdges();
+  // The light trails' own rings (race_overlays/light_trails.h).
+  race_overlays::light_trails::ClearAll();
 }
 
 void SimStep_ResetForReplay() {
@@ -182,6 +185,8 @@ void SimStep_ResetForReplay() {
   vehicle::VehicleClearInputEdges();
   // The traction counter's float is taken from its field again.
   car_physics::DeltaStepStates().clear();
+  // The light trails' own rings emptied and their generators reseeded.
+  race_overlays::light_trails::ClearAll();
   SimStep_OnLogicPassStart();
   g_ran_pass = ~uint64_t(0);
   g_cameras_pass = ~uint64_t(0);
