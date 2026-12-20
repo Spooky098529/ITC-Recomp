@@ -120,7 +120,7 @@ each update assumes one call per tick. With delta time,
 | Function | What assumes the step | Status |
 |---|---|---|
 | `sub_82153640` ChaseCamera::Follow | Orbit quaternion blend 0.07 a call (least 0.1) | left: applied per pass, so tighter at high frame rates |
-| `sub_82154808` ChaseCamera::Update | Pull back: speed change per call vs ±0.1 km/h, ±0.04 a call, 10% decay capped 0.02 (globals `0x826D8224`, `0x826D8228`, shared with the TV view's fallback chase camera) | left: per pass |
+| `sub_82154808` ChaseCamera::Update | Pull back: speed change per call vs ±0.1 km/h, ±0.04 a call, 10% decay capped 0.02 (globals `0x826D8224`, `0x826D8228`, shared with the TV view's fallback chase camera) | scaled: change ÷ share before the thresholds, push × share, decay 1 - 0.9^share (cap × share); a pass with no step keeps the pull |
 | `sub_82152BD8` Camera::ShakeRandom | Two `rand()` draws an update above 150 km/h | tick: drawn on logic passes; render-only passes put the tick's offset and amount back (no draws), so the shake snaps 30 times a second |
 | `sub_82154808` ChaseCamera::Update | Look-back (+380) for one update | per pass: set again by `DirectorCameraUpdate` when the tick set it |
 | `sub_821594B8` CameraDirector::Update | Buttons, view switching, `SetMode`, TV tracking | tick |

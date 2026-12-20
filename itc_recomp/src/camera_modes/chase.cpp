@@ -624,38 +624,54 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   const double least = Lfs(0x82001FBC);
   ChaseFollow(camera, Lfs(0x82002CBC), least, f - 320, video_output);
   Shake(camera, f - 96);
-  // The pull back follows the speed's change, clamped.
+  // The pull back follows the speed's change, clamped. Under delta time the
+  // pass covers `share` of a tick: the change is compared as a per-tick rate,
+  // the push is scaled by the share and the easing compounded over it, so the
+  // pull moves as the original's does at 30 ticks a second. With the flag off
+  // the share is 1 and the original's arithmetic runs.
+  const bool delta_time = frame_pacing::DeltaTimeOn();
+  const double share = delta_time ? double(frame_pacing::GetTimeScale()) : 1.0;
   const double speed = double(Vehicle_GetSpeedKmh(c.vehicle()));
   double change = Fsubs(speed, Lfs(kSpeed));
+  if (delta_time && share > 0) {
+    change /= share;
+  }
   if (ITC_FLAG(smooth_chase_camera)) {
     // --smooth_chase_camera: an exponential average, 15% of the way to each
     // tick's change (about seven ticks' memory).
     static double smoothed = 0;
-    smoothed += (change - smoothed) * 0.15;
+    smoothed += (change - smoothed) * (delta_time ? 1.0 - std::pow(0.85, share) : 0.15);
     change = smoothed;
   }
   const double pull_before = Lfs(kPull);
-  Stfs(kSpeed, speed);
-  const double gain = Lfs(0x820029F8);
-  double pull;
-  if (change < gain) {
-    pull = Fadds(Lfs(kPull), Lfs(0x8200256C));
-  } else if (change > least) {
-    pull = Fsubs(Lfs(kPull), Lfs(0x8200256C));
+  double amount;
+  if (delta_time && share <= 0) {
+    // No step this pass: the pull as it is.
+    amount = pull_before;
   } else {
-    pull = Lfs(kPull);
-  }
-  double step = Fmuls(pull, gain);
-  const double low = Lfs(0x82002C00);
-  if (step < low) {
-    step = low;
-  } else {
-    const double high = Lfs(0x82002FB0);
-    if (step > high) {
-      step = high;
+    Stfs(kSpeed, speed);
+    const double gain = Lfs(0x820029F8);
+    const double push = delta_time ? Lfs(0x8200256C) * share : Lfs(0x8200256C);
+    double pull;
+    if (change < gain) {
+      pull = Fadds(Lfs(kPull), push);
+    } else if (change > least) {
+      pull = Fsubs(Lfs(kPull), push);
+    } else {
+      pull = Lfs(kPull);
     }
+    double step = delta_time ? pull * (std::pow(1.0 + gain, share) - 1.0) : Fmuls(pull, gain);
+    const double low = delta_time ? Lfs(0x82002C00) * share : Lfs(0x82002C00);
+    if (step < low) {
+      step = low;
+    } else {
+      const double high = delta_time ? Lfs(0x82002FB0) * share : Lfs(0x82002FB0);
+      if (step > high) {
+        step = high;
+      }
+    }
+    amount = Fadds(pull, step);
   }
-  double amount = Fadds(pull, step);
   Stfs(kPull, amount);
   {
     const double low_end = Lfs(0x820093B4);

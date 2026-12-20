@@ -246,6 +246,18 @@ their own. Each is behind `DeltaTimeOn()`:
   closed the usual share, so the car's angle on screen snapped in sharp
   turns on uneven frame rates (the in-car views, fixed to the body, never
   did).
+- **The chase camera's pull-back** (`ChaseUpdate`, the pull in global
+  `0x826D8224`, the speed last seen in `0x826D8228`): the speed change is
+  divided by the pass's share of a tick before the ±0.1 km/h thresholds,
+  the ±0.04 push is scaled by the share, and the 10% easing is compounded
+  over it (1 - 0.9^share, its 0.02 cap scaled by the share); a pass with no
+  step keeps the pull. Taken once a pass, a frame's small speed change
+  rarely passed the thresholds while the easing ran every frame, so at
+  144 fps the camera hardly dropped back when speeding up (4% of a drive at
+  the limit, against 50% at 30 fps) and came in further when braking.
+- **The chase camera's speed shake** (`Camera::ShakeRandom`): the offset is
+  drawn on logic passes only, and render-only passes put the tick's offset
+  and amount back, so it snaps 30 times a second as the original does.
 - **The look-back** (button 0x80) is set again by `DirectorCameraUpdate`
   when the latest tick set it, so holding it doesn't flicker.
 - **The cockpit look on the right stick** (view 1): the look angle is set on
@@ -384,13 +396,7 @@ record.
   and overlays sample only the last step's. `UpdateBackfire`'s throttle-drop
   test compares consecutive steps, so a drop spread over short steps fires
   less often.
-- The chase camera's pull-back thresholds (the speed change per call, in
-  globals `0x826D8224` and `0x826D8228`) are applied once per pass, so
-  they're tighter at high frame rates. (Its speed shake draws a new offset
-  on logic passes only and puts the tick's offset back on render-only
-  passes, so it snaps 30 times a second as the original does.) (Its follow share,
-  `ChaseCamera::Follow`'s blend toward the car's turn, is scaled by the
-  pass's time: see "The draw side and the fixes".) The TV view's shot change can fall on a render-only pass.
+- The TV view's shot change can fall on a render-only pass.
 - The marker and the light trails are moved by translation only. The light
   sprites (`UpdateLightSprites`, never seen in play), the skid-mark trails
   and the exhaust particles keep their tick positions.
