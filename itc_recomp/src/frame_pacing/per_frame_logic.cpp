@@ -88,10 +88,12 @@ ITC_FLAG_BOOL(per_tick_play_time, true, "ITC",
               "Count play time once per tick on render-only passes");
 ITC_FLAG_BOOL(log_replays, false, "ITC",
               "Log how replays from the logic pass's state went, every 2 s");
+ITC_FLAG_DECLARE(bool, car_light_trails);
 ITC_FLAG_BOOL(log_light_trails, false, "ITC",
-              "With --delta_time: log on every race pass the first car's light trail head: "
-              "its newest particle's and (render-only passes) the added one's distance to the "
-              "lamp");
+              "With --delta_time: log on every race pass the first car's light trail head "
+              "(ParticlesB: its newest particle's and, on render-only passes, the added one's "
+              "distance to the lamp), and once a second the first car's first red trail "
+              "(ParticlesC: live entries, the newest's gap to the light by pass type, the scale)");
 
 // Blink timers (r3 = timer set, from the car's draw, sub_820DDE58): adds one
 // to each of four frame counters (+8, +16, +24, +32, 64-bit) and resets each
@@ -863,6 +865,23 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
         });
       }
     }
+  }
+  // Delta time: the lights' red trails (ParticlesC) step on every race pass
+  // that simulated time, logic and render-only, after the updates and before
+  // the recording (race_overlays::ParticlesCStep; their tick updates only
+  // keep the tick ring's rand() draws then).
+  if (delta_time && ITC_FLAG(car_light_trails)) {
+    const double scale =
+        frame_pacing::SimStep_RaceStepDelta() * double(frame_pacing::kTicksPerSecond);
+    bool first = true;
+    for_each_overlay(0, [&](uint32_t, uint32_t overlay, const schema::CarOverlaysData* car) {
+      if (car == nullptr) {
+        return;
+      }
+      race_overlays::ParticlesCStep(overlay, g_overlay_scratch, scale,
+                                    first && ITC_FLAG(log_light_trails));
+      first = false;
+    });
   }
   if (current_passes != 0) {
     g_overlay_moved.clear();

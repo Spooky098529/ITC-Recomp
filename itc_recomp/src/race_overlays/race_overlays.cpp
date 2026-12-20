@@ -7,6 +7,9 @@
 #include "c_runtime/arrays.h"
 #include "c_runtime/math.h"
 #include "c_runtime/strings.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "car_physics/vehicle_host.h"
 #include "debug/frame_state_diff.h"
 #include "hooks/lifted_call.h"
@@ -41,6 +44,7 @@
 #include <simde/x86/sse4.1.h>
 
 #include <chrono>
+#include <format>
 
 ITC_FLAG_DECLARE(bool, car_light_trails);
 ITC_FLAG_BOOL(log_overlay_records, false, "ITC",
@@ -2512,7 +2516,14 @@ void ParticlesCReset(schema::ParticlesCData* c) {
     e.life = 0;
     e.shown = 0;
     e.unknown_112 = 0;
+    e.age = 0.0f;
+    e.share = 0.0f;
+    e.tick = 0;
   }
+  // Delta time's once-a-tick ring (ours).
+  c->tick_emits = 0;
+  c->tick_serial = 0;
+  std::memset(c->tick_jitter, 0, sizeof(c->tick_jitter));
 }
 
 void ParticlesCReset(uint32_t handle) {
@@ -2762,6 +2773,12 @@ void ParticlesCInit(schema::ParticlesCData* c, uint32_t setup, uint32_t capacity
     capacity = kParticlesCSlots;
   }
   c->capacity = capacity;
+  // Delta time (ParticlesCStep): the game's capacity runs the once-a-tick
+  // ring that keeps rand()'s draws to the ticks; the entries use every slot.
+  c->tick_capacity = capacity;
+  if (frame_pacing::DeltaTimeOn()) {
+    c->capacity = kParticlesCSlots;
+  }
   c->params = guest::LoadU32(setup + 8);
   // The original's tail call through the vtable's slot 3 (ParticlesC::Reset).
   ParticlesCReset(c);
@@ -3158,6 +3175,12 @@ void ParticlesCUpdate(schema::ParticlesCData* self, uint32_t* r3) {
   ITC_NATIVE_RUNNING("sub_8212C2F0 ParticlesC::Update");
   // --car_light_trails off: nothing emitted, nothing to age.
   if (!ITC_FLAG(car_light_trails)) {
+    return;
+  }
+  // Delta time: the entries step on every race pass (ParticlesCStep); here
+  // only the once-a-tick ring's aging and rand() draws.
+  if (frame_pacing::DeltaTimeOn()) {
+    ParticlesCTickUpdate(self, r3);
     return;
   }
   const int32_t count = int32_t(self->count);
@@ -5060,6 +5083,14 @@ void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
     // The point (on the game's stack, w the 1.0 above), read once.
     const float point[4] = {guest::LoadFloat(frame + 80), guest::LoadFloat(frame + 84),
                             guest::LoadFloat(frame + 88), guest::LoadFloat(frame + 92)};
+    if (frame_pacing::DeltaTimeOn()) {
+      // Delta time: ParticlesCStep emits and positions on every race pass;
+      // the tick only notes its emit in the once-a-tick ring.
+      if (IsBehindCamera(overlays, frame + 80) == 0) {
+        ParticlesCTickEmit(effect);
+      }
+      continue;
+    }
     if (IsBehindCamera(overlays, frame + 80) == 0) {
       ParticlesCEmit(effect, point);
     }
@@ -5067,6 +5098,268 @@ void UpdateParticlesC(uint32_t overlays, uint32_t frame) {
     ParticlesCSetPosition(effect, point, speed);
   }
 }
+
+// Delta time's red trails (docs/delta-time.md, "The draw side and the
+// fixes"). The game emits an entry a tick at each light and ages the entries
+// a tick at a time; with --delta_time they step on every race pass that
+// simulated time instead, so the trail's front stays on the light. The
+// once-a-tick ring (tick_emits, a bit a tick) keeps what the game's own ring
+// would hold, for rand()'s draws: as many a tick, from the ticks only.
+namespace {
+
+constexpr uint32_t kTickJitterSlots = 64;
+
+// The trails emptied when a replay reset or a mode change came since they
+// were last stepped (SimStep_ResetEpoch).
+void ParticlesCSyncReset(schema::ParticlesCData* c) {
+  const uint32_t epoch = frame_pacing::SimStep_ResetEpoch();
+  if (c->reset_epoch == epoch) {
+    return;
+  }
+  c->reset_epoch = epoch;
+  schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+  for (uint32_t i = 0; i < kParticlesCSlots; i++) {
+    entries[i].shown = 0;
+  }
+  c->count = 0;
+  c->oldest = 0;
+  c->newest = 0;
+  c->tick_emits = 0;
+}
+
+uint32_t ParticlesCLife(const schema::ParticlesCData* c) {
+  return schema::OverlayParams(c->params).life();
+}
+
+float Distance3(const float a[3], float bx, float by, float bz) {
+  const float dx = a[0] - bx, dy = a[1] - by, dz = a[2] - bz;
+  return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// --log_light_trails: the first car's first trail, counted once a second.
+struct TrailLog {
+  std::chrono::steady_clock::time_point last{};
+  uint64_t passes[2] = {}, unstepped[2] = {};
+  double gap_sum[2] = {}, gap_most[2] = {}, scale_sum[2] = {};
+};
+TrailLog g_trail_log;
+bool g_trail_full_logged = false;
+
+}  // namespace
+
+void ParticlesCTickEmit(schema::ParticlesCData* c) {
+  ParticlesCSyncReset(c);
+  if (uint32_t(std::popcount(c->tick_emits)) < c->tick_capacity) {
+    c->tick_emits |= 1;
+  }
+}
+
+void ParticlesCTickUpdate(schema::ParticlesCData* c, uint32_t* r3) {
+  ParticlesCSyncReset(c);
+  const int32_t life = int32_t(ParticlesCLife(c));
+  // From the oldest, as ParticlesC::Update walks its ring: a draw each, and
+  // the entries whose life runs out this tick gone (bit k: emitted k ticks
+  // ago, life - 1 - k left after this tick).
+  for (int32_t k = int32_t(kTickJitterSlots) - 1; k >= 0; k--) {
+    if (((c->tick_emits >> k) & 1) == 0) {
+      continue;
+    }
+    const int32_t drawn = int32_t(Rand());
+    *r3 = uint32_t(drawn);
+    c->tick_jitter[(c->tick_serial - uint32_t(k)) % kTickJitterSlots] = uint8_t(drawn % 3);
+    if (life - 1 - k <= 0 || k == int32_t(kTickJitterSlots) - 1) {
+      c->tick_emits &= ~(uint64_t(1) << k);
+    }
+  }
+  c->tick_serial++;
+  c->tick_emits <<= 1;
+}
+
+void ParticlesCStep(uint32_t overlays, uint32_t frame, double scale, bool log) {
+  const schema::CarOverlays self(overlays);
+  const uint32_t view = View(overlays, self.view_slot());
+  if (view == 0 || schema::OverlayView(view).model() == 0) {
+    return;
+  }
+  // CarOverlays::Update runs the effects' updates (UpdateParticlesC among
+  // them) only with +136 0 or 3; the entries age either way.
+  const uint32_t word_136 = self.race_word_28();
+  const bool emits = word_136 == 0 || word_136 == 3;
+  for (int32_t i = 0; i < 4; i++) {
+    const bool logged = log && i == 0;
+    const uint32_t handle = LoadWord(self, self.particles_c_address() + 4 * uint32_t(i));
+    schema::ParticlesCData* c = handle != 0 ? schema::ParticlesC(handle).direct() : nullptr;
+    if (c == nullptr || c->capacity == 0) {
+      continue;
+    }
+    ParticlesCSyncReset(c);
+    const bool render_only = frame_pacing::GameMessages_IsRenderOnlyPass();
+    if (!(scale > 0.0) || OverlayViewHasPoint(view, 14 + i) == 0) {
+      if (logged) {
+        g_trail_log.unstepped[render_only ? 1 : 0]++;
+      }
+      continue;
+    }
+    const float s = float(scale);
+    const schema::OverlayParams table(c->params);
+    const float life = float(table.life());
+    schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
+    const uint32_t capacity = c->capacity;
+
+    // The light's point now, as CarOverlays::UpdateParticlesC places it.
+    CopyFloat(G::one_address(), frame + 92);
+    WorldPoint(view, 14 + i, frame, nullptr);
+    const float point[4] = {guest::LoadFloat(frame + 80), guest::LoadFloat(frame + 84),
+                            guest::LoadFloat(frame + 88), guest::LoadFloat(frame + 92)};
+    // An entry there, its origin the emitter's previous position (Emit),
+    // standing for this pass's share of a tick. Entries are at least the
+    // slots' share of the life apart (life / (capacity - 2) ticks, 0.07 for
+    // 300 slots: every pass below ~450 fps): on a shorter pass the newest
+    // stands for this pass too (it takes the light's place below), so the
+    // slots never run out. Should they, the newest stands for the pass.
+    const float least_share = capacity > 2 ? life / float(capacity - 2) : life;
+    const bool merge = c->count != 0 &&
+        entries[(c->newest + capacity - 1) % capacity].share < least_share;
+    if (emits && merge && IsBehindCamera(overlays, frame + 80) == 0) {
+      entries[(c->newest + capacity - 1) % capacity].share += s;
+    } else if (emits && IsBehindCamera(overlays, frame + 80) == 0) {
+      if (ParticlesCEmit(c, point) != 0) {
+        schema::ParticlesCEntryData& e = entries[(c->newest + capacity - 1) % capacity];
+        e.age = 0.0f;
+        e.share = s;
+        e.tick = c->tick_serial - 1;
+      } else {
+        if (!g_trail_full_logged) {
+          g_trail_full_logged = true;
+          ITC_LOG_WARN("race overlays: a red trail's {} slots are full (scale {:.3f}): "
+                          "the newest entry stands for the passes after",
+                          capacity, scale);
+        }
+        if (c->count != 0) {
+          entries[(c->newest + capacity - 1) % capacity].share += s;
+        }
+      }
+    }
+    if (emits) {
+      ParticlesCSetPosition(c, point, SpeedKmh(view));
+    }
+
+    // Every entry ages by the share; those past the table's life go, from
+    // the oldest (the ring is in emit order).
+    uint32_t index = c->oldest;
+    for (uint32_t n = 0; n < c->count; n++) {
+      entries[index].age += s;
+      index = (index + 1) % capacity;
+    }
+    while (c->count != 0 && !(entries[c->oldest].age < life)) {
+      entries[c->oldest].shown = 0;
+      entries[c->oldest].life = 0;
+      c->oldest = (c->oldest + 1) % capacity;
+      c->count--;
+    }
+
+    if (c->count != 0) {
+      // The alpha from the continuous age (ParticlesC::Update's: the table's
+      // fading over its last ticks of life, times the speed's share, plus
+      // the tick's rand() % 3, truncated), times the entry's share of a tick:
+      // the draw adds the quads (source alpha, one), so the trail's whole
+      // brightness is as at 30 fps.
+      const uint32_t fade_ticks = table.fade_ticks();
+      const float brightest = table.alpha();
+      double speed = float(double(c->speed) * G::particles_c_speed_scale());
+      speed = std::min(speed, 1.0);
+      double rounding = 0.0;
+      index = c->oldest;
+      for (uint32_t n = 0; n < c->count; n++) {
+        schema::ParticlesCEntryData& e = entries[index];
+        const double left = double(life) - double(e.age);
+        e.life = uint32_t(std::max(0.0, std::ceil(left)));
+        double brightness = brightest;
+        if (double(fade_ticks) > left) {
+          brightness = double(brightest) * left / double(fade_ticks);
+        }
+        brightness = std::clamp(brightness, 0.0, double(std::max(brightest, 0.0f)));
+        const double jitter = c->tick_jitter[e.tick % kTickJitterSlots];
+        const double alpha = std::trunc(brightness * speed + jitter) * double(e.share);
+        e.alpha = float(alpha);
+        // The draw takes whole numbers: each entry's rounding error is
+        // carried to the next, so the trail's sum stays the 30 fps one when
+        // the shares make each entry's alpha a few units.
+        const double carried = std::max(0.0, alpha) + rounding;
+        const double whole = std::max(0.0, std::floor(carried + 0.5));
+        rounding = carried - whole;
+        e.alpha_int = uint32_t(whole);
+        index = (index + 1) % capacity;
+      }
+
+      // The newest takes the light's place and each before it is put the
+      // effect's speed x the table's size x the game's scale from the one
+      // after it, as ParticlesC::Update does, here that link times the
+      // newer entry's share (the time between the two emits).
+      uint32_t after = (c->newest + capacity - 1) % capacity;
+      entries[after].position_x = c->position_x;
+      entries[after].position_y = c->position_y;
+      entries[after].position_z = c->position_z;
+      entries[after].position_w = c->position_w;
+      const double link =
+          double(c->speed) * G::particles_c_pull_scale() * double(table.size());
+      for (uint32_t n = 1; n < c->count; n++) {
+        const uint32_t before = (after + capacity - 1) % capacity;
+        const schema::ParticlesCEntryData& a = entries[after];
+        schema::ParticlesCEntryData& b = entries[before];
+        const double dx = double(a.position_x) - b.position_x;
+        const double dy = double(a.position_y) - b.position_y;
+        const double dz = double(a.position_z) - b.position_z;
+        const double distance = std::sqrt(dx * dx + dy * dy + dz * dz);
+        if (distance != 0.0 && std::isfinite(distance)) {
+          const double ratio = link * double(a.share) / distance;
+          b.position_x = float(a.position_x - dx * ratio);
+          b.position_y = float(a.position_y - dy * ratio);
+          b.position_z = float(a.position_z - dz * ratio);
+          b.position_w = 1.0f;
+        }
+        after = before;
+      }
+    }
+
+    if (logged) {
+      const int t = render_only ? 1 : 0;
+      float gap = 0.0f;
+      if (c->count != 0) {
+        const schema::ParticlesCEntryData& e = entries[(c->newest + capacity - 1) % capacity];
+        gap = Distance3(point, e.position_x, e.position_y, e.position_z);
+      }
+      g_trail_log.passes[t]++;
+      g_trail_log.gap_sum[t] += gap;
+      g_trail_log.gap_most[t] = std::max(g_trail_log.gap_most[t], double(gap));
+      g_trail_log.scale_sum[t] += scale;
+      const auto now = std::chrono::steady_clock::now();
+      if (now - g_trail_log.last >= std::chrono::seconds(1)) {
+        g_trail_log.last = now;
+        auto side = [](int k) {
+          const TrailLog& l = g_trail_log;
+          const double n = double(std::max<uint64_t>(l.passes[k], 1));
+          return std::format("{} passes (unstepped {}) gap mean {:.4f} m most {:.4f} m scale "
+                             "mean {:.3f}",
+                             l.passes[k], l.unstepped[k], l.gap_sum[k] / n, l.gap_most[k],
+                             l.scale_sum[k] / n);
+        };
+        const schema::ParticlesCEntryData& head =
+            entries[(c->newest + capacity - 1) % capacity];
+        ITC_LOG_INFO("red trail: live {}/{} (tick ring {} of {}, life {} fade {} alpha {:.1f} "
+                     "size {:.3f}), speed {:.1f} km/h, newest alpha {} share {:.3f}; logic {}; "
+                     "render-only {}",
+                     c->count, capacity, std::popcount(c->tick_emits), c->tick_capacity,
+                     table.life(), table.fade_ticks(), table.alpha(), table.size(), c->speed,
+                     c->count != 0 ? head.alpha_int : 0, c->count != 0 ? head.share : 0.0f,
+                     side(0), side(1));
+        g_trail_log = {};
+        g_trail_log.last = now;
+      }
+    }
+  }
+}
+
 
 }  // namespace race_overlays
 

@@ -445,7 +445,7 @@ fields = [
 # native code reads it (src/race_overlays/race_overlays.cpp, through
 # ParticlesCData).
 [ParticlesC]
-size = 38560
+size = 38640
 origin = "allocated"
 vtable = 0x82008750
 storage = "host"
@@ -465,6 +465,11 @@ fields = [
   { name = "count", offset = 38536, type = "u32", note = "the game's +2696" },
   { name = "capacity", offset = 38540, type = "u32", note = "Init's r5 (20; the game's +2700)" },
   { name = "speed", offset = 38544, type = "f32", note = "SetPosition's speed (the game's +2704)" },
+  { name = "tick_capacity", offset = 38548, type = "u32", note = "delta time (ours): Init's r5 (20), the once-a-tick ring's capacity; the capacity is then the 300 slots" },
+  { name = "tick_serial", offset = 38552, type = "u32", note = "delta time (ours): the ticks' ParticlesC::Update calls counted" },
+  { name = "reset_epoch", offset = 38556, type = "u32", note = "delta time (ours): the replay resets' count when last emptied" },
+  { name = "tick_emits", offset = 38560, type = "u64", note = "delta time (ours): bit k set when the tick tick_serial - k emitted in the once-a-tick ring (its life and rand() draws)" },
+  { name = "tick_jitter", offset = 38568, type = "bytes", count = 64, note = "delta time (ours): rand() % 3 drawn for the entries of tick serial n, at n % 64" },
 ]
 
 # Particle effect C's entry (128 bytes; host, only inside ParticlesC).
@@ -502,6 +507,9 @@ fields = [
   { name = "alpha", offset = 104, type = "f32" },
   { name = "life", offset = 108, type = "u32", note = "ticks left" },
   { name = "unknown_112", offset = 112, type = "u32" },
+  { name = "age", offset = 116, type = "f32", note = "delta time (ours): ticks since the emit (fractional)" },
+  { name = "share", offset = 120, type = "f32", note = "delta time (ours): the ticks this entry stands for (its pass's GetTimeScale)" },
+  { name = "tick", offset = 124, type = "u32", note = "delta time (ours): the tick serial it was emitted in (its rand() % 3)" },
 ]
 
 # The sprite in the marker (+128), a light sprite (+144) and a car-model sprite (+224).

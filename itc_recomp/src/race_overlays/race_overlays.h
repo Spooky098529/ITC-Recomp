@@ -923,4 +923,31 @@ void ParticlesCUpdate(schema::ParticlesCData* c, uint32_t* r3);
 lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, schema::ParticlesCData* c,
                                 uint32_t pass, uint64_t r7, uint64_t r8, double f1);
 
+// Delta time's red trails (with --delta_time only; docs/delta-time.md). The
+// entries step on every race pass (ParticlesCStep) and use all
+// kParticlesCSlots slots (Init sets the capacity so, the game's 20 kept as
+// tick_capacity); the ticks keep a ring of their own (a bit a tick in
+// tick_emits) as the game's would be, only for rand()'s draws, so the game's
+// random sequence doesn't depend on the frame rate.
+//
+// CarOverlays::UpdateParticlesC's emit on a tick: the tick ring's, when it
+// has room (tick_capacity).
+void ParticlesCTickEmit(schema::ParticlesCData* c);
+// ParticlesC::Update on a tick: the tick ring's entries from the oldest,
+// rand() % 3 drawn for each (tick_jitter by the tick it was emitted in) and
+// those whose life runs out gone; `r3` the last draw, as the original's.
+void ParticlesCTickUpdate(schema::ParticlesCData* c, uint32_t* r3);
+// The race overlays' handler (per_frame_logic.cpp), on every race pass after
+// the updates and before the recording, for each car overlay: for each of
+// its four trails, an entry at the light now (its origin the emitter's
+// previous place, as Emit) when in front of the camera and the effects
+// update (+136 0 or 3), standing for `scale` ticks (this pass's simulated
+// time); the emitter set there with the speed; every entry aged by `scale`,
+// those past the table's life gone; the alpha from the continuous age
+// times the entry's share; the newest at the light and each before it the
+// game's link length x the newer one's share from it. Nothing for a scale of
+// 0 (paused, banked) but a reset's emptying (SimStep_ResetEpoch).
+// `log`: --log_light_trails' once-a-second line for the first trail.
+void ParticlesCStep(uint32_t overlays, uint32_t frame, double scale, bool log);
+
 }  // namespace race_overlays
