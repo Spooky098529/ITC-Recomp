@@ -77,6 +77,7 @@ std::unordered_map<uint32_t, std::unique_ptr<Trail>, base::IntHash> g_trails;
 uint32_t g_logic_serial = 1;
 uint32_t g_declined = 0;
 bool g_logged = false;
+bool g_record_logged = false;  // --log_light_trails: the draw side, once a pass
 
 uint32_t SeedFor(uint32_t effect) {
   return uint32_t(base::MixBits(uint64_t(effect) * 0x9E3779B97F4A7C15ull));
@@ -364,6 +365,7 @@ void BeginLogicPass() {
 
 void BeginPassLog() {
   g_logged = false;
+  g_record_logged = false;
 }
 
 void NoteEmit(uint32_t effect, uint32_t overlays, int32_t light, double factor) {
@@ -411,6 +413,12 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
             uint64_t r7, uint64_t r8, double* f1_inout, uint64_t* r3_out) {
   const auto it = g_trails.find(effect);
   if (it == g_trails.end()) {
+    if (ITC_FLAG(log_light_trails) && !g_record_logged) {
+      g_record_logged = true;
+      ITC_LOG_INFO("light trail record: pass {}: effect {:08X} has no ring of its own, the "
+                   "game's drawn ({} trails known)",
+                   frame_pacing::GameMessages_PassNumber(), effect, g_trails.size());
+    }
     return false;
   }
   Trail& t = *it->second;
@@ -457,6 +465,7 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
     o = sprites::DrawSpriteList(sp, r13, list, camera, layer, r6, r7, r8, 0, o.f1);
   };
   bool drew = false;
+  uint32_t total_quads = 0, lists = 0;
   if (have_table) {
     const float half = 0.5f;
     for (int n = 0; n < t.count; n++) {
@@ -466,6 +475,7 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
         continue;
       }
       if (quads == kListQuads) {
+        lists++;
         draw_list();
         drew = true;
         quads = 0;
@@ -502,10 +512,20 @@ bool Record(uint64_t r1, uint64_t r13, uint32_t effect, uint32_t pass, uint64_t 
       guest::StoreU32(list + 64080 + 4 * quads, p.pick_b);
       guest::StoreU32(list + 66080 + 4 * quads, p.pick_a);
       quads++;
+      total_quads++;
     }
   }
   if (quads > 0 || !drew) {
+    lists++;
     draw_list();
+  }
+  if (ITC_FLAG(log_light_trails) && !g_record_logged) {
+    g_record_logged = true;
+    ITC_LOG_INFO("light trail record: pass {} {} light {} camera pass {}: {} particles, {} "
+                 "quads drawn in {} lists",
+                 frame_pacing::GameMessages_PassNumber(),
+                 frame_pacing::GameMessages_IsRenderOnlyPass() ? "render-only" : "logic",
+                 4 + t.light, pass, t.count, total_quads, lists);
   }
   *r3_out = o.r3;
   *f1_inout = o.f1;
