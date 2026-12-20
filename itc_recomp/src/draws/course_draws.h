@@ -94,10 +94,11 @@ HeadState HeadBefore(uint32_t key);
 // Why a draw wasn't made (Make's refusals, counted and logged).
 enum class Refusal : uint8_t { kNone, kNoShaders, kNoProgram, kNoBlocks, kNoMesh };
 
-// The draw for a group or lone material, or none (`why`: no shaders set, no
-// program for its pair, no pass set up, no mesh). Nothing is added: a list
-// takes it (RecordList).
-std::optional<draws::Draw> Make(const GroupDraw& draw, Refusal* why = nullptr);
+// The draw for a group or lone material, built in `d`, which must arrive
+// value-initialized (as `Draw d{}`); false when refused (`why`: no shaders
+// set, no program for its pair, no pass set up, no mesh). Nothing is added:
+// a list takes it (RecordList).
+bool Make(const GroupDraw& draw, draws::Draw& d, Refusal* why = nullptr);
 // A list of draws made by Make (their order kept), its number for the
 // marker; their projection textures are filled at the hand-over.
 uint32_t RecordList(std::span<const draws::Draw> draws);

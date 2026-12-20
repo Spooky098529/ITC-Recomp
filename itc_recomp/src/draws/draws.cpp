@@ -242,6 +242,14 @@ void Add(uint32_t list, const Draw& draw) {
   }
 }
 
+void AddDraws(uint32_t list, std::span<const Draw> draws) {
+  Packet& p = Open();
+  if (list < p.lists.size()) {
+    std::vector<Draw>& v = p.lists[list].draws;
+    v.insert(v.end(), draws.begin(), draws.end());
+  }
+}
+
 Draw& AddDraw(uint32_t list) {
   Packet& p = Open();
   if (list < p.lists.size()) {

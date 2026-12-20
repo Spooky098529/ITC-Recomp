@@ -1376,12 +1376,12 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       ours.record = material;
     }
     draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
-    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
-    if (!d) {
+    // Built in place (the reference is good until the next emplace).
+    if (!draws::course_draws::Make(ours, out.emplace_back(), &why)) {
+      out.pop_back();
       g_gather.refused[uint32_t(why) % 5]++;
       return false;
     }
-    out.push_back(*d);
     return true;
   };
   if (!joined || group != 0) {
@@ -1443,6 +1443,26 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
   return true;
 }
 
+// A shape's two groups' draws in kept vectors (game thread): the outermost
+// call's are kept from shape to shape; a nested one (a guest call inside
+// drawing another shape) gets vectors of its own. `Tag` gives each caller
+// its own kept pair.
+template <int Tag>
+struct ScratchDraws {
+  ScratchDraws() : ours(++users == 1 ? kept : nested) {
+    ours[0].clear();
+    ours[1].clear();
+  }
+  ~ScratchDraws() { --users; }
+  ScratchDraws(const ScratchDraws&) = delete;
+  ScratchDraws& operator=(const ScratchDraws&) = delete;
+
+  static inline std::vector<draws::Draw> kept[2];
+  static inline int users = 0;
+  std::vector<draws::Draw> nested[2];
+  std::vector<draws::Draw>* const ours;
+};
+
 // Whether the matrix at `address` is the identity (the course's world).
 bool IsIdentity(uint32_t address) {
   for (uint32_t row = 0; row < 4; row++) {
@@ -1493,7 +1513,8 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
     const uint32_t at = ShapeAt(model, shape);
     const LooseView view = LooseViewOf(view_projection, world, range);
-    std::vector<draws::Draw> ours[2];
+    ScratchDraws<0> scratch;
+    std::vector<draws::Draw>* const ours = scratch.ours;
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
       all = models::MaterialCount(model, shape, g) == 0 ||
@@ -1703,13 +1724,12 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
     ours.copy = copy;
     ours.record = material;
     draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
-    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
-    if (!d) {
+    if (!draws::course_draws::Make(ours, out.emplace_back(), &why)) {
+      out.pop_back();
       g_gather.refused[uint32_t(why) % 5]++;
       g_model_refusal = "course_draws refused it (see its counts)";
       return false;
     }
-    out.push_back(*d);
   }
   return true;
 }
@@ -1806,7 +1826,8 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
     const uint32_t record_frame = frame - kModelRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
     const LooseView view = LooseViewOf(view_projection, world, range);
-    std::vector<draws::Draw> ours[2];
+    ScratchDraws<1> scratch;
+    std::vector<draws::Draw>* const ours = scratch.ours;
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
       all = models::MaterialCount(model, shape, g) == 0 ||

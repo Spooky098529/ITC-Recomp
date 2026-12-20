@@ -287,6 +287,8 @@ uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);
+// Draws added at the end of `list` in their order (one packet lookup).
+void AddDraws(uint32_t list, std::span<const Draw> draws);
 // A new draw at the end of `list` (value-initialized, as `Draw d{}`), to
 // fill in place; valid until the list is added to again. An invalid list
 // gives a scratch draw that isn't drawn.

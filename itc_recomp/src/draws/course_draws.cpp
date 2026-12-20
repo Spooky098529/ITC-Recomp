@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/flags.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "draws/course.h"
 #include "draws/course_frame.h"
@@ -47,7 +48,7 @@ struct LoneBlock {
   bool sent = false;
   float bytes[material::kSlots * 4] = {};
 };
-std::unordered_map<uint32_t, LoneBlock> g_lone_blocks;
+std::unordered_map<uint32_t, LoneBlock, base::IntHash> g_lone_blocks;
 
 // This frame's draws whose projection textures (samplers 8-11) are filled
 // at the hand-over: their list and index, camera pass and first projection
@@ -124,13 +125,13 @@ void ReleaseBlock(uint32_t block) {
   }
 }
 
-std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
-  auto refuse = [&](Refusal r, uint64_t& count) -> std::optional<draws::Draw> {
+bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
+  auto refuse = [&](Refusal r, uint64_t& count) {
     count++;
     if (why) {
       *why = r;
     }
-    return std::nullopt;
+    return false;
   };
   if (!in.vertex_object || !in.pixel_object) {
     return refuse(Refusal::kNoShaders, g_counts.no_shaders);
@@ -239,7 +240,6 @@ std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
     material_block = b.block;
   }
 
-  draws::Draw d{};
   d.program = draws::Program::kCourse;
   d.course = program;
   // The state: the record's cull and blend, the pass's depth (course.h).
@@ -329,14 +329,16 @@ std::optional<draws::Draw> Make(const GroupDraw& in, Refusal* why) {
                  g_counts.drawn, g_counts.no_shaders, g_counts.no_program, g_counts.no_blocks,
                  g_counts.no_mesh);
   }
-  return d;
+  return true;
 }
 
 uint32_t RecordList(std::span<const draws::Draw> list_draws) {
   const uint32_t list = draws::OpenList(draws::Target::kAny);
   const uint32_t camera_pass = course_frame::CurrentPass();
+  // The list was just opened, so the draws are its 0..n-1 (g_pending's
+  // indices).
+  draws::AddDraws(list, list_draws);
   for (uint32_t i = 0; i < list_draws.size(); i++) {
-    draws::Add(list, list_draws[i]);
     if (const uint32_t binding = ProjectionBinding(list_draws[i]); binding != UINT32_MAX) {
       g_pending.push_back({list, i, camera_pass, binding});
     }
@@ -345,11 +347,11 @@ uint32_t RecordList(std::span<const draws::Draw> list_draws) {
 }
 
 std::optional<uint32_t> Record(const GroupDraw& in) {
-  const std::optional<draws::Draw> d = Make(in);
-  if (!d) {
+  draws::Draw d{};
+  if (!Make(in, d)) {
     return std::nullopt;
   }
-  return RecordList({&*d, 1});
+  return RecordList({&d, 1});
 }
 
 void HandOver() {
