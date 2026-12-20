@@ -196,6 +196,38 @@ their own. Each is behind `DeltaTimeOn()`:
   the lamp's point now (`race_overlays::LampPointNow`), so the trail
   doesn't pop. Everything is put back after recording. No emission, `rand`
   call or counter runs on render-only passes.
+- **The red trails behind the lights** (`ParticlesC`, four a car at the
+  model's points 14-17, `--car_light_trails`;
+  `race_overlays::ParticlesCStep` in `src/race_overlays/race_overlays.cpp`,
+  called by the race overlays' handler in `per_frame_logic.cpp` after the
+  updates and before the recording). The game emits an entry a tick at each
+  light, ages the entries a tick at a time (life 20 ticks, fading over all
+  20, alpha 20) and puts each entry a fixed link (speed × a scale × the
+  table's size) behind the next. With delta time they step on every race
+  pass that simulated time, logic and render-only, by
+  `SimStep_RaceStepDelta()` × 30 (the pass's share of a tick; 0 when
+  paused, on a banked pass or outside a race, where nothing steps): an entry
+  at the light now (origin the emitter's previous place, as `Emit`) when in
+  front of the camera, standing for the pass's share; every entry aged by
+  the share (a fractional age, so the fade is smooth and a trail lasts as
+  long in seconds as at 30 fps); the alpha taken from the continuous age and
+  multiplied by the entry's share (the draw adds the quads, source alpha and
+  one, so the trail's total brightness matches; the whole-number alphas
+  carry their rounding to the next entry); the newest at the light, so the
+  front is always on it, and each link times the newer entry's share. The
+  entries use all 300 slots of the host struct (`Init` sets the capacity to
+  300 and keeps the game's 20 as `tick_capacity`); entries are at least
+  life / 298 ticks apart, and a shorter pass (above ~450 fps) adds its share
+  to the newest instead, so about life × fps / 30 are live (~100 at 144
+  fps, ~200 uncapped) and the slots don't run out (logged once if they
+  would). On ticks, `UpdateParticlesC` only notes its emit and
+  `ParticlesC::Update` only ages a ring of its own (a bit a tick,
+  `tick_emits`) holding what the game's would, to draw `rand() % 3` as many
+  times as the game does and only on ticks (`tick_jitter`, used by the
+  entries of that tick), so the game's random sequence doesn't depend on
+  the frame rate. Replay resets (`SimStep_ResetForReplay`) and mode changes
+  empty the trails (`SimStep_ResetEpoch`), as does the game's own reset.
+  Without delta time the game's once-a-tick code runs as before.
 - **The glow's history** (`post_effects/record.cpp`, `GlowRecord`): the
   bloom's afterimage, blended over the bright pass by the tick's weight w
   (history = w × history + (1 − w) × current), was written back only when
@@ -303,7 +335,7 @@ record.
 | `--max_fps` | 0 (`itc.toml`: 144) | Frame cap; 0 is unlimited; set to 30 at start-up without `--delta_time` |
 | `--log_fps` | false | fps, ticks/s, late ticks and grid restarts, once a second |
 | `--log_sim_steps` | false | Once a second: passes, mean delta and steps by pass type, skipped passes, and the last 6 passes with the followed car's position |
-| `--log_light_trails` | false | The first car's trail head on every race pass |
+| `--log_light_trails` | false | The first car's light trail head (`ParticlesB`) on every race pass, and once a second the first car's first red trail (`ParticlesC`): live entries, the newest's gap to the light and the mean scale by pass type |
 | `--log_cutscene_motion` | false | One line a pass during views 3 and 5 (shot, time, camera moved or not, the cars' positions) |
 | `--log_camera_stick` | false | Each change of the stick read now, with the pass type, the view and the tick's record |
 | `--log_replay_steps` | false | Delta time replays: recording and playback starts, dropouts, mismatches, and positions at fixed ticks in the race and in the replay |

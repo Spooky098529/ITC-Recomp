@@ -265,7 +265,9 @@ game's capacity of 20 in use), and all its code is plain C++ in
 emits an entry a tick at each point, `ParticlesC::Update` ages them and
 pulls each toward the next, and `ParticlesC::Record` faces each entry's
 quad to the pass's camera into a sprite list on the game's stack, drawn by
-`sprites::DrawSpriteList` like the other overlays.
+`sprites::DrawSpriteList` like the other overlays. With `--delta_time` the
+entries step on every race pass and use all 300 slots
+([delta-time.md](delta-time.md), "The draw side and the fixes").
 
 **The light glows' billboards are instanced**
 (`sprites/billboard_record.cpp`, `draws::sprites::AddBillboards`,
