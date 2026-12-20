@@ -177,10 +177,14 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   draws::cars::PartGroup ours[2];
   uint32_t ours_count = 0;
   const uint32_t keys[2] = {G::key_group0_address(), G::key_group1_address()};
+  // The groups' material counts (Model::MaterialCount), read once: the
+  // model's shapes don't change during its draw.
+  const uint32_t counts[2] = {models::MaterialCount(model, shape, 0),
+                              models::MaterialCount(model, shape, 1)};
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
-    if (models::MaterialCount(model, shape, g) == 0) {
+    if (counts[g] == 0) {
       continue;
     }
     Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
@@ -211,7 +215,7 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   };
   const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
   for (int32_t g = 0; g < 2; g++) {
-    if (models::MaterialCount(model, shape, g) == 0) {
+    if (counts[g] == 0) {
       draw.queued = false;
       draw.r3 = 0;
       continue;
@@ -224,7 +228,7 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   if (int32_t(depth_too) == 0) {
     return draw;
   }
-  if (models::MaterialCount(model, shape, 0) == 0) {
+  if (counts[0] == 0) {
     draw.queued = false;
     draw.r3 = 0;
     return draw;

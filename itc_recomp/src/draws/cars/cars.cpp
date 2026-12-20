@@ -831,8 +831,13 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
   for (size_t i = 0; i < draws.size(); i++) {
     const OurDraw& g = draws[i];
     const ProgramInfo& program = g.program;
-    const scenery_lists::PartMaterialState m =
-        scenery_lists::PartMaterialStateOf(g.model, g.record);
+    scenery_lists::PartMaterialState m;
+    uint32_t offsets[8] = {};
+    if (g.own_offsets) {
+      scenery_lists::PartMaterialStateAndOffsets(g.model, g.record, m, offsets);
+    } else {
+      m = scenery_lists::PartMaterialStateOf(g.model, g.record);
+    }
     // The material block.
     std::array<Vec4, material::kSlots> mat{};
     auto put = [&](uint32_t slot, const uint32_t* words) {
@@ -852,8 +857,6 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     mat[material::kAlphaTest][0] = alpha_test ? float(at_key.alpha_func) : 7.0f;
     mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
     if (g.own_offsets) {
-      uint32_t offsets[8], thirds[4];
-      scenery_lists::PartMaterialOffsets(g.model, g.record, offsets, thirds);
       put(material::kOffsets01, offsets);
       put(material::kOffsets23, offsets + 4);
     }
@@ -1024,6 +1027,14 @@ struct PartMaterialMesh {
   // and +28, the record's +340 (the count) and +348 (the primitive type);
   // a skinned shape's kept indices are checked against them.
   uint32_t index_words[4] = {};
+  // Its program (MaterialProgram), kept with what ShaderHash keys its two
+  // hashes by: the shader objects and their microcode address and size
+  // words (PS +24, +64; VS +48, +600). 0 not looked up, 1 found, 2 none.
+  uint8_t program_state = 0;
+  uint32_t ps_object = 0, vs_object = 0;
+  uint32_t ps_words[2] = {}, vs_words[2] = {};
+  uint64_t ps_hash = 0, vs_hash = 0;
+  ProgramInfo program;
 };
 struct PartMesh {
   uint32_t mesh = 0;
@@ -1031,6 +1042,12 @@ struct PartMesh {
   uint32_t words[3][2] = {};  // the streams' headers' +24 and +28
   uint32_t declaration = 0;
   std::vector<PartMaterialMesh> materials;  // both groups', group 0's first
+  uint32_t group0_count = 0;  // group 1's first in `materials`
+  // The packet (draws::PacketSerial) a shape not skinned was last found
+  // current in: its other draws in the packet take it unchecked (a shape's
+  // streams and records change only as a model loads or is released,
+  // never between a frame's passes).
+  uint32_t checked_serial = UINT32_MAX;
   uint64_t used = 0;
   bool failed = false;
   bool skinned = false;  // `mesh` a frame mesh, made for each draw
@@ -1228,16 +1245,23 @@ uint32_t SkinnedFrameMesh(PartMesh& mesh, const SegmentStreams& in, uint32_t ver
 // SkinnedFrameMesh); its declaration's elements and its indices are kept
 // while its layout stays the same (SkinnedLayoutCurrent), the indices in a
 // made mesh with --scene_cars_share_skinned.
-const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
-  const auto shape = scenery_lists::PartShapeInfo(model, shape_index, 0);
-  const auto shape1 = scenery_lists::PartShapeInfo(model, shape_index, 1);
-  if (!shape || !shape1) {
+PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
+  PartMesh& mesh = g_part_meshes[{model, shape_index}];
+  const uint32_t serial = draws::PacketSerial();
+  if (!mesh.skinned && (mesh.mesh || mesh.failed) && mesh.checked_serial == serial) {
+    mesh.used = g_part_frame;
+    return mesh.mesh ? &mesh : nullptr;
+  }
+  scenery_lists::PartShape shapes_read[2];
+  if (!scenery_lists::PartShapeInfos(model, shape_index, shapes_read)) {
     return nullptr;
   }
-  PartMesh& mesh = g_part_meshes[{model, shape_index}];
+  const scenery_lists::PartShape* const shape = &shapes_read[0];
+  const scenery_lists::PartShape* const shape1 = &shapes_read[1];
   mesh.used = g_part_frame;
   if (!shape->skinned && !mesh.skinned && (mesh.mesh || mesh.failed) &&
       PartMeshCurrent(mesh, *shape, *shape1)) {
+    mesh.checked_serial = serial;
     return mesh.mesh ? &mesh : nullptr;
   }
   if (shape->skinned && mesh.skinned && SkinnedLayoutCurrent(mesh, *shape, *shape1)) {
@@ -1259,6 +1283,10 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   mesh.used = g_part_frame;
   mesh.skinned = shape->skinned;
   mesh.declaration = shape->declaration;
+  mesh.group0_count = uint32_t(std::max(shape->count, 0));
+  if (!mesh.skinned) {
+    mesh.checked_serial = serial;  // made (or failed) for this packet
+  }
   // Kept as failed (made again only when the shape changes).
   mesh.failed = true;
   SegmentStreams in;
@@ -1268,7 +1296,7 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   }
   std::vector<uint32_t> indices;
   uint32_t max_index = 0;
-  const scenery_lists::PartShape* shapes[2] = {&*shape, &*shape1};
+  const scenery_lists::PartShape* shapes[2] = {shape, shape1};
   for (const scenery_lists::PartShape* sh : shapes) {
     for (int32_t j = 0; j < sh->count; j++) {
       const uint32_t record = sh->first + 512 * uint32_t(j);
@@ -1325,21 +1353,73 @@ const PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
 
 std::vector<uint64_t> g_part_unknown_logged;
 
+// A material's program (its pixel shader's, with its vertex shader's
+// normalize), looked up again only when its shader objects or their
+// microcode words change (ShaderHash's key); null when it has none.
+const ProgramInfo* MaterialProgram(PartMaterialMesh& mm, const scenery_lists::PartMaterial& info) {
+  const uint32_t ps_object = info.pixel_shader, vs_object = info.vertex_shader;
+  uint32_t ps_words[2] = {}, vs_words[2] = {};
+  if (ps_object) {
+    ps_words[0] = guest::LoadU32(ps_object + 24);
+    ps_words[1] = guest::LoadU32(ps_object + 64);
+  }
+  if (vs_object) {
+    vs_words[0] = guest::LoadU32(vs_object + 48);
+    vs_words[1] = guest::LoadU32(vs_object + 600);
+  }
+  if (mm.program_state == 0 || mm.ps_object != ps_object || mm.vs_object != vs_object ||
+      std::memcmp(mm.ps_words, ps_words, sizeof(ps_words)) != 0 ||
+      std::memcmp(mm.vs_words, vs_words, sizeof(vs_words)) != 0) {
+    mm.ps_object = ps_object;
+    mm.vs_object = vs_object;
+    std::memcpy(mm.ps_words, ps_words, sizeof(ps_words));
+    std::memcpy(mm.vs_words, vs_words, sizeof(vs_words));
+    mm.ps_hash = ShaderHash(ps_object, 24, 64);
+    mm.vs_hash = ShaderHash(vs_object, 48, 600);
+    const auto p = ProgramFor(mm.ps_hash, Normalizes(mm.vs_hash));
+    mm.program_state = p && StagesTaken(*p) ? 1 : 2;
+    if (p) {
+      mm.program = *p;
+    }
+  }
+  return mm.program_state == 1 ? &mm.program : nullptr;
+}
+
+// The part PartReady last took (its mesh's node stays put until HandOver's
+// erase), for RecordPartGroup and RecordPartDepth in the same Model::Draw.
+struct Ready {
+  uint32_t model = 0, shape = 0;
+  PartMesh* mesh = nullptr;
+} g_ready;
+
+PartMesh& ReadyMesh(uint32_t model, uint32_t shape) {
+  if (g_ready.mesh && g_ready.model == model && g_ready.shape == shape) {
+    return *g_ready.mesh;
+  }
+  return g_part_meshes[{model, shape}];  // PartReady made it
+}
+
 }  // namespace
 
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count) {
-  const PartMesh* mesh = PartMeshFor(model, shape);
+  g_ready.mesh = nullptr;
+  PartMesh* mesh = PartMeshFor(model, shape);
   if (!mesh) {
     g_counts.no_mesh++;
     return false;
   }
   for (uint32_t gi = 0; gi < count; gi++) {
-    for (const scenery_lists::PartMaterialDraw& m : groups[gi].materials) {
-      const uint64_t ps = ShaderHash(m.info.pixel_shader, 24, 64);
-      const uint64_t vs = ShaderHash(m.info.vertex_shader, 48, 600);
-      const auto p = ProgramFor(ps, Normalizes(vs));
-      if (!p || !StagesTaken(*p) ||
-          (m.info.primitive_type != 4 && m.info.primitive_type != 6)) {
+    const size_t first = groups[gi].group == 1 ? mesh->group0_count : 0;
+    if (first + groups[gi].materials.size() > mesh->materials.size()) {
+      g_counts.no_mesh++;
+      return false;
+    }
+    for (size_t i = 0; i < groups[gi].materials.size(); i++) {
+      const scenery_lists::PartMaterialDraw& m = groups[gi].materials[i];
+      PartMaterialMesh& mm = mesh->materials[first + i];
+      const ProgramInfo* p = MaterialProgram(mm, m.info);
+      if (!p || (m.info.primitive_type != 4 && m.info.primitive_type != 6)) {
+        const uint64_t ps = mm.ps_hash, vs = mm.vs_hash;
         g_counts.no_program++;
         if (std::find(g_part_unknown_logged.begin(), g_part_unknown_logged.end(), ps) ==
             g_part_unknown_logged.end()) {
@@ -1353,18 +1433,15 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
       }
     }
   }
+  g_ready = {model, shape, mesh};
   return true;
 }
 
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
-  const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
+  const PartMesh& mesh = ReadyMesh(model, shape);
   // The group's materials' place in the mesh: group 1's after group 0's.
-  size_t first = 0;
-  if (group.group == 1) {
-    const auto shape0 = scenery_lists::PartShapeInfo(model, shape, 0);
-    first = shape0 ? size_t(std::max(shape0->count, 0)) : 0;
-  }
+  const size_t first = group.group == 1 ? mesh.group0_count : 0;
   std::vector<OurDraw> draws;
   draws.reserve(group.materials.size());
   for (size_t i = 0; i < group.materials.size(); i++) {
@@ -1378,8 +1455,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
-                            Normalizes(ShaderHash(m.info.vertex_shader, 48, 600)));
+    d.program = range.program;  // PartReady found it (MaterialProgram)
     d.model = model;
     d.record = m.record;
     std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
@@ -1398,7 +1474,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
 
 uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
-  const PartMesh& mesh = g_part_meshes[{model, shape}];  // PartReady made it
+  const PartMesh& mesh = ReadyMesh(model, shape);
   std::vector<OurDraw> draws;
   for (size_t i = 0; i < group.materials.size(); i++) {
     const scenery_lists::PartMaterialDraw& m = group.materials[i];
@@ -1413,8 +1489,7 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = *ProgramFor(ShaderHash(m.info.pixel_shader, 24, 64),
-                            Normalizes(ShaderHash(m.info.vertex_shader, 48, 600)));
+    d.program = range.program;  // PartReady found it (MaterialProgram)
     d.model = model;
     d.record = m.record;
     std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
@@ -1456,6 +1531,7 @@ void OnUseProjTex(uint32_t key, bool on) {
 }
 
 void HandOver() {
+  g_ready.mesh = nullptr;  // (the erase below may take its node)
   SortEvents();
   // A scene block made once for each distinct (lights, key): the events are
   // fixed during the hand-over, so a key resolves the same every time.

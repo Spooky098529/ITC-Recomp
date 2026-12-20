@@ -2044,9 +2044,8 @@ std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record) {
   return m;
 }
 
-std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group) {
-  ModelWords words(model);
-  const PlainShape sh(ShapeIn(words.shapes(), shape));
+namespace {
+std::optional<PartShape> PartShapeOf(const PlainShape& sh, int32_t group) {
   PartShape out;
   out.skinned = sh.skinned() == 1;
   out.types[0] = sh.stream0_type();
@@ -2072,12 +2071,31 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
   out.count = CountIn(sh, group);
   return out;
 }
+}  // namespace
 
-PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
+std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group) {
+  ModelWords words(model);
+  return PartShapeOf(PlainShape(ShapeIn(words.shapes(), shape)), group);
+}
+
+bool PartShapeInfos(uint32_t model, uint32_t shape, PartShape out[2]) {
+  ModelWords words(model);
+  const PlainShape sh(ShapeIn(words.shapes(), shape));
+  const auto first = PartShapeOf(sh, 0);
+  if (!first) {
+    return false;
+  }
+  out[0] = *first;
+  out[1] = *first;
+  out[1].first = FirstIn(sh, 1);
+  out[1].count = CountIn(sh, 1);
+  return true;
+}
+
+namespace {
+PartMaterialState MaterialStateOf(ModelWords& words, const PlainRecord& rec) {
   // As ModelRecordMaterialsChecked records them (its words, in the same
   // steps).
-  ModelWords words(model);
-  const PlainRecord rec(record);
   PartMaterialState out;
   rec.Words(0, 4, out.c13);
   uint32_t f[4];
@@ -2125,9 +2143,8 @@ PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
   return out;
 }
 
-void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
-  ModelWords words(model);
-  const PlainRecord rec(record);
+void MaterialOffsets(ModelWords& words, const PlainRecord& rec, uint32_t* offsets,
+                     uint32_t* thirds) {
   const uint32_t textures = std::min(std::max(int32_t(rec.texture_count()), 0), 4);
   for (uint32_t k = 0; k < 4; k++) {
     offsets[2 * k] = offsets[2 * k + 1] = 0;
@@ -2136,6 +2153,26 @@ void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uin
       MaterialColor(rec, words.float4_values(), k, &offsets[2 * k], thirds[k]);
     }
   }
+}
+}  // namespace
+
+PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
+  ModelWords words(model);
+  return MaterialStateOf(words, PlainRecord(record));
+}
+
+void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
+  ModelWords words(model);
+  MaterialOffsets(words, PlainRecord(record), offsets, thirds);
+}
+
+void PartMaterialStateAndOffsets(uint32_t model, uint32_t record, PartMaterialState& state,
+                                 uint32_t offsets[8]) {
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  state = MaterialStateOf(words, rec);
+  uint32_t thirds[4];
+  MaterialOffsets(words, rec, offsets, thirds);
 }
 
 uint32_t RecordSceneListMarker(uint32_t our_list) {

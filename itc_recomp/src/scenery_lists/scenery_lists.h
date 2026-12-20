@@ -326,6 +326,9 @@ struct PartShape {
   int32_t count = 0;
 };
 std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group);
+// Both groups' at once (out[0] group 0's, out[1] group 1's: the shape read
+// once); false where PartShapeInfo gives none.
+bool PartShapeInfos(uint32_t model, uint32_t shape, PartShape out[2]);
 // Our car draws (draws/cars/): what
 // ModelRecordMaterials sets from a part material's record, as it records
 // them: vertex c13, pixel c63-c67 (float bits, host order), render states
@@ -343,6 +346,10 @@ struct PartMaterialState {
 PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record);
 // Its offsets and textures' third floats now (offsets, thirds: 4 each).
 void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds);
+// PartMaterialStateOf and PartMaterialOffsets' offsets together (the
+// model's words and the record read once).
+void PartMaterialStateAndOffsets(uint32_t model, uint32_t record, PartMaterialState& state,
+                                 uint32_t offsets[8]);
 // A chunk of ours holding only `our_list` (draws::OpenList's number,
 // draws/draws.h), to hand to the render queue.
 uint32_t RecordSceneListMarker(uint32_t our_list);
