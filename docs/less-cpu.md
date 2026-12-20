@@ -507,6 +507,23 @@ are hand ports.
 8. **`volatile` on heap-path loads and stores** (`guest.h:227-342`) blocks
    merging of ~55k lifted accesses. Low; dropping it risks hoisting loads
    out of polling loops, so only with `lift.py` marking those sites.
+9. **Lead (2026-12-20, not measured): the 360's floating point kept where
+   only drawing uses the result.** An opinion from the profiles so far,
+   maybe 2-4% of the main thread in all:
+   - `base::Fma`: the 360's fused multiply-add, in software, since no build
+     targets FMA3 (1.0-1.8% of the main thread in the compat profiles).
+   - Float-mode (MXCSR) switches made per item instead of once per call, as
+     `ParticlesCRecord` did (`CPU: sprites` item 3). Probably a few more
+     such spots.
+   - The game's math library ports (`c_runtime::Pow`, `AtanReduced`):
+     about 0.5%.
+
+   Doing single-precision math in double, then rounding, is almost free on
+   x86. Keep all of it for game state: physics, AI, anything the attract
+   digest sees, so races play as the original and attract races repeat
+   (decided 2026-12-20). In rendering-only code, where rounding may change,
+   it's pure cost: find `Fma` and the math-library calls whose results only
+   feed drawing, and use plain host math there. Measure first.
 
 Clean: the dispatch table (open addressing, multiply-shift hash;
 `TryDirect` is a switch); import calls resolved once; logging checks the
