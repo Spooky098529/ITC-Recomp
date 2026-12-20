@@ -210,10 +210,11 @@ their own. Each is behind `DeltaTimeOn()`:
     the game's jitter and texture picks. The trail is a continuous streak
     whose front is on the light; a particle of age a sits a × (1 − speed) ×
     the motion a tick behind it, the original's length and spacing.
-  - Each emit stands for its share of a tick: its alpha byte is the
-    original's at its integer life (truncated as the original, which sums
-    to the same byte-ticks over a life) × s, with a fixed dither per
-    particle so the small bytes keep their mean. The blend is alpha over
+  - Each emit stands for its share of a tick: its alpha follows its
+    continuous age (the most, then down in a line over the fade's ticks),
+    so it changes every pass, scaled so a life sums to the 30 fps trail's
+    byte-ticks, × s, with a fixed dither per particle so the small bytes
+    keep their mean. The blend is alpha over
     (SrcAlpha / InvSrcAlpha, mode 1); with the trail's bytes of 1 to 4 a
     linear sum is within half a percent of the 30 fps trail's opacity. The
     size grows with the continuous age.
