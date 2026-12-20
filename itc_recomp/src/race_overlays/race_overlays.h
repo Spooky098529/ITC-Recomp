@@ -129,6 +129,12 @@ uint32_t Rand();
 // rand()'s result (the original leaves it in r3).
 float RandomRange(double low, double high, uint32_t* drawn = nullptr);
 
+// The same two on a seed of the caller's (the light trails' own generator
+// under --delta_time, light_trails.h): Rand's step and RandomRange's
+// roundings, `seed` advanced.
+uint32_t RandFrom(uint32_t& seed);
+float RandomRangeFrom(uint32_t& seed, double low, double high);
+
 }  // namespace race_overlays
 
 namespace race_overlays {

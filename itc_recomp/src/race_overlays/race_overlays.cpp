@@ -17,6 +17,8 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "memory/owner_fields.h"
+#include "frame_pacing/time_step.h"
+#include "race_overlays/light_trails.h"
 #include "race_overlays/updates.h"
 #include "sprites/sprites.h"
 #include "sprites/world_sprites.h"
@@ -504,12 +506,31 @@ namespace race_overlays {
 namespace {
 }  // namespace
 
+uint32_t RandFrom(uint32_t& seed) {
+  seed = uint32_t(int64_t(int32_t(seed)) * 1103515245 + 12345);
+  return (seed >> 16) & 0x7FFF;
+}
+
+namespace {
+float RangeOf(uint32_t r, double low, double high) {
+  const double range = double(float(high - low));
+  const double scale = double(G::rand_scale());
+  const double value = double(float(double(int64_t(int32_t(r)))));
+  const double scaled = double(float(range * value));
+  return float(base::Fma(scaled, scale, low));
+}
+}  // namespace
+
+float RandomRangeFrom(uint32_t& seed, double low, double high) {
+  return RangeOf(RandFrom(seed), low, high);
+}
+
 uint32_t Rand() {
   ITC_NATIVE_RUNNING("sub_82293568 rand");
-  const uint32_t seed =
-      uint32_t(int64_t(int32_t(G::rand_seed())) * 1103515245 + 12345);
+  uint32_t seed = G::rand_seed();
+  const uint32_t r = RandFrom(seed);
   G::set_rand_seed(seed);
-  return (seed >> 16) & 0x7FFF;
+  return r;
 }
 
 float RandomRange(double low, double high, uint32_t* drawn) {
@@ -518,11 +539,7 @@ float RandomRange(double low, double high, uint32_t* drawn) {
   if (drawn) {
     *drawn = r;
   }
-  const double range = double(float(high - low));
-  const double scale = double(G::rand_scale());
-  const double value = double(float(double(int64_t(int32_t(r)))));
-  const double scaled = double(float(range * value));
-  return float(base::Fma(scaled, scale, low));
+  return RangeOf(r, low, high);
 }
 
 }  // namespace race_overlays
@@ -1082,6 +1099,7 @@ bool ParticlesBEmit(uint32_t effect, uint32_t position, double a,
   const int32_t count = int32_t(b.count());
   const schema::OverlayParams table = b.params();
   if (!(capacity > count)) {
+    light_trails::NoteDeclined();
     *result = 0;
     return true;
   }
@@ -2776,6 +2794,7 @@ bool SmokeDeletingDestructor(uint32_t smoke, uint32_t flags) {
 
 void ParticlesBDestruct(uint32_t particles) {
   ITC_NATIVE_RUNNING("sub_8212BF88 ParticlesB::~ParticlesB");
+  light_trails::Erase(particles);
   schema::ParticlesB(particles).set_vtable(schema::ParticlesB::kVtable);
   for (int32_t i = 14; i >= 0; i--) {
     c_runtime::VectorDestruct(schema::ParticlesBEntry(schema::ParticlesB(particles)
@@ -2813,6 +2832,7 @@ void SmokeReset(uint32_t smoke) {
 
 void ParticlesBReset(uint32_t particles) {
   ITC_NATIVE_RUNNING("sub_8212BA98 ParticlesB::Reset");
+  light_trails::Clear(particles);
   const schema::ParticlesB self(particles);
   ApplyStores(particles, {{2768, '0'}, {2772, '0'}, {2776, '0'}, {2784, 'v'}, {2800, 'v'}});
   for (uint32_t i = 0; i < self.capacity(); i++) {
@@ -2976,6 +2996,11 @@ uint32_t ScaledWord(uint32_t address, double factor) {
 
 bool ParticlesBUpdate(uint32_t effect) {
   ITC_NATIVE_RUNNING("sub_8212B748 ParticlesB::Update");
+  // Delta time: the trail ages on every pass from its own ring
+  // (light_trails.h); this tick's update only noted.
+  if (frame_pacing::DeltaTimeOn() && light_trails::NoteAge(effect)) {
+    return true;
+  }
   const schema::ParticlesB self(effect);
   const schema::OverlayParams table = self.params();
   int32_t count = int32_t(self.count());
@@ -4041,6 +4066,13 @@ uint64_t ModelSpriteRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, 
 uint64_t ParticlesBRecord(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6,
                           uint64_t r7, uint64_t r8, double* f1_inout) {
   ITC_NATIVE_RUNNING("sub_8212BB20 ParticlesB::Record");
+  // Delta time: the trail's own ring drawn instead (light_trails.h).
+  if (frame_pacing::DeltaTimeOn()) {
+    uint64_t drawn = 0;
+    if (light_trails::Record(r1, r13, uint32_t(r3), uint32_t(r4), r6, r7, r8, f1_inout, &drawn)) {
+      return drawn;
+    }
+  }
   double f1 = *f1_inout;
   uint64_t r5 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
   double f0 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0,
@@ -4691,6 +4723,13 @@ bool UpdateParticlesB(uint32_t overlays, uint32_t frame) {
     SpeedKmh(view);
     VehicleFloat6252(view);
     const double factor = VehicleFloat6256(view);
+    // Delta time: the trail emits on every pass from its own ring
+    // (light_trails.h); this tick's emit only noted (no game rand drawn).
+    if (frame_pacing::DeltaTimeOn()) {
+      light_trails::NoteEmit(effect, overlays, i, factor);
+      ParticlesBSetPosition(effect, frame + 80);
+      continue;
+    }
     uint32_t result = 0;
     double sine = factor;
     ParticlesBEmit(effect, frame + 80, factor, &result, &sine);
