@@ -363,6 +363,10 @@ uint32_t RecordSceneListMarker(uint32_t our_list);
 // describe (more than 4 textures, a shared pair that sets none).
 void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]);
 void SceneLightsValues(float out[252]);
+// SceneLightsValues' values, computed again only when the guest bytes they
+// come from change (compared with the last call's copy of them): valid
+// until the next call; game thread only.
+const float* SceneLightsValuesCached();
 struct PartMaterialDraw {
   uint32_t record = 0;
   PartMaterial info;
@@ -371,9 +375,10 @@ struct PartMaterialDraw {
   bool sets_sampler6 = false;
   uint32_t environment = 0;
 };
-std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
-                                                               uint32_t frame, uint32_t model,
-                                                               uint32_t shape, int32_t group);
+// Into `out` (cleared first, its memory kept); false where it can't
+// describe a material (`out` then partly filled).
+bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
+                       int32_t group, std::vector<PartMaterialDraw>& out);
 
 // PointList::Draw's frame.
 constexpr uint32_t kPointListDrawFrame = 464;

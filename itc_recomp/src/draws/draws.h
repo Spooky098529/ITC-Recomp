@@ -235,7 +235,17 @@ struct Packet {
   // Each chunk's lists (chunk n at n - 1), and the places they were given.
   std::vector<std::vector<uint32_t>> chunks;
   std::vector<Place> places;
+  // Lists and chunks of earlier frames, emptied with their memory kept,
+  // for OpenList and NewChunk to take again (no allocation a list once
+  // the packets have warmed up).
+  std::vector<List> spare_lists;
+  std::vector<std::vector<uint32_t>> spare_chunks;
   void Clear() {
+    // (In reverse, so the next frame's first takes this one's first.)
+    for (auto c = chunks.rbegin(); c != chunks.rend(); ++c) {
+      c->clear();
+      spare_chunks.push_back(std::move(*c));
+    }
     chunks.clear();
     places.clear();
     bytes.clear();
@@ -244,6 +254,11 @@ struct Packet {
     frame_meshes.clear();
     mesh_updates.clear();
     destroyed_meshes.clear();
+    for (auto l = lists.rbegin(); l != lists.rend(); ++l) {
+      l->draws.clear();
+      l->ops.clear();
+      spare_lists.push_back(std::move(*l));
+    }
     lists.clear();
   }
 };
@@ -272,6 +287,12 @@ uint32_t PacketSerial();
 // A list in this frame's packet, its number for the marker.
 uint32_t OpenList(Target target);
 void Add(uint32_t list, const Draw& draw);
+// A new draw at the end of `list` (value-initialized, as `Draw d{}`), to
+// fill in place; valid until the list is added to again. An invalid list
+// gives a scratch draw that isn't drawn.
+Draw& AddDraw(uint32_t list);
+// Room for `count` more draws in `list`.
+void ReserveDraws(uint32_t list, size_t count);
 // A pass list's next op (PassOp; draws/frame/frame.h builds them).
 void AddOp(uint32_t list, const PassOp& op);
 // A draw already added to this frame's packet, to finish values known only

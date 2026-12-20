@@ -225,7 +225,13 @@ uint32_t FrameMesh(std::span<const uint8_t> vertices, uint32_t stride,
 
 uint32_t OpenList(Target target) {
   Packet& p = Open();
-  p.lists.push_back({target, {}});
+  if (!p.spare_lists.empty()) {
+    p.lists.push_back(std::move(p.spare_lists.back()));
+    p.spare_lists.pop_back();
+    p.lists.back().target = target;
+  } else {
+    p.lists.push_back({target, {}});
+  }
   return uint32_t(p.lists.size() - 1);
 }
 
@@ -233,6 +239,24 @@ void Add(uint32_t list, const Draw& draw) {
   Packet& p = Open();
   if (list < p.lists.size()) {
     p.lists[list].draws.push_back(draw);
+  }
+}
+
+Draw& AddDraw(uint32_t list) {
+  Packet& p = Open();
+  if (list < p.lists.size()) {
+    return p.lists[list].draws.emplace_back();
+  }
+  static Draw scratch;
+  scratch = Draw{};
+  return scratch;
+}
+
+void ReserveDraws(uint32_t list, size_t count) {
+  Packet& p = Open();
+  if (list < p.lists.size()) {
+    std::vector<Draw>& draws = p.lists[list].draws;
+    draws.reserve(draws.size() + count);
   }
 }
 
@@ -258,7 +282,13 @@ uint32_t g_open_chunk_serial = 0;
 
 uint32_t NewChunk(std::initializer_list<uint32_t> lists) {
   Packet& p = Open();
-  p.chunks.emplace_back(lists);
+  if (!p.spare_chunks.empty()) {
+    p.chunks.push_back(std::move(p.spare_chunks.back()));
+    p.spare_chunks.pop_back();
+    p.chunks.back().assign(lists.begin(), lists.end());
+  } else {
+    p.chunks.emplace_back(lists);
+  }
   return uint32_t(p.chunks.size());
 }
 

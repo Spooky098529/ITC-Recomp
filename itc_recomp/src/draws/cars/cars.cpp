@@ -796,6 +796,10 @@ struct OurDraw {
 // records them; before any, the scene's global.
 uint32_t g_environment_left = 0;
 
+// RecordPartGroup's and RecordPartDepth's draws, kept between calls (game
+// thread; RecordList only reads them).
+std::vector<OurDraw> g_our_draws;
+
 // The index in g_lights_sets of `lights` (SceneLightsValues' first 63
 // slots; slots 5-62 black with --scene_cars_draws_black), added unless the
 // last set holds the same.
@@ -826,6 +830,7 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
   const uint32_t object_block = g_object_blocks.Take(object, object::kSentSlots * 4);
 
   const uint32_t list = draws::OpenList(draws::Target::kAny);
+  draws::ReserveDraws(list, draws.size());
   using G = schema::SceneryListsGlobals;
   const KeyState at_key = StateAtKey(key);
   for (size_t i = 0; i < draws.size(); i++) {
@@ -868,7 +873,8 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     }
     const uint32_t material_block = g_material_blocks.Take(mat[0].data(), mat.size() * 4);
 
-    draws::Draw d{};
+    // Built in place in the list (nothing else adds to it meanwhile).
+    draws::Draw& d = draws::AddDraw(list);
     d.program = draws::Program::kCars;
     d.variant = program.variant;
     const uint32_t cull = g.depth ? m.record_cull : m.cull;
@@ -961,7 +967,6 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
         g_shadow_bindings.push_back({uint32_t(i), b});
       }
     }
-    draws::Add(list, d);
   }
   Pending& pending = g_pending.emplace_back();
   pending.list = list;
@@ -1442,8 +1447,8 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
   const PartMesh& mesh = ReadyMesh(model, shape);
   // The group's materials' place in the mesh: group 1's after group 0's.
   const size_t first = group.group == 1 ? mesh.group0_count : 0;
-  std::vector<OurDraw> draws;
-  draws.reserve(group.materials.size());
+  std::vector<OurDraw>& draws = g_our_draws;
+  draws.clear();
   for (size_t i = 0; i < group.materials.size(); i++) {
     const scenery_lists::PartMaterialDraw& m = group.materials[i];
     const PartMaterialMesh& range = mesh.materials[first + i];
@@ -1475,7 +1480,8 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
 uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
   const PartMesh& mesh = ReadyMesh(model, shape);
-  std::vector<OurDraw> draws;
+  std::vector<OurDraw>& draws = g_our_draws;
+  draws.clear();
   for (size_t i = 0; i < group.materials.size(); i++) {
     const scenery_lists::PartMaterialDraw& m = group.materials[i];
     const PartMaterialMesh& range = mesh.materials[i];  // group 0's come first

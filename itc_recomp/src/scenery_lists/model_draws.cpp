@@ -1730,6 +1730,16 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
   draws::cars::PartGroup ours[2];
   uint32_t ours_count = 0;
   const uint32_t keys[2] = {G::group0_key_address(), G::group1_key_address()};
+  // The groups' materials in kept vectors (game thread; vectors of their
+  // own should a guest call inside ever draw another shape this way).
+  static std::vector<PartMaterialDraw> kept[2];
+  static int users = 0;
+  struct Use {
+    Use() { ++users; }
+    ~Use() { --users; }
+  } use;
+  std::vector<PartMaterialDraw> nested[2];
+  std::vector<PartMaterialDraw>* materials = users == 1 ? kept : nested;
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
@@ -1737,20 +1747,18 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
       continue;
     }
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    auto materials = PartMaterialDraws(calls, record_frame, model, shape, g);
-    if (!materials) {
+    if (!PartMaterialDraws(calls, record_frame, model, shape, g, materials[g])) {
       return std::nullopt;
     }
-    groups[g].materials = std::move(*materials);
+    groups[g].materials = materials[g];
     ours[ours_count++] = groups[g];
   }
   if (ours_count == 0 || !draws::cars::PartReady(model, shape, ours, ours_count)) {
     return std::nullopt;
   }
   float object[36];
-  float lights[252];
   ObjectValues(view_projection, world, object);
-  SceneLightsValues(lights);
+  const float* const lights = SceneLightsValuesCached();
   const double depth = double(object[14]);  // the recorded constants' +72
   const bool negate[2] = {true, false};
   const uint32_t lrs[2] = {0x82596C38, 0x82596CA8};
@@ -2351,6 +2359,59 @@ void SceneLightsValues(float out[252]) {
   }
 }
 
+const float* SceneLightsValuesCached() {
+  // Every guest range SceneLightsValues reads (keep in step with it).
+  struct Source {
+    uint32_t address, size;
+  };
+  const Source sources[] = {
+      {G::view_address(), 64},
+      {G::camera_position_address(), 16},
+      {G::light_directions_address(), 48},
+      {G::headlight_eyes_address(), 128},
+      {G::headlight_shapes_address(), 128},
+      {G::headlight_directions_address(), 128},
+      {G::headlight_extras_address(), 128},
+      {G::projector_origin_address(), 12},
+      {G::one_address(), 4},
+      {G::projector_rows_a_address(), 48},
+      {G::projector_rows_b_address(), 48},
+      {G::headlight_colors_a_address(), 128},
+      {G::headlight_colors_b_address(), 128},
+  };
+  constexpr size_t kBytes = 64 + 16 + 48 + 4 * 128 + 12 + 4 + 48 + 48 + 2 * 128;
+  static float values[252];
+  static uint8_t saved[kBytes];
+  static bool valid = false;
+  const uint8_t* at[std::size(sources)];
+  bool same = valid;
+  size_t offset = 0;
+  for (size_t i = 0; i < std::size(sources); i++) {
+    at[i] = guest::PlainRange(sources[i].address, sources[i].size);
+    if (!at[i]) {
+      // Not plain memory (none in play): computed every time.
+      valid = false;
+      SceneLightsValues(values);
+      return values;
+    }
+    if (same && std::memcmp(saved + offset, at[i], sources[i].size) != 0) {
+      same = false;
+    }
+    offset += sources[i].size;
+  }
+  if (same) {
+    return values;
+  }
+  offset = 0;
+  for (size_t i = 0; i < std::size(sources); i++) {
+    std::memcpy(saved + offset, at[i], sources[i].size);
+    offset += sources[i].size;
+  }
+  valid = true;
+  SceneLightsValues(values);
+  return values;
+}
+
 namespace {
 // The textures the last car material set (PartMaterialDraws), for a material
 // that sets none (a shared pair other than 1000-1004).
@@ -2361,15 +2422,14 @@ struct PartTexturesLeft {
 PartTexturesLeft g_part_textures_left;
 }  // namespace
 
-std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
-                                                               uint32_t frame, uint32_t model,
-                                                               uint32_t shape, int32_t group) {
+bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
+                       int32_t group, std::vector<PartMaterialDraw>& out) {
+  out.clear();
   ModelWords words(model);
   const PlainShape sh(ShapeIn(words.shapes(), shape));
   const int32_t count = CountIn(sh, group);
-  std::vector<PartMaterialDraw> out;
   if (count <= 0) {
-    return out;
+    return true;
   }
   ProviderSlots slots(calls, frame, [] {});
   uint32_t material = FirstIn(sh, group);
@@ -2380,7 +2440,7 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
     d.info = *PartMaterialInfo(model, material);
     const int32_t textures = int32_t(rec.texture_count());
     if (textures > 4) {
-      return std::nullopt;
+      return false;
     }
     // The textures as RecordMaterialTextures sets them (stages 0-3).
     auto provider = [&](uint32_t k, uint32_t lr) {
@@ -2476,7 +2536,7 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
       d.environment = texture;
     }
   }
-  return out;
+  return true;
 }
 
 }  // namespace scenery_lists

@@ -181,6 +181,16 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   // model's shapes don't change during its draw.
   const uint32_t counts[2] = {models::MaterialCount(model, shape, 0),
                               models::MaterialCount(model, shape, 1)};
+  // The groups' materials in kept vectors (game thread; vectors of their
+  // own should a guest call inside ever draw another part).
+  static std::vector<sl::PartMaterialDraw> kept[2];
+  static int users = 0;
+  struct Use {
+    Use() { ++users; }
+    ~Use() { --users; }
+  } use;
+  std::vector<sl::PartMaterialDraw> nested[2];
+  std::vector<sl::PartMaterialDraw>* materials = users == 1 ? kept : nested;
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
@@ -188,11 +198,10 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
       continue;
     }
     Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
-    auto materials = sl::PartMaterialDraws(calls.draw, record_frame, model, shape, g);
-    if (!materials) {
+    if (!sl::PartMaterialDraws(calls.draw, record_frame, model, shape, g, materials[g])) {
       return NotDrawn(model, shape, "a material's textures can't be had without recording");
     }
-    groups[g].materials = std::move(*materials);
+    groups[g].materials = materials[g];
     ours[ours_count++] = groups[g];
   }
   if (ours_count == 0) {
@@ -203,9 +212,8 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
     return NotDrawn(model, shape, "no program or mesh of ours (draws/cars: PartReady)");
   }
   float object[36];
-  float lights[252];
   sl::ObjectValues(view_projection, world, object);
-  sl::SceneLightsValues(lights);
+  const float* const lights = sl::SceneLightsValuesCached();
   const double depth = double(object[14]);  // the recorded constants' +72
   // Our list's chunk, handed to the render queue at `key` with the entry's
   // depth.
