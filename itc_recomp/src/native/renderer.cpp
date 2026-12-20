@@ -443,6 +443,7 @@ bool Renderer::Init() {
     options.vsync = ITC_FLAG(vsync);
     options.log_present_timing = ITC_FLAG(log_present_timing);
     options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
+    options.windowed_size = WindowSize();
     auto d3d11 = std::make_unique<gpu::d3d11::Backend>(options);
     if (ITC_FLAG(d3d11_submit_thread)) {
       backend_ = std::make_unique<gpu::d3d11::SubmitThread>(std::move(d3d11));
