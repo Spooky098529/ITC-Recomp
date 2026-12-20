@@ -16,21 +16,22 @@ the GLSL by hand, without running the generators (`docs/shaders.md`).
 
 Small, local fixes with a likely payoff:
 
-- The lit course shader's light-space reads behind the uniform branch (GPU 1).
+- The lit course shader's light-space reads behind the uniform branch (GPU 1; done).
 - D3D11's `WaitQuery` sleeping 15 ms on Windows 10 and 11 (D3D11 1).
-- D3D11's per-draw vertex-info update nobody reads (D3D11 2).
+- D3D11's per-draw vertex-info update nobody reads (D3D11 2; done).
 - SDL's 1 ms gamepad polling (Threads 3; done).
 - `ITC_NATIVE_RUNNING`'s `thread_local` read (Runtime 2; done).
 
 Larger structural wins:
 
-- A persistent ring for frame meshes and staging (Renderer CPU 1).
+- A persistent ring for frame meshes and staging (Renderer CPU 1; done).
 - Vulkan barriers by layout instead of full drains (Vulkan 1).
 - Events woken per object instead of `notify_all` (Threads 1; done).
 
 ## GPU: shaders
 
-1. **The lit course shader reads 24 textures per pixel when projection is
+1. **Done (2026-12-20): the shadow and projector reads at level 0 inside `if (projected)`, the mask moved into the branch (`docs/less-gpu.md`, Shaders 1).**
+   **The lit course shader reads 24 textures per pixel when projection is
    off (checked).** High impact, high confidence.
    `native/glsl/scene/course_lit_projected.frag:171-178` runs 16 shadow
    taps, 4 mask reads and 2 projector reads outside any branch "so their
@@ -41,7 +42,8 @@ Larger structural wins:
    The HLSL `k_hlsl_scene_lit_projected_ps_*` has the same unconditional
    loops. Fix: copy the bump shader's pattern. Runs per pixel of every lit
    course surface, every course pass.
-2. **The car shadow taps run whether or not projection is on.** Medium,
+2. **Done (2026-12-20): the taps behind the uniform branch in `car_ps_25`, `27`, `28` and `29` (`docs/less-gpu.md`, Shaders 2); the comparison sampler idea is still open.**
+   **The car shadow taps run whether or not projection is on.** Medium,
    high confidence. `cars/lit.frag:384`: `float taps = shadow_taps(v_shadow);
    if (UseProjTex) shadow = taps;` makes 16 implicit-LOD reads per pixel;
    the same in the HLSL `shadow_taps` (`generated_scene_cars_hlsl.h:5520,
@@ -58,7 +60,8 @@ Larger structural wins:
    every overdrawn pixel runs in full. Fix: the CPU knows the function per
    draw (`draws/course_draws.cpp:196` writes 7 when the test is off); pick a
    no-discard variant (or a specialization constant) then.
-4. **The shadow depth pass discards on a per-draw value.** Medium, high
+4. **Done (2026-12-20): the test on the CPU, no pixel shader for the depth-only passes (`docs/less-gpu.md`, Shaders 5).**
+   **The shadow depth pass discards on a per-draw value.** Medium, high
    confidence. `scene/shadows/depth.frag` compares two uniforms
    (`weight.a >= alphaRef`), so a whole draw passes or fails, but the
    discard still turns off early depth and depth-only fast paths. Fix: decide
@@ -71,7 +74,8 @@ Larger structural wins:
    nothing reads the surface between them. The first is 16 taps of the
    full-resolution frame per quarter pixel, wasted. Fix: record only the
    second, after checking what the original does (`generated/`).
-6. **The 3D view goes through two full-screen passes.** Medium-low, medium
+6. **Done (2026-12-20): resolved straight into the frame, the rect copy dropped (`kResolveIntoFrame`; `docs/less-gpu.md`, Targets 3). The resolve is still a shader draw.**
+   **The 3D view goes through two full-screen passes.** Medium-low, medium
    confidence. The 2x MSAA view goes through the shader resolve
    (`resolve.frag`) and then a `kRect` post draw copies it one to one. With
    scale 1 and no swap or clamp, a hardware resolve (`vkCmdResolveImage`,
@@ -155,7 +159,8 @@ whole constant array per draw. Half precision isn't worth it (Fermi ignores
    `backend.cpp:1002,1139`. Slow on Windows, and it counts against
    `maxMemoryAllocationCount` (4096 on some drivers). Fix: suballocate from
    large blocks.
-8. **The frame is copied twice at the end.** GPU low (more at 4K). Front
+8. **Done (2026-12-20): the frame shown from its own target, the shown image only when needed (`docs/less-gpu.md`, Targets 2).**
+   **The frame is copied twice at the end.** GPU low (more at 4K). Front
    target to the shown RGBA16F image (`passes.cpp:1211-1255`), then a blit
    to the swapchain (`backend.cpp:783`). Without gamma or a dump, blit the
    front target straight to the swapchain.
@@ -191,7 +196,8 @@ cached on disk.
    15.6 ms. Runs once a frame on the submit thread's `BeginFrame`. Fix: wait
    on a high-resolution waitable timer as `time_step.cpp` does, or yield.
    Check first whether SDL raises the timer resolution.
-2. **The b4 vertex-info buffer is updated per draw and no scene shader reads
+2. **Done (2026-12-20): b4 written only for shaders that read it (0 writes a frame in a race, ~390 before; `docs/less-gpu.md`, D3D11 5).**
+   **The b4 vertex-info buffer is updated per draw and no scene shader reads
    it (checked).** Medium-high, high confidence.
    `backend.cpp:2592-2598`, `2675-2681`, `3059-3064`: `UpdateSubresource`
    whenever the base vertex or first instance changes, and own passes reset
@@ -199,7 +205,8 @@ cached on disk.
    flag at `CreateShader` when the HLSL declares `SPIRV_Cross_VertexInfo`;
    update and bind b4 only then. The log's "vertex info updates" count shows
    how often.
-3. **Swizzled copies are redrawn whole.** Medium-high while streaming, per
+3. **Partly done (2026-12-20): the depth (RRRR) and RG16F views are plain views now, no copy; the red/blue copies are left, about 2 a frame (`docs/less-gpu.md`, D3D11 1 and 2). Per-layer generations not done.**
+   **Swizzled copies are redrawn whole.** Medium-high while streaming, per
    frame for handed targets; medium confidence. `RefreshSwizzle`
    (`backend.cpp:2981-3023`) runs `BeginOwnPass`/`EndOwnPass` for every
    level and layer, and `generation` is per image (`backend.h:352`). One- and
@@ -232,7 +239,8 @@ cached on disk.
    `SubmitThread::WriteStream` still walks every chunk looking for stream
    uploads (`submit_thread.cpp:340-382`). Remove them, or skip the scan when
    there's no stream arena. Low.
-9. Small: `SetViewport`/`SetScissor` call `RS*` even when equal
+9. **Partly done (2026-12-20): unchanged viewports and scissors skipped (~635 of 646 a frame), and `EndFrame` clears only the bars (`docs/less-gpu.md`, D3D11 6 and Targets 2).**
+   Small: `SetViewport`/`SetScissor` call `RS*` even when equal
    (`:2405-2419`); `CopyImageLayer` does two `QueryInterface` and two
    `GetDesc` per call in release (`:2749-2773`); the rasterizer lookup uses
    `std::hash` per pipeline change (`:2518`); `EndFrame` clears the whole back
@@ -245,7 +253,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
 
 ## CPU: renderer core and draw preparation
 
-1. **Frame meshes and mesh updates: two new GPU buffers per packet and four
+1. **Done (2026-12-20): frame meshes in a kept ring (`docs/less-gpu.md`, Draws 5). D3D11 still copies from the staging ring with `UpdateSubresource`; a DYNAMIC no-overwrite ring would need backend work.**
+   **Frame meshes and mesh updates: two new GPU buffers per packet and four
    copies of every byte (checked).** High, high confidence on the mechanism.
    `native/scene_draws.cpp:315-358,436-455` (`BeginPacket`) creates a
    device-local frame-mesh buffer and a host-visible staging buffer per
@@ -317,7 +326,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
    `model_draws.cpp:2275`) and `ObjectValues` per part
    (`car_draw/car_draw.cpp:204-205`, `model_draws.cpp:1752-1753`). Cache per
    packet.
-9. **Skinned car parts.** Low-medium, medium confidence. Each part is
+9. **Partly done (2026-12-20): skinned shapes converted once a frame per distinct result and shared by the passes, their indices in a kept mesh (`docs/less-gpu.md`, Draws 5). The repeated lookups and per-call vectors are left.**
+   **Skinned car parts.** Low-medium, medium confidence. Each part is
    converted again into a `FrameMesh` per draw (`cars.cpp:1115-1126`), and a
    part can be drawn by both `RecordPartGroup` and `RecordPartDepth` (cache
    per packet if both see the same morph output). Per part, `PartShapeInfo`
