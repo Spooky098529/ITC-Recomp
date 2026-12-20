@@ -20,6 +20,15 @@ ITC_FLAG_BOOL(log_fps, false, "ITC", "Log frames and game ticks per second");
 ITC_FLAG_BOOL(delta_time, false, "ITC",
               "Experimental: the race simulation stepped by each frame's time (GetTimeDelta) "
               "instead of a fixed 1/30 s (docs/archived_docs/delta-time.md)");
+ITC_FLAG_BOOL(smooth_delta, true, "ITC",
+              "With --delta_time: each pass steps the simulation by the recent frames' "
+              "average time plus a share of what it owes, so an uneven frame is spread over "
+              "the next few instead of moving everything at once (docs/delta-time.md)");
+
+ITC_FLAG_INT32(debug_stall_ms, 0, "ITC",
+               "Testing: sleep this many ms in every --debug_stall_every'th pass (0: off), "
+               "to reproduce a slow PC's uneven frames");
+ITC_FLAG_INT32(debug_stall_every, 20, "ITC", "Testing: the passes between --debug_stall_ms's");
 
 namespace frame_pacing {
 
@@ -46,6 +55,31 @@ Clock::duration g_acc = kTickPeriod;
 Clock::time_point g_acc_time{};
 Clock::time_point g_pass_start{};  // the last pass's start (after its sleep)
 float g_delta = kFixedDelta, g_scale = 1.0f;
+
+// --smooth_delta: the passes' recent interval (an exponential average of the
+// real time between pass starts, each capped at kMaxDelta), and the share of
+// what's owed beyond it a pass pays. A long frame's time then reaches the
+// simulation over the next few passes (the owed part shrinks by about a
+// quarter a pass) instead of all at once, and a late tick's catch-up the
+// same way. The handed-out deltas never pass the clock's target, so the
+// simulation still never gains on the ticks; what's owed beyond kMaxDelta is
+// dropped, as without the flag.
+constexpr double kSmoothAverage = 0.1, kSmoothCatchUp = 0.25;
+double g_smooth_interval = 0.0;  // 0: no interval measured yet
+
+double SmoothedDelta(double pending, Clock::time_point start) {
+  if (g_pass_start != Clock::time_point{}) {
+    const double interval = std::min(
+        std::chrono::duration<double>(start - g_pass_start).count(), kMaxDelta);
+    g_smooth_interval = g_smooth_interval == 0.0
+                            ? interval
+                            : g_smooth_interval + kSmoothAverage * (interval - g_smooth_interval);
+  }
+  if (g_smooth_interval == 0.0 || pending <= g_smooth_interval) {
+    return pending;
+  }
+  return g_smooth_interval + kSmoothCatchUp * (pending - g_smooth_interval);
+}
 
 // For --log_fps.
 Clock::time_point g_last_log{};
@@ -197,8 +231,25 @@ void TimeStep_StartPass(bool logic_pass) {
       }
       const Clock::duration target =
           g_logic_time + std::clamp(g_acc, Clock::duration::zero(), kTickPeriod);
-      const double pending = std::chrono::duration<double>(target - g_sim_time).count();
-      if (pending < kMinDelta) {
+      double pending = std::chrono::duration<double>(target - g_sim_time).count();
+      if (ITC_FLAG(smooth_delta)) {
+        // Owed beyond the ceiling: dropped (the race slows, as below 30 fps
+        // without the flag), so what's carried stays under two ticks.
+        if (pending > kMaxDelta) {
+          g_sim_time = target - std::chrono::duration_cast<Clock::duration>(
+                                    std::chrono::duration<double>(kMaxDelta));
+          pending = std::chrono::duration<double>(target - g_sim_time).count();
+        }
+        const double delta = SmoothedDelta(pending, start);
+        if (delta < kMinDelta) {
+          g_delta = 0.0f;  // banked
+        } else {
+          g_delta = float(delta);
+          g_sim_time += std::chrono::duration_cast<Clock::duration>(
+              std::chrono::duration<double>(double(g_delta)));
+          g_sim_time = std::min(g_sim_time, target);
+        }
+      } else if (pending < kMinDelta) {
         g_delta = 0.0f;  // banked (or, after a dropped backlog, nothing due)
       } else {
         g_delta = float(std::min(pending, kMaxDelta));
@@ -215,6 +266,11 @@ void TimeStep_StartPass(bool logic_pass) {
   g_pass_start = start;
   g_frames++;
   LogRates(start);
+  static uint64_t stall_count = 0;
+  if (ITC_FLAG(debug_stall_ms) > 0 && ITC_FLAG(debug_stall_every) > 0 &&
+      ++stall_count % uint64_t(ITC_FLAG(debug_stall_every)) == 0) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(ITC_FLAG(debug_stall_ms)));
+  }
 }
 
 void TimeStep_RestartForReplay() {
@@ -228,6 +284,7 @@ void TimeStep_RestartForReplay() {
   g_acc = kTickPeriod;
   g_acc_time = Clock::now();
   g_sim_time = g_logic_time;
+  g_smooth_interval = 0.0;
   g_delta = kFixedDelta;
   g_scale = 1.0f;
 }
