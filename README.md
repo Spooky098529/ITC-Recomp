@@ -12,14 +12,15 @@ Uses AI assistance (Claude Code).
 - **Native Vulkan and Direct3D 11 renderers.** The game is drawn with
   Vulkan, or with Direct3D 11 on Windows
 - **Unlocked FPS** The game's engine has been reworked to support framerates above 30fps
-- **Broad Hardware Support** Runs on PCs from around 2010 and up + ARM
+- **Broad Hardware Support** Runs on PCs from around 2006 and up (Windows Vista
+  and Direct3D 10-class GPUs included) + ARM
 
 ## Requirements
 
-- Linux, or Windows 7 or newer on a 64-bit x86
-  CPU. Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
+- Linux, or Windows Vista or newer on a 64-bit x86
+  CPU (Vista: SP2 with the Platform Update, `renderer = "d3d11"`). Linux needs SSE4.2 (most CPUs from 2009 on); on Windows, CPUs
   without it (eg. Athlon II, Phenom II, Core 2)
-  can run `win-amd64-compat` zip, which only requires SSE3 but lacks some speedups offered by newer instruction sets.
+  can run `win-amd64-compat` zip (the one for Vista), which only requires SSE3 but lacks some speedups offered by newer instruction sets.
 - A GPU and driver supporting Vulkan 1.3 or newer with up-to-date drivers is recommended, that should include for example:
   - NVIDIA GeForce GTX 750 Ti, GTX 900 series or newer
   - AMD Radeon RX 400 series or newer
@@ -29,7 +30,7 @@ Uses AI assistance (Claude Code).
   On Windows, Direct3D 11 (`renderer = "d3d11"`) also runs on older GPUs
   without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series, and
   Direct3D 10-class GPUs (GeForce 8 to 200 series, Radeon HD 2000 to
-  4000; untested on real hardware, no MSAA on Direct3D 10.0 GPUs).
+  4000; no MSAA on Direct3D 10.0 GPUs).
 - Your own copy of the game, extracted from a backup.
 
 ## Install
@@ -62,11 +63,16 @@ again.
 | `exclusive_fullscreen` | In fullscreen, switches the screen's display mode instead (`false` by default). |
 | `capture_mouse` | Hides the mouse cursor and keeps it in the window (`false` by default). |
 | `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
+| `d3d11_submit_thread` | Direct3D 11's calls on a thread of their own (`true` by default); on a 2-core CPU try `false`. |
 | `motion_blur` | The game's blur of the picture at speed (`true` by default). |
 | `hdr` | The 3D view drawn in floating point, as the game does (`true` by default); off is lighter on the GPU. |
+| `light_trails`, `car_light_trails`, `light_bloom` | The smear behind bright lights, the red trails behind the cars' lights, and the glow around lights (all `true` by default). |
 | `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
 | `texture_filtering` | The course's and the cars' textures: `"game"` (2x anisotropic on the course, trilinear on the cars), `"bilinear"`, `"trilinear"`, or anisotropic `"2x"`, `"4x"`, `"8x"` or `"16x"` (the default). |
+| `texture_quality` | `"high"` (the default), `"medium"` or `"low"`: smaller textures for less video memory. |
+| `shadow_resolution`, `reflection_resolution` | The shadows' and the reflections' resolution: `"default"` (matches the screen), or a scale such as `"0.5x"` or `"2x"`. |
 | `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
+| `reflection_rate` | With Unlock FPS, the car reflections drawn every frame (`"full"`, the default) or 30 times a second (`"reduced"`, lighter). |
 | `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
 | `filter_ui_sprites`, `ui_sprite_filter` | Filters the HUD's and menus' 2D elements above 720p (`true`, `"bilinear"` by default; also `"sharp_bilinear"` or `"bicubic"`). |
 | `replay_filters` | The attract mode's and replays' color filters (`true` by default). |
@@ -76,7 +82,7 @@ again.
 | `still_parked_rims` | Draws the parking areas' parked cars' rims still instead of motion-blurred (`false` by default: the game's own look). |
 | `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
 | `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
-| `log_level` | `"off"`, or `"info"` to write logs to `logs/`. |
+| `log_level` | `"off"`, or `"info"` to write logs to `logs/` (also `"warn"` and `"debug"`). |
 
 The keyboard's key bindings are in the file's `[keyboard_menu]` (menus)
 and `[keyboard_race]` (racing) sections, named for the game's actions, and
