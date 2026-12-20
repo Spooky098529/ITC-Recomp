@@ -150,6 +150,26 @@ texture_quality = "high"
 car_reflections = true
 hud_mirror = true
 
+# Resolution of the shadows and of the reflections and mirror. Read when the
+# game starts.
+#   "default"  the screen's: the game's sizes times the resolution's scale
+#              over 720p (1.5x at 1080p, 2x at 1440p, 3x at 4K)
+#   "1x"       the Xbox 360's sizes (what "default" is at 720p)
+#   "0.5x", "1.5x", "2x", "3x", "4x" (or any positive number) that many
+#              times the game's sizes: higher is sharper and costs more GPU
+#              time and memory
+#   shadow_resolution      the cars' shadows on the road and on themselves,
+#                          and the headlights' shadows
+#   reflection_resolution  the cars' reflections and the rear-view mirror
+shadow_resolution = "default"
+reflection_resolution = "default"
+
+# How often the car reflections are drawn with Unlock FPS: "full" (every
+# frame) or "reduced" (30 times a second, as the game draws them at 30 fps;
+# less work per frame above 30 fps, the reflections lag up to 1/30 s). The
+# same at 30 fps.
+reflection_rate = "full"
+
 # Xbox 360 gamma: the console sends its picture through a gamma table made
 # for the kind of display it's connected to, so on a TV it looks darker
 # than here.

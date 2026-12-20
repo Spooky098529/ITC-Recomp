@@ -260,13 +260,16 @@ void main() {
   color += highlight;
 
   // The projectors: the first darkens by the sum of its channels, the
-  // second adds three times its color. (Sampled at every pixel.)
-  vec2 uv_dark, uv_light;
-  float dark = projector_reach(v_projection0, light_slots[kProjectionPosition], uv_dark);
-  float light = projector_reach(v_projection1, light_slots[kProjectionPosition + 1], uv_light);
-  vec4 dark_texel = texture(sampler2DArray(prjtx0, prjtx0_sampler), vec3(uv_dark, 0.0));
-  vec4 light_texel = texture(sampler2DArray(prjtx1, prjtx1_sampler), vec3(uv_light, 0.0));
+  // second adds three times its color. Read only when projected; their
+  // images are render targets of one level, read at level 0, what an
+  // implicit level gives them.
   if (projected) {
+    vec2 uv_dark, uv_light;
+    float dark = projector_reach(v_projection0, light_slots[kProjectionPosition], uv_dark);
+    float light = projector_reach(v_projection1, light_slots[kProjectionPosition + 1], uv_light);
+    vec4 dark_texel = textureLod(sampler2DArray(prjtx0, prjtx0_sampler), vec3(uv_dark, 0.0), 0.0);
+    vec4 light_texel =
+        textureLod(sampler2DArray(prjtx1, prjtx1_sampler), vec3(uv_light, 0.0), 0.0);
     if (dark != 0.0) color -= dot(dark_texel, vec4(1.0)) * dark;
     vec3 added = light != 0.0 ? light_texel.rgb * light * 3.0 : vec3(0.0);
     color = max(color + added, 0.0);

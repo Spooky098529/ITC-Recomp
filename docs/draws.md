@@ -72,7 +72,12 @@ A frame's packet holds:
 - **Frame meshes.** `FrameMesh` holds vertices the CPU builds every frame
   (sprites, UI quads, glyphs, full-screen quads). They live only as long as
   the packet. On the render thread, all of a packet's frame meshes are
-  packed into one buffer.
+  packed into this frame's slot of a kept ring (`--scene_frame_mesh_ring`,
+  on by default; `EnsureFrameMeshRing` in `native/scene_draws.cpp`): 4
+  slots, written through a kept staging ring and copied with one
+  `UploadBuffer`, grown when a packet doesn't fit; no buffer is made a
+  frame. Off, each packet gets a buffer of its own, as before. A draw can
+  take its indices from another made mesh (`Draw::index_mesh`).
 - **Lists.** A list (`OpenList`) is a run of `Draw`s. Each draw has a
   program family (`Program`: `kTest`, `kCourse`, `kCars`, `kShadows`,
   `kSprites`, `kUi`, `kPost`) and a program within the family
@@ -313,11 +318,19 @@ lists when **every** material in its groups has a program of ours
 (`PartReady`). The part's shape becomes a mesh of ours in `car.h`'s layout
 (160 bytes a vertex, every element widened to four floats). The mesh is
 made once and kept while its streams and materials stay the same.
-Skinned shapes are rebuilt each draw from their morph output as a frame
-mesh. Meshes not drawn for a while (their car gone) are freed. Each
+Skinned shapes are rebuilt from their morph output as a frame mesh, once
+a frame for each distinct result: a draw whose input bytes match one
+already converted this packet (an XXH3 hash of the streams, the morph's
+work memory being reused within a frame) shares its frame mesh, and the
+indices are kept in a made mesh of their own (`Draw::index_mesh`), so
+frame meshes carry only vertices (`--scene_cars_share_skinned`, on by
+default; the 5-second log's "skinned shapes" line). Meshes not drawn for a while (their car gone) are freed. Each
 **material is its own draw** (`RecordPartGroup`), including the blended
 ones. `RecordPartDepth` draws group 0 as a depth pre-pass (depth only, our
-vertex shader, so its depths match the color draws exactly).
+vertex shader, so its depths match the color draws exactly). It takes only
+materials without the alpha test, so its draws (write mask 0, no blend:
+`DepthOnly` in `native/scene_draws.cpp`) have no pixel shader and bind no
+textures (2026-12-20; before, the full lit shader ran only to write depth).
 
 The programs are the game's car pixel shaders, rewritten
 (`cars/lit.frag`, `cars/unlit.frag` with each shader's features as
@@ -340,6 +353,13 @@ hand-over). Cars don't use the layer arrays.
 haven't been redone; they saved only ~45-60 draws a frame.
 
 ## Shadows and the velocity pass (`draws/shadows/`)
+
+The depth program's alpha test compares two per-draw values (the layer
+weight's alpha and render state 100), so `RecordDepth` makes it on the CPU
+and leaves out the draws that fail (`--scene_shadows_log`'s "draws failing
+the alpha test not drawn"). The projector and self-shadow depth draws
+(write mask 0, `DepthOnly` in `native/scene_draws.cpp`) run with no pixel
+shader; the ground-shadow channel passes keep theirs for their color.
 
 `Model::DrawShapeDepth` (`model_draws.cpp`) sends every depth draw whose
 key is a shadow pass's, or the motion blur's velocity pass (keys 116 and
@@ -427,8 +447,20 @@ are drawn by the sprites system (`kProgramColor`). See
   mirrors (~400 draws a frame, per the flag's help text).
 - `hud_mirror` (default `true`): camera pass 3, the in-car rear-view
   mirror.
+- `reflection_rate` (default `"full"`): with `--delta_time`, `"reduced"`
+  enables passes 4-9 only on passes that run a logic tick
+  (`CameraPasses::EnableForView`, `ReflectionsThisPass` in
+  `cameras/cameras.cpp`), so on render-only passes none of their draws are
+  recorded and the cars read the last reflection image (it's kept in its
+  resolve destination). A race pass collects those passes' scene draws
+  before its draw step records their clear and resolve, reading the
+  enabled word the last pass left, so `StartPassReflections` (called at
+  each pass's start from `frame_pacing/game_messages.cpp`) sets passes 4-9
+  to this pass's decision first; without it a logic pass cleared and
+  resolved pass 4 with nothing drawn, and the reflections came out empty. The 5-second log: "reflection pass 4 drawn on N
+  passes, skipped on M render-only passes".
 
-Both are in `itc.toml` (see [settings.md](settings.md)).
+All three are in `itc.toml` (see [settings.md](settings.md)).
 
 ## Debugging
 

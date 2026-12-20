@@ -35,6 +35,28 @@ unchanged), and two kinds of swizzled view made by copy: format 3
 
 ## Best first steps
 
+**Done (2026-12-20, steps 1-5).** In an attract race the Vulkan frame dump
+matched the build before exactly, and D3D11's differed only in the light
+trails' glow (they differ from run to run anyway). The user raced the
+compat build on the Vista PC (feature level 11_0): it looked correct, no
+renderer errors, and the depth view was a plain view. Speed not measured
+yet. Notes:
+
+- D3D11 1, 2(a): the depth (format 23, RRRR) and RG16F (0 1 5 5) views are
+  plain views now; the red/blue copies are left, about 2 a frame (~1M pixels
+  at 720p). The other copies' readers: `prjtx0` does sum all four channels
+  (`course_lit_projected.frag`), but its sampler takes the ground-shadow
+  color targets, never a depth.
+- Draws 1: the D3D11 backend already bound no pixel shader for a pipeline
+  without one (`id_pixel` is set only on `GetIdPipeline`'s copy); what was
+  missing was the draws' side.
+- Shaders 1: the shadow and projector reads use level 0 inside `if
+  (projected)`; the mask (`plmask00`, an XPR that may have mips) keeps its
+  implicit level, moved into the branch. FXC keeps the branch (checked in
+  the disassembly). The bump shader's two projector reads moved into its
+  branch the same way (level 0); its shadow taps and masks already were.
+- Shaders 2: the taps were in four variants, `car_ps_25`, `27`, `28`, `29`.
+
 Small, local, no change to the look:
 
 1. Count D3D11's swizzle copies, then stop copying depth (D3D11 1, D3D11 2).
@@ -167,7 +189,8 @@ distance culling and no LOD.
    - Fix: a separate usage bit for blit destinations, or the flag only with
      `kImageColorTarget`.
 
-5. **The vertex-info constant (b4) updated for shaders that don't read
+5. **Done (2026-12-20): b4 written only for shaders that read it (0 writes a frame in a race, ~390 before).**
+   **The vertex-info constant (b4) updated for shaders that don't read
    it.** Low on the GPU (`docs/less-cpu.md`, D3D11 2).
    - Where: `Draw` (about :2733-2739), `DrawIndexed` (:2815-2822),
      `BeginOwnPass` (:3200-3206): an `UpdateSubresource` of b4 whenever the
@@ -181,7 +204,8 @@ distance culling and no LOD.
    - Fix: mark the programs whose HLSL uses those values and update b4 only
      for them.
 
-6. **Viewport and scissor set with unchanged values.** CPU and driver only.
+6. **Done (2026-12-20): unchanged viewports and scissors skipped (~635 of 646 a frame).**
+   **Viewport and scissor set with unchanged values.** CPU and driver only.
    `SetViewport`, `SetScissor` (about :2549-2563) always call the API; the
    counter there already knows when nothing changed. Skip the call then.
 
@@ -216,6 +240,10 @@ it; triangle fans unused in races.
      target's own scale (about `passes.cpp:1476`), and resolve destinations
      are keyed by scale (`native/textures.cpp:1003`). The readers' filter
      offsets come from the game's sizes (to check per reader).
+   - **Done (2026-12-20)**, as below: `native/surface_classes.h`, the
+     scale picked in `GetTarget`. Checked in attract races at 2x shadows
+     and 0.5x reflections: the targets at those sizes, the blurred ground
+     shadow lined up, the frame as at default. Speed not measured.
    - **Decided (the user, 2026-12-20): two player settings, in the
      launcher, each with a `default` that keeps today's behavior.** One for
      the shadow targets, one for the reflection targets. The main view, its
@@ -267,7 +295,8 @@ it; triangle fans unused in races.
    - Look: at `default`, none. At `1x`, shadows and reflections as sharp as
      at 720p.
 
-2. **The shown image is a full extra pass.** Medium.
+2. **Done (2026-12-20): the frame shown from its own target, the shown image only when needed, D3D11 clearing only the bars.**
+   **The shown image is a full extra pass.** Medium.
    - Where: `native/passes.cpp:1229-1234` blits (or resolves) the frame
      into `s.shown`, an RGBA16F image (`kShownWidth` x `kShownHeight` times
      the scale, made near :962-968). On D3D11 that blit is a draw
@@ -284,7 +313,8 @@ it; triangle fans unused in races.
      black bars, or nothing when the fit covers the back buffer.
    - Look: none.
 
-3. **The 3D view is resolved, then drawn over the frame.** Medium.
+3. **Done (2026-12-20): resolved straight into the frame (`kResolveIntoFrame`).**
+   **The 3D view is resolved, then drawn over the frame.** Medium.
    - Where: `app_start_up/scene_target.cpp:269-276` (`RecordPasses`, race
      mode 1). The 2x MSAA RGBA16F view is resolved into the RGBA8 scene
      texture (a `DrawResolve` pass, `Texture2DMS.Load` in the HLSL; the
@@ -310,7 +340,8 @@ it; triangle fans unused in races.
    - Look: slightly less precision (6- and 5-bit mantissas against 7),
      probably invisible. Compare frame dumps.
 
-5. **Copy-backs after a hand-over.** Low to medium, a guess.
+5. **Done (2026-12-20): `kResolveDiscardSource` on the TargetFilter and glow resolves; 0 copy-backs a frame in a race (2-4 before), 3 left at 10_0.**
+   **Copy-backs after a hand-over.** Low to medium, a guess.
    - Where: `RestoreContents` (`native/passes.cpp:583-604`, from
      `BeginRendering` at about :456-467) copies the old image back when a
      handed-over target is bound again before a clear.
@@ -328,7 +359,8 @@ it; triangle fans unused in races.
    resolve each resolve through a shader (the exponent bias forces a draw).
    Targets 3 removes one.
 
-7. **Offscreen passes redraw every frame.** Medium at high frame rates, a
+7. **Done for passes 4-9 (2026-12-20): `reflection_rate = "reduced"` (default `"full"`).**
+   **Offscreen passes redraw every frame.** Medium at high frame rates, a
    guess. The 360 drew passes 4, 11, 12 and 19 at 30 a second; uncapped
    (`--delta_time`) they're drawn every frame. Drawing reflection pass 4
    (and perhaps the ground shadows) only on logic passes would cut that.
@@ -404,7 +436,8 @@ The HLSL matches the GLSL in each case below (SPIRV-Cross output).
      zero, or a light count the CPU writes in a spare slot.
    - Look: none.
 
-5. **The shadow depth pass discards on a per-draw value
+5. **Done (2026-12-20): the test on the CPU, no pixel shader for the depth-only passes.**
+   **The shadow depth pass discards on a per-draw value
    (`docs/less-cpu.md` GPU 4).** Low to medium.
    - Where: `shadows/depth.frag` compares two uniforms (`weight.a >=
      alpha_ref`), so a draw passes or fails whole; `draws/shadows/shadows.cpp:520-538`.
@@ -522,7 +555,8 @@ Clean: no shader writes depth; `resolve.frag` is a plain average;
      conversion in `draws/cars/cars.cpp`.
    - Look: none (check half-precision UVs on large textures).
 
-5. **Skinned car shapes and frame meshes are rebuilt and re-sent every
+5. **Done (2026-12-20): skinned shapes converted once a frame per distinct result, their indices kept; frame meshes in a kept ring (D3D11 still copies with `UpdateSubresource` from the staging ring; a DYNAMIC no-overwrite ring would need backend work).**
+   **Skinned car shapes and frame meshes are rebuilt and re-sent every
    frame.** Medium on the CPU and driver, low on the GPU.
    - Where: `draws/cars/cars.cpp:1115-1126`: each draw of a skinned shape,
      in every pass, is converted again into a new 160-byte frame mesh, and

@@ -14,6 +14,7 @@
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
 #include "memory/c_runtime_heap.h"
+#include "native/surface_classes.h"
 #include "memory/heap.h"
 #include "schema/car_draw.h"
 #include "schema/course_scenery.h"
@@ -515,6 +516,9 @@ std::optional<uint32_t> TargetFilterConstruct(uint32_t frame, uint32_t filter,
   const uint32_t width = f.width();
   guest::StoreU32(frame + 88, 0);
   f.set_surface(graphics::CreateSurface(width, height, 0x18280186, 0, frame + 80));
+  // It blurs a ground shadow's target (passes 11 and 12), resolved into it:
+  // the same scale (shadow_resolution), so the rectangles line up.
+  native::SetSurfaceClass(f.surface().address, native::SurfaceClass::kShadow);
   return filter;
 }
 

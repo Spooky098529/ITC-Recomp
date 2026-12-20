@@ -8,11 +8,13 @@
 #include <string>
 #include <format>
 #include <bit>
+#include <chrono>
 #include <cmath>
 
 #include "base/flags.h"
 #include "base/log.h"
 #include "draws/course.h"
+#include "draws/shadows/contract.h"
 #include "guest.h"
 #include "render/sampler_constants.h"
 #include "native/gpu_memory.h"
@@ -30,6 +32,24 @@ namespace native {
 
 namespace {
 constexpr uint64_t kStagingFrames = 4;  // more than the frames in flight
+
+// Draws with no pixel shader and no textures bound:
+// - the car depth pre-pass's (draws/cars/cars.cpp RecordList, d.depth): the
+//   only car draws with no color channels written. They take only materials
+//   without the alpha test (no discard).
+// - the shadow depth program's in the depth-only passes (the headlight
+//   projector's depth and the car's self-shadow: no color channels written).
+//   Its discard is a per-draw test the game thread already made
+//   (draws/shadows/shadows.cpp RecordDepth drops the draws failing it); the
+//   ground shadows' passes write a channel and keep the shader, as does the
+//   velocity program (every channel written).
+bool DepthOnly(const draws::Draw& d) {
+  if (d.state.write_mask != 0 || d.state.blend) {
+    return false;
+  }
+  return d.program == draws::Program::kCars ||
+         (d.program == draws::Program::kShadows && d.variant == draws::shadows::kDepth);
+}
 
 // The game's address modes (D3D's on the 360) as the renderer's, as
 // render/state.cpp maps a stage's.
@@ -94,6 +114,12 @@ ITC_FLAG_BOOL(scene_16bit_indices, true, "ITC",
               "Made meshes (MakeMesh: the course's, the cars', the shadows') whose vertex "
               "numbers all fit in 16 bits are kept with 16-bit indices on the GPU, half the "
               "index bytes; the packet's are 32-bit, narrowed on upload. Off: 32-bit as given");
+
+ITC_FLAG_BOOL(scene_frame_mesh_ring, true, "ITC",
+              "Our draws' frame meshes (the vertices the CPU builds each frame: sprites, UI, "
+              "skinned car shapes) in a kept ring, a slot a frame, written through a kept "
+              "staging ring. Off: each packet's in a buffer made for it and destroyed a few "
+              "frames later, as before");
 
 namespace {
 
@@ -215,6 +241,74 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   }
 }
 
+bool SceneDraws::EnsureFrameMeshRing(uint64_t bytes) {
+  if (frame_mesh_ring_ && bytes <= frame_mesh_slot_bytes_) {
+    return true;
+  }
+  // Made (again) larger: room to grow, in whole 64 KB.
+  uint64_t slot = std::max<uint64_t>({bytes + bytes / 2, 2 * frame_mesh_slot_bytes_, 256 << 10});
+  slot = (slot + 0xFFFF) & ~uint64_t(0xFFFF);
+  if (slot * kStagingFrames > UINT32_MAX) {
+    return false;  // (D3D11's sizes are 32-bit) the packet's own buffer then
+  }
+  // The old pair destroyed with the staging buffers, after the frames that
+  // may still read them.
+  for (gpu::Buffer* old : {frame_mesh_ring_, frame_mesh_ring_staging_}) {
+    if (old) {
+      staging_.push_back({old, frame_});
+    }
+  }
+  if (frame_mesh_ring_) {
+    gpu_memory::Freed(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(frame_mesh_ring_));
+  }
+  if (frame_mesh_ring_staging_) {
+    gpu_memory::Freed(gpu_memory::Kind::kStaging, backend_.MemorySize(frame_mesh_ring_staging_));
+  }
+  frame_mesh_ring_ = backend_.CreateBuffer(
+      {slot * kStagingFrames,
+       gpu::kBufferVertex | gpu::kBufferIndex | gpu::kBufferCopyDest, false});
+  frame_mesh_ring_staging_ =
+      backend_.CreateBuffer({slot * kStagingFrames, gpu::kBufferCopySource, true});
+  frame_mesh_counts_.buffers_made += 2;
+  frame_mesh_counts_.ring_grows++;
+  if (!frame_mesh_ring_ || !frame_mesh_ring_staging_ || !backend_.Mapped(frame_mesh_ring_staging_)) {
+    ITC_LOG_ERROR("native renderer: the frame meshes' ring ({} KB a slot) wasn't made: each "
+                  "packet's in a buffer of its own",
+                  slot >> 10);
+    for (gpu::Buffer* b : {frame_mesh_ring_, frame_mesh_ring_staging_}) {
+      if (b) {
+        backend_.DestroyBuffer(b);  // never used
+      }
+    }
+    frame_mesh_ring_ = frame_mesh_ring_staging_ = nullptr;
+    frame_mesh_slot_bytes_ = 0;
+    return false;
+  }
+  gpu_memory::Allocated(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(frame_mesh_ring_));
+  gpu_memory::Allocated(gpu_memory::Kind::kStaging, backend_.MemorySize(frame_mesh_ring_staging_));
+  frame_mesh_slot_bytes_ = slot;
+  ITC_LOG_INFO("native renderer: frame meshes' ring: {} slots of {} KB (a packet's {} KB)",
+               kStagingFrames, slot >> 10, bytes >> 10);
+  return true;
+}
+
+void SceneDraws::LogFrameMeshes() {
+  FrameMeshCounts& c = frame_mesh_counts_;
+  c.frames++;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - c.last_log < std::chrono::seconds(5)) {
+    return;
+  }
+  const double f = double(c.frames);
+  ITC_LOG_INFO("native renderer: frame meshes: a frame {:.1f} ({:.1f} KB); buffers made a frame "
+               "{:.2f} (meshes, staging and ring), ring grown {} times, {} KB a slot "
+               "(--scene_frame_mesh_ring {})",
+               c.meshes / f, c.bytes / f / 1024, c.buffers_made / f, c.ring_grows,
+               frame_mesh_slot_bytes_ >> 10, ITC_FLAG(scene_frame_mesh_ring));
+  c = {};
+  c.last_log = now;
+}
+
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (packet_ && !drawn_.empty() && (frame_ % 300) == 0) {
     // How the last packet's lists went (a debugging aid for step 3).
@@ -227,6 +321,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
                  frame_, drawn, drawn_.size(), texture_skips_total_, other_skips_total_);
   }
   frame_++;
+  LogFrameMeshes();
   for (size_t i = 0; i < staging_.size();) {
     if (staging_[i].frame + kStagingFrames < frame_) {
       backend_.DestroyBuffer(staging_[i].buffer);
@@ -272,6 +367,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       return nullptr;
     }
     gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false});
+    frame_mesh_counts_.buffers_made++;
     if (!buffer) {
       ITC_LOG_ERROR("native renderer: a scene mesh's buffer ({} bytes) wasn't made", size);
     }
@@ -312,15 +408,15 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
     meshes_[m.mesh] = mesh;
   }
-  // Frame meshes (draws::FrameMesh): this packet's only, packed into one
-  // buffer, destroyed with the staging buffers after the frames that draw
-  // them.
-  if (!frame_meshes_.empty()) {
-    // The last packet's buffer (one for all its frame meshes), destroyed
-    // with the staging buffers: counted until now.
-    if (gpu::Buffer* last = frame_meshes_.begin()->second.vertices) {
-      gpu_memory::Freed(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(last));
-    }
+  // Frame meshes (draws::FrameMesh): this packet's only, packed together:
+  // into this frame's slot of the kept ring (--scene_frame_mesh_ring,
+  // EnsureFrameMeshRing), else into a buffer of the packet's own, destroyed
+  // with the staging buffers after the frames that draw them.
+  if (frame_mesh_buffer_) {
+    // The last packet's own buffer, destroyed with the staging buffers:
+    // counted until now.
+    gpu_memory::Freed(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(frame_mesh_buffer_));
+    frame_mesh_buffer_ = nullptr;
   }
   frame_meshes_.clear();
   if (!packet->frame_meshes.empty()) {
@@ -329,31 +425,51 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       total += ((uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15)) +
                ((uint64_t(m.index_bytes) + 15) & ~uint64_t(15));
     }
-    gpu::Buffer* buffer =
-        total <= UINT32_MAX ? make_buffer(uint32_t(total), gpu::kBufferVertex | gpu::kBufferIndex)
-                            : nullptr;
+    frame_mesh_counts_.meshes += packet->frame_meshes.size();
+    frame_mesh_counts_.bytes += total;
+    gpu::Buffer* buffer = nullptr;
+    uint8_t* to = nullptr;  // where the bytes from `base` on are written
+    uint64_t base = 0;
+    std::vector<uint8_t> own;  // the packet's own buffer's bytes (a piece)
+    const bool ring = ITC_FLAG(scene_frame_mesh_ring) && EnsureFrameMeshRing(total);
+    if (ring) {
+      buffer = frame_mesh_ring_;
+      base = (frame_ % kStagingFrames) * frame_mesh_slot_bytes_;
+      to = backend_.Mapped(frame_mesh_ring_staging_) + base;
+    } else if (total <= UINT32_MAX) {
+      buffer = make_buffer(uint32_t(total), gpu::kBufferVertex | gpu::kBufferIndex);
+      if (buffer) {
+        own.resize(total);
+        to = own.data();
+      }
+    }
     if (buffer) {
-      gpu_memory::Allocated(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(buffer));
-      Piece piece{buffer, 0, std::vector<uint8_t>(total)};
       const uint8_t* bytes = packet->bytes.data();
       uint64_t at = 0;
       for (const draws::MeshData& m : packet->frame_meshes) {
         Mesh mesh;
         mesh.stride = m.vertex_stride;
         mesh.vertices = buffer;
-        mesh.vertex_offset = at;
-        std::memcpy(piece.bytes.data() + at, bytes + m.vertices_at, m.vertex_bytes);
+        mesh.vertex_offset = base + at;
+        std::memcpy(to + at, bytes + m.vertices_at, m.vertex_bytes);
         at += (uint64_t(m.vertex_bytes) + 15) & ~uint64_t(15);
         if (m.index_bytes) {
           mesh.indices = buffer;
-          mesh.index_offset = at;
-          std::memcpy(piece.bytes.data() + at, bytes + m.indices_at, m.index_bytes);
+          mesh.index_offset = base + at;
+          std::memcpy(to + at, bytes + m.indices_at, m.index_bytes);
           at += (uint64_t(m.index_bytes) + 15) & ~uint64_t(15);
         }
         frame_meshes_[m.mesh] = mesh;
       }
-      pieces.push_back(std::move(piece));
-      staging_.push_back({buffer, frame_});
+      if (ring) {
+        // From the staging ring's same slot, before the frame's commands.
+        backend_.UploadBuffer(frame_mesh_ring_staging_, frame_mesh_ring_, {base, base, total});
+      } else {
+        gpu_memory::Allocated(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(buffer));
+        frame_mesh_buffer_ = buffer;
+        pieces.push_back({buffer, 0, std::move(own)});
+        staging_.push_back({buffer, frame_});
+      }
     }
   }
   if (ITC_FLAG(scene_check_mesh_updates)) [[unlikely]] {
@@ -439,6 +555,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       total += (p.bytes.size() + 15) & ~uint64_t(15);
     }
     gpu::Buffer* staging = backend_.CreateBuffer({total, gpu::kBufferCopySource, true});
+    frame_mesh_counts_.buffers_made++;
     if (staging) {
       uint8_t* to = backend_.Mapped(staging);
       uint64_t at = 0;
@@ -816,7 +933,9 @@ void SceneDraws::PrepareList(uint32_t list) {
   scale_blocks_.assign(list_draws.size(), nullptr);
   for (size_t i = 0; i < list_draws.size(); i++) {
     const Program* program = GetProgram(list_draws[i]);
-    if (program) {
+    if (program && DepthOnly(list_draws[i])) {
+      resolved_[i] = true;  // no pixel shader: no textures
+    } else if (program) {
       resolved_[i] = MakeTextureSet(*program, list_draws[i], sets_[i]);
       if (resolved_[i] && program->texture_scales_block >= 0) {
         scale_blocks_[i] = ScaleBlock(*program);
@@ -847,8 +966,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     sets_.assign(resolved_.size(), nullptr);
     scale_blocks_.assign(resolved_.size(), nullptr);
     for (size_t i = 0; i < resolved_.size(); i++) {
-      const Program* program = GetProgram(packet_->lists[list].draws[i]);
-      resolved_[i] = program && program->textures.empty() && !program->samplers;
+      const draws::Draw& d = packet_->lists[list].draws[i];
+      const Program* program = GetProgram(d);
+      resolved_[i] =
+          program && ((program->textures.empty() && !program->samplers) || DepthOnly(d));
     }
     prepared_list_ = list;
     prepared_frame_ = frame_;
@@ -870,7 +991,11 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const Program* program = GetProgram(d);
     const Mesh* mesh = FindMesh(d.mesh);
     const bool indexed = d.index_count != 0;
-    if (!program || !mesh || !mesh->vertices || (indexed && !mesh->indices) ||
+    // The indices' mesh: the draw's own, or one made for them alone
+    // (draws::Draw::index_mesh).
+    const Mesh* index_mesh = d.index_mesh ? FindMesh(d.index_mesh) : mesh;
+    if (!program || !mesh || !mesh->vertices ||
+        (indexed && (!index_mesh || !index_mesh->indices)) ||
         program->split_vertices != (mesh->vertex_split != 0)) {
       other_skips_total_++;
       if (skipped_logged_++ < 3) {
@@ -884,8 +1009,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+    const bool depth_only = DepthOnly(d);
     desc.vertex = program->vertex;
-    desc.pixel = program->pixel;
+    desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
     desc.topology = d.topology;
     // The draw's state, as the game thread gives it (depth only in passes
     // with a depth target).
@@ -968,14 +1094,15 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
     backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
     if (indexed) {
-      backend_.BindIndexBuffer(mesh->indices, mesh->index_offset, mesh->index_32bit);
+      backend_.BindIndexBuffer(index_mesh->indices, index_mesh->index_offset,
+                               index_mesh->index_32bit);
       backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
                            d.first_instance);
     } else {
       backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
     }
     drawn++;
-    textures_bound += uint32_t(program->textures.size());
+    textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }
   if (lists_logged_ < 3) {
     lists_logged_++;

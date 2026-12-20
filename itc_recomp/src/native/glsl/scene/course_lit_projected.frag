@@ -121,8 +121,9 @@ float shadow(vec4 position) {
   vec2 texel = vec2(1.0 / scene_lights[kShadowMapSize].x);
   float lit = 0.0;
   for (int k = 0; k < 16; k++) {
-    float stored = texture(sampler2DArray(plshd00, plshd00_sampler),
-                           vec3(uv + kShadowTaps[k] * texel, 0.0)).x;
+    // A render target: one level.
+    float stored = textureLod(sampler2DArray(plshd00, plshd00_sampler),
+                              vec3(uv + kShadowTaps[k] * texel, 0.0), 0.0).x;
     if (stored < depth) lit += 1.0;
   }
   return inside ? lit / 16.0 : 1.0;
@@ -166,16 +167,26 @@ void main() {
   vec3 reflected = 2.0 * dot(to_eye, n) * n - to_eye;
   bool projected = scene_pass[kPassFlags].x != 0.0;
 
-  // The light-space textures are read at every pixel (outside branches) so
-  // their levels' derivatives are defined; they count only when projected.
-  float light_shadow = shadow(v_shadow);
-  float light_masks[4] = float[](mask(v_mask[0]), mask(v_mask[1]), mask(v_mask[2]),
-                                 mask(v_mask[3]));
-  vec2 darken_uv, lighten_uv;
-  float darken = projector(v_projector0, scene_lights[kProjectionPos], darken_uv);
-  float lighten = projector(v_projector1, scene_lights[kProjectionPos + 1], lighten_uv);
-  vec4 darken_texel = texture(sampler2DArray(prjtx0, prjtx0_sampler), vec3(darken_uv, 0.0));
-  vec4 lighten_texel = texture(sampler2DArray(prjtx1, prjtx1_sampler), vec3(lighten_uv, 0.0));
+  // The light-space textures count only when projected, so they're read
+  // only then (UseProjTex is the pass's: the branch is the same for the
+  // whole draw). The shadow map and the projectors' images are render
+  // targets of one level, read at level 0, what an implicit level gives
+  // them. The mask is a game texture that may have mips: it keeps its
+  // implicit level, defined in a branch every pixel of the draw takes alike.
+  float light_shadow = 1.0;
+  float light_masks[4] = float[](1.0, 1.0, 1.0, 1.0);
+  float darken = 0.0, lighten = 0.0;
+  vec4 darken_texel = vec4(0.0), lighten_texel = vec4(0.0);
+  if (projected) {
+    light_shadow = shadow(v_shadow);
+    light_masks = float[](mask(v_mask[0]), mask(v_mask[1]), mask(v_mask[2]), mask(v_mask[3]));
+    vec2 darken_uv, lighten_uv;
+    darken = projector(v_projector0, scene_lights[kProjectionPos], darken_uv);
+    lighten = projector(v_projector1, scene_lights[kProjectionPos + 1], lighten_uv);
+    darken_texel = textureLod(sampler2DArray(prjtx0, prjtx0_sampler), vec3(darken_uv, 0.0), 0.0);
+    lighten_texel =
+        textureLod(sampler2DArray(prjtx1, prjtx1_sampler), vec3(lighten_uv, 0.0), 0.0);
+  }
 
   // The four point lights.
   vec3 diffuse = vec3(0.0), specular = vec3(0.0);

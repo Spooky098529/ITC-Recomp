@@ -286,12 +286,15 @@ uint32_t g_velocity_block = 0;
 uint32_t g_velocity_words[velocity::kSlots * 4] = {};
 bool g_velocity_sent = false;
 
+// The alpha test's reference as the material block holds it: render state
+// 100 as the replay takes it (render/state.cpp).
+float AlphaRef(uint32_t ref) { return float(double(ref)) * (1.0f / 255.0f); }
+
 uint32_t MaterialBlock(uint32_t ref) {
   auto [it, made] = g_material_blocks.try_emplace(ref, 0);
   if (made) {
     it->second = draws::NewBlock();
-    // As the replay takes render state 100 (render/state.cpp).
-    const float value = float(double(ref)) * (1.0f / 255.0f);
+    const float value = AlphaRef(ref);
     const float slots[material::kSlots * 4] = {value, 0.0f, 0.0f, 0.0f};
     draws::UpdateBlock(it->second, slots, sizeof(slots), false);
   }
@@ -315,6 +318,7 @@ uint32_t ObjectBlock(const uint32_t (&words)[object::kSlots * 4]) {
 // --- Counts for --scene_shadows_log ---
 struct Counts {
   uint64_t calls = 0, draws = 0, unreadable = 0, held_missing = 0;
+  uint64_t alpha_skipped = 0;  // depth draws failing the alpha test, skipped when recorded
   uint64_t fails[size_t(Fail::kCount)] = {};
   uint64_t meshes_made = 0, mesh_bytes = 0;
   std::unordered_map<uint32_t, uint64_t> keys;
@@ -396,10 +400,12 @@ void Log() {
   }
   ITC_LOG_INFO("shadow draws (300 frames): {} depth calls ({} draws; keys{}), dropped:{}, {} "
                "unreadable materials, {} held shapes not read (data given back); {} meshes "
-               "made ({:.1f} MB), {} shapes kept, {} object blocks",
+               "made ({:.1f} MB), {} shapes kept, {} object blocks; {} draws failing the "
+               "alpha test not drawn",
                g_counts.calls, g_counts.draws, ks, fails, g_counts.unreadable,
                g_counts.held_missing, g_counts.meshes_made,
-               double(g_counts.mesh_bytes) / (1 << 20), shapes, g_object_blocks.size());
+               double(g_counts.mesh_bytes) / (1 << 20), shapes, g_object_blocks.size(),
+               g_counts.alpha_skipped);
   g_counts = {};
 }
 
@@ -505,10 +511,24 @@ Recorded RecordDepth(const DepthCall& c) {
       runs.push_back({m.first_index, m.index_count, state_100, cull});
     }
   }
+  const bool velocity = IsVelocityKey(c.key);
+  if (!velocity) {
+    // The depth program's alpha test (shadows/depth.frag: the object's
+    // weight.a "greater or equal" the material's reference, else discard)
+    // compares two values fixed for the draw, so a draw passes or fails
+    // whole: test it here and leave out the runs that fail. The same floats
+    // the blocks hold, the same comparison (a NaN fails). The depth-only
+    // passes then draw with no pixel shader (native/scene_draws.cpp
+    // DepthOnly); the ground shadows' keep theirs for the color.
+    float weight_a;
+    std::memcpy(&weight_a, words + 4 * object::kWeight + 3, 4);
+    const size_t before = runs.size();
+    std::erase_if(runs, [&](const Run& r) { return !(weight_a >= AlphaRef(r.state_100)); });
+    g_counts.alpha_skipped += before - runs.size();
+  }
   if (runs.empty()) {
     return out;
   }
-  const bool velocity = IsVelocityKey(c.key);
   if (velocity && !g_velocity_sent) {
     // No previous view-projection uploaded yet (the motion blur records
     // later in the frame): the identity until it does.

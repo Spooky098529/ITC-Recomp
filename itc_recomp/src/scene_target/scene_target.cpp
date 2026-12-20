@@ -9,6 +9,7 @@
 #include "base/log.h"
 #include "draws/frame/frame.h"
 #include "draws/post/post.h"
+#include "native/passes.h"
 #include "schema/app_start_up.h"
 #include "schema/scene_target.h"
 
@@ -260,7 +261,30 @@ void RecordPasses(uint32_t frame, uint32_t scene_address, uint32_t bucket5, uint
       calls.rect(rect, bucket5, 0x8209BA80);
     }
   }
-  if (bits & 4) {
+  if (mode == 1) {
+    // The race (mode 1): the view (its samples averaged, its float color
+    // into the frame's 8-bit) resolved straight into the frame, in place of
+    // the resolve into the texture and the texture's copy over the frame
+    // (below). Nothing else reads the texture in this mode: the other modes'
+    // passes resolve into it before they draw it. The resolve's source is
+    // render target 0 as bound (the view), as the original's; its
+    // destination the device's render target 0, the frame the saved targets
+    // put back (ours: native::kResolveIntoFrame).
+    draws::frame::Chain chain;
+    const float no_color[4] = {};
+    chain.Resolve(native::kResolveIntoFrame, scene.texture(), false, no_color,
+                  std::bit_cast<float>(zero), 0);
+    RestoreTargets(chain);
+    ZOff(chain);
+    // The states the copy's chunk set (TexturedRect::RecordFlat's, opaque),
+    // which the later draws inherit: cull 6, alpha test off, alpha blend
+    // off (blend 1, 0), sampler 0 linear, the viewport transform on after.
+    chain.RenderStates({{56, 6}, {96, 0}, {60, 0}, {72, 1}, {76, 0}});
+    chain.SamplerState(0, 20, 1);
+    chain.SamplerState(0, 16, 1);
+    chain.RenderState(304, 1);
+    calls.submit(chain.Marker(), bucket6, 0x8209BBD4, 0x8209BBE4, 0x8209BC04);
+  } else if (bits & 4) {
     // The race's view resolved (its samples and its float format to the
     // screen's) and drawn over the screen one to one. The original resolved
     // the 360's 1024 x 576 view and drew it scaled up, its texture

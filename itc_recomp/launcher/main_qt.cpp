@@ -329,14 +329,7 @@ class Window : public QWidget {
                  Choice("msaa", "game", kMsaaChoices));
     form->addRow("Texture filtering",
                  Choice("texture_filtering", "16x", kTextureFilteringChoices));
-    // Read once when the game starts: a running game keeps its textures.
-    auto* quality = new QWidget;
-    auto* quality_layout = new QHBoxLayout(quality);
-    quality_layout->setContentsMargins(0, 0, 0, 0);
-    quality_layout->addWidget(Choice("texture_quality", "high", kTextureQualityChoices));
-    quality_layout->addWidget(new QLabel("(applies when the game next starts)"));
-    quality_layout->addStretch();
-    form->addRow("Texture quality", quality);
+    form->addRow("Texture quality", Choice("texture_quality", "high", kTextureQualityChoices));
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
     form->addRow("", Check("motion_blur", "Motion blur", true));
@@ -346,6 +339,11 @@ class Window : public QWidget {
     form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
+    form->addRow("Reflection rate", Choice("reflection_rate", "full", kReflectionRateChoices));
+    form->addRow("Shadow resolution",
+                 Choice("shadow_resolution", "default", kTargetResolutionChoices));
+    form->addRow("Reflection resolution",
+                 Choice("reflection_resolution", "default", kTargetResolutionChoices));
     form->addRow("HUD and menu filter",
                  Choice("ui_sprite_filter", "bilinear", kUiSpriteFilterChoices));
     form->addRow("", Check("filter_ui_sprites", "Filter all HUD and menu elements", true));
@@ -364,6 +362,7 @@ class Window : public QWidget {
     form->addRow("", Check("lift_pod_needles", "Fix gauge pod needle flicker", true));
     form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", false));
     form->addRow("", Check("replay_filters", "Replay color filters", true));
+    form->addRow("Log level", Choice("log_level", "off", kLogLevelChoices));
     layout->addWidget(group);
     layout->addStretch();
     return page;

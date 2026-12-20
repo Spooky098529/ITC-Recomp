@@ -11,10 +11,13 @@
 #include "draws/cars/cars.h"
 #include "draws/frame/frame.h"
 #include "draws/course_frame.h"
+#include "frame_pacing/game_messages.h"
+#include "frame_pacing/time_step.h"
 #include "graphics/resources.h"
 #include "graphics/video_output.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
+#include "native/surface_classes.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
 #include "schema/post_effects.h"
@@ -26,6 +29,7 @@
 #include <simde/x86/sse4.1.h>
 
 #include <bit>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <cstring>
@@ -37,6 +41,11 @@ ITC_FLAG_BOOL(car_reflections, true, "ITC",
 ITC_FLAG_BOOL(hud_mirror, true, "ITC",
               "Draw the rear-view mirror in the in-car views' HUD: camera pass 3, the scene "
               "drawn again behind the car");
+ITC_FLAG_STRING(reflection_rate, "full", "ITC",
+                "How often the car reflections (camera pass 4, and the cube faces 5 to 9) are "
+                "drawn with --delta_time: full (every frame) or reduced (only on frames that "
+                "run a logic tick, 30 a second as the 360 drew them; the other frames keep the "
+                "last reflection image). The same without --delta_time");
 
 namespace cameras {
 
@@ -676,6 +685,8 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
   } else if (type >= 5 && type <= 9) {
     if (Mode(1) == 1) {
       const uint32_t surface = calls.cube_surface(calls.render_target(1), type - 4);
+      // Drawn with pass 4's depth: the same scale (reflection_resolution).
+      native::SetSurfaceClass(surface, native::SurfaceClass::kReflection);
       const Cam pass4(Pass(4));
       color = type == 5 ? pass4.color_surface().address : surface;
       depth = pass4.depth_surface().address;
@@ -719,6 +730,15 @@ void SetUpSurfaces(uint32_t frame, uint32_t pass, const SurfaceCalls& calls) {
     }
     depth = gr::CreateSurface(p.viewport_width(), p.viewport_height(), 0x1A220197, samples,
                               depth_parameters);
+    // Their targets' scale (native/surface_classes.h): the mirror (3) and the
+    // car reflections (4) by reflection_resolution, the minimap (19) at the
+    // frame's, the projector, ground-shadow and self-shadow passes (10-18,
+    // 20) by shadow_resolution.
+    const native::SurfaceClass surface_class = type == 3 || type == 4 ? native::SurfaceClass::kReflection
+                                               : type == 19 ? native::SurfaceClass::kFrame
+                                                            : native::SurfaceClass::kShadow;
+    native::SetSurfaceClass(color, surface_class);
+    native::SetSurfaceClass(depth, surface_class);
     vo::UnlockDevice(calls.video_output(1), local);
   }
   p.set_color_surface(color);
@@ -871,6 +891,53 @@ void Disable(uint32_t pass) {
   Cam(pass).set_enabled(0);
 }
 
+namespace {
+
+// Whether this main-loop pass draws the reflection passes (4, and 5-9 in
+// mode 1): not on --delta_time's render-only passes with
+// --reflection_rate=reduced. Counts both every 5 s in races (info log).
+bool ReflectionRateReduced() {
+  static const bool reduced = [] {
+    const std::string& rate = ITC_FLAG(reflection_rate);
+    if (rate != "full" && rate != "reduced") {
+      ITC_LOG_WARN("--reflection_rate={}: not full or reduced; full", rate);
+    }
+    return rate == "reduced";
+  }();
+  return reduced;
+}
+
+// The reflection passes (bit n: pass 4 + n) the last EnableForView would
+// have enabled had it drawn reflections (StartPassReflections).
+uint32_t g_reflection_passes_wanted = 0;
+
+bool ReflectionsThisPass() {
+  const bool skip = ReflectionRateReduced() && frame_pacing::DeltaTimeOn() &&
+                    frame_pacing::GameMessages_IsRenderOnlyPass();
+  // Counted once a pass (a race pass calls EnableForView twice: the draw
+  // step and the car scene's draw).
+  static uint64_t drawn = 0, skipped = 0, counted_pass = ~0ull;
+  static auto last = std::chrono::steady_clock::now();
+  const uint64_t pass = frame_pacing::GameMessages_PassNumber();
+  if (pass != counted_pass) {
+    counted_pass = pass;
+    (skip ? skipped : drawn)++;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - last >= std::chrono::seconds(5)) {
+    last = now;
+    if (skipped != 0 || frame_pacing::GameMessages_InRace()) {
+      ITC_LOG_INFO("camera passes: reflection pass 4 drawn on {} passes, skipped on {} "
+                   "render-only passes",
+                   drawn, skipped);
+    }
+    drawn = skipped = 0;
+  }
+  return !skip;
+}
+
+}  // namespace
+
 uint32_t EnableForView() {
   ITC_NATIVE_RUNNING("sub_820AA1A8 CameraPasses::EnableForView");
   if (G::viewports().split() == 0) {
@@ -886,17 +953,45 @@ uint32_t EnableForView() {
       Enable(Pass(i));
     }
   }
+  // The reflection passes: with --delta_time only on logic passes (the 360
+  // drew them at 30 a second); on render-only passes they stay disabled, so
+  // nothing records their scene draws, clear or resolve, and the cars sample
+  // the resolve destination (render target 1's texture, which only passes
+  // 4-9 resolve into) as the last logic pass left it. (Render-only passes
+  // are races' alone, and a race's first pass is a logic pass.)
+  g_reflection_passes_wanted = !ITC_FLAG(car_reflections) ? 0u : Mode(1) == 1 ? 0x3Fu : 1u;
+  const bool reflections = ITC_FLAG(car_reflections) && ReflectionsThisPass();
   // r3 as the original leaves it (the last pass it enables) either way.
   if (Mode(1) == 1) {
-    for (uint32_t i = 4; i <= 9 && ITC_FLAG(car_reflections); i++) {
+    for (uint32_t i = 4; i <= 9 && reflections; i++) {
       Enable(Pass(i));
     }
     return Pass(9);
   }
-  if (ITC_FLAG(car_reflections)) {
+  if (reflections) {
     Enable(Pass(4));
   }
   return Pass(4);
+}
+
+void StartPassReflections(bool render_only) {
+  // A race pass collects the reflection passes' scene draws (the course's
+  // and the cars' records check each pass's enabled word) before its draw
+  // step's EnableForView records their clear and resolve: the collection
+  // sees what the last pass left. Set at the pass's start to what this
+  // pass's EnableForView will decide, so both agree (else a logic pass
+  // after a render-only one cleared and resolved pass 4 with nothing drawn
+  // into it, and the cars showed an empty reflection).
+  if (!ReflectionRateReduced() || !frame_pacing::DeltaTimeOn()) {
+    return;
+  }
+  for (uint32_t n = 0; n < 6; n++) {
+    if (((g_reflection_passes_wanted >> n) & 1) != 0 && !render_only) {
+      Enable(Pass(4 + n));
+    } else {
+      Disable(Pass(4 + n));
+    }
+  }
 }
 
 void SetNear(double near) {

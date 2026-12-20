@@ -421,22 +421,22 @@ void frag_main()
     color += (detail_color * detail.w);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _778 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _778;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _790 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _790;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _781 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _781;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _793 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _793;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -798,22 +798,22 @@ void frag_main()
     color = lerp(color, detail_color, detail.w.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _778 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _778;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _790 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _790;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _781 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _781;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _793 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _793;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1176,22 +1176,22 @@ void frag_main()
     color += (detail_color * detail.w);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1554,22 +1554,22 @@ void frag_main()
     color = lerp(color, detail_color, detail.w.xxx);
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -1927,22 +1927,22 @@ void frag_main()
     float alpha = clamp(base.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _758 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _758;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _770 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _770;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _761 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _761;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _773 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _773;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -2305,22 +2305,22 @@ void frag_main()
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _785 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _785;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _797 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _797;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _788 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _788;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _800 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _800;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -2684,22 +2684,22 @@ void frag_main()
     float alpha = clamp(base.w + detail.w, 0.0f, 1.0f);
     color *= shade;
     color += highlight;
-    float4 param_14 = v_projection0;
-    float4 param_15 = _149_light_slots[86];
-    float2 param_16;
-    float _788 = projector_reach(param_14, param_15, param_16);
-    float2 uv_dark = param_16;
-    float dark = _788;
-    float4 param_17 = v_projection1;
-    float4 param_18 = _149_light_slots[87];
-    float2 param_19;
-    float _800 = projector_reach(param_17, param_18, param_19);
-    float2 uv_light = param_19;
-    float light = _800;
-    float4 dark_texel = prjtx0.Sample(prjtx0_sampler, float3(uv_dark, 0.0f));
-    float4 light_texel = prjtx1.Sample(prjtx1_sampler, float3(uv_light, 0.0f));
     if (projected)
     {
+        float4 param_14 = v_projection0;
+        float4 param_15 = _149_light_slots[86];
+        float2 param_16;
+        float _791 = projector_reach(param_14, param_15, param_16);
+        float2 uv_dark = param_16;
+        float dark = _791;
+        float4 param_17 = v_projection1;
+        float4 param_18 = _149_light_slots[87];
+        float2 param_19;
+        float _803 = projector_reach(param_17, param_18, param_19);
+        float2 uv_light = param_19;
+        float light = _803;
+        float4 dark_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(uv_dark, 0.0f), 0.0f);
+        float4 light_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(uv_light, 0.0f), 0.0f);
         if (dark != 0.0f)
         {
             color -= (dot(dark_texel, 1.0f.xxxx) * dark).xxx;
@@ -3063,6 +3063,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_0[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -3170,7 +3171,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -3335,32 +3336,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -3377,13 +3387,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -3423,16 +3433,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _787;
+        float3 _792;
         if (lighten != 0.0f)
         {
-            _787 = (lighten_texel.xyz * lighten) * 3.0f;
+            _792 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _787 = 0.0f.xxx;
+            _792 = 0.0f.xxx;
         }
-        float3 added = _787;
+        float3 added = _792;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -3461,6 +3471,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_1[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -3568,7 +3579,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -3733,32 +3744,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -3775,13 +3795,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -3821,16 +3841,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _787;
+        float3 _792;
         if (lighten != 0.0f)
         {
-            _787 = (lighten_texel.xyz * lighten) * 3.0f;
+            _792 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _787 = 0.0f.xxx;
+            _792 = 0.0f.xxx;
         }
-        float3 added = _787;
+        float3 added = _792;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -3859,6 +3879,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_2[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -3966,7 +3987,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -4131,32 +4152,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -4173,13 +4203,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -4220,16 +4250,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _794;
+        float3 _799;
         if (lighten != 0.0f)
         {
-            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+            _799 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _794 = 0.0f.xxx;
+            _799 = 0.0f.xxx;
         }
-        float3 added = _794;
+        float3 added = _799;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -4258,6 +4288,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_3[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -4365,7 +4396,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -4530,32 +4561,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -4572,13 +4612,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -4619,16 +4659,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _794;
+        float3 _799;
         if (lighten != 0.0f)
         {
-            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+            _799 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _794 = 0.0f.xxx;
+            _799 = 0.0f.xxx;
         }
-        float3 added = _794;
+        float3 added = _799;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -4657,6 +4697,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_4[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -4762,7 +4803,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -4927,32 +4968,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -4969,13 +5019,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -5013,16 +5063,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _764;
+        float3 _769;
         if (lighten != 0.0f)
         {
-            _764 = (lighten_texel.xyz * lighten) * 3.0f;
+            _769 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _764 = 0.0f.xxx;
+            _769 = 0.0f.xxx;
         }
-        float3 added = _764;
+        float3 added = _769;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -5051,6 +5101,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_5[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -5158,7 +5209,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -5323,32 +5374,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -5365,13 +5425,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -5412,16 +5472,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _794;
+        float3 _799;
         if (lighten != 0.0f)
         {
-            _794 = (lighten_texel.xyz * lighten) * 3.0f;
+            _799 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _794 = 0.0f.xxx;
+            _799 = 0.0f.xxx;
         }
-        float3 added = _794;
+        float3 added = _799;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;
@@ -5450,6 +5510,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_hlsl_scene_lit_projected_ps_6[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 cbuffer SceneLights : register(b2)
 {
@@ -5557,7 +5618,7 @@ float shadow(float4 position)
     float lit = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = plshd00.Sample(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f)).x;
+        float stored = plshd00.SampleLevel(plshd00_sampler, float3(uv + (_225[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             lit += 1.0f;
@@ -5722,32 +5783,41 @@ void frag_main()
     float3 to_eye = normalize(_430_scene_pass[8].xyz - v_world);
     float3 reflected = (n * (2.0f * dot(to_eye, n))) - to_eye;
     bool projected = _430_scene_pass[10].x != 0.0f;
-    float4 param = v_shadow;
-    float light_shadow = shadow(param);
-    float4 param_1 = v_mask[0];
-    float4 param_2 = v_mask[1];
-    float4 param_3 = v_mask[2];
-    float4 param_4 = v_mask[3];
-    float _484[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
-    float light_masks[4] = _484;
-    float4 param_5 = v_projector0;
-    float4 param_6 = _143_scene_lights[86];
-    float2 param_7;
-    float _495 = projector(param_5, param_6, param_7);
-    float2 darken_uv = param_7;
-    float darken = _495;
-    float4 param_8 = v_projector1;
-    float4 param_9 = _143_scene_lights[87];
-    float2 param_10;
-    float _507 = projector(param_8, param_9, param_10);
-    float2 lighten_uv = param_10;
-    float lighten = _507;
-    float4 darken_texel = prjtx0.Sample(prjtx0_sampler, float3(darken_uv, 0.0f));
-    float4 lighten_texel = prjtx1.Sample(prjtx1_sampler, float3(lighten_uv, 0.0f));
+    float light_shadow = 1.0f;
+    float light_masks[4] = _458;
+    float darken = 0.0f;
+    float lighten = 0.0f;
+    float4 darken_texel = 0.0f.xxxx;
+    float4 lighten_texel = 0.0f.xxxx;
+    if (projected)
+    {
+        float4 param = v_shadow;
+        light_shadow = shadow(param);
+        float4 param_1 = v_mask[0];
+        float4 param_2 = v_mask[1];
+        float4 param_3 = v_mask[2];
+        float4 param_4 = v_mask[3];
+        float _493[4] = { mask(param_1), mask(param_2), mask(param_3), mask(param_4) };
+        light_masks = _493;
+        float4 param_5 = v_projector0;
+        float4 param_6 = _143_scene_lights[86];
+        float2 param_7;
+        float _503 = projector(param_5, param_6, param_7);
+        float2 darken_uv = param_7;
+        darken = _503;
+        float4 param_8 = v_projector1;
+        float4 param_9 = _143_scene_lights[87];
+        float2 param_10;
+        float _514 = projector(param_8, param_9, param_10);
+        float2 lighten_uv = param_10;
+        lighten = _514;
+        darken_texel = prjtx0.SampleLevel(prjtx0_sampler, float3(darken_uv, 0.0f), 0.0f);
+        lighten_texel = prjtx1.SampleLevel(prjtx1_sampler, float3(lighten_uv, 0.0f), 0.0f);
+    }
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _617;
+    float _622;
     for (int i = 0; i < 4; i++)
     {
         float4 light_color = _143_scene_lights[42 + i];
@@ -5764,13 +5834,13 @@ void frag_main()
         float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
         if (cosine > cone.x)
         {
-            _617 = 1.0f;
+            _622 = 1.0f;
         }
         else
         {
-            _617 = (cosine - cone.y) * cone.z;
+            _622 = (cosine - cone.y) * cone.z;
         }
-        float spot = _617;
+        float spot = _622;
         if (spot <= 0.0f)
         {
             continue;
@@ -5812,16 +5882,16 @@ void frag_main()
         {
             color -= (dot(darken_texel, 1.0f.xxxx) * darken).xxx;
         }
-        float3 _797;
+        float3 _802;
         if (lighten != 0.0f)
         {
-            _797 = (lighten_texel.xyz * lighten) * 3.0f;
+            _802 = (lighten_texel.xyz * lighten) * 3.0f;
         }
         else
         {
-            _797 = 0.0f.xxx;
+            _802 = 0.0f.xxx;
         }
-        float3 added = _797;
+        float3 added = _802;
         color = max(color + added, 0.0f.xxx);
     }
     float param_21 = alpha;

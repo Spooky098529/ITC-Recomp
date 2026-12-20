@@ -902,8 +902,12 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     blit.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     blit.srcOffsets[1] = {int32_t(source.width), int32_t(source.height), 1};
     blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-    blit.dstOffsets[0] = FitOffsets(source, swapchain_extent_, blit.dstOffsets[1]);
-    if (blit.dstOffsets[0].x || blit.dstOffsets[0].y ||
+    // (Nothing to show, or nothing of it: all black.)
+    const bool blitted = shown && source.width && source.height;
+    if (blitted) {
+      blit.dstOffsets[0] = FitOffsets(source, swapchain_extent_, blit.dstOffsets[1]);
+    }
+    if (!blitted || blit.dstOffsets[0].x || blit.dstOffsets[0].y ||
         blit.dstOffsets[1].x != int32_t(swapchain_extent_.width) ||
         blit.dstOffsets[1].y != int32_t(swapchain_extent_.height)) {
       VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
@@ -916,8 +920,10 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                                &barrier);
     }
-    vk::vkCmdBlitImage(commands, Object(shown).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, image,
-                       VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+    if (blitted) {
+      vk::vkCmdBlitImage(commands, Object(shown).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
+    }
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.dstAccessMask = 0;
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;

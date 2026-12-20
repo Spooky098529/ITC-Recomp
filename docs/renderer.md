@@ -116,14 +116,17 @@ runs with nothing drawn.
    command buffer and its Swap are gone, and the device the game passes
    around is a zeroed block with its default render target and depth
    surface (`hooks/video_mode.cpp`).
-5. `Passes::EndFrame` copies the frame into the shown image. A
-   single-sample target is blitted. A multisampled target in the shown
-   format is resolved. If there was no front buffer resolve this frame, the
-   shown image is cleared to dark blue. `--xbox_gamma` is applied next, and
-   then any dump is recorded.
-6. `Backend::EndFrame` fits the shown image into the swapchain image (a
-   linear blit, with black bars where the aspect ratios differ) and
-   submits. The frame's uploads go in a command buffer submitted before the
+5. `Passes::EndFrame` picks what's shown (`Passes::shown()`): the frame's
+   own target when it's single-sample and nothing needs a copy (no
+   `--xbox_gamma`, no dump, no `--native_renderer_show_resolve`; the usual
+   case, "frames shown from their target" in the 5-second log). Otherwise
+   it copies the frame into the shown image: a single-sample target is
+   blitted, a multisampled one resolved; with no front buffer resolve this
+   frame the shown image is cleared to dark blue. `--xbox_gamma` is applied
+   next, and then any dump is recorded.
+6. `Backend::EndFrame` fits what's shown into the swapchain image (a
+   linear blit on Vulkan, a draw on D3D11, with black bars where the aspect
+   ratios differ; only the bars are cleared) and submits. The frame's uploads go in a command buffer submitted before the
    frame's own. Then it presents.
 
 ### Render targets
@@ -233,7 +236,18 @@ and counted.
 ### The shown image, gamma and motion blur
 
 - **The shown image** is `R16G16B16A16Float`, 1280x720 times the scale
-  (`kShownWidth`, `kShownHeight`).
+  (`kShownWidth`, `kShownHeight`), made only when a frame needs it
+  (`EnsureShownImage`: gamma, dumps, `--native_renderer_show_resolve`, a
+  multisampled frame, no front buffer resolve) and freed after 5 s unused
+  (`kShownIdle`).
+- **Resolve flags of ours** (`native/passes.h`, bits the 360's don't use):
+  `kResolveDiscardSource` (the target's next draw covers it opaquely, so
+  no copy-back after its hand-over: the ground shadows' TargetFilter blur
+  and the glow's resolves; "copy-backs left out" in the 5-second log) and
+  `kResolveIntoFrame` (race mode 1, `scene_target/scene_target.cpp`
+  `RecordPasses`: the 3D view resolved straight into the frame's target,
+  `ResolveIntoTarget`, instead of into the scene texture and drawn over the
+  frame with a quad; "straight into a target").
 - **`--xbox_gamma`** (`off` by default): `hdtv` or `power` runs the shown
   image through the 360 video output's gamma table for that kind of display
   (`native/xbox_gamma_table.h`, 256 entries out of 1023, the same for R, G
@@ -333,6 +347,17 @@ races run a pass a tick. With
   with a size given. The scale is capped so that 1280 times it fits the
   device's largest image (`MaxImageSize`: 8192 at D3D11 feature level
   10_x). Every target and resolve destination is its game size times the
+  scale, except the shadow and reflection targets when
+  `--shadow_resolution` or `--reflection_resolution` sets their own scale
+  (read at start; any positive number, capped per target by
+  `MaxImageSize`, logged when it caps). The camera code marks their surfaces
+  (`native/surface_classes.h`: `cameras/cameras.cpp` `SetUpSurfaces` for
+  passes 3, 4, the cube faces and 10-18, 20; the ground shadows'
+  TargetFilter surface in `post_effects/post_effects.cpp`, which must match
+  the shadow it blurs), and `GetTarget` picks the class's scale; the
+  minimap (19), the main view and the post chain keep the frame's. A target
+  keeps its own scale everywhere after: viewports, the depth bias slope,
+  resolve destinations (made at the source's scale) and the readers'
   scale. Viewports, resolve rectangles and the depth bias slope are scaled
   and rounded to whole pixels.
 - **Black bars**: the shown image keeps 16:9 inside any swapchain size
@@ -380,6 +405,8 @@ the code's defaults:
 | `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited; 30 without `--delta_time` |
 | `--delta_time` | `false` | The race simulation stepped every frame |
 | `--msaa` | `game` | `game`, `off`, `2x`, `4x`, `8x` |
+| `--reflection_rate` | `full` | `full`, or `reduced`: with `--delta_time`, passes 4-9 only on logic passes ([draws.md](draws.md)) |
+| `--shadow_resolution`, `--reflection_resolution` | `default` | `default` (the frame's scale) or a scale of the game's sizes (`1x`, `2x`, `1.5`, ...): the shadow passes' targets (10-18, 20, the ground shadows' blur), the mirror's and reflections' (3, 4, cube faces) |
 | `--hdr` | `true` | The 3D view in float (false: 8-bit) |
 | `--motion_blur` | `true` | The motion blur's quad and its velocity pass's draws |
 | `--xbox_gamma` | `off` | `off`, `hdtv`, `power` |
@@ -571,10 +598,6 @@ doesn't count: driver objects, descriptor pools, pipelines, padding.
   counted). Clear rectangles clear the whole target.
 - Menus run at 30 fps. Without `--delta_time`, so do races (`max_fps` is
   set to 30 at start-up).
-- The 3D view is still resolved and copied over the frame before the HUD:
-  its samples are averaged and its float color goes into the 8-bit frame.
-  Drawing it straight into the frame would remove a resolve and an image
-  per scale.
 - Leftovers in the code from the 360 command replay: the names `Replay`,
   `kRenderReplay` and `tick_replay_dump_frames` remain. `native/buffers.*`
   still tracks physical-memory writes for the texture cache.
