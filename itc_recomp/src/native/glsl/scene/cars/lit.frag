@@ -108,6 +108,8 @@ layout(set = 3, binding = TEXTURE_COUNT + 4) uniform sampler s4;
 
 #define sample_2d(name, uv) \
   texture(sampler2DArray(name##_VIEW, name##_SAMPLER), vec3((uv), float(name##_LAYER)))
+#define sample_2d_level0(name, uv) \
+  textureLod(sampler2DArray(name##_VIEW, name##_SAMPLER), vec3((uv), float(name##_LAYER)), 0.0)
 #define sample_cube(name, direction) \
   texture(samplerCube(name##_VIEW, name##_SAMPLER), (direction))
 
@@ -167,7 +169,8 @@ const vec2 kShadowTaps[16] = vec2[](
     vec2(0.555008, 1.526784));
 
 // The share of taps whose stored depth is less than the point's: 1 outside
-// the map. Read at every pixel (outside branches), so its level is defined.
+// the map. Read at level 0 (the map has one level, and its sampler the same
+// filter both ways), so it can sit in UseProjTex's branch.
 float shadow_taps(vec4 coords) {
   vec2 uv;
   float depth;
@@ -175,7 +178,7 @@ float shadow_taps(vec4 coords) {
   float texel = 1.0 / shadowMapSize.x;
   float count = 0.0;
   for (int k = 0; k < 16; k++) {
-    float stored = sample_2d(dlshd00, uv + kShadowTaps[k] * texel).x;
+    float stored = sample_2d_level0(dlshd00, uv + kShadowTaps[k] * texel).x;
     if (stored < depth) count += 1.0;
   }
   return inside ? count / 16.0 : 1.0;
@@ -381,8 +384,7 @@ void main() {
 #endif
   float shadow = 1.0;
 #ifdef SHADOW
-  float taps = shadow_taps(v_shadow);
-  if (UseProjTex) shadow = taps;
+  if (UseProjTex) shadow = shadow_taps(v_shadow);
 #endif
   Light light = gather_light(position, normal, reflection, shadow, view_factor);
 

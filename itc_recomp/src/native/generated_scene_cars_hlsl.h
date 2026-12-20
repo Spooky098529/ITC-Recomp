@@ -5530,7 +5530,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t1.Sample(s1, float3(uv + (_298[k] * texel), 0.0f)).x;
+        float stored = t1.SampleLevel(s1, float3(uv + (_298[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -5762,11 +5762,10 @@ void frag_main()
     float3 param_1 = to_eye;
     view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float4 param_2 = v_shadow;
-    float taps = shadow_taps(param_2);
     if (_217_car_scene[68].x != 0.0f)
     {
-        shadow = taps;
+        float4 param_2 = v_shadow;
+        shadow = shadow_taps(param_2);
     }
     float3 param_3 = position;
     float3 param_4 = normal;
@@ -5780,20 +5779,20 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _784 = times(param_10, param_11) + light.specular;
+    float3 _782 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _784.x;
-    color.y = _784.y;
-    color.z = _784.z;
+    color.x = _782.x;
+    color.y = _782.y;
+    color.z = _782.z;
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     if (_217_car_scene[68].x != 0.0f)
     {
-        float4 _807 = color;
-        float3 _810 = max(_807.xyz, 0.0f.xxx);
-        color.x = _810.x;
-        color.y = _810.y;
-        color.z = _810.z;
+        float4 _805 = color;
+        float3 _808 = max(_805.xyz, 0.0f.xxx);
+        color.x = _808.x;
+        color.y = _808.y;
+        color.z = _808.z;
     }
     float param_12 = color.w;
     if (!alpha_test(param_12))
@@ -6263,7 +6262,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.Sample(s2, float3(uv + (_305[k] * texel), 0.0f)).x;
+        float stored = t2.SampleLevel(s2, float3(uv + (_305[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -6511,11 +6510,10 @@ void frag_main()
     float3 param_1 = to_eye;
     view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float4 param_2 = v_shadow;
-    float taps = shadow_taps(param_2);
     if (_224_car_scene[68].x != 0.0f)
     {
-        shadow = taps;
+        float4 param_2 = v_shadow;
+        shadow = shadow_taps(param_2);
     }
     float3 param_3 = position;
     float3 param_4 = normal;
@@ -6529,27 +6527,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _901 = times(param_10, param_11) + light.specular;
+    float3 _899 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _901.x;
-    color.y = _901.y;
-    color.z = _901.z;
+    color.x = _899.x;
+    color.y = _899.y;
+    color.z = _899.z;
     color.w = surface.w * v_color.w;
     float strength = _375_car_material[2].y;
     strength = lerp(strength, 0.699999988079071044921875f, reflection_mask());
     float3 param_12 = reflection;
-    float4 _929 = color;
-    float3 _931 = _929.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _931.x;
-    color.y = _931.y;
-    color.z = _931.z;
+    float4 _927 = color;
+    float3 _929 = _927.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _929.x;
+    color.y = _929.y;
+    color.z = _929.z;
     if (_224_car_scene[68].x != 0.0f)
     {
-        float4 _943 = color;
-        float3 _946 = max(_943.xyz, 0.0f.xxx);
-        color.x = _946.x;
-        color.y = _946.y;
-        color.z = _946.z;
+        float4 _941 = color;
+        float3 _944 = max(_941.xyz, 0.0f.xxx);
+        color.x = _944.x;
+        color.y = _944.y;
+        color.z = _944.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))
@@ -6689,7 +6687,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.Sample(s2, float3(uv + (_302[k] * texel), 0.0f)).x;
+        float stored = t2.SampleLevel(s2, float3(uv + (_302[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -6932,11 +6930,10 @@ void frag_main()
     float3 param_1 = to_eye;
     view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float4 param_2 = v_shadow;
-    float taps = shadow_taps(param_2);
     if (_221_car_scene[68].x != 0.0f)
     {
-        shadow = taps;
+        float4 param_2 = v_shadow;
+        shadow = shadow_taps(param_2);
     }
     float3 param_3 = position;
     float3 param_4 = normal;
@@ -6950,27 +6947,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _892 = times(param_10, param_11) + light.specular;
+    float3 _890 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _892.x;
-    color.y = _892.y;
-    color.z = _892.z;
+    color.x = _890.x;
+    color.y = _890.y;
+    color.z = _890.z;
     color.w = surface.w * v_color.w;
     float strength = _374_car_material[2].y;
     strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
     float3 param_12 = reflection;
-    float4 _931 = color;
-    float3 _933 = _931.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _933.x;
-    color.y = _933.y;
-    color.z = _933.z;
+    float4 _929 = color;
+    float3 _931 = _929.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _931.x;
+    color.y = _931.y;
+    color.z = _931.z;
     if (_221_car_scene[68].x != 0.0f)
     {
-        float4 _945 = color;
-        float3 _948 = max(_945.xyz, 0.0f.xxx);
-        color.x = _948.x;
-        color.y = _948.y;
-        color.z = _948.z;
+        float4 _943 = color;
+        float3 _946 = max(_943.xyz, 0.0f.xxx);
+        color.x = _946.x;
+        color.y = _946.y;
+        color.z = _946.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))
@@ -7110,7 +7107,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.Sample(s2, float3(uv + (_302[k] * texel), 0.0f)).x;
+        float stored = t2.SampleLevel(s2, float3(uv + (_302[k] * texel), 0.0f), 0.0f).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -7352,11 +7349,10 @@ void frag_main()
     float3 param_1 = to_eye;
     view_factor = fresnel(param, param_1);
     float shadow = 1.0f;
-    float4 param_2 = v_shadow;
-    float taps = shadow_taps(param_2);
     if (_221_car_scene[68].x != 0.0f)
     {
-        shadow = taps;
+        float4 param_2 = v_shadow;
+        shadow = shadow_taps(param_2);
     }
     float3 param_3 = position;
     float3 param_4 = normal;
@@ -7370,27 +7366,27 @@ void frag_main()
     float3 param_9 = v_color.xyz;
     float3 param_10 = times(param_8, param_9);
     float3 param_11 = lighting;
-    float3 _883 = times(param_10, param_11) + light.specular;
+    float3 _881 = times(param_10, param_11) + light.specular;
     float4 color;
-    color.x = _883.x;
-    color.y = _883.y;
-    color.z = _883.z;
+    color.x = _881.x;
+    color.y = _881.y;
+    color.z = _881.z;
     color.w = surface.w * v_color.w;
     float strength = _413_car_material[2].y;
     strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
     float3 param_12 = reflection;
-    float4 _922 = color;
-    float3 _924 = _922.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
-    color.x = _924.x;
-    color.y = _924.y;
-    color.z = _924.z;
+    float4 _920 = color;
+    float3 _922 = _920.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
+    color.x = _922.x;
+    color.y = _922.y;
+    color.z = _922.z;
     if (_221_car_scene[68].x != 0.0f)
     {
-        float4 _936 = color;
-        float3 _939 = max(_936.xyz, 0.0f.xxx);
-        color.x = _939.x;
-        color.y = _939.y;
-        color.z = _939.z;
+        float4 _934 = color;
+        float3 _937 = max(_934.xyz, 0.0f.xxx);
+        color.x = _937.x;
+        color.y = _937.y;
+        color.z = _937.z;
     }
     float param_13 = color.w;
     if (!alpha_test(param_13))

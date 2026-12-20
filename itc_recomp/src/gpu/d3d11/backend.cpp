@@ -92,6 +92,23 @@ bool IsInteger(Format format) {
   return format == Format::kR32Uint || format == Format::kR32G32Uint ||
          format == Format::kR32G32B32Uint || format == Format::kR32G32B32A32Uint;
 }
+// Components a format's views give (the rest read as 0, 0, 1 for G, B, A):
+// a depth image's sampled view has one, the depth.
+uint32_t Components(Format format) {
+  switch (format) {
+    case Format::kR8Unorm: case Format::kR16Unorm: case Format::kR16Float:
+    case Format::kR32Float: case Format::kR32Uint: case Format::kD32FloatS8Uint:
+    case Format::kD32Float:
+      return 1;
+    case Format::kR8G8Unorm: case Format::kR16G16Unorm: case Format::kR16G16Float:
+    case Format::kR32G32Float: case Format::kR32G32Uint: case Format::kBC5:
+      return 2;
+    case Format::kR32G32B32Uint:
+      return 3;
+    default:
+      return 4;
+  }
+}
 // Can be drawn into (cleared, blitted to) as well as copied to.
 bool IsRenderable(Format format) {
   return !IsDepth(format) && !IsCompressed(format) && format != Format::kR32G32B32Uint &&
@@ -785,9 +802,15 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
   std::filesystem::create_directories(cache_directory_, error);
 }
 
+// The compiler's flags, part of each shader's key so blobs compiled with
+// other flags (the default level 1, before) aren't taken from the disk cache.
+constexpr UINT kCompileFlags = D3DCOMPILE_OPTIMIZATION_LEVEL3;
+
 uint64_t Backend::ShaderKey(const char* hlsl, const char* profile, const Defines& defines) {
   uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
   key = base::Hash64(profile, std::strlen(profile), key);
+  const UINT flags = kCompileFlags;
+  key = base::Hash64(&flags, sizeof(flags), key);
   for (const auto& [name, value] : defines) {
     key = base::Hash64(name.data(), name.size(), key);
     key = base::Hash64(value.data(), value.size(), key ^ 0x9E3779B97F4A7C15ull);
@@ -832,7 +855,7 @@ std::vector<uint8_t> Backend::Compile(
   }
   ComPtr<ID3DBlob> code, errors;
   HRESULT hr = compile_(hlsl, std::strlen(hlsl), nullptr, macros.data(), nullptr, "main", profile,
-                        0, 0, &code, &errors);
+                        kCompileFlags, 0, &code, &errors);
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: a {} shader didn't compile: {}", profile,
                   errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
@@ -2516,6 +2539,8 @@ void Backend::LogCounts() {
   ITC_LOG_INFO("D3D11: a frame's block maps by slot: b0 {:.0f}, b1 {:.0f}, b2 {:.0f}, b3 {:.0f}",
                counts_.slot_maps[0] / frames, counts_.slot_maps[1] / frames,
                counts_.slot_maps[2] / frames, counts_.slot_maps[3] / frames);
+  ITC_LOG_INFO("D3D11: a frame {:.1f} swizzled view copies, {:.0f} pixels drawn for them",
+               counts_.swizzle_refreshes / frames, counts_.swizzle_pixels / frames);
   counts_ = {};
 }
 
@@ -2536,7 +2561,11 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   if (color_image_ && color.load == LoadOp::kClear && color_target_) {
     float value[4];
     ClearFloats(color_image_->desc.format, color.clear_color, value);
-    if (context1_) {
+    if (CoversWhole(*color_image_, area)) {
+      // All of the view: drivers take their fast clear for this, where a
+      // rect clear may become a fill.
+      context_->ClearRenderTargetView(color_target_, value);
+    } else if (context1_) {
       context1_->ClearView(color_target_, value, &rect, 1);  // the pass's area alone, as Vulkan's
     } else {
       ClearPart(*color_image_, color_target_, value, area);
@@ -2557,14 +2586,19 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   ApplyStageResources(false);
 }
 
+// Whether a pass's area covers all of the image's view (level 0).
+bool Backend::CoversWhole(const ImageObject& image, const Rect& area) {
+  return area.x <= 0 && area.y <= 0 &&
+         int64_t(area.x) + area.width >= int64_t(image.desc.width) &&
+         int64_t(area.y) + area.height >= int64_t(image.desc.height);
+}
+
 // A color pass's clear without ClearView (D3D11.0, Windows 7): all of the
 // view where the area covers it, else a draw of the color over the area (an
 // integer format's cleared whole: a float shader can't write it).
 void Backend::ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],
                         const Rect& area) {
-  const bool whole = area.x <= 0 && area.y <= 0 &&
-                     int64_t(area.x) + area.width >= int64_t(image.desc.width) &&
-                     int64_t(area.y) + area.height >= int64_t(image.desc.height);
+  const bool whole = CoversWhole(image, area);
   if (whole || IsInteger(image.desc.format) || !clear_.pixel) {
     if (!whole && !warned_clear_) {
       warned_clear_ = true;
@@ -2663,6 +2697,8 @@ bool Backend::FlushDraw() {
       counts_.vertex_shaders++;
       bound_.vertex_shader = vertex;
     }
+    // No pixel shader and not the ID pass's (id_pixel set only by
+    // GetIdPipeline): none bound, a depth-only draw.
     if (ID3D11PixelShader* pixel = p->pixel ? p->pixel->pixel.Get() : p->id_pixel.Get();
         bound_.pixel_shader != pixel) {
       context_->PSSetShader(pixel, nullptr, 0);
@@ -3070,8 +3106,17 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
   ImageObject& o = Object(image);
   v.image = &o;
   v.desc = desc;
-  const bool identity = desc.swizzle[0] == Swizzle::kR && desc.swizzle[1] == Swizzle::kG &&
-                        desc.swizzle[2] == Swizzle::kB && desc.swizzle[3] == Swizzle::kA;
+  // The plain view where the swizzle differs only in components the format
+  // doesn't have: a copy in the source's format (every uncompressed color
+  // format, BC5's RG8) keeps only those too, so they read as D3D11's 0, 0, 1
+  // either way. A depth image (one component) handed over to its texture
+  // comes with RRRR; its readers (the shadow taps of plshd00 and dlshd00)
+  // use only .x, so its plain view too, where before it was copied into
+  // RGBA32F every frame (docs/less-gpu.md, "D3D11 backend" 1).
+  bool identity = true;
+  for (uint32_t i = 0; i < Components(o.desc.format); i++) {
+    identity = identity && desc.swizzle[i] == Swizzle(i);
+  }
   const bool depth = IsDepth(o.desc.format);
   D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
   srv.Format = depth ? DepthSampled(o.desc.format) : o.format;
@@ -3114,14 +3159,17 @@ View* Backend::CreateView(Image* image, const ViewDesc& desc) {
   if (FAILED(device_->CreateShaderResourceView(o.resource.Get(), &srv, &v.srv))) {
     return nullptr;
   }
+  const bool swizzled = desc.swizzle[0] != Swizzle::kR || desc.swizzle[1] != Swizzle::kG ||
+                        desc.swizzle[2] != Swizzle::kB || desc.swizzle[3] != Swizzle::kA;
+  if (swizzled &&
+      log_swizzles_.insert(uint32_t(o.desc.format) << 24 | uint32_t(desc.swizzle[0]) << 9 |
+                           uint32_t(desc.swizzle[1]) << 6 | uint32_t(desc.swizzle[2]) << 3 |
+                           uint32_t(desc.swizzle[3])).second) {
+    ITC_LOG_INFO("D3D11: swizzled views of format {}: {} {} {} {} ({})", int(o.desc.format),
+                 int(desc.swizzle[0]), int(desc.swizzle[1]), int(desc.swizzle[2]),
+                 int(desc.swizzle[3]), identity ? "plain view" : "by copy");
+  }
   if (!identity) {
-    if (log_swizzles_.insert(uint32_t(o.desc.format) << 24 | uint32_t(desc.swizzle[0]) << 9 |
-                             uint32_t(desc.swizzle[1]) << 6 | uint32_t(desc.swizzle[2]) << 3 |
-                             uint32_t(desc.swizzle[3])).second) {
-      ITC_LOG_INFO("D3D11: swizzled views of format {}: {} {} {} {} (by copy)", int(o.desc.format),
-                   int(desc.swizzle[0]), int(desc.swizzle[1]), int(desc.swizzle[2]),
-                   int(desc.swizzle[3]));
-    }
     if (IsInteger(o.desc.format) || o.desc.type == ImageType::k3D || o.desc.samples > 1 ||
         !o.srv_array) {
       if (!warned_swizzle_) {
@@ -3197,6 +3245,7 @@ void Backend::RefreshSwizzle(ViewObject& v) {
       constants.level = int32_t(level);
       // The source's layer: the copy holds only the view's layers.
       constants.layer = int32_t(v.base_layer + layer);
+      counts_.swizzle_pixels += uint64_t(area.width) * area.height;
       BeginOwnPass(target, area, swizzle_, &constants);
       ID3D11ShaderResourceView* view = from.srv_array.Get();
       context_->PSSetShaderResources(0, 1, &view);
@@ -3205,6 +3254,7 @@ void Backend::RefreshSwizzle(ViewObject& v) {
     }
   }
   v.copied = from.generation;
+  counts_.swizzle_refreshes++;
 }
 
 // The backend's own passes: a full-screen triangle into one target, the

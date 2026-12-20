@@ -31,6 +31,14 @@ namespace native {
 namespace {
 constexpr uint64_t kStagingFrames = 4;  // more than the frames in flight
 
+// The car depth pre-pass's draws (draws/cars/cars.cpp RecordList, d.depth):
+// the only car draws with no color channels written. They take only
+// materials without the alpha test (no discard), so they draw with no pixel
+// shader and bind no textures.
+bool DepthOnly(const draws::Draw& d) {
+  return d.program == draws::Program::kCars && d.state.write_mask == 0 && !d.state.blend;
+}
+
 // The game's address modes (D3D's on the 360) as the renderer's, as
 // render/state.cpp maps a stage's.
 gpu::AddressMode AddressMode(uint32_t mode) {
@@ -816,7 +824,9 @@ void SceneDraws::PrepareList(uint32_t list) {
   scale_blocks_.assign(list_draws.size(), nullptr);
   for (size_t i = 0; i < list_draws.size(); i++) {
     const Program* program = GetProgram(list_draws[i]);
-    if (program) {
+    if (program && DepthOnly(list_draws[i])) {
+      resolved_[i] = true;  // no pixel shader: no textures
+    } else if (program) {
       resolved_[i] = MakeTextureSet(*program, list_draws[i], sets_[i]);
       if (resolved_[i] && program->texture_scales_block >= 0) {
         scale_blocks_[i] = ScaleBlock(*program);
@@ -847,8 +857,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     sets_.assign(resolved_.size(), nullptr);
     scale_blocks_.assign(resolved_.size(), nullptr);
     for (size_t i = 0; i < resolved_.size(); i++) {
-      const Program* program = GetProgram(packet_->lists[list].draws[i]);
-      resolved_[i] = program && program->textures.empty() && !program->samplers;
+      const draws::Draw& d = packet_->lists[list].draws[i];
+      const Program* program = GetProgram(d);
+      resolved_[i] =
+          program && ((program->textures.empty() && !program->samplers) || DepthOnly(d));
     }
     prepared_list_ = list;
     prepared_frame_ = frame_;
@@ -884,8 +896,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+    const bool depth_only = DepthOnly(d);
     desc.vertex = program->vertex;
-    desc.pixel = program->pixel;
+    desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
     desc.topology = d.topology;
     // The draw's state, as the game thread gives it (depth only in passes
     // with a depth target).
@@ -975,7 +988,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
     }
     drawn++;
-    textures_bound += uint32_t(program->textures.size());
+    textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }
   if (lists_logged_ < 3) {
     lists_logged_++;

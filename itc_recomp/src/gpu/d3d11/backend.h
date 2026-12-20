@@ -583,6 +583,9 @@ class Backend final : public gpu::Backend {
              pixel_shaders = 0, depth_states = 0, blend_states = 0, raster_states = 0;
     uint64_t vertex_buffers = 0, index_buffers = 0, views = 0, samplers = 0, fan_maps = 0;
     uint64_t slot_maps[4] = {};  // block maps by slot (b0 to b3)
+    // Swizzled views copied (RefreshSwizzle) and the pixels drawn for them
+    // (every level and layer).
+    uint64_t swizzle_refreshes = 0, swizzle_pixels = 0;
     uint32_t frames = 0;
   } counts_;
   void LogCounts();
@@ -611,6 +614,7 @@ class Backend final : public gpu::Backend {
   bool warned_fan_buffer_ = false;
   std::unique_ptr<ImageObject> resolve_temp_;
   std::unordered_set<uint32_t> log_swizzles_;
+  static bool CoversWhole(const ImageObject& image, const Rect& area);
   void ClearPart(ImageObject& image, ID3D11RenderTargetView* target, const float value[4],
                  const Rect& area);
   bool warned_clear_ = false;

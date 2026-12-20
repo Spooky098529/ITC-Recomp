@@ -841,7 +841,10 @@ uint32_t RecordList(uint32_t key, const float* lights, const std::array<Vec4, ob
     d.state.write_mask = 0xF;
     if (g.depth) {
       // The pre-pass (RecordShapeDepth): the depth alone, Z write on (the
-      // frame's head before it), no blend.
+      // frame's head before it), no blend. Write mask 0 with no blend marks
+      // it for native/scene_draws.cpp (DepthOnly), which draws it with no
+      // pixel shader: RecordPartDepth takes only materials without the alpha
+      // test (function 7 above), so the shader's discard never fires.
       d.state.z_write = 1;
       d.state.blend = 0;
       d.state.src_color = d.state.src_alpha = uint8_t(gpu::BlendFactor::kOne);
