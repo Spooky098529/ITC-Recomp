@@ -8,9 +8,9 @@
 #include <filesystem>
 #include <format>
 #include <memory>
-#include <vector>
 
 #ifdef _WIN32
+#include <vector>
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -283,10 +283,10 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   if (!get_instance_proc_addr || !vk::LoadGlobal(get_instance_proc_addr)) {
     return std::format("no Vulkan loader: {}", SDL_GetError());
   }
+#ifdef _WIN32
   Uint32 sdl_extension_count = 0;
   const char* const* sdl_extensions = SDL_Vulkan_GetInstanceExtensions(&sdl_extension_count);
-  std::vector<const char*> extensions(sdl_extensions, sdl_extensions + sdl_extension_count);
-#ifdef _WIN32
+  std::vector<const char*> extension_list(sdl_extensions, sdl_extensions + sdl_extension_count);
   // VK_EXT_full_screen_exclusive (the device's) needs it.
   if (options_.exclusive_fullscreen) {
     uint32_t count = 0;
@@ -298,10 +298,15 @@ std::string Backend::AttachWindow(SDL_Window* window) {
       if (std::strcmp(extension.extensionName,
                       VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME) == 0) {
         surface_capabilities2_ = true;
-        extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+        extension_list.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
       }
     }
   }
+  const Uint32 extension_count = Uint32(extension_list.size());
+  const char* const* extensions = extension_list.data();
+#else
+  Uint32 extension_count = 0;
+  const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
 #endif
   uint32_t api_version = VK_API_VERSION_1_1;
   vk::vkEnumerateInstanceVersion(&api_version);
@@ -311,8 +316,8 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   const char* validation_layer = "VK_LAYER_KHRONOS_validation";
   VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
   info.pApplicationInfo = &app;
-  info.enabledExtensionCount = uint32_t(extensions.size());
-  info.ppEnabledExtensionNames = extensions.data();
+  info.enabledExtensionCount = extension_count;
+  info.ppEnabledExtensionNames = extensions;
   if (options_.validation) {
     info.enabledLayerCount = 1;
     info.ppEnabledLayerNames = &validation_layer;
@@ -456,21 +461,25 @@ bool Backend::CreateDevice() {
             : nullptr;
     memory_budget_ = get_memory_properties2_ != nullptr;
   }
-  std::vector<const char*> extensions = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
-  if (memory_budget_) {
-    extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
-  }
-#ifdef _WIN32
-  if (full_screen_exclusive_) {
-    extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
-  }
-#endif
+  const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+                              VK_EXT_MEMORY_BUDGET_EXTENSION_NAME};
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   info.pNext = &enabled;
   info.queueCreateInfoCount = 1;
   info.pQueueCreateInfos = &queue_info;
-  info.enabledExtensionCount = uint32_t(extensions.size());
-  info.ppEnabledExtensionNames = extensions.data();
+  info.enabledExtensionCount = memory_budget_ ? 2 : 1;
+  info.ppEnabledExtensionNames = extensions;
+#ifdef _WIN32
+  // With exclusive fullscreen, its extension after those.
+  const char* win32_extensions[3] = {};
+  if (full_screen_exclusive_) {
+    const uint32_t count = info.enabledExtensionCount;
+    std::copy_n(extensions, count, win32_extensions);
+    win32_extensions[count] = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
+    info.enabledExtensionCount = count + 1;
+    info.ppEnabledExtensionNames = win32_extensions;
+  }
+#endif
   if (VkResult result = vk::vkCreateDevice(physical_device_, &info, nullptr, &device_);
       result != VK_SUCCESS) {
     ITC_LOG_ERROR("native renderer: vkCreateDevice: {}", int(result));
@@ -480,19 +489,19 @@ bool Backend::CreateDevice() {
     return false;
   }
   vk::vkGetDeviceQueue(device_, queue_family_, 0, &queue_);
+#ifdef _WIN32
   if (full_screen_exclusive_) {
     acquire_exclusive_ = vk::vkGetDeviceProcAddr(device_, "vkAcquireFullScreenExclusiveModeEXT");
     release_exclusive_ = vk::vkGetDeviceProcAddr(device_, "vkReleaseFullScreenExclusiveModeEXT");
     full_screen_exclusive_ = acquire_exclusive_ && release_exclusive_;
   }
   if (options_.exclusive_fullscreen) {
-#ifdef _WIN32
     ITC_LOG_INFO("native renderer: exclusive fullscreen {}",
                  full_screen_exclusive_ ? "through VK_EXT_full_screen_exclusive"
                                         : "not there (no VK_EXT_full_screen_exclusive): the "
                                           "display mode change alone");
-#endif
   }
+#endif
   vk::vkGetPhysicalDeviceMemoryProperties(physical_device_, &memory_properties_);
 
   context_.physical_device = physical_device_;
@@ -703,7 +712,9 @@ bool Backend::CreateSwapchain() {
     vk::vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore);
   }
   swapchain_stale_ = false;
+#ifdef _WIN32
   exclusive_ = false;  // held by the swapchain: acquired again (UpdateExclusive)
+#endif
   // The window system makes the images: counted as 4 bytes a pixel (the
   // formats picked above), freed in DestroySwapchain.
   native::gpu_memory::Allocated(native::gpu_memory::Kind::kSwapchain,
@@ -790,13 +801,13 @@ uint32_t Backend::BeginFrame() {
   return frame_index_;
 }
 
+#ifdef _WIN32
 // SDL keeps managing the window and setting the display mode (renderer.cpp's
 // CreateWindowOnMainThread puts it on the window); exclusive is taken on top
 // of it. The driver takes it away when the window loses focus (Alt+Tab):
 // acquire or present then says so (EndFrame), and it's acquired again once
 // SDL has the window fullscreen and focused again.
 void Backend::UpdateExclusive() {
-#ifdef _WIN32
   const SDL_WindowFlags flags = SDL_GetWindowFlags(window_);
   const bool want = (flags & SDL_WINDOW_FULLSCREEN) && (flags & SDL_WINDOW_INPUT_FOCUS) &&
                     !(flags & SDL_WINDOW_MINIMIZED);
@@ -827,8 +838,8 @@ void Backend::UpdateExclusive() {
   exclusive_failure_logged_ = false;
   ITC_LOG_INFO("native renderer: exclusive fullscreen entered: {}x{}", swapchain_extent_.width,
                swapchain_extent_.height);
-#endif
 }
+#endif
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
   Frame& frame = frames_[frame_index_];
@@ -842,9 +853,11 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     swapchain_stale_ = true;
   }
   if ((!swapchain_stale_ && swapchain_) || CreateSwapchain()) {
+#ifdef _WIN32
     if (full_screen_exclusive_) {
       UpdateExclusive();
     }
+#endif
     VkResult result;
     {
       result = vk::vkAcquireNextImageKHR(device_, swapchain_, 100'000'000, frame.image_ready,
@@ -855,9 +868,11 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
       swapchain_stale_ = result == VK_SUBOPTIMAL_KHR;  // present it, recreate next frame
     } else if (result == VK_ERROR_OUT_OF_DATE_KHR) {
       swapchain_stale_ = true;
+#ifdef _WIN32
     } else if (result == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) {
       ITC_LOG_INFO("native renderer: exclusive fullscreen lost (the window lost focus?)");
       exclusive_ = false;
+#endif
     } else if (result != VK_TIMEOUT && result != VK_NOT_READY) {
       ITC_LOG_ERROR("native renderer: vkAcquireNextImageKHR: {}", int(result));
     }
@@ -961,9 +976,11 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     }
     if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) {
       swapchain_stale_ = true;
+#ifdef _WIN32
     } else if (result == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT) {
       ITC_LOG_INFO("native renderer: exclusive fullscreen lost (the window lost focus?)");
       exclusive_ = false;
+#endif
     }
   }
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
