@@ -79,4 +79,10 @@ double SimStep_TickFraction();
 // with the cars and keeps the tick's pace outside races.
 double SimStep_PassDelta();
 
+// --log_car_yaw: whether it's on, and the drawn matrix of the followed car's
+// draw block (its world, 64 bytes), logged with the pass's number. Called by
+// Car::TickUpdate after the pose copy.
+bool SimStep_LogCarYawOn();
+void SimStep_LogCarYawDrawn(uint32_t world, bool with_logic);
+
 }  // namespace frame_pacing
