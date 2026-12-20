@@ -5,6 +5,7 @@
 #include "draws/course_draws.h"
 
 #include "base/flags.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "draws/course.h"
 #include "draws/course_meshes.h"
@@ -18,6 +19,7 @@
 #include "scenery_lists/scenery_lists.h"
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstring>
 #include <memory>
@@ -48,6 +50,28 @@ std::mutex g_mutex;
 std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
 // The copied shapes' addresses: their models (CopyOf).
 std::unordered_map<uint32_t, uint32_t> g_shape_models;
+// Bumped under g_mutex whenever g_plans or g_shape_models change.
+std::atomic<uint32_t> g_generation{0};
+
+// Find's and CopyOf's answers kept on the main thread (their only caller)
+// without the lock, dropped when the generation moves (a model built or
+// released). Null answers are kept too.
+struct CopyHit {
+  std::shared_ptr<const Plan> plan;
+  const ShapeCopy* copy = nullptr;
+};
+std::unordered_map<uint32_t, std::shared_ptr<const Plan>, base::IntHash> g_find_cache;
+std::unordered_map<uint32_t, CopyHit, base::IntHash> g_copy_cache;
+uint32_t g_cache_generation = UINT32_MAX;
+
+void CheckCaches() {
+  const uint32_t generation = g_generation.load(std::memory_order_acquire);
+  if (generation != g_cache_generation) [[unlikely]] {
+    g_find_cache.clear();
+    g_copy_cache.clear();
+    g_cache_generation = generation;
+  }
+}
 
 uint32_t Word(const uint8_t* p, uint32_t offset) {
   uint32_t v;
@@ -504,26 +528,39 @@ void Build(uint32_t model) {
     }
   }
   g_plans[model] = std::make_shared<const Plan>(std::move(plan));
+  g_generation.fetch_add(1, std::memory_order_release);
 }
 
-std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy) {
-  *copy = nullptr;
+namespace {
+
+CopyHit LockedCopyOf(uint32_t shape_address) {
   std::lock_guard lock(g_mutex);
   auto owner = g_shape_models.find(shape_address);
   if (owner == g_shape_models.end()) {
-    return nullptr;
+    return {};
   }
   auto it = g_plans.find(owner->second);
   if (it == g_plans.end()) {
-    return nullptr;
+    return {};
   }
   const Plan& plan = *it->second;
   const uint32_t i = (shape_address - plan.shapes_address) / kShapeBytes;
   if (i >= plan.shape_copies.size() || plan.shape_copies[i].streams == 0) {
-    return nullptr;
+    return {};
   }
-  *copy = &plan.shape_copies[i];
-  return it->second;
+  return {it->second, &plan.shape_copies[i]};
+}
+
+}  // namespace
+
+std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy) {
+  CheckCaches();
+  auto it = g_copy_cache.find(shape_address);
+  if (it == g_copy_cache.end()) [[unlikely]] {
+    it = g_copy_cache.emplace(shape_address, LockedCopyOf(shape_address)).first;
+  }
+  *copy = it->second.copy;
+  return it->second.plan;
 }
 
 void HandOver(uint32_t model) {
@@ -546,9 +583,19 @@ void HandOver(uint32_t model) {
 }
 
 std::shared_ptr<const Plan> Find(uint32_t model) {
-  std::lock_guard lock(g_mutex);
-  auto it = g_plans.find(model);
-  if (it == g_plans.end()) {
+  CheckCaches();
+  auto it = g_find_cache.find(model);
+  if (it == g_find_cache.end()) [[unlikely]] {
+    std::shared_ptr<const Plan> found;
+    {
+      std::lock_guard lock(g_mutex);
+      if (auto p = g_plans.find(model); p != g_plans.end()) {
+        found = p->second;
+      }
+    }
+    it = g_find_cache.emplace(model, std::move(found)).first;
+  }
+  if (!it->second) {
     return nullptr;
   }
   const Plan& plan = *it->second;
@@ -704,6 +751,7 @@ void Release(uint32_t model) {
         g_shape_models.erase(plan->shapes_address + i * kShapeBytes);
       }
     }
+    g_generation.fetch_add(1, std::memory_order_release);
   }
   for (const ShapeCopy& s : plan->shape_copies) {
     if (s.mesh) {

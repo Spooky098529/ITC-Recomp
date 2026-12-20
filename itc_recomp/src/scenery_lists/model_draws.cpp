@@ -1273,24 +1273,35 @@ LooseView LooseViewOf(const ShapeMatrices& m, uint32_t range) {
   return view;
 }
 
+// A shape's copy (scenery_batches::CopyOf, else OwnCopyOf), looked up by
+// the first of its groups that has materials and kept for the other.
+struct CopyLookup {
+  bool done = false;
+  const scenery_batches::ShapeCopy* copy = nullptr;
+  std::shared_ptr<const scenery_batches::Plan> plan;  // kept while drawing
+};
+
 bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
                       uint32_t at, int32_t group, uint32_t c76, uint32_t pair_offset,
                       const scenery_batches::Shape* joined, const LooseView& view,
-                      std::vector<draws::Draw>& out) {
+                      CopyLookup& lookup, std::vector<draws::Draw>& out) {
   const SceneryModelWords m(model);
   const PlainShape sh(at);
   const uint32_t hook = m.vtable().draw_hook();
   if (hook != kEmptyFunction) {
     g_gather.hook++;  // (counted: called for each material below)
   }
-  const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
-  std::shared_ptr<const scenery_batches::Plan> copy_plan;
-  if (!copy && sh.skinned() != 1) {
-    copy_plan = scenery_batches::CopyOf(at, &copy);
-    if (!copy) {
-      copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+  if (!lookup.done) {
+    lookup.done = true;
+    lookup.copy = joined ? joined->copy : nullptr;
+    if (!lookup.copy && sh.skinned() != 1) {
+      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
+      if (!lookup.copy) {
+        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+      }
     }
   }
+  const scenery_batches::ShapeCopy* const copy = lookup.copy;
   if (!copy) {
     g_gather.no_copy++;
     return false;
@@ -1582,11 +1593,12 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     // Model::MaterialCount's (the shape's +396 block), read once.
     const PlainShape sh(at);
     const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
+    CopyLookup lookup;
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
       all = counts[g] == 0 ||
             GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
-                             view, ours[g]);
+                             view, lookup, ours[g]);
     }
     g_gather.shapes++;
     if (g_gather.shapes % 100000 == 1) {
@@ -1648,17 +1660,22 @@ const char* g_model_refusal = "";
 // our kinds, no mesh): the shape is then recorded as before.
 bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
                            uint32_t shape, uint32_t at, int32_t group, uint32_t c76,
-                           const LooseView& view, std::vector<draws::Draw>& out) {
+                           const LooseView& view, CopyLookup& lookup,
+                           std::vector<draws::Draw>& out) {
   const int32_t count = CountAt(at, group);
   if (count <= 0) {
     return true;
   }
-  const scenery_batches::ShapeCopy* copy = nullptr;
-  const std::shared_ptr<const scenery_batches::Plan> copy_plan =
-      Shape(at).skinned() == 1 ? nullptr : scenery_batches::CopyOf(at, &copy);
-  if (!copy && Shape(at).skinned() != 1) {
-    copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+  if (!lookup.done) {
+    lookup.done = true;
+    if (Shape(at).skinned() != 1) {
+      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
+      if (!lookup.copy) {
+        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+      }
+    }
   }
+  const scenery_batches::ShapeCopy* const copy = lookup.copy;
   if (!copy) {
     g_gather.no_copy++;
     g_model_refusal = Shape(at).skinned() == 1 ? "no copy (a skinned shape)" : "no copy of the shape";
@@ -1893,10 +1910,11 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
     // Model::MaterialCount's (the shape's +396 block), read once.
     const PlainShape sh(at);
     const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
+    CopyLookup lookup;
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
-      all = counts[g] == 0 ||
-            GatherModelShapeDraws(calls, record_frame, model, shape, at, g, c76, view, ours[g]);
+      all = counts[g] == 0 || GatherModelShapeDraws(calls, record_frame, model, shape, at, g,
+                                                    c76, view, lookup, ours[g]);
     }
     if (all) {
       const double depth = SortDepth(mx);

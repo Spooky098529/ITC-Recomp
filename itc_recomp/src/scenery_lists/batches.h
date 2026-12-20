@@ -157,7 +157,8 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
 // data is read here; given back after: native/model_pages.h).
 void Build(uint32_t model);
 // The copy of the shape at `shape_address`, or null (none: drawn from its
-// own buffers); the plan holding it kept by the returned pointer.
+// own buffers); the plan holding it kept by the returned pointer. Main
+// thread (answers kept there until a model is built or released).
 std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy);
 // After Build: the shadow passes' meshes read, then the model's data block
 // given back to the system (native/model_pages.h; the copied shapes' copies
@@ -195,7 +196,8 @@ std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, u
 const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
-// The model's plan, or null (none). Main thread.
+// The model's plan, or null (none). Main thread (the plan kept there until
+// a model is built or released; the model's words checked every call).
 std::shared_ptr<const Plan> Find(uint32_t model);
 // Before Model::Load on a course model: a plan still kept for it (the
 // model loaded again without Model::Release) dropped.
