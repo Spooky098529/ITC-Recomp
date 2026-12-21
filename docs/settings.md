@@ -82,7 +82,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `renderer` | `"vulkan"` | `"vulkan"`, or `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically). Linux always uses Vulkan. `docs/d3d11-backend.md` |
+| `renderer` | `"vulkan"` | `"vulkan"`, `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs, no MSAA or device reset yet; [d3d9-backend.md](d3d9-backend.md)). Linux always uses Vulkan. `docs/d3d11-backend.md` |
 | `d3d11_submit_thread` | true | D3D11 only (the launcher's "D3D11 Threaded Rendering", greyed out on Vulkan): the Direct3D calls made on a submit thread of their own, recorded by the render thread. Frees about a quarter of the render thread on old 4-core CPUs; on 2 cores it's a third busy thread, so false may be faster (`docs/less-threads.md`, item 6). [d3d11-backend.md](d3d11-backend.md) |
 | `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom` |
 | `light_trails` | true | The trails behind lights: the glow's afterimage, the smear behind every bright light. false: none (the glow's history blend skipped, the history only each frame's glow copied, the star streaks' source) |
