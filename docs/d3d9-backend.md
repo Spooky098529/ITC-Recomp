@@ -18,7 +18,7 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 ## Status (2026-12-21)
 
 Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
-(see "Step 6" below; repeated constant uploads are skipped now). Until
+(see "Step 6" below; repeated constant uploads and other repeated sets are skipped now). Until
 then the backend keeps one sample.
 
 | Step | What | State |
@@ -30,7 +30,7 @@ then the backend keeps one sample.
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
-| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); the rest not done |
+| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone not done |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -312,14 +312,40 @@ shadows (start-up and each reset). A first version that copied each block
 before comparing was about 3% slower under DXVK; comparing the whole block
 in place first fixed that.
 
+**Repeated sets (done).** Stream sources, the index buffer, the viewport
+and the scissor are kept as last set (`bound_streams_`, `bound_indices_`,
+`bound_viewport_`, `bound_scissor_`; `SetStream`, `SetIndexBuffer`,
+`SetDeviceViewport`, `SetDeviceScissor`) and a set that repeats them is
+skipped: about 2,250 of 2,450 stream sets a frame, 950 index sets and
+1,200 each of viewports and scissors repeated (`SetScissor` sets the
+viewport again too). `SetRenderTarget` puts the device's viewport and
+scissor at the whole target, so `SetColorTarget` forgets those two;
+`ForgetState` forgets all four. Under wined3d: 371 to 375 fps (median),
+draw 2.69 to 2.64 ms, about the size of the noise; it saves runtime calls
+on any CPU (each check is a few compares, about 300 bytes of state).
+
 Left:
 
 - **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
-  the course and cars merge only materials sharing one texture; every
-  other material is a draw of its own (the log's "class N's array is full
-  at 1 layers" lines). A race is about 1,750 draws a frame. D3D9 can't
-  avoid it without texture arrays; texture atlases would be the way, and
-  a much larger change.
+  the course merges only materials sharing one texture; every other
+  material is a draw of its own (the log's "class N's array is full at 1
+  layers" lines). Counted at tick 300 of the attract race (2026-12-21,
+  temporary counters): D3D9 1,749 draws, Vulkan 1,256 at the same tick.
+  The difference is all the course's: on D3D9 0 merged and 1,130 drawn
+  alone (375 textures in 52 classes); on Vulkan 179 merged and 458 alone.
+  Cars, shadows, sprites and post are the same on both. No two alone
+  materials of one shape share a texture, so merging by texture rather
+  than class would gain nothing, and sorting alone draws by texture
+  little (a pipeline and texture set repeat in about a quarter of a
+  list's alone draws; coplanar decals rely on order). A D3D9 draw in a
+  list costs about 0.7 µs under wined3d, half of it wined3d's draw call
+  (it applies the state set since the last draw), so the extra draws are
+  about 0.35 ms of the 2.15 ms. Texture atlases per class would bring
+  them back: tiles 4-texel aligned within 4096, the vertex layer a tile
+  index, and the SM3 course shaders' stages 0 and 1 wrapping in the
+  shader with the tile's scale and offset and `tex2Dgrad` for the mips,
+  mirror and clamp emulated, gutters and a mip cap per tile
+  (`tools/d3d9_bytecode.py` rerun after). Not started.
 - **Not measured on real hardware** (Windows XP or a shader model 3 GPU).
 
 Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
