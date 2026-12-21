@@ -169,7 +169,7 @@ parts such as the GeForce 6/7 and Radeon X1000). It isn't worth doing:
   draws the game, survives a lost device and window resizes, and matches
   Vulkan's frames under Wine (DXVK and wined3d). Without texture arrays
   every material that shares no texture draws alone (about 1,800 draws a
-  frame in a race), and it has one sample (no MSAA yet). Not yet run on
+  frame in a race), and MSAA works. Not yet run on
   real SM3 hardware, so the CPU and draw-count points above still stand.
 
 History: [archived_docs/old-hardware.md](archived_docs/old-hardware.md)

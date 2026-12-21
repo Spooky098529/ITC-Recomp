@@ -17,9 +17,8 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 
 ## Status (2026-12-21)
 
-Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
-(see "Step 6" below; repeated constant uploads and other repeated sets are skipped now). Until
-then the backend keeps one sample.
+Steps 1-6 of the plan are done; step 6 is MSAA and performance
+(below).
 
 | Step | What | State |
 |---|---|---|
@@ -29,7 +28,7 @@ then the backend keeps one sample.
 | 4 | Cars, then the course | Done |
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | 5 | Device lost and reset, window resize | Done (below); alt-tab out of exclusive fullscreen came back black on Windows, fixed by calling `Reset` on the window's thread (confirmed on Windows) |
-| 6 | MSAA via StretchRect | **Not done**: one sample |
+| 6 | MSAA via StretchRect | Done (below) |
 | 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone stay (atlases ruled out) |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
@@ -400,38 +399,30 @@ Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
 renderer only reads back for frame dumps (`--native_renderer_dump`,
 `RecordDump` in `native/passes.cpp`).
 
-### MSAA via StretchRect
+### MSAA via StretchRect (done)
 
-Now: `MaxSamples` returns 1 (warned once), `MakeImage` makes every image with
-one sample (`D3DMULTISAMPLE_NONE`; warnings "a multisampled image (no MSAA
-yet)" and "a multisampled depth image"), and `ResolveImage` is a plain
-`CopyImage`. The renderer asks `MaxSamples(format, wanted)` per target format
-(`native/passes.cpp`, `TargetSamples`; `--msaa` is `"game"`, `"off"` and the
-like: `PlayerSamples`), so the backend only has to report and honor it.
+`--msaa` works as on the other renderers (`docs/renderer.md`, "MSAA").
 
-To do:
+- **`MaxSamples`** asks `CheckDeviceMultiSampleType` (`SamplesOf`) for the
+  format, D24S8 for depth; the renderer takes the lower of the two. The caps
+  line at start-up gives the most for RGBA8, RGBA16F and depth. A GPU that
+  can't multisample RGBA16F (probably GeForce 6/7) gets one sample with HDR
+  on, with a warning, and MSAA with `--hdr=false`.
+- **`MakeImage`:** a multisampled color target is a `CreateRenderTarget`
+  surface (no texture), multisampled depth a D24S8 surface (INTZ can't be
+  multisampled). `DummyTarget` matches the depth's samples.
+- **Resolves:** D3D9 shaders can't read samples; `StretchRect` averages them.
+  `DrawResolve` goes straight into the destination when it's a plain copy of
+  one format. Anything else that reads a multisampled target (a resolve with
+  a scale or swap, blits, read backs) goes through `Readable`, which resolves
+  it into a one-sample copy (`ImageObject::resolved`), made when first needed
+  and released on a device reset.
+- **Depth** can't be resolved by `StretchRect`. The game never asks: in 150
+  logs of the Vulkan build every multisampled resolve is of color. If it did,
+  `DrawResolve` warns and draws nothing.
 
-- `MaxSamples`: the most of `wanted` (2 or 4) that
-  `CheckDeviceMultiSampleType` allows for the format, as a target, windowed,
-  and for D24S8 (the depth that goes with it). Ask once per format and cache.
-- `MakeImage`: a multisampled color target is a `CreateRenderTarget` surface
-  with that `D3DMULTISAMPLE_TYPE` (not sampleable: no texture, `base`
-  null); multisampled depth a `CreateDepthStencilSurface` with the same
-  type (INTZ can't be multisampled; it's never sampled before its resolve).
-  The color and depth of a pass must have the same sample count.
-- `ResolveImage(source, dest, w, h)`: `StretchRect` from the multisampled
-  surface into the dest's level 0 surface (outside the scene: `LeaveScene`
-  first), `D3DTEXF_NONE`, same size. Only color: D3D9 can't resolve depth
-  by StretchRect. If the renderer resolves a multisampled depth image, warn
-  once and look at what it needs from it (log first).
-- `DrawResolve` reads `source.base`: a multisampled source has none. Check
-  in the log whether the renderer ever hands a multisampled source to
-  `DrawResolve`; if so, StretchRect it into a one-sample temp
-  (`resolve_temp_` exists for this kind of use) and draw from that.
-- `CopyImage`, `BlitImage` and `CopyImageToBuffer` with a multisampled source:
-  resolve into a temp first.
-- Test with `--msaa=game` (the Linux build's setting): the log's "color
-  target: surface ..." lines should show "2 samples" and "4 samples" where
-  Vulkan's do, and the dump should match Vulkan's run at the same `--msaa`.
-  The D3D11 backend (`src/gpu/d3d11/backend.cpp`, `ResolveImage` and
-  `MaxSamples`) is the model.
+Checked under wined3d (2026-12-21, attract race, tick 300): `--msaa=game` (2x
+view, 4x reflections) against Vulkan at the same setting, mean difference
+0.00026, the same as with MSAA off on both; `--msaa=4x --hdr=false` with
+`--d3d9_test_reset_every_s=5`, 7 resets; no errors, 30 fps. The menus' tiled
+targets (4x) weren't reached by the attract race.

@@ -526,7 +526,10 @@ void Backend::LogCaps() {
     ITC_LOG_WARN("D3D9: the GPU lacks: {}", missing);
   }
   ITC_LOG_INFO("D3D9: no texture arrays: arrays have one layer, so materials sharing no "
-               "texture draw alone; no MSAA (one sample)");
+               "texture draw alone; MSAA at most {}x in RGBA8, {}x in RGBA16F (HDR), {}x in "
+               "depth",
+               SamplesOf(D3DFMT_A8R8G8B8, 8), SamplesOf(D3DFMT_A16B16G16R16F, 8),
+               SamplesOf(D3DFMT_D24S8, 8));
 }
 
 bool Backend::Init() {
@@ -973,6 +976,8 @@ void Backend::ResetDevice(const char* reason) {
     if (o->target) {
       o->texture.Reset();
       o->surface.Reset();
+      o->resolved.Reset();
+      o->resolved_surface.Reset();
       o->base = nullptr;
       released++;
     }
@@ -1079,11 +1084,29 @@ bool Backend::CanFilter(Format format) const {
   return Support(d3d).filter;
 }
 
-uint32_t Backend::MaxSamples(Format, uint32_t wanted) const {
-  if (wanted > 1) {
-    const_cast<Backend*>(this)->WarnOnce("no MSAA yet: one sample");
+uint32_t Backend::SamplesOf(D3DFORMAT format, uint32_t wanted) const {
+  for (; wanted > 1; wanted >>= 1) {
+    if (SUCCEEDED(d3d_->CheckDeviceMultiSampleType(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, format,
+                                                   TRUE, D3DMULTISAMPLE_TYPE(wanted), nullptr))) {
+      return wanted;
+    }
   }
   return 1;
+}
+
+uint32_t Backend::MaxSamples(Format format, uint32_t wanted) const {
+  if (IsDepth(format)) {
+    return SamplesOf(D3DFMT_D24S8, wanted);  // (INTZ can't be multisampled)
+  }
+  ImageDesc desc;
+  desc.format = format;
+  desc.width = desc.height = 4;
+  D3DFORMAT d3d;
+  Convert convert;
+  if (!const_cast<Backend*>(this)->ChooseFormat(desc, true, d3d, convert)) {
+    return 1;
+  }
+  return SamplesOf(d3d, wanted);
 }
 
 uint32_t Backend::MaxImageSize() const {
@@ -1203,16 +1226,46 @@ IDirect3DSurface9* Backend::LevelSurface(ImageObject& o, uint32_t level,
   return nullptr;
 }
 
+static D3DMULTISAMPLE_TYPE SampleType(const ImageDesc& desc) {
+  return desc.samples > 1 ? D3DMULTISAMPLE_TYPE(desc.samples) : D3DMULTISAMPLE_NONE;
+}
+
+IDirect3DBaseTexture9* Backend::Readable(ImageObject& o) {
+  if (o.desc.samples <= 1 || o.depth || !o.surface) {
+    return o.base;
+  }
+  if (!o.resolved) {
+    const HRESULT hr =
+        device_->CreateTexture(o.desc.width, o.desc.height, 1, D3DUSAGE_RENDERTARGET, o.format,
+                               D3DPOOL_DEFAULT, &o.resolved, nullptr);
+    if (FAILED(hr) || FAILED(o.resolved->GetSurfaceLevel(0, &o.resolved_surface))) {
+      o.resolved.Reset();
+      WarnOnce(std::format("a {}x{} multisampled target's one-sample copy couldn't be made: "
+                           "{:08X}",
+                           o.desc.width, o.desc.height, uint32_t(hr)));
+      return nullptr;
+    }
+  }
+  LeaveScene();
+  const HRESULT hr = device_->StretchRect(o.surface.Get(), nullptr, o.resolved_surface.Get(),
+                                          nullptr, D3DTEXF_NONE);
+  if (FAILED(hr) && !device_lost_) {
+    WarnOnce(std::format("a multisampled target (format {:08X}, {} samples) couldn't be resolved: "
+                         "{:08X}",
+                         uint32_t(o.format), o.desc.samples, uint32_t(hr)));
+  }
+  return o.resolved.Get();
+}
+
 bool Backend::MakeImage(ImageObject& o) {
   const ImageDesc& desc = o.desc;
   HRESULT hr = E_FAIL;
   const UINT levels = std::max(desc.levels, 1u);
   if (IsDepth(desc.format)) {
     o.depth = o.target = true;
-    if (desc.samples > 1) {
-      WarnOnce("a multisampled depth image (no MSAA yet): one sample");
-    }
-    if (intz_ && (desc.usage & (kImageSampled | kImageCopySource))) {
+    // Multisampled: never read (the game resolves only its color, and D3D9
+    // can't resolve depth).
+    if (desc.samples <= 1 && intz_ && (desc.usage & (kImageSampled | kImageCopySource))) {
       o.format = kIntz;
       hr = device_->CreateTexture(desc.width, desc.height, 1, D3DUSAGE_DEPTHSTENCIL, kIntz,
                                   D3DPOOL_DEFAULT, &o.texture, nullptr);
@@ -1222,8 +1275,8 @@ bool Backend::MakeImage(ImageObject& o) {
     } else {
       o.format = D3DFMT_D24S8;
       hr = device_->CreateDepthStencilSurface(desc.width, desc.height, D3DFMT_D24S8,
-                                              D3DMULTISAMPLE_NONE, 0, FALSE, &o.surface, nullptr);
-      if (desc.usage & kImageSampled) {
+                                              SampleType(desc), 0, FALSE, &o.surface, nullptr);
+      if (desc.samples <= 1 && (desc.usage & kImageSampled)) {
         WarnOnce("depth images can't be sampled without INTZ: shadows and depth resolves read "
                  "nothing");
       }
@@ -1250,9 +1303,6 @@ bool Backend::MakeImage(ImageObject& o) {
                     "layer only",
                     desc.layers);
     }
-    if (desc.samples > 1) {
-      WarnOnce("a multisampled image (no MSAA yet): one sample");
-    }
     // Drawn into (or the shown image, copied and drawn into): a render
     // target texture in the default pool; else a managed texture.
     o.target = (desc.usage & (kImageColorTarget | kImageStorage)) ||
@@ -1264,7 +1314,10 @@ bool Backend::MakeImage(ImageObject& o) {
       WarnOnce(std::format("format {} kept as D3D9's {:08X} (wider)", int(desc.format),
                            uint32_t(o.format)));
     }
-    if (o.target) {
+    if (o.target && desc.samples > 1) {
+      hr = device_->CreateRenderTarget(desc.width, desc.height, o.format, SampleType(desc), 0,
+                                       FALSE, &o.surface, nullptr);
+    } else if (o.target) {
       hr = device_->CreateTexture(desc.width, desc.height, levels, D3DUSAGE_RENDERTARGET,
                                   o.format, D3DPOOL_DEFAULT, &o.texture, nullptr);
       if (SUCCEEDED(hr)) {
@@ -1300,7 +1353,7 @@ bool Backend::MakeImage(ImageObject& o) {
                                                             : 1;
     total += w * h * bytes * slices;
   }
-  o.memory_size = total;
+  o.memory_size = total * std::max(desc.samples, 1u);
   return true;
 }
 
@@ -2083,12 +2136,16 @@ void Backend::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pix
 
 // Passes.
 
-IDirect3DSurface9* Backend::DummyTarget(uint32_t width, uint32_t height) {
-  const uint64_t key = uint64_t(width) << 32 | height;
+IDirect3DSurface9* Backend::DummyTarget(const ImageObject& depth) {
+  // The depth's size and samples (they must match).
+  const uint32_t width = depth.desc.width, height = depth.desc.height;
+  const uint32_t samples = std::max(depth.desc.samples, 1u);
+  const uint64_t key = uint64_t(samples) << 48 | uint64_t(width) << 24 | height;
   ComPtr<IDirect3DSurface9>& held = dummy_targets_[key];
-  if (!held && FAILED(device_->CreateRenderTarget(width, height, null_format_,
-                                                   D3DMULTISAMPLE_NONE, 0, FALSE, &held,
-                                                   nullptr))) {
+  if (!held && FAILED(device_->CreateRenderTarget(
+                   width, height,
+                   SamplesOf(null_format_, samples) == samples ? null_format_ : D3DFMT_X8R8G8B8,
+                   SampleType(depth.desc), 0, FALSE, &held, nullptr))) {
     ITC_LOG_ERROR("D3D9: a {}x{} target for a depth-only pass couldn't be made", width, height);
     return nullptr;
   }
@@ -2103,7 +2160,7 @@ void Backend::ApplyTargets() {
     if (color_image_) {
       color = color_image_->surface.Get();
     } else if (depth_image_) {
-      color = DummyTarget(depth_image_->desc.width, depth_image_->desc.height);
+      color = DummyTarget(*depth_image_);
     }
   }
   if (color && bound_color_ != color) {
@@ -2507,7 +2564,7 @@ void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, boo
   if (!o.depth || !o.surface || !(clear_depth || clear_stencil)) {
     return;
   }
-  IDirect3DSurface9* color = DummyTarget(o.desc.width, o.desc.height);
+  IDirect3DSurface9* color = DummyTarget(o);
   if (!color) {
     return;
   }
@@ -2558,10 +2615,13 @@ void Backend::CopyImage(Image* source, Image* dest, uint32_t width, uint32_t hei
     return;
   }
   const RECT rect{0, 0, LONG(width), LONG(height)};
-  if (from.surface && to.surface && from.format == to.format) {
+  // (StretchRect averages a multisampled source's samples; it doesn't write
+  // into a multisampled dest from one with other samples.)
+  if (from.surface && to.surface && from.format == to.format &&
+      (to.desc.samples <= 1 || to.desc.samples == from.desc.samples)) {
     LeaveScene();
     device_->StretchRect(from.surface.Get(), &rect, to.surface.Get(), &rect, D3DTEXF_NONE);
-  } else if (to.surface && from.texture) {
+  } else if (to.surface && (from.texture || from.desc.samples > 1)) {
     DrawCopy(from, {0, 0, width, height}, to.surface.Get(), {to.desc.width, to.desc.height},
              {0, 0, width, height}, false);
   } else if (!CpuCopyLevel(from, 0, to, 0, 0, width, height)) {
@@ -2608,7 +2668,7 @@ void Backend::BlitImage(Image* source, const Rect& from, Image* dest, const Rect
                         Filter filter) {
   ImageObject& s = Object(source);
   ImageObject& d = Object(dest);
-  if (!d.surface || !s.texture) {
+  if (!d.surface || !(s.texture || s.desc.samples > 1)) {
     WarnOnce("a blit from an image that can't be sampled or into one that isn't a target");
     return;
   }
@@ -2618,7 +2678,7 @@ void Backend::BlitImage(Image* source, const Rect& from, Image* dest, const Rect
 }
 
 void Backend::ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t height) {
-  // No MSAA (one sample): a copy.
+  // A StretchRect, which averages the samples.
   CopyImage(source, dest, width, height);
 }
 
@@ -2664,12 +2724,17 @@ void Backend::CopyImageToBuffer(Image* image, Buffer* buffer, uint64_t offset, u
   ComPtr<IDirect3DSurface9> staging;
   D3DLOCKED_RECT locked{};
   ComPtr<IDirect3DSurface9> level0;
-  if (read->surface) {
+  if (read->desc.samples > 1 && !Readable(*read)) {
+    return;
+  }
+  IDirect3DSurface9* const surface =
+      read->desc.samples > 1 ? read->resolved_surface.Get() : read->surface.Get();
+  if (surface) {
     LeaveScene();
     if (FAILED(device_->CreateOffscreenPlainSurface(read->desc.width, read->desc.height,
                                                     read->format, D3DPOOL_SYSTEMMEM, &staging,
                                                     nullptr)) ||
-        FAILED(device_->GetRenderTargetData(read->surface.Get(), staging.Get())) ||
+        FAILED(device_->GetRenderTargetData(surface, staging.Get())) ||
         FAILED(staging->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
       WarnOnce(std::format("a read back of format {:08X} failed", uint32_t(read->format)));
       return;
@@ -2882,7 +2947,8 @@ void Backend::SetOwnSampler(DWORD stage, IDirect3DBaseTexture9* texture, bool li
 
 bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9* dest,
                        Extent2D dest_size, const Rect& to, bool linear) {
-  if (!source.base || !dest) {
+  IDirect3DBaseTexture9* const texture = dest ? Readable(source) : nullptr;
+  if (!texture) {
     return false;
   }
   (void)dest_size;
@@ -2892,7 +2958,7 @@ bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9*
                               float(from.width) / float(source.desc.width),
                               float(from.height) / float(source.desc.height)};
   BeginOwnPass(dest, to, blit_.pixel.Get(), constants, 2);
-  SetOwnSampler(0, source.base, linear && source.filterable);
+  SetOwnSampler(0, texture, linear && source.filterable);
   DrawOwnTriangle();
   EndOwnPass();
   return true;
@@ -2901,21 +2967,37 @@ bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9*
 bool Backend::DrawResolve(const ResolveDraw& draw) {
   ImageObject& source = Object(draw.source);
   ImageObject& dest = Object(draw.dest);
-  if (!source.base || !dest.surface || dest.depth) {
+  // A multisampled target copied as it is: straight into the destination.
+  if (source.desc.samples > 1 && !source.depth && source.surface && dest.surface &&
+      dest.desc.samples <= 1 && source.format == dest.format && source.convert == dest.convert &&
+      draw.scale == 1.0f && !draw.swap_red_blue && !draw.clamp_unit) {
+    const Rect& a = draw.area;
+    const RECT to{a.x, a.y, LONG(a.x + int32_t(a.width)), LONG(a.y + int32_t(a.height))};
+    const RECT from{to.left + draw.offset[0], to.top + draw.offset[1], to.right + draw.offset[0],
+                    to.bottom + draw.offset[1]};
+    LeaveScene();
+    if (SUCCEEDED(device_->StretchRect(source.surface.Get(), &from, dest.surface.Get(), &to,
+                                       D3DTEXF_NONE))) {
+      Written(dest);
+      return true;
+    }
+  }
+  IDirect3DBaseTexture9* const texture = dest.surface && !dest.depth ? Readable(source) : nullptr;
+  if (!texture) {
     WarnOnce(std::format("a resolve from format {} (sampled: {}) into format {}: not drawn",
-                         int(source.desc.format), source.base != nullptr, int(dest.desc.format)));
+                         int(source.desc.format), texture != nullptr, int(dest.desc.format)));
     return false;
   }
   const float constants[8] = {float(draw.offset[0]),
                               float(draw.offset[1]),
-                              float(draw.samples),
+                              1.0f,  // (averaged already)
                               draw.scale,
                               draw.swap_red_blue ? 1.0f : 0.0f,
                               draw.clamp_unit ? 1.0f : 0.0f,
                               float(source.desc.width),
                               float(source.desc.height)};
   BeginOwnPass(dest.surface.Get(), draw.area, resolve_.pixel.Get(), constants, 2);
-  SetOwnSampler(0, source.base, false);
+  SetOwnSampler(0, texture, false);
   DrawOwnTriangle();
   EndOwnPass();
   Written(dest);
