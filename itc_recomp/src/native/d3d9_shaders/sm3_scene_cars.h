@@ -14,7 +14,6 @@ sampler2D t0 : register(s0);
 
 static float4 v_color;
 static float4 v_uv01;
-static int2 v_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
@@ -26,7 +25,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -112,7 +110,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_color = stage_input.v_color;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -125,7 +122,6 @@ inline constexpr char k_sm3_scene_car_ps_1[] = R"hlsl(float4 _21_car_material[9]
 static float4 v_color;
 static float4 out_color;
 static float4 v_uv01;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -136,7 +132,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -215,7 +210,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_color = stage_input.v_color;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -238,7 +232,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -255,7 +248,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -526,7 +518,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -554,7 +545,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -571,7 +561,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -842,7 +831,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -876,7 +864,6 @@ static float4 out_color;
 static float4 v_tangent;
 static float4 v_uv01;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -887,7 +874,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -1163,7 +1149,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_tangent = stage_input.v_tangent;
     v_uv01 = stage_input.v_uv01;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -1187,7 +1172,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -1204,7 +1188,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -1478,7 +1461,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -1507,7 +1489,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -1524,7 +1505,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -1795,7 +1775,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -1822,7 +1801,6 @@ float4 _259_car_scene[69] : register(c0);
 sampler2D t0 : register(s0);
 
 static float4 v_uv01;
-static int2 v_layers;
 static float4 v_tangent;
 static float3 v_normal;
 static float3 v_world;
@@ -1840,7 +1818,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -2111,7 +2088,6 @@ void frag_main()
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_tangent = stage_input.v_tangent;
     v_normal = stage_input.v_normal;
     v_world = stage_input.v_world;
@@ -2146,7 +2122,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -2157,7 +2132,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -2447,7 +2421,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -2471,7 +2444,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -2488,7 +2460,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -2774,7 +2745,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -2808,7 +2778,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -2819,7 +2788,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -3099,7 +3067,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -3123,7 +3090,6 @@ samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -3140,7 +3106,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -3416,7 +3381,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -3444,7 +3408,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -3461,7 +3424,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -3661,7 +3623,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -3696,7 +3657,6 @@ static float4 out_color;
 static float4 v_tangent;
 static float4 v_uv01;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -3707,7 +3667,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -3988,7 +3947,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_tangent = stage_input.v_tangent;
     v_uv01 = stage_input.v_uv01;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -4013,7 +3971,6 @@ samplerCUBE t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4030,7 +3987,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -4309,7 +4265,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -4338,7 +4293,6 @@ samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4355,7 +4309,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -4632,7 +4585,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -4661,7 +4613,6 @@ samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4678,7 +4629,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -4953,7 +4903,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -4983,7 +4932,6 @@ samplerCUBE t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -5000,7 +4948,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -5276,7 +5223,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -5306,7 +5252,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -5323,7 +5268,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -5666,7 +5610,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_shadow = stage_input.v_shadow;
     v_color = stage_input.v_color;
@@ -5695,7 +5638,6 @@ samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -5712,7 +5654,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -5988,7 +5929,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -6019,7 +5959,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -6036,7 +5975,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -6404,7 +6342,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_shadow = stage_input.v_shadow;
     v_color = stage_input.v_color;
@@ -6435,7 +6372,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -6452,7 +6388,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -6815,7 +6750,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_shadow = stage_input.v_shadow;
     v_color = stage_input.v_color;
@@ -6846,7 +6780,6 @@ sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -6863,7 +6796,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -7225,7 +7157,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_shadow = stage_input.v_shadow;
     v_color = stage_input.v_color;
@@ -7258,7 +7189,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -7269,7 +7199,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -7473,7 +7402,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -7498,7 +7426,6 @@ sampler2D t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float4 v_color;
 static float3 v_world;
 static float4 out_color;
@@ -7515,7 +7442,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -7798,7 +7724,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_color = stage_input.v_color;
     v_world = stage_input.v_world;
     v_tangent = stage_input.v_tangent;
@@ -7826,7 +7751,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -7843,7 +7767,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -8043,7 +7966,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -8076,7 +7998,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -8087,7 +8008,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -8290,7 +8210,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -8313,7 +8232,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -8330,7 +8248,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -8529,7 +8446,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -8562,7 +8478,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -8573,7 +8488,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -8839,7 +8753,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -8862,7 +8775,6 @@ sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -8879,7 +8791,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -9141,7 +9052,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     v_normal = stage_input.v_normal;
     v_uv01 = stage_input.v_uv01;
-    v_layers = stage_input.v_layers;
     v_world = stage_input.v_world;
     v_color = stage_input.v_color;
     v_tangent = stage_input.v_tangent;
@@ -9174,7 +9084,6 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9185,7 +9094,6 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
@@ -9460,7 +9368,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     v_uv01 = stage_input.v_uv01;
     v_uv2 = stage_input.v_uv2;
     v_shadow = stage_input.v_shadow;
-    v_layers = stage_input.v_layers;
     frag_main();
     SPIRV_Cross_Output stage_output;
     stage_output.out_color = out_color;
@@ -9492,8 +9399,6 @@ static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
 static float4 v_shadow;
-static int2 v_layers;
-static int2 in_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9504,7 +9409,6 @@ struct SPIRV_Cross_Input
     float4 in_uv0 : TEXCOORD4;
     float4 in_uv1 : TEXCOORD5;
     float4 in_uv2 : TEXCOORD6;
-    int2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
     float4 in_offsets23 : TEXCOORD9;
     int in_part : TEXCOORD10;
@@ -9519,7 +9423,6 @@ struct SPIRV_Cross_Output
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
     float4 gl_Position : POSITION;
 };
 
@@ -9568,7 +9471,6 @@ void vert_main()
     v_uv2 = in_uv2.xy + offsets23;
     float4x4 shadow = float4x4(float4(_263_car_scene[63]), float4(_263_car_scene[64]), float4(_263_car_scene[65]), float4(_263_car_scene[66]));
     v_shadow = mul(world, shadow);
-    v_layers = in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -9584,7 +9486,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
-    in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
@@ -9595,7 +9496,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     stage_output.v_uv01 = v_uv01;
     stage_output.v_uv2 = v_uv2;
     stage_output.v_shadow = v_shadow;
-    stage_output.v_layers = v_layers;
     return stage_output;
 }
 )hlsl";
@@ -9624,8 +9524,6 @@ static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
 static float4 v_shadow;
-static int2 v_layers;
-static int2 in_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9636,7 +9534,6 @@ struct SPIRV_Cross_Input
     float4 in_uv0 : TEXCOORD4;
     float4 in_uv1 : TEXCOORD5;
     float4 in_uv2 : TEXCOORD6;
-    int2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
     float4 in_offsets23 : TEXCOORD9;
     int in_part : TEXCOORD10;
@@ -9651,7 +9548,6 @@ struct SPIRV_Cross_Output
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    int2 v_layers : TEXCOORD7;
     float4 gl_Position : POSITION;
 };
 
@@ -9702,7 +9598,6 @@ void vert_main()
     v_uv2 = in_uv2.xy + offsets23;
     float4x4 shadow = float4x4(float4(_266_car_scene[63]), float4(_266_car_scene[64]), float4(_266_car_scene[65]), float4(_266_car_scene[66]));
     v_shadow = mul(world, shadow);
-    v_layers = in_layers;
     gl_Position.y = -gl_Position.y;
 }
 
@@ -9718,7 +9613,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
-    in_layers = stage_input.in_layers;
     vert_main();
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
@@ -9729,7 +9623,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     stage_output.v_uv01 = v_uv01;
     stage_output.v_uv2 = v_uv2;
     stage_output.v_shadow = v_shadow;
-    stage_output.v_layers = v_layers;
     return stage_output;
 }
 )hlsl";
