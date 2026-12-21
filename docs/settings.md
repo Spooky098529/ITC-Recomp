@@ -179,7 +179,7 @@ Four tabs:
   layout; keys SDL can't name, or whose name holds a comma, are refused.
 - **Game options**: the "Game tweaks" above, `log_level` (Off,
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
-  `asset_cache` ("Cache game data"; `itc` makes the cache at its next start,
+  `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
   [asset-cache.md](asset-cache.md)).
 
 **Save config and launch** writes every setting, sets

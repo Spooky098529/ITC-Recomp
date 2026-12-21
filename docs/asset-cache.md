@@ -8,7 +8,7 @@ cache is only read.
 
 ## Making it
 
-With `asset_cache = true` ("Cache game data" in itcconfig's Game options) and
+With `asset_cache = true` ("Cache assets" in itcconfig's Game options) and
 no usable cache, `itc` makes it as it starts, before the game does: a small
 window, "Building asset cache...", shows the progress, and the regular
 start-up follows in the same process. The same happens when an update or
