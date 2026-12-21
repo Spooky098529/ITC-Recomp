@@ -287,10 +287,14 @@ render thread draw. The render thread is what holds D3D9 back.
 | wined3d | 345 fps, draw 3.13 ms | 490 fps, draw 2.11 ms |
 | DXVK | ~1,270 fps, draw 0.82 ms | ~1,300 fps, draw 0.80 ms |
 
-D3D11 on the same build under DXVK: ~2,130 fps, draw ~0.5 ms. wined3d is
-the better stand-in for a real D3D9 runtime here: each call goes through
-its command queue with its data copied, where DXVK's constant call is a
-copy into its own state.
+D3D11 on the same build under DXVK: ~2,130 fps, draw ~0.5 ms.
+
+**Benchmark D3D9 under wined3d only** (`D3D9_OVERRIDE=d3d9=b`, "Testing
+under Wine" above), one run of the old build against one of the new. It
+mirrors Windows XP's D3D9 runtime more closely: each call goes through its
+command queue with its data copied, where DXVK's constant call is a copy
+into its own state, so DXVK hides costs a real runtime has (the skipped
+uploads show nothing under it). DXVK is fine for checking frames.
 
 **Constant uploads (done).** D3D9 has no constant buffers, so every bind
 copies each block the shader reads into `c` registers. A race made about
