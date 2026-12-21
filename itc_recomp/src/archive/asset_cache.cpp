@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -25,6 +26,11 @@
 #include "native/buffers.h"
 #include "native/disk_cache.h"
 #include "native/textures.h"
+
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#endif
 
 ITC_FLAG_BOOL(asset_cache, false, "ITC",
               "Load the archives' assets from cache/assets/ next to the executable when they're "
@@ -52,6 +58,7 @@ constexpr std::array<ArchiveNames, 2> kArchives = {{
     {"DATA\\BUILD\\TXR\\BUILD_CRS.TOC", "DATA\\BUILD\\TXR\\BUILD_CRS.DAT", "build_crs.bin"},
 }};
 constexpr const char* kIndex = "index.bin";
+constexpr const char* kPartial = "partial.bin";
 
 // index.bin: the header, then `count` entries by id, in the PC's byte order.
 struct IndexHeader {
@@ -65,6 +72,15 @@ struct IndexEntry {
   uint64_t offset = 0;
   uint32_t bytes = 0;  // 0: not kept
   uint32_t hash = 0;   // of the bytes (AssetHash)
+};
+
+// partial.bin, while the cache is being made: this header, then an IndexEntry
+// for each asset gone through, by id, written after its bytes are. What a
+// stopped build goes on from.
+struct PartialHeader {
+  uint32_t magic = 0x50435449;  // 'ITCP'
+  uint32_t version = kVersion;
+  uint64_t archives[2] = {};  // ArchiveIdentity
 };
 
 uint32_t AssetHash(const uint8_t* data, size_t bytes) {
@@ -98,6 +114,22 @@ bool ReadFrom(std::FILE* file, uint64_t offset, uint8_t* out, size_t bytes) {
   return there && std::fread(out, 1, bytes, file) == bytes;
 }
 
+// The bytes free for us in a folder. Not std::filesystem::space on Windows: it
+// brings in GetFinalPathNameByHandleW, which XP lacks.
+std::optional<uint64_t> FreeSpace(const std::filesystem::path& folder) {
+#ifdef _WIN32
+  ULARGE_INTEGER bytes = {};
+  if (!GetDiskFreeSpaceExW(folder.c_str(), &bytes, nullptr, nullptr)) {
+    return std::nullopt;
+  }
+  return bytes.QuadPart;
+#else
+  std::error_code error;
+  const std::filesystem::space_info space = std::filesystem::space(folder, error);
+  return error ? std::nullopt : std::optional<uint64_t>(space.available);
+#endif
+}
+
 std::filesystem::path Folder() {
   std::error_code error;
   const std::filesystem::path exe = helpers::ExecutableFolder(error);
@@ -125,6 +157,10 @@ struct SourceArchive {
   std::filesystem::path dat;
   uint64_t identity = 0;
   uint32_t count() const { return uint32_t(toc.size() / 16 - 1); }
+  // An asset's bytes once unpacked.
+  uint32_t bytes(uint32_t i) const {
+    return Big32(entry(i) + 8) ? Big32(entry(i) + 8) : Big32(entry(i) + 4);
+  }
   const uint8_t* entry(uint32_t i) const { return toc.data() + 16 * (size_t(i) + 1); }
 };
 
@@ -154,6 +190,12 @@ struct Cache {
 };
 Cache g_cache;
 
+// Its textures are only read by the native XPR::Create and the texture
+// cache's XPR uploads.
+bool Usable() {
+  return native::Buffers_NativeMemcpy() && ITC_FLAG(give_back_xpr_data);
+}
+
 }  // namespace
 
 bool AssetCache_Open() {
@@ -161,9 +203,7 @@ bool AssetCache_Open() {
   if (!ITC_FLAG(asset_cache)) {
     return false;
   }
-  // Its textures are only read by the native XPR::Create and the texture
-  // cache's XPR uploads.
-  if (!native::Buffers_NativeMemcpy() || !ITC_FLAG(give_back_xpr_data)) {
+  if (!Usable()) {
     ITC_LOG_WARN("asset cache: not used without --native_memcpy and --give_back_xpr_data");
     return false;
   }
@@ -213,6 +253,11 @@ bool AssetCache_Open() {
                              [](const IndexEntry& e) { return e.bytes != 0; }),
                double(header.data_bytes[0] + header.data_bytes[1]) / 1048576.0);
   return true;
+}
+
+bool AssetCache_Missing() {
+  return ITC_FLAG(asset_cache) && Usable() && !AssetCache_Open() && FindArchive(kArchives[0]) &&
+         FindArchive(kArchives[1]);
 }
 
 uint32_t AssetCache_Size(uint32_t id) {
@@ -269,36 +314,59 @@ bool ConvertXprs(std::vector<uint8_t>& asset, BuildCounts& counts) {
   return any;
 }
 
-// The assets of one archive gone through by several threads, written to its
-// data file in order.
-bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path,
-                  IndexEntry* entries, uint64_t& data_bytes, BuildCounts& counts,
+// partial.bin being written: the entries wait until their assets' bytes are
+// out.
+struct Journal {
+  File file;
+  std::vector<IndexEntry> waiting;
+  uint64_t waiting_bytes = 0;
+
+  bool Flush(std::FILE* data) {
+    const bool ok = std::fflush(data) == 0 &&
+                    std::fwrite(waiting.data(), sizeof(IndexEntry), waiting.size(), file.get()) ==
+                        waiting.size() &&
+                    std::fflush(file.get()) == 0;
+    waiting.clear();
+    waiting_bytes = 0;
+    return ok;
+  }
+};
+
+const char* const kCantWrite = "The cache's files can't be written. Is the disk full?";
+const char* const kCantRead = "The game's archives can't be read.";
+
+// The assets of one archive from `first` on gone through by several threads,
+// written to its data file in order from `written` on. False when stopped, or
+// with progress.error set.
+bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path, uint32_t first,
+                  IndexEntry* entries, uint64_t& written, Journal& journal, BuildCounts& counts,
                   AssetCacheProgress& progress) {
-  File out = OpenAt(path, "wb");
+  File out = OpenAt(path, "ab");
   if (!out) {
-    ITC_LOG_ERROR("asset cache: can't write {}", path.string());
+    progress.error = kCantWrite;
     return false;
   }
-  std::atomic<uint32_t> next{0};
+  std::atomic<uint32_t> next{first};
   std::atomic<bool> failed{false};
-  std::mutex mutex;
+  std::mutex mutex;  // turn, written, the files, progress.error
   std::condition_variable turn_changed;
-  uint32_t turn = 0;  // the asset whose turn to be written it is
-  uint64_t written = 0;
+  uint32_t turn = first;  // the asset whose turn to be written it is
+  bool stopped = false;   // no asset is written after one left out
   auto worker = [&] {
     File in = OpenAt(source.dat, "rb");
     std::vector<uint8_t> packed, asset;
     for (uint32_t i; (i = next.fetch_add(1)) < source.count();) {
       const uint8_t* e = source.entry(i);
       const uint32_t stored = Big32(e + 4), unpacked = Big32(e + 8);
-      bool keep = false;
-      if (!failed && !progress.stop && stored != 0) {
+      bool keep = false, read_failed = false;
+      const bool gone_through = !failed && !progress.stop;
+      if (gone_through && stored != 0) {
         const uint64_t offset = uint64_t(Big32(e)) * kSector;
         std::vector<uint8_t>& read = unpacked ? packed : asset;
         read.resize(stored);
         if (!in || !ReadFrom(in.get(), offset, read.data(), read.size())) {
           ITC_LOG_ERROR("asset cache: can't read asset {} of {}", i, source.dat.string());
-          failed = true;
+          read_failed = true;
         } else if (unpacked) {
           asset.resize(unpacked);
           keep = UclUnpackHost(packed.data(), packed.size(), asset.data(), asset.size());
@@ -315,18 +383,27 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
       const uint32_t hash = keep ? AssetHash(asset.data(), asset.size()) : 0;
       std::unique_lock lock(mutex);
       turn_changed.wait(lock, [&] { return turn == i; });
-      if (keep && !failed && !progress.stop) {
-        if (std::fwrite(asset.data(), 1, asset.size(), out.get()) == asset.size()) {
+      stopped = stopped || !gone_through;
+      if (read_failed && !failed) {
+        progress.error = kCantRead;
+        failed = true;
+      }
+      if (!stopped && !failed) {
+        if (keep) {
           entries[i] = {written, uint32_t(asset.size()), hash};
           written += asset.size();
           counts.kept++;
-        } else {
-          ITC_LOG_ERROR("asset cache: can't write {} (is the disk full?)", path.string());
+        }
+        journal.waiting.push_back(entries[i]);
+        journal.waiting_bytes += entries[i].bytes;
+        if ((keep && std::fwrite(asset.data(), 1, asset.size(), out.get()) != asset.size()) ||
+            (journal.waiting_bytes >= (32u << 20) && !journal.Flush(out.get()))) {
+          progress.error = kCantWrite;
           failed = true;
         }
+        progress.done += source.bytes(i);
       }
       turn++;
-      progress.done++;
       lock.unlock();
       turn_changed.notify_all();
     }
@@ -341,83 +418,164 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
   for (std::thread& t : threads) {
     t.join();
   }
-  data_bytes = written;
-  if (std::fflush(out.get()) != 0 && !failed) {
-    ITC_LOG_ERROR("asset cache: can't write {} (is the disk full?)", path.string());
+  if (!failed && !journal.Flush(out.get())) {
+    progress.error = kCantWrite;
     failed = true;
   }
-  return !failed && !progress.stop;
+  return !failed && !stopped;
+}
+
+// What a stopped build left: the entries of the assets it went through, and
+// the bytes of each data file they take (the files cut to that). Empty when
+// there's nothing to go on from.
+std::vector<IndexEntry> ReadPartial(const std::filesystem::path& folder,
+                                    const PartialHeader& expected, uint32_t first_count,
+                                    uint32_t count, uint64_t (&bytes)[2]) {
+  const auto partial = ReadAll(folder / kPartial);
+  if (!partial || partial->size() < sizeof(PartialHeader) ||
+      std::memcmp(partial->data(), &expected, sizeof(PartialHeader)) != 0) {
+    return {};
+  }
+  std::vector<IndexEntry> entries((partial->size() - sizeof(PartialHeader)) / sizeof(IndexEntry));
+  if (entries.empty() || entries.size() > count) {
+    return {};
+  }
+  std::memcpy(entries.data(), partial->data() + sizeof(PartialHeader),
+              entries.size() * sizeof(IndexEntry));
+  uint64_t ends[2] = {};
+  for (size_t i = 0; i < entries.size(); i++) {
+    if (entries[i].bytes) {
+      uint64_t& end = ends[i >= first_count];
+      if (entries[i].offset != end) {
+        return {};
+      }
+      end += entries[i].bytes;
+    }
+  }
+  for (size_t i = 0; i < kArchives.size(); i++) {
+    const std::filesystem::path path = folder / kArchives[i].cache;
+    std::error_code error;
+    const uint64_t size = std::filesystem::file_size(path, error);
+    if (error ? ends[i] != 0 : size < ends[i]) {
+      return {};
+    }
+    if (!error && size > ends[i]) {
+      std::filesystem::resize_file(path, ends[i], error);
+      if (error) {
+        return {};
+      }
+    }
+    bytes[i] = ends[i];
+  }
+  return entries;
 }
 
 }  // namespace
 
 bool AssetCache_Build(AssetCacheProgress& progress) {
   const auto start = std::chrono::steady_clock::now();
+  const std::filesystem::path folder = Folder();
+  auto remove = [&](const char* name) {
+    std::error_code ignored;
+    std::filesystem::remove(folder / name, ignored);
+  };
+  auto remove_all = [&] {
+    remove(kIndex);
+    remove(kPartial);
+    for (const ArchiveNames& names : kArchives) {
+      remove(names.cache);
+    }
+  };
+  auto fail = [&](std::string why) {
+    ITC_LOG_ERROR("asset cache: not made: {}", why);
+    progress.error = std::move(why);
+    return false;
+  };
   std::array<std::optional<SourceArchive>, 2> sources;
-  uint64_t needed = 0;
+  IndexHeader header;
+  PartialHeader partial;
   for (size_t i = 0; i < kArchives.size(); i++) {
     sources[i] = FindArchive(kArchives[i]);
     if (!sources[i]) {
-      ITC_LOG_ERROR("asset cache: can't read {}", kArchives[i].toc);
-      return false;
+      return fail(kCantRead);
     }
-    progress.total += sources[i]->count();
-    for (uint32_t e = 0; e < sources[i]->count(); e++) {
-      const uint8_t* entry = sources[i]->entry(e);
-      needed += Big32(entry + 8) ? Big32(entry + 8) : Big32(entry + 4);
-    }
+    header.archives[i] = partial.archives[i] = sources[i]->identity;
   }
-  if (sources[0]->count() != kFirstCrsId) {
-    ITC_LOG_ERROR("asset cache: BUILD.TOC has {} assets, not {}", sources[0]->count(), kFirstCrsId);
-    return false;
+  const uint32_t first_count = sources[0]->count(), count = first_count + sources[1]->count();
+  if (first_count != kFirstCrsId) {
+    return fail("The game's archives aren't the ones expected.");
   }
-  const std::filesystem::path folder = Folder();
   std::error_code error;
   std::filesystem::create_directories(folder, error);
   if (folder.empty() || error) {
-    ITC_LOG_ERROR("asset cache: can't make {} ({})", folder.string(), error.message());
-    return false;
+    return fail("The cache's folder can't be made.");
   }
-  // The index goes first and comes back last: a cache without one isn't used.
-  auto remove_all = [&] {
-    std::error_code ignored;
-    std::filesystem::remove(folder / kIndex, ignored);
-    for (const ArchiveNames& names : kArchives) {
-      std::filesystem::remove(folder / names.cache, ignored);
-    }
-  };
-  remove_all();
-  const std::filesystem::space_info space = std::filesystem::space(folder, error);
-  if (!error && space.available < needed) {
-    ITC_LOG_ERROR("asset cache: needs up to {:.1f} GB in {}, {:.1f} GB free", needed / 1073741824.0,
-                  folder.string(), space.available / 1073741824.0);
-    return false;
+  // A cache without its index isn't used: it comes last.
+  remove(kIndex);
+  std::vector<IndexEntry> entries = ReadPartial(folder, partial, first_count, count,
+                                                header.data_bytes);
+  const uint32_t resumed = uint32_t(entries.size());
+  entries.resize(count);
+  Journal journal;
+  if (resumed) {
+    ITC_LOG_INFO("asset cache: going on from asset {} of {}", resumed, count);
+    // Written anew, so it ends with a whole entry.
+  } else {
+    remove_all();
   }
-  IndexHeader header;
-  std::vector<IndexEntry> entries(sources[0]->count() + sources[1]->count());
+  journal.file = OpenAt(folder / kPartial, "wb");
+  if (!journal.file || std::fwrite(&partial, sizeof(partial), 1, journal.file.get()) != 1 ||
+      std::fwrite(entries.data(), sizeof(IndexEntry), resumed, journal.file.get()) != resumed ||
+      std::fflush(journal.file.get()) != 0) {
+    journal.file.reset();
+    remove_all();
+    return fail(kCantWrite);
+  }
+  uint64_t total = 0, done = 0;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t bytes =
+        i < first_count ? sources[0]->bytes(i) : sources[1]->bytes(i - first_count);
+    total += bytes;
+    done += i < resumed ? bytes : 0;
+  }
+  progress.total = total;
+  progress.done = done;
+  const std::optional<uint64_t> available = FreeSpace(folder);
+  if (available && *available < total - done) {
+    return fail(std::format("There isn't enough disk space: it needs {:.1f} GB, and {:.1f} GB is "
+                            "free.",
+                            double(total - done) / 1073741824.0,
+                            double(*available) / 1073741824.0));
+  }
   BuildCounts counts;
-  for (size_t i = 0; i < kArchives.size(); i++) {
-    header.archives[i] = sources[i]->identity;
-    if (!BuildArchive(*sources[i], folder / kArchives[i].cache,
-                      entries.data() + (i ? sources[0]->count() : 0), header.data_bytes[i], counts,
-                      progress)) {
-      ITC_LOG_WARN("asset cache: not made{}", progress.stop ? " (stopped)" : "");
+  for (uint32_t i = 0; i < kArchives.size(); i++) {
+    const uint32_t base = i ? first_count : 0;
+    const uint32_t first = std::min(resumed > base ? resumed - base : 0, sources[i]->count());
+    if (!BuildArchive(*sources[i], folder / kArchives[i].cache, first, entries.data() + base,
+                      header.data_bytes[i], journal, counts, progress)) {
+      journal.file.reset();
+      if (progress.error.empty()) {
+        ITC_LOG_INFO("asset cache: stopped; the next build goes on from there");
+        return false;
+      }
       remove_all();
-      return false;
+      return fail(progress.error);
     }
   }
-  header.count = uint32_t(entries.size());
+  header.count = count;
   header.entries_hash = base::Hash64(entries.data(), entries.size() * sizeof(IndexEntry));
   File index = OpenAt(folder / kIndex, "wb");
   if (!index || std::fwrite(&header, sizeof(header), 1, index.get()) != 1 ||
       std::fwrite(entries.data(), sizeof(IndexEntry), entries.size(), index.get()) !=
           entries.size() ||
       std::fflush(index.get()) != 0) {
-    ITC_LOG_ERROR("asset cache: can't write its index");
     index.reset();
+    journal.file.reset();
     remove_all();
-    return false;
+    return fail(kCantWrite);
   }
+  journal.file.reset();
+  remove(kPartial);
   ITC_LOG_INFO("asset cache: made in {:.1f} s: {} assets, {:.0f} and {:.0f} MB; {} XPR files with "
                "{} textures converted, {} left as they were; {} assets not unpacked",
                std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),

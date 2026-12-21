@@ -6,10 +6,33 @@ assets (`BUILD.DAT`, `BUILD_CRS.DAT`) from a cache made ahead of time in
 (`Ucl::Unpack`) nor untiles and byte swaps their textures. During play the
 cache is only read.
 
-Making it: `itc --build_asset_cache=true` (add `--game_data_root` as for
-playing) writes it and exits. There's no launcher option or first-launch step
-yet, and a stopped build starts over. It takes about 5.7 GB, and 7-14 s on a
-fast PC with an SSD.
+## Making it
+
+With `asset_cache = true` ("Cache game data" in itcconfig's Game options) and
+no usable cache, `itc` makes it as it starts, before the game does: a small
+window, "Building asset cache...", shows the progress, and the regular
+start-up follows in the same process. The same happens when an update or
+other game files make a cache unusable.
+
+"Skip for now", or closing the window, starts the game without it; the next
+launch goes on from where it stopped (`partial.bin` lists the assets done, so
+ending the process loses at most the last 32 MB). A failure (no room, say) is
+shown in a message box, what was made is deleted, and the game starts
+without it.
+
+The window (`src/app/progress_window.h`) is drawn by `itc` itself:
+
+- Windows: plain Win32 (`progress_window_win.cpp`), with the themed controls
+  taken from shell32's manifest, as `itc.exe` has none. It opens after SDL's
+  video starts, which sets the process's dpi awareness.
+- Linux: Qt 6 (`progress_window_qt.cpp`), in `itcprogress.so` next to `itc`,
+  loaded only for this, so `itc` runs without Qt. Without either the cache
+  isn't made, and a message box says so.
+
+`itc --build_asset_cache=true` (add `--game_data_root` as for playing) makes
+it with no window and exits; a finished one is made anew. Making it takes
+7-14 s on a fast PC with an SSD, and the cache about 5.7 GB. Turning the
+setting off leaves the files: delete `cache/assets/`.
 
 Code: `itc_recomp/src/archive/asset_cache.cpp` (the files, making and
 reading them), `src/hooks/archive_streaming.cpp` (the loader's lookup),

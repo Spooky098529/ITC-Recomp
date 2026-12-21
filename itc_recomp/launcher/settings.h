@@ -170,4 +170,8 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
   return text;
 }
 
+// asset_cache's checkbox: itc makes the cache at its next start
+// (docs/asset-cache.md).
+inline constexpr const char* kAssetCacheLabel = "Cache game data (about 6 GB of disk space)";
+
 }  // namespace launcher

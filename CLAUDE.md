@@ -159,9 +159,9 @@ Package them into `itc_recomp/out/dist` with Python's zipfile:
 name=itc-<label>-linux-amd64; D=itc_recomp/out/dist/$name
 rm -rf $D $D.zip; mkdir -p $D
 cp itc_recomp/out/build/linux-amd64-release/itc $D/
-cp itc_recomp/out/build/linux-amd64-release/itcconfig $D/
+cp itc_recomp/out/build/linux-amd64-release/{itcconfig,itcprogress.so} $D/
 cp itc_recomp/itc.toml $D/
-(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itc.toml)
+(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itcprogress.so itc.toml)
 ```
 
 Zips ship `itc.toml` (the player settings, with comments; command-line options

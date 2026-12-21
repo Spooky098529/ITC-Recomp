@@ -182,6 +182,13 @@ reflection_rate = "full"
 #            shadows
 xbox_gamma = "off"
 
+# Asset cache: the game's data unpacked ahead of time into cache/assets/ next
+# to itc, so loading while you drive takes less of the CPU (for slower PCs).
+# With true, itc builds it the next time it starts, behind a small progress
+# window. It takes about 6 GB of disk space; with false again, that folder
+# can be deleted.
+asset_cache = false
+
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"

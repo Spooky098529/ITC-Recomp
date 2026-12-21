@@ -15,6 +15,7 @@
 #include "archive/asset_cache.h"
 #include "helpers/executable.h"
 #include "app/launcher_start.h"
+#include "app/progress_window.h"
 #include "lifted/lifted.h"
 #include <fstream>
 #include "app/app.h"
@@ -153,6 +154,46 @@ bool CheckGameData(const Paths& paths) {
   return true;
 }
 
+// --asset_cache's first launch: the cache made behind a small window with its
+// progress, before the game starts. Skipped or failed, the game starts
+// without it, and the next launch goes on with it.
+void MakeAssetCache(const std::filesystem::path& exe_dir) {
+  struct Build {
+    archive::AssetCacheProgress progress;
+    std::atomic<bool> finished{false};
+  } build;
+  std::thread thread([&] {
+    archive::AssetCache_Build(build.progress);
+    build.finished = true;
+  });
+  const ProgressWindow window = {
+      "Import Tuner Challenge", "Building asset cache...",
+      [](void* user) {
+        const Build& b = *static_cast<const Build*>(user);
+        const uint64_t total = b.progress.total;
+        return b.finished ? -1 : total ? int(b.progress.done * 1000 / total) : 0;
+      },
+      &build};
+  const int shown = ShowProgressWindow(window, exe_dir);
+  if (shown != 1) {
+    build.progress.stop = true;
+  }
+  thread.join();
+  if (!build.progress.error.empty()) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, kName,
+                             ("The asset cache wasn't built. " + build.progress.error +
+                              "\n\nThe game starts without it.")
+                                 .c_str(),
+                             nullptr);
+  } else if (shown < 0) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, kName,
+                             "The asset cache wasn't built: its progress window needs Qt 6 and "
+                             "itcprogress.so next to itc. It can be built without the window with "
+                             "--build_asset_cache=true.\n\nThe game starts without it.",
+                             nullptr);
+  }
+}
+
 void Wake() {
   SDL_Event event{};
   event.type = g_wake_event;
@@ -227,7 +268,8 @@ ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "writes it): log those with no entry in the dispatch table, and exit");
 
 ITC_FLAG_BOOL(build_asset_cache, false, "ITC",
-              "Make the asset cache (docs/asset-cache.md) from the game's archives, and exit");
+              "Make the asset cache (docs/asset-cache.md) from the game's archives, or go on "
+              "with one that was stopped, and exit");
 
 int main(int argc, char* argv[]) {
   // The flags: the command line, then itc.toml for what it didn't set (so
@@ -267,18 +309,23 @@ int main(int argc, char* argv[]) {
     ITC_LOG_INFO("check_call_targets: {} of {} addresses have no entry", missing, checked);
     return missing ? EXIT_FAILURE : EXIT_SUCCESS;
   }
+  if (!app::SetUpSdl() || !app::CheckGameData(paths)) {
+    return EXIT_FAILURE;
+  }
+  // Before guest memory is mapped: making the cache takes a few hundred MB,
+  // which the 32-bit build has no room for after it.
+  if (ITC_FLAG(build_asset_cache)) {
+    archive::AssetCacheProgress progress;
+    return archive::AssetCache_Build(progress) ? EXIT_SUCCESS : EXIT_FAILURE;
+  }
+  if (archive::AssetCache_Missing()) {
+    app::MakeAssetCache(exe_dir);
+  }
   // Guest memory (ours: src/memory/mapping.h), before anything that
   // allocates in it.
   if (!memory::MapGuest()) {
     app::Fail("Failed to map guest memory");
     return EXIT_FAILURE;
-  }
-  if (!app::SetUpSdl() || !app::CheckGameData(paths)) {
-    return EXIT_FAILURE;
-  }
-  if (ITC_FLAG(build_asset_cache)) {
-    archive::AssetCacheProgress progress;
-    return archive::AssetCache_Build(progress) ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   debug::ThreadCpu_Start();
   debug::NameCurrentThread("host main (window, input)");

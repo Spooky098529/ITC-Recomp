@@ -363,6 +363,10 @@ class Window : public QWidget {
     form->addRow("", Check("replay_filters", "Replay color filters", true));
     form->addRow("Log level", Choice("log_level", "off", kLogLevelChoices));
     layout->addWidget(group);
+    auto* loading = new QGroupBox("Loading");
+    auto* loading_form = new QFormLayout(loading);
+    loading_form->addRow("", Check("asset_cache", kAssetCacheLabel, false));
+    layout->addWidget(loading);
     layout->addStretch();
     return page;
   }

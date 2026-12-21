@@ -703,6 +703,10 @@ class Window {
     y += kRow;
     Label(page, "Log level", x + 12, y);
     Choice(page, "log_level", "off", kLogLevelChoices, x + 150, y);
+    y += kRow + 20;
+    Group(page, L"Loading", x, y, width, kRow + 28);
+    y += 22;
+    Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
   }
 
   void InputPage(HWND page) {

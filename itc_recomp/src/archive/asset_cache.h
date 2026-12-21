@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <string>
 
 namespace archive {
 
@@ -25,13 +26,20 @@ uint32_t AssetCache_Size(uint32_t id);
 // last call) when the asset isn't what was written. One thread at a time.
 bool AssetCache_Read(uint32_t id, uint32_t offset, uint8_t* out, uint32_t bytes);
 
-// Makes the cache from the archives under the game data root (on several
-// threads), in place of any there. `progress` counts the assets gone through
-// of `total`, for another thread to show; `stop` set ends it. False when it
-// failed or was stopped (logged): nothing is left behind.
+// Whether --asset_cache is on and there's no cache to use, but one could be
+// made (the archives are there).
+bool AssetCache_Missing();
+
+// Makes the cache from the archives under the game data root, on several
+// threads: in place of a finished one, or going on with one that was stopped
+// (or whose process was ended). `progress` counts the bytes gone through of
+// `total`, for another thread to show; `stop` set ends it. False when it was
+// stopped (what's made is kept, to go on from) or failed (`error` says why,
+// logged too; nothing is left behind).
 struct AssetCacheProgress {
-  std::atomic<uint32_t> done{0}, total{0};
+  std::atomic<uint64_t> done{0}, total{0};
   std::atomic<bool> stop{false};
+  std::string error;  // for the caller, after AssetCache_Build
 };
 bool AssetCache_Build(AssetCacheProgress& progress);
 
