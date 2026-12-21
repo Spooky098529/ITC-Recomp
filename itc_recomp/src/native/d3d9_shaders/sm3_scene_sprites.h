@@ -213,7 +213,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_sprite_vs_0[] = R"hlsl(float4 _16_pass_slots[4] : register(c0);
+inline constexpr char k_sm3_scene_sprite_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _16_pass_slots[4] : register(c0);
 
 
 static float4 gl_Position;
@@ -253,6 +256,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_color = stage_input.in_color;
     in_uv = stage_input.in_uv;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_color = out_color;
@@ -260,7 +264,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_billboard_vs_0[] = R"hlsl(// The light billboards, instanced (billboard.vert): written by hand to
+inline constexpr char k_sm3_scene_billboard_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+// The light billboards, instanced (billboard.vert): written by hand to
 // match it, not through SPIRV-Cross. vs_3_0 has no vertex id: the corner's
 // index (0-5) comes from a per-vertex stream (TEXCOORD3, stream 0), the light
 // from the per-instance stream (stream 1, SetStreamSourceFreq).
@@ -317,6 +324,8 @@ Output main(Input input)
 
     float4x4 transform = float4x4(pass_slots[0], pass_slots[1], pass_slots[2], pass_slots[3]);
     output.position = mul(float4(corner_position, 1.0f), transform);
+    output.position.xy = output.position.xy * dx9_position_fix.xy +
+                         dx9_position_fix.zw * output.position.w;
 
     // Each channel's whole part, its low 8 bits (the D3D11 version packed
     // them into one word and unpacked them again).

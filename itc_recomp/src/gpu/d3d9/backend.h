@@ -390,8 +390,14 @@ class Backend final : public gpu::Backend {
   ImageObject* color_image_ = nullptr;
   ImageObject* depth_image_ = nullptr;
   bool in_pass_ = false;
+  // The renderer's viewport (any size or place), and the one D3D9 is given:
+  // whole pixels within the target. Vertex c255 makes up the difference and
+  // D3D9's half pixel (docs/d3d9-shaders.md, "Position fix").
+  Viewport wanted_viewport_{};
   D3DVIEWPORT9 viewport_{};
+  float position_fix_[4] = {};  // as last set (zeros: never yet)
   RECT scissor_{};
+  Extent2D target_size_{};  // the bound color target's
   float bias_constant_ = 0.0f, bias_slope_ = 0.0f;
   float blend_constants_[4] = {1.0f, 1.0f, 1.0f, 1.0f};
   BufferObject* vertex_buffer_ = nullptr;

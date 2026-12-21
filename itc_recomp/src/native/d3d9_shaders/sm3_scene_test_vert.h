@@ -7,7 +7,10 @@
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_scene_test_vert[] = R"hlsl(float4 frame_offset : register(c0);
+inline constexpr char k_sm3_scene_test_vert[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 frame_offset : register(c0);
 
 
 static float4 gl_Position;
@@ -33,6 +36,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     position = stage_input.position;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     return stage_output;

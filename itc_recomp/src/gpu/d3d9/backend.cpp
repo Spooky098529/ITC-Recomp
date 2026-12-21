@@ -1368,6 +1368,9 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     // SPIRV-Cross's "_<id>_" prefix.
     static const std::regex kPrefix(R"(^_\d+_)");
     name = std::regex_replace(name, kPrefix, "");
+    if (name == "dx9_position_fix") {
+      continue;  // the backend's own (c255)
+    }
     if (name == "texture_sizes") {
       o.constants.texture_sizes = base;
       o.constants.texture_size_count = count;
@@ -1686,6 +1689,11 @@ void Backend::ApplyTargets() {
     device_->SetRenderTarget(0, color);
     bound_color_ = color;
   }
+  if (color) {
+    D3DSURFACE_DESC target{};
+    color->GetDesc(&target);
+    target_size_ = {target.Width, target.Height};
+  }
   if (bound_depth_ != depth) {
     device_->SetDepthStencilSurface(depth);
     bound_depth_ = depth;
@@ -1694,9 +1702,37 @@ void Backend::ApplyTargets() {
   ApplyViewportAndScissor();
 }
 
+// The wanted viewport within the target (D3D9 refuses one past it), and the
+// position fix that maps the wanted one onto it with D3D9's pixel centers
+// half a pixel off D3D10's: clip x' = x * (W / w) + (2 (X - x0) + W) / w - 1
+// - 1 / w (times clip w), y alike with its sign flipped, for the wanted X, W
+// and the given x0, w.
 void Backend::ApplyViewportAndScissor() {
+  const Viewport& d = wanted_viewport_;
+  const float limit_x = target_size_.width ? float(target_size_.width) : d.x + d.width;
+  const float limit_y = target_size_.height ? float(target_size_.height) : d.y + d.height;
+  const float x0 = std::clamp(std::floor(d.x), 0.0f, std::max(limit_x - 1.0f, 0.0f));
+  const float y0 = std::clamp(std::floor(d.y), 0.0f, std::max(limit_y - 1.0f, 0.0f));
+  const float x1 = std::clamp(std::ceil(d.x + d.width), x0 + 1.0f, std::max(limit_x, x0 + 1.0f));
+  const float y1 = std::clamp(std::ceil(d.y + d.height), y0 + 1.0f, std::max(limit_y, y0 + 1.0f));
+  const float w = x1 - x0, h = y1 - y0;
+  viewport_ = {DWORD(x0), DWORD(y0), DWORD(w), DWORD(h), d.min_depth, d.max_depth};
   device_->SetViewport(&viewport_);
-  device_->SetScissorRect(&scissor_);
+  const float width = d.width > 0.0f ? d.width : w, height = d.height > 0.0f ? d.height : h;
+  const float fix[4] = {width / w, height / h, (2.0f * (d.x - x0) + width) / w - 1.0f - 1.0f / w,
+                        1.0f - (2.0f * (d.y - y0) + height) / h + 1.0f / h};
+  if (std::memcmp(fix, position_fix_, sizeof(fix)) != 0) {
+    std::memcpy(position_fix_, fix, sizeof(fix));
+    device_->SetVertexShaderConstantF(255, position_fix_, 1);
+  }
+  RECT scissor = scissor_;
+  if (target_size_.width) {
+    scissor.left = std::clamp<LONG>(scissor.left, 0, LONG(target_size_.width));
+    scissor.right = std::clamp<LONG>(scissor.right, scissor.left, LONG(target_size_.width));
+    scissor.top = std::clamp<LONG>(scissor.top, 0, LONG(target_size_.height));
+    scissor.bottom = std::clamp<LONG>(scissor.bottom, scissor.top, LONG(target_size_.height));
+  }
+  device_->SetScissorRect(&scissor);
 }
 
 void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) {
@@ -1709,8 +1745,8 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   }
   in_pass_ = true;
   // The area's viewport and scissor until the renderer sets its own.
-  viewport_ = {DWORD(std::max(area.x, 0)), DWORD(std::max(area.y, 0)), DWORD(area.width),
-               DWORD(area.height), 0.0f, 1.0f};
+  wanted_viewport_ = {float(area.x), float(area.y), float(area.width), float(area.height), 0.0f,
+                      1.0f};
   scissor_ = {area.x, area.y, LONG(area.x + int32_t(area.width)),
               LONG(area.y + int32_t(area.height))};
   ApplyTargets();
@@ -1762,32 +1798,13 @@ void Backend::EndPass() {
 }
 
 void Backend::SetViewport(const Viewport& v) {
-  // D3D9's viewport is whole pixels within the target.
-  D3DSURFACE_DESC target{};
-  if (bound_color_ && bound_color_ != reinterpret_cast<IDirect3DSurface9*>(~uintptr_t(0))) {
-    bound_color_->GetDesc(&target);
-  }
-  LONG x = std::lround(v.x), y = std::lround(v.y);
-  LONG width = std::lround(v.width), height = std::lround(v.height);
-  if (x < 0 || y < 0 || (target.Width && (x + width > LONG(target.Width) ||
-                                          y + height > LONG(target.Height)))) {
-    WarnOnce(std::format("a viewport outside its target ({},{} {}x{} in {}x{}): clamped", x, y,
-                         width, height, target.Width, target.Height));
-    if (x < 0) { width += x; x = 0; }
-    if (y < 0) { height += y; y = 0; }
-    if (target.Width) {
-      width = std::min<LONG>(width, LONG(target.Width) - x);
-      height = std::min<LONG>(height, LONG(target.Height) - y);
-    }
-  }
-  viewport_ = {DWORD(x), DWORD(y), DWORD(std::max<LONG>(width, 1)),
-               DWORD(std::max<LONG>(height, 1)), v.min_depth, v.max_depth};
-  device_->SetViewport(&viewport_);
+  wanted_viewport_ = v;
+  ApplyViewportAndScissor();
 }
 
 void Backend::SetScissor(const Rect& r) {
   scissor_ = {r.x, r.y, LONG(r.x + int32_t(r.width)), LONG(r.y + int32_t(r.height))};
-  device_->SetScissorRect(&scissor_);
+  ApplyViewportAndScissor();
 }
 
 void Backend::SetDepthBias(float constant, float slope) {

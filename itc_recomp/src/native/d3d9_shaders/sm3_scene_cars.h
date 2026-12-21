@@ -9374,7 +9374,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_car_vs_0[] = R"hlsl(float4 _26_car_object[128] : register(c69);
+inline constexpr char k_sm3_scene_car_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _26_car_object[128] : register(c69);
 
 float4 _212_car_material[9] : register(c197);
 
@@ -9487,6 +9490,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;
@@ -9499,7 +9503,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_car_vs_1[] = R"hlsl(float4 _26_car_object[128] : register(c69);
+inline constexpr char k_sm3_scene_car_vs_1[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _26_car_object[128] : register(c69);
 
 float4 _215_car_material[9] : register(c197);
 
@@ -9614,6 +9621,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv1 = stage_input.in_uv1;
     in_uv2 = stage_input.in_uv2;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;

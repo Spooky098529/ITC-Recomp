@@ -46,7 +46,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_fog_vs_0[] = R"hlsl(float4 _16_pass_slots[12] : register(c0);
+inline constexpr char k_sm3_scene_fog_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _16_pass_slots[12] : register(c0);
 
 float4 _93_material_slots[10] : register(c101);
 
@@ -86,6 +89,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_fade = out_fade;
@@ -2622,7 +2626,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_vs_0[] = R"hlsl(float4 _32_light_slots[89] : register(c12);
+inline constexpr char k_sm3_scene_lit_projected_bump_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _32_light_slots[89] : register(c12);
 
 float4 _81_pass_slots[12] : register(c0);
 
@@ -2746,6 +2753,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;
@@ -2759,7 +2767,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_vs_1[] = R"hlsl(float4 _32_light_slots[89] : register(c12);
+inline constexpr char k_sm3_scene_lit_projected_bump_vs_1[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _32_light_slots[89] : register(c12);
 
 float4 _81_pass_slots[12] : register(c0);
 
@@ -2879,6 +2890,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;
@@ -5645,7 +5657,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_vs_0[] = R"hlsl(float4 _20_scene_lights[89] : register(c12);
+inline constexpr char k_sm3_scene_lit_projected_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _20_scene_lights[89] : register(c12);
 
 float4 _83_scene_pass[12] : register(c0);
 
@@ -5738,6 +5753,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;
@@ -5750,7 +5766,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_vs_1[] = R"hlsl(float4 _20_scene_lights[89] : register(c12);
+inline constexpr char k_sm3_scene_lit_projected_vs_1[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _20_scene_lights[89] : register(c12);
 
 float4 _83_scene_pass[12] : register(c0);
 
@@ -5839,6 +5858,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.v_world = v_world;
@@ -6923,7 +6943,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_vertex_color_vs_0[] = R"hlsl(float4 _16_pass_slots[12] : register(c0);
+inline constexpr char k_sm3_scene_vertex_color_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _16_pass_slots[12] : register(c0);
 
 float4 _95_material_slots[10] : register(c101);
 
@@ -6987,6 +7010,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_color = out_color;
@@ -6994,7 +7018,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_vertex_color_vs_1[] = R"hlsl(float4 _16_pass_slots[12] : register(c0);
+inline constexpr char k_sm3_scene_vertex_color_vs_1[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 _16_pass_slots[12] : register(c0);
 
 float4 _95_material_slots[10] : register(c101);
 
@@ -7054,6 +7081,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_color = out_color;
@@ -9055,7 +9083,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_vertex_color_world_vs_0[] = R"hlsl(float4 pass_block_slots[12] : register(c0);
+inline constexpr char k_sm3_scene_vertex_color_world_vs_0[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 pass_block_slots[12] : register(c0);
 
 float4 material_block_slots[10] : register(c101);
 
@@ -9123,6 +9154,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_world_position = out_world_position;
@@ -9132,7 +9164,10 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_vertex_color_world_vs_1[] = R"hlsl(float4 pass_block_slots[12] : register(c0);
+inline constexpr char k_sm3_scene_vertex_color_world_vs_1[] = R"hlsl(// D3D9: the backend's viewport fix (docs/d3d9-shaders.md, "Position fix"): xy
+// scales and zw offsets (times w) the clip position.
+float4 dx9_position_fix : register(c255);
+float4 pass_block_slots[12] : register(c0);
 
 float4 material_block_slots[10] : register(c101);
 
@@ -9197,6 +9232,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
+    gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
     SPIRV_Cross_Output stage_output;
     stage_output.gl_Position = gl_Position;
     stage_output.out_world_position = out_world_position;
