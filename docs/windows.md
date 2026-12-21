@@ -340,7 +340,7 @@ XP SP3: i686 with SSE3 (`-march=prescott -mfpmath=sse`), linked
 `/LARGEADDRESSAWARE` and with subsystem version 5.01 (XP refuses higher).
 Everything for it is behind `ITC_WIN_X86` (CMake, `#if defined(ITC_WIN_X86)`
 or a 32-bit x86 test), so the other builds are unchanged. It has been
-played on an XP machine (Xeon 5060, Radeon HD 5770, X-Fi).
+played on the XP test PC.
 
 - **Fetch the x86 CRT and SDK** once, into their own folder (the toolchain
   file's default for this build):
@@ -363,7 +363,7 @@ played on an XP machine (Xeon 5060, Radeon HD 5770, X-Fi).
   functions; CI runs it. Its list can't be complete: XP names a missing
   function when it refuses to start the program; add it to both.
 - **Sound.** The device is opened at 16 bits (`native_audio.cpp`): SDL
-  would hand DirectSound float samples, which the X-Fi's XP driver took and
+  would hand DirectSound float samples, which a sound card's XP driver took and
   played blown out. Before Windows 7 the game uses SDL's DirectSound driver.
 - **32-bit fixes**: 128-bit math in `base/uint128.h` (`unsigned __int128`
   where there is one), the 64-bit double conversions in `base/convert.h`, the

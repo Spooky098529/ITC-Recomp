@@ -326,7 +326,7 @@ class ItcAudioSystem {
   // SDL_OpenAudioDeviceStream makes it. The 32-bit (Windows XP) build opens
   // the device itself at 16 bits: SDL would ask DirectSound for float
   // samples like ours, which XP's drivers can take and play wrong (the
-  // X-Fi's sounded blown out); SDL converts our float frames on the way.
+  // test PC's sounded blown out); SDL converts our float frames on the way.
   static SDL_AudioStream* OpenDeviceStream(const SDL_AudioSpec& spec, void* userdata) {
 #if defined(ITC_WIN_X86)
     SDL_AudioSpec device_spec = spec;
