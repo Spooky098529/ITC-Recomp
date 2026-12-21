@@ -149,6 +149,18 @@ depth bias, the target and filter formats, and DXT. Every 300 frames it logs
 counts: draws, own draws, constant uploads, texture sets and swizzled copies.
 Anything it can't do is warned once (`WarnOnce`).
 
+With `--log_memory_use`, the renderer's "driver memory" line (every 5 s,
+`DescribeMemoryBudget`) gives what D3D9 holds in system memory: the managed
+textures (D3D9 keeps a system memory copy of each beside the GPU's) by
+kind, the targets (default pool, GPU only), the buffers' own copies
+(`BufferObject::memory`, every buffer's, the host-visible staging among
+them), the managed vertex and index buffers made from them (D3D9's copy
+again), and `GetAvailableTextureMem`. In a 720p attract race under wined3d
+(2026-12-21): managed textures 114 MB, targets 85 MB, buffers' own copies
+167 MB (65 MB of it texture staging), managed vertex buffers 66 MB and
+index buffers 8 MB: the meshes are in system memory twice (ours and
+D3D9's), and the textures once, where Vulkan and D3D11 keep neither.
+
 ## Testing under Wine
 
 Cross-build with the `win-amd64-cross-release` preset (`docs/windows.md`):

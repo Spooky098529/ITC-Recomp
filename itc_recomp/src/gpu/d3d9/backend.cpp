@@ -1480,6 +1480,9 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
   if (!object->memory) {
     return nullptr;
   }
+  memory_.buffers++;
+  memory_.buffer_bytes += desc.size;
+  memory_.host_visible_bytes += desc.host_visible ? desc.size : 0;
   return reinterpret_cast<Buffer*>(object.release());
 }
 
@@ -1501,7 +1504,47 @@ void Backend::DestroyBuffer(Buffer* buffer) {
   }
   SetIndexBuffer(nullptr);
   streams_dirty_ = true;
+  memory_.buffers--;
+  memory_.buffer_bytes -= b->desc.size;
+  memory_.host_visible_bytes -= b->desc.host_visible ? b->desc.size : 0;
+  if (b->vertices) {
+    memory_.vertex_buffers--;
+    memory_.vertex_bytes -= b->desc.size;
+  }
+  for (const bool held : {bool(b->indices16), bool(b->indices32)}) {
+    if (held) {
+      memory_.index_buffers--;
+      memory_.index_bytes -= b->desc.size;
+    }
+  }
   delete b;
+}
+
+std::string Backend::DescribeMemoryBudget() {
+  // Managed images: D3D9 keeps a system memory copy of each beside the
+  // GPU's. Targets (the default pool) are on the GPU only.
+  uint64_t managed[3] = {}, managed_bytes[3] = {}, targets = 0, target_bytes = 0;
+  for (const ImageObject* o : images_) {
+    if (o->target) {
+      targets++;
+      target_bytes += o->memory_size;
+    } else {
+      const int kind = o->cube ? 1 : o->volume ? 2 : 0;
+      managed[kind]++;
+      managed_bytes[kind] += o->memory_size;
+    }
+  }
+  constexpr double kMB = 1048576.0;
+  const MemoryCounts& m = memory_;
+  return std::format(
+      "D3D9 managed textures (a system memory copy each): {} 2D {:.1f} MB, {} cube {:.1f} MB, "
+      "{} 3D {:.1f} MB; targets (GPU only) {} {:.1f} MB; buffers' own copies {} {:.1f} MB "
+      "({:.1f} MB host-visible); managed vertex buffers {} {:.1f} MB, index buffers {} {:.1f} "
+      "MB; available texture memory {} MB",
+      managed[0], managed_bytes[0] / kMB, managed[1], managed_bytes[1] / kMB, managed[2],
+      managed_bytes[2] / kMB, targets, target_bytes / kMB, m.buffers, m.buffer_bytes / kMB,
+      m.host_visible_bytes / kMB, m.vertex_buffers, m.vertex_bytes / kMB, m.index_buffers,
+      m.index_bytes / kMB, device_ ? device_->GetAvailableTextureMem() >> 20 : 0);
 }
 
 uint8_t* Backend::Mapped(Buffer* buffer) {
@@ -1516,6 +1559,8 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
       ITC_LOG_ERROR("D3D9: a vertex buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
+    memory_.vertex_buffers++;
+    memory_.vertex_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(b.vertices->Lock(0, 0, &p, 0))) {
       std::memcpy(p, b.memory.get(), b.desc.size);
@@ -1534,6 +1579,8 @@ IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit)
       ITC_LOG_ERROR("D3D9: an index buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
+    memory_.index_buffers++;
+    memory_.index_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(held->Lock(0, 0, &p, 0))) {
       std::memcpy(p, b.memory.get(), b.desc.size);

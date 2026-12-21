@@ -199,6 +199,9 @@ class Backend final : public gpu::Backend {
   uint64_t MemorySize(const Buffer* buffer) const override {
     return reinterpret_cast<const BufferObject*>(buffer)->desc.size;
   }
+  // --log_memory_use: what D3D9 keeps in system memory beside the GPU's
+  // copy (managed textures and buffers) and the buffers' own copies.
+  std::string DescribeMemoryBudget() override;
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
@@ -497,6 +500,11 @@ class Backend final : public gpu::Backend {
     uint64_t texture_sets = 0;
     uint32_t frames = 0;
   } counts_;
+  // --log_memory_use (DescribeMemoryBudget): buffers' bytes, ours and D3D9's.
+  struct MemoryCounts {
+    uint64_t buffers = 0, buffer_bytes = 0, host_visible_bytes = 0;
+    uint64_t vertex_buffers = 0, vertex_bytes = 0, index_buffers = 0, index_bytes = 0;
+  } memory_;
   std::unordered_set<std::string> warned_;
   // Logs `message` once (a warning).
   void WarnOnce(const std::string& message);
