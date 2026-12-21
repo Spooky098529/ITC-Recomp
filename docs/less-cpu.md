@@ -300,7 +300,7 @@ static part once (at load, or when the existing mesh or program check
 already sees a change) and patch the dynamic fields every pass
 unconditionally, without comparing.
 
-17. **Done (2026-12-21): a part's materials kept and patched per draw (`KeptPartDraws`, `docs/draws.md`, Kept car draws).** Less to win than the course: the paint, alpha, cull mode, blend mode and texture ids are written to the records between draws (`material_passes/`), so they're read every draw. Main thread, Linux, one attract profile each: the car draws' functions with the shared ones they call 19.6% to 16.6%, 2.24 to 2.20 Mcycles a frame; not profiled on compat. `--car_kept_draws_check`: 0 mismatches in 800,000 groups; digest and frame unchanged. The `draws::Draw`s themselves are still built per draw.
+17. **Done (2026-12-21): a part's materials kept and patched per draw (`KeptPartDraws`, `docs/draws.md`, Kept car draws).** Less to win than the course: the paint, alpha, cull mode, blend mode and texture ids are written to the records between draws (`material_passes/`), so they're read every draw. Main thread, Linux, one attract profile each: the car draws' functions with the shared ones they call 19.6% to 16.6%, 2.24 to 2.20 Mcycles a frame; not profiled on compat. `--car_kept_draws_check`: 0 mismatches in 800,000 groups; digest and frame unchanged. Played with the check on: the paint, vinyls, stickers and the rival list look right, 0 mismatches in 400,000 groups. The `draws::Draw`s themselves are still built per draw.
     **Car materials: every material's state read again per draw, every pass
     (read in detail).** Medium; the cars are 8.9%, of it `MaterialStateOf`
     0.45%, car `RecordList` 0.74%. One path serves every car-shader model:
