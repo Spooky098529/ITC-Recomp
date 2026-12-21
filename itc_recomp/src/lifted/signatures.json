@@ -605,7 +605,6 @@
  "sub_82130330": "lifted::Result f82130330(uint64_t r1, uint64_t r13, uint64_t r3, double f1, double f2, double f3, double f4)",
  "sub_82130490": "lifted::Result f82130490(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, double f1, double f2)",
  "sub_82132CE0": "lifted::Result f82132CE0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1)",
- "sub_82133000": "lifted::Result f82133000(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1)",
  "sub_82133B10": "lifted::Result f82133B10(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, double f1)",
  "sub_82133BB0": "lifted::Result f82133BB0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1)",
  "sub_82133C18": "lifted::Result f82133C18(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1)",

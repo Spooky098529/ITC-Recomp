@@ -12,6 +12,9 @@
 #include "c_runtime/math.h"
 #include "graphics/video_output.h"
 #include "guest.h"
+#include "lifted/entries.h"
+#include "lifted/functions.h"
+#include "lifted/names.h"
 #include "schema/screen_objects.h"
 #include "screen_objects/uv_trees.h"
 
@@ -218,6 +221,28 @@ uint32_t Destroy(uint32_t object, uint32_t frame, const ReleaseCalls& calls) {
     std::abort();
   }
   return *head;
+}
+
+lifted::Result Construct(uint64_t r1, uint64_t r13, uint32_t object, uint32_t width,
+                         uint32_t height, uint32_t x, uint32_t y, uint32_t pass, uint32_t key,
+                         double f1) {
+  ITC_NATIVE_RUNNING("sub_82133000 ScreenObject::ScreenObject");
+  // The original's 144-byte frame (its back chain stored, as its stwu): the
+  // stack pointer the two calls get.
+  const uint32_t frame = uint32_t(r1) - 144;
+  Store(frame, uint32_t(r1));
+  const uint64_t stack = (r1 & 0xFFFFFFFF00000000ull) | frame;
+  const schema::ScreenObject view(object);
+  Store(view.glow_address(), 0);
+  Store(view.second_effect_address(), 0);
+  // UvMap::UvMap on the map (its entry: it falls back to the original off
+  // the allocation layer), with the original's return address.
+  lifted::Args args{stack, r13, {view.uv_map_address(), width, height, x, y, pass, key, 0},
+                    {f1}, {}, 0x82133040, object};
+  f1 = game::UvMap::Ctor(args).f1;
+  const lifted::Result init =
+      game::ScreenObject::Init(stack, r13, object, width, height, x, y, pass, key, f1);
+  return {object, init.f1};
 }
 
 }  // namespace screen_objects

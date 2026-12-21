@@ -4,8 +4,8 @@
 // teardown. Plain C++ over guest memory (the objects are shared with
 // recompiled code); the device lock's video output and Resource::Release,
 // which still take the context, go through the callbacks the adapters
-// (src/hooks/screen_objects.cpp) give. The set-up's fan (rand), the object's
-// constructor and Init above it stay recompiled. Its draw
+// (src/hooks/screen_objects.cpp) give. The object's constructor is plain
+// C++ here; Init under it stays lifted. Its draw
 // (ScreenObject::Record) is lift.py's translation (record.cpp).
 
 #pragma once
@@ -21,6 +21,17 @@ namespace screen_objects {
 // The object's fields are the schema's (itc_recomp/schema/screen-objects.toml,
 // ScreenObject).
 constexpr uint32_t kRingPoints = 20 * 36 * 2;
+
+// ScreenObject::ScreenObject (sub_82133000): +88 and +92 = 0, the UvMap at
+// +76124 made (UvMap::UvMap's entry), then ScreenObject::Init (lifted) with
+// the same arguments: `width`, `height`, `x` and `y` the screen's rectangle
+// (RaceScene::SetUp's 1024 by 288 or 576), `pass` the camera pass, `key` the
+// sort key (599 or 601). r1 the caller's stack pointer (the original's
+// 144-byte frame below it), r13 and f1 passed on. Returns r3 = the object and
+// f1 as Init leaves it.
+lifted::Result Construct(uint64_t r1, uint64_t r13, uint32_t object, uint32_t width,
+                         uint32_t height, uint32_t x, uint32_t y, uint32_t pass, uint32_t key,
+                         double f1);
 
 // ScreenObject::AddRingPoint (sub_82132778): the point's keys (x and y
 // rounded to 0.001: floor(v x 1000 + 0.5) x 0.001) and its (u, v) added to

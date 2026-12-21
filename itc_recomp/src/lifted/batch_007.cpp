@@ -6596,7 +6596,7 @@ lifted::Result f8215D100(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r5, ui
   r4 = uint64_t(int64_t(1024));
   // bl 0x82133000
   // (left out: dead in C++)
-  { const lifted::Result o = game::ScreenObject::Ctor(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::ScreenObject::Ctor(LIFTED_ARGS(0x8215D1C4, r31)); r3 = o.r3; f1 = o.f1; }
   // mr r11,r3
   r11 = r3;
   // b 0x8215d1d0
@@ -6632,7 +6632,7 @@ loc_8215D1D0:
   r4 = uint64_t(int64_t(1024));
   // bl 0x82133000
   // (left out: dead in C++)
-  { const lifted::Result o = game::ScreenObject::Ctor(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::ScreenObject::Ctor(LIFTED_ARGS(0x8215D204, r31)); r3 = o.r3; f1 = o.f1; }
   // b 0x8215d20c
   goto loc_8215D20C;
 loc_8215D208:
@@ -6688,7 +6688,7 @@ loc_8215D214:
   r4 = uint64_t(int64_t(1024));
   // bl 0x82133000
   // (left out: dead in C++)
-  { const lifted::Result o = game::ScreenObject::Ctor(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  { const lifted::Result o = game::ScreenObject::Ctor(LIFTED_ARGS(0x8215D264, r31)); r3 = o.r3; f1 = o.f1; }
   // b 0x8215d26c
   goto loc_8215D26C;
 loc_8215D268:

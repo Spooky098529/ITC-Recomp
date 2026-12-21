@@ -5627,7 +5627,7 @@ namespace game::ScreenObject {
 inline constexpr auto& AddRingPoint = lifted::entry::e82132778;  // sub_82132778
 inline constexpr auto& BuildFan = lifted::entry::e8212F148;  // sub_8212F148
 inline constexpr auto& BuildRings = lifted::entry::e821329B8;  // sub_821329B8
-inline constexpr auto& Ctor = lifted::f82133000;  // sub_82133000
+inline constexpr auto& Ctor = lifted::entry::e82133000;  // sub_82133000
 inline constexpr auto& Dtor = lifted::entry::e82132FC8;  // sub_82132FC8
 inline constexpr auto& Init = lifted::f82132CE0;  // sub_82132CE0
 inline constexpr auto& Record = lifted::entry::e82130978;  // sub_82130978
