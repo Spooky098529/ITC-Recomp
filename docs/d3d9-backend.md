@@ -14,9 +14,8 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 
 ## Status (2026-12-21)
 
-Steps 1-5 of the plan are done. MSAA is set aside for later (decided
-2026-12-21): the backend keeps one sample, and its notes are under "Later:
-MSAA via StretchRect".
+Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
+(see "Step 6" below). Until then the backend keeps one sample.
 
 | Step | What | State |
 |---|---|---|
@@ -25,8 +24,9 @@ MSAA via StretchRect".
 | 3 | UI, sprites, shadows, post | Done |
 | 4 | Cars, then the course | Done |
 | 5 | Half-pixel offset | Done (the position fix, below) |
-| later | MSAA via StretchRect | **Set aside**: one sample |
 | 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
+| 6 | MSAA via StretchRect | **Not done**: one sample |
+| 6 | Performance | **Not done** |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -264,15 +264,18 @@ lose the device on leaving fullscreen, so a real lost device (alt-tab out of
 exclusive fullscreen or a lock screen on Windows' own D3D9) is still
 untested.
 
-## Then
+## Step 6: MSAA and performance
 
-- Performance only at the end (the brief): the counts lines show about
-  1,800 draws and 7,000 constant uploads a frame in a race, most of the
-  uploads repeats; caching blocks by content is the first thing to try.
+### Performance
 
-## Later: MSAA via StretchRect
+The counts lines show about 1,800 draws and 7,000 constant uploads a frame
+in a race, most of the uploads repeats; caching blocks by content is the
+first thing to try. Measure on the Windows test PCs or under Wine, before
+and after.
 
-Set aside for now (2026-12-21). Now: `MaxSamples` returns 1 (warned once), `MakeImage` makes every image with
+### MSAA via StretchRect
+
+Now: `MaxSamples` returns 1 (warned once), `MakeImage` makes every image with
 one sample (`D3DMULTISAMPLE_NONE`; warnings "a multisampled image (no MSAA
 yet)" and "a multisampled depth image"), and `ResolveImage` is a plain
 `CopyImage`. The renderer asks `MaxSamples(format, wanted)` per target format
