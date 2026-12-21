@@ -8,22 +8,16 @@
 namespace native::d3d9::scene_shadows {
 
 #if defined(_WIN32)
-inline constexpr char k_sm3_scene_shadows_depth_ps_0[] = R"hlsl(cbuffer ShadowObject : register(b1)
-{
-    float4 _15_object_slots[5] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_shadows_depth_ps_0[] = R"hlsl(float4 _15_object_slots[5] : register(c0);
 
-cbuffer ShadowMaterial : register(b3)
-{
-    float4 _30_material_slots[1] : packoffset(c0);
-};
+float4 _30_material_slots[1] : register(c9);
 
 
 static float4 out_color;
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 void frag_main()
@@ -44,10 +38,7 @@ SPIRV_Cross_Output main()
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_shadows_depth_vs_0[] = R"hlsl(cbuffer ShadowObject : register(b1)
-{
-    float4 _16_object_slots[5] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_shadows_depth_vs_0[] = R"hlsl(float4 _16_object_slots[5] : register(c0);
 
 
 static float4 gl_Position;
@@ -60,7 +51,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()
@@ -92,7 +83,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 void frag_main()
@@ -112,15 +103,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_shadows_velocity_vs_0[] = R"hlsl(cbuffer ShadowObject : register(b1)
-{
-    float4 _16_object_slots[5] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_shadows_velocity_vs_0[] = R"hlsl(float4 _16_object_slots[5] : register(c0);
 
-cbuffer Velocity : register(b2)
-{
-    float4 _59_velocity_slots[4] : packoffset(c0);
-};
+float4 _59_velocity_slots[4] : register(c5);
 
 
 static float4 gl_Position;
@@ -137,7 +122,7 @@ struct SPIRV_Cross_Output
 {
     float4 out_now : TEXCOORD0;
     float4 out_before : TEXCOORD1;
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()

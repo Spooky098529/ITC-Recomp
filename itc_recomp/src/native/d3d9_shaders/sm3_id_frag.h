@@ -9,15 +9,15 @@ namespace native::d3d9 {
 
 inline constexpr char k_sm3_id_frag[] = R"hlsl(cbuffer Constants
 {
-    uint constants_id : packoffset(c0);
+    int constants_id : packoffset(c0);
 };
 
 
-static uint id;
+static int id;
 
 struct SPIRV_Cross_Output
 {
-    uint id : SV_Target0;
+    int id : COLOR0;
 };
 
 void frag_main()

@@ -17,7 +17,6 @@ inline constexpr char k_sm3_resolve_ms_frag[] = R"hlsl(cbuffer Constants
 };
 
 Texture2DMS<float4> source : register(t0);
-SamplerState _source_sampler : register(s0);
 
 static float4 gl_FragCoord;
 static float4 color;
@@ -29,7 +28,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 color : SV_Target0;
+    float4 color : COLOR0;
 };
 
 void frag_main()

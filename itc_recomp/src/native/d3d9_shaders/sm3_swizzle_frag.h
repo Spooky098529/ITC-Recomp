@@ -14,7 +14,7 @@ inline constexpr char k_sm3_swizzle_frag[] = R"hlsl(cbuffer Constants
     int constants_layer : packoffset(c1.y);
 };
 
-Texture2DArray<float4> source : register(t0);
+sampler2D source : register(s0);
 
 static float4 gl_FragCoord;
 static float4 color;
@@ -26,7 +26,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 color : SV_Target0;
+    float4 color : COLOR0;
 };
 
 float Component(float4 texel, int select)

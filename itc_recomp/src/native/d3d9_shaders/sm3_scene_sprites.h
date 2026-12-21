@@ -8,13 +8,9 @@
 namespace native::d3d9::scene_sprites {
 
 #if defined(_WIN32)
-inline constexpr char k_sm3_scene_sprite_ps_0[] = R"hlsl(cbuffer SpriteMaterial : register(b3)
-{
-    float4 _21_material_slots[1] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_sprite_ps_0[] = R"hlsl(float4 _21_material_slots[1] : register(c9);
 
-Texture2DArray<float4> tx : register(t0);
-SamplerState tx_sampler : register(s1);
+sampler2D tx : register(s0);
 
 static float2 in_uv;
 static float4 in_color;
@@ -28,18 +24,18 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 bool AlphaTestPasses(float alpha)
 {
-    uint function = uint(_21_material_slots[0].x) & 7u;
+    int function = int(fmod(floor(_21_material_slots[0].x), 8.0f));
     float reference = _21_material_slots[0].y;
-    if (function == 7u)
+    if (function == 7)
     {
         return true;
     }
-    if (function == 5u)
+    if (function == 5)
     {
         return alpha != reference;
     }
@@ -47,7 +43,7 @@ bool AlphaTestPasses(float alpha)
     bool _57;
     if (_51)
     {
-        _57 = (function & 1u) != 0u;
+        _57 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -60,7 +56,7 @@ bool AlphaTestPasses(float alpha)
         bool _70;
         if (_63)
         {
-            _70 = (function & 2u) != 0u;
+            _70 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -79,7 +75,7 @@ bool AlphaTestPasses(float alpha)
         bool _84;
         if (_77)
         {
-            _84 = (function & 4u) != 0u;
+            _84 = (function >= 4);
         }
         else
         {
@@ -96,7 +92,7 @@ bool AlphaTestPasses(float alpha)
 
 void frag_main()
 {
-    float4 color = tx.Sample(tx_sampler, float3(in_uv, 0.0f)) * in_color;
+    float4 color = tex2D(tx, in_uv) * in_color;
     float param = color.w;
     if (!AlphaTestPasses(param))
     {
@@ -115,10 +111,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_sprite_ps_1[] = R"hlsl(cbuffer SpriteMaterial : register(b3)
-{
-    float4 _21_material_slots[1] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_sprite_ps_1[] = R"hlsl(float4 _21_material_slots[1] : register(c9);
 
 
 static float4 in_color;
@@ -133,18 +126,18 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 bool AlphaTestPasses(float alpha)
 {
-    uint function = uint(_21_material_slots[0].x) & 7u;
+    int function = int(fmod(floor(_21_material_slots[0].x), 8.0f));
     float reference = _21_material_slots[0].y;
-    if (function == 7u)
+    if (function == 7)
     {
         return true;
     }
-    if (function == 5u)
+    if (function == 5)
     {
         return alpha != reference;
     }
@@ -152,7 +145,7 @@ bool AlphaTestPasses(float alpha)
     bool _57;
     if (_51)
     {
-        _57 = (function & 1u) != 0u;
+        _57 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -165,7 +158,7 @@ bool AlphaTestPasses(float alpha)
         bool _70;
         if (_63)
         {
-            _70 = (function & 2u) != 0u;
+            _70 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -184,7 +177,7 @@ bool AlphaTestPasses(float alpha)
         bool _84;
         if (_77)
         {
-            _84 = (function & 4u) != 0u;
+            _84 = (function >= 4);
         }
         else
         {
@@ -220,14 +213,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_sprite_vs_0[] = R"hlsl(cbuffer SpritePass : register(b0)
-{
-    float4 _16_pass_slots[4] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_sprite_vs_0[] = R"hlsl(float4 _16_pass_slots[4] : register(c0);
 
 
 static float4 gl_Position;
-static uint3 in_position;
+static int3 in_position;
 static float4 out_color;
 static float4 in_color;
 static float2 out_uv;
@@ -235,7 +225,7 @@ static float2 in_uv;
 
 struct SPIRV_Cross_Input
 {
-    uint3 in_position : TEXCOORD0;
+    int3 in_position : TEXCOORD0;
     float4 in_color : TEXCOORD1;
     float2 in_uv : TEXCOORD2;
 };
@@ -244,7 +234,7 @@ struct SPIRV_Cross_Output
 {
     float4 out_color : TEXCOORD0;
     float2 out_uv : TEXCOORD1;
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()
@@ -274,29 +264,23 @@ inline constexpr char k_sm3_scene_billboard_vs_0[] = R"hlsl(// The light billboa
 // match it, not through SPIRV-Cross. vs_4_0 (feature level 10_0): the
 // corner from SV_VertexID (the draw's first vertex is 0, so no base vertex
 // is needed), the light from the per-instance input.
-cbuffer SpritePass : register(b0)
-{
-    float4 pass_slots[4] : packoffset(c0);
-};
+float4 pass_slots[4] : register(c0);
 
-cbuffer SpriteBillboard : register(b1)
-{
-    float4 billboard_slots[5] : packoffset(c0);
-};
+float4 billboard_slots[5] : register(c4);
 
 struct Input
 {
     float4 in_position : TEXCOORD0;
     float4 in_color : TEXCOORD1;
     float2 in_size : TEXCOORD2;
-    uint vertex_id : SV_VertexID;
+    int vertex_id : SV_VertexID;
 };
 
 struct Output
 {
     float4 out_color : TEXCOORD0;
     float2 out_uv : TEXCOORD1;
-    float4 position : SV_Position;
+    float4 position : POSITION;
 };
 
 Output main(Input input)
@@ -334,13 +318,13 @@ Output main(Input input)
     float4x4 transform = float4x4(pass_slots[0], pass_slots[1], pass_slots[2], pass_slots[3]);
     output.position = mul(float4(corner_position, 1.0f), transform);
 
-    uint r = uint(int(input.in_color.r));
-    uint g = uint(int(input.in_color.g));
-    uint b = uint(int(input.in_color.b));
-    uint a = uint(int(input.in_color.a));
-    uint packed = (((((a << 8) | r) << 8) | g) << 8) | b;
-    output.out_color = float4(float((packed >> 16) & 255u), float((packed >> 8) & 255u),
-                              float(packed & 255u), float(packed >> 24)) / 255.0f;
+    int r = int(int(input.in_color.r));
+    int g = int(int(input.in_color.g));
+    int b = int(int(input.in_color.b));
+    int a = int(int(input.in_color.a));
+    int packed = (((((a << 8) | r) << 8) | g) << 8) | b;
+    output.out_color = float4(float((packed >> 16) & 255), float((packed >> 8) & 255),
+                              float(packed & 255), float(packed >> 24)) / 255.0f;
     output.out_uv = float2((corner == 0 || corner == 3) ? 1.0f : 0.0f, corner < 2 ? 1.0f : 0.0f);
     return output;
 }

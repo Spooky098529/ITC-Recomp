@@ -13,12 +13,9 @@ inline constexpr char k_sm3_movie_frag[] = R"hlsl(cbuffer Constants
     float2 constants_size : packoffset(c0.z);
 };
 
-Texture2D<float4> y_plane : register(t0);
-SamplerState _y_plane_sampler : register(s0);
-Texture2D<float4> u_plane : register(t1);
-SamplerState _u_plane_sampler : register(s1);
-Texture2D<float4> v_plane : register(t2);
-SamplerState _v_plane_sampler : register(s2);
+sampler2D y_plane : register(s0);
+sampler2D u_plane : register(s1);
+sampler2D v_plane : register(s2);
 
 static float4 gl_FragCoord;
 static float4 color;
@@ -30,15 +27,15 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 color : SV_Target0;
+    float4 color : COLOR0;
 };
 
 void frag_main()
 {
     float2 uv = (gl_FragCoord.xy - constants_origin) / constants_size;
-    float y = 1.16438305377960205078125f * (y_plane.Sample(_y_plane_sampler, uv).x - 0.0625f);
-    float u = u_plane.Sample(_u_plane_sampler, uv).x - 0.5f;
-    float v = v_plane.Sample(_v_plane_sampler, uv).x - 0.5f;
+    float y = 1.16438305377960205078125f * (tex2D(y_plane, (uv).xy).x - 0.0625f);
+    float u = tex2D(u_plane, (uv).xy).x - 0.5f;
+    float v = tex2D(v_plane, (uv).xy).x - 0.5f;
     color = float4(y + (1.79265201091766357421875f * v), (y - (0.2132380008697509765625f * u)) - (0.533003985881805419921875f * v), y + (2.1124179363250732421875f * u), 1.0f);
 }
 

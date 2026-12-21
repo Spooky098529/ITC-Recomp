@@ -7,17 +7,14 @@
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_scene_test_frag[] = R"hlsl(cbuffer Material : register(b3)
-{
-    float4 material_color : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_test_frag[] = R"hlsl(float4 material_color : register(c0);
 
 
 static float4 color;
 
 struct SPIRV_Cross_Output
 {
-    float4 color : SV_Target0;
+    float4 color : COLOR0;
 };
 
 void frag_main()

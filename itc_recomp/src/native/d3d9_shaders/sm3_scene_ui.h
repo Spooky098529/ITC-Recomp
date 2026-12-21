@@ -20,7 +20,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 void frag_main()
@@ -38,8 +38,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_1[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_1[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float2 in_uv;
@@ -53,21 +52,21 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Sample(float2 uv)
 {
-    uint _29_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _29_dummy_parameter)).xy);
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    int _29_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _29_dummy_parameter)).xy);
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 void frag_main()
@@ -86,8 +85,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_2[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_2[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float4 in_color;
@@ -101,21 +99,21 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Sample(float2 uv)
 {
-    uint _29_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _29_dummy_parameter)).xy);
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    int _29_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _29_dummy_parameter)).xy);
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 void frag_main()
@@ -134,8 +132,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_3[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_3[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float4 in_color;
@@ -149,21 +146,21 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Sample(float2 uv)
 {
-    uint _29_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _29_dummy_parameter)).xy);
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    int _29_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _29_dummy_parameter)).xy);
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 void frag_main()
@@ -182,8 +179,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_4[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_4[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float4 in_color;
@@ -197,21 +193,21 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Sample(float2 uv)
 {
-    uint _29_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _29_dummy_parameter)).xy);
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    int _29_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _29_dummy_parameter)).xy);
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 void frag_main()
@@ -230,8 +226,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_5[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_5[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float4 in_color;
@@ -245,21 +240,21 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Sample(float2 uv)
 {
-    uint _29_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _29_dummy_parameter)).xy);
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    int _29_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _29_dummy_parameter)).xy);
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 void frag_main()
@@ -278,8 +273,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_6[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_6[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float2 in_uv;
@@ -293,25 +287,25 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Fetch(float2 uv, float2 size)
 {
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 float4 Sample(float2 uv)
 {
-    uint _51_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _51_dummy_parameter)).xy);
+    int _51_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _51_dummy_parameter)).xy);
     float2 p = uv * size;
     float2 seam = floor(p + 0.5f.xx);
     float2 w = clamp(fwidth(p), 9.9999997473787516355514526367188e-06f.xx, 1.0f.xx);
@@ -337,8 +331,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_ps_7[] = R"hlsl(Texture2DArray<float4> tx0 : register(t0);
-SamplerState tx0_sampler : register(s1);
+inline constexpr char k_sm3_scene_ui_ps_7[] = R"hlsl(sampler2D tx0 : register(s0);
 
 static float4 out_color;
 static float2 in_uv;
@@ -352,25 +345,25 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
-uint3 spvTextureSize(Texture2DArray<float4> Tex, uint Level, out uint Param)
+int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
 {
-    uint3 ret;
+    int3 ret;
     Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
     return ret;
 }
 
 float4 Fetch(float2 uv, float2 size)
 {
-    return tx0.Sample(tx0_sampler, float3(uv + (0.00146484375f.xx / size), 0.0f));
+    return tex2D(tx0, uv + (0.00146484375f.xx / size));
 }
 
 float4 Sample(float2 uv)
 {
-    uint _51_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, uint(0), _51_dummy_parameter)).xy);
+    int _51_dummy_parameter;
+    float2 size = float2(int3(spvTextureSize(tx0, int(0), _51_dummy_parameter)).xy);
     float2 p = uv * size;
     float2 p1 = floor(p - 0.5f.xx) + 0.5f.xx;
     float2 f = p - p1;
@@ -415,10 +408,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_vs_0[] = R"hlsl(cbuffer UiScreen : register(b0)
-{
-    float4 _15_screen_slots[1] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_ui_vs_0[] = R"hlsl(float4 _15_screen_slots[1] : register(c0);
 
 
 static float4 gl_Position;
@@ -439,7 +429,7 @@ struct SPIRV_Cross_Output
 {
     float4 out_color : TEXCOORD0;
     float2 out_uv : TEXCOORD1;
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()
@@ -467,10 +457,7 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_ui_vs_1[] = R"hlsl(cbuffer UiScreen : register(b0)
-{
-    float4 _15_screen_slots[1] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_ui_vs_1[] = R"hlsl(float4 _15_screen_slots[1] : register(c0);
 
 
 static float4 gl_Position;
@@ -491,7 +478,7 @@ struct SPIRV_Cross_Output
 {
     float4 out_color : TEXCOORD0;
     float2 out_uv : TEXCOORD1;
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()

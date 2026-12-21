@@ -13,8 +13,7 @@ inline constexpr char k_sm3_blit_frag[] = R"hlsl(cbuffer Constants
     float4 constants_source : packoffset(c1);
 };
 
-Texture2D<float4> source : register(t0);
-SamplerState _source_sampler : register(s0);
+sampler2D source : register(s0);
 
 static float4 gl_FragCoord;
 static float4 color;
@@ -26,13 +25,13 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 color : SV_Target0;
+    float4 color : COLOR0;
 };
 
 void frag_main()
 {
     float2 at = (gl_FragCoord.xy - constants_dest.xy) / constants_dest.zw;
-    color = source.SampleLevel(_source_sampler, constants_source.xy + (at * constants_source.zw), 0.0f);
+    color = tex2Dlod(source, float4((constants_source.xy + (at * constants_source.zw)).xy, 0.0f, 0.0f));
 }
 
 SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)

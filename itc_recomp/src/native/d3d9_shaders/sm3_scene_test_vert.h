@@ -7,10 +7,7 @@
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_scene_test_vert[] = R"hlsl(cbuffer Frame : register(b0)
-{
-    float4 frame_offset : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_test_vert[] = R"hlsl(float4 frame_offset : register(c0);
 
 
 static float4 gl_Position;
@@ -23,7 +20,7 @@ struct SPIRV_Cross_Input
 
 struct SPIRV_Cross_Output
 {
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()

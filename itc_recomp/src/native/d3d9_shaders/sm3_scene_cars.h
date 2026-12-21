@@ -8,17 +8,13 @@
 namespace native::d3d9::scene_cars {
 
 #if defined(_WIN32)
-inline constexpr char k_sm3_scene_car_ps_0[] = R"hlsl(cbuffer CarMaterial : register(b3)
-{
-    float4 _21_car_material[9] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_car_ps_0[] = R"hlsl(float4 _21_car_material[9] : register(c197);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float4 v_color;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float4 out_color;
 
 struct SPIRV_Cross_Input
@@ -30,23 +26,23 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_21_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_21_car_material[6].x), 8.0f));
     float reference = _21_car_material[6].y;
     bool _38 = alpha < reference;
     bool _44;
     if (_38)
     {
-        _44 = (function & 1u) != 0u;
+        _44 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -59,7 +55,7 @@ bool alpha_test(float alpha)
         bool _57;
         if (_50)
         {
-            _57 = (function & 2u) != 0u;
+            _57 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -78,7 +74,7 @@ bool alpha_test(float alpha)
         bool _71;
         if (_64)
         {
-            _71 = (function & 4u) != 0u;
+            _71 = (function >= 4);
         }
         else
         {
@@ -96,7 +92,7 @@ bool alpha_test(float alpha)
 void frag_main()
 {
     float4 color = v_color;
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     float4 _109 = color;
     float3 _111 = _109.xyz * texel.xyz;
     color.x = _111.x;
@@ -123,16 +119,13 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_car_ps_1[] = R"hlsl(cbuffer CarMaterial : register(b3)
-{
-    float4 _21_car_material[9] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_car_ps_1[] = R"hlsl(float4 _21_car_material[9] : register(c197);
 
 
 static float4 v_color;
 static float4 out_color;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -143,23 +136,23 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_21_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_21_car_material[6].x), 8.0f));
     float reference = _21_car_material[6].y;
     bool _38 = alpha < reference;
     bool _44;
     if (_38)
     {
-        _44 = (function & 1u) != 0u;
+        _44 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -172,7 +165,7 @@ bool alpha_test(float alpha)
         bool _57;
         if (_50)
         {
-            _57 = (function & 2u) != 0u;
+            _57 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -191,7 +184,7 @@ bool alpha_test(float alpha)
         bool _71;
         if (_64)
         {
-            _71 = (function & 4u) != 0u;
+            _71 = (function >= 4);
         }
         else
         {
@@ -237,22 +230,15 @@ inline constexpr char k_sm3_scene_car_ps_10[] = R"hlsl(struct Light
 
 static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _243_car_scene[69] : packoffset(c0);
-};
+float4 _243_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -269,12 +255,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -405,7 +391,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
@@ -436,13 +422,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _496 = alpha < reference;
     bool _502;
     if (_496)
     {
-        _502 = (function & 1u) != 0u;
+        _502 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -455,7 +441,7 @@ bool alpha_test(float alpha)
         bool _514;
         if (_508)
         {
-            _514 = (function & 2u) != 0u;
+            _514 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -474,7 +460,7 @@ bool alpha_test(float alpha)
         bool _528;
         if (_521)
         {
-            _528 = (function & 4u) != 0u;
+            _528 = (function >= 4);
         }
         else
         {
@@ -560,22 +546,15 @@ inline constexpr char k_sm3_scene_car_ps_11[] = R"hlsl(struct Light
 
 static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _243_car_scene[69] : packoffset(c0);
-};
+float4 _243_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -592,12 +571,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -728,7 +707,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
+    float4 texel = tex2D(t0, v_uv01.zw);
     return float4(texel.xyz, texel.w * _184_car_material[5].y);
 }
 
@@ -759,13 +738,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _496 = alpha < reference;
     bool _502;
     if (_496)
     {
-        _502 = (function & 1u) != 0u;
+        _502 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -778,7 +757,7 @@ bool alpha_test(float alpha)
         bool _514;
         if (_508)
         {
-            _514 = (function & 2u) != 0u;
+            _514 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -797,7 +776,7 @@ bool alpha_test(float alpha)
         bool _528;
         if (_521)
         {
-            _528 = (function & 4u) != 0u;
+            _528 = (function >= 4);
         }
         else
         {
@@ -883,18 +862,11 @@ inline constexpr char k_sm3_scene_car_ps_12[] = R"hlsl(struct Light
 
 static const Light _215 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _176_car_material[9] : packoffset(c0);
-};
+float4 _176_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _235_car_scene[69] : packoffset(c0);
-};
+float4 _235_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float2 v_uv2;
@@ -904,7 +876,7 @@ static float4 out_color;
 static float4 v_tangent;
 static float4 v_uv01;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -915,12 +887,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -1051,7 +1023,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv2, 0.0f));
+    float4 texel = tex2D(t0, v_uv2);
     return float4(texel.xyz, texel.w * _176_car_material[5].z);
 }
 
@@ -1082,13 +1054,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_176_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_176_car_material[6].x), 8.0f));
     float reference = _176_car_material[6].y;
     bool _488 = alpha < reference;
     bool _494;
     if (_488)
     {
-        _494 = (function & 1u) != 0u;
+        _494 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -1101,7 +1073,7 @@ bool alpha_test(float alpha)
         bool _506;
         if (_500)
         {
-            _506 = (function & 2u) != 0u;
+            _506 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -1120,7 +1092,7 @@ bool alpha_test(float alpha)
         bool _520;
         if (_513)
         {
-            _520 = (function & 4u) != 0u;
+            _520 = (function >= 4);
         }
         else
         {
@@ -1206,24 +1178,16 @@ inline constexpr char k_sm3_scene_car_ps_13[] = R"hlsl(struct Light
 
 static const Light _256 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _198_car_material[9] : packoffset(c0);
-};
+float4 _198_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _276_car_scene[69] : packoffset(c0);
-};
+float4 _276_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -1240,12 +1204,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -1376,8 +1340,8 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 base = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
-    float4 detail = t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y)));
+    float4 base = tex2D(t0, v_uv01.xy);
+    float4 detail = tex2D(t1, v_uv01.zw);
     float base_alpha = base.w * _198_car_material[5].x;
     float detail_alpha = detail.w * _198_car_material[5].y;
     return float4(lerp(base.xyz, detail.xyz, detail_alpha.xxx), 1.0f - ((1.0f - base_alpha) * (1.0f - detail_alpha)));
@@ -1410,13 +1374,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_198_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_198_car_material[6].x), 8.0f));
     float reference = _198_car_material[6].y;
     bool _529 = alpha < reference;
     bool _535;
     if (_529)
     {
-        _535 = (function & 1u) != 0u;
+        _535 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -1429,7 +1393,7 @@ bool alpha_test(float alpha)
         bool _547;
         if (_541)
         {
-            _547 = (function & 2u) != 0u;
+            _547 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -1448,7 +1412,7 @@ bool alpha_test(float alpha)
         bool _561;
         if (_554)
         {
-            _561 = (function & 4u) != 0u;
+            _561 = (function >= 4);
         }
         else
         {
@@ -1534,24 +1498,16 @@ inline constexpr char k_sm3_scene_car_ps_14[] = R"hlsl(struct Light
 
 static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _259_car_scene[69] : packoffset(c0);
-};
+float4 _259_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -1568,12 +1524,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -1588,7 +1544,7 @@ float fresnel(float3 normal, float3 to_eye)
 
 float3 specular_color()
 {
-    float3 color = _184_car_material[4].xyz * t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y))).xyz;
+    float3 color = _184_car_material[4].xyz * tex2D(t1, v_uv01.zw).xyz;
     return color;
 }
 
@@ -1704,7 +1660,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
@@ -1735,13 +1691,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _512 = alpha < reference;
     bool _518;
     if (_512)
     {
-        _518 = (function & 1u) != 0u;
+        _518 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -1754,7 +1710,7 @@ bool alpha_test(float alpha)
         bool _530;
         if (_524)
         {
-            _530 = (function & 2u) != 0u;
+            _530 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -1773,7 +1729,7 @@ bool alpha_test(float alpha)
         bool _544;
         if (_537)
         {
-            _544 = (function & 4u) != 0u;
+            _544 = (function >= 4);
         }
         else
         {
@@ -1859,21 +1815,14 @@ inline constexpr char k_sm3_scene_car_ps_15[] = R"hlsl(struct Light
 
 static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _222_car_material[9] : packoffset(c0);
-};
+float4 _222_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _259_car_scene[69] : packoffset(c0);
-};
+float4 _259_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float4 v_tangent;
 static float3 v_normal;
 static float3 v_world;
@@ -1891,17 +1840,17 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
 {
-    float3 bump = (t0.Sample(s0, float3(v_uv01.zw, float(v_layers.x))).xyz * 2.0f) - 1.0f.xxx;
+    float3 bump = (tex2D(t0, v_uv01.zw).xyz * 2.0f) - 1.0f.xxx;
     float3 bitangent = cross(v_tangent.xyz, v_normal) * v_tangent.w;
     return normalize(((v_tangent.xyz * bump.x) + (bitangent * bump.y)) + (v_normal * bump.z));
 }
@@ -2059,13 +2008,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_222_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_222_car_material[6].x), 8.0f));
     float reference = _222_car_material[6].y;
     bool _515 = alpha < reference;
     bool _521;
     if (_515)
     {
-        _521 = (function & 1u) != 0u;
+        _521 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -2078,7 +2027,7 @@ bool alpha_test(float alpha)
         bool _533;
         if (_527)
         {
-            _533 = (function & 2u) != 0u;
+            _533 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -2097,7 +2046,7 @@ bool alpha_test(float alpha)
         bool _547;
         if (_540)
         {
-            _547 = (function & 4u) != 0u;
+            _547 = (function >= 4);
         }
         else
         {
@@ -2183,18 +2132,11 @@ inline constexpr char k_sm3_scene_car_ps_16[] = R"hlsl(struct Light
 
 static const Light _186 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _169_car_material[9] : packoffset(c0);
-};
+float4 _169_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _206_car_scene[69] : packoffset(c0);
-};
+float4 _206_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float3 v_world;
@@ -2204,7 +2146,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -2215,12 +2157,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -2384,18 +2326,18 @@ float3 sphere_reflection(float3 reflection)
     float3 view = ((_206_car_scene[0].xyz * reflection.x) + (_206_car_scene[1].xyz * reflection.y)) + (_206_car_scene[2].xyz * reflection.z);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t0.Sample(s0, float3(uv, 0.0f)).xyz;
+    return tex2D(t0, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_169_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_169_car_material[6].x), 8.0f));
     float reference = _169_car_material[6].y;
     bool _526 = alpha < reference;
     bool _532;
     if (_526)
     {
-        _532 = (function & 1u) != 0u;
+        _532 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -2408,7 +2350,7 @@ bool alpha_test(float alpha)
         bool _544;
         if (_538)
         {
-            _544 = (function & 2u) != 0u;
+            _544 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -2427,7 +2369,7 @@ bool alpha_test(float alpha)
         bool _558;
         if (_551)
         {
-            _558 = (function & 4u) != 0u;
+            _558 = (function >= 4);
         }
         else
         {
@@ -2520,24 +2462,16 @@ inline constexpr char k_sm3_scene_car_ps_17[] = R"hlsl(struct Light
 
 static const Light _227 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _188_car_material[9] : packoffset(c0);
-};
+float4 _188_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _247_car_scene[69] : packoffset(c0);
-};
+float4 _247_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -2554,12 +2488,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -2690,7 +2624,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _188_car_material[5].x);
 }
 
@@ -2724,18 +2658,18 @@ float3 sphere_reflection(float3 reflection)
     float3 view = ((_247_car_scene[0].xyz * reflection.x) + (_247_car_scene[1].xyz * reflection.y)) + (_247_car_scene[2].xyz * reflection.z);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t1.Sample(s1, float3(uv, 0.0f)).xyz;
+    return tex2D(t1, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_188_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_188_car_material[6].x), 8.0f));
     float reference = _188_car_material[6].y;
     bool _557 = alpha < reference;
     bool _563;
     if (_557)
     {
-        _563 = (function & 1u) != 0u;
+        _563 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -2748,7 +2682,7 @@ bool alpha_test(float alpha)
         bool _575;
         if (_569)
         {
-            _575 = (function & 2u) != 0u;
+            _575 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -2767,7 +2701,7 @@ bool alpha_test(float alpha)
         bool _589;
         if (_582)
         {
-            _589 = (function & 4u) != 0u;
+            _589 = (function >= 4);
         }
         else
         {
@@ -2860,18 +2794,11 @@ inline constexpr char k_sm3_scene_car_ps_18[] = R"hlsl(struct Light
 
 static const Light _182 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _165_car_material[9] : packoffset(c0);
-};
+float4 _165_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _202_car_scene[69] : packoffset(c0);
-};
+float4 _202_car_scene[69] : register(c0);
 
-TextureCube<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+samplerCUBE t0 : register(s0);
 
 static float3 v_normal;
 static float3 v_world;
@@ -2881,7 +2808,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -2892,12 +2819,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -3058,13 +2985,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_165_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_165_car_material[6].x), 8.0f));
     float reference = _165_car_material[6].y;
     bool _459 = alpha < reference;
     bool _465;
     if (_459)
     {
-        _465 = (function & 1u) != 0u;
+        _465 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -3077,7 +3004,7 @@ bool alpha_test(float alpha)
         bool _477;
         if (_471)
         {
-            _477 = (function & 2u) != 0u;
+            _477 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -3096,7 +3023,7 @@ bool alpha_test(float alpha)
         bool _491;
         if (_484)
         {
-            _491 = (function & 4u) != 0u;
+            _491 = (function >= 4);
         }
         else
         {
@@ -3143,7 +3070,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _600 = color;
-    float3 _602 = _600.xyz + (t0.Sample(s0, reflection).xyz * _165_car_material[2].y);
+    float3 _602 = _600.xyz + (texCUBE(t0, reflection).xyz * _165_car_material[2].y);
     color.x = _602.x;
     color.y = _602.y;
     color.z = _602.z;
@@ -3187,24 +3114,16 @@ inline constexpr char k_sm3_scene_car_ps_19[] = R"hlsl(struct Light
 
 static const Light _223 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _243_car_scene[69] : packoffset(c0);
-};
+float4 _243_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-TextureCube<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -3221,12 +3140,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -3357,7 +3276,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
@@ -3388,13 +3307,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _496 = alpha < reference;
     bool _502;
     if (_496)
     {
-        _502 = (function & 1u) != 0u;
+        _502 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -3407,7 +3326,7 @@ bool alpha_test(float alpha)
         bool _514;
         if (_508)
         {
-            _514 = (function & 2u) != 0u;
+            _514 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -3426,7 +3345,7 @@ bool alpha_test(float alpha)
         bool _528;
         if (_521)
         {
-            _528 = (function & 4u) != 0u;
+            _528 = (function >= 4);
         }
         else
         {
@@ -3473,7 +3392,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _634 = color;
-    float3 _636 = _634.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
+    float3 _636 = _634.xyz + (texCUBE(t1, reflection).xyz * _184_car_material[2].y);
     color.x = _636.x;
     color.y = _636.y;
     color.z = _636.z;
@@ -3517,22 +3436,15 @@ inline constexpr char k_sm3_scene_car_ps_2[] = R"hlsl(struct Light
 
 static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _152_car_material[9] : packoffset(c0);
-};
+float4 _152_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _188_car_scene[69] : packoffset(c0);
-};
+float4 _188_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -3549,12 +3461,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -3627,7 +3539,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _152_car_material[5].x);
 }
 
@@ -3658,13 +3570,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_152_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_152_car_material[6].x), 8.0f));
     float reference = _152_car_material[6].y;
     bool _363 = alpha < reference;
     bool _369;
     if (_363)
     {
-        _369 = (function & 1u) != 0u;
+        _369 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -3677,7 +3589,7 @@ bool alpha_test(float alpha)
         bool _381;
         if (_375)
         {
-            _381 = (function & 2u) != 0u;
+            _381 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -3696,7 +3608,7 @@ bool alpha_test(float alpha)
         bool _395;
         if (_388)
         {
-            _395 = (function & 4u) != 0u;
+            _395 = (function >= 4);
         }
         else
         {
@@ -3769,20 +3681,12 @@ inline constexpr char k_sm3_scene_car_ps_20[] = R"hlsl(struct Light
 
 static const Light _215 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _176_car_material[9] : packoffset(c0);
-};
+float4 _176_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _235_car_scene[69] : packoffset(c0);
-};
+float4 _235_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-TextureCube<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float2 v_uv2;
@@ -3792,7 +3696,7 @@ static float4 out_color;
 static float4 v_tangent;
 static float4 v_uv01;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -3803,12 +3707,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -3939,7 +3843,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv2, 0.0f));
+    float4 texel = tex2D(t0, v_uv2);
     return float4(texel.xyz, texel.w * _176_car_material[5].z);
 }
 
@@ -3970,13 +3874,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_176_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_176_car_material[6].x), 8.0f));
     float reference = _176_car_material[6].y;
     bool _488 = alpha < reference;
     bool _494;
     if (_488)
     {
-        _494 = (function & 1u) != 0u;
+        _494 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -3989,7 +3893,7 @@ bool alpha_test(float alpha)
         bool _506;
         if (_500)
         {
-            _506 = (function & 2u) != 0u;
+            _506 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -4008,7 +3912,7 @@ bool alpha_test(float alpha)
         bool _520;
         if (_513)
         {
-            _520 = (function & 4u) != 0u;
+            _520 = (function >= 4);
         }
         else
         {
@@ -4055,7 +3959,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _627 = color;
-    float3 _629 = _627.xyz + (t1.Sample(s1, reflection).xyz * _176_car_material[2].y);
+    float3 _629 = _627.xyz + (texCUBE(t1, reflection).xyz * _176_car_material[2].y);
     color.x = _629.x;
     color.y = _629.y;
     color.z = _629.z;
@@ -4099,26 +4003,17 @@ inline constexpr char k_sm3_scene_car_ps_21[] = R"hlsl(struct Light
 
 static const Light _256 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _198_car_material[9] : packoffset(c0);
-};
+float4 _198_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _276_car_scene[69] : packoffset(c0);
-};
+float4 _276_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
-TextureCube<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
+samplerCUBE t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4135,12 +4030,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -4271,8 +4166,8 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 base = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
-    float4 detail = t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y)));
+    float4 base = tex2D(t0, v_uv01.xy);
+    float4 detail = tex2D(t1, v_uv01.zw);
     float base_alpha = base.w * _198_car_material[5].x;
     float detail_alpha = detail.w * _198_car_material[5].y;
     return float4(lerp(base.xyz, detail.xyz, detail_alpha.xxx), 1.0f - ((1.0f - base_alpha) * (1.0f - detail_alpha)));
@@ -4305,13 +4200,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_198_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_198_car_material[6].x), 8.0f));
     float reference = _198_car_material[6].y;
     bool _529 = alpha < reference;
     bool _535;
     if (_529)
     {
-        _535 = (function & 1u) != 0u;
+        _535 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -4324,7 +4219,7 @@ bool alpha_test(float alpha)
         bool _547;
         if (_541)
         {
-            _547 = (function & 2u) != 0u;
+            _547 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -4343,7 +4238,7 @@ bool alpha_test(float alpha)
         bool _561;
         if (_554)
         {
-            _561 = (function & 4u) != 0u;
+            _561 = (function >= 4);
         }
         else
         {
@@ -4390,7 +4285,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _667 = color;
-    float3 _669 = _667.xyz + (t2.Sample(s2, reflection).xyz * _198_car_material[2].y);
+    float3 _669 = _667.xyz + (texCUBE(t2, reflection).xyz * _198_car_material[2].y);
     color.x = _669.x;
     color.y = _669.y;
     color.z = _669.z;
@@ -4434,24 +4329,16 @@ inline constexpr char k_sm3_scene_car_ps_22[] = R"hlsl(struct Light
 
 static const Light _238 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _183_car_material[9] : packoffset(c0);
-};
+float4 _183_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _258_car_scene[69] : packoffset(c0);
-};
+float4 _258_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-TextureCube<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4468,12 +4355,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -4604,7 +4491,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     float alpha = texel.w * _183_car_material[5].x;
     return float4(lerp(_183_car_material[1].xyz, texel.xyz, alpha.xxx), 1.0f - ((1.0f - _183_car_material[1].w) * (1.0f - alpha)));
 }
@@ -4636,13 +4523,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_183_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_183_car_material[6].x), 8.0f));
     float reference = _183_car_material[6].y;
     bool _510 = alpha < reference;
     bool _516;
     if (_510)
     {
-        _516 = (function & 1u) != 0u;
+        _516 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -4655,7 +4542,7 @@ bool alpha_test(float alpha)
         bool _528;
         if (_522)
         {
-            _528 = (function & 2u) != 0u;
+            _528 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -4674,7 +4561,7 @@ bool alpha_test(float alpha)
         bool _542;
         if (_535)
         {
-            _542 = (function & 4u) != 0u;
+            _542 = (function >= 4);
         }
         else
         {
@@ -4721,7 +4608,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _648 = color;
-    float3 _650 = _648.xyz + (t1.Sample(s1, reflection).xyz * _183_car_material[2].y);
+    float3 _650 = _648.xyz + (texCUBE(t1, reflection).xyz * _183_car_material[2].y);
     color.x = _650.x;
     color.y = _650.y;
     color.z = _650.z;
@@ -4765,24 +4652,16 @@ inline constexpr char k_sm3_scene_car_ps_23[] = R"hlsl(struct Light
 
 static const Light _210 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _165_car_material[9] : packoffset(c0);
-};
+float4 _165_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _230_car_scene[69] : packoffset(c0);
-};
+float4 _230_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-TextureCube<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -4799,12 +4678,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -4819,7 +4698,7 @@ float fresnel(float3 normal, float3 to_eye)
 
 float3 specular_color()
 {
-    float3 color = _165_car_material[4].xyz * t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).xyz;
+    float3 color = _165_car_material[4].xyz * tex2D(t0, v_uv01.xy).xyz;
     return color;
 }
 
@@ -4965,13 +4844,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_165_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_165_car_material[6].x), 8.0f));
     float reference = _165_car_material[6].y;
     bool _487 = alpha < reference;
     bool _493;
     if (_487)
     {
-        _493 = (function & 1u) != 0u;
+        _493 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -4984,7 +4863,7 @@ bool alpha_test(float alpha)
         bool _505;
         if (_499)
         {
-            _505 = (function & 2u) != 0u;
+            _505 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -5003,7 +4882,7 @@ bool alpha_test(float alpha)
         bool _519;
         if (_512)
         {
-            _519 = (function & 4u) != 0u;
+            _519 = (function >= 4);
         }
         else
         {
@@ -5050,7 +4929,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _625 = color;
-    float3 _627 = _625.xyz + (t1.Sample(s1, reflection).xyz * _165_car_material[2].y);
+    float3 _627 = _625.xyz + (texCUBE(t1, reflection).xyz * _165_car_material[2].y);
     color.x = _627.x;
     color.y = _627.y;
     color.z = _627.z;
@@ -5094,26 +4973,17 @@ inline constexpr char k_sm3_scene_car_ps_24[] = R"hlsl(struct Light
 
 static const Light _239 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _259_car_scene[69] : packoffset(c0);
-};
+float4 _259_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
-TextureCube<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
+samplerCUBE t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -5130,12 +5000,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -5150,7 +5020,7 @@ float fresnel(float3 normal, float3 to_eye)
 
 float3 specular_color()
 {
-    float3 color = _184_car_material[4].xyz * t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y))).xyz;
+    float3 color = _184_car_material[4].xyz * tex2D(t1, v_uv01.zw).xyz;
     return color;
 }
 
@@ -5266,7 +5136,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
@@ -5297,13 +5167,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _512 = alpha < reference;
     bool _518;
     if (_512)
     {
-        _518 = (function & 1u) != 0u;
+        _518 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -5316,7 +5186,7 @@ bool alpha_test(float alpha)
         bool _530;
         if (_524)
         {
-            _530 = (function & 2u) != 0u;
+            _530 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -5335,7 +5205,7 @@ bool alpha_test(float alpha)
         bool _544;
         if (_537)
         {
-            _544 = (function & 4u) != 0u;
+            _544 = (function >= 4);
         }
         else
         {
@@ -5382,7 +5252,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _650 = color;
-    float3 _652 = _650.xyz + (t2.Sample(s2, reflection).xyz * _184_car_material[2].y);
+    float3 _652 = _650.xyz + (texCUBE(t2, reflection).xyz * _184_car_material[2].y);
     color.x = _652.x;
     color.y = _652.y;
     color.z = _652.z;
@@ -5427,24 +5297,16 @@ inline constexpr char k_sm3_scene_car_ps_25[] = R"hlsl(struct Light
 static const float2 _298[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 static const Light _400 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _217_car_scene[69] : packoffset(c0);
-};
+float4 _217_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _385_car_material[9] : packoffset(c0);
-};
+float4 _385_car_material[9] : register(c197);
 
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
+sampler2D t1 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -5461,12 +5323,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -5528,7 +5390,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t1.SampleLevel(s1, float3(uv + (_298[k] * texel), 0.0f), 0.0f).x;
+        float stored = tex2Dlod(t1, float4(uv + (_298[k] * texel), 0.0f, 0.0f)).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -5664,7 +5526,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * 1.0f);
 }
 
@@ -5695,13 +5557,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_385_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_385_car_material[6].x), 8.0f));
     float reference = _385_car_material[6].y;
     bool _666 = alpha < reference;
     bool _672;
     if (_666)
     {
-        _672 = (function & 1u) != 0u;
+        _672 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -5714,7 +5576,7 @@ bool alpha_test(float alpha)
         bool _684;
         if (_678)
         {
-            _684 = (function & 2u) != 0u;
+            _684 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -5733,7 +5595,7 @@ bool alpha_test(float alpha)
         bool _698;
         if (_691)
         {
-            _698 = (function & 4u) != 0u;
+            _698 = (function >= 4);
         }
         else
         {
@@ -5824,24 +5686,16 @@ inline constexpr char k_sm3_scene_car_ps_26[] = R"hlsl(struct Light
 
 static const Light _228 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _184_car_material[9] : packoffset(c0);
-};
+float4 _184_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _248_car_scene[69] : packoffset(c0);
-};
+float4 _248_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s2);
-TextureCube<float4> t1 : register(t1);
-SamplerState s1 : register(s3);
+sampler2D t0 : register(s0);
+samplerCUBE t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -5858,12 +5712,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -5994,7 +5848,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _184_car_material[5].x);
 }
 
@@ -6025,13 +5879,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_184_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_184_car_material[6].x), 8.0f));
     float reference = _184_car_material[6].y;
     bool _501 = alpha < reference;
     bool _507;
     if (_501)
     {
-        _507 = (function & 1u) != 0u;
+        _507 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -6044,7 +5898,7 @@ bool alpha_test(float alpha)
         bool _519;
         if (_513)
         {
-            _519 = (function & 2u) != 0u;
+            _519 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -6063,7 +5917,7 @@ bool alpha_test(float alpha)
         bool _533;
         if (_526)
         {
-            _533 = (function & 4u) != 0u;
+            _533 = (function >= 4);
         }
         else
         {
@@ -6110,7 +5964,7 @@ void frag_main()
     color.w = surface.w * v_color.w;
     color.w = clamp(color.w, 0.0f, 1.0f);
     float4 _639 = color;
-    float3 _641 = _639.xyz + (t1.Sample(s1, reflection).xyz * _184_car_material[2].y);
+    float3 _641 = _639.xyz + (texCUBE(t1, reflection).xyz * _184_car_material[2].y);
     color.x = _641.x;
     color.y = _641.y;
     color.z = _641.z;
@@ -6155,26 +6009,17 @@ inline constexpr char k_sm3_scene_car_ps_27[] = R"hlsl(struct Light
 static const float2 _305[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 static const Light _461 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _224_car_scene[69] : packoffset(c0);
-};
+float4 _224_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _375_car_material[9] : packoffset(c0);
-};
+float4 _375_car_material[9] : register(c197);
 
-Texture2DArray<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
+sampler2D t2 : register(s2);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -6191,12 +6036,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -6260,7 +6105,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.SampleLevel(s2, float3(uv + (_305[k] * texel), 0.0f), 0.0f).x;
+        float stored = tex2Dlod(t2, float4(uv + (_305[k] * texel), 0.0f, 0.0f)).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -6280,7 +6125,7 @@ float shadow_taps(float4 coords)
 
 float reflection_mask()
 {
-    return t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
+    return tex2D(t0, v_uv01.xy).w;
 }
 
 float3 specular_color()
@@ -6402,7 +6247,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     float alpha = texel.w * 1.0f;
     return float4(lerp(_375_car_material[1].xyz, texel.xyz, alpha.xxx), _375_car_material[1].w);
 }
@@ -6438,18 +6283,18 @@ float3 sphere_reflection(float3 reflection)
     view = normalize(view);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t1.Sample(s1, float3(uv, 0.0f)).xyz;
+    return tex2D(t1, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_375_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_375_car_material[6].x), 8.0f));
     float reference = _375_car_material[6].y;
     bool _784 = alpha < reference;
     bool _790;
     if (_784)
     {
-        _790 = (function & 1u) != 0u;
+        _790 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -6462,7 +6307,7 @@ bool alpha_test(float alpha)
         bool _802;
         if (_796)
         {
-            _802 = (function & 2u) != 0u;
+            _802 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -6481,7 +6326,7 @@ bool alpha_test(float alpha)
         bool _816;
         if (_809)
         {
-            _816 = (function & 4u) != 0u;
+            _816 = (function >= 4);
         }
         else
         {
@@ -6580,26 +6425,17 @@ inline constexpr char k_sm3_scene_car_ps_28[] = R"hlsl(struct Light
 static const float2 _302[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 static const Light _452 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _221_car_scene[69] : packoffset(c0);
-};
+float4 _221_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _374_car_material[9] : packoffset(c0);
-};
+float4 _374_car_material[9] : register(c197);
 
-Texture2DArray<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
+sampler2D t2 : register(s2);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -6616,12 +6452,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -6685,7 +6521,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.SampleLevel(s2, float3(uv + (_302[k] * texel), 0.0f), 0.0f).x;
+        float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -6706,7 +6542,7 @@ float shadow_taps(float4 coords)
 float3 specular_color()
 {
     float3 color = _374_car_material[4].xyz;
-    color *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
+    color *= tex2D(t0, v_uv01.xy).w;
     return color;
 }
 
@@ -6822,7 +6658,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     float alpha = texel.w * 1.0f;
     return float4(lerp(texel.xyz, _374_car_material[1].xyz, alpha.xxx), _374_car_material[1].w);
 }
@@ -6858,18 +6694,18 @@ float3 sphere_reflection(float3 reflection)
     view = normalize(view);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t1.Sample(s1, float3(uv, 0.0f)).xyz;
+    return tex2D(t1, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_374_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_374_car_material[6].x), 8.0f));
     float reference = _374_car_material[6].y;
     bool _775 = alpha < reference;
     bool _781;
     if (_775)
     {
-        _781 = (function & 1u) != 0u;
+        _781 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -6882,7 +6718,7 @@ bool alpha_test(float alpha)
         bool _793;
         if (_787)
         {
-            _793 = (function & 2u) != 0u;
+            _793 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -6901,7 +6737,7 @@ bool alpha_test(float alpha)
         bool _807;
         if (_800)
         {
-            _807 = (function & 4u) != 0u;
+            _807 = (function >= 4);
         }
         else
         {
@@ -6952,7 +6788,7 @@ void frag_main()
     color.z = _890.z;
     color.w = surface.w * v_color.w;
     float strength = _374_car_material[2].y;
-    strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
+    strength *= tex2D(t0, v_uv01.xy).w;
     float3 param_12 = reflection;
     float4 _929 = color;
     float3 _931 = _929.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
@@ -7000,26 +6836,17 @@ inline constexpr char k_sm3_scene_car_ps_29[] = R"hlsl(struct Light
 static const float2 _302[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
 static const Light _443 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _221_car_scene[69] : packoffset(c0);
-};
+float4 _221_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _413_car_material[9] : packoffset(c0);
-};
+float4 _413_car_material[9] : register(c197);
 
-Texture2DArray<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
+sampler2D t2 : register(s2);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_shadow;
 static float4 v_color;
@@ -7036,12 +6863,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -7105,7 +6932,7 @@ float shadow_taps(float4 coords)
     float count = 0.0f;
     for (int k = 0; k < 16; k++)
     {
-        float stored = t2.SampleLevel(s2, float3(uv + (_302[k] * texel), 0.0f), 0.0f).x;
+        float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
         if (stored < depth)
         {
             count += 1.0f;
@@ -7126,7 +6953,7 @@ float shadow_taps(float4 coords)
 float3 specular_color()
 {
     float3 color = _413_car_material[4].xyz;
-    color *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
+    color *= tex2D(t0, v_uv01.xy).w;
     return color;
 }
 
@@ -7242,7 +7069,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * 1.0f);
 }
 
@@ -7277,18 +7104,18 @@ float3 sphere_reflection(float3 reflection)
     view = normalize(view);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t1.Sample(s1, float3(uv, 0.0f)).xyz;
+    return tex2D(t1, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_413_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_413_car_material[6].x), 8.0f));
     float reference = _413_car_material[6].y;
     bool _766 = alpha < reference;
     bool _772;
     if (_766)
     {
-        _772 = (function & 1u) != 0u;
+        _772 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -7301,7 +7128,7 @@ bool alpha_test(float alpha)
         bool _784;
         if (_778)
         {
-            _784 = (function & 2u) != 0u;
+            _784 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -7320,7 +7147,7 @@ bool alpha_test(float alpha)
         bool _798;
         if (_791)
         {
-            _798 = (function & 4u) != 0u;
+            _798 = (function >= 4);
         }
         else
         {
@@ -7371,7 +7198,7 @@ void frag_main()
     color.z = _881.z;
     color.w = surface.w * v_color.w;
     float strength = _413_car_material[2].y;
-    strength *= t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x))).w;
+    strength *= tex2D(t0, v_uv01.xy).w;
     float3 param_12 = reflection;
     float4 _920 = color;
     float3 _922 = _920.xyz + ((sphere_reflection(param_12) * strength) * view_factor);
@@ -7418,15 +7245,9 @@ inline constexpr char k_sm3_scene_car_ps_3[] = R"hlsl(struct Light
 
 static const Light _125 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _143_car_scene[69] : packoffset(c0);
-};
+float4 _143_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _167_car_material[9] : packoffset(c0);
-};
+float4 _167_car_material[9] : register(c197);
 
 
 static float3 v_normal;
@@ -7437,7 +7258,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -7448,12 +7269,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -7556,13 +7377,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_167_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_167_car_material[6].x), 8.0f));
     float reference = _167_car_material[6].y;
     bool _326 = alpha < reference;
     bool _332;
     if (_326)
     {
-        _332 = (function & 1u) != 0u;
+        _332 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -7575,7 +7396,7 @@ bool alpha_test(float alpha)
         bool _344;
         if (_338)
         {
-            _344 = (function & 2u) != 0u;
+            _344 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -7594,7 +7415,7 @@ bool alpha_test(float alpha)
         bool _358;
         if (_351)
         {
-            _358 = (function & 4u) != 0u;
+            _358 = (function >= 4);
         }
         else
         {
@@ -7667,26 +7488,17 @@ inline constexpr char k_sm3_scene_car_ps_30[] = R"hlsl(struct Light
 
 static const Light _322 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _299_car_material[9] : packoffset(c0);
-};
+float4 _299_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _342_car_scene[69] : packoffset(c0);
-};
+float4 _342_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s3);
-Texture2DArray<float4> t1 : register(t1);
-SamplerState s1 : register(s4);
-Texture2DArray<float4> t2 : register(t2);
-SamplerState s2 : register(s5);
+sampler2D t0 : register(s0);
+sampler2D t1 : register(s1);
+sampler2D t2 : register(s2);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float4 v_color;
 static float3 v_world;
 static float4 out_color;
@@ -7703,12 +7515,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -7725,7 +7537,7 @@ float fresnel(float3 normal, float3 to_eye)
 
 float reflection_mask()
 {
-    return t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y))).w;
+    return tex2D(t1, v_uv01.zw).w;
 }
 
 float3 specular_color()
@@ -7822,8 +7634,8 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 base = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
-    float4 detail = t1.Sample(s1, float3(v_uv01.zw, float(v_layers.y)));
+    float4 base = tex2D(t0, v_uv01.xy);
+    float4 detail = tex2D(t1, v_uv01.zw);
     float base_alpha = max(base.w, v_color.w);
     float alpha = (base_alpha + detail.w) - (base_alpha * detail.w);
     float3 color = (detail.xyz * detail.w) + ((base.xyz * base_alpha) * (1.0f - detail.w));
@@ -7870,18 +7682,18 @@ float3 sphere_reflection(float3 reflection)
     view = normalize(view);
     float3 r = float3(-view.xy, 1.0f - view.z);
     float2 uv = (r.xy / (2.0f * length(r)).xx) + 0.5f.xx;
-    return t2.Sample(s2, float3(uv, 0.0f)).xyz;
+    return tex2D(t2, uv).xyz;
 }
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_299_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_299_car_material[6].x), 8.0f));
     float reference = _299_car_material[6].y;
     bool _569 = alpha < reference;
     bool _575;
     if (_569)
     {
-        _575 = (function & 1u) != 0u;
+        _575 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -7894,7 +7706,7 @@ bool alpha_test(float alpha)
         bool _587;
         if (_581)
         {
-            _587 = (function & 2u) != 0u;
+            _587 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -7913,7 +7725,7 @@ bool alpha_test(float alpha)
         bool _601;
         if (_594)
         {
-            _601 = (function & 4u) != 0u;
+            _601 = (function >= 4);
         }
         else
         {
@@ -8006,22 +7818,15 @@ inline constexpr char k_sm3_scene_car_ps_4[] = R"hlsl(struct Light
 
 static const Light _172 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _152_car_material[9] : packoffset(c0);
-};
+float4 _152_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _188_car_scene[69] : packoffset(c0);
-};
+float4 _188_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -8038,12 +7843,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -8116,7 +7921,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.zw, float(v_layers.y)));
+    float4 texel = tex2D(t0, v_uv01.zw);
     return float4(texel.xyz, texel.w * _152_car_material[5].y);
 }
 
@@ -8147,13 +7952,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_152_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_152_car_material[6].x), 8.0f));
     float reference = _152_car_material[6].y;
     bool _363 = alpha < reference;
     bool _369;
     if (_363)
     {
-        _369 = (function & 1u) != 0u;
+        _369 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -8166,7 +7971,7 @@ bool alpha_test(float alpha)
         bool _381;
         if (_375)
         {
-            _381 = (function & 2u) != 0u;
+            _381 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -8185,7 +7990,7 @@ bool alpha_test(float alpha)
         bool _395;
         if (_388)
         {
-            _395 = (function & 4u) != 0u;
+            _395 = (function >= 4);
         }
         else
         {
@@ -8258,15 +8063,9 @@ inline constexpr char k_sm3_scene_car_ps_5[] = R"hlsl(struct Light
 
 static const Light _124 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarScene : register(b0)
-{
-    float4 _142_car_scene[69] : packoffset(c0);
-};
+float4 _142_car_scene[69] : register(c0);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _166_car_material[9] : packoffset(c0);
-};
+float4 _166_car_material[9] : register(c197);
 
 
 static float3 v_normal;
@@ -8277,7 +8076,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -8288,12 +8087,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -8396,13 +8195,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_166_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_166_car_material[6].x), 8.0f));
     float reference = _166_car_material[6].y;
     bool _325 = alpha < reference;
     bool _331;
     if (_325)
     {
-        _331 = (function & 1u) != 0u;
+        _331 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -8415,7 +8214,7 @@ bool alpha_test(float alpha)
         bool _343;
         if (_337)
         {
-            _343 = (function & 2u) != 0u;
+            _343 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -8434,7 +8233,7 @@ bool alpha_test(float alpha)
         bool _357;
         if (_350)
         {
-            _357 = (function & 4u) != 0u;
+            _357 = (function >= 4);
         }
         else
         {
@@ -8506,22 +8305,15 @@ inline constexpr char k_sm3_scene_car_ps_6[] = R"hlsl(struct Light
 
 static const Light _171 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _151_car_material[9] : packoffset(c0);
-};
+float4 _151_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _187_car_scene[69] : packoffset(c0);
-};
+float4 _187_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -8538,12 +8330,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -8616,7 +8408,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _151_car_material[5].x);
 }
 
@@ -8647,13 +8439,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_151_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_151_car_material[6].x), 8.0f));
     float reference = _151_car_material[6].y;
     bool _362 = alpha < reference;
     bool _368;
     if (_362)
     {
-        _368 = (function & 1u) != 0u;
+        _368 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -8666,7 +8458,7 @@ bool alpha_test(float alpha)
         bool _380;
         if (_374)
         {
-            _380 = (function & 2u) != 0u;
+            _380 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -8685,7 +8477,7 @@ bool alpha_test(float alpha)
         bool _394;
         if (_387)
         {
-            _394 = (function & 4u) != 0u;
+            _394 = (function >= 4);
         }
         else
         {
@@ -8757,15 +8549,9 @@ inline constexpr char k_sm3_scene_car_ps_7[] = R"hlsl(struct Light
 
 static const Light _180 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _163_car_material[9] : packoffset(c0);
-};
+float4 _163_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _200_car_scene[69] : packoffset(c0);
-};
+float4 _200_car_scene[69] : register(c0);
 
 
 static float3 v_normal;
@@ -8776,7 +8562,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -8787,12 +8573,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -8953,13 +8739,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_163_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_163_car_material[6].x), 8.0f));
     float reference = _163_car_material[6].y;
     bool _457 = alpha < reference;
     bool _463;
     if (_457)
     {
-        _463 = (function & 1u) != 0u;
+        _463 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -8972,7 +8758,7 @@ bool alpha_test(float alpha)
         bool _475;
         if (_469)
         {
-            _475 = (function & 2u) != 0u;
+            _475 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -8991,7 +8777,7 @@ bool alpha_test(float alpha)
         bool _489;
         if (_482)
         {
-            _489 = (function & 4u) != 0u;
+            _489 = (function >= 4);
         }
         else
         {
@@ -9068,22 +8854,15 @@ inline constexpr char k_sm3_scene_car_ps_8[] = R"hlsl(struct Light
 
 static const Light _221 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _182_car_material[9] : packoffset(c0);
-};
+float4 _182_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _241_car_scene[69] : packoffset(c0);
-};
+float4 _241_car_scene[69] : register(c0);
 
-Texture2DArray<float4> t0 : register(t0);
-SamplerState s0 : register(s1);
+sampler2D t0 : register(s0);
 
 static float3 v_normal;
 static float4 v_uv01;
-static uint2 v_layers;
+static int2 v_layers;
 static float3 v_world;
 static float4 v_color;
 static float4 out_color;
@@ -9100,12 +8879,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -9236,7 +9015,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 
 float4 surface_color()
 {
-    float4 texel = t0.Sample(s0, float3(v_uv01.xy, float(v_layers.x)));
+    float4 texel = tex2D(t0, v_uv01.xy);
     return float4(texel.xyz, texel.w * _182_car_material[5].x);
 }
 
@@ -9267,13 +9046,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_182_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_182_car_material[6].x), 8.0f));
     float reference = _182_car_material[6].y;
     bool _494 = alpha < reference;
     bool _500;
     if (_494)
     {
-        _500 = (function & 1u) != 0u;
+        _500 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -9286,7 +9065,7 @@ bool alpha_test(float alpha)
         bool _512;
         if (_506)
         {
-            _512 = (function & 2u) != 0u;
+            _512 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -9305,7 +9084,7 @@ bool alpha_test(float alpha)
         bool _526;
         if (_519)
         {
-            _526 = (function & 4u) != 0u;
+            _526 = (function >= 4);
         }
         else
         {
@@ -9382,15 +9161,9 @@ inline constexpr char k_sm3_scene_car_ps_9[] = R"hlsl(struct Light
 
 static const Light _182 = { 0.0f.xxx, 0.0f.xxx };
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _165_car_material[9] : packoffset(c0);
-};
+float4 _165_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _202_car_scene[69] : packoffset(c0);
-};
+float4 _202_car_scene[69] : register(c0);
 
 
 static float3 v_normal;
@@ -9401,7 +9174,7 @@ static float4 v_tangent;
 static float4 v_uv01;
 static float2 v_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
+static int2 v_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9412,12 +9185,12 @@ struct SPIRV_Cross_Input
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
+    int2 v_layers : TEXCOORD7;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 out_color : SV_Target0;
+    float4 out_color : COLOR0;
 };
 
 float3 surface_normal()
@@ -9578,13 +9351,13 @@ float3 times(float3 a, float3 b)
 
 bool alpha_test(float alpha)
 {
-    uint function = uint(_165_car_material[6].x) & 7u;
+    int function = int(fmod(floor(_165_car_material[6].x), 8.0f));
     float reference = _165_car_material[6].y;
     bool _459 = alpha < reference;
     bool _465;
     if (_459)
     {
-        _465 = (function & 1u) != 0u;
+        _465 = (fmod(float(function), 2.0f) >= 1.0f);
     }
     else
     {
@@ -9597,7 +9370,7 @@ bool alpha_test(float alpha)
         bool _477;
         if (_471)
         {
-            _477 = (function & 2u) != 0u;
+            _477 = (fmod(floor(float(function) * 0.5f), 2.0f) >= 1.0f);
         }
         else
         {
@@ -9616,7 +9389,7 @@ bool alpha_test(float alpha)
         bool _491;
         if (_484)
         {
-            _491 = (function & 4u) != 0u;
+            _491 = (function >= 4);
         }
         else
         {
@@ -9694,24 +9467,15 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_car_vs_0[] = R"hlsl(cbuffer CarObject : register(b1)
-{
-    float4 _26_car_object[128] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_car_vs_0[] = R"hlsl(float4 _26_car_object[128] : register(c69);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _212_car_material[9] : packoffset(c0);
-};
+float4 _212_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _263_car_scene[69] : packoffset(c0);
-};
+float4 _263_car_scene[69] : register(c0);
 
 
 static float4 gl_Position;
-static uint in_part;
+static int in_part;
 static float4 in_position;
 static float3 v_world;
 static float4 in_normal;
@@ -9728,8 +9492,8 @@ static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
-static uint2 in_layers;
+static int2 v_layers;
+static int2 in_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9740,10 +9504,10 @@ struct SPIRV_Cross_Input
     float4 in_uv0 : TEXCOORD4;
     float4 in_uv1 : TEXCOORD5;
     float4 in_uv2 : TEXCOORD6;
-    uint2 in_layers : TEXCOORD7;
+    int2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
     float4 in_offsets23 : TEXCOORD9;
-    uint in_part : TEXCOORD10;
+    int in_part : TEXCOORD10;
 };
 
 struct SPIRV_Cross_Output
@@ -9755,8 +9519,8 @@ struct SPIRV_Cross_Output
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
-    float4 gl_Position : SV_Position;
+    int2 v_layers : TEXCOORD7;
+    float4 gl_Position : POSITION;
 };
 
 float4x4 object_matrix(int first)
@@ -9781,7 +9545,7 @@ float3 normalized(float3 v)
 
 void vert_main()
 {
-    int part = int(min(in_part, 15u));
+    int part = int(min(in_part, 15));
     int first = part * 8;
     int param = first + 0;
     float4x4 wvp = object_matrix(param);
@@ -9835,24 +9599,15 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_car_vs_1[] = R"hlsl(cbuffer CarObject : register(b1)
-{
-    float4 _26_car_object[128] : packoffset(c0);
-};
+inline constexpr char k_sm3_scene_car_vs_1[] = R"hlsl(float4 _26_car_object[128] : register(c69);
 
-cbuffer CarMaterial : register(b3)
-{
-    float4 _215_car_material[9] : packoffset(c0);
-};
+float4 _215_car_material[9] : register(c197);
 
-cbuffer CarScene : register(b0)
-{
-    float4 _266_car_scene[69] : packoffset(c0);
-};
+float4 _266_car_scene[69] : register(c0);
 
 
 static float4 gl_Position;
-static uint in_part;
+static int in_part;
 static float4 in_position;
 static float3 v_world;
 static float4 in_normal;
@@ -9869,8 +9624,8 @@ static float4 in_uv1;
 static float2 v_uv2;
 static float4 in_uv2;
 static float4 v_shadow;
-static uint2 v_layers;
-static uint2 in_layers;
+static int2 v_layers;
+static int2 in_layers;
 
 struct SPIRV_Cross_Input
 {
@@ -9881,10 +9636,10 @@ struct SPIRV_Cross_Input
     float4 in_uv0 : TEXCOORD4;
     float4 in_uv1 : TEXCOORD5;
     float4 in_uv2 : TEXCOORD6;
-    uint2 in_layers : TEXCOORD7;
+    int2 in_layers : TEXCOORD7;
     float4 in_offsets01 : TEXCOORD8;
     float4 in_offsets23 : TEXCOORD9;
-    uint in_part : TEXCOORD10;
+    int in_part : TEXCOORD10;
 };
 
 struct SPIRV_Cross_Output
@@ -9896,8 +9651,8 @@ struct SPIRV_Cross_Output
     float4 v_uv01 : TEXCOORD4;
     float2 v_uv2 : TEXCOORD5;
     float4 v_shadow : TEXCOORD6;
-    nointerpolation uint2 v_layers : TEXCOORD7;
-    float4 gl_Position : SV_Position;
+    int2 v_layers : TEXCOORD7;
+    float4 gl_Position : POSITION;
 };
 
 float4x4 object_matrix(int first)
@@ -9922,7 +9677,7 @@ float3 normalized(float3 v)
 
 void vert_main()
 {
-    int part = int(min(in_part, 15u));
+    int part = int(min(in_part, 15));
     int first = part * 8;
     int param = first + 0;
     float4x4 wvp = object_matrix(param);

@@ -17,12 +17,12 @@ cbuffer SPIRV_Cross_VertexInfo : register(b4)
 
 struct SPIRV_Cross_Input
 {
-    uint gl_VertexIndex : SV_VertexID;
+    int gl_VertexIndex : SV_VertexID;
 };
 
 struct SPIRV_Cross_Output
 {
-    float4 gl_Position : SV_Position;
+    float4 gl_Position : POSITION;
 };
 
 void vert_main()

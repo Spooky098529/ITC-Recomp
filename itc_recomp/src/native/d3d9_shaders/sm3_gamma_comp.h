@@ -15,10 +15,10 @@ cbuffer Constants
 
 RWTexture2D<float4> frame : register(u0);
 
-static uint3 gl_GlobalInvocationID;
+static int3 gl_GlobalInvocationID;
 struct SPIRV_Cross_Input
 {
-    uint3 gl_GlobalInvocationID : SV_DispatchThreadID;
+    int3 gl_GlobalInvocationID : SV_DispatchThreadID;
 };
 
 float Channel(float value)
