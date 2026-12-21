@@ -271,115 +271,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _223;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_243_car_scene[5].xyz, _243_car_scene[6].xyz, _243_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _243_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _243_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _243_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _243_car_scene[44].xyz * sun_specular.x;
+    light.specular += _243_car_scene[45].xyz * sun_specular.y;
+    light.specular += _243_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _243_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _243_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _243_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _391;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _243_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _243_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _243_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _391 = 1.0f;
-        }
-        else
-        {
-            _391 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _391;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _243_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _243_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -586,115 +529,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _223;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_243_car_scene[5].xyz, _243_car_scene[6].xyz, _243_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _243_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _243_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _243_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _243_car_scene[44].xyz * sun_specular.x;
+    light.specular += _243_car_scene[45].xyz * sun_specular.y;
+    light.specular += _243_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _243_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _243_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _243_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _391;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _243_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _243_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _243_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _391 = 1.0f;
-        }
-        else
-        {
-            _391 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _391;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _243_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _243_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -901,115 +787,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _215;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_235_car_scene[5].xyz, _235_car_scene[6].xyz, _235_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _235_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _235_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _235_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_176_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _235_car_scene[44].xyz * sun_specular.x;
+    light.specular += _235_car_scene[45].xyz * sun_specular.y;
+    light.specular += _235_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _235_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_235_car_scene[41 + i].xyz * _176_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _176_car_material[2].x;
-        float3 param_7 = _235_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _235_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _235_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _383;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _235_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _235_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _235_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _235_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _235_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _383 = 1.0f;
-        }
-        else
-        {
-            _383 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _383;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _235_car_scene[47 + i_1].xyz * _176_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _176_car_material[2].x;
-            float3 param_24 = _235_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_176_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _235_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _235_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _176_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -1217,115 +1046,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _256;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_276_car_scene[5].xyz, _276_car_scene[6].xyz, _276_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _276_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _276_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _276_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_198_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _276_car_scene[44].xyz * sun_specular.x;
+    light.specular += _276_car_scene[45].xyz * sun_specular.y;
+    light.specular += _276_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _276_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_276_car_scene[41 + i].xyz * _198_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _198_car_material[2].x;
-        float3 param_7 = _276_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _276_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _276_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _424;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _276_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _276_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _276_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _276_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _276_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _424 = 1.0f;
-        }
-        else
-        {
-            _424 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _424;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _276_car_scene[47 + i_1].xyz * _198_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _198_car_material[2].x;
-            float3 param_24 = _276_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_198_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _276_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _276_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _198_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -1536,115 +1308,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _239;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_259_car_scene[5].xyz, _259_car_scene[6].xyz, _259_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _259_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _259_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _259_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _259_car_scene[44].xyz * sun_specular.x;
+    light.specular += _259_car_scene[45].xyz * sun_specular.y;
+    light.specular += _259_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _259_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_259_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _259_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _259_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _259_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _407;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _259_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _259_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _259_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _259_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _259_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _407 = 1.0f;
-        }
-        else
-        {
-            _407 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _407;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _259_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _259_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _259_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _259_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -1853,115 +1568,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _239;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_259_car_scene[5].xyz, _259_car_scene[6].xyz, _259_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _259_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _259_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _259_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_222_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _259_car_scene[44].xyz * sun_specular.x;
+    light.specular += _259_car_scene[45].xyz * sun_specular.y;
+    light.specular += _259_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _259_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_259_car_scene[41 + i].xyz * _222_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _222_car_material[2].x;
-        float3 param_7 = _259_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _259_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _259_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _410;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _259_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _259_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _259_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _259_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _259_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _410 = 1.0f;
-        }
-        else
-        {
-            _410 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _410;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _259_car_scene[47 + i_1].xyz * _222_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _222_car_material[2].x;
-            float3 param_24 = _259_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_222_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _259_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _259_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _222_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -2167,115 +1825,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _110 = color * factor;
-    bool3 _113 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_113.x ? 0.0f.xxx.x : _110.x, _113.y ? 0.0f.xxx.y : _110.y, _113.z ? 0.0f.xxx.z : _110.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _186;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_206_car_scene[5].xyz, _206_car_scene[6].xyz, _206_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _206_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _206_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _206_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_169_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _206_car_scene[44].xyz * sun_specular.x;
+    light.specular += _206_car_scene[45].xyz * sun_specular.y;
+    light.specular += _206_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _206_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_206_car_scene[41 + i].xyz * _169_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _169_car_material[2].x;
-        float3 param_7 = _206_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _206_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _206_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _358;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _206_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _206_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _206_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _206_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _206_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _358 = 1.0f;
-        }
-        else
-        {
-            _358 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _358;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _206_car_scene[47 + i_1].xyz * _169_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _169_car_material[2].x;
-            float3 param_24 = _206_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_169_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _206_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _206_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _169_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -2497,115 +2098,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _110 = color * factor;
-    bool3 _113 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_113.x ? 0.0f.xxx.x : _110.x, _113.y ? 0.0f.xxx.y : _110.y, _113.z ? 0.0f.xxx.z : _110.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _227;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_247_car_scene[5].xyz, _247_car_scene[6].xyz, _247_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _247_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _247_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _247_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_188_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _247_car_scene[44].xyz * sun_specular.x;
+    light.specular += _247_car_scene[45].xyz * sun_specular.y;
+    light.specular += _247_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _247_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_247_car_scene[41 + i].xyz * _188_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _188_car_material[2].x;
-        float3 param_7 = _247_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _247_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _247_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _395;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _247_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _247_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _247_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _247_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _247_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _395 = 1.0f;
-        }
-        else
-        {
-            _395 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _395;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _247_car_scene[47 + i_1].xyz * _188_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _188_car_material[2].x;
-            float3 param_24 = _247_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_188_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _247_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _247_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _188_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -2827,115 +2371,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _182;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_202_car_scene[5].xyz, _202_car_scene[6].xyz, _202_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _202_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _202_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _202_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_165_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _202_car_scene[44].xyz * sun_specular.x;
+    light.specular += _202_car_scene[45].xyz * sun_specular.y;
+    light.specular += _202_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _202_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_202_car_scene[41 + i].xyz * _165_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _165_car_material[2].x;
-        float3 param_7 = _202_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _202_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _202_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _354;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _202_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _202_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _202_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _202_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _202_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _354 = 1.0f;
-        }
-        else
-        {
-            _354 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _354;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _202_car_scene[47 + i_1].xyz * _165_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _165_car_material[2].x;
-            float3 param_24 = _202_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_165_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _202_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _202_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _165_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -3147,115 +2634,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _223;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_243_car_scene[5].xyz, _243_car_scene[6].xyz, _243_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _243_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _243_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _243_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _243_car_scene[44].xyz * sun_specular.x;
+    light.specular += _243_car_scene[45].xyz * sun_specular.y;
+    light.specular += _243_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _243_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_243_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _243_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _243_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _243_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _391;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _243_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _243_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _243_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _243_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _243_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _391 = 1.0f;
-        }
-        else
-        {
-            _391 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _391;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _243_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _243_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _243_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _243_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -3456,68 +2886,49 @@ float3 surface_normal()
     return normalize(v_normal);
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _172;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_188_car_scene[5].xyz, _188_car_scene[6].xyz, _188_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _188_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _188_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _188_car_scene[43].xyz * sun_diffuse.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _188_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
+        float3 to_light = _188_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _188_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
     }
-    float _298;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _188_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _188_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _188_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _298 = 1.0f;
-        }
-        else
-        {
-            _298 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _298;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _188_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+    }
+    light.diffuse *= _152_car_material[3].w;
     return light;
 }
 
@@ -3712,115 +3123,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _215;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_235_car_scene[5].xyz, _235_car_scene[6].xyz, _235_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _235_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _235_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _235_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_176_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _235_car_scene[44].xyz * sun_specular.x;
+    light.specular += _235_car_scene[45].xyz * sun_specular.y;
+    light.specular += _235_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _235_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_235_car_scene[41 + i].xyz * _176_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _176_car_material[2].x;
-        float3 param_7 = _235_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _235_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _235_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _383;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _235_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _235_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _235_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _235_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _235_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _383 = 1.0f;
-        }
-        else
-        {
-            _383 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _383;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _235_car_scene[47 + i_1].xyz * _176_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _176_car_material[2].x;
-            float3 param_24 = _235_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_176_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _235_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _235_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _176_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -4034,115 +3388,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _256;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_276_car_scene[5].xyz, _276_car_scene[6].xyz, _276_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _276_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _276_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _276_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_198_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _276_car_scene[44].xyz * sun_specular.x;
+    light.specular += _276_car_scene[45].xyz * sun_specular.y;
+    light.specular += _276_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _276_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_276_car_scene[41 + i].xyz * _198_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _198_car_material[2].x;
-        float3 param_7 = _276_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _276_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _276_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _424;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _276_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _276_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _276_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _276_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _276_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _424 = 1.0f;
-        }
-        else
-        {
-            _424 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _424;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _276_car_scene[47 + i_1].xyz * _198_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _198_car_material[2].x;
-            float3 param_24 = _276_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_198_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _276_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _276_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _198_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -4358,115 +3655,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _238;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_258_car_scene[5].xyz, _258_car_scene[6].xyz, _258_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _258_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _258_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _258_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_183_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _258_car_scene[44].xyz * sun_specular.x;
+    light.specular += _258_car_scene[45].xyz * sun_specular.y;
+    light.specular += _258_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _258_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_258_car_scene[41 + i].xyz * _183_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _183_car_material[2].x;
-        float3 param_7 = _258_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _258_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _258_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _405;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _258_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _258_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _258_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _258_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _258_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _405 = 1.0f;
-        }
-        else
-        {
-            _405 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _405;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _258_car_scene[47 + i_1].xyz * _183_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _183_car_material[2].x;
-            float3 param_24 = _258_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_183_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _258_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _258_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _183_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -4680,115 +3920,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _210;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_230_car_scene[5].xyz, _230_car_scene[6].xyz, _230_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _230_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _230_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _230_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_165_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _230_car_scene[44].xyz * sun_specular.x;
+    light.specular += _230_car_scene[45].xyz * sun_specular.y;
+    light.specular += _230_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _230_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_230_car_scene[41 + i].xyz * _165_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _165_car_material[2].x;
-        float3 param_7 = _230_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _230_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _230_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _382;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _230_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _230_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _230_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _230_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _230_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _382 = 1.0f;
-        }
-        else
-        {
-            _382 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _382;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _230_car_scene[47 + i_1].xyz * _165_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _165_car_material[2].x;
-            float3 param_24 = _230_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_165_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _230_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _230_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _165_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -5001,115 +4184,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _239;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_259_car_scene[5].xyz, _259_car_scene[6].xyz, _259_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _259_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _259_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _259_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _259_car_scene[44].xyz * sun_specular.x;
+    light.specular += _259_car_scene[45].xyz * sun_specular.y;
+    light.specular += _259_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _259_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_259_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _259_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _259_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _259_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _407;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _259_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _259_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _259_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _259_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _259_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _407 = 1.0f;
-        }
-        else
-        {
-            _407 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _407;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _259_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _259_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _259_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _259_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -5417,115 +4543,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _119 = color * factor;
-    bool3 _122 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_122.x ? 0.0f.xxx.x : _119.x, _122.y ? 0.0f.xxx.y : _119.y, _122.z ? 0.0f.xxx.z : _119.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _400;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_217_car_scene[5].xyz, _217_car_scene[6].xyz, _217_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _217_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _217_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _217_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_385_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _217_car_scene[44].xyz * sun_specular.x;
+    light.specular += _217_car_scene[45].xyz * sun_specular.y;
+    light.specular += _217_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _217_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_217_car_scene[41 + i].xyz * _385_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _385_car_material[2].x;
-        float3 param_7 = _217_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _217_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _217_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _561;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _217_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _217_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _217_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _217_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _217_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _561 = 1.0f;
-        }
-        else
-        {
-            _561 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _561;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _217_car_scene[47 + i_1].xyz * _385_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _385_car_material[2].x;
-            float3 param_24 = _217_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_385_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _217_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _217_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _385_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -5738,115 +4807,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f - min(dot(normal, direction), 0.0f);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _228;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_248_car_scene[5].xyz, _248_car_scene[6].xyz, _248_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _248_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _248_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _248_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_184_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx))) * (1.0f - min(sun_facing, 0.0f.xxx))) * sun_reach;
+    light.specular += _248_car_scene[44].xyz * sun_specular.x;
+    light.specular += _248_car_scene[45].xyz * sun_specular.y;
+    light.specular += _248_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _248_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_248_car_scene[41 + i].xyz * _184_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _184_car_material[2].x;
-        float3 param_7 = _248_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _248_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _248_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _396;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _248_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _248_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _248_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _248_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _248_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _396 = 1.0f;
-        }
-        else
-        {
-            _396 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _396;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _248_car_scene[47 + i_1].xyz * _184_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _184_car_material[2].x;
-            float3 param_24 = _248_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_184_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx))) * (1.0f - min(facing, 0.0f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _248_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _248_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _184_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -6163,115 +5175,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _126 = color * factor;
-    bool3 _129 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_129.x ? 0.0f.xxx.x : _126.x, _129.y ? 0.0f.xxx.y : _126.y, _129.z ? 0.0f.xxx.z : _126.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f - min(dot(normal, direction), 0.0f);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _461;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_224_car_scene[5].xyz, _224_car_scene[6].xyz, _224_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _224_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _224_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _224_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_375_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx))) * (1.0f - min(sun_facing, 0.0f.xxx))) * sun_reach;
+    light.specular += _224_car_scene[44].xyz * sun_specular.x;
+    light.specular += _224_car_scene[45].xyz * sun_specular.y;
+    light.specular += _224_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _224_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_224_car_scene[41 + i].xyz * _375_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _375_car_material[2].x;
-        float3 param_7 = _224_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _224_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _224_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _622;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _224_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _224_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _224_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _224_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _224_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _224_car_scene[47 + i_1].xyz * _375_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _375_car_material[2].x;
-            float3 param_24 = _224_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_375_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx))) * (1.0f - min(facing, 0.0f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _224_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _224_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _375_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -6600,115 +5555,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _123 = color * factor;
-    bool3 _126 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_126.x ? 0.0f.xxx.x : _123.x, _126.y ? 0.0f.xxx.y : _123.y, _126.z ? 0.0f.xxx.z : _123.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f - min(dot(normal, direction), 0.0f);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _452;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_221_car_scene[5].xyz, _221_car_scene[6].xyz, _221_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _221_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _221_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _221_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_374_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx))) * (1.0f - min(sun_facing, 0.0f.xxx))) * sun_reach;
+    light.specular += _221_car_scene[44].xyz * sun_specular.x;
+    light.specular += _221_car_scene[45].xyz * sun_specular.y;
+    light.specular += _221_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _221_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_221_car_scene[41 + i].xyz * _374_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _374_car_material[2].x;
-        float3 param_7 = _221_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _221_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _221_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _613;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _221_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _221_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _221_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _221_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _221_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _613 = 1.0f;
-        }
-        else
-        {
-            _613 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _613;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _221_car_scene[47 + i_1].xyz * _374_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _374_car_material[2].x;
-            float3 param_24 = _221_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_374_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx))) * (1.0f - min(facing, 0.0f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _221_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _221_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _374_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -7037,115 +5935,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _123 = color * factor;
-    bool3 _126 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_126.x ? 0.0f.xxx.x : _123.x, _126.y ? 0.0f.xxx.y : _123.y, _126.z ? 0.0f.xxx.z : _123.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f - min(dot(normal, direction), 0.0f);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _443;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_221_car_scene[5].xyz, _221_car_scene[6].xyz, _221_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _221_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _221_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _221_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_413_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx))) * (1.0f - min(sun_facing, 0.0f.xxx))) * sun_reach;
+    light.specular += _221_car_scene[44].xyz * sun_specular.x;
+    light.specular += _221_car_scene[45].xyz * sun_specular.y;
+    light.specular += _221_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _221_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_221_car_scene[41 + i].xyz * _413_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _413_car_material[2].x;
-        float3 param_7 = _221_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _221_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _221_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _604;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _221_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _221_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _221_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _221_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _221_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _604 = 1.0f;
-        }
-        else
-        {
-            _604 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _604;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _221_car_scene[47 + i_1].xyz * _413_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _413_car_material[2].x;
-            float3 param_24 = _221_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_413_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx))) * (1.0f - min(facing, 0.0f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _221_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _221_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _413_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -7361,68 +6202,49 @@ float3 surface_normal()
     return normalize(v_normal);
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _125;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_143_car_scene[5].xyz, _143_car_scene[6].xyz, _143_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _143_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _143_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _143_car_scene[43].xyz * sun_diffuse.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _143_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_143_car_scene[41 + i].xyz * _167_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
+        float3 to_light = _143_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _143_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
     }
-    float _261;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _143_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _143_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _143_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _143_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _143_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _261 = 1.0f;
-        }
-        else
-        {
-            _261 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _261;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _143_car_scene[47 + i_1].xyz * _167_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _143_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+    }
+    light.diffuse *= _167_car_material[3].w;
     return light;
 }
 
@@ -7625,89 +6447,47 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return abs(cosine);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _112 = color * factor;
-    bool3 _115 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_115.x ? 0.0f.xxx.x : _112.x, _115.y ? 0.0f.xxx.y : _112.y, _115.z ? 0.0f.xxx.z : _112.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return abs(dot(reflection, direction));
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 0.0f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _322;
-    float3 material_specular = specular_color() * view_factor;
-    float _402;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float2 distance2, cosine, facing, falloff, spot;
+    float2 mirrored;
+    [unroll]
     for (int i = 0; i < 2; i++)
     {
         float3 to_light = _342_car_scene[8 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _342_car_scene[16 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _342_car_scene[32 + i];
-        float cosine = dot(direction, _342_car_scene[24 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _402 = 1.0f;
-        }
-        else
-        {
-            _402 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _402;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param = dot(normal, direction);
-            float3 param_1 = _342_car_scene[47 + i].xyz * _299_car_material[3].w;
-            float param_2 = light_facing(param);
-            float3 diffuse = scale_color(param_1, param_2);
-            float3 param_3 = diffuse;
-            float param_4 = strength;
-            light.diffuse += scale_color(param_3, param_4);
-            float3 param_5 = reflection;
-            float3 param_6 = direction;
-            float param_7 = highlight_cosine(param_5, param_6);
-            float param_8 = _299_car_material[2].x;
-            float3 param_9 = _342_car_scene[55 + i].xyz * material_specular;
-            float param_10 = specular_power(param_7, param_8);
-            float3 highlight = scale_color(param_9, param_10);
-            float3 param_11 = normal;
-            float3 param_12 = direction;
-            float3 param_13 = highlight;
-            float param_14 = highlight_facing(param_11, param_12);
-            highlight = scale_color(param_13, param_14);
-            float3 param_15 = highlight;
-            float param_16 = strength;
-            light.specular += scale_color(param_15, param_16);
-        }
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _342_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
+    float2 inverse = float2(rsqrt(distance2.x), rsqrt(distance2.y));
+    float2 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 2; i_1++)
+    {
+        float3 terms = _342_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = _342_car_scene[32 + i_1];
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float2 strength = spot * min(1.0f / falloff, 1.0e10f.xx);
+    // A light whose cone misses the pixel gives nothing.
+    float2 diffuse_by = (spot > 0.0f.xx) ? (abs(facing) * strength) : 0.0f.xx;
+    float2 specular_by = (spot > 0.0f.xx) ? ((exp2(_299_car_material[2].x * max(log2(max(abs(mirrored * inverse), 0.0f.xx)), -3.4028234663852885981170418348452e+38f.xx))) * strength) : 0.0f.xx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 2; i_2++)
+    {
+        light.diffuse += _342_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _342_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _299_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -7932,68 +6712,49 @@ float3 surface_normal()
     return normalize(v_normal);
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _172;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_188_car_scene[5].xyz, _188_car_scene[6].xyz, _188_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _188_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _188_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _188_car_scene[43].xyz * sun_diffuse.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _188_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_188_car_scene[41 + i].xyz * _152_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
+        float3 to_light = _188_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _188_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
     }
-    float _298;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _188_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _188_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _188_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _188_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _188_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _298 = 1.0f;
-        }
-        else
-        {
-            _298 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _298;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _188_car_scene[47 + i_1].xyz * _152_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _188_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+    }
+    light.diffuse *= _152_car_material[3].w;
     return light;
 }
 
@@ -8175,68 +6936,49 @@ float3 surface_normal()
     return v_normal;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _124;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_142_car_scene[5].xyz, _142_car_scene[6].xyz, _142_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _142_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _142_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _142_car_scene[43].xyz * sun_diffuse.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _142_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_142_car_scene[41 + i].xyz * _166_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
+        float3 to_light = _142_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _142_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
     }
-    float _260;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _142_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _142_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _142_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _142_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _142_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _260 = 1.0f;
-        }
-        else
-        {
-            _260 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _260;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _142_car_scene[47 + i_1].xyz * _166_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _142_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+    }
+    light.diffuse *= _166_car_material[3].w;
     return light;
 }
 
@@ -8417,68 +7159,49 @@ float3 surface_normal()
     return v_normal;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _74 = color * factor;
-    bool3 _77 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_77.x ? 0.0f.xxx.x : _74.x, _77.y ? 0.0f.xxx.y : _74.y, _77.z ? 0.0f.xxx.z : _74.z);
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _171;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_187_car_scene[5].xyz, _187_car_scene[6].xyz, _187_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _187_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _187_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _187_car_scene[43].xyz * sun_diffuse.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _187_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_187_car_scene[41 + i].xyz * _151_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
+        float3 to_light = _187_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _187_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
     }
-    float _297;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _187_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _187_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _187_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _187_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _187_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _297 = 1.0f;
-        }
-        else
-        {
-            _297 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _297;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_3 = dot(normal, direction_1);
-            float3 param_4 = _187_car_scene[47 + i_1].xyz * _151_car_material[3].w;
-            float param_5 = light_facing(param_3);
-            float3 diffuse_1 = scale_color(param_4, param_5);
-            float3 param_6 = diffuse_1;
-            float param_7 = strength;
-            light.diffuse += scale_color(param_6, param_7);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _187_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+    }
+    light.diffuse *= _151_car_material[3].w;
     return light;
 }
 
@@ -8670,115 +7393,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _105 = color * factor;
-    bool3 _108 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_108.x ? 0.0f.xxx.x : _105.x, _108.y ? 0.0f.xxx.y : _105.y, _108.z ? 0.0f.xxx.z : _105.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 0.0f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _180;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_200_car_scene[5].xyz, _200_car_scene[6].xyz, _200_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _200_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _200_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _200_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_163_car_material[2].x * max(log2(max(mul(suns, reflection), 0.0f.xxx)), -3.4028234663852885981170418348452e+38f.xxx))) * sun_reach;
+    light.specular += _200_car_scene[44].xyz * sun_specular.x;
+    light.specular += _200_car_scene[45].xyz * sun_specular.y;
+    light.specular += _200_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _200_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_200_car_scene[41 + i].xyz * _163_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _163_car_material[2].x;
-        float3 param_7 = _200_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _200_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _200_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _352;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _200_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _200_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _200_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _200_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _200_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _352 = 1.0f;
-        }
-        else
-        {
-            _352 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _352;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _200_car_scene[47 + i_1].xyz * _163_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _163_car_material[2].x;
-            float3 param_24 = _200_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_163_car_material[2].x * max(log2(max(mirrored * inverse, 0.0f.xxxx)), -3.4028234663852885981170418348452e+38f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _200_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _200_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _163_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -8975,115 +7641,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _105 = color * factor;
-    bool3 _108 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_108.x ? 0.0f.xxx.x : _105.x, _108.y ? 0.0f.xxx.y : _105.y, _108.z ? 0.0f.xxx.z : _105.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 0.0f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _221;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_241_car_scene[5].xyz, _241_car_scene[6].xyz, _241_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _241_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _241_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _241_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_182_car_material[2].x * max(log2(max(mul(suns, reflection), 0.0f.xxx)), -3.4028234663852885981170418348452e+38f.xxx))) * sun_reach;
+    light.specular += _241_car_scene[44].xyz * sun_specular.x;
+    light.specular += _241_car_scene[45].xyz * sun_specular.y;
+    light.specular += _241_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _241_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_241_car_scene[41 + i].xyz * _182_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _182_car_material[2].x;
-        float3 param_7 = _241_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _241_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _241_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _389;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _241_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _241_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _241_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _241_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _241_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _389 = 1.0f;
-        }
-        else
-        {
-            _389 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _389;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _241_car_scene[47 + i_1].xyz * _182_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _182_car_material[2].x;
-            float3 param_24 = _241_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_182_car_material[2].x * max(log2(max(mirrored * inverse, 0.0f.xxxx)), -3.4028234663852885981170418348452e+38f.xxxx))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _241_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _241_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _182_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 
@@ -9280,115 +7889,58 @@ float3 specular_color()
     return color;
 }
 
-float light_facing(float cosine)
-{
-    return max(cosine, 0.0f);
-}
-
-float3 scale_color(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _106 = color * factor;
-    bool3 _109 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_109.x ? 0.0f.xxx.x : _106.x, _109.y ? 0.0f.xxx.y : _106.y, _109.z ? 0.0f.xxx.z : _106.z);
-}
-
-float highlight_cosine(float3 reflection, float3 direction)
-{
-    return dot(reflection, direction);
-}
-
-float specular_power(float cosine, float shininess)
-{
-    float log_cosine = max(log2(max(cosine, 9.9999997473787516355514526367188e-06f)), -3.4028234663852885981170418348452e+38f);
-    return exp2(shininess * log_cosine);
-}
-
-float highlight_facing(float3 normal, float3 direction)
-{
-    return 1.0f;
-}
-
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _182;
-    float3 material_specular = specular_color() * view_factor;
-    [unroll]  // ps_3_0 has no indexed constants
-    for (int i = 0; i < 3; i++)
+    // The lights at once, a component each: far fewer instructions than one
+    // after another (docs/d3d9-shaders.md, "Loops").
+    float3x3 suns = float3x3(_202_car_scene[5].xyz, _202_car_scene[6].xyz, _202_car_scene[7].xyz);
+    float3 sun_facing = mul(suns, normal);
+    float3 sun_reach = float3(shadow, 1.0f, 1.0f);
+    float3 sun_diffuse = max(sun_facing, 0.0f.xxx) * sun_reach;
+    light.diffuse += _202_car_scene[41].xyz * sun_diffuse.x;
+    light.diffuse += _202_car_scene[42].xyz * sun_diffuse.y;
+    light.diffuse += _202_car_scene[43].xyz * sun_diffuse.z;
+    float3 sun_specular = (exp2(_165_car_material[2].x * log2(max(mul(suns, reflection), 9.9999997473787516355514526367188e-06f.xxx)))) * sun_reach;
+    light.specular += _202_car_scene[44].xyz * sun_specular.x;
+    light.specular += _202_car_scene[45].xyz * sun_specular.y;
+    light.specular += _202_car_scene[46].xyz * sun_specular.z;
+    float4 distance2, cosine, facing, falloff, spot;
+    float4 mirrored;
+    [unroll]
+    for (int i = 0; i < 4; i++)
     {
-        float3 direction = _202_car_scene[5 + i].xyz;
-        float reach = (i == 0) ? shadow : 1.0f;
-        float param = dot(normal, direction);
-        float3 diffuse = (_202_car_scene[41 + i].xyz * _165_car_material[3].w) * light_facing(param);
-        float3 param_1 = diffuse;
-        float param_2 = reach;
-        light.diffuse += scale_color(param_1, param_2);
-        float3 param_3 = reflection;
-        float3 param_4 = direction;
-        float param_5 = highlight_cosine(param_3, param_4);
-        float param_6 = _165_car_material[2].x;
-        float3 param_7 = _202_car_scene[44 + i].xyz * material_specular;
-        float param_8 = specular_power(param_5, param_6);
-        float3 highlight = scale_color(param_7, param_8);
-        float3 param_9 = normal;
-        float3 param_10 = direction;
-        float3 param_11 = highlight;
-        float param_12 = highlight_facing(param_9, param_10);
-        highlight = scale_color(param_11, param_12);
-        float3 param_13 = highlight;
-        float param_14 = reach;
-        light.specular += scale_color(param_13, param_14);
+        float3 to_light = _202_car_scene[8 + i].xyz - position;
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, _202_car_scene[24 + i].xyz);
+        facing[i] = dot(to_light, normal);
+        mirrored[i] = dot(to_light, reflection);
     }
-    float _354;
-    [unroll]  // ps_3_0 has no indexed constants
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    facing *= inverse;
+    [unroll]
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
-        float3 to_light = _202_car_scene[8 + i_1].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction_1 = to_light * rsqrt(distance2);
-        float3 falloff = _202_car_scene[16 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
+        float3 terms = _202_car_scene[16 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
         float4 cone = _202_car_scene[32 + i_1];
-        float cosine = dot(direction_1, _202_car_scene[24 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _354 = 1.0f;
-        }
-        else
-        {
-            _354 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _354;
-        if (spot > 0.0f)
-        {
-            float strength = spot * attenuation;
-            float param_15 = dot(normal, direction_1);
-            float3 param_16 = _202_car_scene[47 + i_1].xyz * _165_car_material[3].w;
-            float param_17 = light_facing(param_15);
-            float3 diffuse_1 = scale_color(param_16, param_17);
-            float3 param_18 = diffuse_1;
-            float param_19 = strength;
-            light.diffuse += scale_color(param_18, param_19);
-            float3 param_20 = reflection;
-            float3 param_21 = direction_1;
-            float param_22 = highlight_cosine(param_20, param_21);
-            float param_23 = _165_car_material[2].x;
-            float3 param_24 = _202_car_scene[55 + i_1].xyz * material_specular;
-            float param_25 = specular_power(param_22, param_23);
-            float3 highlight_1 = scale_color(param_24, param_25);
-            float3 param_26 = normal;
-            float3 param_27 = direction_1;
-            float3 param_28 = highlight_1;
-            float param_29 = highlight_facing(param_26, param_27);
-            highlight_1 = scale_color(param_28, param_29);
-            float3 param_30 = highlight_1;
-            float param_31 = strength;
-            light.specular += scale_color(param_30, param_31);
-        }
+        spot[i_1] = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
     }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? ((exp2(_165_car_material[2].x * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)))) * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light.diffuse += _202_car_scene[47 + i_2].xyz * diffuse_by[i_2];
+        light.specular += _202_car_scene[55 + i_2].xyz * specular_by[i_2];
+    }
+    light.diffuse *= _165_car_material[3].w;
+    light.specular *= specular_color() * view_factor;
     return light;
 }
 

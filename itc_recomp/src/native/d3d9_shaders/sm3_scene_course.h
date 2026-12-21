@@ -193,9 +193,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -572,9 +573,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -951,9 +953,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -1331,9 +1334,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -1710,9 +1714,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_489_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -2087,9 +2092,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -2467,9 +2473,10 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -3101,9 +3108,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -3512,9 +3520,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -3923,9 +3932,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -4335,9 +4345,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -4746,9 +4757,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -5155,9 +5167,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
@@ -5567,9 +5580,10 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
         for (int k = 0; k < 8; k++)
