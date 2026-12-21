@@ -166,7 +166,7 @@ Four tabs:
   `hdr`, `car_reflections`, `hud_mirror`, `reflection_rate` (Full,
   Reduced), `shadow_resolution` and `reflection_resolution` (lists: Match
   the screen, 0.5x, 1x (Xbox 360), 1.5x, 2x, 3x, 4x, and 0.75x for the
-  shadows, shown as "1x, fewer samples" in the 32-bit build; a number from the
+  shadows; a number from the
   file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
   The settings read only at start-up (`texture_quality` and the two
   resolutions) have no note in the window.
