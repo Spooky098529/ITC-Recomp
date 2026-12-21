@@ -670,7 +670,11 @@ then had DXGI refusing (`E_FAIL`) every frame.
 The calls run on the presenting thread (the submit thread's when it's on);
 DXGI's messages to the window are answered by the main thread's event loop,
 which never waits for it. Presents drop the tearing flag while exclusive
-(DXGI refuses it there). There's no switching between fullscreen and a window
+(DXGI refuses it there). `ResizeBuffers` always gets the flags the swap
+chain was made with (`swapchain_flags_`): with vsync it was once called
+without the tearing flag the chain had, which DXGI refuses, and a flip swap
+chain can't present after a change of state until `ResizeBuffers` succeeds
+(found by reading the code; not yet confirmed on Windows). There's no switching between fullscreen and a window
 while running (the `toggle_fullscreen` hotkey was removed 2026-12-21).
 
 It matters most on Windows 7 and Vista: their bitblt swap chain

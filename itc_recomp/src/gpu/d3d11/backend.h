@@ -410,7 +410,10 @@ class Backend final : public gpu::Backend {
   Extent2D output_size_;
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
-  bool tearing_ = false;
+  bool tearing_ = false;  // presents may tear (not with vsync)
+  // The swap chain's flags as made: ResizeBuffers must be given the same
+  // (DXGI refuses to add or remove the tearing one).
+  UINT swapchain_flags_ = 0;
   // In DXGI's exclusive fullscreen (UpdateExclusive): presents without the
   // tearing flag, which DXGI refuses there (an exclusive swap chain tears
   // without it).

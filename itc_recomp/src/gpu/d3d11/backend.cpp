@@ -686,6 +686,7 @@ bool Backend::CreateDeviceAndSwapchain(HWND hwnd) {
     }
     if (SUCCEEDED(hr)) {
       swapchain_ = swapchain;
+      swapchain_flags_ = desc.Flags;
     }
   }
   // Windows 7: the bitblt model, as D3D11 first had it.
@@ -1123,7 +1124,7 @@ void Backend::ResizeSwapchain(bool force, Extent2D size) {
   back_buffer_.Reset();
   context_->Flush();
   HRESULT hr = swapchain_->ResizeBuffers(0, UINT(width), UINT(height), DXGI_FORMAT_UNKNOWN,
-                                         tearing_ ? DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING : 0);
+                                         swapchain_flags_);
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D11: ResizeBuffers: {:08X}", uint32_t(hr));
   } else {
