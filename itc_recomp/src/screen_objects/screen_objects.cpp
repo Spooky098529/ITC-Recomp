@@ -227,6 +227,17 @@ lifted::Result Construct(uint64_t r1, uint64_t r13, uint32_t object, uint32_t wi
                          uint32_t height, uint32_t x, uint32_t y, uint32_t pass, uint32_t key,
                          double f1) {
   ITC_NATIVE_RUNNING("sub_82133000 ScreenObject::ScreenObject");
+  // RaceScene::SetUp gives the rectangle in the 360's 1024x576 view (1024 by
+  // 576, or 1024 by 288 at y 0 and 288 in split screen). Our 3D view is
+  // 1280x720 (app_start_up/scene_target.cpp, no upscale), so the rectangle
+  // is mapped onto it: else the nitrous's frame copy, fan and rings covered
+  // only the view's top-left 1024x576, centered off the screen's center.
+  constexpr uint32_t kGameWidth = 1024, kGameHeight = 576;
+  constexpr uint32_t kViewWidth = 1280, kViewHeight = 720;
+  width = width * kViewWidth / kGameWidth;
+  x = x * kViewWidth / kGameWidth;
+  height = height * kViewHeight / kGameHeight;
+  y = y * kViewHeight / kGameHeight;
   // The original's 144-byte frame (its back chain stored, as its stwu): the
   // stack pointer the two calls get.
   const uint32_t frame = uint32_t(r1) - 144;

@@ -24,8 +24,9 @@ constexpr uint32_t kRingPoints = 20 * 36 * 2;
 
 // ScreenObject::ScreenObject (sub_82133000): +88 and +92 = 0, the UvMap at
 // +76124 made (UvMap::UvMap's entry), then ScreenObject::Init (lifted) with
-// the same arguments: `width`, `height`, `x` and `y` the screen's rectangle
-// (RaceScene::SetUp's 1024 by 288 or 576), `pass` the camera pass, `key` the
+// the same arguments, but for the rectangle (`width`, `height`, `x`, `y`:
+// RaceScene::SetUp's 1024 by 288 or 576), mapped from the 360's 1024x576
+// view onto our 1280x720 one; `pass` the camera pass, `key` the
 // sort key (599 or 601). r1 the caller's stack pointer (the original's
 // 144-byte frame below it), r13 and f1 passed on. Returns r3 = the object and
 // f1 as Init leaves it.

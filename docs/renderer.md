@@ -182,6 +182,8 @@ and upscaled it. It's the game's 7e3 float format, drawn as RGBA16F, or
 the game's 8-bit format with `--hdr=false`, and it has 2x MSAA.
 `SceneTarget::RecordPasses` resolves it and draws it over the frame one to
 one, with no upscale. The HUD is then drawn on top of the 8-bit frame.
+The nitrous's screen objects (`screen_objects::Construct`) are made at
+the same 1280x720 (the game asks for 1024x576).
 
 **Clears** take the whole target. The game's clear rectangles are counted
 but not used.
