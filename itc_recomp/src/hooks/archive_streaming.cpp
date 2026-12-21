@@ -26,7 +26,9 @@
 #include "schema/files_and_saves.h"
 
 #include "base/log.h"
+#include "debug/slow_frames.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <utility>
@@ -319,12 +321,20 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E118) {
     });
     return ctx.r3.u32;
   };
+  // --log_slow_frames: what the loop's work took, a line a request.
+  using Clock = std::chrono::steady_clock;
+  const bool timed = debug::SlowFrames_On();
+  auto now = [&] { return timed ? Clock::now() : Clock::time_point{}; };
+  auto ms = [](Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
   for (;;) {
     wait(kWork, 0x8209E148);
     uint32_t request = next(0);
     while (request) {
       const schema::ArchiveRequestSlot slot(request);
       const int32_t state = int32_t(slot.state());
+      const uint32_t id = slot.id(), read_bytes = state == 5 ? slot.sectors() << 11 : 0;
+      uint32_t unpacked_id = 0, unpacked_bytes = 0;
+      const auto started = now();
       if (state > 0 && state <= 2) {
         signal(kRequestDone, 0x8209E194);
       } else if (state == 5) {
@@ -335,18 +345,29 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E118) {
         ctx.r3.u64 = request;
         call(0x8209E17C, [&] { lifted::Enter(ctx, lifted::entry::e8209DFA8); });
       }
+      const auto read = now();
       if (const auto chained = slot.chained(); chained.address) {
+        unpacked_id = chained.id();
+        unpacked_bytes = chained.read_unpacked_size();
         ctx.r3.u64 = chained.unpack_destination();
         ctx.r4.u64 = chained.data();
         ctx.r5.u64 = chained.read_unpacked_size();
         call(0x8209E1B4, [&] { lifted::Enter(ctx, game::Ucl::Unpack); });
       }
+      const auto unpacked = now();
       if (int32_t(slot.state()) == 5) {
         // The read is done: what the APC's routine (sub_8209D808) did.
         signal(kRequestDone, 0x8209E1D4);
       }
       wait(kRequestDone, 0x8209E1DC);
+      const auto finishing = now();
       request = next(request);
+      if (timed) {
+        ITC_LOG_INFO("loader: read id {} ({:.2f} MB) {:.2f} ms | unpacked id {} (to {:.2f} MB) "
+                     "{:.2f} ms | finished (callbacks) in {:.2f} ms",
+                     id, read_bytes / 1048576.0, ms(read - started), unpacked_id,
+                     unpacked_bytes / 1048576.0, ms(unpacked - read), ms(Clock::now() - finishing));
+      }
     }
     if (G::idle_wanted()) {
       G::set_idle_wanted(0);
