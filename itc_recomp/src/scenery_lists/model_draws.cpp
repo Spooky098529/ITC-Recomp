@@ -56,13 +56,6 @@ ITC_FLAG_BOOL(course_kept_draws_check, false, "ITC",
               "A debugging aid for the kept course draws: each kept shape's draws also made "
               "again the old way and compared (mismatches logged; the kept ones drawn)");
 
-ITC_FLAG_BOOL(car_kept_draws, true, "ITC",
-              "Keep what a car part's materials hold from their load on, and read per draw only "
-              "what the game changes (docs/draws.md, Kept car draws)");
-ITC_FLAG_BOOL(car_kept_draws_check, false, "ITC",
-              "A debugging aid for the kept car draws: each part's materials also read the old "
-              "way and compared (mismatches logged; the kept ones drawn)");
-
 namespace scenery_lists {
 
 namespace {
@@ -319,7 +312,7 @@ uint8_t* FrameRange(uint32_t address, uint32_t size) {
 // A typed host object's range LoadHandleWords reads directly (each word a
 // lone 4-byte field, in the host's order, or four bytes no field covers, in
 // the guest's) is read here in place, from what the first LoadHandleWords of
-// the same (type, offset in the element, count) left in RangeWordsEntry (2026-12-06): the
+// the same (type, offset, count) left in RangeWordsEntry (2026-12-06): the
 // same words, without its second blob lookup, the raw access's note, the
 // layout's table and the per-word checks on each of the part models' reads.
 // The first read of each goes through LoadHandleWords, which notes the raw
@@ -328,10 +321,8 @@ uint8_t* FrameRange(uint32_t address, uint32_t size) {
 struct RangeWordsEntry {
   const char* type = nullptr;
   const memory::Layout* layout = nullptr;
-  // Into its element (an array's: the layout's offset). Not the offset into
-  // the array: the part models' hundreds of elements share an entry (keyed
-  // by it they evicted each other).
-  uint32_t inside = 0;
+  uint32_t offset = 0;  // into the object (the raw access's note's)
+  uint32_t inside = 0;  // into its element (an array's: the layout's offset)
   uint32_t count = 0;   // 0: an empty entry
   bool direct = false;  // false: LoadHandleWords' overlay or word-by-word path
   uint32_t host = 0;    // the words in the host's order (bit i: word i)
@@ -380,10 +371,10 @@ void ObjectWordsAt(uint32_t address, uint32_t count, uint32_t* out) {
           info.offset < info.element ? info.offset : info.offset % info.element;
       if (inside + 4 * count <= info.element) {
         const uint64_t key = (uint64_t(reinterpret_cast<uintptr_t>(info.layout)) ^
-                              (uint64_t(inside) << 32) ^ (uint64_t(count) << 26)) *
+                              (uint64_t(info.offset) << 32) ^ (uint64_t(count) << 26)) *
                              0x9E3779B97F4A7C15ull;
         RangeWordsEntry& e = t_range_words[key >> (64 - kRangeWordsBits)];
-        if (e.count == count && e.inside == inside &&
+        if (e.count == count && e.offset == info.offset && e.inside == inside &&
             e.layout == info.layout && e.type == info.type) [[likely]] {
           if (e.direct) {
             const uint8_t* q = static_cast<const uint8_t*>(info.object) + info.offset;
@@ -397,7 +388,7 @@ void ObjectWordsAt(uint32_t address, uint32_t count, uint32_t* out) {
         } else {
           uint32_t host = 0;
           const bool direct = RangeWordsDirect(*info.layout, inside, count, &host);
-          e = {info.type, info.layout, inside, count, direct, host};
+          e = {info.type, info.layout, info.offset, inside, count, direct, host};
         }
       }
     }
@@ -800,17 +791,6 @@ class ModelWords {
       has_vtable_ = true;
     }
     return schema::TextureProviderVtable(vtable_);
-  }
-  // The words above from +24 and +432 on, to keep and to compare.
-  void Head(uint32_t out[7]) const { std::copy(head_, head_ + 7, out); }
-  void PartWords(uint32_t out[8]) {
-    Part(0);
-    std::copy(part_, part_ + 8, out);
-  }
-  bool Same(const uint32_t head[7], const uint32_t part[8]) {
-    Part(0);
-    return std::memcmp(head, head_, sizeof(head_)) == 0 &&
-           std::memcmp(part, part_, sizeof(part_)) == 0;
   }
   uint32_t use_override_texture() { return Part(0); }    // +432
   uint32_t replaced_texture_index() { return Part(1); }  // +436
@@ -2224,21 +2204,30 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
   draws::cars::PartGroup ours[2];
   uint32_t ours_count = 0;
   const uint32_t keys[2] = {G::group0_key_address(), G::group1_key_address()};
-  guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-  const PartDraws* const kept = KeptPartDraws(calls, record_frame, model, shape);
-  if (!kept) {
-    return std::nullopt;
-  }
+  // The groups' materials in kept vectors (game thread; vectors of their
+  // own should a guest call inside ever draw another shape this way).
+  static std::vector<PartMaterialDraw> kept[2];
+  static int users = 0;
+  struct Use {
+    Use() { ++users; }
+    ~Use() { --users; }
+  } use;
+  std::vector<PartMaterialDraw> nested[2];
+  std::vector<PartMaterialDraw>* materials = users == 1 ? kept : nested;
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
-    groups[g].materials = kept->groups[g];
-    if (!groups[g].materials.empty()) {
-      ours[ours_count++] = groups[g];
+    if (models::MaterialCount(model, shape, g) == 0) {
+      continue;
     }
+    guest::StoreU32(record_frame, frame);  // its back chain, as stwu
+    if (!PartMaterialDraws(calls, record_frame, model, shape, g, materials[g])) {
+      return std::nullopt;
+    }
+    groups[g].materials = materials[g];
+    ours[ours_count++] = groups[g];
   }
-  if (ours_count == 0 ||
-      !draws::cars::PartReady(model, shape, ours, ours_count, kept->serial)) {
+  if (ours_count == 0 || !draws::cars::PartReady(model, shape, ours, ours_count)) {
     return std::nullopt;
   }
   float object[36];
@@ -2450,12 +2439,14 @@ enum class TextureSource {
 // The model's words through ModelWords (read once a call: the part model's
 // +432 to +460 the first time past the first check, where the original
 // always reads +460); the record's through its bytes.
-// `replaced`: the record's first texture is the one the part replaces.
-TextureSource SourceWith(ModelWords& part, uint32_t pair, int32_t textures, int32_t category,
-                         bool replaced) {
+TextureSource SourceOf(ModelWords& part, const PlainRecord& rec) {
+  const uint32_t pair = rec.shared_pair();
+  const int32_t textures = int32_t(rec.texture_count());
   if ((part.texture_provider() == 0 || textures == 0) && pair == 0) {
     return TextureSource::kUntextured;
   }
+  const bool replaced = part.replacement_texture() != 0 &&
+                        rec.texture_index() == part.replaced_texture_index();
   if (pair != 0) {
     switch (pair) {
       case 1000:
@@ -2471,7 +2462,7 @@ TextureSource SourceWith(ModelWords& part, uint32_t pair, int32_t textures, int3
         return TextureSource::kNone;
     }
   }
-  switch (category) {
+  switch (int32_t(rec.category())) {
     case 3:
       return part.category3_texture() != 0 && textures == 1 ? TextureSource::kModel452
                                                             : TextureSource::kProvider;
@@ -2483,13 +2474,6 @@ TextureSource SourceWith(ModelWords& part, uint32_t pair, int32_t textures, int3
       }
       return replaced ? TextureSource::kFill460 : TextureSource::kProvider;
   }
-}
-
-TextureSource SourceOf(ModelWords& part, const PlainRecord& rec) {
-  return SourceWith(part, rec.shared_pair(), int32_t(rec.texture_count()),
-                    int32_t(rec.category()),
-                    part.replacement_texture() != 0 &&
-                        rec.texture_index() == part.replaced_texture_index());
 }
 
 // Whether sampler 6 is set (the environment texture and its states).
@@ -2915,107 +2899,6 @@ struct PartTexturesLeft {
   uint32_t textures[4] = {};
 };
 PartTexturesLeft g_part_textures_left;
-
-// The material's textures and environment now (`source` SourceOf's), into
-// `d` (its sets_sampler6 set).
-template <typename Slots>
-void MaterialTextures(const DrawCalls& calls, Slots& slots, ModelWords& words,
-                      const PlainRecord& rec, TextureSource source, uint32_t frame,
-                      PartMaterialDraw& d) {
-  const int32_t textures = int32_t(rec.texture_count());
-  // The textures as RecordMaterialTextures sets them (stages 0-3).
-  auto provider = [&](uint32_t k, uint32_t lr) {
-    return ProviderTexture(slots, words, rec, k, lr);
-  };
-  const uint32_t n = uint32_t(std::max(textures, 0));
-  switch (source) {
-    case TextureSource::kUntextured:
-      d.texture_count = 4;
-      break;
-    case TextureSource::kNone:
-      // Draws with the textures an earlier material left bound: the last
-      // car material's here (our draws keep no sampler state).
-      d.texture_count = g_part_textures_left.count;
-      std::copy(std::begin(g_part_textures_left.textures),
-                std::end(g_part_textures_left.textures), d.textures);
-      break;
-    case TextureSource::kModel444:
-      d.texture_count = 1;
-      d.textures[0] = words.vinyl_sheet();
-      break;
-    case TextureSource::kModel452:
-      d.texture_count = 1;
-      d.textures[0] = words.category3_texture();
-      break;
-    case TextureSource::kProvider1001:
-      d.texture_count = 1;
-      d.textures[0] = provider(0, 0x820D0250);
-      break;
-    case TextureSource::kProvider1003:
-      d.texture_count = 1;
-      d.textures[0] = provider(0, 0x820D0144);
-      break;
-    case TextureSource::kRenderTarget: {
-      const uint32_t args[1] = {0};
-      slots.Flush();
-      d.texture_count = 1;
-      d.textures[0] = calls.call(calls.user, kRenderTarget, args, 1, frame, 0x820CF814);
-      break;
-    }
-    case TextureSource::kTwo1002:
-      d.texture_count = 2;
-      d.textures[0] = provider(0, 0x820D017C);
-      d.textures[1] = words.vinyl_sheet();
-      break;
-    case TextureSource::kReplaced1003:
-      d.texture_count = n;
-      for (uint32_t k = 0; k < n; k++) {
-        d.textures[k] =
-            rec.At(rec.texture_index_address() + 4 * k) == words.replaced_texture_index()
-                ? words.replacement_texture()
-                : provider(k, 0x820D0058);
-      }
-      break;
-    case TextureSource::kFill456:
-      d.texture_count = n;
-      for (uint32_t k = 0; k < n; k++) {
-        d.textures[k] = words.override_texture();
-      }
-      break;
-    case TextureSource::kFill460:
-      d.texture_count = n;
-      for (uint32_t k = 0; k < n; k++) {
-        d.textures[k] = words.replacement_texture();
-      }
-      break;
-    case TextureSource::kProvider: {
-      uint32_t lr = 0x820CF71C;
-      switch (int32_t(rec.category())) {
-        case 0: lr = 0x820CFCA4; break;
-        case 3: lr = 0x820CF9AC; break;
-        case 5: lr = 0x820CF860; break;
-        default: break;
-      }
-      d.texture_count = n;
-      for (uint32_t k = 0; k < n; k++) {
-        d.textures[k] = provider(k, lr);
-      }
-      break;
-    }
-  }
-  g_part_textures_left.count = d.texture_count;
-  std::copy(std::begin(d.textures), std::end(d.textures), g_part_textures_left.textures);
-  if (d.sets_sampler6) {
-    uint32_t texture = G::sampler6_texture();
-    if (texture == 0) {
-      const uint32_t args[3] = {words.texture_provider(), rec.environment_arg_1(),
-                                rec.environment_arg_0()};
-      texture = slots.XprTexture(args, 0x820CFE74,
-                                 [&words] { return words.provider_vtable().xpr_texture_6(); });
-    }
-    d.environment = texture;
-  }
-}
 }  // namespace
 
 bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
@@ -3038,233 +2921,101 @@ bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, u
     if (textures > 4) {
       return false;
     }
+    // The textures as RecordMaterialTextures sets them (stages 0-3).
+    auto provider = [&](uint32_t k, uint32_t lr) {
+      return ProviderTexture(slots, words, rec, k, lr);
+    };
+    const uint32_t n = uint32_t(std::max(textures, 0));
+    switch (SourceOf(words, rec)) {
+      case TextureSource::kUntextured:
+        d.texture_count = 4;
+        break;
+      case TextureSource::kNone:
+        // Draws with the textures an earlier material left bound: the last
+        // car material's here (our draws keep no sampler state).
+        d.texture_count = g_part_textures_left.count;
+        std::copy(std::begin(g_part_textures_left.textures),
+                  std::end(g_part_textures_left.textures), d.textures);
+        break;
+      case TextureSource::kModel444:
+        d.texture_count = 1;
+        d.textures[0] = words.vinyl_sheet();
+        break;
+      case TextureSource::kModel452:
+        d.texture_count = 1;
+        d.textures[0] = words.category3_texture();
+        break;
+      case TextureSource::kProvider1001:
+        d.texture_count = 1;
+        d.textures[0] = provider(0, 0x820D0250);
+        break;
+      case TextureSource::kProvider1003:
+        d.texture_count = 1;
+        d.textures[0] = provider(0, 0x820D0144);
+        break;
+      case TextureSource::kRenderTarget: {
+        const uint32_t args[1] = {0};
+        slots.Flush();
+        d.texture_count = 1;
+        d.textures[0] = calls.call(calls.user, kRenderTarget, args, 1, frame, 0x820CF814);
+        break;
+      }
+      case TextureSource::kTwo1002:
+        d.texture_count = 2;
+        d.textures[0] = provider(0, 0x820D017C);
+        d.textures[1] = words.vinyl_sheet();
+        break;
+      case TextureSource::kReplaced1003:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] =
+              rec.At(rec.texture_index_address() + 4 * k) == words.replaced_texture_index()
+                  ? words.replacement_texture()
+                  : provider(k, 0x820D0058);
+        }
+        break;
+      case TextureSource::kFill456:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = words.override_texture();
+        }
+        break;
+      case TextureSource::kFill460:
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = words.replacement_texture();
+        }
+        break;
+      case TextureSource::kProvider: {
+        uint32_t lr = 0x820CF71C;
+        switch (int32_t(rec.category())) {
+          case 0: lr = 0x820CFCA4; break;
+          case 3: lr = 0x820CF9AC; break;
+          case 5: lr = 0x820CF860; break;
+          default: break;
+        }
+        d.texture_count = n;
+        for (uint32_t k = 0; k < n; k++) {
+          d.textures[k] = provider(k, lr);
+        }
+        break;
+      }
+    }
+    g_part_textures_left.count = d.texture_count;
+    std::copy(std::begin(d.textures), std::end(d.textures), g_part_textures_left.textures);
     d.sets_sampler6 = SetsSampler6(rec);
-    MaterialTextures(calls, slots, words, rec, SourceOf(words, rec), frame, d);
-  }
-  return true;
-}
-
-// --- The kept car draws (docs/draws.md, Kept car draws) ---
-//
-// A part's materials kept by model and shape: what a record holds from its
-// load on (its shader pair, alpha test, sampler states, category, the
-// indices into the float4 table) read once. What the game writes to the
-// records while the model is loaded is read again every call, some of it
-// changing between two draws of one frame (material_passes/: the colors and
-// c63-c66 by the paint, the alpha per draw, the cull mode, the blend mode,
-// the texture ids for the gauges' digits), with the float4 table's entries
-// (Model::Animate), the globals and the textures. Dropped when a model is
-// loaded or released (models::LoadSerial) or when the model's words differ.
-namespace {
-
-struct KeptPartMaterial {
-  TextureSource source[2];  // by whether the first texture is the replaced one
-  uint32_t blend_mode = 0;
-  uint32_t color[4] = {};   // the textures' float4 entries' addresses (0: none)
-};
-struct KeptPart {
-  PartDraws draws;
-  uint32_t head[7], part[8], float4_values;
-  std::vector<KeptPartMaterial> materials[2];
-};
-std::unordered_map<uint64_t, KeptPart, base::IntHash> g_kept_parts;
-uint32_t g_kept_parts_serial = 0;  // models::LoadSerial's when made
-int g_kept_parts_users = 0;
-
-struct KeptPartStats {
-  uint64_t kept = 0, made = 0, checks = 0, mismatches = 0;
-} g_kept_part_stats;
-
-// The part's kept draws made (all but what PatchPart sets); false as
-// PartMaterialDraws.
-bool MakePart(uint32_t model, uint32_t shape, ModelWords& words, KeptPart& k) {
-  static uint32_t next = 0;
-  k.draws.serial = ++next;
-  words.Head(k.head);
-  words.PartWords(k.part);
-  k.float4_values = words.float4_values();
-  const PlainShape sh(ShapeIn(words.shapes(), shape));
-  for (int32_t g = 0; g < 2; g++) {
-    k.draws.groups[g].clear();
-    k.materials[g].clear();
-    const int32_t count = CountIn(sh, g);
-    uint32_t material = count > 0 ? FirstIn(sh, g) : 0;
-    for (int32_t i = 0; i < count; i++, material += 512) {
-      const PlainRecord rec(material);
-      const int32_t textures = int32_t(rec.texture_count());
-      if (textures > 4) {
-        return false;
+    if (d.sets_sampler6) {
+      uint32_t texture = G::sampler6_texture();
+      if (texture == 0) {
+        const uint32_t args[3] = {words.texture_provider(), rec.environment_arg_1(),
+                                  rec.environment_arg_0()};
+        texture = slots.XprTexture(args, 0x820CFE74,
+                                   [&words] { return words.provider_vtable().xpr_texture_6(); });
       }
-      PartMaterialDraw& d = k.draws.groups[g].emplace_back();
-      d.record = material;
-      d.info = *PartMaterialInfo(model, material);
-      d.state = MaterialStateOf(words, rec);
-      d.sets_sampler6 = SetsSampler6(rec);
-      uint32_t thirds[4];
-      MaterialOffsets(words, rec, d.offsets, thirds);
-      KeptPartMaterial& m = k.materials[g].emplace_back();
-      for (int r = 0; r < 2; r++) {
-        m.source[r] = SourceWith(words, rec.shared_pair(), textures, int32_t(rec.category()),
-                                 r != 0);
-      }
-      m.blend_mode = rec.blend_mode();
-      for (int32_t j = 0; j < textures; j++) {
-        const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * uint32_t(j)));
-        if (index != -1) {
-          m.color[j] = (uint32_t(index) << 4) + words.float4_values();
-        }
-      }
+      d.environment = texture;
     }
   }
   return true;
-}
-
-// What can change since the last call, as PartMaterialDraws, PartMaterialInfo
-// and MaterialStateOf read it.
-void PatchPart(const DrawCalls& calls, uint32_t frame, ModelWords& words, KeptPart& k) {
-  ProviderSlots slots(calls, frame, [] {});
-  const uint32_t z_write = G::render_state_48_off() != 0 ? 0 : 1;
-  const bool swap = G::cull_swap() != 0;
-  for (int32_t g = 0; g < 2; g++) {
-    std::vector<PartMaterialDraw>& draws = k.draws.groups[g];
-    for (size_t i = 0; i < draws.size(); i++) {
-      PartMaterialDraw& d = draws[i];
-      KeptPartMaterial& m = k.materials[g][i];
-      const PlainRecord rec(d.record);
-      PartMaterialState& s = d.state;
-      uint32_t w[12];
-      rec.Words(0, 12, w);
-      std::copy(w, w + 4, s.c13);
-      std::copy(w + 4, w + 12, s.pixel + 8);
-      rec.Words(64, 8, s.pixel);
-      s.pixel[11] = CopiedFloat(s.pixel[6]);  // c65's w from c64's z
-      s.z_write = z_write;
-      const uint32_t cull = rec.cull_mode();
-      s.record_cull = cull;
-      s.cull = swap && (cull == 2 || cull == 6) ? cull ^ 4 : cull;
-      if (const uint32_t mode = rec.blend_mode(); mode != m.blend_mode) {
-        m.blend_mode = mode;
-        d.info.blend = guest::LoadU32((mode << 2) + G::car_blend_states_address());
-      }
-      for (uint32_t j = 0; j < 4; j++) {
-        if (m.color[j] != 0) {
-          uint32_t c[3];
-          LoadDataWords(m.color[j], 3, c);
-          d.offsets[2 * j] = CopiedFloat(c[0]);
-          d.offsets[2 * j + 1] = CopiedFloat(c[1]);
-          s.pixel[16 + j] = CopiedFloat(c[2]);
-        }
-      }
-      const bool replaced = words.replacement_texture() != 0 &&
-                            rec.texture_index() == words.replaced_texture_index();
-      MaterialTextures(calls, slots, words, rec, m.source[replaced], frame, d);
-    }
-  }
-}
-
-// --car_kept_draws_check: the part's draws read again the old way, compared
-// with the kept ones (`left`: the textures left before the part).
-void CheckPart(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
-               const KeptPart& k, const PartTexturesLeft& left) {
-  const PartTexturesLeft after = g_part_textures_left;
-  g_part_textures_left = left;
-  for (int32_t g = 0; g < 2; g++) {
-    std::vector<PartMaterialDraw> old;
-    PartMaterialDraws(calls, frame, model, shape, g, old);
-    const std::vector<PartMaterialDraw>& ours = k.draws.groups[g];
-    const char* what = old.size() != ours.size() ? "material count" : nullptr;
-    for (size_t i = 0; !what && i < old.size(); i++) {
-      PartMaterialDraw& o = old[i];
-      const PartMaterialDraw& n = ours[i];
-      PartMaterialStateAndOffsets(model, o.record, o.state, o.offsets);
-      const PartMaterialState &a = o.state, &b = n.state;
-      const auto same = [](const auto& x, const auto& y) {
-        return std::memcmp(&x, &y, sizeof(x)) == 0;
-      };
-      if (o.record != n.record) what = "record";
-      else if (o.info != n.info) what = "info";
-      else if (o.texture_count != n.texture_count || !same(o.textures, n.textures)) what = "textures";
-      else if (o.sets_sampler6 != n.sets_sampler6 || o.environment != n.environment) what = "environment";
-      else if (!same(o.offsets, n.offsets)) what = "offsets";
-      else if (!same(a.c13, b.c13)) what = "c13";
-      else if (!same(a.pixel, b.pixel)) what = "pixel constants";
-      else if (a.z_write != b.z_write || a.alpha_test != b.alpha_test ||
-               a.alpha_ref != b.alpha_ref || a.cull != b.cull || a.record_cull != b.record_cull)
-        what = "render states";
-      else if (!same(a.address_u, b.address_u) || !same(a.address_v, b.address_v)) what = "addressing";
-    }
-    g_kept_part_stats.checks++;
-    if (what && g_kept_part_stats.mismatches++ < 40) {
-      ITC_LOG_ERROR("car kept draws check: model {:08X} shape {} group {}: {} differs", model,
-                    shape, g, what);
-    }
-  }
-  g_part_textures_left = after;
-}
-
-const PartDraws* PartDrawsWith(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                               uint32_t shape, ModelWords& words) {
-  struct Use {
-    Use() { ++g_kept_parts_users; }
-    ~Use() { --g_kept_parts_users; }
-  } use;
-  // (Never cleared under a caller whose guest call got here.)
-  if (const uint32_t serial = models::LoadSerial();
-      serial != g_kept_parts_serial && g_kept_parts_users == 1) [[unlikely]] {
-    g_kept_parts.clear();
-    g_kept_parts_serial = serial;
-  }
-  KeptPart& k = g_kept_parts[uint64_t(model) << 32 | shape];
-  if (k.draws.serial == 0 || !ITC_FLAG(car_kept_draws) || !words.Same(k.head, k.part) ||
-      words.float4_values() != k.float4_values) [[unlikely]] {
-    g_kept_part_stats.made++;
-    if (!MakePart(model, shape, words, k)) {
-      k.draws.serial = 0;
-      return nullptr;
-    }
-  } else {
-    g_kept_part_stats.kept++;
-  }
-  const bool checking = ITC_FLAG(car_kept_draws_check);
-  const PartTexturesLeft left = checking ? g_part_textures_left : PartTexturesLeft{};
-  PatchPart(calls, frame, words, k);
-  if (checking) [[unlikely]] {
-    CheckPart(calls, frame, model, shape, k, left);
-  }
-  if (KeptPartStats& c = g_kept_part_stats; (c.kept + c.made) % 200000 == 1) {
-    ITC_LOG_INFO("car kept draws: {} parts from kept draws, {} made; {} groups checked, {} "
-                 "mismatches", c.kept, c.made, c.checks, c.mismatches);
-  }
-  return &k.draws;
-}
-
-}  // namespace
-
-const PartDraws* KeptPartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                               uint32_t shape) {
-  ModelWords words(model);
-  return PartDrawsWith(calls, frame, model, shape, words);
-}
-
-PartSeen VisiblePartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                          uint32_t view_projection, uint32_t world, uint32_t shape,
-                          float object[36], const PartDraws** draws) {
-  ModelWords words(model);
-  if (words.header() == 0) {
-    return PartSeen::kNotLoaded;
-  }
-  {
-    const ShapeMatrices mx = MatricesFor(world, view_projection);
-    if ((ShapeVisibleWith(words.shapes(), shape, mx) & 0xFF) == 0) {
-      return PartSeen::kHidden;
-    }
-    // ObjectValues' (the same product).
-    std::memcpy(object, &mx.product, 64);
-    std::memcpy(object + 16, mx.world, 64);
-  }
-  guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(object + 32));
-  *draws = PartDrawsWith(calls, frame, model, shape, words);
-  return *draws ? PartSeen::kSeen : PartSeen::kRefused;
 }
 
 }  // namespace scenery_lists

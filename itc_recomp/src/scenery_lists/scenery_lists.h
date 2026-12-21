@@ -310,7 +310,6 @@ struct PartMaterial {
   bool render_target = false;
   uint32_t textures = 0;
   uint32_t index_buffer = 0, primitive_type = 0, draw_count = 0;
-  bool operator==(const PartMaterial&) const = default;
 };
 std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record);
 struct PartShape {
@@ -375,32 +374,11 @@ struct PartMaterialDraw {
   uint32_t textures[4] = {};
   bool sets_sampler6 = false;
   uint32_t environment = 0;
-  // PartMaterialStateAndOffsets' (KeptPartDraws fills them; PartMaterialDraws
-  // doesn't).
-  PartMaterialState state;
-  uint32_t offsets[8] = {};
 };
 // Into `out` (cleared first, its memory kept); false where it can't
 // describe a material (`out` then partly filled).
 bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
                        int32_t group, std::vector<PartMaterialDraw>& out);
-// Both groups' materials with their states and offsets, kept by model and
-// shape (docs/draws.md, Kept car draws): what doesn't change while the model
-// is loaded read once, the rest patched each call. Null where
-// PartMaterialDraws is false. Good until the next call; game thread only.
-struct PartDraws {
-  uint32_t serial = 0;  // a new number each time made again
-  std::vector<PartMaterialDraw> groups[2];
-};
-const PartDraws* KeptPartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                               uint32_t shape);
-// Model::Draw's reads: the model loaded, the shape visible, its draws as
-// KeptPartDraws gives them and ObjectValues' `object`, the model's words
-// and the matrices' product taken once.
-enum class PartSeen { kNotLoaded, kHidden, kRefused, kSeen };
-PartSeen VisiblePartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                          uint32_t view_projection, uint32_t world, uint32_t shape,
-                          float object[36], const PartDraws** draws);
 
 // PointList::Draw's frame.
 constexpr uint32_t kPointListDrawFrame = 464;

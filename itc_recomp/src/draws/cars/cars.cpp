@@ -761,7 +761,7 @@ constexpr Head kHeads[] = {
     {269, kHead2},     {372, kHead1},    {374, kHead2},    {376, kHead56},   {378, kHead16_17},
     {382, kHead1},     {388, kHead1},    {490, kHead2},    {597, kHead56},   {603, kHead56},
 };
-KeyState FindStateAtKey(uint32_t key) {
+KeyState StateAtKey(uint32_t key) {
   KeyState out{0, 4, 0, 2};  // the frame's end: heads 2 (490) and 5 (597, 603)
   for (const Head& h : kHeads) {
     if (h.bucket >= key) {
@@ -775,26 +775,19 @@ KeyState FindStateAtKey(uint32_t key) {
   return out;
 }
 
-const KeyState& StateAtKey(uint32_t key) {
-  constexpr uint32_t kKeys = 605;  // past the last head's bucket all alike
-  static const std::array<KeyState, kKeys> states = [] {
-    std::array<KeyState, kKeys> a;
-    for (uint32_t k = 0; k < kKeys; k++) {
-      a[k] = FindStateAtKey(k);
-    }
-    return a;
-  }();
-  return states[std::min(key, kKeys - 1)];
-}
-
 // One draw of ours: its triangles in a mesh, its program, its material
 // (model, record) and what its recording set.
 struct OurDraw {
   int32_t group = 0;            // the shape's group (group 1 doesn't set 96)
   uint32_t mesh = 0, first_index = 0, index_count = 0;
   uint32_t index_mesh = 0;      // draws::Draw::index_mesh (0: the mesh's own)
-  const ProgramInfo* program = nullptr;
-  const scenery_lists::PartMaterialDraw* material = nullptr;
+  ProgramInfo program;
+  uint32_t model = 0, record = 0;
+  uint32_t textures[4] = {};
+  uint32_t environment = 0;
+  uint32_t classes[2] = {};
+  uint32_t blend = 0x00010001;  // render state 3's word (one, zero: opaque)
+  bool own_offsets = false;     // the material's c9-c12 offsets in its block
   bool depth = false;           // the depth pre-pass's: depth only, the record's cull
 };
 
@@ -811,10 +804,6 @@ std::vector<OurDraw> g_our_draws;
 // slots; slots 5-62 black with --scene_cars_draws_black), added unless the
 // last set holds the same.
 uint32_t LightsIndex(const float* lights, bool black) {
-  if (!black && !g_lights_sets.empty() &&
-      std::memcmp(g_lights_sets.back().slots, lights, sizeof(LightsSet::slots)) == 0) {
-    return uint32_t(g_lights_sets.size() - 1);
-  }
   LightsSet set;
   std::memcpy(set.slots, lights, sizeof(set.slots));
   if (black) {
@@ -843,12 +832,17 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
   const uint32_t list = draws::OpenList(draws::Target::kAny);
   draws::ReserveDraws(list, draws.size());
   using G = schema::SceneryListsGlobals;
-  const KeyState& at_key = StateAtKey(key);
+  const KeyState at_key = StateAtKey(key);
   for (size_t i = 0; i < draws.size(); i++) {
     const OurDraw& g = draws[i];
-    const ProgramInfo& program = *g.program;
-    const scenery_lists::PartMaterialDraw& from = *g.material;
-    const scenery_lists::PartMaterialState& m = from.state;
+    const ProgramInfo& program = g.program;
+    scenery_lists::PartMaterialState m;
+    uint32_t offsets[8] = {};
+    if (g.own_offsets) {
+      scenery_lists::PartMaterialStateAndOffsets(g.model, g.record, m, offsets);
+    } else {
+      m = scenery_lists::PartMaterialStateOf(g.model, g.record);
+    }
     // The material block.
     std::array<Vec4, material::kSlots> mat{};
     auto put = [&](uint32_t slot, const uint32_t* words) {
@@ -867,8 +861,10 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     const bool alpha_test = g.group == 0 ? m.alpha_test != 0 : at_key.alpha_test == 1;
     mat[material::kAlphaTest][0] = alpha_test ? float(at_key.alpha_func) : 7.0f;
     mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
-    put(material::kOffsets01, from.offsets);
-    put(material::kOffsets23, from.offsets + 4);
+    if (g.own_offsets) {
+      put(material::kOffsets01, offsets);
+      put(material::kOffsets23, offsets + 4);
+    }
     if (black) {
       mat[material::kMatColorVS] = {0, 0, 0, 1};
       mat[material::kMatAmbientDiffuse] = {0, 0, 0, 0};
@@ -887,9 +883,9 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     d.state.z_enable = 1;
     d.state.z_write = uint8_t(m.z_write != 0);
     d.state.z_func = kZFunc;
-    if (!g.depth) {
+    {
       // The blend table's word laid out as a blend control (as the course's).
-      const uint32_t b = from.info.blend;
+      const uint32_t b = g.blend;
       d.state.src_color = uint8_t(render::BlendFactor(b & 0x1F));
       d.state.color_op = uint8_t(render::BlendOp(b >> 5 & 7));
       d.state.dst_color = uint8_t(render::BlendFactor(b >> 8 & 0x1F));
@@ -932,10 +928,10 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     d.blocks[3] = material_block;
     // The environment: the material's own, else the one sampler 6 still
     // holds (the materials that don't set it draw with it).
-    if (from.environment && !g.depth) {
-      g_environment_left = from.environment;
+    if (g.environment && !g.depth) {
+      g_environment_left = g.environment;
     }
-    const uint32_t environment = from.environment     ? from.environment
+    const uint32_t environment = g.environment          ? g.environment
                                  : g_environment_left ? g_environment_left
                                                       : G::sampler6_texture();
     for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
@@ -949,8 +945,13 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
         x.mip_filter = uint32_t(at_key.mip_filter);
         x.address_u = m.address_u[stage];
         x.address_v = m.address_v[stage];
-        x.kind = draws::TextureKind::kGameTexture;
-        x.value = from.textures[stage];
+        if (stage >= 2 || !g.classes[stage]) {
+          x.kind = draws::TextureKind::kGameTexture;
+          x.value = g.textures[stage];
+        } else {
+          x.kind = draws::TextureKind::kLayerClass;
+          x.value = g.classes[stage];
+        }
       } else if (stage == 6) {
         // Sampler 6's states as the materials set them: Min/MagFilter 4
         // (anisotropic), MaxAnisotropy 3; MipFilter none and clamped
@@ -1047,7 +1048,6 @@ struct PartMesh {
   uint32_t declaration = 0;
   std::vector<PartMaterialMesh> materials;  // both groups', group 0's first
   uint32_t group0_count = 0;  // group 1's first in `materials`
-  uint32_t programs_serial = 0;  // PartReady's `serial` their programs were last found for
   // The packet (draws::PacketSerial) a shape not skinned was last found
   // current in: its other draws in the packet take it unchecked (a shape's
   // streams and records change only as a model loads or is released,
@@ -1406,17 +1406,12 @@ PartMesh& ReadyMesh(uint32_t model, uint32_t shape) {
 
 }  // namespace
 
-bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
-               uint32_t serial) {
+bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count) {
   g_ready.mesh = nullptr;
   PartMesh* mesh = PartMeshFor(model, shape);
   if (!mesh) {
     g_counts.no_mesh++;
     return false;
-  }
-  if (mesh->programs_serial == serial) [[likely]] {
-    g_ready = {model, shape, mesh};
-    return true;
   }
   for (uint32_t gi = 0; gi < count; gi++) {
     const size_t first = groups[gi].group == 1 ? mesh->group0_count : 0;
@@ -1443,7 +1438,6 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
       }
     }
   }
-  mesh->programs_serial = serial;
   g_ready = {model, shape, mesh};
   return true;
 }
@@ -1466,8 +1460,13 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = &range.program;  // PartReady found it (MaterialProgram)
-    d.material = &m;
+    d.program = range.program;  // PartReady found it (MaterialProgram)
+    d.model = model;
+    d.record = m.record;
+    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
+    d.environment = m.environment;
+    d.blend = m.info.blend;
+    d.own_offsets = true;
     d.group = group.group;
   }
   const uint32_t list = RecordList(group.key, lights, object, draws);
@@ -1496,8 +1495,12 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = &range.program;  // PartReady found it (MaterialProgram)
-    d.material = &m;
+    d.program = range.program;  // PartReady found it (MaterialProgram)
+    d.model = model;
+    d.record = m.record;
+    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
+    d.environment = m.environment;
+    d.own_offsets = true;
     d.depth = true;
   }
   return RecordList(group.key, lights, object, draws);

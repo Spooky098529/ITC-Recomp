@@ -131,9 +131,6 @@ after changing what the course's draws read: 0 mismatches means the
 patched fields cover what changed. It costs about what the old path did,
 so leave it off when measuring.
 
-`--car_kept_draws_check` does the same for the car parts' materials
-(`car kept draws check: ... differs`; counts every 200,000 parts).
-
 ## Logs to read
 
 Add these to a run (they need `--log_level=info`):

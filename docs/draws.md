@@ -279,27 +279,6 @@ differ. About 98% of course shapes in a race are drawn from kept draws.
 `--course_kept_draws_check` makes each kept shape the old way too and
 compares ([testing.md](testing.md)).
 
-### Kept car draws (`model_draws.cpp`, `KeptPart`)
-
-`car_draw::ModelDrawOurs` gets a part's visibility, matrices and both
-groups' materials from one call (`VisiblePartDraws`; the garage floor's
-`ModelDrawAsPart` uses `KeptPartDraws`). The materials are kept by model
-and shape. What a record holds from its load on is read once: the shader
-pair, alpha test, sampler addressing, category, texture count and float4
-indices. Read again every draw:
-
-- the colors (c13, c63-c66), cull mode, blend mode and texture ids, which
-  `material_passes/` writes while the model is loaded, some between two
-  draws of a frame (the alpha, the gauges' digits);
-- the float4 table's entries (offsets and thirds), the cull and Z write
-  globals, the textures and the environment.
-
-Dropped when any model is loaded or released (`models::LoadSerial`) or
-when the model's own words differ. `PartReady` looks the programs up once
-per `PartDraws::serial`. A new writer of any other record field must call
-`models::NextLoadSerial`. `--car_kept_draws=false` reads everything every
-draw; `--car_kept_draws_check` compares with the old way.
-
 `course_meshes::Queue` runs once per shape copy: at load on the loader
 thread, or when `OwnCopyOf` makes a copy. `Flush` runs per course draw
 (through `GroupMesh` and `MaterialMesh`) and at the hand-over; with
@@ -580,8 +559,6 @@ All three are in `itc.toml` (see [settings.md](settings.md)).
 | `--scene_shadows_log` | false | Shadow passes' draws logged every 300 frames |
 | `--scene_test_draw` | false | A moving colored quad in the main view through our path |
 | `--course_kept_draws` | true | Course shapes drawn from their kept draws, patched per pass (off: made from the game's records every pass) |
-| `--car_kept_draws` | true | Car parts' materials kept, the fields the game changes patched per draw |
-| `--car_kept_draws_check` | false | Each car part's materials also read the old way and compared; mismatches logged as errors |
 | `--course_kept_draws_check` | false | Each kept course shape also made the old way and compared; mismatches logged as errors |
 | `--scenery_batches_main` | true | Merging for the main passes (off: every material alone) |
 | `--scenery_batches_offset_pairs` | true | Merging for the +28 passes |

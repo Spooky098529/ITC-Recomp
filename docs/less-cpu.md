@@ -300,7 +300,7 @@ static part once (at load, or when the existing mesh or program check
 already sees a change) and patch the dynamic fields every pass
 unconditionally, without comparing.
 
-17. **Done (2026-12-21): a part's materials kept and patched per draw (`KeptPartDraws`, `docs/draws.md`, Kept car draws).** Less to win than the course: the paint, alpha, cull mode, blend mode and texture ids are written to the records between draws (`material_passes/`), so they're read every draw. Main thread, Linux, one attract profile each: the car draws' functions with the shared ones they call 19.6% to 16.6%, 2.24 to 2.20 Mcycles a frame; not profiled on compat. `--car_kept_draws_check`: 0 mismatches in 800,000 groups; digest and frame unchanged. The `draws::Draw`s themselves are still built per draw.
+17. Tried and dropped (2026-12-21, 5da0db96, reverted): a part's materials kept and only the fields the game changes patched per draw. The car draws' functions went from 19.6% to 16.6% of the main thread on Linux (one run each), and attract races matched (digest, frame, 0 mismatches against the old reads), but the user found it broken when changing paint in the garage. The cause wasn't found: that run's check logged no mismatch, so it's outside what the check compared, or the check missed it. Test the garage first if this is tried again.
     **Car materials: every material's state read again per draw, every pass
     (read in detail).** Medium; the cars are 8.9%, of it `MaterialStateOf`
     0.45%, car `RecordList` 0.74%. One path serves every car-shader model:
@@ -345,8 +345,7 @@ unconditionally, without comparing.
     The textures could be kept per material and asked again only when the
     provider's copy changes (`models::Provider`'s own generation, if it has
     one; not checked).
-18. **Mostly done (2026-12-21), with item 17: the material counts and the model's words read once a part, one matrix product for the visibility test and the object values. The part records' model and shape are still read through `OwnedWords` every pass.**
-    **Car parts: per-part words read again per pass (read in detail).**
+18. **Car parts: per-part words read again per pass (read in detail).**
     Low-medium; `models::BlockOf` 0.44% and `OwnedWords::Load` 0.48%.
     `ModelDrawOurs` calls `models::MaterialCount` twice a part
     (`models/model.cpp`: `BlockOf` → `ShapesOf`, a handle lookup for the
