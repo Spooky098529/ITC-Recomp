@@ -128,15 +128,18 @@ ps_3_0 guarantees (check a new one's count):
   also inside `[branch] if (inside)`: outside the light's view the taps
   aren't read.
 - The light loops of the cars and `vertex_color_world_ps_*`.
-- Not `lit_projected*_ps_*`'s light loop: unrolled too, they'd be about
-  550-670 slots.
+- `lit_projected*_ps_*`'s light loop, unrolled as it was, would be about
+  550-670 slots. Instead the four lights are worked out at once, one to a
+  component of float4s (`distance2`, `cosine`, `spot`, `strength`), and a
+  light that's off or whose cone misses the pixel is given 0 at the end.
 
 Counted from the bytecode (2026-12-21, instructions executed at most, every
-light reaching the pixel): `lit_projected_ps_0` 1,018 to 704,
-`lit_projected_bump_ps_6` 1,100 to 784, `car_ps_27` 969 to 489 (the largest
-in slots, 489), `car_ps_10` 443 to 295. Not timed on an SM3 GPU. The frame
-at tick 300 under wined3d is the same as before (no pixel off by more than
-1/255).
+light reaching the pixel): `lit_projected_ps_0` 1,018 to 397,
+`lit_projected_bump_ps_6` 1,100 to 420, `car_ps_27` 969 to 489 (the largest
+in slots, 489), `car_ps_10` 443 to 295. Not timed on an SM3 GPU. The frames
+at ticks 300 (wined3d) and 600 (DXVK) are the same as before, and the
+compiled shaders, old and new, run on random pixels in a small bytecode
+interpreter, gave the same colors but for rounding.
 
 No shader uses half precision (`half`, `_pp`), which GeForce 6/7 gain from.
 
