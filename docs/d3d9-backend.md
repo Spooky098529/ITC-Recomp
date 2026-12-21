@@ -5,7 +5,10 @@
 shader model 3 GPUs (GeForce 6/7, Radeon X1000). It's Windows only and works
 on the `d3d9-experimental` branch. It's chosen with `--renderer=d3d9` (or
 `renderer = "d3d9"` in `itc.toml`), like `"d3d11"`, and never chosen
-automatically, never as a fallback.
+automatically, never as a fallback. The 32-bit Windows XP build
+(`win-x86-cross-release`, `build-windows-xp.yml`; `docs/windows.md`, "The
+32-bit build") has no other backend: its `itc.toml` sets `renderer = "d3d9"`
+and its itcconfig offers Direct3D 9 alone.
 
 The game code and `gpu::Backend`'s interface are unchanged: the backend
 implements the same interface as the Vulkan and D3D11 backends. Its shaders
@@ -56,9 +59,14 @@ every site that sets `hlsl` picks the SM3 table when `ShaderModel3()` is true:
 
 The SM3 tables line up with the D3D11 tables index for index.
 
-Shaders are compiled by `D3DCompile` (`d3dcompiler_47.dll`, loaded at start)
-as `vs_3_0` and `ps_3_0` at their first use. They're kept on disk in
-`cache/d3d9_shaders/<hash>.bin`, so later runs skip the compile.
+Nothing is compiled at run time: `CreateShader` takes each shader's
+`vs_3_0`/`ps_3_0` bytecode from `native/d3d9_shaders/sm3_bytecode.h`,
+compiled ahead of time by `tools/d3d9_bytecode.py` and keyed by an FNV-1a
+hash of the HLSL. A shader edited since the tool last ran isn't found: the
+log warns ("not in the embedded set") and only then is the compiler loaded
+(`d3dcompiler_47`, or `d3dcompiler_43` in the XP build) and the shader
+compiled and kept in `cache/d3d9_shaders/<hash>.bin`. Details in
+`docs/d3d9-shaders.md`, "Embedded bytecode".
 
 ## What Direct3D 9 lacks, and how the backend copes
 
