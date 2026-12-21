@@ -14,7 +14,7 @@ Uses AI assistance (Claude Code).
 - **Unlocked FPS** The game's engine has been reworked to support framerates above 30fps
 - **Broad Hardware Support** Runs on PCs from around 2006 and up (Windows Vista
   and Direct3D 10-class GPUs included) + ARM
-  - Windows XP and Directx 9 support currently [WIP](https://github.com/Spooky098529/ITC-Recomp/releases/tag/experimental-xp-support)
+  - Windows XP and DirectX 9 support currently [WIP](https://github.com/Spooky098529/ITC-Recomp/releases/tag/experimental-xp-support)
   
 
 ## Requirements
