@@ -76,6 +76,7 @@ struct ImageObject {
   ComPtr<IDirect3DCubeTexture9> cube;
   ComPtr<IDirect3DVolumeTexture9> volume;
   IDirect3DBaseTexture9* base = nullptr;  // whichever of them
+  bool filterable = false;  // the GPU can filter `format` (kept: asked at every draw)
   // Level 0 as a target (a render target texture's, a depth texture's or a
   // surface of its own).
   ComPtr<IDirect3DSurface9> surface;
@@ -97,10 +98,11 @@ struct ViewObject {
 
 struct BufferObject {
   BufferDesc desc;
-  // Every buffer's bytes, ours: host-visible memory is what Mapped gives;
+  // The buffer's bytes, ours: host-visible memory is what Mapped gives;
   // a GPU buffer's are copied into its D3D9 buffers, made at their first use
   // as vertices or as 16- or 32-bit indices (D3D9 types an index buffer at
-  // creation).
+  // creation), and freed then unless it's a constant buffer (KeepsOwnCopy;
+  // a later D3D9 buffer is filled from an earlier one).
   std::unique_ptr<uint8_t[]> memory;
   uint32_t ranges[4] = {};  // DescribeConstants
   ComPtr<IDirect3DVertexBuffer9> vertices;
@@ -199,6 +201,9 @@ class Backend final : public gpu::Backend {
   uint64_t MemorySize(const Buffer* buffer) const override {
     return reinterpret_cast<const BufferObject*>(buffer)->desc.size;
   }
+  // --log_memory_use: what D3D9 keeps in system memory beside the GPU's
+  // copy (managed textures and buffers) and the buffers' own copies.
+  std::string DescribeMemoryBudget() override;
   void UploadImage(Buffer* staging, Image* image, const ImageUpload* regions,
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
@@ -325,6 +330,13 @@ class Backend final : public gpu::Backend {
   void SetState(D3DRENDERSTATETYPE state, DWORD value);
   void SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE state, DWORD value);
   void SetTexture(DWORD stage, IDirect3DBaseTexture9* texture);
+  void SetStream(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride);
+  void SetIndexBuffer(IDirect3DIndexBuffer9* buffer);
+  void SetDeviceViewport(const D3DVIEWPORT9& viewport);
+  void SetDeviceScissor(const RECT& scissor);
+  // SetRenderTarget, which also puts the device's viewport and scissor at
+  // the whole target (their shadows forgotten).
+  void SetColorTarget(IDirect3DSurface9* surface);
   void ForgetState();
   void ApplyTargets();
   void ApplyViewportAndScissor();
@@ -333,7 +345,11 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void ApplyTextureSet(const TextureSetObject* set, bool vertex_stage, const ShaderObject* shader);
   void UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data, uint32_t bytes);
+  void SetDrawIdConstant();
   void SetTextureSizes(const ShaderObject* shader, const TextureSetObject* set);
+  static bool KeepsOwnCopy(const BufferObject& b);
+  void DropOwnCopy(BufferObject& b);
+  bool FillFrom(BufferObject& b, void* out);
   IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b);
   IDirect3DIndexBuffer9* IndexBufferOf(BufferObject& b, bool index_32bit);
   void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
@@ -441,6 +457,17 @@ class Backend final : public gpu::Backend {
   IDirect3DVertexDeclaration9* bound_declaration_ = nullptr;
   IDirect3DSurface9* bound_color_ = nullptr;
   IDirect3DSurface9* bound_depth_ = nullptr;
+  // Streams, indices, viewport and scissor as last set, so a set that
+  // repeats them is skipped (a call through the runtime each otherwise).
+  struct StreamBinding {
+    IDirect3DVertexBuffer9* buffer = nullptr;
+    UINT offset = 0, stride = 0;
+  };
+  StreamBinding bound_streams_[16];
+  IDirect3DIndexBuffer9* bound_indices_ = nullptr;
+  D3DVIEWPORT9 bound_viewport_{};
+  RECT bound_scissor_{};
+  bool viewport_known_ = false, scissor_known_ = false;
   // The draw ID pass's id (SetDrawId), set as a pixel constant at each draw
   // of an ID pipeline.
   float draw_id_ = 0.0f;
@@ -460,8 +487,9 @@ class Backend final : public gpu::Backend {
   // (gamma_source_ is made by CreateImage and released by DestroyImage, so
   // it's in images_ and remade on a reset like any image.)
   std::vector<uint8_t> constant_scratch_;
-  // What the renderer put in each stage's float constants (the own passes
-  // overwrite pixel c0 onward: put back after).
+  // What each stage's float constants hold on the device (the shadows):
+  // uploads send only the registers that differ. The own passes overwrite
+  // pixel c0 onward and put them back after.
   float vertex_constants_[256][4] = {};
   float pixel_constants_[256][4] = {};
   uint32_t own_constants_used_ = 0;  // pixel registers an own pass overwrote
@@ -472,10 +500,17 @@ class Backend final : public gpu::Backend {
   IDirect3DSurface9* DummyTarget(uint32_t width, uint32_t height);
 
   struct Counts {
-    uint64_t draws = 0, own_draws = 0, constant_uploads = 0, swizzle_refreshes = 0;
+    uint64_t draws = 0, own_draws = 0, constant_uploads = 0, constant_registers = 0;
+    uint64_t swizzle_refreshes = 0;
     uint64_t texture_sets = 0;
     uint32_t frames = 0;
   } counts_;
+  // --log_memory_use (DescribeMemoryBudget): buffers' bytes, ours (buffers,
+  // buffer_bytes: those that still have their own copy) and D3D9's.
+  struct MemoryCounts {
+    uint64_t buffers = 0, buffer_bytes = 0, host_visible_bytes = 0;
+    uint64_t vertex_buffers = 0, vertex_bytes = 0, index_buffers = 0, index_bytes = 0;
+  } memory_;
   std::unordered_set<std::string> warned_;
   // Logs `message` once (a warning).
   void WarnOnce(const std::string& message);

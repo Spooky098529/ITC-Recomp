@@ -1079,8 +1079,8 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
   groups.thirds.assign(count, {});
   groups.layers.assign(count, {});
   // (No words written once the copies are the GPU's: drawn alone.)
-  if (!shape.copy || (shape.copies && shape.copies->frozen) ||
-      m.texture_provider() == 0 ||
+  if (!native::TextureLayers_Merging() || !shape.copy ||
+      (shape.copies && shape.copies->frozen) || m.texture_provider() == 0 ||
       m.vtable().draw_hook() != kEmptyFunction) {
     return;
   }

@@ -20,6 +20,12 @@ namespace native {
 // material whose texture gets no class isn't merged: it draws alone with its
 // own texture (scenery_lists/model_draws.cpp).
 uint32_t TextureLayers_Acquire(uint32_t texture, uint32_t& layer);
+
+// Whether the course's materials are merged at all: not with the Direct3D 9
+// renderer (the renderer setting), which has no texture arrays. Then every
+// material draws alone, no groups are made, and the course's meshes have no
+// group index regions and no layer words (draws/course_meshes.h). Any thread.
+bool TextureLayers_Merging();
 void TextureLayers_Release(uint32_t texture);
 
 // The layers an array may have (the backend's MaxArrayLayers: 2048 at

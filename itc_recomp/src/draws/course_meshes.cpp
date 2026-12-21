@@ -15,6 +15,7 @@
 #include "draws/course.h"
 #include "draws/draws.h"
 #include "guest.h"
+#include "native/texture_layers.h"
 
 ITC_FLAG_DECLARE(bool, log_memory_use);
 
@@ -128,6 +129,12 @@ bool Enabled() {
   return course_draws::Enabled();
 }
 
+// A vertex's bytes in our meshes: its base, then its layer words when the
+// course is merged (none with Direct3D 9: native::TextureLayers_Merging).
+uint32_t VertexBytes() {
+  return native::TextureLayers_Merging() ? V::kBytes : V::kBaseStride;
+}
+
 bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t stream_count,
                      uint32_t count, std::vector<uint8_t>& out) {
   if (!declaration || stream_count == 0 || stream_count > 3) {
@@ -199,8 +206,8 @@ bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t str
   if (!position.present) {
     return false;
   }
-  // The bases, then the words region (left zero).
-  out.assign(size_t(count) * V::kBytes, 0);
+  // The bases, then the words region (left zero; none without merging).
+  out.assign(size_t(count) * VertexBytes(), 0);
   auto at = [&](const Element& el, uint32_t v) {
     const Stream& s = streams[el.stream];
     return s.bytes + size_t(v) * s.stride + el.offset;
@@ -304,14 +311,18 @@ void detail::FlushPending() {
     if (m.released || released.contains(&m)) {
       continue;
     }
-    m.vertex_count = uint32_t(p.vertices.size() / V::kBytes);
-    m.mesh = draws::MakeMesh(p.vertices, V::kBaseStride, p.indices, V::WordsAt(m.vertex_count));
+    m.vertex_count = uint32_t(p.vertices.size() / VertexBytes());
+    m.mesh = draws::MakeMesh(p.vertices, V::kBaseStride, p.indices,
+                             native::TextureLayers_Merging() ? V::WordsAt(m.vertex_count) : 0);
     p.vertices = {};  // the packet holds them now
   }
 }
 
 void WriteLayers(ShapeMesh& mesh, uint32_t first, uint32_t count, const uint32_t layers[2],
                  const uint32_t offsets[8]) {
+  if (!native::TextureLayers_Merging()) {
+    return;  // no words region (no groups are made either)
+  }
   Flush();
   if (!mesh.mesh || count == 0 || first >= mesh.vertex_count ||
       count > mesh.vertex_count - first) {

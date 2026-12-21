@@ -514,8 +514,12 @@ void Build(uint32_t model) {
         s.materials[j].mesh_first = uint32_t(indices.size());
         indices.insert(indices.end(), c.triangles[j].begin(), c.triangles[j].end());
       }
+      // The segments' regions for their groups (none without merging).
       for (auto& pass_shapes : plan.shapes) {
         for (scenery_batches::Segment& g : pass_shapes[i].segments) {
+          if (!native::TextureLayers_Merging()) {
+            break;
+          }
           g.mesh_first = uint32_t(indices.size());
           indices.insert(indices.end(), g.indices.begin(), g.indices.end());
         }

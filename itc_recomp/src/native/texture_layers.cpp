@@ -2,6 +2,7 @@
 
 #include "native/texture_layers.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "guest.h"
 
@@ -11,6 +12,8 @@
 #include <map>
 #include <mutex>
 #include <unordered_map>
+
+ITC_FLAG_DECLARE(std::string, renderer);
 
 namespace native {
 
@@ -38,6 +41,17 @@ std::unordered_map<uint32_t, Use> g_uses;  // by texture object
 std::atomic<uint32_t> g_max_layers{0};      // 0: no cap
 
 }  // namespace
+
+bool TextureLayers_Merging() {
+#if defined(ITC_WIN_X86)
+  return false;  // the 32-bit build has only Direct3D 9
+#elif defined(_WIN32)
+  static const bool merging = ITC_FLAG(renderer) != "d3d9";
+  return merging;
+#else
+  return true;
+#endif
+}
 
 uint32_t TextureLayers_Acquire(uint32_t texture, uint32_t& layer) {
   if (texture == 0) {

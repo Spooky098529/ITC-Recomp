@@ -181,6 +181,10 @@ draws are **always merged**. No player setting controls this (the old
    written, so a segment can only lose its groups and draw its materials
    alone.
 
+With Direct3D 9 nothing is merged (no texture arrays): no groups are made,
+and the meshes have neither the segments' regions nor the words region
+([d3d9-backend.md](d3d9-backend.md), "What Direct3D 9 lacks").
+
 Each group is **one draw**: its program, its material block (block 3,
 sent again only when its bytes change), and its stage 0 and 1 textures as
 `TextureKind::kLayerClass`, sampled at the vertex's layers. A material

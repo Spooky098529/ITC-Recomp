@@ -646,7 +646,8 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
         p->pixel = backend_.CreateShader(ps);
         p->textures = ps.textures;
         p->samplers = ps.samplers;
-        p->split_vertices = true;  // scene_programs::Describe's two bindings
+        // scene_programs::Describe's two bindings (one without merging).
+        p->split_vertices = vs.bindings.size() > 1;
         const draws::course::TextureStages t = draws::course::TexturesOf(draw.course);
         for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
           p->stages[i] = i < t.count ? t.stages[i] : uint8_t(i);

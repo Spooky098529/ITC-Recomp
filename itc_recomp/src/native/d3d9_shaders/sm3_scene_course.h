@@ -189,10 +189,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -343,51 +350,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = 1.0f.xxx;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -550,10 +551,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -704,51 +712,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = 1.0f.xxx;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -911,10 +913,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1065,51 +1074,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -1273,10 +1276,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1427,51 +1437,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -1634,10 +1638,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1788,51 +1799,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _635;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _635 = 1.0f;
-        }
-        else
-        {
-            _635 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _635;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -1993,10 +1998,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -2147,51 +2159,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -2355,10 +2361,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -2509,51 +2522,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 highlight = 0.0f.xxx;
     float3 specular_color = _379_material_slots[4].xyz;
-    float _632;
-    for (int i_1 = 0; i_1 < 4; i_1++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _149_light_slots[42 + i_1];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _149_light_slots[3 + i_1].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _149_light_slots[11 + i_1].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _149_light_slots[27 + i_1];
-        float cosine = dot(direction, _149_light_slots[19 + i_1].xyz);
-        if (cosine > cone.x)
-        {
-            _632 = 1.0f;
-        }
-        else
-        {
-            _632 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _632;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float param_2 = spot;
-        float param_3 = attenuation;
-        float param_4 = product(param_2, param_3);
-        float param_5 = through[i_1];
-        float strength = product(param_4, param_5);
-        float3 param_6 = light_color.xyz;
-        float param_7 = max(dot(normal, direction), 0.0f);
-        float3 param_8 = product(param_6, param_7);
-        float param_9 = strength;
-        diffuse += product(param_8, param_9);
-        float power = exp2(30.0f * log2(max(dot(reflection, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_10 = _149_light_slots[50 + i_1].xyz * specular_color;
-        float param_11 = power;
-        float3 param_12 = product(param_10, param_11);
-        float param_13 = strength;
-        highlight += product(param_12, param_13);
+        float3 to_light = _149_light_slots[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _149_light_slots[19 + light].xyz);
+        facing[light] = dot(to_light, normal);
+        mirrored[light] = dot(to_light, reflection);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _149_light_slots[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _149_light_slots[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_149_light_slots[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(through[0], through[1], through[2], through[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _149_light_slots[42 + light_2].xyz * diffuse_by[light_2];
+        highlight += _149_light_slots[50 + light_2].xyz * specular_by[light_2];
+    }
+    highlight *= specular_color;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_scale = _379_material_slots[5].xy;
     float4 base = tex2D(tx0, uv0);
@@ -2643,7 +2650,6 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -2661,7 +2667,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -2713,17 +2718,9 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    bool alone = _204_material_slots[9].x != 0.0f;
-    float4 _212;
-    if (alone)
-    {
-        _212 = _204_material_slots[8];
-    }
-    else
-    {
-        _212 = in_offsets01;
-    }
-    float4 offsets = _212;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _204_material_slots[8];
     float2 _229 = in_uv0 + offsets.xy;
     v_uv.x = _229.x;
     v_uv.y = _229.y;
@@ -2748,7 +2745,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -2784,7 +2780,6 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float4 v_color;
@@ -2800,7 +2795,6 @@ struct SPIRV_Cross_Input
     float4 in_tangent : TEXCOORD2;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -2852,17 +2846,9 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    bool alone = _204_material_slots[9].x != 0.0f;
-    float4 _212;
-    if (alone)
-    {
-        _212 = _204_material_slots[8];
-    }
-    else
-    {
-        _212 = in_offsets01;
-    }
-    float4 offsets = _212;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _204_material_slots[8];
     float2 _229 = in_uv0 + offsets.xy;
     v_uv.x = _229.x;
     v_uv.y = _229.y;
@@ -2886,7 +2872,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
@@ -2993,12 +2978,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -3194,54 +3186,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = 1.0f.xxx;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -3386,12 +3369,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -3587,54 +3577,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = 1.0f.xxx;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -3779,12 +3760,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -3980,54 +3968,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -4173,12 +4152,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -4374,54 +4360,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -4566,12 +4543,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -4767,54 +4751,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -4957,12 +4932,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -5158,54 +5140,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -5351,12 +5324,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -5552,54 +5532,45 @@ void frag_main()
     float3 diffuse = 0.0f.xxx;
     float3 specular = 0.0f.xxx;
     float3 material_specular = _374_scene_material[4].xyz;
-    float _622;
-    for (int i = 0; i < 4; i++)
+    // The four lights at once, a component each: ps_3_0 has no indexed
+    // constants, so a loop kept as one is chains of compares, and one light at
+    // a time unrolled doesn't fit in 512 slots (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, mirrored, falloff, spot;
+    [unroll]
+    for (int light = 0; light < 4; light++)
     {
-        float4 light_color = _143_scene_lights[42 + i];
-        if (light_color.w <= 0.5f)
-        {
-            continue;
-        }
-        float3 to_light = _143_scene_lights[3 + i].xyz - v_world;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = _143_scene_lights[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = _143_scene_lights[27 + i];
-        float cosine = dot(direction, _143_scene_lights[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _622 = 1.0f;
-        }
-        else
-        {
-            _622 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _622;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float through = 1.0f;
-        if (projected)
-        {
-            through = ((i == 0) ? light_shadow : 1.0f) * light_masks[i];
-        }
-        float param_11 = spot * attenuation;
-        float param_12 = through;
-        float strength = product(param_11, param_12);
-        float3 param_13 = light_color.xyz;
-        float param_14 = max(dot(n, direction), 0.0f);
-        float3 param_15 = scaled(param_13, param_14);
-        float param_16 = strength;
-        diffuse += scaled(param_15, param_16);
-        float highlight = exp2(30.0f * log2(max(dot(reflected, direction), 9.9999997473787516355514526367188e-06f)));
-        float3 param_17 = _143_scene_lights[50 + i].xyz * material_specular;
-        float param_18 = highlight;
-        float3 param_19 = scaled(param_17, param_18);
-        float param_20 = strength;
-        specular += scaled(param_19, param_20);
+        float3 to_light = _143_scene_lights[3 + light].xyz - v_world;
+        distance2[light] = dot(to_light, to_light);
+        cosine[light] = dot(to_light, _143_scene_lights[19 + light].xyz);
+        facing[light] = dot(to_light, n);
+        mirrored[light] = dot(to_light, reflected);
     }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int light_1 = 0; light_1 < 4; light_1++)
+    {
+        float3 terms = _143_scene_lights[11 + light_1].xyz;
+        falloff[light_1] = ((terms.x * distance2[light_1]) + (terms.y * away[light_1])) + terms.z;
+        float4 cone = _143_scene_lights[27 + light_1];
+        float inside_cone = (cosine[light_1] > cone.x) ? 1.0f : ((cosine[light_1] - cone.y) * cone.z);
+        spot[light_1] = (_143_scene_lights[42 + light_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 attenuation = min(1.0f / falloff, 1.0e10f.xxxx);
+    float4 strength = (spot * attenuation) * float4(light_shadow * light_masks[0], light_masks[1], light_masks[2], light_masks[3]);
+    float4 power = exp2(30.0f * log2(max(mirrored * inverse, 9.9999997473787516355514526367188e-06f.xxxx)));
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 diffuse_by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float4 specular_by = (spot > 0.0f.xxxx) ? (power * strength) : 0.0f.xxxx;
+    [unroll]
+    for (int light_2 = 0; light_2 < 4; light_2++)
+    {
+        diffuse += _143_scene_lights[42 + light_2].xyz * diffuse_by[light_2];
+        specular += _143_scene_lights[50 + light_2].xyz * specular_by[light_2];
+    }
+    specular *= material_specular;
     float3 shade = v_color.xyz + diffuse;
     float2 tex_alpha = _374_scene_material[5].xy;
     float4 base = tex2D(tx0, v_uv.xy);
@@ -5672,7 +5643,6 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -5689,7 +5659,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -5717,17 +5686,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    bool alone = _153_scene_material[9].x != 0.0f;
-    float4 _161;
-    if (alone)
-    {
-        _161 = _153_scene_material[8];
-    }
-    else
-    {
-        _161 = in_offsets01;
-    }
-    float4 offsets = _161;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _153_scene_material[8];
     float2 _178 = in_uv0 + offsets.xy;
     v_uv.x = _178.x;
     v_uv.y = _178.y;
@@ -5748,7 +5709,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -5781,7 +5741,6 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float4 v_color;
@@ -5796,7 +5755,6 @@ struct SPIRV_Cross_Input
     float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -5824,17 +5782,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    bool alone = _153_scene_material[9].x != 0.0f;
-    float4 _161;
-    if (alone)
-    {
-        _161 = _153_scene_material[8];
-    }
-    else
-    {
-        _161 = in_offsets01;
-    }
-    float4 offsets = _161;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _153_scene_material[8];
     float2 _178 = in_uv0 + offsets.xy;
     v_uv.x = _178.x;
     v_uv.y = _178.y;
@@ -5854,7 +5804,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
@@ -6955,7 +6904,6 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
-static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -6966,7 +6914,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -6982,17 +6929,9 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    bool alone = _95_material_slots[9].x != 0.0f;
-    float4 _109;
-    if (alone)
-    {
-        _109 = _95_material_slots[8];
-    }
-    else
-    {
-        _109 = in_offsets01;
-    }
-    float4 offsets = _109;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _95_material_slots[8];
     float2 _126 = in_uv0 + offsets.xy;
     out_uv.x = _126.x;
     out_uv.y = _126.y;
@@ -7006,7 +6945,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     vert_main();
@@ -7030,7 +6968,6 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
-static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
 
@@ -7039,7 +6976,6 @@ struct SPIRV_Cross_Input
     float4 in_position : TEXCOORD0;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -7055,17 +6991,9 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    bool alone = _95_material_slots[9].x != 0.0f;
-    float4 _109;
-    if (alone)
-    {
-        _109 = _95_material_slots[8];
-    }
-    else
-    {
-        _109 = in_offsets01;
-    }
-    float4 offsets = _109;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _95_material_slots[8];
     float2 _126 = in_uv0 + offsets.xy;
     out_uv.x = _126.x;
     out_uv.y = _126.y;
@@ -7078,7 +7006,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     vert_main();
     gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
@@ -7437,6 +7364,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -7633,6 +7561,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8557,6 +8486,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8753,6 +8683,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8948,6 +8879,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -9096,7 +9028,6 @@ static float4 in_position;
 static float3 out_world_position;
 static float3 out_normal;
 static float4 in_normal;
-static float4 in_offsets;
 static float4 out_uvs;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -9110,7 +9041,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -9129,17 +9059,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_world_position = in_position.xyz;
     out_normal = in_normal.xyz;
-    bool alone = material_block_slots[9].x != 0.0f;
-    float4 _106;
-    if (alone)
-    {
-        _106 = material_block_slots[8];
-    }
-    else
-    {
-        _106 = in_offsets;
-    }
-    float4 offsets = _106;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = material_block_slots[8];
     out_uvs = float4(in_uv0 + offsets.xy, in_uv1 + offsets.zw);
     out_color = in_color * material_block_slots[0];
     gl_Position.y = -gl_Position.y;
@@ -9149,7 +9071,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets = stage_input.in_offsets;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -9177,7 +9098,6 @@ static float4 in_position;
 static float3 out_world_position;
 static float3 out_normal;
 static float4 in_normal;
-static float4 in_offsets;
 static float4 out_uvs;
 static float2 in_uv0;
 static float4 out_color;
@@ -9189,7 +9109,6 @@ struct SPIRV_Cross_Input
     float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -9208,17 +9127,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_world_position = in_position.xyz;
     out_normal = in_normal.xyz;
-    bool alone = material_block_slots[9].x != 0.0f;
-    float4 _106;
-    if (alone)
-    {
-        _106 = material_block_slots[8];
-    }
-    else
-    {
-        _106 = in_offsets;
-    }
-    float4 offsets = _106;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = material_block_slots[8];
     out_uvs = float4(in_uv0 + offsets.xy, 0.0f, 0.0f);
     out_color = in_color * material_block_slots[0];
     gl_Position.y = -gl_Position.y;
@@ -9228,7 +9139,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets = stage_input.in_offsets;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();

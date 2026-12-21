@@ -5,7 +5,10 @@
 shader model 3 GPUs (GeForce 6/7, Radeon X1000). It's Windows only and works
 on the `d3d9-experimental` branch. It's chosen with `--renderer=d3d9` (or
 `renderer = "d3d9"` in `itc.toml`), like `"d3d11"`, and never chosen
-automatically, never as a fallback.
+automatically, never as a fallback. The 32-bit Windows XP build
+(`win-x86-cross-release`, `build-windows-xp.yml`; `docs/windows.md`, "The
+32-bit build") has no other backend: its `itc.toml` sets `renderer = "d3d9"`
+and its itcconfig offers Direct3D 9 alone.
 
 The game code and `gpu::Backend`'s interface are unchanged: the backend
 implements the same interface as the Vulkan and D3D11 backends. Its shaders
@@ -15,7 +18,8 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 ## Status (2026-12-21)
 
 Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
-(see "Step 6" below). Until then the backend keeps one sample.
+(see "Step 6" below; repeated constant uploads and other repeated sets are skipped now). Until
+then the backend keeps one sample.
 
 | Step | What | State |
 |---|---|---|
@@ -26,7 +30,7 @@ Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
-| 6 | Performance | **Not done** |
+| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone stay (atlases ruled out) |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -56,18 +60,29 @@ every site that sets `hlsl` picks the SM3 table when `ShaderModel3()` is true:
 
 The SM3 tables line up with the D3D11 tables index for index.
 
-Shaders are compiled by `D3DCompile` (`d3dcompiler_47.dll`, loaded at start)
-as `vs_3_0` and `ps_3_0` at their first use. They're kept on disk in
-`cache/d3d9_shaders/<hash>.bin`, so later runs skip the compile.
+Nothing is compiled at run time: `CreateShader` takes each shader's
+`vs_3_0`/`ps_3_0` bytecode from `native/d3d9_shaders/sm3_bytecode.h`,
+compiled ahead of time by `tools/d3d9_bytecode.py` and keyed by an FNV-1a
+hash of the HLSL. A shader edited since the tool last ran isn't found: the
+log warns ("not in the embedded set") and only then is the compiler loaded
+(`d3dcompiler_47`, or `d3dcompiler_43` in the XP build) and the shader
+compiled and kept in `cache/d3d9_shaders/<hash>.bin`. Details in
+`docs/d3d9-shaders.md`, "Embedded bytecode".
 
 ## What Direct3D 9 lacks, and how the backend copes
 
-- **Texture arrays**: none. `MaxArrayLayers()` returns 1, so
-  `LayerArrays::Init` caps each texture class at one layer and every other
-  material takes the existing "drawn alone" path (`kGameTexture`,
-  `material::kAlone`). A one-layer array is a plain 2D texture. The log
-  warns once per class ("class N's array is full at 1 layers"); that's
-  expected.
+- **Texture arrays**: none (`MaxArrayLayers()` returns 1), so the course
+  isn't merged at all: with `renderer = "d3d9"` (and always in the 32-bit
+  build) `native::TextureLayers_Merging()` is false, read from the setting
+  so it holds before the renderer starts. Then `MakeGroups` makes no
+  groups (every material drawn alone: `kGameTexture`, `material::kAlone`),
+  the course meshes have no group index regions and no layer words
+  (`course_meshes::VertexBytes`, 48 bytes a vertex, one binding), and the
+  course programs take binding 0 only. The SM3 course vertex shaders read
+  the material's offsets (`material_slots[8]`) with no vertex input for
+  them. In a 720p attract race this took the GPU's mesh vertices from 90
+  to 53 MB and indices from 11 to 5 MB, and system memory about 36 MB
+  (2026-12-21).
 - **Constant buffers**: none. Each SM3 shader declares its blocks (b0-b3) as
   float4 arrays at fixed `c` registers; `CreateShader` finds them in the HLSL
   by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,
@@ -139,6 +154,28 @@ separate alpha blend, blend factor, blend ops, mirror-once, border, scissor,
 depth bias, the target and filter formats, and DXT. Every 300 frames it logs
 counts: draws, own draws, constant uploads, texture sets and swizzled copies.
 Anything it can't do is warned once (`WarnOnce`).
+
+With `--log_memory_use`, the renderer's "driver memory" line (every 5 s,
+`DescribeMemoryBudget`) gives what D3D9 holds in system memory: the managed
+textures (D3D9 keeps a system memory copy of each beside the GPU's) by
+kind, the targets (default pool, GPU only), the buffers' own copies
+(`BufferObject::memory`, every buffer's, the host-visible staging among
+them), the managed vertex and index buffers made from them (D3D9's copy
+again), and `GetAvailableTextureMem`. In a 720p attract race under wined3d
+(2026-12-21): managed textures 114 MB, targets 85 MB, buffers' own copies
+167 MB (65 MB of it texture staging), managed vertex buffers 66 MB and
+index buffers 8 MB: the meshes were in system memory twice (ours and
+D3D9's), and the textures once, where Vulkan and D3D11 keep neither.
+
+Since then a GPU buffer's own copy is freed once its first D3D9 buffer is
+made (`DropOwnCopy`): its later uploads go to the D3D9 buffers alone (as
+they did besides ours), and a D3D9 buffer made after (another type, or the
+other index width) is filled from one made before (`FillFrom`; those are
+made without `D3DUSAGE_WRITEONLY` so they can be read). Host-visible and
+constant buffers keep theirs (`KeepsOwnCopy`). The buffers' own copies went
+from 167 to about 94 MB (65 MB of it texture staging). The textures stay
+managed: that's what lets D3D9 page them when video memory runs short (a
+256 MB card wouldn't hold the textures, targets and buffers otherwise).
 
 ## Testing under Wine
 
@@ -268,29 +305,83 @@ untested.
 
 ### Performance
 
-Nothing is measured yet: every run so far was at the game's 30 fps cap and
-held it, so the backend's uncapped frame rate and where its time goes are
-unknown. First measure uncapped (`--delta_time=true --max_fps=0`) on the
-Windows test PCs or under Wine, against D3D11 on the same machine. Two
-likely costs, from how the backend works:
+Measured under Wine (2026-12-21): attract races uncapped
+(`--delta_time=true --max_fps=0`), 1280x720, motion blur on, `--msaa=off`,
+fps the median of the race's once-a-second lines, "draw" the frame times'
+render thread draw. The render thread is what holds D3D9 back.
 
-1. **Constant uploads.** D3D9 has no constant buffers, so every bind copies
-   each block the shader reads into `c` registers
-   (`SetVertexShaderConstantF`/`SetPixelShaderConstantF`, in
-   `UploadConstants`). The counts lines (every 300 frames) show about 1,800
-   draws and 7,000 constant uploads a frame in a race, most of them the
-   same bytes as the last upload of that block. The first thing to try:
-   skip an upload when the block's bytes and register range match what's
-   already set (the constant shadows `vertex_constants_` and
-   `pixel_constants_` already hold them), or cache by block and offset.
-2. **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
-   the course and cars merge only materials sharing one texture; every
-   other material is a draw of its own (the log's "class N's array is full
-   at 1 layers" lines, one per class). That's more draws, texture binds and
-   constant uploads than on Vulkan or D3D11. To see its cost, compare the
-   counts lines' draws a frame with the other backends' draw counts on the
-   same race. D3D9 can't avoid it without texture arrays; texture atlases
-   would be the way, and a much larger change.
+| D3D9 | Before | Constant uploads skipped |
+|---|---|---|
+| wined3d | 345 fps, draw 3.13 ms | 490 fps, draw 2.11 ms |
+| DXVK | ~1,270 fps, draw 0.82 ms | ~1,300 fps, draw 0.80 ms |
+
+D3D11 on the same build under DXVK: ~2,130 fps, draw ~0.5 ms.
+
+**Benchmark D3D9 under wined3d only** (`D3D9_OVERRIDE=d3d9=b`, "Testing
+under Wine" above), one run of the old build against one of the new. It
+mirrors Windows XP's D3D9 runtime more closely: each call goes through its
+command queue with its data copied, where DXVK's constant call is a copy
+into its own state, so DXVK hides costs a real runtime has (the skipped
+uploads show nothing under it). DXVK is fine for checking frames.
+
+**Constant uploads (done).** D3D9 has no constant buffers, so every bind
+copies each block the shader reads into `c` registers. A race made about
+7,050 uploads a frame (133,000 registers, about 2 MB), and 87% of the
+uploads repeated the bytes already on the device. `UploadConstants`
+compares each block with the shadows (`vertex_constants_`,
+`pixel_constants_`, what the device holds) and sends only the registers
+from the first to the last that differ, nothing when all match: about
+1,260 uploads and 3,900 registers a frame now (the counts line, every 300
+frames, gives both). Whatever else writes constants keeps the shadows
+right: `SetTextureSizes`, the id pass's c0 (`SetDrawIdConstant`), the own
+passes (they put pixel c0 onward back from the shadow), and
+`ForgetState`, which zeroes the constants on the device and in the
+shadows (start-up and each reset). A first version that copied each block
+before comparing was about 3% slower under DXVK; comparing the whole block
+in place first fixed that.
+
+**Repeated sets (done).** Stream sources, the index buffer, the viewport
+and the scissor are kept as last set (`bound_streams_`, `bound_indices_`,
+`bound_viewport_`, `bound_scissor_`; `SetStream`, `SetIndexBuffer`,
+`SetDeviceViewport`, `SetDeviceScissor`) and a set that repeats them is
+skipped: about 2,250 of 2,450 stream sets a frame, 950 index sets and
+1,200 each of viewports and scissors repeated (`SetScissor` sets the
+viewport again too). `SetRenderTarget` puts the device's viewport and
+scissor at the whole target, so `SetColorTarget` forgets those two;
+`ForgetState` forgets all four. Under wined3d: 371 to 375 fps (median),
+draw 2.69 to 2.64 ms, about the size of the noise; it saves runtime calls
+on any CPU (each check is a few compares, about 300 bytes of state).
+
+**Pixel shader loops (done).** Unrolled where they fit in 512 slots, and
+the shadow taps skipped outside the light's view: 30-50% fewer instructions
+in the lit course and car shaders (`docs/d3d9-shaders.md`, "Loops").
+**Format filtering** is kept per image (`ImageObject::filterable`) rather
+than looked up for every texture of every draw.
+
+Left:
+
+- **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
+  the course merges only materials sharing one texture; every other
+  material is a draw of its own (the log's "class N's array is full at 1
+  layers" lines). Counted at tick 300 of the attract race (2026-12-21,
+  temporary counters): D3D9 1,749 draws, Vulkan 1,256 at the same tick.
+  The difference is all the course's: on D3D9 0 merged and 1,130 drawn
+  alone (375 textures in 52 classes); on Vulkan 179 merged and 458 alone.
+  Cars, shadows, sprites and post are the same on both. No two alone
+  materials of one shape share a texture, so merging by texture rather
+  than class would gain nothing, and sorting alone draws by texture
+  little (a pipeline and texture set repeat in about a quarter of a
+  list's alone draws; coplanar decals rely on order). A D3D9 draw in a
+  list costs about 0.7 µs under wined3d, half of it wined3d's draw call
+  (it applies the state set since the last draw), so the extra draws are
+  about 0.35 ms of the 2.15 ms. Texture atlases per class would bring
+  them back (tiles 4-texel aligned within 4096, the vertex layer a tile
+  index, the SM3 course shaders wrapping stages 0 and 1 in the shader with
+  `tex2Dgrad` for the mips, gutters and a mip cap per tile), but they're
+  **ruled out** (the user's call, 2026-12-21): they'd be built at run time
+  as the course streams, CPU copies into managed textures, which old PCs
+  can't afford. The extra draws stay.
+- **Not measured on real hardware** (Windows XP or a shader model 3 GPU).
 
 Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
 renderer only reads back for frame dumps (`--native_renderer_dump`,

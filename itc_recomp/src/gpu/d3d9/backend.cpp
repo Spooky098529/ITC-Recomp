@@ -700,6 +700,11 @@ void Backend::ForgetState() {
   bound_pixel_shader_ = nullptr;
   bound_declaration_ = nullptr;
   bound_color_ = bound_depth_ = reinterpret_cast<IDirect3DSurface9*>(~uintptr_t(0));
+  for (StreamBinding& b : bound_streams_) {
+    b = {reinterpret_cast<IDirect3DVertexBuffer9*>(~uintptr_t(0)), 0, 0};
+  }
+  bound_indices_ = reinterpret_cast<IDirect3DIndexBuffer9*>(~uintptr_t(0));
+  viewport_known_ = scissor_known_ = false;
   pipeline_dirty_ = streams_dirty_ = textures_dirty_ = true;
   if (device_) {
     // What nothing changes: the fixed function's leftovers off.
@@ -713,6 +718,12 @@ void Backend::ForgetState() {
     SetState(D3DRS_SRGBWRITEENABLE, FALSE);
     SetState(D3DRS_SEPARATEALPHABLENDENABLE,
              (caps_.PrimitiveMiscCaps & D3DPMISCCAPS_SEPARATEALPHABLEND) ? TRUE : FALSE);
+    // The constants zeroed, on the device and in the shadows, so uploads
+    // can be compared with the shadows (UploadConstants). ps_3_0 has 224.
+    std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
+    std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
+    device_->SetVertexShaderConstantF(0, vertex_constants_[0], 256);
+    device_->SetPixelShaderConstantF(0, pixel_constants_[0], 224);
   }
 }
 
@@ -744,6 +755,49 @@ void Backend::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture) {
     textures_[stage] = texture;
   }
   device_->SetTexture(stage, texture);
+}
+
+void Backend::SetStream(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride) {
+  if (stream < 16) {
+    StreamBinding& b = bound_streams_[stream];
+    if (b.buffer == buffer && b.offset == offset && b.stride == stride) {
+      return;
+    }
+    b = {buffer, offset, stride};
+  }
+  device_->SetStreamSource(stream, buffer, offset, stride);
+}
+
+void Backend::SetIndexBuffer(IDirect3DIndexBuffer9* buffer) {
+  if (bound_indices_ == buffer) {
+    return;
+  }
+  bound_indices_ = buffer;
+  device_->SetIndices(buffer);
+}
+
+void Backend::SetDeviceViewport(const D3DVIEWPORT9& viewport) {
+  if (viewport_known_ && std::memcmp(&bound_viewport_, &viewport, sizeof(viewport)) == 0) {
+    return;
+  }
+  bound_viewport_ = viewport;
+  viewport_known_ = true;
+  device_->SetViewport(&viewport);
+}
+
+void Backend::SetDeviceScissor(const RECT& scissor) {
+  if (scissor_known_ && std::memcmp(&bound_scissor_, &scissor, sizeof(scissor)) == 0) {
+    return;
+  }
+  bound_scissor_ = scissor;
+  scissor_known_ = true;
+  device_->SetScissorRect(&scissor);
+}
+
+void Backend::SetColorTarget(IDirect3DSurface9* surface) {
+  device_->SetRenderTarget(0, surface);
+  bound_color_ = surface;
+  viewport_known_ = scissor_known_ = false;
 }
 
 void Backend::EnterScene() {
@@ -795,8 +849,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   EnterScene();
   // The back buffer black, then the frame fitted into it.
   if (bound_color_ != back_buffer_.Get()) {
-    device_->SetRenderTarget(0, back_buffer_.Get());
-    bound_color_ = back_buffer_.Get();
+    SetColorTarget(back_buffer_.Get());
   }
   if (bound_depth_ != nullptr) {
     device_->SetDepthStencilSurface(nullptr);
@@ -913,8 +966,6 @@ bool Backend::ResetDevice(const char* reason) {
   // Whatever happens, nothing the device held is known any longer.
   ForgetState();
   std::memset(position_fix_, 0, sizeof(position_fix_));
-  std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
-  std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
   own_constants_used_ = 0;
   if (FAILED(hr)) {
     // D3DERR_DEVICELOST: still away, tried again later; anything else
@@ -974,10 +1025,10 @@ void Backend::LogCounts() {
   if (++counts_.frames < 300) {
     return;
   }
-  ITC_LOG_INFO("D3D9: {} frames: {} draws, {} own draws, {} constant uploads, {} texture sets, "
-               "{} swizzled copies",
+  ITC_LOG_INFO("D3D9: {} frames: {} draws, {} own draws, {} constant uploads ({} registers), "
+               "{} texture sets, {} swizzled copies",
                counts_.frames, counts_.draws, counts_.own_draws, counts_.constant_uploads,
-               counts_.texture_sets, counts_.swizzle_refreshes);
+               counts_.constant_registers, counts_.texture_sets, counts_.swizzle_refreshes);
   counts_ = {};
 }
 
@@ -1202,6 +1253,7 @@ bool Backend::MakeImage(ImageObject& o) {
   o.base = o.texture ? static_cast<IDirect3DBaseTexture9*>(o.texture.Get())
            : o.cube  ? static_cast<IDirect3DBaseTexture9*>(o.cube.Get())
                      : static_cast<IDirect3DBaseTexture9*>(o.volume.Get());
+  o.filterable = Support(o.format).filter;
   // The data's size: each level, every face or slice.
   const uint32_t bytes = std::max(D3dTexelBytes(o.format), 4u);
   uint64_t total = 0;
@@ -1263,8 +1315,7 @@ void Backend::DestroyImage(Image* image) {
     }
   }
   if (bound_color_ == o->surface.Get() && o->surface) {
-    device_->SetRenderTarget(0, back_buffer_.Get());
-    bound_color_ = back_buffer_.Get();
+    SetColorTarget(back_buffer_.Get());
   }
   if (bound_depth_ == o->surface.Get() && o->surface) {
     device_->SetDepthStencilSurface(nullptr);
@@ -1430,6 +1481,9 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
   if (!object->memory) {
     return nullptr;
   }
+  memory_.buffers++;
+  memory_.buffer_bytes += desc.size;
+  memory_.host_visible_bytes += desc.host_visible ? desc.size : 0;
   return reinterpret_cast<Buffer*>(object.release());
 }
 
@@ -1447,11 +1501,53 @@ void Backend::DestroyBuffer(Buffer* buffer) {
   // Unbound from the device (it holds a reference; streams set again at the
   // next draw).
   for (UINT stream = 0; stream < 16; stream++) {
-    device_->SetStreamSource(stream, nullptr, 0, 0);
+    SetStream(stream, nullptr, 0, 0);
   }
-  device_->SetIndices(nullptr);
+  SetIndexBuffer(nullptr);
   streams_dirty_ = true;
+  if (b->memory) {
+    memory_.buffers--;
+    memory_.buffer_bytes -= b->desc.size;
+  }
+  memory_.host_visible_bytes -= b->desc.host_visible ? b->desc.size : 0;
+  if (b->vertices) {
+    memory_.vertex_buffers--;
+    memory_.vertex_bytes -= b->desc.size;
+  }
+  for (const bool held : {bool(b->indices16), bool(b->indices32)}) {
+    if (held) {
+      memory_.index_buffers--;
+      memory_.index_bytes -= b->desc.size;
+    }
+  }
   delete b;
+}
+
+std::string Backend::DescribeMemoryBudget() {
+  // Managed images: D3D9 keeps a system memory copy of each beside the
+  // GPU's. Targets (the default pool) are on the GPU only.
+  uint64_t managed[3] = {}, managed_bytes[3] = {}, targets = 0, target_bytes = 0;
+  for (const ImageObject* o : images_) {
+    if (o->target) {
+      targets++;
+      target_bytes += o->memory_size;
+    } else {
+      const int kind = o->cube ? 1 : o->volume ? 2 : 0;
+      managed[kind]++;
+      managed_bytes[kind] += o->memory_size;
+    }
+  }
+  constexpr double kMB = 1048576.0;
+  const MemoryCounts& m = memory_;
+  return std::format(
+      "D3D9 managed textures (a system memory copy each): {} 2D {:.1f} MB, {} cube {:.1f} MB, "
+      "{} 3D {:.1f} MB; targets (GPU only) {} {:.1f} MB; buffers' own copies {} {:.1f} MB "
+      "({:.1f} MB host-visible); managed vertex buffers {} {:.1f} MB, index buffers {} {:.1f} "
+      "MB; available texture memory {} MB",
+      managed[0], managed_bytes[0] / kMB, managed[1], managed_bytes[1] / kMB, managed[2],
+      managed_bytes[2] / kMB, targets, target_bytes / kMB, m.buffers, m.buffer_bytes / kMB,
+      m.host_visible_bytes / kMB, m.vertex_buffers, m.vertex_bytes / kMB, m.index_buffers,
+      m.index_bytes / kMB, device_ ? device_->GetAvailableTextureMem() >> 20 : 0);
 }
 
 uint8_t* Backend::Mapped(Buffer* buffer) {
@@ -1459,18 +1555,63 @@ uint8_t* Backend::Mapped(Buffer* buffer) {
   return b.desc.host_visible ? b.memory.get() : nullptr;
 }
 
+// A GPU buffer's bytes are D3D9's once its first D3D9 buffer is made (a
+// managed buffer: the runtime keeps them in system memory): ours are freed
+// then. Host-visible buffers (Mapped) and constant buffers (BindResources
+// reads them) keep theirs.
+bool Backend::KeepsOwnCopy(const BufferObject& b) {
+  return b.desc.host_visible || b.ranges[0] || b.ranges[1] || b.ranges[2] || b.ranges[3];
+}
+
+void Backend::DropOwnCopy(BufferObject& b) {
+  if (!b.memory || KeepsOwnCopy(b)) {
+    return;
+  }
+  b.memory.reset();
+  memory_.buffers--;
+  memory_.buffer_bytes -= b.desc.size;
+}
+
+// A new D3D9 buffer's bytes: ours, else read from one of its D3D9 buffers
+// made before (made without D3DUSAGE_WRITEONLY so they can be read).
+bool Backend::FillFrom(BufferObject& b, void* out) {
+  if (b.memory) {
+    std::memcpy(out, b.memory.get(), b.desc.size);
+    return true;
+  }
+  auto read = [&](auto* d3d) {
+    void* p = nullptr;
+    if (!d3d || FAILED(d3d->Lock(0, 0, &p, D3DLOCK_READONLY))) {
+      return false;
+    }
+    std::memcpy(out, p, b.desc.size);
+    d3d->Unlock();
+    return true;
+  };
+  if (read(b.vertices.Get()) || read(b.indices16.Get()) || read(b.indices32.Get())) {
+    return true;
+  }
+  ITC_LOG_ERROR("D3D9: a buffer of {} bytes has nothing to fill a new D3D9 buffer from",
+                b.desc.size);
+  return false;
+}
+
 IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
   if (!b.vertices) {
-    if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), D3DUSAGE_WRITEONLY, 0,
-                                           D3DPOOL_MANAGED, &b.vertices, nullptr))) {
+    const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
+    if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), usage, 0, D3DPOOL_MANAGED,
+                                           &b.vertices, nullptr))) {
       ITC_LOG_ERROR("D3D9: a vertex buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
+    memory_.vertex_buffers++;
+    memory_.vertex_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(b.vertices->Lock(0, 0, &p, 0))) {
-      std::memcpy(p, b.memory.get(), b.desc.size);
+      FillFrom(b, p);
       b.vertices->Unlock();
     }
+    DropOwnCopy(b);
   }
   return b.vertices.Get();
 }
@@ -1478,17 +1619,21 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
 IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit) {
   ComPtr<IDirect3DIndexBuffer9>& held = index_32bit ? b.indices32 : b.indices16;
   if (!held) {
-    if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), D3DUSAGE_WRITEONLY,
+    const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
+    if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), usage,
                                           index_32bit ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
                                           D3DPOOL_MANAGED, &held, nullptr))) {
       ITC_LOG_ERROR("D3D9: an index buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
+    memory_.index_buffers++;
+    memory_.index_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(held->Lock(0, 0, &p, 0))) {
-      std::memcpy(p, b.memory.get(), b.desc.size);
+      FillFrom(b, p);
       held->Unlock();
     }
+    DropOwnCopy(b);
   }
   return held.Get();
 }
@@ -1497,6 +1642,10 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
                           uint32_t count) {
   ImageObject& o = Object(image);
   const uint8_t* memory = Object(staging).memory.get();
+  if (!memory) {
+    WarnOnce("an image upload from a buffer that isn't host-visible: not made");
+    return;
+  }
   for (uint32_t i = 0; i < count; i++) {
     const ImageUpload& r = regions[i];
     uint32_t row_pitch, layer_pitch;
@@ -1509,11 +1658,19 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
 
 void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
   BufferObject& to = Object(buffer);
-  const uint8_t* from = Object(staging).memory.get() + region.source_offset;
+  const uint8_t* staged = Object(staging).memory.get();
+  if (!staged) {
+    WarnOnce("a buffer upload from a buffer that isn't host-visible: not made");
+    return;
+  }
+  const uint8_t* from = staged + region.source_offset;
   if (region.dest_offset + region.size > to.desc.size) {
     return;
   }
-  std::memcpy(to.memory.get() + region.dest_offset, from, region.size);
+  // Ours if it has them still, and its D3D9 buffers.
+  if (to.memory) {
+    std::memcpy(to.memory.get() + region.dest_offset, from, region.size);
+  }
   auto write = [&](auto* d3d) {
     void* p = nullptr;
     if (d3d && SUCCEEDED(d3d->Lock(UINT(region.dest_offset), UINT(region.size), &p, 0))) {
@@ -1776,15 +1933,42 @@ void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_
     return;
   }
   float(*shadow)[4] = shader->stage == ShaderStage::kVertex ? vertex_constants_ : pixel_constants_;
-  // Past the bytes written, zeros (a partial last register).
-  std::memset(shadow[base], 0, size_t(count) * 16);
-  std::memcpy(shadow[base], data, std::min<size_t>(bytes, size_t(count) * 16));
+  // Only the registers from the first to the last that differ from what the
+  // device holds (the shadow); none differing, no call. Most uploads repeat
+  // the last one's bytes, so the whole block is compared first. Past the
+  // bytes written, zeros (a partial last register).
+  const uint32_t whole = std::min(bytes / 16, count);
+  const uint32_t tail = std::min<uint32_t>(bytes - whole * 16, 16);
+  float last_register[4] = {};
+  if (whole < count) {
+    std::memcpy(last_register, data + whole * 16, tail);
+  }
+  const auto source = [&](uint32_t r) -> const void* {
+    return r < whole ? static_cast<const void*>(data + r * 16) : last_register;
+  };
+  if (std::memcmp(data, shadow[base], size_t(whole) * 16) == 0 &&
+      (whole == count || std::memcmp(last_register, shadow[base + whole], 16) == 0)) {
+    return;
+  }
+  uint32_t first = 0;
+  while (std::memcmp(source(first), shadow[base + first], 16) == 0) {
+    first++;
+  }
+  uint32_t last = count - 1;
+  while (std::memcmp(source(last), shadow[base + last], 16) == 0) {
+    last--;
+  }
+  const uint32_t changed = last - first + 1;
+  for (uint32_t r = first; r <= last; r++) {
+    std::memcpy(shadow[base + r], source(r), 16);
+  }
   if (shader->stage == ShaderStage::kVertex) {
-    device_->SetVertexShaderConstantF(UINT(base), shadow[base], count);
+    device_->SetVertexShaderConstantF(UINT(base + first), shadow[base + first], changed);
   } else {
-    device_->SetPixelShaderConstantF(UINT(base), shadow[base], count);
+    device_->SetPixelShaderConstantF(UINT(base + first), shadow[base + first], changed);
   }
   counts_.constant_uploads++;
+  counts_.constant_registers += changed;
 }
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
@@ -1797,6 +1981,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   BufferObject& c = Object(constants);
   for (int i = 0; i < 4; i++) {
     if (!c.ranges[i] || offsets[i] >= c.desc.size) {
+      continue;
+    }
+    if (!(sources && sources[i]) && !c.memory) {
       continue;
     }
     const uint8_t* data = sources && sources[i] ? sources[i] : c.memory.get() + offsets[i];
@@ -1888,8 +2075,7 @@ void Backend::ApplyTargets() {
     }
   }
   if (color && bound_color_ != color) {
-    device_->SetRenderTarget(0, color);
-    bound_color_ = color;
+    SetColorTarget(color);
   }
   if (color) {
     D3DSURFACE_DESC target{};
@@ -1919,7 +2105,7 @@ void Backend::ApplyViewportAndScissor() {
   const float y1 = std::clamp(std::ceil(d.y + d.height), y0 + 1.0f, std::max(limit_y, y0 + 1.0f));
   const float w = x1 - x0, h = y1 - y0;
   viewport_ = {DWORD(x0), DWORD(y0), DWORD(w), DWORD(h), d.min_depth, d.max_depth};
-  device_->SetViewport(&viewport_);
+  SetDeviceViewport(viewport_);
   const float width = d.width > 0.0f ? d.width : w, height = d.height > 0.0f ? d.height : h;
   const float fix[4] = {width / w, height / h, (2.0f * (d.x - x0) + width) / w - 1.0f - 1.0f / w,
                         1.0f - (2.0f * (d.y - y0) + height) / h + 1.0f / h};
@@ -1934,7 +2120,7 @@ void Backend::ApplyViewportAndScissor() {
     scissor.top = std::clamp<LONG>(scissor.top, 0, LONG(target_size_.height));
     scissor.bottom = std::clamp<LONG>(scissor.bottom, scissor.top, LONG(target_size_.height));
   }
-  device_->SetScissorRect(&scissor);
+  SetDeviceScissor(scissor);
 }
 
 void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const Rect& area) {
@@ -1979,7 +2165,7 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
     // whole target's for it).
     const D3DVIEWPORT9 whole{0, 0, depth_image_->desc.width, depth_image_->desc.height, 0.0f,
                              1.0f};
-    device_->SetViewport(&whole);
+    SetDeviceViewport(whole);
     SetState(D3DRS_SCISSORTESTENABLE, FALSE);
     device_->Clear(0, nullptr, D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, depth.clear_depth,
                    depth.clear_stencil);
@@ -2067,7 +2253,7 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
           DWORD value = sampler->states[s];
           // Formats the GPU can't filter (FP32 on SM3 parts, INTZ): point.
           if ((s == D3DSAMP_MAGFILTER || s == D3DSAMP_MINFILTER || s == D3DSAMP_MIPFILTER) &&
-              value != D3DTEXF_NONE && value != D3DTEXF_POINT && !Support(image->format).filter) {
+              value != D3DTEXF_NONE && value != D3DTEXF_POINT && !image->filterable) {
             value = D3DTEXF_POINT;
           }
           SetSamplerState(i, D3DSAMPLERSTATETYPE(s), value);
@@ -2097,6 +2283,9 @@ void Backend::SetTextureSizes(const ShaderObject* shader, const TextureSetObject
     }
   }
   const uint32_t base = uint32_t(shader->constants.texture_sizes);
+  if (!count || std::memcmp(pixel_constants_[base], sizes, size_t(count) * 16) == 0) {
+    return;
+  }
   std::memcpy(pixel_constants_[base], sizes, size_t(count) * 16);
   device_->SetPixelShaderConstantF(base, &sizes[0][0], count);
 }
@@ -2150,20 +2339,19 @@ bool Backend::FlushDraw() {
   SetState(D3DRS_DEPTHBIAS, FloatBits(bias_constant_ / 16777216.0f));
   SetState(D3DRS_SLOPESCALEDEPTHBIAS, FloatBits(bias_slope_));
   if (p->id_pixel) {
-    const float id[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
-    device_->SetPixelShaderConstantF(0, id, 1);
+    SetDrawIdConstant();
   }
   if (streams_dirty_) {
     const UINT shift = p->instanced ? 1 : 0;
     if (p->instanced) {
-      device_->SetStreamSource(0, corner_indices_.Get(), 0, 4);
+      SetStream(0, corner_indices_.Get(), 0, 4);
     }
     for (uint32_t b = 0; b < vertex_buffer_count_ && vertex_buffer_; b++) {
       IDirect3DVertexBuffer9* buffer = VertexBufferOf(*vertex_buffer_);
       if (!buffer) {
         return false;
       }
-      device_->SetStreamSource(b + shift, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
+      SetStream(b + shift, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
     }
     streams_dirty_ = false;
   }
@@ -2213,7 +2401,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   }
   for (uint32_t b = 0; b < vertex_buffer_count_ && vertex_buffer_; b++) {
     if (pipeline_->per_instance[b]) {
-      device_->SetStreamSource(b + 1, VertexBufferOf(*vertex_buffer_),
+      SetStream(b + 1, VertexBufferOf(*vertex_buffer_),
                                UINT(vertex_offsets_[b] + uint64_t(first_instance) *
                                                              pipeline_->strides[b]),
                                pipeline_->strides[b]);
@@ -2221,7 +2409,7 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     }
   }
   device_->SetStreamSourceFreq(0, D3DSTREAMSOURCE_INDEXEDDATA | instances);
-  device_->SetIndices(corner_index_buffer_.Get());
+  SetIndexBuffer(corner_index_buffer_.Get());
   device_->DrawIndexedPrimitive(pipeline_->primitive, 0, 0, kCornerIndices, first_vertex,
                                 primitives);
   for (UINT s = 0; s <= vertex_buffer_count_; s++) {
@@ -2246,7 +2434,7 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
   if (!buffer) {
     return;
   }
-  device_->SetIndices(buffer);
+  SetIndexBuffer(buffer);
   // No index buffer offset in D3D9: it's in the first index.
   const UINT start = UINT(first_index + index_offset_ / (index_32bit_ ? 4 : 2));
   // The vertices the indices may reach (the stream's, from the base vertex).
@@ -2291,9 +2479,8 @@ void Backend::ClearDepthStencil(Image* image, float depth, uint32_t stencil, boo
   if (!color) {
     return;
   }
-  device_->SetRenderTarget(0, color);
+  SetColorTarget(color);
   device_->SetDepthStencilSurface(o.surface.Get());
-  bound_color_ = color;
   bound_depth_ = o.surface.Get();
   SetState(D3DRS_SCISSORTESTENABLE, FALSE);
   device_->Clear(0, nullptr, (clear_depth ? D3DCLEAR_ZBUFFER : 0) |
@@ -2416,8 +2603,10 @@ void Backend::CopyImageToBuffer(Image* image, Buffer* buffer, uint64_t offset, u
   if (!b.memory || o.desc.type != ImageType::k2D) {
     return;
   }
-  // A depth image through a draw of its depth into R32F.
-  std::unique_ptr<ImageObject> depth_copy;
+  // A depth image through a draw of its depth into R32F (made and freed
+  // as any image, so images_ doesn't keep it after).
+  auto destroy = [this](ImageObject* copy) { DestroyImage(reinterpret_cast<Image*>(copy)); };
+  std::unique_ptr<ImageObject, decltype(destroy)> depth_copy(nullptr, destroy);
   ImageObject* read = &o;
   if (o.depth) {
     if (!o.texture) {
@@ -2592,8 +2781,7 @@ void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
                            IDirect3DPixelShader9* pixel, const float* constants, uint32_t count) {
   EnterScene();
   if (bound_color_ != target) {
-    device_->SetRenderTarget(0, target);
-    bound_color_ = target;
+    SetColorTarget(target);
   }
   if (bound_depth_ != nullptr) {
     device_->SetDepthStencilSurface(nullptr);
@@ -2603,8 +2791,8 @@ void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
                               DWORD(area.width), DWORD(area.height), 0.0f, 1.0f};
   const RECT scissor{area.x, area.y, LONG(area.x + int32_t(area.width)),
                      LONG(area.y + int32_t(area.height))};
-  device_->SetViewport(&viewport);
-  device_->SetScissorRect(&scissor);
+  SetDeviceViewport(viewport);
+  SetDeviceScissor(scissor);
   SetState(D3DRS_ZENABLE, D3DZB_FALSE);
   SetState(D3DRS_ZWRITEENABLE, FALSE);
   SetState(D3DRS_ALPHABLENDENABLE, FALSE);
@@ -2624,7 +2812,7 @@ void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
     device_->SetVertexDeclaration(fullscreen_declaration_.Get());
     bound_declaration_ = fullscreen_declaration_.Get();
   }
-  device_->SetStreamSource(0, fullscreen_indices_.Get(), 0, 4);
+  SetStream(0, fullscreen_indices_.Get(), 0, 4);
   device_->SetStreamSourceFreq(0, 1);
   if (count) {
     device_->SetPixelShaderConstantF(0, constants, count);
@@ -2672,7 +2860,7 @@ bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9*
                               float(from.width) / float(source.desc.width),
                               float(from.height) / float(source.desc.height)};
   BeginOwnPass(dest, to, blit_.pixel.Get(), constants, 2);
-  SetOwnSampler(0, source.base, linear && Support(source.format).filter);
+  SetOwnSampler(0, source.base, linear && source.filterable);
   DrawOwnTriangle();
   EndOwnPass();
   return true;
@@ -2804,7 +2992,16 @@ Pipeline* Backend::GetIdPipeline(const PipelineDesc& desc) {
 void Backend::SetDrawId(uint32_t id) {
   draw_id_ = float(id);
   if (pipeline_ && pipeline_->id_pixel) {
-    const float values[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
+    SetDrawIdConstant();
+  }
+}
+
+// The id pixel shader's c0 (the draw's id), kept in the shadow like every
+// other constant.
+void Backend::SetDrawIdConstant() {
+  const float values[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
+  if (std::memcmp(pixel_constants_[0], values, 16) != 0) {
+    std::memcpy(pixel_constants_[0], values, 16);
     device_->SetPixelShaderConstantF(0, values, 1);
   }
 }

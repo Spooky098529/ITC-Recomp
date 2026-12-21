@@ -6,6 +6,7 @@
 #include <cstddef>
 
 #include "native/generated_scene_course.h"
+#include "native/texture_layers.h"
 #include "native/generated_scene_course_hlsl.h"
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_course.h"
@@ -91,11 +92,19 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   vs.spirv = p->vertex_spirv;
   vs.spirv_words = p->vertex_words;
   // Both bindings always (SceneDraws binds both regions of a course mesh),
-  // whichever attributes the program reads.
-  vs.bindings = {{0, vertex::kBaseStride, false}, {1, vertex::kWordStride, false}};
+  // whichever attributes the program reads. Without merging (Direct3D 9)
+  // the meshes have no words region and the SM3 shaders read none of it.
+  const bool merging = native::TextureLayers_Merging();
+  vs.bindings = {{0, vertex::kBaseStride, false}};
+  if (merging) {
+    vs.bindings.push_back({1, vertex::kWordStride, false});
+  }
   for (uint32_t location = 0; location < std::size(kAttributes); location++) {
     if (p->attributes & (1u << location)) {
       const Attribute& a = kAttributes[location];
+      if (a.binding == 1 && !merging) {
+        continue;
+      }
       vs.attributes.push_back({location, a.binding, a.format, a.offset});
     }
   }
