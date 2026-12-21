@@ -158,8 +158,18 @@ them), the managed vertex and index buffers made from them (D3D9's copy
 again), and `GetAvailableTextureMem`. In a 720p attract race under wined3d
 (2026-12-21): managed textures 114 MB, targets 85 MB, buffers' own copies
 167 MB (65 MB of it texture staging), managed vertex buffers 66 MB and
-index buffers 8 MB: the meshes are in system memory twice (ours and
+index buffers 8 MB: the meshes were in system memory twice (ours and
 D3D9's), and the textures once, where Vulkan and D3D11 keep neither.
+
+Since then a GPU buffer's own copy is freed once its first D3D9 buffer is
+made (`DropOwnCopy`): its later uploads go to the D3D9 buffers alone (as
+they did besides ours), and a D3D9 buffer made after (another type, or the
+other index width) is filled from one made before (`FillFrom`; those are
+made without `D3DUSAGE_WRITEONLY` so they can be read). Host-visible and
+constant buffers keep theirs (`KeepsOwnCopy`). The buffers' own copies went
+from 167 to about 94 MB (65 MB of it texture staging). The textures stay
+managed: that's what lets D3D9 page them when video memory runs short (a
+256 MB card wouldn't hold the textures, targets and buffers otherwise).
 
 ## Testing under Wine
 

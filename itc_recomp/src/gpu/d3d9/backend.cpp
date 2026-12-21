@@ -1504,8 +1504,10 @@ void Backend::DestroyBuffer(Buffer* buffer) {
   }
   SetIndexBuffer(nullptr);
   streams_dirty_ = true;
-  memory_.buffers--;
-  memory_.buffer_bytes -= b->desc.size;
+  if (b->memory) {
+    memory_.buffers--;
+    memory_.buffer_bytes -= b->desc.size;
+  }
   memory_.host_visible_bytes -= b->desc.host_visible ? b->desc.size : 0;
   if (b->vertices) {
     memory_.vertex_buffers--;
@@ -1552,10 +1554,52 @@ uint8_t* Backend::Mapped(Buffer* buffer) {
   return b.desc.host_visible ? b.memory.get() : nullptr;
 }
 
+// A GPU buffer's bytes are D3D9's once its first D3D9 buffer is made (a
+// managed buffer: the runtime keeps them in system memory): ours are freed
+// then. Host-visible buffers (Mapped) and constant buffers (BindResources
+// reads them) keep theirs.
+bool Backend::KeepsOwnCopy(const BufferObject& b) {
+  return b.desc.host_visible || b.ranges[0] || b.ranges[1] || b.ranges[2] || b.ranges[3];
+}
+
+void Backend::DropOwnCopy(BufferObject& b) {
+  if (!b.memory || KeepsOwnCopy(b)) {
+    return;
+  }
+  b.memory.reset();
+  memory_.buffers--;
+  memory_.buffer_bytes -= b.desc.size;
+}
+
+// A new D3D9 buffer's bytes: ours, else read from one of its D3D9 buffers
+// made before (made without D3DUSAGE_WRITEONLY so they can be read).
+bool Backend::FillFrom(BufferObject& b, void* out) {
+  if (b.memory) {
+    std::memcpy(out, b.memory.get(), b.desc.size);
+    return true;
+  }
+  auto read = [&](auto* d3d) {
+    void* p = nullptr;
+    if (!d3d || FAILED(d3d->Lock(0, 0, &p, D3DLOCK_READONLY))) {
+      return false;
+    }
+    std::memcpy(out, p, b.desc.size);
+    d3d->Unlock();
+    return true;
+  };
+  if (read(b.vertices.Get()) || read(b.indices16.Get()) || read(b.indices32.Get())) {
+    return true;
+  }
+  ITC_LOG_ERROR("D3D9: a buffer of {} bytes has nothing to fill a new D3D9 buffer from",
+                b.desc.size);
+  return false;
+}
+
 IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
   if (!b.vertices) {
-    if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), D3DUSAGE_WRITEONLY, 0,
-                                           D3DPOOL_MANAGED, &b.vertices, nullptr))) {
+    const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
+    if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), usage, 0, D3DPOOL_MANAGED,
+                                           &b.vertices, nullptr))) {
       ITC_LOG_ERROR("D3D9: a vertex buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
@@ -1563,9 +1607,10 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
     memory_.vertex_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(b.vertices->Lock(0, 0, &p, 0))) {
-      std::memcpy(p, b.memory.get(), b.desc.size);
+      FillFrom(b, p);
       b.vertices->Unlock();
     }
+    DropOwnCopy(b);
   }
   return b.vertices.Get();
 }
@@ -1573,7 +1618,8 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
 IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit) {
   ComPtr<IDirect3DIndexBuffer9>& held = index_32bit ? b.indices32 : b.indices16;
   if (!held) {
-    if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), D3DUSAGE_WRITEONLY,
+    const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
+    if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), usage,
                                           index_32bit ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
                                           D3DPOOL_MANAGED, &held, nullptr))) {
       ITC_LOG_ERROR("D3D9: an index buffer of {} bytes couldn't be made", b.desc.size);
@@ -1583,9 +1629,10 @@ IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit)
     memory_.index_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(held->Lock(0, 0, &p, 0))) {
-      std::memcpy(p, b.memory.get(), b.desc.size);
+      FillFrom(b, p);
       held->Unlock();
     }
+    DropOwnCopy(b);
   }
   return held.Get();
 }
@@ -1594,6 +1641,10 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
                           uint32_t count) {
   ImageObject& o = Object(image);
   const uint8_t* memory = Object(staging).memory.get();
+  if (!memory) {
+    WarnOnce("an image upload from a buffer that isn't host-visible: not made");
+    return;
+  }
   for (uint32_t i = 0; i < count; i++) {
     const ImageUpload& r = regions[i];
     uint32_t row_pitch, layer_pitch;
@@ -1606,11 +1657,19 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
 
 void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) {
   BufferObject& to = Object(buffer);
-  const uint8_t* from = Object(staging).memory.get() + region.source_offset;
+  const uint8_t* staged = Object(staging).memory.get();
+  if (!staged) {
+    WarnOnce("a buffer upload from a buffer that isn't host-visible: not made");
+    return;
+  }
+  const uint8_t* from = staged + region.source_offset;
   if (region.dest_offset + region.size > to.desc.size) {
     return;
   }
-  std::memcpy(to.memory.get() + region.dest_offset, from, region.size);
+  // Ours if it has them still, and its D3D9 buffers.
+  if (to.memory) {
+    std::memcpy(to.memory.get() + region.dest_offset, from, region.size);
+  }
   auto write = [&](auto* d3d) {
     void* p = nullptr;
     if (d3d && SUCCEEDED(d3d->Lock(UINT(region.dest_offset), UINT(region.size), &p, 0))) {
@@ -1921,6 +1980,9 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
   BufferObject& c = Object(constants);
   for (int i = 0; i < 4; i++) {
     if (!c.ranges[i] || offsets[i] >= c.desc.size) {
+      continue;
+    }
+    if (!(sources && sources[i]) && !c.memory) {
       continue;
     }
     const uint8_t* data = sources && sources[i] ? sources[i] : c.memory.get() + offsets[i];
@@ -2540,8 +2602,10 @@ void Backend::CopyImageToBuffer(Image* image, Buffer* buffer, uint64_t offset, u
   if (!b.memory || o.desc.type != ImageType::k2D) {
     return;
   }
-  // A depth image through a draw of its depth into R32F.
-  std::unique_ptr<ImageObject> depth_copy;
+  // A depth image through a draw of its depth into R32F (made and freed
+  // as any image, so images_ doesn't keep it after).
+  auto destroy = [this](ImageObject* copy) { DestroyImage(reinterpret_cast<Image*>(copy)); };
+  std::unique_ptr<ImageObject, decltype(destroy)> depth_copy(nullptr, destroy);
   ImageObject* read = &o;
   if (o.depth) {
     if (!o.texture) {

@@ -97,10 +97,11 @@ struct ViewObject {
 
 struct BufferObject {
   BufferDesc desc;
-  // Every buffer's bytes, ours: host-visible memory is what Mapped gives;
+  // The buffer's bytes, ours: host-visible memory is what Mapped gives;
   // a GPU buffer's are copied into its D3D9 buffers, made at their first use
   // as vertices or as 16- or 32-bit indices (D3D9 types an index buffer at
-  // creation).
+  // creation), and freed then unless it's a constant buffer (KeepsOwnCopy;
+  // a later D3D9 buffer is filled from an earlier one).
   std::unique_ptr<uint8_t[]> memory;
   uint32_t ranges[4] = {};  // DescribeConstants
   ComPtr<IDirect3DVertexBuffer9> vertices;
@@ -345,6 +346,9 @@ class Backend final : public gpu::Backend {
   void UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data, uint32_t bytes);
   void SetDrawIdConstant();
   void SetTextureSizes(const ShaderObject* shader, const TextureSetObject* set);
+  static bool KeepsOwnCopy(const BufferObject& b);
+  void DropOwnCopy(BufferObject& b);
+  bool FillFrom(BufferObject& b, void* out);
   IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b);
   IDirect3DIndexBuffer9* IndexBufferOf(BufferObject& b, bool index_32bit);
   void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
@@ -500,7 +504,8 @@ class Backend final : public gpu::Backend {
     uint64_t texture_sets = 0;
     uint32_t frames = 0;
   } counts_;
-  // --log_memory_use (DescribeMemoryBudget): buffers' bytes, ours and D3D9's.
+  // --log_memory_use (DescribeMemoryBudget): buffers' bytes, ours (buffers,
+  // buffer_bytes: those that still have their own copy) and D3D9's.
   struct MemoryCounts {
     uint64_t buffers = 0, buffer_bytes = 0, host_visible_bytes = 0;
     uint64_t vertex_buffers = 0, vertex_bytes = 0, index_buffers = 0, index_bytes = 0;
