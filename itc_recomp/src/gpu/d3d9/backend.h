@@ -333,6 +333,7 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void ApplyTextureSet(const TextureSetObject* set, bool vertex_stage, const ShaderObject* shader);
   void UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data, uint32_t bytes);
+  void SetDrawIdConstant();
   void SetTextureSizes(const ShaderObject* shader, const TextureSetObject* set);
   IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b);
   IDirect3DIndexBuffer9* IndexBufferOf(BufferObject& b, bool index_32bit);
@@ -460,8 +461,9 @@ class Backend final : public gpu::Backend {
   // (gamma_source_ is made by CreateImage and released by DestroyImage, so
   // it's in images_ and remade on a reset like any image.)
   std::vector<uint8_t> constant_scratch_;
-  // What the renderer put in each stage's float constants (the own passes
-  // overwrite pixel c0 onward: put back after).
+  // What each stage's float constants hold on the device (the shadows):
+  // uploads send only the registers that differ. The own passes overwrite
+  // pixel c0 onward and put them back after.
   float vertex_constants_[256][4] = {};
   float pixel_constants_[256][4] = {};
   uint32_t own_constants_used_ = 0;  // pixel registers an own pass overwrote
@@ -472,7 +474,8 @@ class Backend final : public gpu::Backend {
   IDirect3DSurface9* DummyTarget(uint32_t width, uint32_t height);
 
   struct Counts {
-    uint64_t draws = 0, own_draws = 0, constant_uploads = 0, swizzle_refreshes = 0;
+    uint64_t draws = 0, own_draws = 0, constant_uploads = 0, constant_registers = 0;
+    uint64_t swizzle_refreshes = 0;
     uint64_t texture_sets = 0;
     uint32_t frames = 0;
   } counts_;

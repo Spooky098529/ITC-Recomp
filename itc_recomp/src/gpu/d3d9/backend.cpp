@@ -713,6 +713,12 @@ void Backend::ForgetState() {
     SetState(D3DRS_SRGBWRITEENABLE, FALSE);
     SetState(D3DRS_SEPARATEALPHABLENDENABLE,
              (caps_.PrimitiveMiscCaps & D3DPMISCCAPS_SEPARATEALPHABLEND) ? TRUE : FALSE);
+    // The constants zeroed, on the device and in the shadows, so uploads
+    // can be compared with the shadows (UploadConstants). ps_3_0 has 224.
+    std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
+    std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
+    device_->SetVertexShaderConstantF(0, vertex_constants_[0], 256);
+    device_->SetPixelShaderConstantF(0, pixel_constants_[0], 224);
   }
 }
 
@@ -913,8 +919,6 @@ bool Backend::ResetDevice(const char* reason) {
   // Whatever happens, nothing the device held is known any longer.
   ForgetState();
   std::memset(position_fix_, 0, sizeof(position_fix_));
-  std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
-  std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
   own_constants_used_ = 0;
   if (FAILED(hr)) {
     // D3DERR_DEVICELOST: still away, tried again later; anything else
@@ -974,10 +978,10 @@ void Backend::LogCounts() {
   if (++counts_.frames < 300) {
     return;
   }
-  ITC_LOG_INFO("D3D9: {} frames: {} draws, {} own draws, {} constant uploads, {} texture sets, "
-               "{} swizzled copies",
+  ITC_LOG_INFO("D3D9: {} frames: {} draws, {} own draws, {} constant uploads ({} registers), "
+               "{} texture sets, {} swizzled copies",
                counts_.frames, counts_.draws, counts_.own_draws, counts_.constant_uploads,
-               counts_.texture_sets, counts_.swizzle_refreshes);
+               counts_.constant_registers, counts_.texture_sets, counts_.swizzle_refreshes);
   counts_ = {};
 }
 
@@ -1776,15 +1780,34 @@ void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_
     return;
   }
   float(*shadow)[4] = shader->stage == ShaderStage::kVertex ? vertex_constants_ : pixel_constants_;
-  // Past the bytes written, zeros (a partial last register).
-  std::memset(shadow[base], 0, size_t(count) * 16);
-  std::memcpy(shadow[base], data, std::min<size_t>(bytes, size_t(count) * 16));
+  // The block as registers: past the bytes written, zeros (a partial last
+  // register).
+  float block[256][4];
+  std::memset(block[count - 1], 0, 16);
+  std::memcpy(block, data, std::min<size_t>(bytes, size_t(count) * 16));
+  // Only the registers from the first to the last that differ from what the
+  // device holds (the shadow); none differing, no call. Most uploads repeat
+  // the last one's bytes.
+  uint32_t first = 0;
+  while (first < count && std::memcmp(block[first], shadow[base + first], 16) == 0) {
+    first++;
+  }
+  if (first == count) {
+    return;
+  }
+  uint32_t last = count - 1;
+  while (std::memcmp(block[last], shadow[base + last], 16) == 0) {
+    last--;
+  }
+  const uint32_t changed = last - first + 1;
+  std::memcpy(shadow[base + first], block[first], size_t(changed) * 16);
   if (shader->stage == ShaderStage::kVertex) {
-    device_->SetVertexShaderConstantF(UINT(base), shadow[base], count);
+    device_->SetVertexShaderConstantF(UINT(base + first), shadow[base + first], changed);
   } else {
-    device_->SetPixelShaderConstantF(UINT(base), shadow[base], count);
+    device_->SetPixelShaderConstantF(UINT(base + first), shadow[base + first], changed);
   }
   counts_.constant_uploads++;
+  counts_.constant_registers += changed;
 }
 
 void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* pixel,
@@ -2097,6 +2120,9 @@ void Backend::SetTextureSizes(const ShaderObject* shader, const TextureSetObject
     }
   }
   const uint32_t base = uint32_t(shader->constants.texture_sizes);
+  if (!count || std::memcmp(pixel_constants_[base], sizes, size_t(count) * 16) == 0) {
+    return;
+  }
   std::memcpy(pixel_constants_[base], sizes, size_t(count) * 16);
   device_->SetPixelShaderConstantF(base, &sizes[0][0], count);
 }
@@ -2150,8 +2176,7 @@ bool Backend::FlushDraw() {
   SetState(D3DRS_DEPTHBIAS, FloatBits(bias_constant_ / 16777216.0f));
   SetState(D3DRS_SLOPESCALEDEPTHBIAS, FloatBits(bias_slope_));
   if (p->id_pixel) {
-    const float id[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
-    device_->SetPixelShaderConstantF(0, id, 1);
+    SetDrawIdConstant();
   }
   if (streams_dirty_) {
     const UINT shift = p->instanced ? 1 : 0;
@@ -2804,7 +2829,16 @@ Pipeline* Backend::GetIdPipeline(const PipelineDesc& desc) {
 void Backend::SetDrawId(uint32_t id) {
   draw_id_ = float(id);
   if (pipeline_ && pipeline_->id_pixel) {
-    const float values[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
+    SetDrawIdConstant();
+  }
+}
+
+// The id pixel shader's c0 (the draw's id), kept in the shadow like every
+// other constant.
+void Backend::SetDrawIdConstant() {
+  const float values[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
+  if (std::memcmp(pixel_constants_[0], values, 16) != 0) {
+    std::memcpy(pixel_constants_[0], values, 16);
     device_->SetPixelShaderConstantF(0, values, 1);
   }
 }
