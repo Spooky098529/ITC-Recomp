@@ -30,7 +30,7 @@ then the backend keeps one sample.
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
-| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone not done |
+| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone stay (atlases ruled out) |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -363,11 +363,12 @@ Left:
   list costs about 0.7 µs under wined3d, half of it wined3d's draw call
   (it applies the state set since the last draw), so the extra draws are
   about 0.35 ms of the 2.15 ms. Texture atlases per class would bring
-  them back: tiles 4-texel aligned within 4096, the vertex layer a tile
-  index, and the SM3 course shaders' stages 0 and 1 wrapping in the
-  shader with the tile's scale and offset and `tex2Dgrad` for the mips,
-  mirror and clamp emulated, gutters and a mip cap per tile
-  (`tools/d3d9_bytecode.py` rerun after). Not started.
+  them back (tiles 4-texel aligned within 4096, the vertex layer a tile
+  index, the SM3 course shaders wrapping stages 0 and 1 in the shader with
+  `tex2Dgrad` for the mips, gutters and a mip cap per tile), but they're
+  **ruled out** (the user's call, 2026-12-21): they'd be built at run time
+  as the course streams, CPU copies into managed textures, which old PCs
+  can't afford. The extra draws stay.
 - **Not measured on real hardware** (Windows XP or a shader model 3 GPU).
 
 Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
