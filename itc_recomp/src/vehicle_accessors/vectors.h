@@ -253,9 +253,15 @@ float Vec3DotOf(uint32_t a, uint32_t b);
 // the values pass through an empty asm, so an operation on them can't be
 // moved across the control word writes around it (the compiler doesn't see
 // that those change how it rounds).
+// On ARM64 "w" (any of v0-v31): its "x" allows only v0-v15, too few for the
+// eight corners and sums CornersVisible pins at once (the link failed).
 template <typename V>
 inline void PinInMode(V& value) {
+#if defined(__aarch64__)
+  asm volatile("" : "+w"(value));
+#else
   asm volatile("" : "+x"(value));
+#endif
 }
 template <typename V, typename... Rest>
 inline void PinInMode(V& value, Rest&... rest) {
