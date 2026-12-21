@@ -164,10 +164,6 @@ class Backend final : public gpu::Backend {
     // window fullscreen and focused: the display taken directly, without the
     // compositor (UpdateExclusive).
     bool exclusive_fullscreen = false;
-    // The window's size in pixels out of fullscreen (--width/--height or
-    // 1280x720): put back after DXGI leaves exclusive for a window
-    // (RestoreWindowed).
-    Extent2D windowed_size;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -363,12 +359,6 @@ class Backend final : public gpu::Backend {
   // state entered while the window is fullscreen and focused (again after an
   // Alt+Tab took it away), left when it isn't.
   void UpdateExclusive();
-  // After exclusive is left for a window (the toggle_fullscreen hotkey): the
-  // window looked borderless at fullscreen size on Vista, though its style
-  // was SDL's windowed one (logged) — its frame and placement not applied
-  // after DXGI's change; the main thread has SDL apply its border, size and
-  // position again (fixed it there).
-  void RestoreWindowed();
   // `compiled`, when given, is set if the HLSL was compiled (in neither the
   // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,

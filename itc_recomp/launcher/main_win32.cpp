@@ -576,8 +576,7 @@ class Window {
     y += kRow;
     Check(page, "fullscreen", "Fullscreen", false, field, y);
     y += kRow;
-    // exclusive_fullscreen as a list (also what the toggle_fullscreen hotkey
-    // goes to, so it stays enabled in a window).
+    // exclusive_fullscreen as a list.
     Label(page, "Fullscreen mode", x + 12, y);
     HWND fullscreen_mode = Combo(page, field, y, 200);
     SendMessageW(fullscreen_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Borderless"));

@@ -319,9 +319,7 @@ races run a pass a tick. With
   draws at that size and the frame is scaled to the screen.
 - **`--exclusive_fullscreen`** (`false`): fullscreen switches the display
   mode instead, to `--width`/`--height` (or the screen's own size) at its
-  highest refresh rate, or the closest mode SDL finds. The mode stays set
-  on the window, so the `toggle_fullscreen` hotkey (F11, Alt+Return)
-  uses it too. On Wayland the compositor scales instead. On Windows the
+  highest refresh rate, or the closest mode SDL finds. On Wayland the compositor scales instead. On Windows the
   backend also takes the API's exclusive fullscreen while the window is
   fullscreen and focused. D3D11 sets the display mode itself
   (`gpu::Backend::TakeDisplayMode`; SDL keeps the window borderless at the
@@ -336,8 +334,7 @@ races run a pass a tick. With
   logged). Each backend's `UpdateExclusive`, before a present, compares
   SDL's window flags with its state: entered again after an Alt+Tab took it
   away (DXGI's `GetFullscreenState`, Vulkan's exclusive-lost result from
-  acquire or present), left before the window goes windowed or while it's
-  minimized. D3D11's presents drop `DXGI_PRESENT_ALLOW_TEARING` while
+  acquire or present), left while it's minimized. D3D11's presents drop `DXGI_PRESENT_ALLOW_TEARING` while
   exclusive (DXGI refuses it there; an exclusive swap chain tears without
   it). The log says when it's wanted, entered, refused, left and lost. The
   Vulkan part is compiled only on Windows. Checked under Wine (D3D11 on

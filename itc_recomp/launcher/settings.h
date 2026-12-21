@@ -57,7 +57,6 @@ inline constexpr BindingSpec kRaceBindings[] = {
 };
 
 inline constexpr BindingSpec kHotkeyBindings[] = {
-    {"toggle_fullscreen", "Toggle fullscreen", "F11, Alt+Return"},
     {"quit", "Quit", "Ctrl+Q"},
 };
 

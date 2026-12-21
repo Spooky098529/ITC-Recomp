@@ -32,27 +32,12 @@ struct Hotkey {
   void (*run)();
 };
 
-SDL_Window* g_window = nullptr;
-
-void ToggleFullscreen() {
-  if (!g_window) {
-    return;
-  }
-  const bool fullscreen = (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) == 0;
-  if (!SDL_SetWindowFullscreen(g_window, fullscreen)) {
-    ITC_LOG_WARN("hotkeys: fullscreen {}: {}", fullscreen ? "on" : "off", SDL_GetError());
-    return;
-  }
-  ITC_LOG_INFO("hotkeys: fullscreen {}", fullscreen ? "on" : "off");
-}
-
 void Quit() {
   ITC_LOG_INFO("hotkeys: quit");
   RequestQuit();
 }
 
 constexpr Hotkey kHotkeys[] = {
-    {"toggle_fullscreen", "F11, Alt+Return", ToggleFullscreen},
     {"quit", "Ctrl+Q", Quit},
 };
 constexpr int kCount = int(std::size(kHotkeys));
@@ -163,8 +148,7 @@ bool OnEvent(void*, SDL_Event* event) {
 
 }  // namespace
 
-void Hotkeys_Start(SDL_Window* window) {
-  g_window = window;
+void Hotkeys_Start() {
   for (int i = 0; i < kCount; i++) {
     std::string_view rest = Text(i);
     while (!rest.empty()) {

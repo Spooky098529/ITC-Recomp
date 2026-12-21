@@ -276,9 +276,8 @@ class Window : public QWidget {
     form->addRow("", custom);
     form->addRow("", Check("fullscreen", "Fullscreen", false));
 #ifdef _WIN32
-    // exclusive_fullscreen as a list (also what the toggle_fullscreen hotkey
-    // goes to, so it stays enabled in a window). Windows only: there it takes
-    // the API's exclusive fullscreen.
+    // exclusive_fullscreen as a list. Windows only: there it takes the
+    // API's exclusive fullscreen.
     auto* fullscreen_mode = new QComboBox;
     fullscreen_mode->addItem("Borderless");
     fullscreen_mode->addItem("Exclusive");

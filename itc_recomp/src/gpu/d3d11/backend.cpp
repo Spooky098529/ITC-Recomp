@@ -1145,48 +1145,12 @@ bool Backend::TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_
   return true;
 }
 
-void Backend::RestoreWindowed() {
-  struct Restore {
-    SDL_Window* window;
-    Extent2D size;
-  };
-  auto* restore = new Restore{window_, options_.windowed_size};
-  const auto run = [](void* data) {
-    std::unique_ptr<Restore> restore(static_cast<Restore*>(data));
-    SDL_Window* window = restore->window;
-    // SDL thinks the window has its border: off then on, so it's applied
-    // (its frame recomputed).
-    SDL_SetWindowBordered(window, false);
-    SDL_SetWindowBordered(window, true);
-    if (restore->size.width && restore->size.height) {
-      const float density = SDL_GetWindowPixelDensity(window);
-      const float scale = density > 0.0f ? density : 1.0f;
-      SDL_SetWindowSize(window, int(std::lround(restore->size.width / scale)),
-                        int(std::lround(restore->size.height / scale)));
-    }
-    SDL_SetWindowPosition(window, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-    SDL_SyncWindow(window);
-    HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
-        SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-    int width = 0, height = 0;
-    SDL_GetWindowSizeInPixels(window, &width, &height);
-    ITC_LOG_INFO("D3D11: window restored after exclusive: style {:08X}, {}x{} pixels",
-                 uint32_t(hwnd ? GetWindowLongW(hwnd, GWL_STYLE) : 0), width, height);
-  };
-  if (!SDL_RunOnMainThread(run, restore, false)) {
-    delete restore;
-    ITC_LOG_WARN("D3D11: the window couldn't be restored after exclusive: {}", SDL_GetError());
-  }
-}
-
 // DXGI alone changes the display mode (TakeDisplayMode: SDL keeps the window
-// borderless at the desktop's mode, and handles input, focus and the
-// toggle_fullscreen hotkey). While SDL has the window fullscreen and
+// borderless at the desktop's mode, and handles input and focus). While SDL has the window fullscreen and
 // focused, DXGI's exclusive state is taken at the mode; DXGI leaves it by
 // itself when the window loses focus (Alt+Tab), putting the desktop's mode
 // back (GetFullscreenState shows that), and it's taken again once the window
-// is fullscreen and focused again. Before the window goes windowed or while
-// it's minimized, it's left here. The calls send messages to the window,
+// is fullscreen and focused again. While it's minimized, it's left here. The calls send messages to the window,
 // answered by the main thread's event loop (which never waits for this
 // thread).
 void Backend::UpdateExclusive() {
@@ -1220,7 +1184,6 @@ void Backend::UpdateExclusive() {
     return std::chrono::duration<double, std::milli>(Clock::now() - started).count();
   };
   if (!want) {
-    const bool windowed = !(flags & SDL_WINDOW_FULLSCREEN);
     HWND hwnd = static_cast<HWND>(SDL_GetPointerProperty(
         SDL_GetWindowProperties(window_), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
     const LONG style_before = hwnd ? GetWindowLongW(hwnd, GWL_STYLE) : 0;
@@ -1228,13 +1191,10 @@ void Backend::UpdateExclusive() {
     const LONG style_after = hwnd ? GetWindowLongW(hwnd, GWL_STYLE) : 0;
     exclusive_ = false;
     ResizeSwapchain(true);
-    ITC_LOG_INFO("D3D11: exclusive fullscreen left ({}): {:08X} in {:.0f} ms; window style "
-                 "{:08X} before, {:08X} after",
-                 windowed ? "windowed" : "focus lost", uint32_t(hr), ms(),
+    ITC_LOG_INFO("D3D11: exclusive fullscreen left (focus lost): {:08X} in {:.0f} ms; "
+                 "window style {:08X} before, {:08X} after",
+                 uint32_t(hr), ms(),
                  uint32_t(style_before), uint32_t(style_after));
-    if (windowed) {
-      RestoreWindowed();
-    }
     return;
   }
   if (started < exclusive_retry_at_) {
