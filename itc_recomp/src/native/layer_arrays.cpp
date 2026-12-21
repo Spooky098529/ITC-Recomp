@@ -17,6 +17,12 @@
 #include "textures.h"
 
 ITC_FLAG_DECLARE(bool, log_memory_use);
+ITC_FLAG_BOOL(layer_arrays_settled, true, "ITC",
+              "Look a texture array's layers up again only when its class's textures or the "
+              "texture cache change (docs/textures.md, The layer arrays' copies)");
+ITC_FLAG_BOOL(layer_arrays_check, false, "ITC",
+              "A debugging aid: the arrays --layer_arrays_settled would skip looked up anyway, "
+              "an error logged when one had something to do");
 
 namespace native {
 
@@ -110,6 +116,11 @@ struct LayerArrays::State {
     uint64_t generation = 0;      // TextureLayers_Class's
     std::vector<uint32_t> objects;
     uint64_t checked = 0;  // the frame it was last checked in
+    // Its last walk (View) found every layer's texture loaded: nothing to do
+    // until the class's generation or the texture cache's memory generation
+    // moves from what they were as that walk began.
+    bool settled = false;
+    uint64_t settled_class = 0, settled_memory = 0;
     bool failed = false;   // logged
     // Layers at or past it get no copy (the capacity a Grow failed at);
     // TextureLayers_Acquire gives none out past it. Lifted again at
@@ -134,6 +145,7 @@ struct LayerArrays::State {
   };
   std::vector<Retired> retired;
   uint64_t copies = 0, mismatched = 0, missing = 0, over = 0;
+  uint64_t walks = 0, skips = 0;  // View's walks, and those left out (settled)
   uint64_t grown = 0, trimmed = 0, freed = 0;  // since the last TakeStats
   uint64_t moved_in = 0;  // textures that came to live in their layer (MoveIntoLayer)
   uint64_t next_sweep = 0;
@@ -157,6 +169,7 @@ struct LayerArrays::State {
   // The array made again with `count` layers (more or fewer), the old ones
   // below `count` copied over.
   bool Resize(Array& a, uint32_t count) {
+    a.settled = false;
     gpu::ImageDesc desc;
     desc.type = gpu::ImageType::k2DArray;
     desc.format = a.format;
@@ -384,11 +397,22 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
   if (a.limit != UINT32_MAX && s.frame >= a.retry_frame) {
     a.limit = UINT32_MAX;
     a.limit_logged = false;
+    a.settled = false;
     TextureLayers_LimitClass(id, UINT32_MAX);
   }
   if (!TextureLayers_Class(id, a.generation, a.objects)) {
     return a.view;
   }
+  const uint64_t memory = s.textures->memory_generation();
+  const bool settled = a.settled && a.settled_class == a.generation &&
+                       a.settled_memory == memory && s.textures->answers_stand();
+  if (settled && ITC_FLAG(layer_arrays_settled) && !ITC_FLAG(layer_arrays_check)) [[likely]] {
+    s.skips++;
+    return a.view;
+  }
+  s.walks++;
+  const uint64_t unkept = s.textures->unkept_answers();
+  const uint64_t missing = s.missing, work = s.copies + s.moved_in + s.grown;
   if (a.sources.size() < a.objects.size()) {
     a.sources.resize(a.objects.size());
   }
@@ -506,6 +530,18 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       s.moved_in++;
     }
   }
+  if (settled && (s.missing != missing || s.copies + s.moved_in + s.grown != work))
+      [[unlikely]] {
+    static int logged = 0;
+    if (logged++ < 40) {
+      ITC_LOG_ERROR("layer arrays check: class {} had something to do while settled", id);
+    }
+  }
+  // A texture not loaded (staging full), or one whose reload waits, is
+  // looked up again next frame.
+  a.settled = s.missing == missing && s.textures->unkept_answers() == unkept;
+  a.settled_class = a.generation;
+  a.settled_memory = memory;
   return a.view;
 }
 
@@ -525,11 +561,13 @@ std::string LayerArrays::TakeStats() {
   std::string text = std::format(
       "arrays {}, {} layers ({} in use), {:.1f} MB; {} textures stored only in their layer ({} "
       "moved in, {} copied back out); {} copies, {} missing, {} mismatched, {} over the cap; {} "
-      "grown, {} trimmed, {} freed",
+      "grown, {} trimmed, {} freed; {} walks, {} left out",
       arrays, layers, live, bytes / 1048576.0, s.textures ? s.textures->TexturesInLayers() : 0,
-      s.moved_in, s.textures ? s.textures->TakeLayerLeaves() : 0, s.copies, s.missing, s.mismatched, s.over, s.grown, s.trimmed, s.freed);
+      s.moved_in, s.textures ? s.textures->TakeLayerLeaves() : 0, s.copies, s.missing, s.mismatched, s.over, s.grown, s.trimmed, s.freed,
+      s.walks, s.skips);
   s.copies = s.missing = s.mismatched = s.over = 0;
   s.grown = s.trimmed = s.freed = s.moved_in = 0;
+  s.walks = s.skips = 0;
   return text;
 }
 

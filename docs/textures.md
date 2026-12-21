@@ -234,6 +234,18 @@ serial isn't the texture's. `GetImage` refuses resolve destinations and
 cube or 3D textures. Array images count as
 `gpu_memory::Kind::kLayerArray`.
 
+An array's layers aren't looked up every frame. Once a walk has found every
+texture loaded, the array is settled: skipped until its class's generation
+(a texture given a layer or released) or the cache's `memory_generation`
+(any texture made, written, moved or dropped) differs from what it was as
+that walk began. A texture not loaded yet, or whose reload waits for
+staging, leaves the array unsettled for the next frame. Anything new that
+changes what a cached texture holds must move `memory_generation_`.
+`--layer_arrays_settled=false` walks every frame; `--layer_arrays_check`
+walks the settled ones too and logs an error if one had something to do.
+`--log_memory_use`'s "merged objects" line counts the walks and those left
+out.
+
 ### Stored once
 
 A texture copied into a layer (or found already up to date there) is then

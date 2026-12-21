@@ -250,7 +250,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
     `std::hash` (FNV-1a on MSVC). `frame_meshes_` is cleared and refilled
     each packet, a node per mesh. Fix: vectors indexed by id, and the
     program and mesh cached per draw in `PrepareList`.
-11. **`LayerArrays::View` walks every layer of every array every frame.**
+11. **Done (2026-12-21): an array is walked only when its class's generation or the texture cache's memory generation has moved, or a texture of it wasn't loaded yet (`docs/textures.md`, The layer arrays' copies).** About 95% of walks left out in a race that streams areas; the same copies, moves and growths as before, the same frame. Render thread, Linux: `GetImage`, `GetView`, `TextureFetchWords`, `LoadWords` and `View` 13.1-13.3% to 10.2% (two profiles before, one after); the cycles a frame didn't show it (2.95 and 2.87 before, 2.89 after: runs vary by more). `GetView`'s remaining 7.8% is the draws' own calls (items 12 and 13).
+    **`LayerArrays::View` walks every layer of every array every frame.**
     Medium, high confidence on the loop. `native/layer_arrays.cpp:394-418`
     (second lookup at `native/textures.cpp:2121`): `TextureLayers_Class`
     returns true even when nothing changed, so each used layer does

@@ -203,6 +203,9 @@ class TextureCache {
   // from gets its next image: GetView's answers for textures from memory
   // stay good while it holds.
   uint64_t memory_generation() const { return memory_generation_; }
+  // Whether an answer stands until memory_generation moves (not with the
+  // flags that look every texture up at every call).
+  bool answers_stand() const { return cache_bindings_ && !verify_every_frame_; }
   // Whether GetView's last answer was (or may have been) a resolve
   // destination's: kept only while generation() holds, not
   // memory_generation().
