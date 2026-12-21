@@ -7622,55 +7622,40 @@ float3 unit(float3 v)
     return _36;
 }
 
-float3 scaled(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _55 = color * factor;
-    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
-}
-
 float3 point_lights(float3 position, float3 normal)
 {
-    float3 light = 0.0f.xxx;
-    float _162;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The four lights at once, a component each: far fewer instructions than
+    // one after another (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
     for (int i = 0; i < 4; i++)
     {
-        float4 color = lights_block_slots[42 + i];
-        if (color.w <= 0.5f)
-        {
-            continue;
-        }
         float3 to_light = lights_block_slots[3 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = lights_block_slots[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = lights_block_slots[27 + i];
-        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _162 = 1.0f;
-        }
-        else
-        {
-            _162 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _162;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float3 param = color.xyz;
-        float param_1 = max(dot(normal, direction), 0.0f);
-        float3 diffuse = scaled(param, param_1);
-        float3 param_2 = diffuse;
-        float param_3 = spot * attenuation;
-        light += scaled(param_2, param_3);
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, lights_block_slots[19 + i].xyz);
+        facing[i] = dot(to_light, normal);
+    }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 terms = lights_block_slots[11 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = lights_block_slots[27 + i_1];
+        float inside_cone = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+        spot[i_1] = (lights_block_slots[42 + i_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float3 light = 0.0f.xxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light += lights_block_slots[42 + i_2].xyz * by[i_2];
     }
     return light;
 }
@@ -7819,55 +7804,40 @@ float3 unit(float3 v)
     return _36;
 }
 
-float3 scaled(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _55 = color * factor;
-    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
-}
-
 float3 point_lights(float3 position, float3 normal)
 {
-    float3 light = 0.0f.xxx;
-    float _162;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The four lights at once, a component each: far fewer instructions than
+    // one after another (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
     for (int i = 0; i < 4; i++)
     {
-        float4 color = lights_block_slots[42 + i];
-        if (color.w <= 0.5f)
-        {
-            continue;
-        }
         float3 to_light = lights_block_slots[3 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = lights_block_slots[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = lights_block_slots[27 + i];
-        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _162 = 1.0f;
-        }
-        else
-        {
-            _162 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _162;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float3 param = color.xyz;
-        float param_1 = max(dot(normal, direction), 0.0f);
-        float3 diffuse = scaled(param, param_1);
-        float3 param_2 = diffuse;
-        float param_3 = spot * attenuation;
-        light += scaled(param_2, param_3);
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, lights_block_slots[19 + i].xyz);
+        facing[i] = dot(to_light, normal);
+    }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 terms = lights_block_slots[11 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = lights_block_slots[27 + i_1];
+        float inside_cone = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+        spot[i_1] = (lights_block_slots[42 + i_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float3 light = 0.0f.xxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light += lights_block_slots[42 + i_2].xyz * by[i_2];
     }
     return light;
 }
@@ -8744,55 +8714,40 @@ float3 unit(float3 v)
     return _36;
 }
 
-float3 scaled(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _55 = color * factor;
-    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
-}
-
 float3 point_lights(float3 position, float3 normal)
 {
-    float3 light = 0.0f.xxx;
-    float _162;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The four lights at once, a component each: far fewer instructions than
+    // one after another (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
     for (int i = 0; i < 4; i++)
     {
-        float4 color = lights_block_slots[42 + i];
-        if (color.w <= 0.5f)
-        {
-            continue;
-        }
         float3 to_light = lights_block_slots[3 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = lights_block_slots[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = lights_block_slots[27 + i];
-        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _162 = 1.0f;
-        }
-        else
-        {
-            _162 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _162;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float3 param = color.xyz;
-        float param_1 = max(dot(normal, direction), 0.0f);
-        float3 diffuse = scaled(param, param_1);
-        float3 param_2 = diffuse;
-        float param_3 = spot * attenuation;
-        light += scaled(param_2, param_3);
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, lights_block_slots[19 + i].xyz);
+        facing[i] = dot(to_light, normal);
+    }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 terms = lights_block_slots[11 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = lights_block_slots[27 + i_1];
+        float inside_cone = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+        spot[i_1] = (lights_block_slots[42 + i_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float3 light = 0.0f.xxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light += lights_block_slots[42 + i_2].xyz * by[i_2];
     }
     return light;
 }
@@ -8941,55 +8896,40 @@ float3 unit(float3 v)
     return _36;
 }
 
-float3 scaled(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _55 = color * factor;
-    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
-}
-
 float3 point_lights(float3 position, float3 normal)
 {
-    float3 light = 0.0f.xxx;
-    float _162;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The four lights at once, a component each: far fewer instructions than
+    // one after another (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
     for (int i = 0; i < 4; i++)
     {
-        float4 color = lights_block_slots[42 + i];
-        if (color.w <= 0.5f)
-        {
-            continue;
-        }
         float3 to_light = lights_block_slots[3 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = lights_block_slots[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = lights_block_slots[27 + i];
-        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _162 = 1.0f;
-        }
-        else
-        {
-            _162 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _162;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float3 param = color.xyz;
-        float param_1 = max(dot(normal, direction), 0.0f);
-        float3 diffuse = scaled(param, param_1);
-        float3 param_2 = diffuse;
-        float param_3 = spot * attenuation;
-        light += scaled(param_2, param_3);
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, lights_block_slots[19 + i].xyz);
+        facing[i] = dot(to_light, normal);
+    }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 terms = lights_block_slots[11 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = lights_block_slots[27 + i_1];
+        float inside_cone = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+        spot[i_1] = (lights_block_slots[42 + i_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float3 light = 0.0f.xxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light += lights_block_slots[42 + i_2].xyz * by[i_2];
     }
     return light;
 }
@@ -9137,55 +9077,40 @@ float3 unit(float3 v)
     return _36;
 }
 
-float3 scaled(float3 color, float factor)
-{
-    if (factor == 0.0f)
-    {
-        return 0.0f.xxx;
-    }
-    float3 _55 = color * factor;
-    bool3 _58 = bool3(color.x == 0.0f.xxx.x, color.y == 0.0f.xxx.y, color.z == 0.0f.xxx.z);
-    return float3(_58.x ? 0.0f.xxx.x : _55.x, _58.y ? 0.0f.xxx.y : _55.y, _58.z ? 0.0f.xxx.z : _55.z);
-}
-
 float3 point_lights(float3 position, float3 normal)
 {
-    float3 light = 0.0f.xxx;
-    float _162;
-    [unroll]  // ps_3_0 has no indexed constants
+    // The four lights at once, a component each: far fewer instructions than
+    // one after another (docs/d3d9-shaders.md, "Loops").
+    float4 distance2, cosine, facing, falloff, spot;
+    [unroll]
     for (int i = 0; i < 4; i++)
     {
-        float4 color = lights_block_slots[42 + i];
-        if (color.w <= 0.5f)
-        {
-            continue;
-        }
         float3 to_light = lights_block_slots[3 + i].xyz - position;
-        float distance2 = dot(to_light, to_light);
-        float3 direction = to_light * rsqrt(distance2);
-        float3 falloff = lights_block_slots[11 + i].xyz;
-        float attenuation = 1.0f / (((falloff.x * distance2) + (falloff.y * sqrt(distance2))) + falloff.z);
-        float4 cone = lights_block_slots[27 + i];
-        float cosine = dot(direction, lights_block_slots[19 + i].xyz);
-        if (cosine > cone.x)
-        {
-            _162 = 1.0f;
-        }
-        else
-        {
-            _162 = (cosine - cone.y) * cone.z;
-        }
-        float spot = _162;
-        if (spot <= 0.0f)
-        {
-            continue;
-        }
-        float3 param = color.xyz;
-        float param_1 = max(dot(normal, direction), 0.0f);
-        float3 diffuse = scaled(param, param_1);
-        float3 param_2 = diffuse;
-        float param_3 = spot * attenuation;
-        light += scaled(param_2, param_3);
+        distance2[i] = dot(to_light, to_light);
+        cosine[i] = dot(to_light, lights_block_slots[19 + i].xyz);
+        facing[i] = dot(to_light, normal);
+    }
+    float4 inverse = float4(rsqrt(distance2.x), rsqrt(distance2.y), rsqrt(distance2.z), rsqrt(distance2.w));
+    float4 away = distance2 * inverse;
+    cosine *= inverse;
+    [unroll]
+    for (int i_1 = 0; i_1 < 4; i_1++)
+    {
+        float3 terms = lights_block_slots[11 + i_1].xyz;
+        falloff[i_1] = ((terms.x * distance2[i_1]) + (terms.y * away[i_1])) + terms.z;
+        float4 cone = lights_block_slots[27 + i_1];
+        float inside_cone = (cosine[i_1] > cone.x) ? 1.0f : ((cosine[i_1] - cone.y) * cone.z);
+        spot[i_1] = (lights_block_slots[42 + i_1].w > 0.5f) ? inside_cone : 0.0f;
+    }
+    // (Kept finite: a color of 0 times it stays 0.)
+    float4 strength = spot * min(1.0f / falloff, 1.0e10f.xxxx);
+    // A light that's off or whose cone misses the pixel gives nothing.
+    float4 by = (spot > 0.0f.xxxx) ? (max(facing * inverse, 0.0f.xxxx) * strength) : 0.0f.xxxx;
+    float3 light = 0.0f.xxx;
+    [unroll]
+    for (int i_2 = 0; i_2 < 4; i_2++)
+    {
+        light += lights_block_slots[42 + i_2].xyz * by[i_2];
     }
     return light;
 }
