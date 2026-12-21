@@ -132,9 +132,9 @@ ps_3_0 guarantees (check a new one's count):
   The table is ordered so its first 8 taps are spread like all 16: with
   `dx9_shadow_taps.x` (pixel c223, the backend's own) at 0 only those are
   read and counted twice (`shadow_resolution = "0.75x"`).
-- The light loop of `vertex_color_world_ps_*`.
 - The cars' (`gather_light`) three directional and four point lights
-  (`car_ps_30`: two) are worked out at once, as `lit_projected*`'s below.
+  (`car_ps_30`: two), and `vertex_color_world_ps_7`-`11`'s four
+  (`point_lights`), are worked out at once, as `lit_projected*`'s below.
 - `lit_projected*_ps_*`'s light loop, unrolled as it was, would be about
   550-670 slots. Instead the four lights are worked out at once, one to a
   component of float4s (`distance2`, `cosine`, `spot`, `strength`), and a
@@ -143,7 +143,7 @@ ps_3_0 guarantees (check a new one's count):
 Counted from the bytecode (2026-12-21, instructions executed at most, every
 light reaching the pixel): `lit_projected_ps_0` 1,018 to 397,
 `lit_projected_bump_ps_6` 1,100 to 420, `car_ps_27` 969 to 355,
-`car_ps_10` 443 to 168. The largest in slots is
+`car_ps_10` 443 to 168, `vertex_color_world_ps_11` 318 to 120. The largest in slots is
 `lit_projected_bump_ps_6`, 430. Not timed on an SM3 GPU. The frames
 at ticks 300 (wined3d) and 600 (DXVK) are the same as before, and the
 compiled shaders, old and new, run on random pixels in a small bytecode

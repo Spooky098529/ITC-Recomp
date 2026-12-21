@@ -355,7 +355,7 @@ void Backend::WarnOnce(const std::string& message) {
 }
 
 // The device is made here, on the window's thread, then used on the render
-// thread alone.
+// thread, but for Reset and TestCooperativeLevel (OnWindowThread).
 std::string Backend::AttachWindow(SDL_Window* window) {
   window_ = window;
   hwnd_ = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window),
@@ -363,6 +363,7 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   if (!hwnd_) {
     return "D3D9: the window has no HWND";
   }
+  window_thread_ = GetCurrentThreadId();
   if (!CreateDevice(hwnd_)) {
     return init_error_.empty() ? "D3D9: couldn't create the device" : init_error_;
   }
@@ -834,10 +835,12 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   if (device_lost_) {
     // Lost: nothing drawn or presented until the device can be reset.
     LeaveScene();
-    const HRESULT state = device_->TestCooperativeLevel();
+    const HRESULT state = OnWindowThread([this] { return device_->TestCooperativeLevel(); });
     if (state == D3D_OK) {
       device_lost_ = false;
-    } else if (state != D3DERR_DEVICENOTRESET || !ResetDevice("the device was lost")) {
+    } else if (state == D3DERR_DEVICENOTRESET) {
+      ResetDevice("the device was lost");
+    } else {
       color_image_ = depth_image_ = nullptr;
       frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
       // Not a busy loop while the window is away (alt-tabbed out).
@@ -867,7 +870,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   }
   LeaveScene();
   HRESULT hr = device_->Present(nullptr, nullptr, nullptr, nullptr);
-  if (hr == D3DERR_DEVICELOST) {
+  if (hr == D3DERR_DEVICELOST || hr == D3DERR_DEVICENOTRESET) {
     ITC_LOG_INFO("D3D9: the device was lost: nothing drawn until it can be reset");
     device_lost_ = true;
     shown_ok = false;
@@ -895,18 +898,14 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
         (UINT(width) != present_.BackBufferWidth || UINT(height) != present_.BackBufferHeight)) {
       present_.BackBufferWidth = UINT(width);
       present_.BackBufferHeight = UINT(height);
-      if (!ResetDevice(ITC_FLAG(d3d9_test_resize_every_s) > 0
-                           ? "a test resize (--d3d9_test_resize_every_s)"
-                           : "the window was resized")) {
-        device_lost_ = true;
-      }
+      ResetDevice(ITC_FLAG(d3d9_test_resize_every_s) > 0
+                      ? "a test resize (--d3d9_test_resize_every_s)"
+                      : "the window was resized");
     }
   }
   if (!device_lost_ && reset_wanted_) {
     reset_wanted_ = false;
-    if (!ResetDevice("a test reset (--d3d9_test_reset_every_s)")) {
-      device_lost_ = true;
-    }
+    ResetDevice("a test reset (--d3d9_test_reset_every_s)");
   }
   return shown_ok;
 }
@@ -941,7 +940,22 @@ void Backend::TestResets() {
   }
 }
 
-bool Backend::ResetDevice(const char* reason) {
+HRESULT Backend::OnWindowThread(const std::function<HRESULT()>& call) {
+  struct Call {
+    const std::function<HRESULT()>& run;
+    HRESULT result;
+  } data{call, E_FAIL};
+  const auto run = [](void* p) {
+    Call& c = *static_cast<Call*>(p);
+    c.result = c.run();
+  };
+  if (!SDL_RunOnMainThread(run, &data, true)) {
+    WarnOnce(std::format("D3D9: SDL_RunOnMainThread: {}", SDL_GetError()));
+  }
+  return data.result;
+}
+
+void Backend::ResetDevice(const char* reason) {
   LeaveScene();
   // Nothing of the default pool bound (the device holds references).
   for (DWORD stage = 0; stage < 16; stage++) {
@@ -964,23 +978,38 @@ bool Backend::ResetDevice(const char* reason) {
     }
   }
   back_buffer_.Reset();
-  const HRESULT hr = device_->Reset(&present_);
-  // Whatever happens, nothing the device held is known any longer.
+  // Until it succeeds: after a failed Reset, D3D9 allows only Reset,
+  // TestCooperativeLevel and releases, so the render thread stays here.
+  HRESULT last_error = D3D_OK;
+  DWORD thread = 0;
+  for (uint32_t tries = 1;; tries++) {
+    const HRESULT hr = OnWindowThread([this, tries, &thread] {
+      thread = GetCurrentThreadId();
+      // Lost again since (the window left once more): not yet.
+      if (tries > 1 && device_->TestCooperativeLevel() == D3DERR_DEVICELOST) {
+        return HRESULT(D3DERR_DEVICELOST);
+      }
+      const HRESULT reset = device_->Reset(&present_);
+      return FAILED(reset) ? reset
+                           : device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back_buffer_);
+    });
+    if (SUCCEEDED(hr)) {
+      break;
+    }
+    // D3DERR_DEVICELOST: still away. D3DERR_INVALIDCALL: a default-pool
+    // object wasn't released, or the wrong thread.
+    if (hr != last_error) {
+      last_error = hr;
+      ITC_LOG_ERROR("D3D9: Reset ({}) failed: {:08X}, on thread {} (the device's: {}); {} target "
+                    "images released, tried again until it succeeds",
+                    reason, uint32_t(hr), uint32_t(thread), uint32_t(window_thread_), released);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  // Nothing the device held is known any longer.
   ForgetState();
   std::memset(position_fix_, 0, sizeof(position_fix_));
   own_constants_used_ = 0;
-  if (FAILED(hr)) {
-    // D3DERR_DEVICELOST: still away, tried again later; anything else
-    // (D3DERR_INVALIDCALL) means a default-pool object wasn't released.
-    ITC_LOG_ERROR("D3D9: Reset ({}) failed: {:08X}; {} target images released, tried again "
-                  "next frame",
-                  reason, uint32_t(hr), released);
-    return false;
-  }
-  if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back_buffer_))) {
-    ITC_LOG_ERROR("D3D9: no back buffer after Reset");
-    return false;
-  }
   uint32_t remade = 0, failed = 0;
   for (ImageObject* o : images_) {
     // Every image's swizzled copies drawn again (theirs are targets, lost).
@@ -1000,14 +1029,15 @@ bool Backend::ResetDevice(const char* reason) {
   output_size_ = {present_.BackBufferWidth, present_.BackBufferHeight};
   shared_output_size_ = output_size_;
   resets_++;
-  ITC_LOG_INFO("D3D9: device reset #{} ({}): back buffer {}x{}, {} target images remade{}",
-               resets_, reason, output_size_.width, output_size_.height, remade,
+  ITC_LOG_INFO("D3D9: device reset #{} ({}) on thread {} (the device's: {}): back buffer {}x{}, "
+               "{} target images remade{}",
+               resets_, reason, uint32_t(thread), uint32_t(window_thread_), output_size_.width,
+               output_size_.height, remade,
                failed ? std::format(", {} couldn't be (logged above)", failed) : std::string());
   if (resets_ == 1) {
     ITC_LOG_INFO("D3D9: the targets' contents are lost on a reset: the renderer draws them "
                  "again");
   }
-  return true;
 }
 
 void Backend::WaitIdle() {
