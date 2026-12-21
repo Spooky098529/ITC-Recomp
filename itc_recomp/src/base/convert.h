@@ -38,6 +38,13 @@ inline int64_t TruncToI64(double x) {
     return INT64_MIN;
   }
   return vcvtd_s64_f64(x);
+#elif defined(__i386__) || defined(_M_IX86)
+  // 32-bit x86 has no 64-bit cvttsd2si: x86-64's answer for NaN and out of
+  // range, else the C conversion (toward zero).
+  if (!(x < 0x1p63 && x >= -0x1p63)) {
+    return INT64_MIN;
+  }
+  return int64_t(x);
 #else
   return _mm_cvttsd_si64(_mm_set_sd(x));
 #endif
@@ -51,6 +58,20 @@ inline int64_t RoundToI64(double x) {
     return INT64_MIN;
   }
   return vcvtd_s64_f64(rounded);
+#elif defined(__i386__) || defined(_M_IX86)
+  // 32-bit x86: rounded by MXCSR's mode in SSE arithmetic (adding and
+  // taking away 2^52 leaves an integer, rounded the way the mode says;
+  // from 2^52 up every double is one), then converted exactly.
+  if (!(x < 0x1p63 && x >= -0x1p63)) {
+    return INT64_MIN;
+  }
+  double rounded = x;
+  if (x >= 0 && x < 0x1p52) {
+    rounded = (x + 0x1p52) - 0x1p52;
+  } else if (x < 0 && x > -0x1p52) {
+    rounded = (x - 0x1p52) + 0x1p52;
+  }
+  return int64_t(rounded);
 #else
   return _mm_cvtsd_si64(_mm_set_sd(x));
 #endif

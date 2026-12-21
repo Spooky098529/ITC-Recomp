@@ -109,6 +109,29 @@ void Where(Text& text, DWORD64 address) {
   }
 }
 
+#if defined(_M_IX86)
+// The 32-bit build's stack: the instruction, then the frame pointer chain,
+// as far as it holds (functions built without a frame pointer break it, so
+// it's often short).
+void Stack(Text& text, CONTEXT context, int skip) {
+  DWORD eip = context.Eip, ebp = context.Ebp;
+  for (int i = 0, shown = 0; i < 40 && shown < 24 && eip; i++) {
+    if (i >= skip) {
+      Stamp(text);
+      text.Add("crash:   at ");
+      Where(text, eip);
+      text.Add("\n");
+      shown++;
+    }
+    const DWORD* frame = reinterpret_cast<const DWORD*>(uintptr_t(ebp));
+    if (!ebp || (ebp & 3) || IsBadReadPtr(frame, 8) || frame[0] <= ebp) {
+      break;
+    }
+    eip = frame[1];
+    ebp = frame[0];
+  }
+}
+#else
 // The stack from a context, by the x64 unwind data (frames without it, leaf
 // functions, by their return address on the stack).
 void Stack(Text& text, CONTEXT context, int skip) {
@@ -136,6 +159,8 @@ void Stack(Text& text, CONTEXT context, int skip) {
     }
   }
 }
+
+#endif
 
 void Write(const Text& text) {
   if (WriteCrashText(text.data, text.size)) {

@@ -15,10 +15,14 @@
 
 #include "passes.h"
 #include "frame_pacing/game_messages.h"
+#if !defined(ITC_WIN_X86)
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
+#endif
 #if defined(_WIN32)
+#if !defined(ITC_WIN_X86)
 #include "gpu/d3d11/backend.h"
 #include "gpu/d3d11/submit_thread.h"
+#endif
 #include "gpu/d3d9/backend.h"
 #include "native/scene_programs.h"
 #endif
@@ -423,6 +427,7 @@ bool Renderer::OpenWindow() {
 bool Renderer::Init() {
   const std::string api = ITC_FLAG(renderer);
 #if defined(_WIN32)
+#if !defined(ITC_WIN_X86)  // no D3D11 in the 32-bit (Windows XP) build
   if (api == "d3d11") {
     gpu::d3d11::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
@@ -453,7 +458,9 @@ bool Renderer::Init() {
     } else {
       backend_ = std::move(d3d11);
     }
-  } else if (api == "d3d9") {
+  } else
+#endif
+  if (api == "d3d9") {
     gpu::d3d9::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
     options.vsync = ITC_FLAG(vsync);
@@ -462,6 +469,18 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #endif
+#if defined(ITC_WIN_X86)
+  // The 32-bit build is for Windows XP: no Vulkan backend (its handles are
+  // kept in pointers) and no Direct3D 11, so Direct3D 9 for anything else.
+  if (!backend_) {
+    ITC_LOG_WARN("native renderer: --renderer={} isn't in the 32-bit build; d3d9 instead", api);
+    gpu::d3d9::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.vsync = ITC_FLAG(vsync);
+    scene_programs::SetShaderModel3(true);
+    backend_ = std::make_unique<gpu::d3d9::Backend>(options);
+  }
+#else
   if (!backend_) {
     if (api != "vulkan") {
       ITC_LOG_WARN("native renderer: --renderer={} isn't available here; Vulkan instead", api);
@@ -476,6 +495,7 @@ bool Renderer::Init() {
 #endif
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
+#endif
   if (!OpenWindow() || !backend_->Init()) {
     return false;
   }

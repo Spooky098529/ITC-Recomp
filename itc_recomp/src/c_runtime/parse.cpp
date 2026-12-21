@@ -5,6 +5,7 @@
 #include "c_runtime/parse.h"
 
 #include "base/log.h"
+#include "base/uint128.h"
 
 #include "guest.h"
 #include "schema/c_runtime.h"
@@ -13,7 +14,7 @@ namespace c_runtime {
 
 namespace {
 
-using u128 = unsigned __int128;
+using u128 = base::u128;  // unsigned __int128 where there is one
 constexpr u128 kMask96 = (u128(1) << 96) - 1;
 
 // The powers of ten (docs/known-data.md), less 96: the walk adds a row (84)

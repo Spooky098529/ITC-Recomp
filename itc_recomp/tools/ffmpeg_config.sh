@@ -11,10 +11,14 @@
 # them, so configure never runs in the game's build (it can't for the Windows
 # cross-compile). Run again after moving the submodule to another release.
 #
-#   itc_recomp/tools/ffmpeg_config.sh
+#   itc_recomp/tools/ffmpeg_config.sh [platform]
+#
+# With a platform (linux-x86_64, windows-x86_64, windows-x86, linux-aarch64)
+# only that one is generated.
 #
 # Run from the repo root. Needs clang, make, for Windows the xwin SDK
-# (itc_recomp/out/xwin-sdk, docs/archived_docs/windows.md), and for ARM Linux an aarch64
+# (itc_recomp/out/xwin-sdk, docs/archived_docs/windows.md; for the 32-bit
+# build the x86 one, itc_recomp/out/xwin-sdk-x86, docs/windows.md), and for ARM Linux an aarch64
 # sysroot (itc_recomp/out/aarch64-sysroot, docs/archived_docs/arm-port.md). Local paths in config.h's
 # FFMPEG_CONFIGURATION (the configure line) are replaced, as the repo is
 # public.
@@ -23,6 +27,8 @@ R=$PWD
 SRC=$R/itc_recomp/thirdparty/FFmpeg
 OUT=$R/itc_recomp/thirdparty/ffmpeg-config
 XWIN=$R/itc_recomp/out/xwin-sdk
+XWIN_X86=$R/itc_recomp/out/xwin-sdk-x86
+ONLY=${1:-}
 ARM_SYSROOT=$R/itc_recomp/out/aarch64-sysroot
 [ -f "$SRC/configure" ] || { echo "no $SRC/configure: git submodule update --init" >&2; exit 1; }
 WORK=$(mktemp -d)
@@ -40,6 +46,7 @@ COMMON=(--disable-everything --enable-decoder=xma2,wmv3,wmav2 --enable-demuxer=a
 
 generate() {  # <platform> <configure flags...>
   local platform=$1; shift
+  [ -z "$ONLY" ] || [ "$ONLY" = "$platform" ] || return 0
   local build=$WORK/$platform
   mkdir -p "$build"
   (cd "$build" && "$SRC/configure" "$@" "${COMMON[@]}" >configure.log 2>&1) ||
@@ -52,7 +59,7 @@ generate() {  # <platform> <configure flags...>
   for f in config.h config_components.h libavutil/avconfig.h libavutil/ffversion.h \
            libavcodec/codec_list.c libavcodec/parser_list.c libavcodec/bsf_list.c \
            libavformat/demuxer_list.c libavformat/muxer_list.c libavformat/protocol_list.c; do
-    sed -e "s|$XWIN|<xwin-sdk>|g" -e "s|$ARM_SYSROOT|<aarch64-sysroot>|g" -e "s|$R/||g" -e "s|$HOME|~|g" "$build/$f" >"$dest/$f"
+    sed -e "s|$XWIN_X86|<xwin-sdk-x86>|g" -e "s|$XWIN|<xwin-sdk>|g" -e "s|$ARM_SYSROOT|<aarch64-sysroot>|g" -e "s|$R/||g" -e "s|$HOME|~|g" "$build/$f" >"$dest/$f"
   done
   grep -oE '\-o (libavcodec|libavutil|libavformat)/[^ ]+\.o' "$build/make.log" | sed -e 's/^-o //' -e 's/\.o$/.c/' |
     sort -u >"$dest/sources.txt"
@@ -64,6 +71,12 @@ generate linux-x86_64 --cc=clang --enable-pthreads
 WINCC="clang --target=x86_64-pc-windows-msvc -march=x86-64-v2 -Xmicrosoft-windows-sys-root $XWIN"
 generate windows-x86_64 --enable-cross-compile --target-os=win64 --arch=x86_64 \
   --cc="$WINCC" --ld="$WINCC -fuse-ld=lld" --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib \
+  --disable-stripping --enable-w32threads
+
+# 32-bit Windows (the XP build, docs/windows.md): SSE3 as the compat build.
+WINCC32="clang --target=i686-pc-windows-msvc -march=prescott -Xmicrosoft-windows-sys-root $XWIN_X86"
+generate windows-x86 --enable-cross-compile --target-os=win32 --arch=x86 \
+  --cc="$WINCC32" --ld="$WINCC32 -fuse-ld=lld" --ar=llvm-ar --nm=llvm-nm --ranlib=llvm-ranlib \
   --disable-stripping --enable-w32threads
 
 # ARM Linux: plain C as on x86 (--disable-asm also leaves out NEON's .S files,

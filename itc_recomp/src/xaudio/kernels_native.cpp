@@ -4,6 +4,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "base/uint128.h"
 #include "c_runtime/math.h"
 #include "guest.h"
 #include "lifted/vector_helpers.h"
@@ -235,8 +236,12 @@ void VectorVolumes(Ramp& r) {
 // The input's bytes a run of `passes` passes reads: the last frame's index
 // and the one after it, at `stride` bytes a frame.
 uint64_t InputBytes(const Ramp& r, uint64_t passes, uint32_t stride) {
+#if defined(__SIZEOF_INT128__)
   const unsigned __int128 last =
       (unsigned __int128)r.position + (unsigned __int128)r.step * (passes * 8 - 1);
+#else
+  const base::u128 last = base::u128(r.position) + base::u128(r.step) * (passes * 8 - 1);
+#endif
   const uint64_t index = uint64_t(last >> 32);
   return index > 0x10000 ? 0 : (index + 2) * stride;
 }
