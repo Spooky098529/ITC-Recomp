@@ -14,7 +14,7 @@ window, "Building asset cache...", shows the progress, and the regular
 start-up follows in the same process. The same happens when an update or
 other game files make a cache unusable.
 
-"Skip for now", or closing the window, starts the game without it; the next
+"Skip", or closing the window, starts the game without it; the next
 launch goes on from where it stopped (`partial.bin` lists the assets done, so
 ending the process loses at most the last 32 MB). A failure (no room, say) is
 shown in a message box, what was made is deleted, and the game starts

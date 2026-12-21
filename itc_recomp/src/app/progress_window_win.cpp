@@ -153,7 +153,7 @@ int ShowProgressWindow(const ProgressWindow& window, const std::filesystem::path
     state.percent = make(L"STATIC", L"0%", SS_RIGHT, kWidth - kMargin - 50, 14, 50, 18, 0);
     state.bar = make(PROGRESS_CLASSW, L"", 0, kMargin, 38, inside, 20, 0);
     SendMessageW(state.bar, PBM_SETRANGE32, 0, 1000);
-    make(L"BUTTON", L"Skip for now", BS_PUSHBUTTON | WS_TABSTOP, kWidth - kMargin - 110, 76, 110,
+    make(L"BUTTON", L"Skip", BS_PUSHBUTTON | WS_TABSTOP, kWidth - kMargin - 110, 76, 110,
          28, IDCANCEL);
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&state));
     ShowWindow(hwnd, SW_SHOW);

@@ -26,7 +26,7 @@ extern "C" __attribute__((visibility("default"))) int ItcShowProgressWindow(
   bar->setRange(0, 1000);
   bar->setMinimumWidth(340);
   layout->addWidget(bar);
-  auto* skip = new QPushButton("Skip for now");
+  auto* skip = new QPushButton("Skip");
   skip->setAutoDefault(false);
   auto* bottom = new QHBoxLayout;
   bottom->addStretch();
