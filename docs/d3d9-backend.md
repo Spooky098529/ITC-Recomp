@@ -28,7 +28,7 @@ then the backend keeps one sample.
 | 3 | UI, sprites, shadows, post | Done |
 | 4 | Cars, then the course | Done |
 | 5 | Half-pixel offset | Done (the position fix, below) |
-| 5 | Device lost and reset, window resize | Done (below); alt-tab out of exclusive fullscreen came back black on Windows, fixed since (`Reset` on the window's thread), the fix not yet seen on Windows |
+| 5 | Device lost and reset, window resize | Done (below); alt-tab out of exclusive fullscreen came back black on Windows, fixed by calling `Reset` on the window's thread (confirmed on Windows) |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
 | 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone stay (atlases ruled out) |
 
