@@ -76,6 +76,7 @@ struct ImageObject {
   ComPtr<IDirect3DCubeTexture9> cube;
   ComPtr<IDirect3DVolumeTexture9> volume;
   IDirect3DBaseTexture9* base = nullptr;  // whichever of them
+  bool filterable = false;  // the GPU can filter `format` (kept: asked at every draw)
   // Level 0 as a target (a render target texture's, a depth texture's or a
   // surface of its own).
   ComPtr<IDirect3DSurface9> surface;

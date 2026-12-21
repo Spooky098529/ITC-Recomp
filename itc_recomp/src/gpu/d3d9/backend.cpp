@@ -1253,6 +1253,7 @@ bool Backend::MakeImage(ImageObject& o) {
   o.base = o.texture ? static_cast<IDirect3DBaseTexture9*>(o.texture.Get())
            : o.cube  ? static_cast<IDirect3DBaseTexture9*>(o.cube.Get())
                      : static_cast<IDirect3DBaseTexture9*>(o.volume.Get());
+  o.filterable = Support(o.format).filter;
   // The data's size: each level, every face or slice.
   const uint32_t bytes = std::max(D3dTexelBytes(o.format), 4u);
   uint64_t total = 0;
@@ -2252,7 +2253,7 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
           DWORD value = sampler->states[s];
           // Formats the GPU can't filter (FP32 on SM3 parts, INTZ): point.
           if ((s == D3DSAMP_MAGFILTER || s == D3DSAMP_MINFILTER || s == D3DSAMP_MIPFILTER) &&
-              value != D3DTEXF_NONE && value != D3DTEXF_POINT && !Support(image->format).filter) {
+              value != D3DTEXF_NONE && value != D3DTEXF_POINT && !image->filterable) {
             value = D3DTEXF_POINT;
           }
           SetSamplerState(i, D3DSAMPLERSTATETYPE(s), value);
@@ -2859,7 +2860,7 @@ bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9*
                               float(from.width) / float(source.desc.width),
                               float(from.height) / float(source.desc.height)};
   BeginOwnPass(dest, to, blit_.pixel.Get(), constants, 2);
-  SetOwnSampler(0, source.base, linear && Support(source.format).filter);
+  SetOwnSampler(0, source.base, linear && source.filterable);
   DrawOwnTriangle();
   EndOwnPass();
   return true;
