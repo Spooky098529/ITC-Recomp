@@ -6,6 +6,9 @@
 #include "draws/sprites/sprites.h"
 #include "native/generated_scene_sprites.h"
 #include "native/generated_scene_sprites_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_sprites.h"
+#endif
 #include "native/scene_programs.h"
 
 namespace native::scene_programs::sprites {
@@ -19,7 +22,7 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
       continue;
     }
 #if defined(_WIN32)
-    FillShaders(p, scene_sprites::kHlsl, program);
+    FillShaders(p, ShaderModel3() ? d3d9::scene_sprites::kHlsl : scene_sprites::kHlsl, program);
 #else
     FillShaders(p, nullptr, program);
 #endif

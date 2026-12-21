@@ -104,7 +104,22 @@ void NameCurrentThread(std::string_view name) {
 
 }  // namespace debug
 
-#ifdef _WIN32
+#if defined(_WIN32) && defined(ITC_WIN_X86)
+
+// The 32-bit build: no sampler (it walks stacks by x64's unwind data).
+namespace debug {
+
+void ProfileSamples_Start() {
+  if (!ITC_FLAG(profile_samples).empty()) {
+    ITC_LOG_WARN("profile_samples: not in the 32-bit build");
+  }
+}
+
+void ProfileSamples_Stop() {}
+
+}  // namespace debug
+
+#elif defined(_WIN32)
 
 #include <chrono>
 #include <condition_variable>

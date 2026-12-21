@@ -621,11 +621,16 @@ class Window {
     y += kRow + 20;
 
     // Picture.
+#if defined(ITC_WIN_X86)
+    Group(page, L"Picture", x, y, width, 17 * kRow + 28);  // no D3D11 row
+#else
     Group(page, L"Picture", x, y, width, 18 * kRow + 28);
+#endif
     y += 22;
     Label(page, "Renderer", x + 12, y);
-    HWND renderer = Choice(page, "renderer", "vulkan", kRendererChoices, field, y);
+    HWND renderer = Choice(page, "renderer", kDefaultRenderer, kRendererChoices, field, y);
     y += kRow;
+#if !defined(ITC_WIN_X86)
     // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
     HWND threaded = Check(page, "d3d11_submit_thread", "D3D11 Threaded Rendering", true, field, y);
     const auto enable_threaded = [renderer, threaded] {
@@ -640,6 +645,7 @@ class Window {
       }
     };
     y += kRow;
+#endif
     Label(page, "Anti-aliasing", x + 12, y);
     Choice(page, "msaa", "game", kMsaaChoices, field, y);
     y += kRow;

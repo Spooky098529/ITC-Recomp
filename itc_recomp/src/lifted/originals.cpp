@@ -3,6 +3,7 @@
 // run the tool again.
 
 #include "lifted/originals.h"
+#include "base/uint128.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -445570,7 +445571,11 @@ uint64_t f825CEEA0(uint64_t r3, uint64_t r4) {
   // rldimi r9,r8,32,0
   r9 = (__builtin_rotateleft64(r8, 32) & 0xFFFFFFFF00000000) | (r9 & 0xFFFFFFFF);
   // mulhdu r10,r11,r9
+#if defined(__SIZEOF_INT128__)
   r10 = static_cast<uint64_t>((static_cast<__uint128_t>(r11) * static_cast<__uint128_t>(r9)) >> 64);
+#else
+  r10 = base::MulHighU64(r11, r9);
+#endif
   // subf r11,r10,r11
   r11 = r11 - r10;
   // rldicl r11,r11,63,1

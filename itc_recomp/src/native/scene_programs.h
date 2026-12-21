@@ -12,6 +12,13 @@
 
 namespace native::scene_programs {
 
+// The shaders handed to Backend::CreateShader as HLSL (ShaderDesc::hlsl) are
+// the shader model 3 set (src/native/d3d9_shaders/, docs/d3d9-shaders.md)
+// rather than the D3D11 one: on when the D3D9 backend runs (Renderer::Init,
+// before any shader is made). Only one backend runs at a time.
+void SetShaderModel3(bool on);
+bool ShaderModel3();
+
 // The program's two shaders for Backend::CreateShader: the vertex input
 // (two bindings, draws::course::vertex's regions: kBaseStride and
 // kWordStride; the attributes it reads at their locations and formats), the pixel textures' types (course.h's

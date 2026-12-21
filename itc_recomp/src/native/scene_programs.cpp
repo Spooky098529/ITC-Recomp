@@ -2,12 +2,25 @@
 
 #include "native/scene_programs.h"
 
+#include <atomic>
 #include <cstddef>
 
 #include "native/generated_scene_course.h"
 #include "native/generated_scene_course_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_course.h"
+#endif
 
 namespace native::scene_programs {
+
+namespace {
+
+std::atomic<bool> g_shader_model_3{false};
+
+}  // namespace
+
+void SetShaderModel3(bool on) { g_shader_model_3 = on; }
+bool ShaderModel3() { return g_shader_model_3.load(std::memory_order_relaxed); }
 
 namespace {
 
@@ -96,8 +109,9 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   }
   ps.samplers = p->texture_count;
 #if defined(_WIN32)
-  vs.hlsl = scene_course::kHlsl[p->vertex_hlsl];
-  ps.hlsl = scene_course::kHlsl[p->pixel_hlsl];
+  const char* const* hlsl = ShaderModel3() ? d3d9::scene_course::kHlsl : scene_course::kHlsl;
+  vs.hlsl = hlsl[p->vertex_hlsl];
+  ps.hlsl = hlsl[p->pixel_hlsl];
 #endif
   return true;
 }

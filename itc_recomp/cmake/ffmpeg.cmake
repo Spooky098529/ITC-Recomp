@@ -14,7 +14,9 @@
 enable_language(C)
 
 set(ITC_FFMPEG_DIR ${CMAKE_CURRENT_LIST_DIR}/../thirdparty/FFmpeg)
-if(WIN32)
+if(WIN32 AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+    set(ITC_FFMPEG_PLATFORM windows-x86)
+elseif(WIN32)
     set(ITC_FFMPEG_PLATFORM windows-x86_64)
 elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
     set(ITC_FFMPEG_PLATFORM linux-aarch64)
@@ -72,7 +74,13 @@ endforeach()
 
 # configure's EXTRALIBS for them.
 if(WIN32)
-    target_link_libraries(itc_avutil PUBLIC user32 bcrypt)
+    if(ITC_WIN_X86)
+        # bcrypt.dll isn't on XP: its functions are looked up at their first
+        # call (src/base/xp_imports_win.cpp).
+        target_link_libraries(itc_avutil PUBLIC user32)
+    else()
+        target_link_libraries(itc_avutil PUBLIC user32 bcrypt)
+    endif()
     target_link_libraries(itc_avcodec PUBLIC ole32 user32)
 else()
     find_package(Threads REQUIRED)

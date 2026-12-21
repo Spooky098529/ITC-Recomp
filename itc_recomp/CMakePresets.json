@@ -119,6 +119,12 @@
             "cacheVariables": { "ITC_COMPAT_CPU": "ON" }
         },
         {
+            "name": "win-x86-cross-release",
+            "displayName": "Windows x86 (32-bit) Release with SSE3, for Windows XP, cross-compiled on Linux",
+            "inherits": "win-amd64-cross-release",
+            "cacheVariables": { "ITC_COMPAT_CPU": "ON", "ITC_WIN_X86": "ON" }
+        },
+        {
             "name": "linux-amd64-debug",
             "displayName": "Linux AMD64 Debug",
             "inherits": "linux-base",

@@ -204,7 +204,7 @@ class ItcAudioSystem {
       clients_[index].stream = nullptr;
     }
     if (stream) {
-      SDL_DestroyAudioStream(stream);
+      DestroyDeviceStream(stream);
       SDL_QuitSubSystem(SDL_INIT_AUDIO);
     }
     uint32_t wrapped_arg;
@@ -322,6 +322,48 @@ class ItcAudioSystem {
     return false;
   }
 
+  // The output's stream on the default device, paused, as
+  // SDL_OpenAudioDeviceStream makes it. The 32-bit (Windows XP) build opens
+  // the device itself at 16 bits: SDL would ask DirectSound for float
+  // samples like ours, which XP's drivers can take and play wrong (the
+  // test PC's sounded blown out); SDL converts our float frames on the way.
+  static SDL_AudioStream* OpenDeviceStream(const SDL_AudioSpec& spec, void* userdata) {
+#if defined(ITC_WIN_X86)
+    SDL_AudioSpec device_spec = spec;
+    device_spec.format = SDL_AUDIO_S16;
+    const SDL_AudioDeviceID device =
+        SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &device_spec);
+    if (!device) {
+      return nullptr;
+    }
+    SDL_PauseAudioDevice(device);
+    SDL_AudioStream* stream = SDL_CreateAudioStream(&spec, &device_spec);
+    if (!stream || !SDL_SetAudioStreamGetCallback(stream, StreamCallback, userdata) ||
+        !SDL_BindAudioStream(device, stream)) {
+      SDL_DestroyAudioStream(stream);
+      SDL_CloseAudioDevice(device);
+      return nullptr;
+    }
+    return stream;
+#else
+    return SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, StreamCallback,
+                                     userdata);
+#endif
+  }
+
+  // Undoes OpenDeviceStream (the 32-bit build's device is its own to close).
+  static void DestroyDeviceStream(SDL_AudioStream* stream) {
+#if defined(ITC_WIN_X86)
+    const SDL_AudioDeviceID device = SDL_GetAudioStreamDevice(stream);
+    SDL_DestroyAudioStream(stream);
+    if (device) {
+      SDL_CloseAudioDevice(device);
+    }
+#else
+    SDL_DestroyAudioStream(stream);
+#endif
+  }
+
   bool OpenStreamOnDriver(size_t index, SDL_AudioStream** out_stream, int* out_channels) {
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
       ITC_LOG_ERROR("native audio: SDL_InitSubSystem(SDL_INIT_AUDIO) failed: {}", SDL_GetError());
@@ -332,8 +374,7 @@ class ItcAudioSystem {
     spec.format = SDL_AUDIO_F32LE;
     spec.channels = kChannels;
     auto* userdata = reinterpret_cast<void*>(index);
-    SDL_AudioStream* stream =
-        SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, StreamCallback, userdata);
+    SDL_AudioStream* stream = OpenDeviceStream(spec, userdata);
     SDL_AudioSpec device_spec = {};
     if (stream && !SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &device_spec,
                                             nullptr)) {
@@ -341,10 +382,9 @@ class ItcAudioSystem {
     }
     // As the SDK's driver: stereo (or mono) devices get our stereo fold.
     if (stream && device_spec.channels <= 2) {
-      SDL_DestroyAudioStream(stream);
+      DestroyDeviceStream(stream);
       spec.channels = 2;
-      stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, StreamCallback,
-                                         userdata);
+      stream = OpenDeviceStream(spec, userdata);
     }
     if (!stream) {
       ITC_LOG_ERROR("native audio: SDL_OpenAudioDeviceStream failed: {}", SDL_GetError());
@@ -352,9 +392,15 @@ class ItcAudioSystem {
       return false;
     }
     const char* name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream));
-    ITC_LOG_INFO("native audio: endpoint '{}' ({}): {} ch, {} Hz; submitting {} ch",
-                 name ? name : "?", SDL_GetCurrentAudioDriver(), device_spec.channels,
-                 device_spec.freq, spec.channels);
+    // The device as opened (its sample format and buffer, as SDL hands them
+    // to the driver).
+    SDL_AudioSpec opened = device_spec;
+    int buffer_frames = 0;
+    SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &opened, &buffer_frames);
+    ITC_LOG_INFO("native audio: endpoint '{}' ({}): {} ch, {} Hz, {}, {} frames a buffer; "
+                 "submitting {} ch",
+                 name ? name : "?", SDL_GetCurrentAudioDriver(), opened.channels, opened.freq,
+                 SDL_GetAudioFormatName(opened.format), buffer_frames, spec.channels);
     *out_stream = stream;
     *out_channels = spec.channels;
     return true;

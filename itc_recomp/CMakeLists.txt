@@ -27,6 +27,12 @@ option(ITC_WIN_LTO "Windows: build with ThinLTO (lld-link)" OFF)
 # in cmake/windows-cross.cmake; the SIMD code takes SSE2 paths (simde, and
 # SSE2 byte swaps in guest.h and native/textures.cpp).
 option(ITC_COMPAT_CPU "Windows: build itc-compat for CPUs without SSSE3/SSE4" OFF)
+# The 32-bit Windows build (for Windows XP, docs/windows.md): i686 with SSE3,
+# always with ITC_COMPAT_CPU's SSE2 paths. The toolchain file reads it too.
+option(ITC_WIN_X86 "Windows: 32-bit build (i686, SSE3)" OFF)
+if(ITC_WIN_X86)
+    add_compile_definitions(ITC_WIN_X86=1)
+endif()
 # ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
 # builds, compiled out of release ones unless this is on (for drive checks).
 option(ITC_NATIVE_RUNNING_LOG "Log each native function's first run in release builds" OFF)
@@ -868,13 +874,11 @@ set(ITC_SOURCES
     src/draws/course_draws.cpp
     src/native/scene_draws.cpp
     src/native/scene_programs.cpp
-    src/gpu/vulkan/backend.cpp
     src/native/shaders.cpp
     src/native/model_pages.cpp
     src/native/draw_registers.cpp
     src/render/state.cpp
     src/native/textures.cpp
-    src/gpu/vulkan/functions.cpp
     src/interpolation/transform.cpp
     src/frame_pacing/game_messages.cpp
     src/frame_pacing/per_frame_logic.cpp
@@ -1085,21 +1089,46 @@ function(itc_add_executable name)
     endif()
 endfunction()
 
-if(WIN32)
-    # The Direct3D 11 backend (docs/d3d11-backend.md, step 5).
+# The Vulkan backend: not in the 32-bit Windows build (its 64-bit handles
+# are kept in pointers; Windows XP has no Vulkan).
+if(NOT ITC_WIN_X86)
+    list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp)
+endif()
+if(WIN32 AND NOT ITC_WIN_X86)
+    # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the
+    # 32-bit build, which is for Windows XP.
     list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp)
+endif()
+if(WIN32)
+    # The Direct3D 9 backend, an experiment (docs/d3d9-backend.md).
+    list(APPEND ITC_SOURCES src/gpu/d3d9/backend.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
-    target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
-    target_sources(itc PRIVATE src/base/crash_log_win.cpp src/base/vista_imports_win.cpp)
+    if(ITC_WIN_X86)
+        # Windows XP: Direct3D 9 alone (no D3D11 backend, no DXGI).
+        target_link_libraries(itc PRIVATE d3d9 shell32)
+    else()
+        target_link_libraries(itc PRIVATE d3d11 dxgi d3d9 shell32)
+    endif()
+    target_sources(itc PRIVATE src/base/crash_log_win.cpp)
+    if(ITC_WIN_X86)
+        # Windows XP: the imports it lacks (src/base/xp_imports_win.cpp, in
+        # place of the Vista one), and the PE header's subsystem version.
+        target_sources(itc PRIVATE src/base/xp_imports_win.cpp)
+        target_link_options(itc PRIVATE "SHELL:-Xlinker /SUBSYSTEM:WINDOWS,5.01")
+    else()
+        target_sources(itc PRIVATE src/base/vista_imports_win.cpp)
+    endif()
     # A symbol map beside the executable (not shipped), to name the offsets
     # the crash logger and Event Viewer give (docs/archived_docs/windows.md, "Crash logs").
     target_link_options(itc PRIVATE
         "LINKER:/MAP:$<TARGET_FILE_DIR:itc>/$<TARGET_FILE_BASE_NAME:itc>.map")
     if(ITC_COMPAT_CPU)
-        set_target_properties(itc PROPERTIES OUTPUT_NAME itc-compat)
+        if(NOT ITC_WIN_X86)
+            set_target_properties(itc PROPERTIES OUTPUT_NAME itc-compat)
+        endif()
         target_sources(itc PRIVATE src/base/roundeven_compat.cpp)
         target_compile_definitions(itc PRIVATE ITC_COMPAT_CPU=1)
         # SSE4.1 operations done the instruction's way where simde's fallback
@@ -1118,13 +1147,22 @@ if(WIN32)
     # elevation) is embedded as written by itcconfig.rc, with the linker's
     # own manifest off: lld-link's merge of the two broke trustInfo, and
     # Windows refused to start the program (docs/archived_docs/launcher.md).
-    add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.rc
+    if(ITC_WIN_X86)
+        set(ITC_LAUNCHER_RC launcher/itcconfig_x86.rc)  # x86, XP's trustInfo
+    else()
+        set(ITC_LAUNCHER_RC launcher/itcconfig.rc)
+    endif()
+    add_executable(itcconfig WIN32 launcher/main_win32.cpp ${ITC_LAUNCHER_RC}
         ${ITC_LAUNCHER_SOURCES})
     target_link_libraries(itcconfig PRIVATE SDL3::SDL3-static comctl32 shell32)
     # In the link libraries, not the link options: CMake's Windows-Clang rule
     # puts its own /MANIFEST:EMBED after the options, and lld-link takes the
     # last one.
     target_link_libraries(itcconfig PRIVATE -Wl,/MANIFEST:NO)
+    if(ITC_WIN_X86)
+        target_sources(itcconfig PRIVATE src/base/xp_imports_win.cpp)
+        target_link_options(itcconfig PRIVATE "SHELL:-Xlinker /SUBSYSTEM:WINDOWS,5.01")
+    endif()
 else()
     find_package(Qt6 QUIET COMPONENTS Widgets)
     if(Qt6_FOUND)

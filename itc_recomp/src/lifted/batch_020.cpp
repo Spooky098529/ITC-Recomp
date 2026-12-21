@@ -2,6 +2,7 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
+#include "base/uint128.h"
 #include "base/unreached.h"
 #include "schema/command_list.h"
 #include "lifted/entries.h"
@@ -1820,7 +1821,11 @@ void f8258D248(uint64_t r3) {
   // rldimi r10,r9,32,0
   r10 = (__builtin_rotateleft64(r9, 32) & 0xFFFFFFFF00000000) | (r10 & 0xFFFFFFFF);
   // mulhd r11,r11,r10
+#if defined(__SIZEOF_INT128__)
   r11 = uint64_t(int64_t(static_cast<int64_t>((static_cast<__int128>(static_cast<int64_t>(int64_t(r11))) * static_cast<__int128>(static_cast<int64_t>(int64_t(r10)))) >> 64)));
+#else
+  r11 = uint64_t(base::MulHighS64(int64_t(r11), int64_t(r10)));
+#endif
   // ld r10,24(r3)
   r10 = guest::LoadU64(uint32_t(r3) + 24);
   // sradi r11,r11,2

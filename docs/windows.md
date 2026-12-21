@@ -332,6 +332,52 @@ GPU) runs test builds with nobody at it:
   are cached in `cache/d3d11_shaders/`, keyed by the HLSL text, so every
   new build compiles them again.
 
+## The 32-bit build (Windows XP)
+
+`win-x86-cross-release` (`ITC_WIN_X86=ON`, with `ITC_COMPAT_CPU`'s SSE2
+paths) builds `itc.exe` and `itcconfig.exe` for 32-bit Windows, for Windows
+XP SP3: i686 with SSE3 (`-march=prescott -mfpmath=sse`), linked
+`/LARGEADDRESSAWARE` and with subsystem version 5.01 (XP refuses higher).
+Everything for it is behind `ITC_WIN_X86` (CMake, `#if defined(ITC_WIN_X86)`
+or a 32-bit x86 test), so the other builds are unchanged. It has been
+played on the XP test PC.
+
+- **Fetch the x86 CRT and SDK** once, into their own folder (the toolchain
+  file's default for this build):
+  `$X --accept-license --arch x86 --cache-dir itc_recomp/out/tools/xwin-cache splat --use-winsysroot-style --preserve-ms-arch-notation --output itc_recomp/out/xwin-sdk-x86`,
+  then `xwin_case_links.py` on it. FFmpeg's config for it is
+  `thirdparty/ffmpeg-config/windows-x86` (`tools/ffmpeg_config.sh windows-x86`).
+- **Direct3D 9 only.** The Vulkan backend isn't built (it keeps 64-bit
+  Vulkan handles in pointers) and neither is D3D11 (XP has none); any
+  `renderer` setting gets D3D9, and itcconfig offers only it. The shaders'
+  bytecode is compiled in ([d3d9-shaders.md](d3d9-shaders.md)), so no
+  `d3dcompiler` DLL is needed; one missing from it is compiled with
+  `d3dcompiler_43` (the DirectX End-User Runtime, June 2010).
+- **XP's missing imports.** `src/base/xp_imports_win.cpp` takes the place
+  of `vista_imports_win.cpp`: it defines the import pointers of what XP
+  lacks (SRW locks, condition variables, InitOnce, the locale-name
+  functions, file information by handle, `GetTickCount64`, bcrypt's random
+  numbers, DWM), each resolving to the real function where Windows has it
+  and to an XP version otherwise. `itc_recomp/tools/check_xp_imports.py
+  <exe>...` checks an executable's header, DLLs and a list of Vista-and-later
+  functions; CI runs it. Its list can't be complete: XP names a missing
+  function when it refuses to start the program; add it to both.
+- **Sound.** The device is opened at 16 bits (`native_audio.cpp`): SDL
+  would hand DirectSound float samples, which a sound card's XP driver took and
+  played blown out. Before Windows 7 the game uses SDL's DirectSound driver.
+- **32-bit fixes**: 128-bit math in `base/uint128.h` (`unsigned __int128`
+  where there is one), the 64-bit double conversions in `base/convert.h`, the
+  crash log's stack (frame pointers, often short), no `--profile_samples`,
+  `VectorMaskL`/`R` aligned to 16 (i386 doesn't align large arrays as x86-64
+  does; an unaligned SSE load shows as a read of `0xFFFFFFFF`).
+- **Testing under Wine**: `itc_recomp/out/wineprefix-xp` reports Windows
+  XP (`HKCU\Software\Wine\Version = winxp`), so the version checks take
+  their XP paths; Wine still has every newer function, so only
+  `check_xp_imports.py` and a real XP machine test the imports.
+- itcconfig's manifest is `launcher/itcconfig_x86.manifest` (x86, XP's
+  `trustInfo` form): the amd64 one stopped it with "the application
+  configuration is incorrect".
+
 ## CI and releases
 
 All workflows are in `.github/workflows/`:
@@ -342,9 +388,10 @@ All workflows are in `.github/workflows/`:
 | `build-linux-arm64.yml` | `ubuntu-24.04-arm`, `ubuntu:22.04` container | `linux-arm64-release` | `itc-<v>-linux-arm64` ([arm-port.md](arm-port.md)) |
 | `build-windows.yml` | `ubuntu-24.04` | `win-amd64-cross-release` | `itc-<v>-win-amd64` |
 | `build-windows-compat.yml` | `ubuntu-24.04` | `win-amd64-cross-release-compat` | `itc-<v>-win-amd64-compat` |
+| `build-windows-xp.yml` | `ubuntu-24.04` | `win-x86-cross-release` | `itc-<v>-win-x86-xp` (below, "The 32-bit build") |
 | `manifest-check.yml` | `windows-latest` | (by hand) checks a Windows zip's manifests | none |
 
-- The four build workflows run on pushes to `main`, on `v*` tags, on pull
+- The five build workflows run on pushes to `main`, on `v*` tags, on pull
   requests, and by hand. `<v>` is the tag name, or the short commit hash
   otherwise. Every run uploads its zip as an artifact.
 - The Linux jobs build inside Ubuntu 22.04, so the binary needs glibc 2.35

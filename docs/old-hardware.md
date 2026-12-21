@@ -7,8 +7,9 @@ of reaching older hardware were considered. The Vulkan backend needs Vulkan
 Vulkan driver, down to Direct3D 10-class hardware (feature level 10_0). The
 cheapest next step for older GPUs would be lowering the Vulkan floor to 1.1
 or 1.2; that hasn't been started. An OpenGL backend isn't worth it while
-D3D11 covers Windows. A Direct3D 9 backend was assessed (2026-12-19) and
-isn't worth doing.
+D3D11 covers Windows. A Direct3D 9 backend was assessed (2026-12-19) as
+not worth doing; an experimental one exists anyway on the
+`d3d9-experimental` branch (below).
 
 ## What's supported now
 
@@ -162,6 +163,14 @@ parts such as the GeForce 6/7 and Radeon X1000). It isn't worth doing:
   D3D11 backend, not a separate D3D9 backend. That keeps one Windows
   backend and is the same API with fewer features (still no texture arrays
   in shaders, and shader model 4.0 level 9_3 profiles).
+- **Tried anyway (2026-12-21):** the `d3d9-experimental` branch has a
+  shader model 3 set ([d3d9-shaders.md](d3d9-shaders.md)) and a Direct3D 9
+  backend (`renderer = "d3d9"`, [d3d9-backend.md](d3d9-backend.md)) that
+  draws the game, survives a lost device and window resizes, and matches
+  Vulkan's frames under Wine (DXVK and wined3d). Without texture arrays
+  every material that shares no texture draws alone (about 1,800 draws a
+  frame in a race), and it has one sample (no MSAA yet). Not yet run on
+  real SM3 hardware, so the CPU and draw-count points above still stand.
 
 History: [archived_docs/old-hardware.md](archived_docs/old-hardware.md)
 (the original 2026-10 assessment, written when the SDK's shader translator

@@ -15,10 +15,16 @@
 
 #include "passes.h"
 #include "frame_pacing/game_messages.h"
+#if !defined(ITC_WIN_X86)
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
+#endif
 #if defined(_WIN32)
+#if !defined(ITC_WIN_X86)
 #include "gpu/d3d11/backend.h"
 #include "gpu/d3d11/submit_thread.h"
+#endif
+#include "gpu/d3d9/backend.h"
+#include "native/scene_programs.h"
 #endif
 
 #include "guest.h"
@@ -127,7 +133,8 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
-                "The graphics API: vulkan, or d3d11 (Windows only; docs/d3d11-backend.md)");
+                "The graphics API: vulkan, d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
+                "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
                "Window width in pixels (in fullscreen, the drawing width); 0: 1280, or "
                "from height at 16:9");
@@ -420,6 +427,7 @@ bool Renderer::OpenWindow() {
 bool Renderer::Init() {
   const std::string api = ITC_FLAG(renderer);
 #if defined(_WIN32)
+#if !defined(ITC_WIN_X86)  // no D3D11 in the 32-bit (Windows XP) build
   if (api == "d3d11") {
     gpu::d3d11::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
@@ -450,8 +458,29 @@ bool Renderer::Init() {
     } else {
       backend_ = std::move(d3d11);
     }
+  } else
+#endif
+  if (api == "d3d9") {
+    gpu::d3d9::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.vsync = ITC_FLAG(vsync);
+    // Its shaders are the shader model 3 set (docs/d3d9-shaders.md).
+    scene_programs::SetShaderModel3(true);
+    backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #endif
+#if defined(ITC_WIN_X86)
+  // The 32-bit build is for Windows XP: no Vulkan backend (its handles are
+  // kept in pointers) and no Direct3D 11, so Direct3D 9 for anything else.
+  if (!backend_) {
+    ITC_LOG_WARN("native renderer: --renderer={} isn't in the 32-bit build; d3d9 instead", api);
+    gpu::d3d9::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.vsync = ITC_FLAG(vsync);
+    scene_programs::SetShaderModel3(true);
+    backend_ = std::make_unique<gpu::d3d9::Backend>(options);
+  }
+#else
   if (!backend_) {
     if (api != "vulkan") {
       ITC_LOG_WARN("native renderer: --renderer={} isn't available here; Vulkan instead", api);
@@ -466,6 +495,7 @@ bool Renderer::Init() {
 #endif
     backend_ = std::make_unique<gpu::vulkan::Backend>(options);
   }
+#endif
   if (!OpenWindow() || !backend_->Init()) {
     return false;
   }

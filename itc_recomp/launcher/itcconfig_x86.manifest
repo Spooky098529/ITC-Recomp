@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- itcconfig.exe's manifest in the 32-bit build, for Windows XP
+     (docs/windows.md): x86 in place of amd64 (XP refuses to start a program
+     whose manifest names another architecture: "the application
+     configuration is incorrect"), and trustInfo in the asm.v2 form, which XP
+     before SP3 parses (asm.v3's breaks it). The themed common controls
+     (version 6), no elevation; XP has no dpi scaling to opt out of. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="ITC.itcconfig" version="1.0.0.0" processorArchitecture="x86"/>
+  <dependency>
+    <dependentAssembly>
+      <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0"
+                        processorArchitecture="x86" publicKeyToken="6595b64144ccf1df" language="*"/>
+    </dependentAssembly>
+  </dependency>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+</assembly>

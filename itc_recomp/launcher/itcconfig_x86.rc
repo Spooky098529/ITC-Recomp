@@ -1,0 +1,3 @@
+// itcconfig.exe's manifest in the 32-bit (Windows XP) build, embedded as
+// written; itcconfig.rc explains why the linker's own is off.
+1 24 "itcconfig_x86.manifest"

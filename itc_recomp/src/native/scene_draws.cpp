@@ -27,6 +27,10 @@
 #include "native/generated_scene_test_frag_hlsl.h"
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_test_frag.h"
+#include "native/d3d9_shaders/sm3_scene_test_vert.h"
+#endif
 
 namespace native {
 
@@ -602,14 +606,22 @@ const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
       vs.stage = gpu::ShaderStage::kVertex;
       vs.spirv = k_scene_test_vert;
       vs.spirv_words = std::size(k_scene_test_vert);
+#if defined(_WIN32)
+      vs.hlsl = scene_programs::ShaderModel3() ? d3d9::k_sm3_scene_test_vert : k_hlsl_scene_test_vert;
+#else
       vs.hlsl = k_hlsl_scene_test_vert;
+#endif
       vs.bindings = {{0, 16, false}};
       vs.attributes = {{0, 0, gpu::Format::kR32G32B32A32Float, 0}};
       gpu::ShaderDesc ps;
       ps.stage = gpu::ShaderStage::kPixel;
       ps.spirv = k_scene_test_frag;
       ps.spirv_words = std::size(k_scene_test_frag);
+#if defined(_WIN32)
+      ps.hlsl = scene_programs::ShaderModel3() ? d3d9::k_sm3_scene_test_frag : k_hlsl_scene_test_frag;
+#else
       ps.hlsl = k_hlsl_scene_test_frag;
+#endif
       p->vertex = backend_.CreateShader(vs);
       p->pixel = backend_.CreateShader(ps);
       p->textures = ps.textures;

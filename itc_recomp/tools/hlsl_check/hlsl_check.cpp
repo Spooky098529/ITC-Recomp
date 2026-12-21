@@ -4,10 +4,12 @@
 // Microsoft's d3dcompiler_47.dll in the prefix (Wine's own is vkd3d-shader's
 // compiler, which rejects valid HLSL); built by build.sh beside it.
 //
-//   hlsl_check.exe [-D NAME=VALUE]... <profile>:<file>...
+//   hlsl_check.exe [-D NAME=VALUE]... [-o <folder>] <profile>:<file>...
 //
 // Prints one line for each file that fails, with the compiler's messages,
-// and a count at the end; exits 1 if any failed.
+// and a count at the end; exits 1 if any failed. With -o, each compiled
+// file's bytecode is written to <folder>\<file's name>.bin
+// (tools/d3d9_bytecode.py).
 
 #include <windows.h>
 #include <d3dcompiler.h>
@@ -30,6 +32,7 @@ int main(int argc, char** argv) {
   }
   std::vector<std::string> names, values;
   std::vector<std::string> jobs;
+  std::string output_folder;
   for (int i = 1; i < argc; ++i) {
     std::string arg = argv[i];
     if (arg == "-D" && i + 1 < argc) {
@@ -37,6 +40,8 @@ int main(int argc, char** argv) {
       size_t equals = define.find('=');
       names.push_back(define.substr(0, equals));
       values.push_back(equals == std::string::npos ? "1" : define.substr(equals + 1));
+    } else if (arg == "-o" && i + 1 < argc) {
+      output_folder = argv[++i];
     } else {
       jobs.push_back(arg);
     }
@@ -71,6 +76,17 @@ int main(int argc, char** argv) {
       ++failed;
       std::printf("%s: failed (0x%08lX)\n%s\n", path.c_str(), static_cast<unsigned long>(result),
                   errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
+    } else if (!output_folder.empty()) {
+      size_t slash = path.find_last_of("\\/");
+      std::string name = path.substr(slash == std::string::npos ? 0 : slash + 1);
+      std::string out_path = output_folder + "\\" + name + ".bin";
+      FILE* out = std::fopen(out_path.c_str(), "wb");
+      if (!out || std::fwrite(code->GetBufferPointer(), 1, code->GetBufferSize(), out) !=
+                      code->GetBufferSize()) {
+        std::printf("%s: can't write\n", out_path.c_str());
+        ++failed;
+      }
+      if (out) std::fclose(out);
     }
     if (code) code->Release();
     if (errors) errors->Release();
