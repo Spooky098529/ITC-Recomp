@@ -86,7 +86,10 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
 - **Texture streaming hitches.** XPR textures for an area of the course
   arrive in batches. They're preloaded at most `--xpr_preload_kb_per_frame`
   (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
-  slow machines ([textures.md](textures.md)).
+  slow machines ([textures.md](textures.md)). Since 2026-12-21 the loading
+  thread untiles and byte swaps them; not yet measured on a slow machine.
+  Not measured either: the loader thread's unpacking taking CPU time from
+  the frame, and D3D11's submit thread and driver.
 
 ## Rendering
 

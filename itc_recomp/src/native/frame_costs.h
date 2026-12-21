@@ -20,6 +20,7 @@ struct FrameCosts {
   // (--log_slow_frames' "streaming frame" lines).
   int64_t preload_ns = 0;  // TextureCache::ProcessXprs
   uint32_t preload_textures = 0;
+  uint32_t converted_textures = 0;  // converted already on the loading thread
   uint64_t preload_bytes = 0;
   int64_t layer_ns = 0;  // LayerArrays::View's walks (loads, copies and grows in them)
   uint32_t layer_textures = 0, layer_copies = 0, layer_grown = 0;

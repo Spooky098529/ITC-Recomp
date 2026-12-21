@@ -134,11 +134,11 @@ void SlowFrames_OnPresent(const native::FrameCosts* costs, int64_t present_ns) {
     const native::FrameCosts& c = *costs;
     ITC_LOG_INFO(
         "streaming frame: {:.2f} ms (median {:.2f}), drawn in {:.2f} | textures {} ({:.2f} MB) "
-        "{:.2f} ms: preloaded {} ({:.2f} MB), by array walks {} ({:.2f} MB), by draws {} | "
+        "{:.2f} ms ({} converted at load): preloaded {} ({:.2f} MB), by array walks {} ({:.2f} MB), by draws {} | "
         "preload {:.2f} ms, walks {:.2f} ms ({} layer copies, {} arrays grown), images made {} "
         "in {:.2f} ms, destroying {:.2f} ms",
         ms, median, std::chrono::duration<double, std::milli>(now - r.frame_start).count(),
-        c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), c.preload_textures,
+        c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), c.converted_textures, c.preload_textures,
         c.preload_bytes / 1048576.0, c.layer_textures, c.layer_bytes / 1048576.0,
         c.textures - c.preload_textures - c.layer_textures, Ms(c.preload_ns), Ms(c.layer_ns),
         c.layer_copies, c.layer_grown, c.creates, Ms(c.create_ns), Ms(c.destroy_ns));
