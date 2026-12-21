@@ -71,12 +71,18 @@ compiled and kept in `cache/d3d9_shaders/<hash>.bin`. Details in
 
 ## What Direct3D 9 lacks, and how the backend copes
 
-- **Texture arrays**: none. `MaxArrayLayers()` returns 1, so
-  `LayerArrays::Init` caps each texture class at one layer and every other
-  material takes the existing "drawn alone" path (`kGameTexture`,
-  `material::kAlone`). A one-layer array is a plain 2D texture. The log
-  warns once per class ("class N's array is full at 1 layers"); that's
-  expected.
+- **Texture arrays**: none (`MaxArrayLayers()` returns 1), so the course
+  isn't merged at all: with `renderer = "d3d9"` (and always in the 32-bit
+  build) `native::TextureLayers_Merging()` is false, read from the setting
+  so it holds before the renderer starts. Then `MakeGroups` makes no
+  groups (every material drawn alone: `kGameTexture`, `material::kAlone`),
+  the course meshes have no group index regions and no layer words
+  (`course_meshes::VertexBytes`, 48 bytes a vertex, one binding), and the
+  course programs take binding 0 only. The SM3 course vertex shaders read
+  the material's offsets (`material_slots[8]`) with no vertex input for
+  them. In a 720p attract race this took the GPU's mesh vertices from 90
+  to 53 MB and indices from 11 to 5 MB, and system memory about 36 MB
+  (2026-12-21).
 - **Constant buffers**: none. Each SM3 shader declares its blocks (b0-b3) as
   float4 arrays at fixed `c` registers; `CreateShader` finds them in the HLSL
   by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,

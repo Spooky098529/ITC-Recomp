@@ -2643,7 +2643,6 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -2661,7 +2660,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -2713,17 +2711,9 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    bool alone = _204_material_slots[9].x != 0.0f;
-    float4 _212;
-    if (alone)
-    {
-        _212 = _204_material_slots[8];
-    }
-    else
-    {
-        _212 = in_offsets01;
-    }
-    float4 offsets = _212;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _204_material_slots[8];
     float2 _229 = in_uv0 + offsets.xy;
     v_uv.x = _229.x;
     v_uv.y = _229.y;
@@ -2748,7 +2738,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -2784,7 +2773,6 @@ static float3 v_normal;
 static float4 in_normal;
 static float4 v_tangent;
 static float4 in_tangent;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float4 v_color;
@@ -2800,7 +2788,6 @@ struct SPIRV_Cross_Input
     float4 in_tangent : TEXCOORD2;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -2852,17 +2839,9 @@ void vert_main()
     v_normal = unit(param_2);
     float3 param_3 = in_tangent.xyz;
     v_tangent = float4(unit(param_3), in_tangent.w);
-    bool alone = _204_material_slots[9].x != 0.0f;
-    float4 _212;
-    if (alone)
-    {
-        _212 = _204_material_slots[8];
-    }
-    else
-    {
-        _212 = in_offsets01;
-    }
-    float4 offsets = _212;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _204_material_slots[8];
     float2 _229 = in_uv0 + offsets.xy;
     v_uv.x = _229.x;
     v_uv.y = _229.y;
@@ -2886,7 +2865,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
     in_tangent = stage_input.in_tangent;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
@@ -5672,7 +5650,6 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -5689,7 +5666,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -5717,17 +5693,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    bool alone = _153_scene_material[9].x != 0.0f;
-    float4 _161;
-    if (alone)
-    {
-        _161 = _153_scene_material[8];
-    }
-    else
-    {
-        _161 = in_offsets01;
-    }
-    float4 offsets = _161;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _153_scene_material[8];
     float2 _178 = in_uv0 + offsets.xy;
     v_uv.x = _178.x;
     v_uv.y = _178.y;
@@ -5748,7 +5716,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -5781,7 +5748,6 @@ static float4 in_position;
 static float3 v_world;
 static float3 v_normal;
 static float4 in_normal;
-static float4 in_offsets01;
 static float4 v_uv;
 static float2 in_uv0;
 static float4 v_color;
@@ -5796,7 +5762,6 @@ struct SPIRV_Cross_Input
     float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -5824,17 +5789,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     v_world = world.xyz;
     v_normal = in_normal.xyz;
-    bool alone = _153_scene_material[9].x != 0.0f;
-    float4 _161;
-    if (alone)
-    {
-        _161 = _153_scene_material[8];
-    }
-    else
-    {
-        _161 = in_offsets01;
-    }
-    float4 offsets = _161;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _153_scene_material[8];
     float2 _178 = in_uv0 + offsets.xy;
     v_uv.x = _178.x;
     v_uv.y = _178.y;
@@ -5854,7 +5811,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
@@ -6955,7 +6911,6 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
-static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -6966,7 +6921,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -6982,17 +6936,9 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    bool alone = _95_material_slots[9].x != 0.0f;
-    float4 _109;
-    if (alone)
-    {
-        _109 = _95_material_slots[8];
-    }
-    else
-    {
-        _109 = in_offsets01;
-    }
-    float4 offsets = _109;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _95_material_slots[8];
     float2 _126 = in_uv0 + offsets.xy;
     out_uv.x = _126.x;
     out_uv.y = _126.y;
@@ -7006,7 +6952,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     vert_main();
@@ -7030,7 +6975,6 @@ static float4 gl_Position;
 static float4 in_position;
 static float4 out_color;
 static float4 in_color;
-static float4 in_offsets01;
 static float4 out_uv;
 static float2 in_uv0;
 
@@ -7039,7 +6983,6 @@ struct SPIRV_Cross_Input
     float4 in_position : TEXCOORD0;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets01 : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -7055,17 +6998,9 @@ void vert_main()
     float4 clip = mul(float4(in_position.xyz, 1.0f), view_projection);
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_color = in_color * _95_material_slots[0];
-    bool alone = _95_material_slots[9].x != 0.0f;
-    float4 _109;
-    if (alone)
-    {
-        _109 = _95_material_slots[8];
-    }
-    else
-    {
-        _109 = in_offsets01;
-    }
-    float4 offsets = _109;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = _95_material_slots[8];
     float2 _126 = in_uv0 + offsets.xy;
     out_uv.x = _126.x;
     out_uv.y = _126.y;
@@ -7078,7 +7013,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_color = stage_input.in_color;
-    in_offsets01 = stage_input.in_offsets01;
     in_uv0 = stage_input.in_uv0;
     vert_main();
     gl_Position.xy = gl_Position.xy * dx9_position_fix.xy + dx9_position_fix.zw * gl_Position.w;
@@ -9096,7 +9030,6 @@ static float4 in_position;
 static float3 out_world_position;
 static float3 out_normal;
 static float4 in_normal;
-static float4 in_offsets;
 static float4 out_uvs;
 static float2 in_uv0;
 static float2 in_uv1;
@@ -9110,7 +9043,6 @@ struct SPIRV_Cross_Input
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
     float2 in_uv1 : TEXCOORD5;
-    float4 in_offsets : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -9129,17 +9061,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_world_position = in_position.xyz;
     out_normal = in_normal.xyz;
-    bool alone = material_block_slots[9].x != 0.0f;
-    float4 _106;
-    if (alone)
-    {
-        _106 = material_block_slots[8];
-    }
-    else
-    {
-        _106 = in_offsets;
-    }
-    float4 offsets = _106;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = material_block_slots[8];
     out_uvs = float4(in_uv0 + offsets.xy, in_uv1 + offsets.zw);
     out_color = in_color * material_block_slots[0];
     gl_Position.y = -gl_Position.y;
@@ -9149,7 +9073,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets = stage_input.in_offsets;
     in_uv0 = stage_input.in_uv0;
     in_uv1 = stage_input.in_uv1;
     in_color = stage_input.in_color;
@@ -9177,7 +9100,6 @@ static float4 in_position;
 static float3 out_world_position;
 static float3 out_normal;
 static float4 in_normal;
-static float4 in_offsets;
 static float4 out_uvs;
 static float2 in_uv0;
 static float4 out_color;
@@ -9189,7 +9111,6 @@ struct SPIRV_Cross_Input
     float4 in_normal : TEXCOORD1;
     float4 in_color : TEXCOORD3;
     float2 in_uv0 : TEXCOORD4;
-    float4 in_offsets : TEXCOORD8;
 };
 
 struct SPIRV_Cross_Output
@@ -9208,17 +9129,9 @@ void vert_main()
     gl_Position = float4(clip.x, -clip.y, clip.z, clip.w);
     out_world_position = in_position.xyz;
     out_normal = in_normal.xyz;
-    bool alone = material_block_slots[9].x != 0.0f;
-    float4 _106;
-    if (alone)
-    {
-        _106 = material_block_slots[8];
-    }
-    else
-    {
-        _106 = in_offsets;
-    }
-    float4 offsets = _106;
+    // Drawn alone always (D3D9 has no texture arrays, so nothing is merged):
+    // the material's offsets, no vertex words.
+    float4 offsets = material_block_slots[8];
     out_uvs = float4(in_uv0 + offsets.xy, 0.0f, 0.0f);
     out_color = in_color * material_block_slots[0];
     gl_Position.y = -gl_Position.y;
@@ -9228,7 +9141,6 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 {
     in_position = stage_input.in_position;
     in_normal = stage_input.in_normal;
-    in_offsets = stage_input.in_offsets;
     in_uv0 = stage_input.in_uv0;
     in_color = stage_input.in_color;
     vert_main();
