@@ -676,7 +676,7 @@ class Window {
     Choice(page, "reflection_rate", "full", kReflectionRateChoices, field, y);
     y += kRow;
     Label(page, "Shadow resolution", x + 12, y);
-    Choice(page, "shadow_resolution", "default", kTargetResolutionChoices, field, y);
+    Choice(page, "shadow_resolution", "default", kShadowResolutionChoices, field, y);
     y += kRow;
     Label(page, "Reflection resolution", x + 12, y, 136);
     Choice(page, "reflection_resolution", "default", kTargetResolutionChoices, field, y);

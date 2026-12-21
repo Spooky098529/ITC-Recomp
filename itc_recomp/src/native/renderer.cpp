@@ -466,6 +466,7 @@ bool Renderer::Init() {
     options.vsync = ITC_FLAG(vsync);
     // Its shaders are the shader model 3 set (docs/d3d9-shaders.md).
     scene_programs::SetShaderModel3(true);
+    options.eight_shadow_taps = EightShadowTaps();
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #endif
@@ -478,6 +479,7 @@ bool Renderer::Init() {
     options.frames_in_flight = kFramesInFlight;
     options.vsync = ITC_FLAG(vsync);
     scene_programs::SetShaderModel3(true);
+    options.eight_shadow_taps = EightShadowTaps();
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #else

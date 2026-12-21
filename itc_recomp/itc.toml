@@ -161,7 +161,9 @@ hud_mirror = true
 #              times the game's sizes: higher is sharper and costs more GPU
 #              time and memory
 #   shadow_resolution      the cars' shadows on the road and on themselves,
-#                          and the headlights' shadows
+#                          and the headlights' shadows. With renderer =
+#                          "d3d9", "0.75x" is "1x" with half the shadow
+#                          samples: rougher edges, faster on old GPUs
 #   reflection_resolution  the cars' reflections and the rear-view mirror
 shadow_resolution = "default"
 reflection_resolution = "default"

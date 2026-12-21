@@ -127,6 +127,9 @@ ps_3_0 guarantees (check a new one's count):
 - The 16-tap shadow loops (`lit_projected*_ps_*`, `car_ps_25`, `27`-`29`),
   also inside `[branch] if (inside)`: outside the light's view the taps
   aren't read.
+  The table is ordered so its first 8 taps are spread like all 16: with
+  `dx9_shadow_taps.x` (pixel c223, the backend's own) at 0 only those are
+  read and counted twice (`shadow_resolution = "0.75x"`).
 - The light loops of the cars and `vertex_color_world_ps_*`.
 - `lit_projected*_ps_*`'s light loop, unrolled as it was, would be about
   550-670 slots. Instead the four lights are worked out at once, one to a

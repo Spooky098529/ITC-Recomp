@@ -96,7 +96,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `texture_quality` | `"high"` | The course's and cars' textures: `"high"` (as the game's files have them), `"medium"` (their largest mip level dropped: half the width and height, about a quarter of the video memory), `"low"` (two levels dropped). Never below 128 pixels on the longer side; the UI, HUD, fonts and small textures stay as they are. Read at start-up: restart the game to change it ([textures.md](textures.md)) |
 | `car_reflections` | true | The reflections on every car (paint, windows, wheels) and the picture in the wing mirrors. Each draws the scene again: a large part of the CPU's work a frame |
 | `hud_mirror` | true | The rear-view mirror in the in-car views (also a second scene draw) |
-| `shadow_resolution` | `"default"` | The shadow maps' and ground shadows' resolution: `"default"` (the screen's: the game's sizes times the resolution scale), or a scale of the game's sizes, `"1x"` the 360's (any positive number, e.g. `"0.5x"`, `"2x"`, `"1.75"`). Read at start-up ([renderer.md](renderer.md), "Resolution, fullscreen and the window") |
+| `shadow_resolution` | `"default"` | The shadow maps' and ground shadows' resolution: `"default"` (the screen's: the game's sizes times the resolution scale), or a scale of the game's sizes, `"1x"` the 360's (any positive number, e.g. `"0.5x"`, `"2x"`, `"1.75"`). With Direct3D 9, `"0.75x"` is `"1x"` with 8 shadow taps rather than 16 (`EightShadowTaps`, [d3d9-shaders.md](d3d9-shaders.md), "Loops"). Read at start-up ([renderer.md](renderer.md), "Resolution, fullscreen and the window") |
 | `reflection_resolution` | `"default"` | The same for the car reflections and the rear-view mirror |
 | `reflection_rate` | `"full"` | How often the car reflections are drawn with Unlock FPS: `"full"` (every frame) or `"reduced"` (only on frames that run a game tick, 30 a second; the others keep the last image). The same without Unlock FPS ([draws.md](draws.md), "Settings that change how much is drawn") |
 | `xbox_gamma` | `"off"` | The 360's output gamma table: `"off"` (as made for a PC monitor), `"hdtv"` (darker mid-tones and shadows, as on an HDTV), `"power"` (lighter shadows) |
@@ -165,7 +165,8 @@ Four tabs:
   the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality`, `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,
   `hdr`, `car_reflections`, `hud_mirror`, `reflection_rate` (Full,
   Reduced), `shadow_resolution` and `reflection_resolution` (lists: Match
-  the screen, 0.5x, 1x (Xbox 360), 1.5x, 2x, 3x, 4x; a number from the
+  the screen, 0.5x, 1x (Xbox 360), 1.5x, 2x, 3x, 4x, and 0.75x for the
+  shadows, shown as "1x, fewer samples" in the 32-bit build; a number from the
   file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
   The settings read only at start-up (`texture_quality` and the two
   resolutions) have no note in the window.
