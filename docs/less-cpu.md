@@ -260,7 +260,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
     hundreds to over a thousand lookups a frame. Fix: skip the walk when the
     class generation and `memory_generation_` are unchanged and no split
     load is pending.
-12. **A byte swap on every texture binding of every draw.** Low.
+12. **Partly done (2026-12-21): `TextureFetchWords` stores its last two words as one 8-byte store.** `GetView` was 7.9% of the render thread (Linux, attract race), 73% of it on one instruction: the 8-byte load of words 4 and 5 for its key, just stored as two 4-byte words, which can't be forwarded to one load. After: `GetView` 2.6%; with the functions around it (`DrawList`, `PrepareList`, `GetSampler`, `MakeTextureSet`, `LoadWords`, `TextureFetchWords`) 19.8% to 16.0%. The cycles a frame didn't show it (2.86 before, 2.88 after, one run each). Not tried: prefetching the texture objects a few draws ahead. `perf annotate` shows the wrong code for functions in `.ltext`: take `perf script -F ip,sym,symoff`'s offsets and `objdump`.
+    **A byte swap on every texture binding of every draw.** Low.
     `render/state.cpp:283-290` (`TextureFetchWords`: copies a `Stage` and
     calls `guest::LoadWords(texture+28, 6)`), from `scene_draws.cpp:608,618`.
     Keep host-order fetch words per texture object.
