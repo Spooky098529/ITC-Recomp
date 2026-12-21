@@ -14,6 +14,8 @@ Uses AI assistance (Claude Code).
 - **Unlocked FPS** The game's engine has been reworked to support framerates above 30fps
 - **Broad Hardware Support** Runs on PCs from around 2006 and up (Windows Vista
   and Direct3D 10-class GPUs included) + ARM
+  - Windows XP and Directx 9 support currently [WIP](https://github.com/Spooky098529/ITC-Recomp/releases/tag/experimental-xp-support)
+  
 
 ## Requirements
 
@@ -31,6 +33,7 @@ Uses AI assistance (Claude Code).
   without Vulkan 1.3, such as NVIDIA's GeForce 400 and 500 series, and
   Direct3D 10-class GPUs (GeForce 8 to 200 series, Radeon HD 2000 to
   4000; no MSAA on Direct3D 10.0 GPUs).
+
 - Your own copy of the game, extracted from a backup.
 
 ## Install
