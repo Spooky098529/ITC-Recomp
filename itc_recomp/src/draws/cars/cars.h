@@ -85,7 +85,10 @@ struct PartGroup {
 // Whether every material of `groups` can be drawn ours (a program each, the
 // shape's mesh made or kept; a skinned shape's made again for this draw from
 // its morph's output, a frame mesh); nothing is recorded either way.
-bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count);
+// `serial`: scenery_lists::PartDraws' the materials are from; the programs are
+// looked up once for each.
+bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
+               uint32_t serial);
 // A group of a part PartReady took: the list whose marker stands in for its
 // entry. `object` ObjectValues' 36 floats, `lights` SceneLightsValues' 252.
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,

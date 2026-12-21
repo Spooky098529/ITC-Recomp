@@ -120,4 +120,10 @@ uint32_t ShadersLoadAll(const std::function<void(uint32_t asset, uint32_t pair)>
 // and returns the table's +196: left to it.
 std::optional<uint32_t> VertexDeclaration(uint32_t a, int32_t b, uint32_t c);
 
+// A new number whenever a model is released or loaded (any thread): what's
+// kept from a model's records (scenery_lists' kept part draws) is dropped
+// when it moves.
+uint32_t LoadSerial();
+void NextLoadSerial();
+
 }  // namespace models
