@@ -73,7 +73,7 @@ differs, it's in the table above.
 | --- | --- | --- |
 | `width`, `height` | 1280, 720 (0, 0 without `itc.toml`) | The window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars. 0 and 0: a 1280x720 window, but the screen's resolution in fullscreen (itcconfig shows and saves them as 1280x720) |
 | `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
-| `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate, and on Windows take the API's exclusive fullscreen (D3D11's DXGI exclusive state; Vulkan's `VK_EXT_full_screen_exclusive` where the driver has it), entered again after Alt+Tab. On Wayland the compositor scales instead |
+| `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate, and on Windows take the API's exclusive fullscreen (D3D11's DXGI exclusive state; D3D9's exclusive device; Vulkan's `VK_EXT_full_screen_exclusive` where the driver has it), entered again after Alt+Tab. On Wayland the compositor scales instead |
 | `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
 
 See `docs/renderer.md` for how the resolution and black bars are drawn.

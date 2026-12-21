@@ -396,6 +396,58 @@ bool Backend::LoadCompiler() {
   return true;
 }
 
+bool Backend::TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                              uint32_t refresh_denominator) {
+  exclusive_mode_.Width = width;
+  exclusive_mode_.Height = height;
+  exclusive_mode_.RefreshRate =
+      refresh_denominator ? (refresh_numerator + refresh_denominator / 2) / refresh_denominator
+                          : 0;
+  exclusive_mode_.Format = D3DFMT_X8R8G8B8;
+  return true;
+}
+
+// present_ set for exclusive fullscreen in TakeDisplayMode's mode. False if
+// D3D9 can't take it: the window stays borderless.
+bool Backend::PresentExclusive(HWND hwnd) {
+  if (!exclusive_mode_.Width || !exclusive_mode_.Height) {
+    return false;
+  }
+  if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) !=
+      d3d_->GetAdapterMonitor(D3DADAPTER_DEFAULT)) {
+    ITC_LOG_WARN("D3D9: the window isn't on the primary screen: borderless, not exclusive");
+    return false;
+  }
+  // D3D9 takes only the modes it lists, their rates whole (59.94 Hz may be
+  // 59 or 60): the nearest.
+  UINT rate = 0;
+  bool found = false;
+  const UINT count = d3d_->GetAdapterModeCount(D3DADAPTER_DEFAULT, exclusive_mode_.Format);
+  const auto away = [this](UINT hz) {
+    return std::abs(int(hz) - int(exclusive_mode_.RefreshRate));
+  };
+  for (UINT i = 0; i < count; i++) {
+    D3DDISPLAYMODE mode{};
+    if (SUCCEEDED(d3d_->EnumAdapterModes(D3DADAPTER_DEFAULT, exclusive_mode_.Format, i, &mode)) &&
+        mode.Width == exclusive_mode_.Width && mode.Height == exclusive_mode_.Height &&
+        (!found || away(mode.RefreshRate) < away(rate))) {
+      rate = mode.RefreshRate;
+      found = true;
+    }
+  }
+  if (!found) {
+    ITC_LOG_WARN("D3D9: no display mode {}x{}: borderless, not exclusive", exclusive_mode_.Width,
+                 exclusive_mode_.Height);
+    return false;
+  }
+  present_.Windowed = FALSE;
+  present_.BackBufferWidth = exclusive_mode_.Width;
+  present_.BackBufferHeight = exclusive_mode_.Height;
+  present_.BackBufferFormat = exclusive_mode_.Format;
+  present_.FullScreen_RefreshRateInHz = rate;
+  return true;
+}
+
 bool Backend::CreateDevice(HWND hwnd) {
   d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
   if (!d3d_) {
@@ -433,10 +485,31 @@ bool Backend::CreateDevice(HWND hwnd) {
   present_.Windowed = TRUE;
   present_.PresentationInterval =
       options_.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
+  const D3DPRESENT_PARAMETERS windowed = present_;
   // FPU_PRESERVE: D3D9 would otherwise set the x87 unit to single precision.
-  HRESULT hr = d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
-                                  D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
-                                  &present_, &device_);
+  const auto create = [&] {
+    return d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
+                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+                              &present_, &device_);
+  };
+  HRESULT hr = E_FAIL;
+  if (PresentExclusive(hwnd)) {
+    hr = create();
+    if (SUCCEEDED(hr)) {
+      adapter_format_ = exclusive_mode_.Format;
+      ITC_LOG_INFO("D3D9: exclusive fullscreen: {}x{} at {} Hz{}", present_.BackBufferWidth,
+                   present_.BackBufferHeight, present_.FullScreen_RefreshRateInHz,
+                   options_.vsync ? ", vsync" : "");
+    } else {
+      ITC_LOG_WARN("D3D9: exclusive fullscreen refused: {:08X}; borderless instead",
+                   uint32_t(hr));
+      device_.Reset();
+    }
+  }
+  if (FAILED(hr)) {
+    present_ = windowed;
+    hr = create();
+  }
   if (FAILED(hr)) {
     init_error_ = std::format("D3D9: CreateDevice: {:08X}", uint32_t(hr));
     return false;
@@ -890,7 +963,9 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   // A resize or a test reset, after the frame is shown (the next frame draws
   // into the new targets). A lost device is reset at the next EndFrame.
   TestResets();
-  if (!device_lost_ && window_resized_.exchange(false)) {
+  // Exclusive, the back buffer is the display mode's size whatever the
+  // window's is (the desktop's, as D3D9 leaves and enters the mode).
+  if (!device_lost_ && window_resized_.exchange(false) && present_.Windowed) {
     int width = 0, height = 0;
     SDL_GetWindowSizeInPixels(window_, &width, &height);
     if (test_resized_) {

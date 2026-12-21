@@ -28,8 +28,8 @@ class Backend {
   virtual bool Init() = 0;
   // On the main thread, before AttachWindow: --exclusive_fullscreen's display
   // mode in pixels and its refresh rate (a fraction). True if the backend sets
-  // it itself (D3D11: DXGI's exclusive state), and SDL leaves the display
-  // mode alone; false: SDL sets it on the window.
+  // it itself (D3D11: DXGI's exclusive state; D3D9: the device's), and SDL
+  // leaves the display mode alone; false: SDL sets it on the window.
   virtual bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
                                uint32_t refresh_denominator) {
     return false;

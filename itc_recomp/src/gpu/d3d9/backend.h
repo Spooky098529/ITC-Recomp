@@ -181,6 +181,8 @@ class Backend final : public gpu::Backend {
 
   SDL_WindowFlags WindowFlags() const override { return 0; }
   std::string AttachWindow(SDL_Window* window) override;
+  bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                       uint32_t refresh_denominator) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
   Extent2D OutputSize() const override { return shared_output_size_.load(); }
@@ -307,6 +309,7 @@ class Backend final : public gpu::Backend {
   };
 
   bool CreateDevice(HWND window);
+  bool PresentExclusive(HWND window);
   bool LoadCompiler();
   void LogCaps();
   bool CreateOwnResources();
@@ -404,6 +407,9 @@ class Backend final : public gpu::Backend {
   ComPtr<IDirect3DDevice9> device_;
   D3DCAPS9 caps_{};
   D3DPRESENT_PARAMETERS present_{};
+  // TakeDisplayMode's (--exclusive_fullscreen; zeros: none): the device is
+  // made exclusive in it, and stays so through resets.
+  D3DDISPLAYMODE exclusive_mode_{};
   D3DFORMAT adapter_format_ = D3DFMT_X8R8G8B8;
   bool intz_ = false;  // depth textures sampled as INTZ
   bool ubyte4_ = false, ubyte4n_ = false, float16_ = false;

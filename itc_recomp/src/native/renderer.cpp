@@ -293,7 +293,7 @@ void SDLCALL CreateWindowOnMainThread(void* data) {
     const SDL_DisplayMode* mode = ExclusiveMode(SDL_GetDisplayForWindow(setup->window),
                                                 sized || !setup->display.width ? size
                                                                                : setup->display);
-    // D3D11 sets it itself (DXGI's exclusive state): SDL keeps the window
+    // D3D11 and D3D9 set it themselves (their exclusive state): SDL keeps the window
     // borderless at the desktop's mode, so the two never both change it.
     if (mode && setup->backend->TakeDisplayMode(
                     uint32_t(std::lround(mode->w * mode->pixel_density)),

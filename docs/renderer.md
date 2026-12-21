@@ -328,7 +328,8 @@ races run a pass a tick. With
   `SetFullscreenState(TRUE)`, then `ResizeTarget` to the mode (so DXGI
   keeps its refresh rate), the buffers following the mode while exclusive;
   DXGI puts the desktop's mode back on focus loss; a refusal is logged and
-  tried again half a second later. Vulkan keeps SDL's mode change, with
+  tried again half a second later. D3D9 makes its device exclusive at start
+  ([d3d9-backend.md](d3d9-backend.md)). Vulkan keeps SDL's mode change, with
   `VK_EXT_full_screen_exclusive` in application-controlled mode on top (with
   `VK_KHR_get_surface_capabilities2`; without them, the mode change alone,
   logged). Each backend's `UpdateExclusive`, before a present, compares

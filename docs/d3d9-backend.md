@@ -277,6 +277,26 @@ How it's done (`EndFrame`, `ResetDevice`, `backend.cpp`):
 Logs: an info line per reset, "D3D9: device reset #n (reason) on thread T
 (the device's: T): back buffer WxH, N target images remade" (and how many couldn't be, if any).
 
+### Exclusive fullscreen (2026-12-21)
+
+With `--fullscreen --exclusive_fullscreen` the device itself is exclusive
+(`Windowed = FALSE`), so `--vsync`'s `D3DPRESENT_INTERVAL_ONE` waits for the
+screen's refresh without a compositor. Before, the device was always
+windowed and SDL changed the display mode. `TakeDisplayMode` gets the mode
+before the device is made (SDL keeps the window borderless at the desktop's
+mode); `PresentExclusive` picks the listed D3D9 mode of that size with the
+nearest refresh rate. No such mode, a window off the primary screen (the
+device is always the default adapter's) or a refused `CreateDevice`: logged,
+and the device is windowed (borderless) for the run. Every `Reset` uses the
+same `present_`, so an alt-tab comes back exclusive. While exclusive, window
+resizes (and `--d3d9_test_resize_every_s`) are ignored: the back buffer is
+the mode's size.
+
+Checked under wined3d in a Wine virtual desktop (`wine explorer
+/desktop=<name>,1280x720`, which keeps mode changes off the real screen):
+an attract race with vsync at 30 fps, six `--d3d9_test_reset_every_s=8`
+resets, no errors. Not yet checked on Windows: tearing, and alt-tab.
+
 ### Debug flags
 
 - `--d3d9_test_reset_every_s=<n>`: every n seconds, the full release,
