@@ -18,8 +18,7 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 ## Status (2026-12-21)
 
 Steps 1-6 of the plan are done; step 6 is MSAA and performance
-(see "Step 6" below; repeated constant uploads and other repeated sets are skipped now). Until
-then the backend keeps one sample.
+(below).
 
 | Step | What | State |
 |---|---|---|
