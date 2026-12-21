@@ -65,6 +65,9 @@ uint32_t TrackSetAdvance32(uint32_t set, uint32_t index, double step);
 // Model::Animate (sub_82594B60): the +304 set's tracks sampled and advanced
 // by 1.0, then the +364 set's. Returns the original's r3 (the last count).
 uint32_t ModelAnimate(uint32_t model);
+// The same, the tracks advanced by `step` ticks instead of 1.0 (--delta_time:
+// the pass's simulated time, so they animate at the same pace at any fps).
+uint32_t ModelAnimate(uint32_t model, double step);
 
 // TrackSet::ReleaseArray (sub_825A11D0): +16 freed as an array with a
 // count header (operator delete[] on +16 - 16), +16 = 0.
