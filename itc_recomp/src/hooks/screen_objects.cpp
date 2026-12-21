@@ -7,8 +7,9 @@
 // translated code leaves it.
 //
 // Only the functions recompiled code calls in play have adapters
-// (BuildRings, SetSpeed, ~ScreenObject and UvMap::UvMap): the others are
-// reached only from their plain C++, and the flag switches those. The
+// (ScreenObject::ScreenObject, BuildRings, SetSpeed, ~ScreenObject and
+// UvMap::UvMap): the others are reached only from their plain C++, and the
+// flag switches those. The
 // adapters of the trees' functions AddRingPoint and the trees themselves
 // call (UvColumn::UvColumn, Copy, Find, InsertUnique, ~UvColumn, UvMap::Find,
 // InsertUnique, ~UvMap) went once those callers were native.
@@ -36,6 +37,7 @@ ITC_FLAG_DECLARE(bool, native_video_output);
 
 ITC_FLAG_BOOL(native_screen_objects, true, "ITC",
               "Run the race's screen objects (docs/functions/screen-objects.md): "
+              "ScreenObject::ScreenObject sub_82133000 (not switched by the flag), "
               "ScreenObject::Record sub_82130978 (lift.py's translation, inside its wrap in "
               "src/debug/frame_state_diff.cpp; without the native heap too), "
               "ScreenObject::BuildRings sub_821329B8 with AddRingPoint sub_82132778 (no adapter: only "
@@ -90,6 +92,16 @@ ITC_NATIVE_ENTRY_ALWAYS(82130198) {
 }
 
 // --- ScreenObject ---
+
+// ScreenObject::ScreenObject: r3 = the object, r4-r9 = width, height, x, y,
+// the camera pass, the key; r3 the object (f1 as Init leaves it).
+ITC_NATIVE_ENTRY_ALWAYS(82133000) {
+  const lifted::Result o =
+      so::Construct(ctx.r1.u64, ctx.r13.u64, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, ctx.r6.u32,
+                    ctx.r7.u32, ctx.r8.u32, ctx.r9.u32, ctx.f1.f64);
+  ctx.r3.u64 = o.r3;
+  ctx.f1.f64 = o.f1;
+}
 
 // BuildRings: r3 = the object; r3 as the last AddRingPoint leaves it.
 ITC_NATIVE_ENTRY_ALWAYS(821329B8) {

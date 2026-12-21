@@ -9502,74 +9502,6 @@ lifted::Result f82132CE0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   return {r3, f1};
 }
 
-// sub_82133000 game::ScreenObject::Ctor: lifted from generated/ by lift.py.
-lifted::Result f82133000(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
-  ITC_NATIVE_RUNNING("sub_82133000 (lifted)");
-  uint64_t r11 = 0, r12 = 0, r25 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0;
-  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // bl 0x825a6e7c
-  // (left out: dead in C++)
-  // (left out: dead in C++)
-  // stwu r1,-144(r1)
-  ea = -144 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r31,r3
-  r31 = r3;
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // addis r3,r31,1
-  r3 = uint64_t(int64_t(int64_t(r31) + 65536));
-  // mr r30,r4
-  r30 = r4;
-  // addi r3,r3,10588
-  r3 = uint64_t(int64_t(int64_t(r3) + 10588));
-  // mr r29,r5
-  r29 = r5;
-  // mr r28,r6
-  r28 = r6;
-  // stw r11,88(r31)
-  guest::StoreU32(schema::ScreenObject(uint32_t(r31)).glow_address(), uint32_t(r11));
-  // mr r27,r7
-  r27 = r7;
-  // stw r11,92(r31)
-  guest::StoreU32(schema::ScreenObject(uint32_t(r31)).second_effect_address(), uint32_t(r11));
-  // mr r26,r8
-  r26 = r8;
-  // mr r25,r9
-  r25 = r9;
-  // bl 0x82130198
-  // (left out: dead in C++)
-  { const lifted::Result o = game::UvMap::Ctor(LIFTED_ARGS(0x82133040, r31)); r3 = o.r3; f1 = o.f1; }
-  // mr r9,r25
-  r9 = r25;
-  // mr r8,r26
-  r8 = r26;
-  // mr r7,r27
-  r7 = r27;
-  // mr r6,r28
-  r6 = r28;
-  // mr r5,r29
-  r5 = r29;
-  // mr r4,r30
-  r4 = r30;
-  // mr r3,r31
-  r3 = r31;
-  // bl 0x82132ce0
-  // (left out: dead in C++)
-  { const lifted::Result o = game::ScreenObject::Init(r1, r13, r3, r4, r5, r6, r7, r8, r9, f1); r3 = o.r3; f1 = o.f1; }
-  // mr r3,r31
-  r3 = r31;
-  // addi r1,r1,144
-  r1 = uint64_t(int64_t(int64_t(r1) + 144));
-  // b 0x825a6ecc
-  // (left out: dead in C++)
-  return {r3, f1};
-}
-
 // sub_82133B10: lifted from generated/ by lift.py.
 lifted::Result f82133B10(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, double f1) {
   ITC_NATIVE_RUNNING("sub_82133B10 (lifted)");
@@ -10590,10 +10522,6 @@ lifted::Result e82132CE0(const lifted::Args& a) {
   return f82132CE0(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.f[0]);
 }
 
-lifted::Result e82133000(const lifted::Args& a) {
-  return f82133000(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[0]);
-}
-
 lifted::Result e82133B10(const lifted::Args& a) {
   return f82133B10(a.r1, a.r13, a.r[0], a.r[1], a.f[0]);
 }
@@ -10728,7 +10656,6 @@ const Registration kEntries[] = {
     {0x82130330, e82130330},
     {0x82130490, e82130490},
     {0x82132CE0, e82132CE0},
-    {0x82133000, e82133000},
     {0x82133B10, e82133B10},
     {0x82133BB0, e82133BB0},
     {0x82133C18, e82133C18},
