@@ -369,20 +369,19 @@ std::string Backend::AttachWindow(SDL_Window* window) {
 }
 
 bool Backend::CreateDevice(HWND hwnd) {
-  HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
 #if defined(ITC_WIN_X86)
   // Windows XP: d3dcompiler_47 doesn't run there; the DirectX End-User
   // Runtime's (June 2010) d3dcompiler_43 compiles shader model 3 the same.
-  if (!compiler) {
-    compiler = LoadLibraryA("d3dcompiler_43.dll");
-  }
+  HMODULE compiler = LoadLibraryA("d3dcompiler_43.dll");
+#else
+  HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
 #endif
   compile_ = compiler ? reinterpret_cast<void*>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
   if (!compile_) {
 #if defined(ITC_WIN_X86)
     init_error_ =
-        "D3D9: neither d3dcompiler_47.dll nor d3dcompiler_43.dll (D3DCompile) found; on Windows "
-        "XP, install the DirectX End-User Runtime (June 2010)";
+        "D3D9: d3dcompiler_43.dll (D3DCompile) not found; install the DirectX End-User Runtime "
+        "(June 2010)";
 #else
     init_error_ = "D3D9: d3dcompiler_47.dll (D3DCompile) not found";
 #endif
