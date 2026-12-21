@@ -81,6 +81,10 @@ struct ImageObject {
   // Level 0 as a target (a render target texture's, a depth texture's or a
   // surface of its own).
   ComPtr<IDirect3DSurface9> surface;
+  // A multisampled color target's one-sample copy, made when it's first read
+  // as a texture (Backend::Readable).
+  ComPtr<IDirect3DTexture9> resolved;
+  ComPtr<IDirect3DSurface9> resolved_surface;
   bool target = false;  // in the default pool, drawn into (color or depth)
   bool depth = false;
   uint64_t memory_size = 0;
@@ -324,6 +328,11 @@ class Backend final : public gpu::Backend {
                   uint32_t width, uint32_t height);
   IDirect3DSurface9* LevelSurface(ImageObject& o, uint32_t level, ComPtr<IDirect3DSurface9>& hold);
   void Written(ImageObject& o) { o.generation++; }
+  // The most samples up to `wanted` the GPU takes for a surface of `format`.
+  uint32_t SamplesOf(D3DFORMAT format, uint32_t wanted) const;
+  // The texture to read `o` through: its own, or for a multisampled color
+  // target its samples averaged into `o.resolved` now. Null if it has none.
+  IDirect3DBaseTexture9* Readable(ImageObject& o);
   // In or out of BeginScene (StretchRect, GetRenderTargetData and Present
   // outside).
   void EnterScene();
@@ -504,7 +513,7 @@ class Backend final : public gpu::Backend {
   // bound): the 'NULL' format where the driver has it, by size.
   D3DFORMAT null_format_ = D3DFMT_X8R8G8B8;
   std::unordered_map<uint64_t, ComPtr<IDirect3DSurface9>> dummy_targets_;
-  IDirect3DSurface9* DummyTarget(uint32_t width, uint32_t height);
+  IDirect3DSurface9* DummyTarget(const ImageObject& depth);
 
   struct Counts {
     uint64_t draws = 0, own_draws = 0, constant_uploads = 0, constant_registers = 0;
