@@ -325,6 +325,13 @@ class Backend final : public gpu::Backend {
   void SetState(D3DRENDERSTATETYPE state, DWORD value);
   void SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE state, DWORD value);
   void SetTexture(DWORD stage, IDirect3DBaseTexture9* texture);
+  void SetStream(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride);
+  void SetIndexBuffer(IDirect3DIndexBuffer9* buffer);
+  void SetDeviceViewport(const D3DVIEWPORT9& viewport);
+  void SetDeviceScissor(const RECT& scissor);
+  // SetRenderTarget, which also puts the device's viewport and scissor at
+  // the whole target (their shadows forgotten).
+  void SetColorTarget(IDirect3DSurface9* surface);
   void ForgetState();
   void ApplyTargets();
   void ApplyViewportAndScissor();
@@ -442,6 +449,17 @@ class Backend final : public gpu::Backend {
   IDirect3DVertexDeclaration9* bound_declaration_ = nullptr;
   IDirect3DSurface9* bound_color_ = nullptr;
   IDirect3DSurface9* bound_depth_ = nullptr;
+  // Streams, indices, viewport and scissor as last set, so a set that
+  // repeats them is skipped (a call through the runtime each otherwise).
+  struct StreamBinding {
+    IDirect3DVertexBuffer9* buffer = nullptr;
+    UINT offset = 0, stride = 0;
+  };
+  StreamBinding bound_streams_[16];
+  IDirect3DIndexBuffer9* bound_indices_ = nullptr;
+  D3DVIEWPORT9 bound_viewport_{};
+  RECT bound_scissor_{};
+  bool viewport_known_ = false, scissor_known_ = false;
   // The draw ID pass's id (SetDrawId), set as a pixel constant at each draw
   // of an ID pipeline.
   float draw_id_ = 0.0f;
