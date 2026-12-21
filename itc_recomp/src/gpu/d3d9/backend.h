@@ -3,8 +3,10 @@
 // experiment for shader model 3 GPUs (GeForce 6/7, Radeon X1000). Its
 // shaders are the hand-written SM3 set (src/native/d3d9_shaders/,
 // docs/d3d9-shaders.md), which the renderer hands over in ShaderDesc::hlsl
-// when this backend runs (scene_programs::SetShaderModel3), compiled at
-// first use by D3DCompile (vs_3_0, ps_3_0) and kept on disk.
+// when this backend runs (scene_programs::SetShaderModel3). Their bytecode
+// is embedded (sm3_bytecode.h, made by tools/d3d9_bytecode.py, found by the
+// HLSL's hash); one missing from it (edited since) is compiled at first use
+// by D3DCompile (vs_3_0, ps_3_0) and kept on disk.
 //
 // What Direct3D 9 lacks, done here:
 // - texture arrays: none; MaxArrayLayers is 1, so the renderer gives each
@@ -294,6 +296,7 @@ class Backend final : public gpu::Backend {
   };
 
   bool CreateDevice(HWND window);
+  bool LoadCompiler();
   void LogCaps();
   bool CreateOwnResources();
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile, bool* compiled = nullptr);
@@ -389,7 +392,8 @@ class Backend final : public gpu::Backend {
   double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
   bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)
   std::filesystem::path cache_directory_;
-  void* compile_ = nullptr;  // D3DCompile, from d3dcompiler_47.dll
+  void* compile_ = nullptr;  // D3DCompile (d3dcompiler_47, _43 on XP), loaded when needed
+  bool compiler_missing_ = false;  // LoadCompiler found none: not tried again
   std::mutex compile_mutex_;
   std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
 

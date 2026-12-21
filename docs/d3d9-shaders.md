@@ -24,6 +24,29 @@ compiles each shader with Microsoft's `D3DCompile` under Wine
 the name: `_ps` or `_frag` is a pixel shader, anything else a vertex shader.
 All 119 compile (2026-12-21).
 
+## Embedded bytecode
+
+The backend compiles nothing at run time: `sm3_bytecode.h` (in the same
+folder) holds every shader's `vs_3_0`/`ps_3_0` bytecode, compiled ahead of
+time by
+
+```sh
+itc_recomp/tools/d3d9_bytecode.py
+```
+
+(the k_sm3_* literals and the backend's own `kClearHlsl`, with
+`D3DCOMPILE_OPTIMIZATION_LEVEL3` and `d3dcompiler_47` under Wine, through
+`tools/hlsl_check -o`). Run it after changing any SM3 shader. Each entry is
+keyed by an FNV-1a hash of its HLSL and its stage; `Backend::Compile` hashes
+the HLSL it's handed, so a shader edited without running the tool isn't
+found: the log warns ("not in the embedded set") and it's compiled at first
+use with `D3DCompile` (`d3dcompiler_47`, or `d3dcompiler_43` in the 32-bit
+XP build) and kept in `cache/d3d9_shaders/`. Shader model 3 bytecode is one
+format whichever compiler makes it, and every Windows version's D3D9 runtime
+takes it. Compiling at run time was slow on Windows XP machines (full
+optimization on a NetBurst CPU), and needed the DirectX End-User Runtime
+there.
+
 ## Conventions a D3D9 backend must follow
 
 **Constants.** Every D3D11 constant block is a global `float4` array at a

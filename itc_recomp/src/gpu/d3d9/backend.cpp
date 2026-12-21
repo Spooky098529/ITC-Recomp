@@ -18,6 +18,7 @@
 #include "base/hash.h"
 #include "base/log.h"
 #include "native/d3d9_shaders/sm3_blit_frag.h"
+#include "native/d3d9_shaders/sm3_bytecode.h"
 #include "native/d3d9_shaders/sm3_gamma_frag.h"
 #include "native/d3d9_shaders/sm3_id_frag.h"
 #include "native/d3d9_shaders/sm3_movie_frag.h"
@@ -368,25 +369,33 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   return {};
 }
 
-bool Backend::CreateDevice(HWND hwnd) {
+// The HLSL compiler, loaded only for a shader the embedded set
+// (sm3_bytecode.h) lacks: one edited since tools/d3d9_bytecode.py last ran.
+bool Backend::LoadCompiler() {
+  if (compile_) {
+    return true;
+  }
+  if (compiler_missing_) {
+    return false;
+  }
 #if defined(ITC_WIN_X86)
   // Windows XP: d3dcompiler_47 doesn't run there; the DirectX End-User
   // Runtime's (June 2010) d3dcompiler_43 compiles shader model 3 the same.
-  HMODULE compiler = LoadLibraryA("d3dcompiler_43.dll");
+  const char* name = "d3dcompiler_43.dll";
 #else
-  HMODULE compiler = LoadLibraryA("d3dcompiler_47.dll");
+  const char* name = "d3dcompiler_47.dll";
 #endif
+  HMODULE compiler = LoadLibraryA(name);
   compile_ = compiler ? reinterpret_cast<void*>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
   if (!compile_) {
-#if defined(ITC_WIN_X86)
-    init_error_ =
-        "D3D9: d3dcompiler_43.dll (D3DCompile) not found; install the DirectX End-User Runtime "
-        "(June 2010)";
-#else
-    init_error_ = "D3D9: d3dcompiler_47.dll (D3DCompile) not found";
-#endif
+    compiler_missing_ = true;
+    ITC_LOG_ERROR("D3D9: {} (D3DCompile) not found, for a shader not in the embedded set", name);
     return false;
   }
+  return true;
+}
+
+bool Backend::CreateDevice(HWND hwnd) {
   d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
   if (!d3d_) {
     init_error_ = "D3D9: Direct3DCreate9 failed (no Direct3D 9 runtime)";
@@ -537,9 +546,31 @@ void Backend::OpenDiskCache(const std::filesystem::path& directory) {
 
 constexpr UINT kCompileFlags = D3DCOMPILE_OPTIMIZATION_LEVEL3;
 
-// Each HLSL compiled once, kept in memory and on disk by its hash.
+namespace {
+
+// tools/d3d9_bytecode.py's key for a shader's HLSL (FNV-1a, 64 bits).
+uint64_t SourceHash(const char* text) {
+  uint64_t value = 0xCBF29CE484222325ull;
+  for (const char* c = text; *c; ++c) {
+    value = (value ^ uint8_t(*c)) * 0x100000001B3ull;
+  }
+  return value;
+}
+
+}  // namespace
+
+// The shaders' bytecode: from the embedded set (sm3_bytecode.h), else
+// compiled once and kept in memory and on disk by its hash.
 std::vector<uint8_t> Backend::Compile(const char* hlsl, const char* profile, bool* compiled) {
   std::lock_guard lock(compile_mutex_);
+  const uint64_t source_hash = SourceHash(hlsl);
+  const bool pixel = profile[0] == 'p';
+  for (const native::d3d9::Sm3Bytecode& entry : native::d3d9::kSm3Bytecode) {
+    if (entry.source_hash == source_hash && entry.pixel == pixel) {
+      const uint8_t* bytes = reinterpret_cast<const uint8_t*>(entry.tokens);
+      return std::vector<uint8_t>(bytes, bytes + entry.token_count * 4);
+    }
+  }
   uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
   key = base::Hash64(profile, std::strlen(profile), key);
   const UINT flags = kCompileFlags;
@@ -547,6 +578,9 @@ std::vector<uint8_t> Backend::Compile(const char* hlsl, const char* profile, boo
   if (auto found = compiled_.find(key); found != compiled_.end()) {
     return found->second;
   }
+  ITC_LOG_WARN("D3D9: a {} shader not in the embedded set (sm3_bytecode.h is stale: run "
+               "tools/d3d9_bytecode.py), from the disk cache or compiled: {}",
+               profile, FirstLine(hlsl));
   std::filesystem::path file;
   if (!cache_directory_.empty()) {
     file = cache_directory_ / std::format("{:016X}.bin", key);
@@ -561,6 +595,9 @@ std::vector<uint8_t> Backend::Compile(const char* hlsl, const char* profile, boo
   }
   if (compiled) {
     *compiled = true;
+  }
+  if (!LoadCompiler()) {
+    return {};
   }
   using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
                                      ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,
