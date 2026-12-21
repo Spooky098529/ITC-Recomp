@@ -18,7 +18,8 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 ## Status (2026-12-21)
 
 Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
-(see "Step 6" below). Until then the backend keeps one sample.
+(see "Step 6" below; repeated constant uploads are skipped now). Until
+then the backend keeps one sample.
 
 | Step | What | State |
 |---|---|---|
@@ -29,7 +30,7 @@ Steps 1-5 of the plan are done. Step 6 is left: MSAA and performance
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
-| 6 | Performance | **Not done** |
+| 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); the rest not done |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -276,29 +277,46 @@ untested.
 
 ### Performance
 
-Nothing is measured yet: every run so far was at the game's 30 fps cap and
-held it, so the backend's uncapped frame rate and where its time goes are
-unknown. First measure uncapped (`--delta_time=true --max_fps=0`) on the
-Windows test PCs or under Wine, against D3D11 on the same machine. Two
-likely costs, from how the backend works:
+Measured under Wine (2026-12-21): attract races uncapped
+(`--delta_time=true --max_fps=0`), 1280x720, motion blur on, `--msaa=off`,
+fps the median of the race's once-a-second lines, "draw" the frame times'
+render thread draw. The render thread is what holds D3D9 back.
 
-1. **Constant uploads.** D3D9 has no constant buffers, so every bind copies
-   each block the shader reads into `c` registers
-   (`SetVertexShaderConstantF`/`SetPixelShaderConstantF`, in
-   `UploadConstants`). The counts lines (every 300 frames) show about 1,800
-   draws and 7,000 constant uploads a frame in a race, most of them the
-   same bytes as the last upload of that block. The first thing to try:
-   skip an upload when the block's bytes and register range match what's
-   already set (the constant shadows `vertex_constants_` and
-   `pixel_constants_` already hold them), or cache by block and offset.
-2. **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
-   the course and cars merge only materials sharing one texture; every
-   other material is a draw of its own (the log's "class N's array is full
-   at 1 layers" lines, one per class). That's more draws, texture binds and
-   constant uploads than on Vulkan or D3D11. To see its cost, compare the
-   counts lines' draws a frame with the other backends' draw counts on the
-   same race. D3D9 can't avoid it without texture arrays; texture atlases
-   would be the way, and a much larger change.
+| D3D9 | Before | Constant uploads skipped |
+|---|---|---|
+| wined3d | 345 fps, draw 3.13 ms | 490 fps, draw 2.11 ms |
+| DXVK | ~1,270 fps, draw 0.82 ms | ~1,300 fps, draw 0.80 ms |
+
+D3D11 on the same build under DXVK: ~2,130 fps, draw ~0.5 ms. wined3d is
+the better stand-in for a real D3D9 runtime here: each call goes through
+its command queue with its data copied, where DXVK's constant call is a
+copy into its own state.
+
+**Constant uploads (done).** D3D9 has no constant buffers, so every bind
+copies each block the shader reads into `c` registers. A race made about
+7,050 uploads a frame (133,000 registers, about 2 MB), and 87% of the
+uploads repeated the bytes already on the device. `UploadConstants`
+compares each block with the shadows (`vertex_constants_`,
+`pixel_constants_`, what the device holds) and sends only the registers
+from the first to the last that differ, nothing when all match: about
+1,260 uploads and 3,900 registers a frame now (the counts line, every 300
+frames, gives both). Whatever else writes constants keeps the shadows
+right: `SetTextureSizes`, the id pass's c0 (`SetDrawIdConstant`), the own
+passes (they put pixel c0 onward back from the shadow), and
+`ForgetState`, which zeroes the constants on the device and in the
+shadows (start-up and each reset). A first version that copied each block
+before comparing was about 3% slower under DXVK; comparing the whole block
+in place first fixed that.
+
+Left:
+
+- **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
+  the course and cars merge only materials sharing one texture; every
+  other material is a draw of its own (the log's "class N's array is full
+  at 1 layers" lines). A race is about 1,750 draws a frame. D3D9 can't
+  avoid it without texture arrays; texture atlases would be the way, and
+  a much larger change.
+- **Not measured on real hardware** (Windows XP or a shader model 3 GPU).
 
 Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
 renderer only reads back for frame dumps (`--native_renderer_dump`,

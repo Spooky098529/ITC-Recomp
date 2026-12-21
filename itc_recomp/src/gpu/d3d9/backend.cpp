@@ -1780,27 +1780,35 @@ void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_
     return;
   }
   float(*shadow)[4] = shader->stage == ShaderStage::kVertex ? vertex_constants_ : pixel_constants_;
-  // The block as registers: past the bytes written, zeros (a partial last
-  // register).
-  float block[256][4];
-  std::memset(block[count - 1], 0, 16);
-  std::memcpy(block, data, std::min<size_t>(bytes, size_t(count) * 16));
   // Only the registers from the first to the last that differ from what the
   // device holds (the shadow); none differing, no call. Most uploads repeat
-  // the last one's bytes.
-  uint32_t first = 0;
-  while (first < count && std::memcmp(block[first], shadow[base + first], 16) == 0) {
-    first++;
+  // the last one's bytes, so the whole block is compared first. Past the
+  // bytes written, zeros (a partial last register).
+  const uint32_t whole = std::min(bytes / 16, count);
+  const uint32_t tail = std::min<uint32_t>(bytes - whole * 16, 16);
+  float last_register[4] = {};
+  if (whole < count) {
+    std::memcpy(last_register, data + whole * 16, tail);
   }
-  if (first == count) {
+  const auto source = [&](uint32_t r) -> const void* {
+    return r < whole ? static_cast<const void*>(data + r * 16) : last_register;
+  };
+  if (std::memcmp(data, shadow[base], size_t(whole) * 16) == 0 &&
+      (whole == count || std::memcmp(last_register, shadow[base + whole], 16) == 0)) {
     return;
   }
+  uint32_t first = 0;
+  while (std::memcmp(source(first), shadow[base + first], 16) == 0) {
+    first++;
+  }
   uint32_t last = count - 1;
-  while (std::memcmp(block[last], shadow[base + last], 16) == 0) {
+  while (std::memcmp(source(last), shadow[base + last], 16) == 0) {
     last--;
   }
   const uint32_t changed = last - first + 1;
-  std::memcpy(shadow[base + first], block[first], size_t(changed) * 16);
+  for (uint32_t r = first; r <= last; r++) {
+    std::memcpy(shadow[base + r], source(r), 16);
+  }
   if (shader->stage == ShaderStage::kVertex) {
     device_->SetVertexShaderConstantF(UINT(base + first), shadow[base + first], changed);
   } else {
