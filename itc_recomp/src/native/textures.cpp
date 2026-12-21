@@ -1293,7 +1293,11 @@ bool TextureCache::State::CreateTexture(Texture& t) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
   }
-  t.object = backend->CreateImage(desc);
+  {
+    ScopedCost cost(g_frame_costs.create_ns);
+    g_frame_costs.creates++;
+    t.object = backend->CreateImage(desc);
+  }
   if (!t.object) {
     ITC_LOG_ERROR("native renderer: couldn't create a {}x{} texture of format {}", desc.width,
                   desc.height, int(t.format.format));
@@ -1564,7 +1568,10 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
   if (log_writes_) {
     s.LogWriteSummary();
   }
-  s.DestroyRetired();
+  {
+    ScopedCost cost(g_frame_costs.destroy_ns);
+    s.DestroyRetired();
+  }
   if (s.RetireFreedResolveDestinations()) {
     generation_++;  // answers and last texture sets may hold their views
     memory_generation_++;
@@ -1592,7 +1599,14 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     memory_generation_++;
     events_.marked_frames++;
   }
-  ProcessXprs();
+  const uint32_t textures = g_frame_costs.textures;
+  const uint64_t bytes = g_frame_costs.texture_bytes;
+  {
+    ScopedCost cost(g_frame_costs.preload_ns);
+    ProcessXprs();
+  }
+  g_frame_costs.preload_textures += g_frame_costs.textures - textures;
+  g_frame_costs.preload_bytes += g_frame_costs.texture_bytes - bytes;
 }
 
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,

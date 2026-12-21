@@ -17,8 +17,8 @@
 ITC_FLAG_BOOL(log_slow_frames, false, "ITC",
               "In races, log every frame much slower than those around it with what the "
               "threads did since the last (textures loaded, shaders and pipelines made, the "
-              "tick's list late, the logic's work, file reads), and every 10 s a count by "
-              "kind (needs --log_level=info)");
+              "tick's list late, the logic's work, file reads), every frame that loaded or "
+              "copied textures with what each part took, and every 10 s a count by kind (needs --log_level=info)");
 
 namespace debug {
 
@@ -128,6 +128,21 @@ void SlowFrames_OnPresent(const native::FrameCosts* costs, int64_t present_ns) {
   r.interval_count = std::min<uint32_t>(r.interval_count + 1, r.intervals.size());
   RenderSide::Counts& n = r.counts;
   n.frames++;
+  // Every frame that loaded or copied textures, slow or not: a fast PC shows
+  // here what a slow one feels.
+  if (costs && (costs->textures || costs->layer_copies || costs->layer_grown)) {
+    const native::FrameCosts& c = *costs;
+    ITC_LOG_INFO(
+        "streaming frame: {:.2f} ms (median {:.2f}), drawn in {:.2f} | textures {} ({:.2f} MB) "
+        "{:.2f} ms: preloaded {} ({:.2f} MB), by array walks {} ({:.2f} MB), by draws {} | "
+        "preload {:.2f} ms, walks {:.2f} ms ({} layer copies, {} arrays grown), images made {} "
+        "in {:.2f} ms, destroying {:.2f} ms",
+        ms, median, std::chrono::duration<double, std::milli>(now - r.frame_start).count(),
+        c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), c.preload_textures,
+        c.preload_bytes / 1048576.0, c.layer_textures, c.layer_bytes / 1048576.0,
+        c.textures - c.preload_textures - c.layer_textures, Ms(c.preload_ns), Ms(c.layer_ns),
+        c.layer_copies, c.layer_grown, c.creates, Ms(c.create_ns), Ms(c.destroy_ns));
+  }
   if (median > 0 && ms > 1.5 * median && ms > median + 4.0) {
     const native::FrameCosts c = costs ? *costs : native::FrameCosts{};
     const bool textures = c.textures > 0;

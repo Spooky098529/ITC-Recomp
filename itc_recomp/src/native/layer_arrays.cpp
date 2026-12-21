@@ -11,6 +11,7 @@
 #include "base/flags.h"
 #include "base/log.h"
 #include "gpu/backend.h"
+#include "frame_costs.h"
 #include "gpu_memory.h"
 #include "native/texture_layers.h"
 #include "render/state.h"
@@ -341,13 +342,16 @@ void LayerArrays::Init(gpu::Backend* backend, TextureCache* textures) {
 void LayerArrays::BeginFrame() {
   State& s = *state_;
   s.frame++;
-  std::erase_if(s.retired, [&](const State::Retired& r) {
-    if (r.frame + kRetireFrames > s.frame) {
-      return false;
-    }
-    s.Destroy(r);
-    return true;
-  });
+  {
+    ScopedCost cost(g_frame_costs.destroy_ns);
+    std::erase_if(s.retired, [&](const State::Retired& r) {
+      if (r.frame + kRetireFrames > s.frame) {
+        return false;
+      }
+      s.Destroy(r);
+      return true;
+    });
+  }
   if (!s.backend) {
     return;
   }
@@ -411,6 +415,10 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
     return a.view;
   }
   s.walks++;
+  ScopedCost cost(g_frame_costs.layer_ns);
+  const uint32_t costs_textures = g_frame_costs.textures;
+  const uint64_t costs_bytes = g_frame_costs.texture_bytes;
+  const uint64_t costs_copies = s.copies, costs_grown = s.grown;
   const uint64_t unkept = s.textures->unkept_answers();
   const uint64_t missing = s.missing, work = s.copies + s.moved_in + s.grown;
   if (a.sources.size() < a.objects.size()) {
@@ -530,6 +538,10 @@ gpu::View* LayerArrays::View(uint32_t id, uint32_t stage, const std::function<vo
       s.moved_in++;
     }
   }
+  g_frame_costs.layer_textures += g_frame_costs.textures - costs_textures;
+  g_frame_costs.layer_bytes += g_frame_costs.texture_bytes - costs_bytes;
+  g_frame_costs.layer_copies += uint32_t(s.copies - costs_copies);
+  g_frame_costs.layer_grown += uint32_t(s.grown - costs_grown);
   if (settled && (s.missing != missing || s.copies + s.moved_in + s.grown != work))
       [[unlikely]] {
     static int logged = 0;

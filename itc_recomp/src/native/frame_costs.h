@@ -16,6 +16,17 @@ struct FrameCosts {
   int64_t texture_ns = 0;
   uint32_t textures = 0;
   uint64_t texture_bytes = 0;
+  // Where a streamed area's textures were loaded, and what else each costs
+  // (--log_slow_frames' "streaming frame" lines).
+  int64_t preload_ns = 0;  // TextureCache::ProcessXprs
+  uint32_t preload_textures = 0;
+  uint64_t preload_bytes = 0;
+  int64_t layer_ns = 0;  // LayerArrays::View's walks (loads, copies and grows in them)
+  uint32_t layer_textures = 0, layer_copies = 0, layer_grown = 0;
+  uint64_t layer_bytes = 0;
+  int64_t create_ns = 0;  // textures' images made
+  uint32_t creates = 0;
+  int64_t destroy_ns = 0;  // retired textures and arrays destroyed
   int64_t hash_ns = 0;  // hashing textures' memory (first loads and rechecks)
   int64_t mark_ns = 0;  // marking textures memcpy wrote
   int64_t shader_ns = 0;  // shader objects made (the backend's CreateShader)
