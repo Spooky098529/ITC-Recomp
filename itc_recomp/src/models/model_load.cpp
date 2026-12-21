@@ -362,6 +362,7 @@ bool ModelLoad(uint32_t model, uint32_t file, uint32_t xpr,
       counts += schema::SkinInfluenceCount::kSize;
     }
   }
+  NextLoadSerial();
   return true;
 }
 
