@@ -28,7 +28,7 @@ then the backend keeps one sample.
 | 3 | UI, sprites, shadows, post | Done |
 | 4 | Cars, then the course | Done |
 | 5 | Half-pixel offset | Done (the position fix, below) |
-| 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
+| 5 | Device lost and reset, window resize | Done (below); alt-tab out of exclusive fullscreen came back black on Windows, fixed since (`Reset` on the window's thread), the fix not yet seen on Windows |
 | 6 | MSAA via StretchRect | **Not done**: one sample |
 | 6 | Performance | Constant uploads skipped where unchanged (+42% under wined3d); repeated stream, index, viewport and scissor sets skipped (~+1%); materials drawn alone stay (atlases ruled out) |
 
@@ -234,13 +234,20 @@ the system-memory readback surfaces survive. Device state doesn't.
 
 How it's done (`EndFrame`, `ResetDevice`, `backend.cpp`):
 
-- **Lost:** `Present` returning `D3DERR_DEVICELOST` sets `device_lost_`
-  (logged). Each later `EndFrame` asks `TestCooperativeLevel`: still lost,
-  nothing is drawn or presented, it returns false and sleeps 10 ms (no busy
-  loop while away); `D3DERR_DEVICENOTRESET`, it resets ("the device was
-  lost") and draws the frame. Draw calls in between go to the lost device,
-  which ignores them. While lost, `CreateImage` keeps a target it couldn't
-  make (empty, made at the reset) rather than fail.
+- **The window's thread:** `Reset` and `TestCooperativeLevel` run on the
+  thread that made the device (`OnWindowThread`, `SDL_RunOnMainThread`)
+  while the render thread waits. Windows' D3D9 fails `Reset` on any other
+  thread; Wine doesn't, so tests under Wine passed with it on the render
+  thread, while on Windows an alt-tab out of exclusive fullscreen came back
+  black. The window's thread must never wait for the render thread. While it
+  doesn't handle events (a window border being dragged), a reset waits.
+- **Lost:** `Present` returning `D3DERR_DEVICELOST` (or `DEVICENOTRESET`)
+  sets `device_lost_` (logged). Each later `EndFrame` asks
+  `TestCooperativeLevel`: still lost, nothing is presented, it returns false
+  and sleeps 10 ms (no busy loop while away); `D3DERR_DEVICENOTRESET`, it
+  resets ("the device was lost") and draws the frame. Draw calls in between
+  go to the lost device, which ignores them. While lost, `CreateImage` keeps
+  a target it couldn't make (empty, made at the reset) rather than fail.
 - **Resize:** on `WindowResized`, after the frame is presented, the window's
   size in pixels (`SDL_GetWindowSizeInPixels`; skipped at 0, a minimized
   window, or when unchanged) goes into `present_` and the device is reset
@@ -259,14 +266,17 @@ How it's done (`EndFrame`, `ResetDevice`, `backend.cpp`):
   everything known about the device forgotten: `ForgetState`, the
   constant shadows zeroed, `position_fix_` zeroed so c255 is set again.
   `gamma_source_` is made through `CreateImage`, so it's in `images_`.
-- A failed `Reset` is logged as an error (with its `HRESULT`;
-  `D3DERR_INVALIDCALL` would mean a default-pool object was left
-  unreleased) and the device stays lost, tried again each frame.
+- A failed `Reset` is tried again every 50 ms, inside `ResetDevice`, until
+  it succeeds: after one, D3D9 allows only `Reset`, `TestCooperativeLevel`
+  and releases, so the render thread does nothing else. It's logged as an
+  error once per `HRESULT`, with the thread it ran on and the device's
+  (`D3DERR_INVALIDCALL`: a default-pool object left unreleased, or the wrong
+  thread).
 - Target contents are lost on a reset; the renderer draws its targets
   again each frame (logged once, at the first reset).
 
-Logs: an info line per reset, "D3D9: device reset #n (reason): back buffer
-WxH, N target images remade" (and how many couldn't be, if any).
+Logs: an info line per reset, "D3D9: device reset #n (reason) on thread T
+(the device's: T): back buffer WxH, N target images remade" (and how many couldn't be, if any).
 
 ### Debug flags
 
@@ -297,9 +307,12 @@ About 92-99 target images are remade each time; no new warnings.
 Played under wined3d (2026-12-21) in exclusive fullscreen at 3840x2160:
 toggling fullscreen and resizing the window by hand gave 17 resets (one per
 new size), no errors, 30 fps, and everything looked normal. wined3d doesn't
-lose the device on leaving fullscreen, so a real lost device (alt-tab out of
-exclusive fullscreen or a lock screen on Windows' own D3D9) is still
-untested.
+lose the device on leaving fullscreen, so it can't show a real lost device.
+
+With `Reset` on the window's thread (wined3d, 2026-12-21): 13 resets from both
+flags together, no errors, 30 fps; and a temporary build that pretended the
+device was lost every 4 s, with the first three tries of each `Reset`
+failing, recovered all 10 times.
 
 ## Step 6: MSAA and performance
 

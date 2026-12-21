@@ -30,6 +30,7 @@
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -376,14 +377,19 @@ class Backend final : public gpu::Backend {
   // and reset"): every default-pool object released, Reset with present_,
   // then the back buffer, each live target image (behind its ImageObject,
   // which the renderer holds), the queries and the known state made again.
-  // False if Reset failed (the device stays lost and is tried again).
-  bool ResetDevice(const char* reason);
+  // Returns once Reset has succeeded, trying again while it fails.
+  void ResetDevice(const char* reason);
+  // Runs `call` on the window's thread, which made the device, and waits for
+  // it: Windows' D3D9 fails Reset on any other thread (Wine doesn't). The
+  // window's thread must never wait for the render thread.
+  HRESULT OnWindowThread(const std::function<HRESULT()>& call);
   // The debug flags' periodic resets and window resizes (a test aid).
   void TestResets();
 
   Options options_;
   SDL_Window* window_ = nullptr;
   HWND hwnd_ = nullptr;
+  DWORD window_thread_ = 0;  // the thread that made the device
   std::string init_error_;
   ComPtr<IDirect3D9> d3d_;
   ComPtr<IDirect3DDevice9> device_;
