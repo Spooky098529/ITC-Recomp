@@ -14,9 +14,9 @@ are the hand-written SM3 set in `itc_recomp/src/native/d3d9_shaders/`
 
 ## Status (2026-12-21)
 
-Steps 1-4 of the plan are done; step 5 is left (see "Step 5: what's left"
-below). MSAA is set aside for later (decided 2026-12-21): the backend keeps
-one sample, and its notes are under "Later: MSAA via StretchRect".
+Steps 1-5 of the plan are done. MSAA is set aside for later (decided
+2026-12-21): the backend keeps one sample, and its notes are under "Later:
+MSAA via StretchRect".
 
 | Step | What | State |
 |---|---|---|
@@ -26,7 +26,7 @@ one sample, and its notes are under "Later: MSAA via StretchRect".
 | 4 | Cars, then the course | Done |
 | 5 | Half-pixel offset | Done (the position fix, below) |
 | later | MSAA via StretchRect | **Set aside**: one sample |
-| 5 | Device lost and reset, window resize | **Not done**: logged only |
+| 5 | Device lost and reset, window resize | Done (below); a real alt-tab out of exclusive fullscreen untested |
 
 Checked under Wine with attract races and frame dumps at tick 300, at
 1280x720 with motion blur on, against a Vulkan dump at the same settings
@@ -181,59 +181,88 @@ setting, not the backend. `tools/wine_race.sh` runs the compat build with
 `--renderer=d3d11`; it can be used with `ITC_EXE=` and `--renderer=d3d9`
 last. Logs are in `$B/logs/`, newest by `ls -t`.
 
-## Step 5: what's left
+## Device lost and reset, window resize (step 5)
 
-### Device lost and reset, window resize
-
-Now: `EndFrame` logs "the device was lost (not handled yet: step 5)" once on
-`D3DERR_DEVICELOST` from `Present`, and on `WindowResized` it warns that the
-back buffer keeps its size (Present stretches it). Plain D3D9 (not 9Ex) loses
-the device on alt-tab out of exclusive fullscreen, on lock screens and on
-mode changes; then every `D3DPOOL_DEFAULT` resource has to be released before
-`Reset`, and made again after.
+Plain D3D9 (not 9Ex) loses the device on alt-tab out of exclusive
+fullscreen, on lock screens and on mode changes, and a window resize needs a
+`Reset` too (for the back buffer's new size). Either way every
+`D3DPOOL_DEFAULT` object is released before `Reset` and made again after.
 
 What's in the default pool: render target textures and surfaces, depth
 textures (INTZ) and surfaces, the dummy `NULL` targets (`dummy_targets_`),
-the swizzled copies (`ViewObject::copy`), `resolve_temp_`, `gamma_source_`,
-the event queries (`Frame::done`), and the back buffer pointer
-(`back_buffer_`). Managed textures and buffers (`D3DPOOL_MANAGED`) survive.
-Shaders, declarations and state blocks survive too, but device state
-(render states, sampler states, constants, bound targets) is reset: clear
-the caches (`ForgetState`, `render_states_`, `sampler_states_`,
-`textures_`, the bound shader/declaration/targets, the constant shadows'
-"last uploaded" knowledge, `position_fix_` zeroed so c255 is set again).
+the swizzled copies (`ViewObject::copy`), `gamma_source_`, the event
+queries (`Frame::done`), and the back buffer pointer (`back_buffer_`).
+Managed textures and buffers (`D3DPOOL_MANAGED`), shaders, declarations and
+the system-memory readback surfaces survive. Device state doesn't.
 
-To do:
+How it's done (`EndFrame`, `ResetDevice`, `backend.cpp`):
 
-- In `EndFrame` (or `BeginFrame`), when `Present` returns
-  `D3DERR_DEVICELOST` or `TestCooperativeLevel` isn't `D3D_OK`: stop drawing
-  (return false from `EndFrame`, keep `BeginFrame` cheap) until
-  `TestCooperativeLevel` returns `D3DERR_DEVICENOTRESET`.
-- Then: release every default-pool object (keep their `ImageObject`s and
-  descriptions: the renderer holds pointers to them), `Reset` with the
-  present parameters, `GetBackBuffer` again, remake each default-pool image
-  by `MakeImage` with its desc, bump each image's `generation` (swizzled
-  copies redraw), then `ForgetState`. Keep a list (or set) of live
-  `ImageObject`s for this; `CreateImage`/`DestroyImage` maintain it.
-- Target contents are lost on reset; the renderer redraws its targets each
-  frame, so that's fine, but log it once.
-- Window resize: on `window_resized_`, read the window's size
-  (`SDL_GetWindowSizeInPixels`), set `present_.BackBufferWidth/Height`,
-  and do the same release/Reset/remake (a resize needs a Reset too).
-  Update `output_size_` and `shared_output_size_` so `OutputSize()`
-  reports the new size.
-- Check with logs: add an info line per reset (reason, new size, images
-  remade). Under Wine, resizing the window (`--fullscreen=false`) is the
-  easiest trigger. A lost device can be forced in a test by calling `Reset`
-  from a debug flag, or by alt-tabbing out of `--exclusive_fullscreen=true`
-  (the user can try that one).
+- **Lost:** `Present` returning `D3DERR_DEVICELOST` sets `device_lost_`
+  (logged). Each later `EndFrame` asks `TestCooperativeLevel`: still lost,
+  nothing is drawn or presented, it returns false and sleeps 10 ms (no busy
+  loop while away); `D3DERR_DEVICENOTRESET`, it resets ("the device was
+  lost") and draws the frame. Draw calls in between go to the lost device,
+  which ignores them. While lost, `CreateImage` keeps a target it couldn't
+  make (empty, made at the reset) rather than fail.
+- **Resize:** on `WindowResized`, after the frame is presented, the window's
+  size in pixels (`SDL_GetWindowSizeInPixels`; skipped at 0, a minimized
+  window, or when unchanged) goes into `present_` and the device is reset
+  ("the window was resized"). `output_size_` and `shared_output_size_`
+  follow, so `OutputSize()` reports the new size; the renderer's own
+  resolution doesn't change (the frame is fitted into the back buffer as
+  before).
+- **`ResetDevice`:** leaves the scene, unbinds the textures, depth and
+  color target, drops the queries, `dummy_targets_` and every target
+  image's texture and surface (the live images are kept in `images_`,
+  which `CreateImage` and `DestroyImage` maintain; the `ImageObject`s
+  stay, since the renderer holds pointers to them), releases the back
+  buffer and calls `Reset(&present_)`. Then: `GetBackBuffer`, `MakeImage`
+  again for each target image (its desc unchanged), every image's
+  `generation` bumped (swizzled copies redraw), the queries remade, and
+  everything known about the device forgotten: `ForgetState`, the
+  constant shadows zeroed, `position_fix_` zeroed so c255 is set again.
+  `gamma_source_` is made through `CreateImage`, so it's in `images_`.
+- A failed `Reset` is logged as an error (with its `HRESULT`;
+  `D3DERR_INVALIDCALL` would mean a default-pool object was left
+  unreleased) and the device stays lost, tried again each frame.
+- Target contents are lost on a reset; the renderer draws its targets
+  again each frame (logged once, at the first reset).
 
-### Then
+Logs: an info line per reset, "D3D9: device reset #n (reason): back buffer
+WxH, N target images remade" (and how many couldn't be, if any).
 
-- `renderer = "d3d9"` in `itc_recomp/itc.toml`'s comment for `renderer`
-  (the row in `docs/settings.md` is written).
-- `docs/old-hardware.md` says Direct3D 9 was "assessed, not worth it":
-  update it with this backend's state once step 5 is in.
+### Debug flags
+
+- `--d3d9_test_reset_every_s=<n>`: every n seconds, the full release,
+  `Reset` and remake, as after a lost device.
+- `--d3d9_test_resize_every_s=<n>`: every n seconds, the back buffer reset
+  to 960x540 and then back to the window's size, as a window resize does.
+  The window itself isn't touched: under Wine here it's minimized
+  (`SDL_WINDOW_MINIMIZED`), and SDL doesn't resize a minimized window
+  (tried: `SDL_SetWindowSize` from the main thread returned true and the
+  size stayed).
+
+### Checked (2026-12-21)
+
+Attract races under Wine at 1280x720, motion blur on, `--msaa=off`, with a
+dump at tick 600 (about a second after a reset), each flag at 4 s, against
+a run of the same build without the flags:
+
+| D3D9 | Flag | Resets | Errors | Frame rate | `shown.pfm` against no resets |
+|---|---|---|---|---|---|
+| DXVK | `--d3d9_test_reset_every_s=4` | 18 | 0 | 30 | identical (0 pixels differ) |
+| DXVK | `--d3d9_test_resize_every_s=4` | 18 | 0 | 30 | identical |
+| wined3d | `--d3d9_test_reset_every_s=4` | 19 | 0 | 30 | identical |
+| wined3d | `--d3d9_test_resize_every_s=4` | 19 | 0 | 30 | identical |
+
+About 92-99 target images are remade each time; no new warnings.
+
+Untested: a real lost device (alt-tab out of `--exclusive_fullscreen=true`,
+a lock screen) and a real window resize through SDL's event; for the user
+to try.
+
+## Then
+
 - Performance only at the end (the brief): the counts lines show about
   1,800 draws and 7,000 constant uploads a frame in a race, most of the
   uploads repeats; caching blocks by content is the first thing to try.

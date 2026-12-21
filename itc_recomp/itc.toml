@@ -48,7 +48,9 @@ exclusive_fullscreen = false
 capture_mouse = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
-# Vulkan doesn't work well). Linux always uses Vulkan.
+# Vulkan doesn't work well), or "d3d9" (Windows only, experimental: for
+# shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). Linux
+# always uses Vulkan.
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.

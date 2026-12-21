@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -13,6 +14,7 @@
 
 #include <d3dcompiler.h>
 
+#include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
 #include "native/d3d9_shaders/sm3_blit_frag.h"
@@ -22,6 +24,15 @@
 #include "native/d3d9_shaders/sm3_resolve_frag.h"
 #include "native/d3d9_shaders/sm3_resolve_vert.h"
 #include "native/d3d9_shaders/sm3_swizzle_frag.h"
+
+// Test aids for the device reset (docs/d3d9-backend.md, "Device lost and
+// reset"): the window can't be resized or the device lost by hand in a test.
+ITC_FLAG_INT32(d3d9_test_reset_every_s, 0, "ITC",
+               "On D3D9, release everything in the default pool and Reset the device every "
+               "this many seconds, as after a lost device (a debugging aid; 0 off)");
+ITC_FLAG_INT32(d3d9_test_resize_every_s, 0, "ITC",
+               "On D3D9, every this many seconds, reset the back buffer to 960x540 and back to "
+               "the window's size, as a window resize does (a debugging aid; 0 off)");
 
 namespace gpu::d3d9 {
 
@@ -714,12 +725,21 @@ uint32_t Backend::BeginFrame() {
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
   Frame& frame = frames_[frame_index_];
-  if (window_resized_.exchange(false)) {
-    // The back buffer keeps its size until the device is reset (step 5):
-    // Present stretches it over the window.
-    WarnOnce("the window's size changed: the back buffer keeps its size (stretched)");
-  }
   in_pass_ = false;
+  if (device_lost_) {
+    // Lost: nothing drawn or presented until the device can be reset.
+    LeaveScene();
+    const HRESULT state = device_->TestCooperativeLevel();
+    if (state == D3D_OK) {
+      device_lost_ = false;
+    } else if (state != D3DERR_DEVICENOTRESET || !ResetDevice("the device was lost")) {
+      color_image_ = depth_image_ = nullptr;
+      frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
+      // Not a busy loop while the window is away (alt-tabbed out).
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      return false;
+    }
+  }
   color_image_ = depth_image_ = nullptr;
   bool shown_ok = false;
   ImageObject* source = shown ? &Object(shown) : nullptr;
@@ -744,19 +764,148 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   LeaveScene();
   HRESULT hr = device_->Present(nullptr, nullptr, nullptr, nullptr);
   if (hr == D3DERR_DEVICELOST) {
-    WarnOnce("the device was lost (not handled yet: step 5)");
+    ITC_LOG_INFO("D3D9: the device was lost: nothing drawn until it can be reset");
+    device_lost_ = true;
     shown_ok = false;
   } else if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D9: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
   }
-  if (frame.done) {
+  if (frame.done && !device_lost_) {
     frame.done->Issue(D3DISSUE_END);
     frame.submitted = true;
   }
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
   LogCounts();
+  // A resize or a test reset, after the frame is shown (the next frame draws
+  // into the new targets). A lost device is reset at the next EndFrame.
+  TestResets();
+  if (!device_lost_ && window_resized_.exchange(false)) {
+    int width = 0, height = 0;
+    SDL_GetWindowSizeInPixels(window_, &width, &height);
+    if (test_resized_) {
+      width = 960;
+      height = 540;
+    }
+    if (width > 0 && height > 0 &&
+        (UINT(width) != present_.BackBufferWidth || UINT(height) != present_.BackBufferHeight)) {
+      present_.BackBufferWidth = UINT(width);
+      present_.BackBufferHeight = UINT(height);
+      if (!ResetDevice(ITC_FLAG(d3d9_test_resize_every_s) > 0
+                           ? "a test resize (--d3d9_test_resize_every_s)"
+                           : "the window was resized")) {
+        device_lost_ = true;
+      }
+    }
+  }
+  if (!device_lost_ && reset_wanted_) {
+    reset_wanted_ = false;
+    if (!ResetDevice("a test reset (--d3d9_test_reset_every_s)")) {
+      device_lost_ = true;
+    }
+  }
   return shown_ok;
+}
+
+void Backend::TestResets() {
+  const int32_t reset_every = ITC_FLAG(d3d9_test_reset_every_s);
+  const int32_t resize_every = ITC_FLAG(d3d9_test_resize_every_s);
+  if (reset_every <= 0 && resize_every <= 0) {
+    return;
+  }
+  const double now = std::chrono::duration<double>(
+                         std::chrono::steady_clock::now().time_since_epoch()).count();
+  if (reset_every > 0) {
+    if (next_test_reset_ == 0.0) {
+      next_test_reset_ = now + reset_every;
+    } else if (now >= next_test_reset_) {
+      next_test_reset_ = now + reset_every;
+      reset_wanted_ = true;
+    }
+  }
+  if (resize_every > 0) {
+    if (next_test_resize_ == 0.0) {
+      next_test_resize_ = now + resize_every;
+    } else if (now >= next_test_resize_) {
+      // As if the window had been resized: 960x540, then the window's own
+      // size again (the window itself isn't touched: under Wine it may be
+      // minimized, where SDL doesn't resize it).
+      next_test_resize_ = now + resize_every;
+      test_resized_ = !test_resized_;
+      window_resized_ = true;
+    }
+  }
+}
+
+bool Backend::ResetDevice(const char* reason) {
+  LeaveScene();
+  // Nothing of the default pool bound (the device holds references).
+  for (DWORD stage = 0; stage < 16; stage++) {
+    device_->SetTexture(stage, nullptr);
+  }
+  device_->SetDepthStencilSurface(nullptr);
+  device_->SetRenderTarget(0, back_buffer_.Get());
+  for (Frame& frame : frames_) {
+    frame.done.Reset();
+    frame.submitted = false;
+  }
+  dummy_targets_.clear();
+  uint32_t released = 0;
+  for (ImageObject* o : images_) {
+    if (o->target) {
+      o->texture.Reset();
+      o->surface.Reset();
+      o->base = nullptr;
+      released++;
+    }
+  }
+  back_buffer_.Reset();
+  const HRESULT hr = device_->Reset(&present_);
+  // Whatever happens, nothing the device held is known any longer.
+  ForgetState();
+  std::memset(position_fix_, 0, sizeof(position_fix_));
+  std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
+  std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
+  own_constants_used_ = 0;
+  if (FAILED(hr)) {
+    // D3DERR_DEVICELOST: still away, tried again later; anything else
+    // (D3DERR_INVALIDCALL) means a default-pool object wasn't released.
+    ITC_LOG_ERROR("D3D9: Reset ({}) failed: {:08X}; {} target images released, tried again "
+                  "next frame",
+                  reason, uint32_t(hr), released);
+    return false;
+  }
+  if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back_buffer_))) {
+    ITC_LOG_ERROR("D3D9: no back buffer after Reset");
+    return false;
+  }
+  uint32_t remade = 0, failed = 0;
+  for (ImageObject* o : images_) {
+    // Every image's swizzled copies drawn again (theirs are targets, lost).
+    o->generation++;
+    if (o->target) {
+      if (MakeImage(*o)) {
+        remade++;
+      } else {
+        failed++;
+      }
+    }
+  }
+  for (Frame& frame : frames_) {
+    device_->CreateQuery(D3DQUERYTYPE_EVENT, &frame.done);
+  }
+  device_lost_ = false;
+  output_size_ = {present_.BackBufferWidth, present_.BackBufferHeight};
+  shared_output_size_ = output_size_;
+  resets_++;
+  ITC_LOG_INFO("D3D9: device reset #{} ({}): back buffer {}x{}, {} target images remade{}",
+               resets_, reason, output_size_.width, output_size_.height, remade,
+               failed ? std::format(", {} couldn't be (logged above)", failed) : std::string());
+  if (resets_ == 1) {
+    ITC_LOG_INFO("D3D9: the targets' contents are lost on a reset: the renderer draws them "
+                 "again");
+  }
+  return true;
 }
 
 void Backend::WaitIdle() {
@@ -1026,10 +1175,13 @@ Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
   auto object = std::make_unique<ImageObject>();
   ImageObject& o = *object;
   o.desc = desc;
-  if (!MakeImage(o)) {
+  // While the device is lost a target may not be made: kept empty, made at
+  // the reset.
+  if (!MakeImage(o) && !(device_lost_ && o.target)) {
     return nullptr;
   }
-  if (initial && !o.depth) {
+  images_.insert(&o);
+  if (initial && !o.depth && o.base) {
     // Every layer's first level, tightly packed one after another.
     uint32_t row_pitch, layer_pitch;
     Pitches(desc.format, desc.width, desc.height, row_pitch, layer_pitch);
@@ -1050,6 +1202,7 @@ void Backend::DestroyImage(Image* image) {
     return;
   }
   ImageObject* o = &Object(image);
+  images_.erase(o);
   if (o == color_image_ || o == depth_image_) {
     color_image_ = color_image_ == o ? nullptr : color_image_;
     depth_image_ = depth_image_ == o ? nullptr : depth_image_;
@@ -1856,7 +2009,7 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
       const bool target = image->surface && (image->surface.Get() == bound_color_ ||
                                              image->surface.Get() == bound_depth_);
       texture = target ? nullptr : image->base;
-      if (!texture && !target) {
+      if (!texture && !target && !device_lost_) {
         WarnOnce(std::format("an image of format {} can't be sampled", int(image->desc.format)));
       }
       const SamplerObject* sampler = i < set->sampler_count ? set->samplers[i] : nullptr;
@@ -2545,6 +2698,7 @@ bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256])
       gamma_source_->desc.height != o.desc.height || gamma_source_->format != o.format) {
     ImageDesc desc = o.desc;
     desc.usage = kImageSampled | kImageColorTarget;
+    DestroyImage(reinterpret_cast<Image*>(gamma_source_.release()));
     gamma_source_.reset(reinterpret_cast<ImageObject*>(CreateImage(desc)));
     if (!gamma_source_) {
       return false;

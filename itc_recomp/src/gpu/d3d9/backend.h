@@ -352,6 +352,14 @@ class Backend final : public gpu::Backend {
   bool CpuCopyLevel(ImageObject& from, uint32_t from_layer, ImageObject& to, uint32_t to_layer,
                     uint32_t level, uint32_t width, uint32_t height);
   void LogCounts();
+  // Device lost and reset, window resize (docs/d3d9-backend.md, "Device lost
+  // and reset"): every default-pool object released, Reset with present_,
+  // then the back buffer, each live target image (behind its ImageObject,
+  // which the renderer holds), the queries and the known state made again.
+  // False if Reset failed (the device stays lost and is tried again).
+  bool ResetDevice(const char* reason);
+  // The debug flags' periodic resets and window resizes (a test aid).
+  void TestResets();
 
   Options options_;
   SDL_Window* window_ = nullptr;
@@ -369,6 +377,17 @@ class Backend final : public gpu::Backend {
   Extent2D output_size_;
   std::atomic<Extent2D> shared_output_size_{};
   std::atomic<bool> window_resized_{false};
+  // Present said the device was lost: nothing is drawn or presented until
+  // TestCooperativeLevel says it can be reset.
+  bool device_lost_ = false;
+  bool reset_wanted_ = false;  // a test reset asked (--d3d9_test_reset_every_s)
+  uint32_t resets_ = 0;
+  // Every live image (CreateImage, DestroyImage): the default-pool ones are
+  // made again after a reset.
+  std::unordered_set<ImageObject*> images_;
+  // The debug flags' clocks (seconds counted by frames' steady clock).
+  double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
+  bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)
   std::filesystem::path cache_directory_;
   void* compile_ = nullptr;  // D3DCompile, from d3dcompiler_47.dll
   std::mutex compile_mutex_;
@@ -434,7 +453,8 @@ class Backend final : public gpu::Backend {
   ComPtr<IDirect3DPixelShader9> id_pixel_;
   ComPtr<IDirect3DTexture9> gamma_table_;
   std::unique_ptr<ImageObject> gamma_source_;  // the frame copied, for the gamma pass
-  std::unique_ptr<ImageObject> resolve_temp_;  // a multisampled source resolved first
+  // (gamma_source_ is made by CreateImage and released by DestroyImage, so
+  // it's in images_ and remade on a reset like any image.)
   std::vector<uint8_t> constant_scratch_;
   // What the renderer put in each stage's float constants (the own passes
   // overwrite pixel c0 onward: put back after).
