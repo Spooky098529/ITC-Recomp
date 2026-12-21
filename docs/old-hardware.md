@@ -162,6 +162,11 @@ parts such as the GeForce 6/7 and Radeon X1000). It isn't worth doing:
   D3D11 backend, not a separate D3D9 backend. That keeps one Windows
   backend and is the same API with fewer features (still no texture arrays
   in shaders, and shader model 4.0 level 9_3 profiles).
+- **The shaders, in progress (2026-12-21):** the `d3d9-experimental` branch
+  has a shader model 3 set beside the D3D11 one, all compiling as
+  `vs_3_0`/`ps_3_0`, with no backend yet: [d3d9-shaders.md](d3d9-shaders.md).
+  A compile test found the HLSL changes mostly mechanical; texture arrays
+  remain the backend's problem.
 
 History: [archived_docs/old-hardware.md](archived_docs/old-hardware.md)
 (the original 2026-10 assessment, written when the SDK's shader translator

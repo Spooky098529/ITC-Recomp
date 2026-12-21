@@ -2,43 +2,32 @@
 // a copy of src/native/generated_resolve_vert_hlsl.h (the D3D11 set, which it is kept apart
 // from) and hand-edited until it compiles as shader model 3. Nothing generates
 // this file; check it with tools/check_sm3_shaders.py. Conventions:
-// src/native/d3d9_shaders/README.md.
+// docs/d3d9-shaders.md.
 #pragma once
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_resolve_vert[] = R"hlsl(static float4 gl_Position;
-static int gl_VertexIndex;
-cbuffer SPIRV_Cross_VertexInfo : register(b4)
+inline constexpr char k_sm3_resolve_vert[] = R"hlsl(// The full-screen triangle of the backend's own passes. vs_3_0 has no vertex
+// id: the backend feeds the index (0, 1, 2) as a float in TEXCOORD0.
+struct Input
 {
-    int SPIRV_Cross_BaseVertex;
-    int SPIRV_Cross_BaseInstance;
+    float vertex_index : TEXCOORD0;
 };
 
-struct SPIRV_Cross_Input
+struct Output
 {
-    int gl_VertexIndex : SV_VertexID;
+    float4 position : POSITION;
 };
 
-struct SPIRV_Cross_Output
+Output main(Input input)
 {
-    float4 gl_Position : POSITION;
-};
-
-void vert_main()
-{
-    float2 position = float2(float((gl_VertexIndex << 1) & 2), float(gl_VertexIndex & 2));
-    gl_Position = float4((position * 2.0f) - 1.0f.xx, 0.0f, 1.0f);
-    gl_Position.y = -gl_Position.y;
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    gl_VertexIndex = int(stage_input.gl_VertexIndex) + SPIRV_Cross_BaseVertex;
-    vert_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.gl_Position = gl_Position;
-    return stage_output;
+    // (index << 1) & 2 and index & 2 for 0, 1 and 2.
+    float2 position = float2(input.vertex_index == 1.0f ? 2.0f : 0.0f,
+                             input.vertex_index == 2.0f ? 2.0f : 0.0f);
+    Output output;
+    output.position = float4((position * 2.0f) - 1.0f.xx, 0.0f, 1.0f);
+    output.position.y = -output.position.y;
+    return output;
 }
 )hlsl";
 

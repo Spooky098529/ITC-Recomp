@@ -2,7 +2,7 @@
 // a copy of src/native/generated_scene_sprites_hlsl.h (the D3D11 set, which it is kept apart
 // from) and hand-edited until it compiles as shader model 3. Nothing generates
 // this file; check it with tools/check_sm3_shaders.py. Conventions:
-// src/native/d3d9_shaders/README.md.
+// docs/d3d9-shaders.md.
 #pragma once
 
 namespace native::d3d9::scene_sprites {
@@ -261,9 +261,9 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
 }
 )hlsl";
 inline constexpr char k_sm3_scene_billboard_vs_0[] = R"hlsl(// The light billboards, instanced (billboard.vert): written by hand to
-// match it, not through SPIRV-Cross. vs_4_0 (feature level 10_0): the
-// corner from SV_VertexID (the draw's first vertex is 0, so no base vertex
-// is needed), the light from the per-instance input.
+// match it, not through SPIRV-Cross. vs_3_0 has no vertex id: the corner's
+// index (0-5) comes from a per-vertex stream (TEXCOORD3, stream 0), the light
+// from the per-instance stream (stream 1, SetStreamSourceFreq).
 float4 pass_slots[4] : register(c0);
 
 float4 billboard_slots[5] : register(c4);
@@ -273,7 +273,7 @@ struct Input
     float4 in_position : TEXCOORD0;
     float4 in_color : TEXCOORD1;
     float2 in_size : TEXCOORD2;
-    int vertex_id : SV_VertexID;
+    float vertex_id : TEXCOORD3;
 };
 
 struct Output
@@ -318,13 +318,9 @@ Output main(Input input)
     float4x4 transform = float4x4(pass_slots[0], pass_slots[1], pass_slots[2], pass_slots[3]);
     output.position = mul(float4(corner_position, 1.0f), transform);
 
-    int r = int(int(input.in_color.r));
-    int g = int(int(input.in_color.g));
-    int b = int(int(input.in_color.b));
-    int a = int(int(input.in_color.a));
-    int packed = (((((a << 8) | r) << 8) | g) << 8) | b;
-    output.out_color = float4(float((packed >> 16) & 255), float((packed >> 8) & 255),
-                              float(packed & 255), float(packed >> 24)) / 255.0f;
+    // Each channel's whole part, its low 8 bits (the D3D11 version packed
+    // them into one word and unpacked them again).
+    output.out_color = fmod(floor(input.in_color), 256.0f) / 255.0f;
     output.out_uv = float2((corner == 0 || corner == 3) ? 1.0f : 0.0f, corner < 2 ? 1.0f : 0.0f);
     return output;
 }

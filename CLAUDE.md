@@ -21,6 +21,7 @@ anything, and keep it up to date as you learn things.
 | `docs/draws.md` | How the game hands draws over (`src/draws/`), each system: course (always merged), cars, shadows, post, sprites, UI |
 | `docs/textures.md` | The texture cache, formats, uploads, XPR textures, layer arrays, filtering |
 | `docs/shaders.md` | The live GLSL, the generated headers that are the working shaders, how to fix one |
+| `docs/d3d9-shaders.md` | The shader model 3 HLSL set for a possible Direct3D 9 backend (`d3d9-experimental`), its conventions, `check_sm3_shaders.py` |
 | `docs/d3d11-backend.md` | The Direct3D 11 backend (Windows 7, Fermi, feature levels) |
 | `docs/windows.md` | Windows builds (normal and compat), cross-compiling, Wine, the Windows 7 test PC runner, CI and releases |
 | `docs/arm-port.md` | The ARM Linux build |

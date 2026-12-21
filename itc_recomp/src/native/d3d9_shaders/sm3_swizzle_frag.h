@@ -2,69 +2,37 @@
 // a copy of src/native/generated_swizzle_frag_hlsl.h (the D3D11 set, which it is kept apart
 // from) and hand-edited until it compiles as shader model 3. Nothing generates
 // this file; check it with tools/check_sm3_shaders.py. Conventions:
-// src/native/d3d9_shaders/README.md.
+// docs/d3d9-shaders.md.
 #pragma once
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_swizzle_frag[] = R"hlsl(cbuffer Constants
-{
-    int4 constants_select : packoffset(c0);
-    int constants_level : packoffset(c1);
-    int constants_layer : packoffset(c1.y);
-};
+inline constexpr char k_sm3_swizzle_frag[] = R"hlsl(// A copy that rearranges components (D3D9, like D3D11, has no view
+// swizzles). The source is point-sampled at the texel's center of the given
+// mip level; no layer (no texture arrays).
+//   c0: select for r, g, b, a (0-3 a component, 4 zero, 5 one)
+//   c1: level (x), the level's size in texels (zw)
+float4 constants_select : register(c0);
+float4 constants1 : register(c1);
 
 sampler2D source : register(s0);
 
-static float4 gl_FragCoord;
-static float4 color;
-
-struct SPIRV_Cross_Input
+float Component(float4 texel, float select)
 {
-    float4 gl_FragCoord : SV_Position;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 color : COLOR0;
-};
-
-float Component(float4 texel, int select)
-{
-    float _21;
-    if (select < 4)
+    if (select < 4.0f)
     {
-        _21 = texel[select];
+        // No dynamic component index in SM3.
+        float4 mask = float4(select == 0.0f, select == 1.0f, select == 2.0f, select == 3.0f);
+        return dot(texel, mask);
     }
-    else
-    {
-        _21 = float(select == 5);
-    }
-    return _21;
+    return float(select == 5.0f);
 }
 
-void frag_main()
+float4 main(float2 vpos : VPOS) : COLOR0
 {
-    float4 texel = source.Load(int4(int3(int2(gl_FragCoord.xy), constants_layer), constants_level));
-    float4 param = texel;
-    int param_1 = constants_select.x;
-    float4 param_2 = texel;
-    int param_3 = constants_select.y;
-    float4 param_4 = texel;
-    int param_5 = constants_select.z;
-    float4 param_6 = texel;
-    int param_7 = constants_select.w;
-    color = float4(Component(param, param_1), Component(param_2, param_3), Component(param_4, param_5), Component(param_6, param_7));
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    gl_FragCoord = stage_input.gl_FragCoord;
-    gl_FragCoord.w = 1.0 / gl_FragCoord.w;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.color = color;
-    return stage_output;
+    float4 texel = tex2Dlod(source, float4((vpos + 0.5f) / constants1.zw, 0.0f, constants1.x));
+    return float4(Component(texel, constants_select.x), Component(texel, constants_select.y),
+                  Component(texel, constants_select.z), Component(texel, constants_select.w));
 }
 )hlsl";
 

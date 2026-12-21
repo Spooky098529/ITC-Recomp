@@ -2,46 +2,21 @@
 // a copy of src/native/generated_blit_frag_hlsl.h (the D3D11 set, which it is kept apart
 // from) and hand-edited until it compiles as shader model 3. Nothing generates
 // this file; check it with tools/check_sm3_shaders.py. Conventions:
-// src/native/d3d9_shaders/README.md.
+// docs/d3d9-shaders.md.
 #pragma once
 
 namespace native::d3d9 {
 
-inline constexpr char k_sm3_blit_frag[] = R"hlsl(cbuffer Constants
-{
-    float4 constants_dest : packoffset(c0);
-    float4 constants_source : packoffset(c1);
-};
+inline constexpr char k_sm3_blit_frag[] = R"hlsl(float4 constants_dest : register(c0);
+float4 constants_source : register(c1);
 
 sampler2D source : register(s0);
 
-static float4 gl_FragCoord;
-static float4 color;
-
-struct SPIRV_Cross_Input
+// VPOS is the pixel's corner in D3D9; SV_Position was its center.
+float4 main(float2 vpos : VPOS) : COLOR0
 {
-    float4 gl_FragCoord : SV_Position;
-};
-
-struct SPIRV_Cross_Output
-{
-    float4 color : COLOR0;
-};
-
-void frag_main()
-{
-    float2 at = (gl_FragCoord.xy - constants_dest.xy) / constants_dest.zw;
-    color = tex2Dlod(source, float4((constants_source.xy + (at * constants_source.zw)).xy, 0.0f, 0.0f));
-}
-
-SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
-{
-    gl_FragCoord = stage_input.gl_FragCoord;
-    gl_FragCoord.w = 1.0 / gl_FragCoord.w;
-    frag_main();
-    SPIRV_Cross_Output stage_output;
-    stage_output.color = color;
-    return stage_output;
+    float2 at = ((vpos + 0.5f) - constants_dest.xy) / constants_dest.zw;
+    return tex2Dlod(source, float4(constants_source.xy + (at * constants_source.zw), 0.0f, 0.0f));
 }
 )hlsl";
 

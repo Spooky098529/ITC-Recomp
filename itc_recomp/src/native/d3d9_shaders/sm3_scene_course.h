@@ -2,7 +2,7 @@
 // a copy of src/native/generated_scene_course_hlsl.h (the D3D11 set, which it is kept apart
 // from) and hand-edited until it compiles as shader model 3. Nothing generates
 // this file; check it with tools/check_sm3_shaders.py. Conventions:
-// src/native/d3d9_shaders/README.md.
+// docs/d3d9-shaders.md.
 #pragma once
 
 namespace native::d3d9::scene_course {
