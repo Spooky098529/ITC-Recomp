@@ -307,6 +307,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _223;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _243_car_scene[5 + i].xyz;
@@ -333,6 +334,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _391;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _243_car_scene[8 + i_1].xyz - position;
@@ -620,6 +622,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _223;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _243_car_scene[5 + i].xyz;
@@ -646,6 +649,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _391;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _243_car_scene[8 + i_1].xyz - position;
@@ -933,6 +937,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _215;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _235_car_scene[5 + i].xyz;
@@ -959,6 +964,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _383;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _235_car_scene[8 + i_1].xyz - position;
@@ -1247,6 +1253,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _256;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _276_car_scene[5 + i].xyz;
@@ -1273,6 +1280,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _424;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _276_car_scene[8 + i_1].xyz - position;
@@ -1564,6 +1572,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _239;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _259_car_scene[5 + i].xyz;
@@ -1590,6 +1599,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _407;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _259_car_scene[8 + i_1].xyz - position;
@@ -1879,6 +1889,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _239;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _259_car_scene[5 + i].xyz;
@@ -1905,6 +1916,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _410;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _259_car_scene[8 + i_1].xyz - position;
@@ -2191,6 +2203,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _186;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _206_car_scene[5 + i].xyz;
@@ -2217,6 +2230,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _358;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _206_car_scene[8 + i_1].xyz - position;
@@ -2519,6 +2533,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _227;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _247_car_scene[5 + i].xyz;
@@ -2545,6 +2560,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _395;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _247_car_scene[8 + i_1].xyz - position;
@@ -2847,6 +2863,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _182;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _202_car_scene[5 + i].xyz;
@@ -2873,6 +2890,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _354;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _202_car_scene[8 + i_1].xyz - position;
@@ -3165,6 +3183,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _223;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _243_car_scene[5 + i].xyz;
@@ -3191,6 +3210,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _391;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _243_car_scene[8 + i_1].xyz - position;
@@ -3455,6 +3475,7 @@ float3 scale_color(float3 color, float factor)
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _172;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _188_car_scene[5 + i].xyz;
@@ -3466,6 +3487,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_1, param_2);
     }
     float _298;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _188_car_scene[8 + i_1].xyz - position;
@@ -3726,6 +3748,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _215;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _235_car_scene[5 + i].xyz;
@@ -3752,6 +3775,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _383;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _235_car_scene[8 + i_1].xyz - position;
@@ -4046,6 +4070,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _256;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _276_car_scene[5 + i].xyz;
@@ -4072,6 +4097,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _424;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _276_car_scene[8 + i_1].xyz - position;
@@ -4368,6 +4394,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _238;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _258_car_scene[5 + i].xyz;
@@ -4394,6 +4421,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _405;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _258_car_scene[8 + i_1].xyz - position;
@@ -4688,6 +4716,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _210;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _230_car_scene[5 + i].xyz;
@@ -4714,6 +4743,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _382;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _230_car_scene[8 + i_1].xyz - position;
@@ -5007,6 +5037,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _239;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _259_car_scene[5 + i].xyz;
@@ -5033,6 +5064,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _407;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _259_car_scene[8 + i_1].xyz - position;
@@ -5332,12 +5364,19 @@ float shadow_taps(float4 coords)
     bool inside = _209;
     float texel = 1.0f / _217_car_scene[67].x;
     float count = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(t1, float4(uv + (_298[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            count += 1.0f;
+            float stored = tex2Dlod(t1, float4(uv + (_298[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                count += 1.0f;
+            }
         }
     }
     float _323;
@@ -5394,6 +5433,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _400;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _217_car_scene[5 + i].xyz;
@@ -5420,6 +5460,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _561;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _217_car_scene[8 + i_1].xyz - position;
@@ -5713,6 +5754,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _228;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _248_car_scene[5 + i].xyz;
@@ -5739,6 +5781,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _396;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _248_car_scene[8 + i_1].xyz - position;
@@ -6041,12 +6084,19 @@ float shadow_taps(float4 coords)
     bool inside = _216;
     float texel = 1.0f / _224_car_scene[67].x;
     float count = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(t2, float4(uv + (_305[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            count += 1.0f;
+            float stored = tex2Dlod(t2, float4(uv + (_305[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                count += 1.0f;
+            }
         }
     }
     float _330;
@@ -6109,6 +6159,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _461;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _224_car_scene[5 + i].xyz;
@@ -6135,6 +6186,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _622;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _224_car_scene[8 + i_1].xyz - position;
@@ -6454,12 +6506,19 @@ float shadow_taps(float4 coords)
     bool inside = _213;
     float texel = 1.0f / _221_car_scene[67].x;
     float count = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            count += 1.0f;
+            float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                count += 1.0f;
+            }
         }
     }
     float _327;
@@ -6517,6 +6576,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _452;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _221_car_scene[5 + i].xyz;
@@ -6543,6 +6603,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _613;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _221_car_scene[8 + i_1].xyz - position;
@@ -6862,12 +6923,19 @@ float shadow_taps(float4 coords)
     bool inside = _213;
     float texel = 1.0f / _221_car_scene[67].x;
     float count = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            count += 1.0f;
+            float stored = tex2Dlod(t2, float4(uv + (_302[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                count += 1.0f;
+            }
         }
     }
     float _327;
@@ -6925,6 +6993,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _443;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _221_car_scene[5 + i].xyz;
@@ -6951,6 +7020,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _604;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _221_car_scene[8 + i_1].xyz - position;
@@ -7230,6 +7300,7 @@ float3 scale_color(float3 color, float factor)
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _125;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _143_car_scene[5 + i].xyz;
@@ -7241,6 +7312,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_1, param_2);
     }
     float _261;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _143_car_scene[8 + i_1].xyz - position;
@@ -7510,6 +7582,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
     Light light = _322;
     float3 material_specular = specular_color() * view_factor;
     float _402;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 2; i++)
     {
         float3 to_light = _342_car_scene[8 + i].xyz - position;
@@ -7798,6 +7871,7 @@ float3 scale_color(float3 color, float factor)
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _172;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _188_car_scene[5 + i].xyz;
@@ -7809,6 +7883,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_1, param_2);
     }
     float _298;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _188_car_scene[8 + i_1].xyz - position;
@@ -8039,6 +8114,7 @@ float3 scale_color(float3 color, float factor)
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _124;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _142_car_scene[5 + i].xyz;
@@ -8050,6 +8126,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_1, param_2);
     }
     float _260;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _142_car_scene[8 + i_1].xyz - position;
@@ -8279,6 +8356,7 @@ float3 scale_color(float3 color, float factor)
 Light gather_light(float3 position, float3 normal, float3 reflection, float shadow, float view_factor)
 {
     Light light = _171;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _187_car_scene[5 + i].xyz;
@@ -8290,6 +8368,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.diffuse += scale_color(param_1, param_2);
     }
     float _297;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _187_car_scene[8 + i_1].xyz - position;
@@ -8547,6 +8626,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _180;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _200_car_scene[5 + i].xyz;
@@ -8573,6 +8653,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _352;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _200_car_scene[8 + i_1].xyz - position;
@@ -8850,6 +8931,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _221;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _241_car_scene[5 + i].xyz;
@@ -8876,6 +8958,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _389;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _241_car_scene[8 + i_1].xyz - position;
@@ -9153,6 +9236,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
 {
     Light light = _182;
     float3 material_specular = specular_color() * view_factor;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 3; i++)
     {
         float3 direction = _202_car_scene[5 + i].xyz;
@@ -9179,6 +9263,7 @@ Light gather_light(float3 position, float3 normal, float3 reflection, float shad
         light.specular += scale_color(param_13, param_14);
     }
     float _354;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i_1 = 0; i_1 < 4; i_1++)
     {
         float3 to_light = _202_car_scene[8 + i_1].xyz - position;

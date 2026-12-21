@@ -189,10 +189,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -550,10 +557,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -911,10 +925,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1273,10 +1294,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1634,10 +1662,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -1993,10 +2028,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -2355,10 +2397,17 @@ float shadow_light(float4 coords)
     bool inside = _141;
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
-        behind += float(stored < depth);
+        [unroll]
+        for (int k = 0; k < 16; k++)
+        {
+            float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+            behind += float(stored < depth);
+        }
     }
     float _255;
     if (inside)
@@ -2971,12 +3020,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -3364,12 +3420,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -3757,12 +3820,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -4151,12 +4221,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -4544,12 +4621,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -4935,12 +5019,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -5329,12 +5420,19 @@ float shadow(float4 position)
     bool inside = _135;
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
-    for (int k = 0; k < 16; k++)
+    // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
+    // chain of compares. Outside the light's view the taps aren't read.
+    [branch]
+    if (inside)
     {
-        float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
-        if (stored < depth)
+        [unroll]
+        for (int k = 0; k < 16; k++)
         {
-            lit += 1.0f;
+            float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+            if (stored < depth)
+            {
+                lit += 1.0f;
+            }
         }
     }
     float _250;
@@ -7371,6 +7469,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -7567,6 +7666,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8491,6 +8591,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8687,6 +8788,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];
@@ -8882,6 +8984,7 @@ float3 point_lights(float3 position, float3 normal)
 {
     float3 light = 0.0f.xxx;
     float _162;
+    [unroll]  // ps_3_0 has no indexed constants
     for (int i = 0; i < 4; i++)
     {
         float4 color = lights_block_slots[42 + i];

@@ -116,6 +116,30 @@ post texture-scale lookup divides, and the billboard color is unpacked with
   full-screen pass from the frame into another target, with the ramp as a
   256x1 R32F texture (values 0-1023).
 
+## Loops
+
+ps_3_0 can't index constants by a variable, so `lights[42 + i]` or
+`offsets[k]` in a loop the compiler keeps is a chain of compares each time
+round (17 of the 27 instructions of a shadow tap). So the loops are marked
+`[unroll]` wherever the shader stays within 512 instruction slots, the most
+ps_3_0 guarantees (check a new one's count):
+
+- The 16-tap shadow loops (`lit_projected*_ps_*`, `car_ps_25`, `27`-`29`),
+  also inside `[branch] if (inside)`: outside the light's view the taps
+  aren't read.
+- The light loops of the cars and `vertex_color_world_ps_*`.
+- Not `lit_projected*_ps_*`'s light loop: unrolled too, they'd be about
+  550-670 slots.
+
+Counted from the bytecode (2026-12-21, instructions executed at most, every
+light reaching the pixel): `lit_projected_ps_0` 1,018 to 704,
+`lit_projected_bump_ps_6` 1,100 to 784, `car_ps_27` 969 to 489 (the largest
+in slots, 489), `car_ps_10` 443 to 295. Not timed on an SM3 GPU. The frame
+at tick 300 under wined3d is the same as before (no pixel off by more than
+1/255).
+
+No shader uses half precision (`half`, `_pp`), which GeForce 6/7 gain from.
+
 ## Open
 
 - **Half-pixel offset.** D3D9 rasterizes with pixel centers on whole
