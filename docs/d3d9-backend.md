@@ -268,10 +268,33 @@ untested.
 
 ### Performance
 
-The counts lines show about 1,800 draws and 7,000 constant uploads a frame
-in a race, most of the uploads repeats; caching blocks by content is the
-first thing to try. Measure on the Windows test PCs or under Wine, before
-and after.
+Nothing is measured yet: every run so far was at the game's 30 fps cap and
+held it, so the backend's uncapped frame rate and where its time goes are
+unknown. First measure uncapped (`--delta_time=true --max_fps=0`) on the
+Windows test PCs or under Wine, against D3D11 on the same machine. Two
+likely costs, from how the backend works:
+
+1. **Constant uploads.** D3D9 has no constant buffers, so every bind copies
+   each block the shader reads into `c` registers
+   (`SetVertexShaderConstantF`/`SetPixelShaderConstantF`, in
+   `UploadConstants`). The counts lines (every 300 frames) show about 1,800
+   draws and 7,000 constant uploads a frame in a race, most of them the
+   same bytes as the last upload of that block. The first thing to try:
+   skip an upload when the block's bytes and register range match what's
+   already set (the constant shadows `vertex_constants_` and
+   `pixel_constants_` already hold them), or cache by block and offset.
+2. **Materials drawn alone.** With no texture arrays (`MaxArrayLayers` 1),
+   the course and cars merge only materials sharing one texture; every
+   other material is a draw of its own (the log's "class N's array is full
+   at 1 layers" lines, one per class). That's more draws, texture binds and
+   constant uploads than on Vulkan or D3D11. To see its cost, compare the
+   counts lines' draws a frame with the other backends' draw counts on the
+   same race. D3D9 can't avoid it without texture arrays; texture atlases
+   would be the way, and a much larger change.
+
+Not a cost: readbacks (`CopyImageToBuffer`) wait for the GPU, but the
+renderer only reads back for frame dumps (`--native_renderer_dump`,
+`RecordDump` in `native/passes.cpp`).
 
 ### MSAA via StretchRect
 
