@@ -217,7 +217,6 @@ uint32_t RelocateResource(uint32_t resource, uint32_t address) {
 
 namespace {
 
-constexpr uint32_t kXpr2 = 0x58505232;      // 'XPR2'
 constexpr uint32_t kTextureTag = 0x54580000;  // 'TX'
 constexpr uint32_t kNotXpr2 = 0x80004005;
 
@@ -266,7 +265,9 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
   }
   const schema::XPR x(xpr);
   const schema::Xpr2File f(file);
-  if (f.magic() != kXpr2) {  // nothing written: the table left as it is
+  // The asset cache's (src/archive/asset_cache.h): its textures converted.
+  const bool converted = f.magic() == native::kConvertedXprMagic;
+  if (f.magic() != native::kXpr2Magic && !converted) {  // nothing written: the table left as it is
     DebugMessage(0x8206CE20);
     return kNotXpr2;
   }
@@ -317,7 +318,7 @@ std::optional<uint32_t> XprCreate(uint32_t xpr, uint32_t file) {
     }
   }
   if (textures_only && !fetches.empty() && x.data_block() != 0) {
-    native::TextureCache_XprLoaded(x.data_block(), x.data_size(), std::move(fetches));
+    native::TextureCache_XprLoaded(x.data_block(), x.data_size(), std::move(fetches), converted);
   }
   PublishTable(xpr);
   return 0;

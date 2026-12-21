@@ -234,6 +234,7 @@ set(ITC_SOURCES
     src/race_states/race_end.cpp
     src/hooks/archive.cpp
     src/archive/archive.cpp
+    src/archive/asset_cache.cpp
     src/archive/semaphores.cpp
     src/hooks/save_interface.cpp
     src/hooks/car_sounds.cpp

@@ -176,12 +176,16 @@ on the render thread only copies them into staging. The converted textures
 are freed as they're uploaded; at most 32 MB are held (`kMaxConvertedBytes`),
 the render thread converting the rest itself, as it does every texture that
 isn't from an XPR. A write into the data drops them. `--xpr_convert_check`
-converts each again at its upload and logs an error if they differ.
+converts each again at its upload and logs an error if they differ, and logs
+a hash of every texture upload, to compare runs.
 
 An area's 1-2 MB frames in an attract race on a fast PC, the time in
 `Upload`: 0.2-0.5 ms before, 0.05-0.2 ms after (compat build under Wine);
 the loading thread takes 0.2-0.35 ms a MB. Not measured on a slow PC.
 `--log_slow_frames` logs both ("streaming frame", "XPR textures converted").
+
+With `--asset_cache` ([asset-cache.md](asset-cache.md)) the files come with
+their textures converted already, and neither thread converts them.
 
 At the next frame's start
 (`ProcessXprs`, `--give_back_xpr_data`, default `true`):

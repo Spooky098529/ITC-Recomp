@@ -88,6 +88,8 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
   slow machines ([textures.md](textures.md)). Since 2026-12-21 the loading
   thread untiles and byte swaps them; not yet measured on a slow machine.
+  `--asset_cache` ([asset-cache.md](asset-cache.md), off by default) also
+  spares it the unpacking.
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
 

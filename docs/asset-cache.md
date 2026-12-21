@@ -1,0 +1,80 @@
+# The asset cache
+
+`--asset_cache` (default `false`): the loader thread takes the archives'
+assets (`BUILD.DAT`, `BUILD_CRS.DAT`) from a cache made ahead of time in
+`cache/assets/` next to the executable, so it neither unpacks them
+(`Ucl::Unpack`) nor untiles and byte swaps their textures. During play the
+cache is only read.
+
+Making it: `itc --build_asset_cache=true` (add `--game_data_root` as for
+playing) writes it and exits. There's no launcher option or first-launch step
+yet, and a stopped build starts over. It takes about 5.7 GB, and 7-14 s on a
+fast PC with an SSD.
+
+Code: `itc_recomp/src/archive/asset_cache.cpp` (the files, making and
+reading them), `src/hooks/archive_streaming.cpp` (the loader's lookup),
+`ConvertXprFile` in `src/native/textures.cpp`.
+
+## What's kept
+
+| Data | In the cache |
+|---|---|
+| Textures in XPR files | Untiled, in the PC's byte order, every mip level |
+| Vertices and indices | Unpacked only, big-endian as the archive has them |
+| Headers, tables, everything else | Unpacked only |
+
+Assets stored as they are in the archives are kept only if they hold an XPR
+that was converted. Of 24,370 table entries, 9,244 are kept.
+
+## The files
+
+`build.bin` and `build_crs.bin` hold the assets one after the other;
+`index.bin` has a header, then an offset, size and hash an asset, by asset id.
+The index is written last, so an unfinished cache is never used. Every build
+writes the same bytes, so one cache serves them all.
+
+The whole cache is refused (logged, "asset cache: ... not used") when the
+version (`kVersion`: raise it when the contents change), the index's hash, the
+data files' sizes, or the archives it was made from (their tables and sizes)
+don't match, or without `--native_memcpy` or `--give_back_xpr_data`. A single
+asset that can't be read or whose hash is wrong comes from its archive, with
+an error in the log.
+
+## Loading from it
+
+The game's request states are unchanged. A compressed request's archive read
+is left out, and the asset is read from the cache straight into the
+destination where `Ucl::Unpack` would have run. One stored as is is read from
+the cache in place of the archive.
+
+## Converted XPR files
+
+`ConvertXprFile` converts an XPR's textures in place: each one's base level at
+its base address, its mips one after the other from its mip address, with no
+padding. 4444 stays 16-bit and is widened at upload. The magic word becomes
+`XPRC`, which `XPR::Create` accepts and passes on, and `Upload` copies the
+data as it is. The game's own texture layout can't be read from such a file.
+
+Left as they are (converted at load, as without the cache): XPRs that aren't
+textures only, have a format we don't draw, or have textures sharing memory;
+56 of 1,484.
+
+## Measured (2026-12-21)
+
+An attract race on a fast PC, 23 MB of assets loaded while racing, the loader
+thread's time to read and unpack them:
+
+| | Without | With |
+|---|---|---|
+| Linux, files in memory | 60 ms | 2 ms |
+| Compat under Wine, files in memory | 68 ms | 2 ms |
+| Linux, files from an SSD | 59 ms | 18 ms |
+
+The cached files are about 2.5 times the size of the compressed ones, so a slow hard
+drive takes longer to read them. Not measured on a slow PC or a hard drive.
+
+Checked: every texture upload the same with and without it (9,800 distinct in
+one race; `--xpr_convert_check` logs a hash an upload), the state digest the
+same, and the frame at tick 1000 identical. Earlier frames can differ in the
+wall's blinking lamps, whose phase varies from run to run. Menus, the garage
+and a player's race haven't been checked.

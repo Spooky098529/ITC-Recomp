@@ -12,6 +12,7 @@
 // don't need (their window, ImGui overlays, achievement toasts, the GPU
 // plugin) is left out.
 
+#include "archive/asset_cache.h"
 #include "helpers/executable.h"
 #include "app/launcher_start.h"
 #include "lifted/lifted.h"
@@ -225,6 +226,9 @@ ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
                 "writes it): log those with no entry in the dispatch table, and exit");
 
+ITC_FLAG_BOOL(build_asset_cache, false, "ITC",
+              "Make the asset cache (docs/asset-cache.md) from the game's archives, and exit");
+
 int main(int argc, char* argv[]) {
   // The flags: the command line, then itc.toml for what it didn't set (so
   // itc.toml may set game_data_root too).
@@ -271,6 +275,10 @@ int main(int argc, char* argv[]) {
   }
   if (!app::SetUpSdl() || !app::CheckGameData(paths)) {
     return EXIT_FAILURE;
+  }
+  if (ITC_FLAG(build_asset_cache)) {
+    archive::AssetCacheProgress progress;
+    return archive::AssetCache_Build(progress) ? EXIT_SUCCESS : EXIT_FAILURE;
   }
   debug::ThreadCpu_Start();
   debug::NameCurrentThread("host main (window, input)");

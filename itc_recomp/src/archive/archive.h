@@ -149,6 +149,10 @@ struct UclCalls {
 uint32_t UclUnpack(uint32_t dst, uint32_t stream, uint32_t expected,
                    const UclCalls& calls);
 
+// Not the game's: the same on plain memory, checked against both ends; false
+// for a stream that isn't whole or doesn't give exactly `expected` bytes.
+bool UclUnpackHost(const uint8_t* stream, size_t stream_size, uint8_t* out, size_t expected);
+
 // --- The queue and the loader under the four semaphores ---
 
 // The 40-byte request Archive::Load builds on its stack and the queueing

@@ -738,4 +738,40 @@ uint32_t UclUnpack(uint32_t dst, uint32_t stream, uint32_t expected,
   return written == expected ? 1 : 0;
 }
 
+bool UclUnpackHost(const uint8_t* stream, size_t stream_size, uint8_t* out, size_t expected) {
+  size_t at = 18, written = 0;
+  auto word = [&](uint32_t& v) {
+    if (stream_size < at + 4) {
+      return false;
+    }
+    v = uint32_t(stream[at]) << 24 | uint32_t(stream[at + 1]) << 16 |
+        uint32_t(stream[at + 2]) << 8 | stream[at + 3];
+    at += 4;
+    return true;
+  };
+  uint32_t size = 0, stored = 0;
+  while (word(size) && size != 0) {
+    if (!word(stored) || stored > stream_size - at) {
+      return false;
+    }
+    if (stored < size) {
+      uint32_t ilen = 0, olen = 0;
+      if (size > expected - written ||
+          !Nrv2b<true>(HostMem{stream + at, out + written}, stored, size, ilen, olen) ||
+          olen != size) {
+        return false;
+      }
+      written += size;
+    } else {
+      if (stored > expected - written) {
+        return false;
+      }
+      std::memcpy(out + written, stream + at, stored);
+      written += stored;
+    }
+    at += stored;
+  }
+  return size == 0 && written == expected;
+}
+
 }  // namespace archive
