@@ -23,6 +23,7 @@ instead (with a warning in the log).
 Run from anywhere; WINEPREFIX defaults to itc_recomp/out/wineprefix.
 """
 
+import concurrent.futures
 import glob
 import os
 import re
@@ -79,10 +80,20 @@ def main():
                 out.write(body)
             jobs.append("%s:Z:%s" % (profile, path.replace("/", "\\")))
         windows_folder = "Z:" + folder.replace("/", "\\")
-        result = subprocess.run(["wine", EXE, "-o", windows_folder] + jobs, env=env,
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        output = result.stdout.replace(folder.replace("/", "\\"), "").replace("Z:\\", "")
-        if result.returncode != 0:
+        # A few compilers at once, each with every n-th shader (the slow ones
+        # are neighbors).
+        count = min(8, os.cpu_count() or 1)
+
+        def compile_part(part):
+            return subprocess.run(["wine", EXE, "-o", windows_folder] + part, env=env,
+                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+        parts = [jobs[i::count] for i in range(count) if jobs[i::count]]
+        with concurrent.futures.ThreadPoolExecutor(count) as pool:
+            results = list(pool.map(compile_part, parts))
+        output = "".join(result.stdout for result in results)
+        output = output.replace(folder.replace("/", "\\"), "").replace("Z:\\", "")
+        if any(result.returncode != 0 for result in results):
             print(output.strip())
             raise SystemExit("compiling failed; nothing written")
         codes = {}
