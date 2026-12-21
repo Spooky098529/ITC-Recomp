@@ -257,9 +257,12 @@ a run of the same build without the flags:
 
 About 92-99 target images are remade each time; no new warnings.
 
-Untested: a real lost device (alt-tab out of `--exclusive_fullscreen=true`,
-a lock screen) and a real window resize through SDL's event; for the user
-to try.
+Played under wined3d (2026-12-21) in exclusive fullscreen at 3840x2160:
+toggling fullscreen and resizing the window by hand gave 17 resets (one per
+new size), no errors, 30 fps, and everything looked normal. wined3d doesn't
+lose the device on leaving fullscreen, so a real lost device (alt-tab out of
+exclusive fullscreen or a lock screen on Windows' own D3D9) is still
+untested.
 
 ## Then
 
