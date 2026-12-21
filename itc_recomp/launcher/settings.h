@@ -114,9 +114,19 @@ inline constexpr ChoiceSpec kGammaChoices[] = {
 inline constexpr ChoiceSpec kUiSpriteFilterChoices[] = {
     {"bilinear", "Bilinear"}, {"sharp_bilinear", "Sharp bilinear"}, {"bicubic", "Bicubic"},
 };
+#if defined(ITC_WIN_X86)
+// The 32-bit build is for Windows XP: Direct3D 9 alone (no Vulkan or D3D11
+// backend in it).
+inline constexpr ChoiceSpec kRendererChoices[] = {
+    {"d3d9", "Direct3D 9"},
+};
+inline constexpr char kDefaultRenderer[] = "d3d9";
+#else
 inline constexpr ChoiceSpec kRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"d3d11", "Direct3D 11"},
 };
+inline constexpr char kDefaultRenderer[] = "vulkan";
+#endif
 inline constexpr ChoiceSpec kInputChoices[] = {
     {"gamepad", "Gamepad"}, {"keyboard", "Keyboard"},
 };
