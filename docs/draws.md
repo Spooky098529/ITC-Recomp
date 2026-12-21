@@ -240,6 +240,41 @@ batches' lock. The draws are built in place (`course_draws::Make` fills
 a `Draw` it's given) in kept vectors (`ScratchDraws`), and `RecordList`
 adds a group's list with one `draws::AddDraws`.
 
+### Kept draws (`model_draws.cpp`, `KeptShape`)
+
+A course pass's own shape (no loose view, no draw hook, its copy a
+plan's) has both groups' finished `Draw`s made once, at its first draw
+through `GatherShapeDraws` and `Make` as above, and kept by shape, pair
+offset and c76 address (`g_kept`). Later passes don't read the records,
+the float4 table, the shaders, the blend table or the texture provider
+again; they patch only what the game changes once a course is loaded,
+which was measured by logging every input of every course draw against
+its first draw over attract races on three courses (2026-12-21):
+
+- the pass's blocks (`blocks[0]` and `[2]`, `course_frame::Current`);
+- animated textures: the animation set's current frame through the
+  provider's host copy (`AnimationCurrentFrame`, `Provider::GetXprTexture`);
+- lone materials' float4 entries: textures 0 and 1's scrolled offsets
+  (the material block's TexOffsetVS) and the textures' third floats
+  (pixel c67);
+- merged groups whose members have float4 entries: `CheckGroups` each
+  pass, as before (their offsets are in the vertices).
+
+Each draw's material block bytes are kept with it and sent through
+`course_draws::SendMaterial` when they differ from what the block was
+last sent, as `Make` sends them. Records, c13, c76, the pixel words,
+blends, shaders, sampler states and meshes never changed between loads.
+The kept draws are dropped when any model is built or released
+(`scenery_batches::Generation`, about every 2 s in a race as the areas
+stream; a provider's answers can change then, as an area's textures are
+given back), when their plan is dropped (`Plan::dropped`), when a
+segment's groups are made again (`Groups::generation`), or when the
+model's words they were made from (vtable, +24, +48, +320, +432, +436)
+differ. About 98% of course shapes in a race are drawn from kept draws.
+`--course_kept_draws=false` makes every shape the old way;
+`--course_kept_draws_check` makes each kept shape the old way too and
+compares ([testing.md](testing.md)).
+
 `course_meshes::Queue` runs once per shape copy: at load on the loader
 thread, or when `OwnCopyOf` makes a copy. `Flush` runs per course draw
 (through `GroupMesh` and `MaterialMesh`) and at the hand-over; with
@@ -519,6 +554,8 @@ All three are in `itc.toml` (see [settings.md](settings.md)).
 | `--scene_post_draws_skip=<kinds>` | "" | Post kinds (numbers, comma-separated, or `all`) left out |
 | `--scene_shadows_log` | false | Shadow passes' draws logged every 300 frames |
 | `--scene_test_draw` | false | A moving colored quad in the main view through our path |
+| `--course_kept_draws` | true | Course shapes drawn from their kept draws, patched per pass (off: made from the game's records every pass) |
+| `--course_kept_draws_check` | false | Each kept course shape also made the old way and compared; mismatches logged as errors |
 | `--scenery_batches_main` | true | Merging for the main passes (off: every material alone) |
 | `--scenery_batches_offset_pairs` | true | Merging for the +28 passes |
 

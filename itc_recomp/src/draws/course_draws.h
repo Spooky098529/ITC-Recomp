@@ -98,7 +98,24 @@ enum class Refusal : uint8_t { kNone, kNoShaders, kNoProgram, kNoBlocks, kNoMesh
 // value-initialized (as `Draw d{}`); false when refused (`why`: no shaders
 // set, no program for its pair, no pass set up, no mesh). Nothing is added:
 // a list takes it (RecordList).
-bool Make(const GroupDraw& draw, draws::Draw& d, Refusal* why = nullptr);
+// `material_out` (kMaterialFloats floats; may be null): the material
+// block's bytes it made (kept draws patch and send them, SendMaterial).
+bool Make(const GroupDraw& draw, draws::Draw& d, Refusal* why = nullptr,
+          float* material_out = nullptr);
+// A material block's floats (draws/course.h's material::kSlots vec4s).
+constexpr uint32_t kMaterialFloats = 40;
+// A lone material's block (by its record; never freed, so kept draws hold
+// the pointer).
+struct LoneBlock;
+LoneBlock* LoneBlockOf(uint32_t record);
+// A group's (`group`) or lone material's (`lone`) block number, with
+// `bytes` sent to it when they differ from what it was last sent (as Make
+// sends them).
+uint32_t SendMaterial(const scenery_batches::Group* group, LoneBlock* lone,
+                      const float bytes[kMaterialFloats]);
+// The first field where two of Make's draws differ (null: none; for the
+// kept draws' check).
+const char* DrawDifference(const draws::Draw& a, const draws::Draw& b);
 // A list of draws made by Make (their order kept), its number for the
 // marker; their projection textures are filled at the hand-over.
 uint32_t RecordList(std::span<const draws::Draw> draws);

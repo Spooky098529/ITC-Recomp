@@ -15,6 +15,8 @@
 #include "scenery_lists/scenery_lists.h"
 #include "scenery_lists/batches.h"
 
+#include "base/flags.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
@@ -45,6 +47,14 @@
 #include <unordered_map>
 #include <cstdlib>
 #include <cstring>
+
+ITC_FLAG_BOOL(course_kept_draws, true, "ITC",
+              "Keep each course shape's finished draws, made once, and patch per pass only "
+              "what the game changes (animated textures, scrolled texture offsets, the pass's "
+              "blocks; docs/draws.md, Kept draws)");
+ITC_FLAG_BOOL(course_kept_draws_check, false, "ITC",
+              "A debugging aid for the kept course draws: each kept shape's draws also made "
+              "again the old way and compared (mismatches logged; the kept ones drawn)");
 
 namespace scenery_lists {
 
@@ -1062,6 +1072,7 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
                 scenery_batches::Groups& groups, const SceneryModelWords& m, Texture texture) {
   const size_t count = segment.records.size();
   groups.made = true;
+  groups.generation = scenery_batches::NextGroupsGeneration();
   groups.groups.clear();
   groups.group_of.assign(count, -1);
   groups.offsets.assign(count, {});
@@ -1306,10 +1317,36 @@ struct CopyLookup {
   std::shared_ptr<const scenery_batches::Plan> plan;  // kept while drawing
 };
 
+// The kept course draws (docs/draws.md, Kept draws): what a draw GatherShapeDraws made
+// needs patched each pass. Measured over attract races on three courses,
+// the only inputs that change once a course is loaded are the animated
+// textures (an animation set's current frame) and the scrolled texture
+// offsets of lone materials (float4 entries: the material block's
+// TexOffsetVS); records, c76, colors, shaders, blends and meshes don't.
+struct KeptMaterial {
+  const scenery_batches::Group* group = nullptr;   // a group's draw
+  draws::course_draws::LoneBlock* lone = nullptr;  // else a lone material's
+  float bytes[draws::course_draws::kMaterialFloats] = {};  // its block's bytes
+  // Animated textures: the draw's binding and the set's index word.
+  uint8_t animated = 0;
+  uint8_t anim_binding[4] = {};
+  uint32_t anim_index[4] = {};
+  // Lone materials' float4 entries (textures 0-3; 0: none): textures 0 and
+  // 1's scrolled offsets, and each one's third float (pixel c67).
+  uint32_t scroll[4] = {};
+};
+// What GatherShapeDraws gives the kept draws (null: not keeping).
+struct KeptCapture {
+  std::vector<KeptMaterial>* materials = nullptr;
+  bool keepable = true;
+  bool any_animated = false;
+};
+
 bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
                       uint32_t at, int32_t group, uint32_t c76, uint32_t pair_offset,
                       const scenery_batches::Shape* joined, const LooseView& view,
-                      CopyLookup& lookup, std::vector<draws::Draw>& out) {
+                      CopyLookup& lookup, std::vector<draws::Draw>& out,
+                      KeptCapture* capture = nullptr) {
   const SceneryModelWords m(model);
   const PlainShape sh(at);
   const uint32_t hook = m.vtable().draw_hook();
@@ -1485,11 +1522,50 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       ours.record = material;
     }
     draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
+    KeptMaterial* kept = nullptr;
+    if (capture) {
+      kept = &capture->materials->emplace_back();
+    }
     // Built in place (the reference is good until the next emplace).
-    if (!draws::course_draws::Make(ours, out.emplace_back(), &why)) {
+    if (!draws::course_draws::Make(ours, out.emplace_back(), &why, kept ? kept->bytes : nullptr)) {
       out.pop_back();
       g_gather.refused[uint32_t(why) % 5]++;
       return false;
+    }
+    if (kept) {
+      // What's patched per pass (KeptMaterial).
+      kept->group = merged;
+      kept->lone = merged ? nullptr : draws::course_draws::LoneBlockOf(material);
+      const uint32_t textures = rec.texture_count();
+      if (textures > 4) {
+        capture->keepable = false;  // (fwords' carried words)
+      }
+      const draws::course::TextureStages t = draws::course::TexturesOf(out.back().course);
+      const uint32_t set = m.animations();
+      if (provider != 0 && set != 0) {
+        for (uint32_t k = 0; k < textures && k < 4; k++) {
+          if (rec.At(rec.xpr_index_address() + 4 * k) != 0) {
+            continue;
+          }
+          for (uint32_t i = 0; i < t.count && i < draws::kMaxTextures; i++) {
+            if (t.stages[i] == k && (k >= 2 || !merged) && kept->animated < 4) {
+              kept->anim_binding[kept->animated] = uint8_t(i);
+              kept->anim_index[kept->animated] =
+                  rec.At(rec.texture_index_address() + 4 * k);
+              kept->animated++;
+              capture->any_animated = true;
+            }
+          }
+        }
+      }
+      if (!merged) {
+        for (uint32_t j = 0; j < textures && j < 4; j++) {
+          const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
+          if (index != -1) {
+            kept->scroll[j] = (uint32_t(index) << 4) + m.float4_values();
+          }
+        }
+      }
     }
     return true;
   };
@@ -1572,6 +1648,216 @@ struct ScratchDraws {
   std::vector<draws::Draw>* const ours;
 };
 
+// --- The kept course draws (docs/draws.md, Kept draws) ---
+//
+// A course pass's shape (no loose view, no draw hook, its copy a plan's),
+// both groups' finished draws kept by shape, pair offset and c76 address,
+// made once (the first draw, through GatherShapeDraws) and then patched per
+// pass: the pass's blocks, the animated textures, lone materials' scrolled
+// offsets (KeptMaterial), with the material blocks sent when their bytes
+// differ (SendMaterial, as Make sends them). Segments whose groups' members
+// scroll get CheckGroups each pass as before. Dropped when the plan is
+// (the model released or built again: Plan::dropped), when a segment's
+// groups are made again (Groups::generation), or when the model words the
+// draws were made from differ. Game thread only.
+struct KeptShape {
+  std::shared_ptr<const scenery_batches::Plan> plan;  // keeps its pointers good
+  const scenery_batches::Shape* joined = nullptr;
+  uint32_t model = 0, c76_from = 0;
+  uint32_t words[6] = {};  // the model's words they were made from (KeptWords)
+  struct SegmentRef {
+    const scenery_batches::Segment* segment;
+    uint32_t generation;
+    bool scrolls;  // a group member with a float4 entry: CheckGroups each pass
+  };
+  std::vector<SegmentRef> segments;
+  bool any_animated = false;
+  std::vector<draws::Draw> draws[2];
+  std::vector<KeptMaterial> materials[2];
+};
+std::unordered_map<uint64_t, KeptShape, base::IntHash> g_kept;
+uint32_t g_kept_generation = UINT32_MAX;  // scenery_batches::Generation's when made
+
+uint64_t KeptKey(uint32_t at, uint32_t pair_offset, uint32_t c76) {
+  return uint64_t(at) << 32 | uint64_t(pair_offset & 0xFF) << 24 | (c76 & 0xFFFFFF);
+}
+
+void KeptWords(const SceneryModelWords& m, uint32_t out[6]) {
+  out[0] = m.vtable().address;
+  out[1] = m.shader_pairs();
+  out[2] = m.texture_provider();
+  out[3] = m.float4_values();
+  out[4] = m.sampler_state_24();
+  out[5] = m.animations();
+}
+
+struct KeptStats {
+  uint64_t kept = 0, made = 0, dropped = 0, checks = 0, mismatches = 0;
+};
+KeptStats g_kept_stats;
+
+// The kept shape's draws patched for this pass, or null (not kept, or no
+// longer good: made again by the caller).
+KeptShape* PatchKept(uint64_t key, uint32_t model, const scenery_batches::Shape* joined,
+                     uint32_t c76_from) {
+  // Any model built or released (the course's areas streaming in and out,
+  // about every 2 s in a race): every kept draw made again. The provider's
+  // answers can change then (an area's textures given back with its
+  // model); between such changes only what's patched below changed in the
+  // attract races measured.
+  if (const uint32_t generation = scenery_batches::Generation();
+      generation != g_kept_generation) [[unlikely]] {
+    g_kept_stats.dropped += g_kept.size();
+    g_kept.clear();
+    g_kept_generation = generation;
+    return nullptr;
+  }
+  auto it = g_kept.find(key);
+  if (it == g_kept.end()) {
+    return nullptr;
+  }
+  KeptShape& k = it->second;
+  auto drop = [&]() -> KeptShape* {
+    g_kept_stats.dropped++;
+    g_kept.erase(it);
+    return nullptr;
+  };
+  if (k.plan->dropped->load(std::memory_order_acquire) || k.model != model ||
+      k.joined != joined || k.c76_from != c76_from) {
+    return drop();
+  }
+  const SceneryModelWords m(model);
+  uint32_t words[6];
+  KeptWords(m, words);
+  if (std::memcmp(words, k.words, sizeof(words)) != 0) {
+    return drop();
+  }
+  for (const KeptShape::SegmentRef& r : k.segments) {
+    const scenery_batches::Groups& groups = *r.segment->groups;
+    if (!groups.made || groups.generation != r.generation) {
+      return drop();
+    }
+  }
+  const draws::course_frame::Blocks frame = draws::course_frame::Current();
+  if (!frame.pass || !frame.lights) {
+    return nullptr;  // (Make refuses: the old path counts it)
+  }
+  // Texture scrolling in merged groups: their vertices' offsets written
+  // again, or the groups made again (dropped).
+  for (const KeptShape::SegmentRef& r : k.segments) {
+    if (r.scrolls &&
+        !CheckGroups(*joined, *r.segment, *r.segment->groups, words[3])) {
+      scenery_batches::ResetGroups(*r.segment->groups);
+      return drop();
+    }
+  }
+  const models::Provider* provider = nullptr;
+  if (k.any_animated) {
+    provider = models::ProviderAt(words[2]);
+    if (!provider) {
+      return drop();
+    }
+  }
+  draws::course_meshes::Flush();
+  using namespace draws::course::material;
+  for (int g = 0; g < 2; g++) {
+    for (size_t i = 0; i < k.draws[g].size(); i++) {
+      draws::Draw& d = k.draws[g][i];
+      KeptMaterial& km = k.materials[g][i];
+      d.blocks[0] = frame.pass;
+      d.blocks[2] = frame.lights;
+      for (uint32_t a = 0; a < km.animated; a++) {
+        const uint32_t entry = AnimationCurrentFrame(words[5], km.anim_index[a]);
+        d.textures[km.anim_binding[a]].value =
+            entry == 0 ? 0
+                       : uint32_t(provider->GetXprTexture(AnimationWord(entry),
+                                                          AnimationWord(entry + 4)));
+      }
+      for (uint32_t j = 0; j < 4; j++) {
+        if (km.scroll[j] == 0) {
+          continue;
+        }
+        uint32_t c[3];
+        LoadDataWords(km.scroll[j], 3, c);
+        if (j < 2) {
+          km.bytes[kTexOffsets * 4 + 2 * j] = AsFloat(CopiedFloat(c[0]));
+          km.bytes[kTexOffsets * 4 + 2 * j + 1] = AsFloat(CopiedFloat(c[1]));
+        }
+        km.bytes[kModTexAlpha * 4 + j] = AsFloat(CopiedFloat(c[2]));
+      }
+      d.blocks[3] = draws::course_draws::SendMaterial(km.group, km.lone, km.bytes);
+    }
+  }
+  g_kept_stats.kept++;
+  return &k;
+}
+
+// A shape's draws just made (GatherShapeDraws with `captures`) kept, when
+// they can be.
+void Keep(uint64_t key, uint32_t model, uint32_t at, const scenery_batches::Shape* joined,
+          uint32_t c76_from, const std::shared_ptr<const scenery_batches::Plan>& plan,
+          std::vector<draws::Draw>* made, std::vector<KeptMaterial>* materials,
+          const KeptCapture* captures) {
+  if (!plan || !captures[0].keepable || !captures[1].keepable ||
+      scenery_batches::Generation() != g_kept_generation) {
+    return;
+  }
+  KeptShape k;
+  k.plan = plan;
+  k.joined = joined;
+  k.model = model;
+  k.c76_from = c76_from;
+  const SceneryModelWords m(model);
+  KeptWords(m, k.words);
+  k.any_animated = captures[0].any_animated || captures[1].any_animated;
+  if (joined) {
+    const PlainShape sh(at);
+    const uint32_t first = FirstIn(sh, 0);
+    const int32_t count = CountIn(sh, 0);
+    for (int32_t i = 0; i < count; i++) {
+      if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
+        continue;
+      }
+      const uint32_t material = first + 512 * uint32_t(i);
+      for (const scenery_batches::Segment& seg : joined->segments) {
+        if (seg.records.front() != material) {
+          continue;
+        }
+        const scenery_batches::Groups& groups = *seg.groups;
+        if (!groups.made) {
+          return;
+        }
+        bool scrolls = false;
+        for (const scenery_batches::Group& g : groups.groups) {
+          for (uint32_t n : g.members) {
+            const PlainRecord rec(seg.records[n]);
+            const uint32_t textures = std::min(rec.texture_count(), 3u);
+            for (uint32_t t = 0; t < textures; t++) {
+              scrolls |= int32_t(rec.At(rec.color_index_address() + 4 * t)) != -1;
+            }
+          }
+        }
+        k.segments.push_back({&seg, groups.generation, scrolls});
+        break;
+      }
+    }
+  }
+  for (int g = 0; g < 2; g++) {
+    k.draws[g] = made[g];
+    k.materials[g] = std::move(materials[g]);
+    if (k.draws[g].size() != k.materials[g].size()) {
+      return;
+    }
+  }
+  if (g_kept.size() > 50000) {
+    std::erase_if(g_kept, [](const auto& e) {
+      return e.second.plan->dropped->load(std::memory_order_acquire);
+    });
+  }
+  g_kept_stats.made++;
+  g_kept.insert_or_assign(key, std::move(k));
+}
+
 }  // namespace
 
 bool SceneryHasEmptyDrawHook(uint32_t model) {
@@ -1614,16 +1900,80 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     const uint32_t at = ShapeIn(shapes, shape);
     const LooseView view = LooseViewOf(mx, range);
     ScratchDraws<0> scratch;
-    std::vector<draws::Draw>* const ours = scratch.ours;
+    std::vector<draws::Draw>* ours = scratch.ours;
     // Model::MaterialCount's (the shape's +396 block), read once.
     const PlainShape sh(at);
     const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
-    CopyLookup lookup;
+    // The kept draws (KeptShape): a course pass's own shape, no draw hook.
+    const bool keeping = ITC_FLAG(course_kept_draws) && view.pass_block == 0 &&
+                         mw.vtable().draw_hook() == kEmptyFunction;
+    const bool checking = keeping && ITC_FLAG(course_kept_draws_check);
+    const uint32_t c76_from = c76 != 0 ? c76 : G::pixel_c76_after_address();
+    const uint64_t key = KeptKey(at, pair_offset, c76);
+    KeptShape* kept = keeping && !checking ? PatchKept(key, model, joined, c76_from) : nullptr;
     bool all = true;
-    for (int32_t g = 0; g < 2 && all; g++) {
-      all = counts[g] == 0 ||
-            GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
-                             view, lookup, ours[g]);
+    if (!kept) {
+      CopyLookup lookup;
+      std::vector<KeptMaterial> materials[2];
+      KeptCapture captures[2];
+      for (int32_t g = 0; g < 2; g++) {
+        captures[g].materials = &materials[g];
+      }
+      for (int32_t g = 0; g < 2 && all; g++) {
+        all = counts[g] == 0 ||
+              GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset,
+                               joined, view, lookup, ours[g], keeping ? &captures[g] : nullptr);
+      }
+      if (all && keeping) {
+        const uint32_t provider = mw.texture_provider();
+        std::shared_ptr<const scenery_batches::Plan> plan =
+            joined ? scenery_batches::Find(model) : lookup.plan;
+        if (provider != 0 && !models::ProviderAt(provider)) {
+          plan = nullptr;  // (its textures through guest calls)
+        }
+        if (checking) {
+          // The kept draws patched after the old way's (which made its
+          // CheckGroups writes), compared with them.
+          if (KeptShape* k = PatchKept(key, model, joined, c76_from)) {
+            g_kept_stats.checks++;
+            for (int g = 0; g < 2; g++) {
+              const char* what = nullptr;
+              size_t at_draw = 0;
+              if (k->draws[g].size() != ours[g].size()) {
+                what = "draw count";
+              }
+              for (size_t i = 0; !what && i < ours[g].size(); i++) {
+                what = draws::course_draws::DrawDifference(k->draws[g][i], ours[g][i]);
+                if (!what && std::memcmp(k->materials[g][i].bytes, materials[g][i].bytes,
+                                         sizeof(materials[g][i].bytes)) != 0) {
+                  what = "material bytes";
+                }
+                at_draw = i;
+              }
+              if (what) {
+                if (g_kept_stats.mismatches++ < 40) {
+                  ITC_LOG_ERROR("course kept draws check: model {:08X} shape {} group {} pair "
+                                "offset {} draw {}: {} differs",
+                                model, shape, g, pair_offset, at_draw, what);
+                }
+              }
+            }
+            if (g_kept_stats.checks % 200000 == 0) {
+              ITC_LOG_INFO("course kept draws check: {} shapes checked, {} mismatches",
+                           g_kept_stats.checks, g_kept_stats.mismatches);
+            }
+            kept = k;
+          } else {
+            Keep(key, model, at, joined, c76_from, plan, ours, materials, captures);
+          }
+        } else {
+          Keep(key, model, at, joined, c76_from, plan, ours, materials, captures);
+        }
+      }
+    }
+    if (kept) {
+      ours = kept->draws;
+      all = true;
     }
     g_gather.shapes++;
     if (g_gather.shapes % 100000 == 1) {
@@ -1633,6 +1983,9 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                    g_gather.shapes, g_gather.no_copy, g_gather.own_pair, g_gather.hook,
                    g_gather.refused[1], g_gather.refused[2], g_gather.refused[3],
                    g_gather.refused[4]);
+      ITC_LOG_INFO("scenery_lists: kept course draws: {} shapes from kept draws, {} made, {} "
+                   "dropped, {} kept now",
+                   g_kept_stats.kept, g_kept_stats.made, g_kept_stats.dropped, g_kept.size());
     }
     if (all) {
       // The sort depth RecordObject records (world times view-projection).

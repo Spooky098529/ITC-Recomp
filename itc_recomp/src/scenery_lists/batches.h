@@ -25,6 +25,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -68,6 +69,9 @@ struct Group {
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released
   bool made = false;
+  // A new number each time they're made or reset (NextGroupsGeneration):
+  // kept draws made from them check it.
+  uint32_t generation = 0;
   std::vector<Group> groups;
   std::vector<int32_t> group_of;  // by material: its group, else -1
   // By material: its c9-c12 x and y (the words its vertices hold) and the
@@ -146,6 +150,9 @@ struct Plan {
   uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made
   uint32_t shapes_address = 0;
   uint32_t shape_count = 0;
+  // Set when the plan is dropped (the model released or built again): what
+  // was kept from it (the course's kept draws) is made again.
+  std::shared_ptr<std::atomic<bool>> dropped = std::make_shared<std::atomic<bool>>(false);
 };
 
 // A material record's triangles (their vertices' numbers, three a
@@ -206,5 +213,10 @@ void BeforeLoad(uint32_t model);
 // dropped; ReleaseNodes is the pending frees it adds.
 void Release(uint32_t model);
 uint32_t ReleaseNodes(uint32_t model);
+// Bumped whenever a model's plan is built or released (main thread reads
+// it to drop what it keeps by plan).
+uint32_t Generation();
+// A new Groups::generation (main thread).
+uint32_t NextGroupsGeneration();
 
 }  // namespace scenery_batches

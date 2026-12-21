@@ -40,6 +40,8 @@ using draws::course::Kind;
 
 std::vector<uint32_t> g_spare_blocks;
 
+}  // namespace
+
 // A lone material's block (by its record; a record's words are the same in
 // every pass, and a model loaded again over the address finds its bytes
 // differing and sends them).
@@ -48,6 +50,10 @@ struct LoneBlock {
   bool sent = false;
   float bytes[material::kSlots * 4] = {};
 };
+
+namespace {
+
+// (Never erased: kept draws hold pointers to its entries.)
 std::unordered_map<uint32_t, LoneBlock, base::IntHash> g_lone_blocks;
 
 // This frame's draws whose projection textures (samplers 8-11) are filled
@@ -125,7 +131,47 @@ void ReleaseBlock(uint32_t block) {
   }
 }
 
-bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
+LoneBlock* LoneBlockOf(uint32_t record) {
+  LoneBlock& b = g_lone_blocks[record];
+  if (!b.block) {
+    b.block = draws::NewBlock();
+  }
+  return &b;
+}
+
+uint32_t SendMaterial(const scenery_batches::Group* group, LoneBlock* lone,
+                      const float bytes[kMaterialFloats]) {
+  constexpr size_t kBytes = sizeof(float) * kMaterialFloats;
+  if (group) {
+    const scenery_batches::Group& g = *group;
+    if (!g.material_block) {
+      if (!g_spare_blocks.empty()) {
+        g.material_block = g_spare_blocks.back();
+        g_spare_blocks.pop_back();
+      } else {
+        g.material_block = draws::NewBlock();
+      }
+      g.material_sent = false;
+    }
+    static_assert(sizeof(g.material_bytes) == kBytes);
+    if (!g.material_sent || std::memcmp(g.material_bytes, bytes, kBytes) != 0) {
+      draws::UpdateBlock(g.material_block, bytes, uint32_t(kBytes));
+      std::memcpy(g.material_bytes, bytes, kBytes);
+      g.material_sent = true;
+    }
+    return g.material_block;
+  }
+  LoneBlock& b = *lone;
+  static_assert(sizeof(b.bytes) == kBytes);
+  if (!b.sent || std::memcmp(b.bytes, bytes, kBytes) != 0) {
+    draws::UpdateBlock(b.block, bytes, uint32_t(kBytes));
+    std::memcpy(b.bytes, bytes, kBytes);
+    b.sent = true;
+  }
+  return b.block;
+}
+
+bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why, float* material_out) {
   auto refuse = [&](Refusal r, uint64_t& count) {
     count++;
     if (why) {
@@ -176,6 +222,7 @@ bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
   // The material block (a group's, or a lone material's): made once, sent
   // again only when its bytes change (a material's animated color; a group
   // is remade when its layers or offsets move).
+  static_assert(material::kSlots * 4 == kMaterialFloats);
   std::array<float, material::kSlots * 4> m{};
   auto put = [&](uint32_t slot, const uint32_t words[4]) {
     for (uint32_t i = 0; i < 4; i++) {
@@ -207,38 +254,11 @@ bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
     put(material::kTexOffsets, in.offsets);
     m[material::kAlone * 4 + 0] = 1.0f;
   }
-  uint32_t material_block = 0;
-  if (in.group) {
-    const scenery_batches::Group& g = *in.group;
-    if (!g.material_block) {
-      if (!g_spare_blocks.empty()) {
-        g.material_block = g_spare_blocks.back();
-        g_spare_blocks.pop_back();
-      } else {
-        g.material_block = draws::NewBlock();
-      }
-      g.material_sent = false;
-    }
-    static_assert(sizeof(g.material_bytes) == sizeof(m));
-    if (!g.material_sent || std::memcmp(g.material_bytes, m.data(), sizeof(m)) != 0) {
-      draws::UpdateBlock(g.material_block, m.data(), uint32_t(sizeof(m)));
-      std::memcpy(g.material_bytes, m.data(), sizeof(m));
-      g.material_sent = true;
-    }
-    material_block = g.material_block;
-  } else {
-    LoneBlock& b = g_lone_blocks[in.record];
-    if (!b.block) {
-      b.block = draws::NewBlock();
-    }
-    static_assert(sizeof(b.bytes) == sizeof(m));
-    if (!b.sent || std::memcmp(b.bytes, m.data(), sizeof(m)) != 0) {
-      draws::UpdateBlock(b.block, m.data(), uint32_t(sizeof(m)));
-      std::memcpy(b.bytes, m.data(), sizeof(m));
-      b.sent = true;
-    }
-    material_block = b.block;
+  if (material_out) {
+    std::memcpy(material_out, m.data(), sizeof(m));
   }
+  const uint32_t material_block =
+      SendMaterial(in.group, in.group ? nullptr : LoneBlockOf(in.record), m.data());
 
   d.program = draws::Program::kCourse;
   d.course = program;
@@ -330,6 +350,39 @@ bool Make(const GroupDraw& in, draws::Draw& d, Refusal* why) {
                  g_counts.no_mesh);
   }
   return true;
+}
+
+const char* DrawDifference(const draws::Draw& a, const draws::Draw& b) {
+  if (a.program != b.program) return "program";
+  if (!(a.course == b.course)) return "course program";
+  if (a.variant != b.variant) return "variant";
+  if (!(a.state == b.state)) return "state";
+  if (a.mesh != b.mesh || a.index_mesh != b.index_mesh) return "mesh";
+  if (a.first_index != b.first_index || a.index_count != b.index_count ||
+      a.base_vertex != b.base_vertex || a.vertex_count != b.vertex_count)
+    return "range";
+  if (a.instance_count != b.instance_count || a.first_instance != b.first_instance)
+    return "instances";
+  if (a.topology != b.topology) return "topology";
+  if (!(a.scissor == b.scissor)) return "scissor";
+  for (int i = 0; i < 4; i++) {
+    if (a.blocks[i] != b.blocks[i]) return i == 3 ? "material block" : "pass blocks";
+  }
+  if (a.depth_bias.set != b.depth_bias.set ||
+      a.depth_bias.constant != b.depth_bias.constant ||
+      a.depth_bias.slope != b.depth_bias.slope)
+    return "depth bias";
+  for (uint32_t i = 0; i < draws::kMaxTextures; i++) {
+    const draws::Texture& x = a.textures[i];
+    const draws::Texture& y = b.textures[i];
+    if (x.kind != y.kind || x.value != y.value) return "texture";
+    if (x.min_filter != y.min_filter || x.mag_filter != y.mag_filter ||
+        x.mip_filter != y.mip_filter || x.address_u != y.address_u ||
+        x.address_v != y.address_v || x.address_w != y.address_w ||
+        x.max_anisotropy != y.max_anisotropy || x.lod_bias != y.lod_bias)
+      return "sampler";
+  }
+  return nullptr;
 }
 
 uint32_t RecordList(std::span<const draws::Draw> list_draws) {

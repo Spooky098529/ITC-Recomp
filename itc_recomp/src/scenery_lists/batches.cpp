@@ -64,6 +64,17 @@ std::unordered_map<uint32_t, std::shared_ptr<const Plan>, base::IntHash> g_find_
 std::unordered_map<uint32_t, CopyHit, base::IntHash> g_copy_cache;
 uint32_t g_cache_generation = UINT32_MAX;
 
+}  // namespace
+
+uint32_t Generation() { return g_generation.load(std::memory_order_acquire); }
+
+uint32_t NextGroupsGeneration() {
+  static uint32_t next = 0;
+  return ++next;
+}
+
+namespace {
+
 void CheckCaches() {
   const uint32_t generation = g_generation.load(std::memory_order_acquire);
   if (generation != g_cache_generation) [[unlikely]] {
@@ -527,6 +538,9 @@ void Build(uint32_t model) {
       g_shape_models[shapes + i * kShapeBytes] = model;
     }
   }
+  if (auto old = g_plans.find(model); old != g_plans.end()) {
+    old->second->dropped->store(true, std::memory_order_release);
+  }
   g_plans[model] = std::make_shared<const Plan>(std::move(plan));
   g_generation.fetch_add(1, std::memory_order_release);
 }
@@ -745,6 +759,7 @@ void Release(uint32_t model) {
       return;
     }
     plan = std::move(it->second);
+    plan->dropped->store(true, std::memory_order_release);
     g_plans.erase(it);
     for (uint32_t i = 0; i < plan->shape_copies.size(); i++) {
       if (plan->shape_copies[i].streams != 0) {
@@ -955,6 +970,7 @@ void ResetGroups(Groups& groups) {
   }
   groups.groups.clear();
   groups.made = false;
+  groups.generation = NextGroupsGeneration();
 }
 
 void BeforeLoad(uint32_t model) {
