@@ -10,6 +10,9 @@
 #include "draws/cars/cars.h"
 #include "native/generated_scene_cars.h"
 #include "native/generated_scene_cars_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_cars.h"
+#endif
 #include "native/scene_programs.h"
 
 namespace native::scene_programs::cars {
@@ -54,7 +57,7 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
     return false;
   }
 #if defined(_WIN32)
-  FillShaders(*p, scene_cars::kHlsl, program);
+  FillShaders(*p, ShaderModel3() ? d3d9::scene_cars::kHlsl : scene_cars::kHlsl, program);
 #else
   FillShaders(*p, nullptr, program);
 #endif

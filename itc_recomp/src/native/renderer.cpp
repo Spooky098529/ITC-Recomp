@@ -19,6 +19,8 @@
 #if defined(_WIN32)
 #include "gpu/d3d11/backend.h"
 #include "gpu/d3d11/submit_thread.h"
+#include "gpu/d3d9/backend.h"
+#include "native/scene_programs.h"
 #endif
 
 #include "guest.h"
@@ -127,7 +129,8 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
-                "The graphics API: vulkan, or d3d11 (Windows only; docs/d3d11-backend.md)");
+                "The graphics API: vulkan, d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
+                "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
                "Window width in pixels (in fullscreen, the drawing width); 0: 1280, or "
                "from height at 16:9");
@@ -450,6 +453,13 @@ bool Renderer::Init() {
     } else {
       backend_ = std::move(d3d11);
     }
+  } else if (api == "d3d9") {
+    gpu::d3d9::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.vsync = ITC_FLAG(vsync);
+    // Its shaders are the shader model 3 set (docs/d3d9-shaders.md).
+    scene_programs::SetShaderModel3(true);
+    backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #endif
   if (!backend_) {

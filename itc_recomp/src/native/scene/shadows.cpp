@@ -7,6 +7,9 @@
 #include "draws/shadows/contract.h"
 #include "native/generated_scene_shadows.h"
 #include "native/generated_scene_shadows_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_shadows.h"
+#endif
 #include "native/scene_programs.h"
 
 namespace native::scene_programs::shadows {
@@ -19,7 +22,7 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
       continue;
     }
 #if defined(_WIN32)
-    FillShaders(p, scene_shadows::kHlsl, program);
+    FillShaders(p, ShaderModel3() ? d3d9::scene_shadows::kHlsl : scene_shadows::kHlsl, program);
 #else
     FillShaders(p, nullptr, program);
 #endif

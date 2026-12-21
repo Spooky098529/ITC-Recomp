@@ -1088,11 +1088,13 @@ endfunction()
 if(WIN32)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5).
     list(APPEND ITC_SOURCES src/gpu/d3d11/backend.cpp src/gpu/d3d11/submit_thread.cpp)
+    # The Direct3D 9 backend, an experiment (docs/d3d9-backend.md).
+    list(APPEND ITC_SOURCES src/gpu/d3d9/backend.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
 if(WIN32)
-    target_link_libraries(itc PRIVATE d3d11 dxgi shell32)
+    target_link_libraries(itc PRIVATE d3d11 dxgi d3d9 shell32)
     target_sources(itc PRIVATE src/base/crash_log_win.cpp src/base/vista_imports_win.cpp)
     # A symbol map beside the executable (not shipped), to name the offsets
     # the crash logger and Event Viewer give (docs/archived_docs/windows.md, "Crash logs").

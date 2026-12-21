@@ -7,6 +7,9 @@
 #include "draws/ui/ui.h"
 #include "native/generated_scene_ui.h"
 #include "native/generated_scene_ui_hlsl.h"
+#if defined(_WIN32)
+#include "native/d3d9_shaders/sm3_scene_ui.h"
+#endif
 #include "native/scene_programs.h"
 
 #include <iterator>
@@ -51,7 +54,7 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
       continue;
     }
 #if defined(_WIN32)
-    FillShaders(p, scene_ui::kHlsl, program);
+    FillShaders(p, ShaderModel3() ? d3d9::scene_ui::kHlsl : scene_ui::kHlsl, program);
 #else
     FillShaders(p, static_cast<const char* const*>(nullptr), program);
 #endif
