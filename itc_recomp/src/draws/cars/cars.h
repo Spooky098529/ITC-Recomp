@@ -78,7 +78,9 @@ void DestroySegmentMesh(uint32_t mesh);
 struct PartGroup {
   int32_t group = 0;
   uint32_t key = 0;
-  std::vector<scenery_lists::PartMaterialDraw> materials;
+  // The caller's (scenery_lists::PartMaterialDraws' vector), kept while the
+  // part is drawn; nothing here holds on to it.
+  std::span<const scenery_lists::PartMaterialDraw> materials;
 };
 // Whether every material of `groups` can be drawn ours (a program each, the
 // shape's mesh made or kept; a skinned shape's made again for this draw from

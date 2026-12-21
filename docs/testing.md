@@ -119,6 +119,18 @@ the light trails' timing, even from the same binary. The other dump flags
 [renderer.md](renderer.md). Don't launch with
 `--native_renderer_verify_textures`: it breaks rendering.
 
+### Checking kept course draws
+
+`--course_kept_draws_check` (default false, `scenery_lists/model_draws.cpp`)
+makes each course shape drawn from its kept draws ([draws.md](draws.md),
+Kept draws) the old way as well, from the game's records, and compares
+every draw's fields and its material block's bytes. A mismatch is an
+error line (`course kept draws check: model ... differs`, the first 40);
+every 200,000 shapes checked it logs the count. Run attract races with it
+after changing what the course's draws read: 0 mismatches means the
+patched fields cover what changed. It costs about what the old path did,
+so leave it off when measuring.
+
 ## Logs to read
 
 Add these to a run (they need `--log_level=info`):

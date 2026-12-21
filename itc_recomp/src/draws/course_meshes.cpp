@@ -116,9 +116,12 @@ struct Pending {
   std::vector<uint32_t> indices;
 };
 std::vector<Pending> g_pending;  // in order
-bool g_any = false;              // g_pending not empty (read without the lock first)
 
 }  // namespace
+
+// g_pending not empty: read without the lock first (Flush), then again
+// under it.
+std::atomic<bool> detail::g_any{false};
 
 bool Enabled() {
   // Made for our course draws (the shapes' copies).
@@ -252,13 +255,13 @@ void Queue(const std::shared_ptr<ShapeMesh>& mesh, std::vector<uint8_t> vertices
            std::vector<uint32_t> indices) {
   std::lock_guard lock(g_mutex);
   g_pending.push_back({mesh, false, std::move(vertices), std::move(indices)});
-  g_any = true;
+  detail::g_any.store(true, std::memory_order_release);
 }
 
 void Release(const std::shared_ptr<ShapeMesh>& mesh) {
   std::lock_guard lock(g_mutex);
   g_pending.push_back({mesh, true, {}, {}});
-  g_any = true;
+  detail::g_any.store(true, std::memory_order_release);
 }
 
 void CountScrollRewrite(uint32_t vertices) {
@@ -268,15 +271,17 @@ void CountScrollRewrite(uint32_t vertices) {
 
 void FrameStats() { LogStats(); }
 
-void Flush() {
+// Queue runs once per shape copy as a course loads (the loader thread) or
+// when OwnCopyOf makes or remakes a copy, so this only does work then.
+void detail::FlushPending() {
   std::vector<Pending> pending;
   {
     std::lock_guard lock(g_mutex);
-    if (!g_any) {
+    if (!g_any.load(std::memory_order_relaxed)) {
       return;
     }
     pending.swap(g_pending);
-    g_any = false;
+    g_any.store(false, std::memory_order_relaxed);
   }
   std::unordered_set<const ShapeMesh*> released;
   for (const Pending& p : pending) {

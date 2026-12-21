@@ -15,6 +15,8 @@
 #include "scenery_lists/scenery_lists.h"
 #include "scenery_lists/batches.h"
 
+#include "base/flags.h"
+#include "base/int_hash.h"
 #include "base/log.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
@@ -45,6 +47,14 @@
 #include <unordered_map>
 #include <cstdlib>
 #include <cstring>
+
+ITC_FLAG_BOOL(course_kept_draws, true, "ITC",
+              "Keep each course shape's finished draws, made once, and patch per pass only "
+              "what the game changes (animated textures, scrolled texture offsets, the pass's "
+              "blocks; docs/draws.md, Kept draws)");
+ITC_FLAG_BOOL(course_kept_draws_check, false, "ITC",
+              "A debugging aid for the kept course draws: each kept shape's draws also made "
+              "again the old way and compared (mismatches logged; the kept ones drawn)");
 
 namespace scenery_lists {
 
@@ -481,6 +491,22 @@ void NormalizeVectors(uint32_t count, const uint8_t* in, uint8_t* to) {
   }
 }
 
+// The product's four rows (as the translation loads them) made the columns
+// the corners are dotted with, as Model::IsShapeVisible shuffles them.
+void VisibleColumns(simde__m128 v11, simde__m128 v9, simde__m128 v12, simde__m128 v10a,
+                    simde__m128 c[4]) {
+  const simde__m128 v0 = Hi(v12, v11);
+  v12 = Lo(v12, v11);
+  v11 = Lo(v10a, v9);
+  const simde__m128 v13 = Hi(v10a, v9);
+  c[1] = Hi(v11, v12);  // c8
+  c[3] = Hi(v13, v0);   // c10
+  c[2] = Lo(v13, v0);   // c9
+  c[0] = Lo(v11, v12);  // c7
+}
+
+uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4]);
+
 // Model::IsShapeVisible's body from the model's +40 (`shapes`), which the
 // draws here read with the model's other words at once (ModelWords).
 uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
@@ -518,19 +544,58 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
     v12 = VectorOfWords(pw + 8);
     v10a = VectorOfWords(pw + 12);
   }
-  const double left = Lfs(G::visible_left_address());
-  const double right = Lfs(G::visible_right_address());
-  const double minus_one = Lfs(G::minus_one_address());
-  const simde__m128 v0 = Hi(v12, v11);
-  const double zero = Lfs(G::zero_address());
-  v12 = Lo(v12, v11);
-  v11 = Lo(v10a, v9);
-  const simde__m128 v13 = Hi(v10a, v9);
-  const simde__m128 c8 = Hi(v11, v12);
-  const simde__m128 c10 = Hi(v13, v0);
-  const simde__m128 c9 = Lo(v13, v0);
-  const simde__m128 c7 = Lo(v11, v12);
-  int32_t near = 0, across = 0, up = 0;
+  simde__m128 c[4];
+  VisibleColumns(v11, v9, v12, v10a, c);
+  return CornersVisible(shapes, shape, c);
+}
+
+// The visibility test's constants (one, the view's sides, -1, 0: image
+// constants nothing writes), each in all four lanes, read once.
+struct VisibleConstants {
+  simde__m128 one, left, right, minus_one, zero;
+};
+const VisibleConstants& Constants() {
+  static const VisibleConstants k = [] {
+    VisibleConstants v;
+    v.one = simde_mm_set1_ps(guest::LoadFloat(G::one_address()));
+    v.left = simde_mm_set1_ps(guest::LoadFloat(G::visible_left_address()));
+    v.right = simde_mm_set1_ps(guest::LoadFloat(G::visible_right_address()));
+    v.minus_one = simde_mm_set1_ps(guest::LoadFloat(G::minus_one_address()));
+    v.zero = simde_mm_set1_ps(guest::LoadFloat(G::zero_address()));
+    return v;
+  }();
+  return k;
+}
+
+// Lane `k` of `v` in all four lanes.
+template <int k>
+simde__m128 Splat(simde__m128 v) {
+  return simde_mm_shuffle_ps(v, v, SIMDE_MM_SHUFFLE(k, k, k, k));
+}
+
+// The rest of Model::IsShapeVisible: the shape's eight corners times the
+// product's columns `c` (c7 to c10), divided by their w and counted against
+// the view's sides.
+//
+// Four corners at a time: each batch's corners transposed (lane i corner i's
+// component k), so a column's dot product with the four is lane by lane
+// (p3 c3 + p2 c2) + (p1 c1 + p0 c0), the products and sums dpps (and the
+// transposed sums before this) makes, in the same order. The divide and
+// scales are float operations, as the original's frsp-rounded double ones
+// give the same bits (a float quotient's double rounding is innocuous: 53 >=
+// 2 * 24 + 2 bits; a float times a float is exact in double, so rounding it
+// once is the float multiply; denormal, infinite and NaN results the same).
+// The counts reach 8 or -8 only when all eight corners count the same way,
+// so the answer is whether any of the six masks has all eight corners set
+// (`near` -1 is z < 0 without w < 0, `across` -1 is x < left without
+// x > right, as the original's else-ifs count them). (Checked against the
+// per-corner scalar version this replaced, dpps and transposed dot products
+// both, on 200 million random inputs, denormals, zeros, infinities and NaNs
+// among them, under each rounding mode, with flush-to-zero on and off
+// around it: the same answers; and on every call of attract races on Linux
+// and compat.)
+uint32_t CornersVisible(uint32_t shapes, uint32_t shape, const simde__m128 c[4]) {
+  const VisibleConstants& k = Constants();
   // The shape's +96 on: its eight corners (not a ModelShape field yet),
   // read as one range when aligned (nothing below writes them): straight
   // from the model file's bytes (DataRange, as LoadDataWords finds them),
@@ -542,84 +607,73 @@ uint32_t ShapeVisible(uint32_t shapes, uint32_t view_projection, uint32_t world,
   if (aligned && !corner_bytes) {
     guest::LoadWords(corner, 32, corners);
   }
-  // The eight corners' vector work under one flush-to-zero switch (the
-  // mode set and put back once, not per corner: the scalar work below runs
-  // with it off as before; the vector results don't depend on the order).
-  simde__m128 points[8];
+  simde__m128 p[8];
+  for (int i = 0; i < 8; i++, corner += 16) {
+    p[i] = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
+           : aligned    ? VectorOfWords(corners + 4 * i)
+                        : VectorAt(corner & ~0xFu);
+  }
+  // Each column's lanes in all four lanes: x from c10, y c9, z c8, w c7 (the
+  // point's words 0 to 3, from its top lane down).
+  const simde__m128 cols[4] = {c[3], c[2], c[1], c[0]};
+  simde__m128 s[4][4];
+  for (int j = 0; j < 4; j++) {
+    s[j][0] = Splat<0>(cols[j]);
+    s[j][1] = Splat<1>(cols[j]);
+    s[j][2] = Splat<2>(cols[j]);
+    s[j][3] = Splat<3>(cols[j]);
+  }
+  // xyzw[b][j]: batch b's (corners 4b to 4b + 3) component j. The dot
+  // products under one flush-to-zero switch (the vector unit's mode); the
+  // rest with it off, as the original's scalar steps run.
+  simde__m128 xyzw[2][4];
   {
     FlushToZero ftz;
-    for (int i = 0; i < 8; i++, corner += 16) {
-      const simde__m128 c = corner_bytes ? VectorAtBytes(corner_bytes + 16 * i)
-                            : aligned    ? VectorOfWords(corners + 4 * i)
-                                         : VectorAt(corner & ~0xFu);
-#if !defined(__SSE4_1__)
-      // Without SSE4.1 (itc-compat.exe, and ARM: simde's dp_ps there is a
-      // multiply and vaddvq_f32's pairwise (p0 + p1) + (p2 + p3), the same
-      // sums as dpps, but ~8 instructions a corner more than this), dpps
-      // (base/simd_compat.h's DotProduct on compat) for the four
-      // columns at once: the point takes each dot product's lane 3, which
-      // DotProduct sums as (p3 + p2) + (p1 + p0); here the four columns'
-      // products (c times the column, as DotProduct multiplies) transposed,
-      // so lane j holds column j's p0 to p3, and summed in that order: the
-      // same operations on the same operands, lane by lane, in 7 steps
-      // instead of 4 dot products' 24 and the 3 unpacks. (Checked against
-      // DotProduct on 40 million random inputs, denormals, zeros and
-      // infinities among them, with and without flush-to-zero: the same
-      // bits; NaN inputs give a NaN either way, its payload as the
-      // compiler orders each multiply's operands, and the result here is
-      // only compared.)
-      const simde__m128 r0 = simde_mm_mul_ps(c, c7);
-      const simde__m128 r1 = simde_mm_mul_ps(c, c8);
-      const simde__m128 r2 = simde_mm_mul_ps(c, c9);
-      const simde__m128 r3 = simde_mm_mul_ps(c, c10);
-      const simde__m128 t0 = simde_mm_unpacklo_ps(r0, r1);
-      const simde__m128 t1 = simde_mm_unpacklo_ps(r2, r3);
-      const simde__m128 t2 = simde_mm_unpackhi_ps(r0, r1);
-      const simde__m128 t3 = simde_mm_unpackhi_ps(r2, r3);
-      const simde__m128 p0 = simde_mm_movelh_ps(t0, t1);
-      const simde__m128 p1 = simde_mm_movehl_ps(t1, t0);
-      const simde__m128 p2 = simde_mm_movelh_ps(t2, t3);
-      const simde__m128 p3 = simde_mm_movehl_ps(t3, t2);
-      points[i] = simde_mm_add_ps(simde_mm_add_ps(p3, p2), simde_mm_add_ps(p1, p0));
-#else
-      const simde__m128 d13 = simde_mm_dp_ps(c, c10, 0xFF);
-      const simde__m128 d11 = simde_mm_dp_ps(c, c8, 0xFF);
-      const simde__m128 d12 = simde_mm_dp_ps(c, c9, 0xFF);
-      const simde__m128 d0 = simde_mm_dp_ps(c, c7, 0xFF);
-      points[i] = Hi(Hi(d0, d12), Hi(d11, d13));
-#endif
+    // The corners in and the sums out pinned (vector_library::PinInMode),
+    // so the compiler can't move the products and sums across the mode's
+    // switches.
+    vector_library::PinInMode(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+    for (int b = 0; b < 2; b++) {
+      simde__m128 p0 = p[4 * b], p1 = p[4 * b + 1], p2 = p[4 * b + 2], p3 = p[4 * b + 3];
+      SIMDE_MM_TRANSPOSE4_PS(p0, p1, p2, p3);
+      for (int j = 0; j < 4; j++) {
+        xyzw[b][j] = simde_mm_add_ps(
+            simde_mm_add_ps(simde_mm_mul_ps(p3, s[j][3]), simde_mm_mul_ps(p2, s[j][2])),
+            simde_mm_add_ps(simde_mm_mul_ps(p1, s[j][1]), simde_mm_mul_ps(p0, s[j][0])));
+      }
+    }
+    vector_library::PinInMode(xyzw[0][0], xyzw[0][1], xyzw[0][2], xyzw[0][3], xyzw[1][0],
+                              xyzw[1][1], xyzw[1][2], xyzw[1][3]);
+  }
+  // Per mask, the corners where it's set in both batches (all eight when
+  // its sign bits are all set).
+  simde__m128 all[6];
+  for (int b = 0; b < 2; b++) {
+    const simde__m128 w = xyzw[b][3];
+    const simde__m128 scale = simde_mm_div_ps(k.one, w);
+    simde__m128 x = simde_mm_mul_ps(xyzw[b][0], scale);
+    simde__m128 y = simde_mm_mul_ps(xyzw[b][1], scale);
+    const simde__m128 z = simde_mm_mul_ps(xyzw[b][2], scale);
+    const simde__m128 behind = simde_mm_cmplt_ps(w, k.zero);
+    const simde__m128 in_front_below = simde_mm_andnot_ps(behind, simde_mm_cmplt_ps(z, k.zero));
+    x = simde_mm_or_ps(simde_mm_and_ps(behind, simde_mm_mul_ps(x, k.minus_one)),
+                       simde_mm_andnot_ps(behind, x));
+    y = simde_mm_or_ps(simde_mm_and_ps(behind, simde_mm_mul_ps(y, k.minus_one)),
+                       simde_mm_andnot_ps(behind, y));
+    const simde__m128 x_right = simde_mm_cmpgt_ps(x, k.right);
+    const simde__m128 x_left = simde_mm_andnot_ps(x_right, simde_mm_cmplt_ps(x, k.left));
+    const simde__m128 y_right = simde_mm_cmpgt_ps(y, k.right);
+    const simde__m128 y_left = simde_mm_andnot_ps(y_right, simde_mm_cmplt_ps(y, k.left));
+    const simde__m128 m[6] = {behind, in_front_below, x_right, x_left, y_right, y_left};
+    for (int i = 0; i < 6; i++) {
+      all[i] = b == 0 ? m[i] : simde_mm_and_ps(all[i], m[i]);
     }
   }
-  for (int i = 0; i < 8; i++) {
-    uint32_t point[4];
-    WordsOf(points[i], point);
-    const double w = double(AsFloat(point[3]));
-    const double scale = double(float(one / w));
-    double x = double(float(double(AsFloat(point[0])) * scale));
-    double y = double(float(double(AsFloat(point[1])) * scale));
-    const double z = double(float(double(AsFloat(point[2])) * scale));
-    if (w < zero) {
-      x = double(float(x * minus_one));
-      y = double(float(y * minus_one));
-      near++;
-    } else if (z < zero) {
-      near--;
-    }
-    if (x > right) {
-      across++;
-    } else if (x < left) {
-      across--;
-    }
-    if (y > right) {
-      up++;
-    } else if (y < left) {
-      up--;
-    }
+  int full = 0;
+  for (int i = 0; i < 6; i++) {
+    full |= simde_mm_movemask_ps(all[i]) == 0xF;
   }
-  if (across == 8 || across == -8 || up == 8 || up == -8 || near == 8 || near == -8) {
-    return 0;
-  }
-  return 1;
+  return full ? 0 : 1;
 }
 
 }  // namespace
@@ -637,8 +691,66 @@ namespace {
 uint32_t ShapeIn(uint32_t shapes, uint32_t shape) {
   return shape * 544 + shapes;
 }
-uint32_t ShapeAt(uint32_t model, uint32_t shape) {
-  return ShapeIn(ObjectWordAt(ModelView(model).shapes_address()), shape);
+
+// A shape's world and view-projection as the course's draws use them
+// (SceneryDrawShape, ModelDrawShapeGroups): the visibility test's columns,
+// the loose view's product and the sort depth, from one product.
+struct ShapeMatrices {
+  uint32_t world[16], view_projection[16];  // as guest::LoadWords gives them
+  vector_library::Mat4 product;             // world x view-projection
+  simde__m128 columns[4];                   // its c7 to c10 (VisibleColumns)
+  bool identity;                            // the world the identity
+};
+
+// The matrices at `world` and `view_projection` (guest addresses). Game
+// thread: the last pair's are kept, by their words, not their addresses (a
+// course pass's shapes share the identity world and the pass's
+// view-projection), so the product is made once a pass. The product is the
+// host Multiply's (the same bits as the address Multiply
+// Model::IsShapeVisible makes); nothing reads the original's copy of it in
+// the caller's frame (its r1 - 96, stack below RecordShape's frame), so it
+// isn't stored.
+ShapeMatrices MatricesFor(uint32_t world, uint32_t view_projection) {
+  static ShapeMatrices kept;
+  static bool valid = false;
+  uint32_t w[16], v[16];
+  guest::LoadWords(world, 16, w);
+  guest::LoadWords(view_projection, 16, v);
+  if (valid && std::memcmp(w, kept.world, sizeof(w)) == 0 &&
+      std::memcmp(v, kept.view_projection, sizeof(v)) == 0) [[likely]] {
+    return kept;
+  }
+  static constexpr uint32_t kIdentity[16] = {0x3F800000, 0, 0, 0, 0, 0x3F800000, 0, 0,
+                                             0, 0, 0x3F800000, 0, 0, 0, 0, 0x3F800000};
+  std::memcpy(kept.world, w, sizeof(w));
+  std::memcpy(kept.view_projection, v, sizeof(v));
+  kept.identity = std::memcmp(w, kIdentity, sizeof(w)) == 0;
+  vector_library::Mat4 wm, vm, copy;
+  static_assert(sizeof(wm) == sizeof(w));
+  std::memcpy(&wm, w, sizeof(w));
+  std::memcpy(&vm, v, sizeof(v));
+  matrix_math::Copy(copy, wm);
+  matrix_math::Multiply(kept.product, copy, vm);
+  uint32_t pw[16];
+  std::memcpy(pw, &kept.product, sizeof(pw));
+  VisibleColumns(VectorOfWords(pw + 0), VectorOfWords(pw + 4), VectorOfWords(pw + 8),
+                 VectorOfWords(pw + 12), kept.columns);
+  valid = true;
+  return kept;
+}
+
+// Model::IsShapeVisible from the shapes' table and the matrices' columns.
+uint32_t ShapeVisibleWith(uint32_t shapes, uint32_t shape, const ShapeMatrices& m) {
+  ITC_NATIVE_RUNNING("sub_825951E0 Model::IsShapeVisible");
+  return CornersVisible(shapes, shape, m.columns);
+}
+
+// The sort depth RecordObject records: its product's c3.z.
+double SortDepth(const ShapeMatrices& m) {
+  float f[16];
+  static_assert(sizeof(f) == sizeof(m.product));
+  std::memcpy(f, &m.product, sizeof(f));
+  return double(f[14]);
 }
 
 // The model's words a draw reads, each range read once a call
@@ -915,6 +1027,8 @@ class SceneryModelWords {
     return schema::SceneryModelVtable(Word(0));
   }
   uint32_t shader_pairs() const { return Word(24); }              // +24
+  uint32_t header() const { return Word(28); }                    // +28
+  uint32_t shapes() const { return Word(40); }                    // +40
   uint32_t texture_provider() const { return Word(48); }          // +48
   uint32_t float4_values() const { return Word(320); }            // +320
   uint32_t sampler_state_24() const { return Word(432); }         // +432
@@ -958,6 +1072,7 @@ void MakeGroups(const scenery_batches::Shape& shape, const scenery_batches::Segm
                 scenery_batches::Groups& groups, const SceneryModelWords& m, Texture texture) {
   const size_t count = segment.records.size();
   groups.made = true;
+  groups.generation = scenery_batches::NextGroupsGeneration();
   groups.groups.clear();
   groups.group_of.assign(count, -1);
   groups.offsets.assign(count, {});
@@ -1147,8 +1262,6 @@ void CallDrawHook(const DrawCalls& calls, uint32_t frame, uint32_t hook, uint32_
   blend_mode = guest::LoadU32(frame + 80);
 }
 
-bool IsIdentity(uint32_t address);
-
 // Where a shape that isn't a course pass's own is drawn (SceneryDrawShape,
 // ModelDrawShape; draws/course_draws.h's GroupDraw): its pass and lights
 // blocks (0: the current pass's) and whether its world is the identity.
@@ -1158,23 +1271,19 @@ struct LooseView {
   uint32_t keys[2] = {};  // the groups' queue keys (a loose view's)
 };
 
-// The pass block for a draw with this view-projection, world and range
-// (guest addresses; range 0: VS c86 as the recorders leave it), or the
-// current pass's (`view` left as it is) when it's a course pass's own.
-LooseView LooseViewOf(uint32_t view_projection, uint32_t world, uint32_t range) {
+// The pass block for a draw with these matrices and range (a guest address;
+// 0: VS c86 as the recorders leave it), or the current pass's (`view` left
+// as it is) when it's a course pass's own.
+LooseView LooseViewOf(const ShapeMatrices& m, uint32_t range) {
   LooseView view;
-  view.world_identity = IsIdentity(world);
-  if (range == 0 && view.world_identity &&
-      draws::course_frame::MatchesCurrent(view_projection)) {
+  view.world_identity = m.identity;
+  if (range == 0 && m.identity && draws::course_frame::MatchesCurrentWords(m.view_projection)) {
     return view;
   }
   // World x view-projection, as RecordObject's product.
-  vector_library::Mat4 w, product;
-  matrix_math::Copy(w, MatrixAt(world));
-  matrix_math::Multiply(product, w, MatrixAt(view_projection));
   float wvp[16];
-  static_assert(sizeof(product) == sizeof(wvp));
-  std::memcpy(wvp, &product, sizeof(wvp));
+  static_assert(sizeof(m.product) == sizeof(wvp));
+  std::memcpy(wvp, &m.product, sizeof(wvp));
   // VS c86 as the recorders set it from the range (near, far, 1 / (far -
   // near), 0), else as they put it back.
   float c86[4];
@@ -1200,24 +1309,61 @@ LooseView LooseViewOf(uint32_t view_projection, uint32_t world, uint32_t range) 
   return view;
 }
 
+// A shape's copy (scenery_batches::CopyOf, else OwnCopyOf), looked up by
+// the first of its groups that has materials and kept for the other.
+struct CopyLookup {
+  bool done = false;
+  const scenery_batches::ShapeCopy* copy = nullptr;
+  std::shared_ptr<const scenery_batches::Plan> plan;  // kept while drawing
+};
+
+// The kept course draws (docs/draws.md, Kept draws): what a draw GatherShapeDraws made
+// needs patched each pass. Measured over attract races on three courses,
+// the only inputs that change once a course is loaded are the animated
+// textures (an animation set's current frame) and the scrolled texture
+// offsets of lone materials (float4 entries: the material block's
+// TexOffsetVS); records, c76, colors, shaders, blends and meshes don't.
+struct KeptMaterial {
+  const scenery_batches::Group* group = nullptr;   // a group's draw
+  draws::course_draws::LoneBlock* lone = nullptr;  // else a lone material's
+  float bytes[draws::course_draws::kMaterialFloats] = {};  // its block's bytes
+  // Animated textures: the draw's binding and the set's index word.
+  uint8_t animated = 0;
+  uint8_t anim_binding[4] = {};
+  uint32_t anim_index[4] = {};
+  // Lone materials' float4 entries (textures 0-3; 0: none): textures 0 and
+  // 1's scrolled offsets, and each one's third float (pixel c67).
+  uint32_t scroll[4] = {};
+};
+// What GatherShapeDraws gives the kept draws (null: not keeping).
+struct KeptCapture {
+  std::vector<KeptMaterial>* materials = nullptr;
+  bool keepable = true;
+  bool any_animated = false;
+};
+
 bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
                       uint32_t at, int32_t group, uint32_t c76, uint32_t pair_offset,
                       const scenery_batches::Shape* joined, const LooseView& view,
-                      std::vector<draws::Draw>& out) {
+                      CopyLookup& lookup, std::vector<draws::Draw>& out,
+                      KeptCapture* capture = nullptr) {
   const SceneryModelWords m(model);
   const PlainShape sh(at);
   const uint32_t hook = m.vtable().draw_hook();
   if (hook != kEmptyFunction) {
     g_gather.hook++;  // (counted: called for each material below)
   }
-  const scenery_batches::ShapeCopy* copy = joined ? joined->copy : nullptr;
-  std::shared_ptr<const scenery_batches::Plan> copy_plan;
-  if (!copy && sh.skinned() != 1) {
-    copy_plan = scenery_batches::CopyOf(at, &copy);
-    if (!copy) {
-      copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+  if (!lookup.done) {
+    lookup.done = true;
+    lookup.copy = joined ? joined->copy : nullptr;
+    if (!lookup.copy && sh.skinned() != 1) {
+      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
+      if (!lookup.copy) {
+        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+      }
     }
   }
+  const scenery_batches::ShapeCopy* const copy = lookup.copy;
   if (!copy) {
     g_gather.no_copy++;
     return false;
@@ -1376,12 +1522,51 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
       ours.record = material;
     }
     draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
-    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
-    if (!d) {
+    KeptMaterial* kept = nullptr;
+    if (capture) {
+      kept = &capture->materials->emplace_back();
+    }
+    // Built in place (the reference is good until the next emplace).
+    if (!draws::course_draws::Make(ours, out.emplace_back(), &why, kept ? kept->bytes : nullptr)) {
+      out.pop_back();
       g_gather.refused[uint32_t(why) % 5]++;
       return false;
     }
-    out.push_back(*d);
+    if (kept) {
+      // What's patched per pass (KeptMaterial).
+      kept->group = merged;
+      kept->lone = merged ? nullptr : draws::course_draws::LoneBlockOf(material);
+      const uint32_t textures = rec.texture_count();
+      if (textures > 4) {
+        capture->keepable = false;  // (fwords' carried words)
+      }
+      const draws::course::TextureStages t = draws::course::TexturesOf(out.back().course);
+      const uint32_t set = m.animations();
+      if (provider != 0 && set != 0) {
+        for (uint32_t k = 0; k < textures && k < 4; k++) {
+          if (rec.At(rec.xpr_index_address() + 4 * k) != 0) {
+            continue;
+          }
+          for (uint32_t i = 0; i < t.count && i < draws::kMaxTextures; i++) {
+            if (t.stages[i] == k && (k >= 2 || !merged) && kept->animated < 4) {
+              kept->anim_binding[kept->animated] = uint8_t(i);
+              kept->anim_index[kept->animated] =
+                  rec.At(rec.texture_index_address() + 4 * k);
+              kept->animated++;
+              capture->any_animated = true;
+            }
+          }
+        }
+      }
+      if (!merged) {
+        for (uint32_t j = 0; j < textures && j < 4; j++) {
+          const int32_t index = int32_t(rec.At(rec.color_index_address() + 4 * j));
+          if (index != -1) {
+            kept->scroll[j] = (uint32_t(index) << 4) + m.float4_values();
+          }
+        }
+      }
+    }
     return true;
   };
   if (!joined || group != 0) {
@@ -1443,18 +1628,235 @@ bool GatherShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, ui
   return true;
 }
 
-// Whether the matrix at `address` is the identity (the course's world).
-bool IsIdentity(uint32_t address) {
-  for (uint32_t row = 0; row < 4; row++) {
-    for (uint32_t col = 0; col < 4; col++) {
-      if (guest::LoadU32(address + 16 * row + 4 * col) != (row == col ? 0x3F800000u : 0u)) {
-        return false;
+// A shape's two groups' draws in kept vectors (game thread): the outermost
+// call's are kept from shape to shape; a nested one (a guest call inside
+// drawing another shape) gets vectors of its own. `Tag` gives each caller
+// its own kept pair.
+template <int Tag>
+struct ScratchDraws {
+  ScratchDraws() : ours(++users == 1 ? kept : nested) {
+    ours[0].clear();
+    ours[1].clear();
+  }
+  ~ScratchDraws() { --users; }
+  ScratchDraws(const ScratchDraws&) = delete;
+  ScratchDraws& operator=(const ScratchDraws&) = delete;
+
+  static inline std::vector<draws::Draw> kept[2];
+  static inline int users = 0;
+  std::vector<draws::Draw> nested[2];
+  std::vector<draws::Draw>* const ours;
+};
+
+// --- The kept course draws (docs/draws.md, Kept draws) ---
+//
+// A course pass's shape (no loose view, no draw hook, its copy a plan's),
+// both groups' finished draws kept by shape, pair offset and c76 address,
+// made once (the first draw, through GatherShapeDraws) and then patched per
+// pass: the pass's blocks, the animated textures, lone materials' scrolled
+// offsets (KeptMaterial), with the material blocks sent when their bytes
+// differ (SendMaterial, as Make sends them). Segments whose groups' members
+// scroll get CheckGroups each pass as before. Dropped when the plan is
+// (the model released or built again: Plan::dropped), when a segment's
+// groups are made again (Groups::generation), or when the model words the
+// draws were made from differ. Game thread only.
+struct KeptShape {
+  std::shared_ptr<const scenery_batches::Plan> plan;  // keeps its pointers good
+  const scenery_batches::Shape* joined = nullptr;
+  uint32_t model = 0, c76_from = 0;
+  uint32_t words[6] = {};  // the model's words they were made from (KeptWords)
+  struct SegmentRef {
+    const scenery_batches::Segment* segment;
+    uint32_t generation;
+    bool scrolls;  // a group member with a float4 entry: CheckGroups each pass
+  };
+  std::vector<SegmentRef> segments;
+  bool any_animated = false;
+  std::vector<draws::Draw> draws[2];
+  std::vector<KeptMaterial> materials[2];
+};
+std::unordered_map<uint64_t, KeptShape, base::IntHash> g_kept;
+uint32_t g_kept_generation = UINT32_MAX;  // scenery_batches::Generation's when made
+
+uint64_t KeptKey(uint32_t at, uint32_t pair_offset, uint32_t c76) {
+  return uint64_t(at) << 32 | uint64_t(pair_offset & 0xFF) << 24 | (c76 & 0xFFFFFF);
+}
+
+void KeptWords(const SceneryModelWords& m, uint32_t out[6]) {
+  out[0] = m.vtable().address;
+  out[1] = m.shader_pairs();
+  out[2] = m.texture_provider();
+  out[3] = m.float4_values();
+  out[4] = m.sampler_state_24();
+  out[5] = m.animations();
+}
+
+struct KeptStats {
+  uint64_t kept = 0, made = 0, dropped = 0, checks = 0, mismatches = 0;
+};
+KeptStats g_kept_stats;
+
+// The kept shape's draws patched for this pass, or null (not kept, or no
+// longer good: made again by the caller).
+KeptShape* PatchKept(uint64_t key, uint32_t model, const scenery_batches::Shape* joined,
+                     uint32_t c76_from) {
+  // Any model built or released (the course's areas streaming in and out,
+  // about every 2 s in a race): every kept draw made again. The provider's
+  // answers can change then (an area's textures given back with its
+  // model); between such changes only what's patched below changed in the
+  // attract races measured.
+  if (const uint32_t generation = scenery_batches::Generation();
+      generation != g_kept_generation) [[unlikely]] {
+    g_kept_stats.dropped += g_kept.size();
+    g_kept.clear();
+    g_kept_generation = generation;
+    return nullptr;
+  }
+  auto it = g_kept.find(key);
+  if (it == g_kept.end()) {
+    return nullptr;
+  }
+  KeptShape& k = it->second;
+  auto drop = [&]() -> KeptShape* {
+    g_kept_stats.dropped++;
+    g_kept.erase(it);
+    return nullptr;
+  };
+  if (k.plan->dropped->load(std::memory_order_acquire) || k.model != model ||
+      k.joined != joined || k.c76_from != c76_from) {
+    return drop();
+  }
+  const SceneryModelWords m(model);
+  uint32_t words[6];
+  KeptWords(m, words);
+  if (std::memcmp(words, k.words, sizeof(words)) != 0) {
+    return drop();
+  }
+  for (const KeptShape::SegmentRef& r : k.segments) {
+    const scenery_batches::Groups& groups = *r.segment->groups;
+    if (!groups.made || groups.generation != r.generation) {
+      return drop();
+    }
+  }
+  const draws::course_frame::Blocks frame = draws::course_frame::Current();
+  if (!frame.pass || !frame.lights) {
+    return nullptr;  // (Make refuses: the old path counts it)
+  }
+  // Texture scrolling in merged groups: their vertices' offsets written
+  // again, or the groups made again (dropped).
+  for (const KeptShape::SegmentRef& r : k.segments) {
+    if (r.scrolls &&
+        !CheckGroups(*joined, *r.segment, *r.segment->groups, words[3])) {
+      scenery_batches::ResetGroups(*r.segment->groups);
+      return drop();
+    }
+  }
+  const models::Provider* provider = nullptr;
+  if (k.any_animated) {
+    provider = models::ProviderAt(words[2]);
+    if (!provider) {
+      return drop();
+    }
+  }
+  draws::course_meshes::Flush();
+  using namespace draws::course::material;
+  for (int g = 0; g < 2; g++) {
+    for (size_t i = 0; i < k.draws[g].size(); i++) {
+      draws::Draw& d = k.draws[g][i];
+      KeptMaterial& km = k.materials[g][i];
+      d.blocks[0] = frame.pass;
+      d.blocks[2] = frame.lights;
+      for (uint32_t a = 0; a < km.animated; a++) {
+        const uint32_t entry = AnimationCurrentFrame(words[5], km.anim_index[a]);
+        d.textures[km.anim_binding[a]].value =
+            entry == 0 ? 0
+                       : uint32_t(provider->GetXprTexture(AnimationWord(entry),
+                                                          AnimationWord(entry + 4)));
+      }
+      for (uint32_t j = 0; j < 4; j++) {
+        if (km.scroll[j] == 0) {
+          continue;
+        }
+        uint32_t c[3];
+        LoadDataWords(km.scroll[j], 3, c);
+        if (j < 2) {
+          km.bytes[kTexOffsets * 4 + 2 * j] = AsFloat(CopiedFloat(c[0]));
+          km.bytes[kTexOffsets * 4 + 2 * j + 1] = AsFloat(CopiedFloat(c[1]));
+        }
+        km.bytes[kModTexAlpha * 4 + j] = AsFloat(CopiedFloat(c[2]));
+      }
+      d.blocks[3] = draws::course_draws::SendMaterial(km.group, km.lone, km.bytes);
+    }
+  }
+  g_kept_stats.kept++;
+  return &k;
+}
+
+// A shape's draws just made (GatherShapeDraws with `captures`) kept, when
+// they can be.
+void Keep(uint64_t key, uint32_t model, uint32_t at, const scenery_batches::Shape* joined,
+          uint32_t c76_from, const std::shared_ptr<const scenery_batches::Plan>& plan,
+          std::vector<draws::Draw>* made, std::vector<KeptMaterial>* materials,
+          const KeptCapture* captures) {
+  if (!plan || !captures[0].keepable || !captures[1].keepable ||
+      scenery_batches::Generation() != g_kept_generation) {
+    return;
+  }
+  KeptShape k;
+  k.plan = plan;
+  k.joined = joined;
+  k.model = model;
+  k.c76_from = c76_from;
+  const SceneryModelWords m(model);
+  KeptWords(m, k.words);
+  k.any_animated = captures[0].any_animated || captures[1].any_animated;
+  if (joined) {
+    const PlainShape sh(at);
+    const uint32_t first = FirstIn(sh, 0);
+    const int32_t count = CountIn(sh, 0);
+    for (int32_t i = 0; i < count; i++) {
+      if (size_t(i) >= joined->joined.size() || !joined->joined[size_t(i)]) {
+        continue;
+      }
+      const uint32_t material = first + 512 * uint32_t(i);
+      for (const scenery_batches::Segment& seg : joined->segments) {
+        if (seg.records.front() != material) {
+          continue;
+        }
+        const scenery_batches::Groups& groups = *seg.groups;
+        if (!groups.made) {
+          return;
+        }
+        bool scrolls = false;
+        for (const scenery_batches::Group& g : groups.groups) {
+          for (uint32_t n : g.members) {
+            const PlainRecord rec(seg.records[n]);
+            const uint32_t textures = std::min(rec.texture_count(), 3u);
+            for (uint32_t t = 0; t < textures; t++) {
+              scrolls |= int32_t(rec.At(rec.color_index_address() + 4 * t)) != -1;
+            }
+          }
+        }
+        k.segments.push_back({&seg, groups.generation, scrolls});
+        break;
       }
     }
   }
-  return true;
+  for (int g = 0; g < 2; g++) {
+    k.draws[g] = made[g];
+    k.materials[g] = std::move(materials[g]);
+    if (k.draws[g].size() != k.materials[g].size()) {
+      return;
+    }
+  }
+  if (g_kept.size() > 50000) {
+    std::erase_if(g_kept, [](const auto& e) {
+      return e.second.plan->dropped->load(std::memory_order_acquire);
+    });
+  }
+  g_kept_stats.made++;
+  g_kept.insert_or_assign(key, std::move(k));
 }
-
 
 }  // namespace
 
@@ -1473,11 +1875,15 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   static_cast<void>(depth_too);  // (no depth pre-pass: our color draws write the depth)
   static_cast<void>(caller_r24);
   SceneryDraw draw;
-  if (schema::SceneryModel(model).header() == 0) {
+  const SceneryModelWords mw(model);
+  if (mw.header() == 0) {
     draw.r3 = model;
     return draw;
   }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+  const uint32_t shapes = mw.shapes();
+  // (A copy: a guest call inside the gathers could draw another shape.)
+  const ShapeMatrices mx = MatricesFor(world, view_projection);
+  if ((ShapeVisibleWith(shapes, shape, mx) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
   }
@@ -1491,14 +1897,83 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
   if (draws::course_draws::Enabled()) {
     const uint32_t record_frame = frame - kRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    const uint32_t at = ShapeAt(model, shape);
-    const LooseView view = LooseViewOf(view_projection, world, range);
-    std::vector<draws::Draw> ours[2];
+    const uint32_t at = ShapeIn(shapes, shape);
+    const LooseView view = LooseViewOf(mx, range);
+    ScratchDraws<0> scratch;
+    std::vector<draws::Draw>* ours = scratch.ours;
+    // Model::MaterialCount's (the shape's +396 block), read once.
+    const PlainShape sh(at);
+    const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
+    // The kept draws (KeptShape): a course pass's own shape, no draw hook.
+    const bool keeping = ITC_FLAG(course_kept_draws) && view.pass_block == 0 &&
+                         mw.vtable().draw_hook() == kEmptyFunction;
+    const bool checking = keeping && ITC_FLAG(course_kept_draws_check);
+    const uint32_t c76_from = c76 != 0 ? c76 : G::pixel_c76_after_address();
+    const uint64_t key = KeptKey(at, pair_offset, c76);
+    KeptShape* kept = keeping && !checking ? PatchKept(key, model, joined, c76_from) : nullptr;
     bool all = true;
-    for (int32_t g = 0; g < 2 && all; g++) {
-      all = models::MaterialCount(model, shape, g) == 0 ||
-            GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset, joined,
-                             view, ours[g]);
+    if (!kept) {
+      CopyLookup lookup;
+      std::vector<KeptMaterial> materials[2];
+      KeptCapture captures[2];
+      for (int32_t g = 0; g < 2; g++) {
+        captures[g].materials = &materials[g];
+      }
+      for (int32_t g = 0; g < 2 && all; g++) {
+        all = counts[g] == 0 ||
+              GatherShapeDraws(calls, record_frame, model, shape, at, g, c76, pair_offset,
+                               joined, view, lookup, ours[g], keeping ? &captures[g] : nullptr);
+      }
+      if (all && keeping) {
+        const uint32_t provider = mw.texture_provider();
+        std::shared_ptr<const scenery_batches::Plan> plan =
+            joined ? scenery_batches::Find(model) : lookup.plan;
+        if (provider != 0 && !models::ProviderAt(provider)) {
+          plan = nullptr;  // (its textures through guest calls)
+        }
+        if (checking) {
+          // The kept draws patched after the old way's (which made its
+          // CheckGroups writes), compared with them.
+          if (KeptShape* k = PatchKept(key, model, joined, c76_from)) {
+            g_kept_stats.checks++;
+            for (int g = 0; g < 2; g++) {
+              const char* what = nullptr;
+              size_t at_draw = 0;
+              if (k->draws[g].size() != ours[g].size()) {
+                what = "draw count";
+              }
+              for (size_t i = 0; !what && i < ours[g].size(); i++) {
+                what = draws::course_draws::DrawDifference(k->draws[g][i], ours[g][i]);
+                if (!what && std::memcmp(k->materials[g][i].bytes, materials[g][i].bytes,
+                                         sizeof(materials[g][i].bytes)) != 0) {
+                  what = "material bytes";
+                }
+                at_draw = i;
+              }
+              if (what) {
+                if (g_kept_stats.mismatches++ < 40) {
+                  ITC_LOG_ERROR("course kept draws check: model {:08X} shape {} group {} pair "
+                                "offset {} draw {}: {} differs",
+                                model, shape, g, pair_offset, at_draw, what);
+                }
+              }
+            }
+            if (g_kept_stats.checks % 200000 == 0) {
+              ITC_LOG_INFO("course kept draws check: {} shapes checked, {} mismatches",
+                           g_kept_stats.checks, g_kept_stats.mismatches);
+            }
+            kept = k;
+          } else {
+            Keep(key, model, at, joined, c76_from, plan, ours, materials, captures);
+          }
+        } else {
+          Keep(key, model, at, joined, c76_from, plan, ours, materials, captures);
+        }
+      }
+    }
+    if (kept) {
+      ours = kept->draws;
+      all = true;
     }
     g_gather.shapes++;
     if (g_gather.shapes % 100000 == 1) {
@@ -1508,17 +1983,13 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
                    g_gather.shapes, g_gather.no_copy, g_gather.own_pair, g_gather.hook,
                    g_gather.refused[1], g_gather.refused[2], g_gather.refused[3],
                    g_gather.refused[4]);
+      ITC_LOG_INFO("scenery_lists: kept course draws: {} shapes from kept draws, {} made, {} "
+                   "dropped, {} kept now",
+                   g_kept_stats.kept, g_kept_stats.made, g_kept_stats.dropped, g_kept.size());
     }
     if (all) {
-      // The sort depth RecordObject records (its product's c3.z: world times
-      // view-projection, the world the identity).
-      vector_library::Mat4 copy, product;
-      matrix_math::Copy(copy, MatrixAt(world));
-      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
-      float depth_bits[16];
-      static_assert(sizeof(product) == sizeof(depth_bits));
-      std::memcpy(depth_bits, &product, sizeof(depth_bits));
-      const double depth = double(depth_bits[14]);
+      // The sort depth RecordObject records (world times view-projection).
+      const double depth = SortDepth(mx);
       struct Group {
         int32_t group;
         uint32_t key;
@@ -1530,7 +2001,7 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
       draw.queued = false;
       draw.r3 = 0;
       for (const Group& g : groups) {
-        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+        if (counts[g.group] == 0 || ours[g.group].empty()) {
           draw.queued = false;
           draw.r3 = 0;
           continue;
@@ -1566,19 +2037,23 @@ const char* g_model_refusal = "";
 // material can't be drawn so (no copy, a model's own pair that isn't one of
 // our kinds, no mesh): the shape is then recorded as before.
 bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                           uint32_t shape, int32_t group, uint32_t c76, const LooseView& view,
+                           uint32_t shape, uint32_t at, int32_t group, uint32_t c76,
+                           const LooseView& view, CopyLookup& lookup,
                            std::vector<draws::Draw>& out) {
-  const uint32_t at = ShapeAt(model, shape);
   const int32_t count = CountAt(at, group);
   if (count <= 0) {
     return true;
   }
-  const scenery_batches::ShapeCopy* copy = nullptr;
-  const std::shared_ptr<const scenery_batches::Plan> copy_plan =
-      Shape(at).skinned() == 1 ? nullptr : scenery_batches::CopyOf(at, &copy);
-  if (!copy && Shape(at).skinned() != 1) {
-    copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+  if (!lookup.done) {
+    lookup.done = true;
+    if (Shape(at).skinned() != 1) {
+      lookup.plan = scenery_batches::CopyOf(at, &lookup.copy);
+      if (!lookup.copy) {
+        lookup.copy = scenery_batches::OwnCopyOf(model, shape);  // a model not the course's
+      }
+    }
   }
+  const scenery_batches::ShapeCopy* const copy = lookup.copy;
   if (!copy) {
     g_gather.no_copy++;
     g_model_refusal = Shape(at).skinned() == 1 ? "no copy (a skinned shape)" : "no copy of the shape";
@@ -1703,13 +2178,12 @@ bool GatherModelShapeDraws(const DrawCalls& calls, uint32_t frame, uint32_t mode
     ours.copy = copy;
     ours.record = material;
     draws::course_draws::Refusal why = draws::course_draws::Refusal::kNone;
-    const std::optional<draws::Draw> d = draws::course_draws::Make(ours, &why);
-    if (!d) {
+    if (!draws::course_draws::Make(ours, out.emplace_back(), &why)) {
+      out.pop_back();
       g_gather.refused[uint32_t(why) % 5]++;
       g_model_refusal = "course_draws refused it (see its counts)";
       return false;
     }
-    out.push_back(*d);
   }
   return true;
 }
@@ -1730,6 +2204,16 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
   draws::cars::PartGroup ours[2];
   uint32_t ours_count = 0;
   const uint32_t keys[2] = {G::group0_key_address(), G::group1_key_address()};
+  // The groups' materials in kept vectors (game thread; vectors of their
+  // own should a guest call inside ever draw another shape this way).
+  static std::vector<PartMaterialDraw> kept[2];
+  static int users = 0;
+  struct Use {
+    Use() { ++users; }
+    ~Use() { --users; }
+  } use;
+  std::vector<PartMaterialDraw> nested[2];
+  std::vector<PartMaterialDraw>* materials = users == 1 ? kept : nested;
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
@@ -1737,20 +2221,18 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
       continue;
     }
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    auto materials = PartMaterialDraws(calls, record_frame, model, shape, g);
-    if (!materials) {
+    if (!PartMaterialDraws(calls, record_frame, model, shape, g, materials[g])) {
       return std::nullopt;
     }
-    groups[g].materials = std::move(*materials);
+    groups[g].materials = materials[g];
     ours[ours_count++] = groups[g];
   }
   if (ours_count == 0 || !draws::cars::PartReady(model, shape, ours, ours_count)) {
     return std::nullopt;
   }
   float object[36];
-  float lights[252];
   ObjectValues(view_projection, world, object);
-  SceneLightsValues(lights);
+  const float* const lights = SceneLightsValuesCached();
   const double depth = double(object[14]);  // the recorded constants' +72
   const bool negate[2] = {true, false};
   const uint32_t lrs[2] = {0x82596C38, 0x82596CA8};
@@ -1787,8 +2269,9 @@ namespace {
 // [0x8296B900] with it, read as the call finds them). `who` names the caller
 // in the logs.
 SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_t model,
-                                 uint32_t view_projection, uint32_t world, uint32_t shape,
-                                 uint32_t c76, uint32_t range, const char* who) {
+                                 uint32_t shapes, uint32_t view_projection, uint32_t world,
+                                 uint32_t shape, uint32_t c76, uint32_t range,
+                                 const char* who) {
   SceneryDraw draw;
   // Our draws (docs/archived_docs/shader-rework.md, step 5: the course set's model and the
   // other models drawn so), as SceneryDrawShape's: a marker entry a group
@@ -1797,21 +2280,22 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
   if (draws::course_draws::Enabled()) {
     const uint32_t record_frame = frame - kModelRecordShapeFrame;
     guest::StoreU32(record_frame, frame);  // its back chain, as stwu
-    const LooseView view = LooseViewOf(view_projection, world, range);
-    std::vector<draws::Draw> ours[2];
+    const ShapeMatrices mx = MatricesFor(world, view_projection);
+    const LooseView view = LooseViewOf(mx, range);
+    ScratchDraws<1> scratch;
+    std::vector<draws::Draw>* const ours = scratch.ours;
+    const uint32_t at = ShapeIn(shapes, shape);
+    // Model::MaterialCount's (the shape's +396 block), read once.
+    const PlainShape sh(at);
+    const int32_t counts[2] = {CountIn(sh, 0), CountIn(sh, 1)};
+    CopyLookup lookup;
     bool all = true;
     for (int32_t g = 0; g < 2 && all; g++) {
-      all = models::MaterialCount(model, shape, g) == 0 ||
-            GatherModelShapeDraws(calls, record_frame, model, shape, g, c76, view, ours[g]);
+      all = counts[g] == 0 || GatherModelShapeDraws(calls, record_frame, model, shape, at, g,
+                                                    c76, view, lookup, ours[g]);
     }
     if (all) {
-      vector_library::Mat4 copy, product;
-      matrix_math::Copy(copy, MatrixAt(world));
-      matrix_math::Multiply(product, copy, MatrixAt(view_projection));
-      float depth_bits[16];
-      static_assert(sizeof(product) == sizeof(depth_bits));
-      std::memcpy(depth_bits, &product, sizeof(depth_bits));
-      const double depth = double(depth_bits[14]);
+      const double depth = SortDepth(mx);
       struct Group {
         int32_t group;
         uint32_t key;
@@ -1823,7 +2307,7 @@ SceneryDraw ModelDrawShapeGroups(const DrawCalls& calls, uint32_t frame, uint32_
       draw.queued = false;
       draw.r3 = 0;
       for (const Group& g : groups) {
-        if (models::MaterialCount(model, shape, g.group) == 0 || ours[g.group].empty()) {
+        if (counts[g.group] == 0 || ours[g.group].empty()) {
           continue;
         }
         const uint32_t our_list = draws::course_draws::RecordList(ours[g.group]);
@@ -1866,12 +2350,13 @@ std::optional<SceneryDraw> ModelDrawShape(const DrawCalls& calls, uint32_t frame
     draw.r3 = model;
     return draw;
   }
-  if ((IsShapeVisible(model, view_projection, world, shape, frame - 96) & 0xFF) == 0) {
+  const uint32_t shapes = ModelWords(model).shapes();
+  if ((ShapeVisibleWith(shapes, shape, MatricesFor(world, view_projection)) & 0xFF) == 0) {
     draw.r3 = 0;
     return draw;
   }
-  return ModelDrawShapeGroups(calls, frame, model, view_projection, world, shape, c76, range,
-                              "Model::DrawShape");
+  return ModelDrawShapeGroups(calls, frame, model, shapes, view_projection, world, shape, c76,
+                              range, "Model::DrawShape");
 }
 
 // --- The accessories' shapes (accessories.md) ---
@@ -1882,13 +2367,15 @@ SceneryDraw AccessoryDrawShape(const DrawCalls& calls, uint32_t frame, uint32_t 
   // The two keys raised by the shape's +436 (each at most 682, compared
   // unsigned), put back after its groups.
   const uint32_t key0 = G::group0_key(), key1 = G::group1_key();
-  const uint32_t raise = guest::LoadU32(ShapeAt(accessory, shape) + 436);
+  const uint32_t shapes = ModelWords(accessory).shapes();
+  const uint32_t raise = guest::LoadU32(ShapeIn(shapes, shape) + 436);
   G::set_group0_key(std::min(raise + key0, 682u));
   G::set_group1_key(std::min(raise + key1, 682u));
   // Model::RecordShape(accessory, shape, group, 1, 0, 0) for each group:
   // no c76, no range; no header or visibility test (the original has none).
-  const SceneryDraw draw = ModelDrawShapeGroups(calls, frame, accessory, view_projection,
-                                                world, shape, 0, 0, "Accessory::DrawShape");
+  const SceneryDraw draw = ModelDrawShapeGroups(calls, frame, accessory, shapes,
+                                                view_projection, world, shape, 0, 0,
+                                                "Accessory::DrawShape");
   G::set_group0_key(key0);
   G::set_group1_key(key1);
   return draw;
@@ -2044,9 +2531,8 @@ std::optional<PartMaterial> PartMaterialInfo(uint32_t model, uint32_t record) {
   return m;
 }
 
-std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group) {
-  ModelWords words(model);
-  const PlainShape sh(ShapeIn(words.shapes(), shape));
+namespace {
+std::optional<PartShape> PartShapeOf(const PlainShape& sh, int32_t group) {
   PartShape out;
   out.skinned = sh.skinned() == 1;
   out.types[0] = sh.stream0_type();
@@ -2072,12 +2558,31 @@ std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t g
   out.count = CountIn(sh, group);
   return out;
 }
+}  // namespace
 
-PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
+std::optional<PartShape> PartShapeInfo(uint32_t model, uint32_t shape, int32_t group) {
+  ModelWords words(model);
+  return PartShapeOf(PlainShape(ShapeIn(words.shapes(), shape)), group);
+}
+
+bool PartShapeInfos(uint32_t model, uint32_t shape, PartShape out[2]) {
+  ModelWords words(model);
+  const PlainShape sh(ShapeIn(words.shapes(), shape));
+  const auto first = PartShapeOf(sh, 0);
+  if (!first) {
+    return false;
+  }
+  out[0] = *first;
+  out[1] = *first;
+  out[1].first = FirstIn(sh, 1);
+  out[1].count = CountIn(sh, 1);
+  return true;
+}
+
+namespace {
+PartMaterialState MaterialStateOf(ModelWords& words, const PlainRecord& rec) {
   // As ModelRecordMaterialsChecked records them (its words, in the same
   // steps).
-  ModelWords words(model);
-  const PlainRecord rec(record);
   PartMaterialState out;
   rec.Words(0, 4, out.c13);
   uint32_t f[4];
@@ -2125,9 +2630,8 @@ PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
   return out;
 }
 
-void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
-  ModelWords words(model);
-  const PlainRecord rec(record);
+void MaterialOffsets(ModelWords& words, const PlainRecord& rec, uint32_t* offsets,
+                     uint32_t* thirds) {
   const uint32_t textures = std::min(std::max(int32_t(rec.texture_count()), 0), 4);
   for (uint32_t k = 0; k < 4; k++) {
     offsets[2 * k] = offsets[2 * k + 1] = 0;
@@ -2136,6 +2640,26 @@ void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uin
       MaterialColor(rec, words.float4_values(), k, &offsets[2 * k], thirds[k]);
     }
   }
+}
+}  // namespace
+
+PartMaterialState PartMaterialStateOf(uint32_t model, uint32_t record) {
+  ModelWords words(model);
+  return MaterialStateOf(words, PlainRecord(record));
+}
+
+void PartMaterialOffsets(uint32_t model, uint32_t record, uint32_t* offsets, uint32_t* thirds) {
+  ModelWords words(model);
+  MaterialOffsets(words, PlainRecord(record), offsets, thirds);
+}
+
+void PartMaterialStateAndOffsets(uint32_t model, uint32_t record, PartMaterialState& state,
+                                 uint32_t offsets[8]) {
+  ModelWords words(model);
+  const PlainRecord rec(record);
+  state = MaterialStateOf(words, rec);
+  uint32_t thirds[4];
+  MaterialOffsets(words, rec, offsets, thirds);
 }
 
 uint32_t RecordSceneListMarker(uint32_t our_list) {
@@ -2314,6 +2838,59 @@ void SceneLightsValues(float out[252]) {
   }
 }
 
+const float* SceneLightsValuesCached() {
+  // Every guest range SceneLightsValues reads (keep in step with it).
+  struct Source {
+    uint32_t address, size;
+  };
+  const Source sources[] = {
+      {G::view_address(), 64},
+      {G::camera_position_address(), 16},
+      {G::light_directions_address(), 48},
+      {G::headlight_eyes_address(), 128},
+      {G::headlight_shapes_address(), 128},
+      {G::headlight_directions_address(), 128},
+      {G::headlight_extras_address(), 128},
+      {G::projector_origin_address(), 12},
+      {G::one_address(), 4},
+      {G::projector_rows_a_address(), 48},
+      {G::projector_rows_b_address(), 48},
+      {G::headlight_colors_a_address(), 128},
+      {G::headlight_colors_b_address(), 128},
+  };
+  constexpr size_t kBytes = 64 + 16 + 48 + 4 * 128 + 12 + 4 + 48 + 48 + 2 * 128;
+  static float values[252];
+  static uint8_t saved[kBytes];
+  static bool valid = false;
+  const uint8_t* at[std::size(sources)];
+  bool same = valid;
+  size_t offset = 0;
+  for (size_t i = 0; i < std::size(sources); i++) {
+    at[i] = guest::PlainRange(sources[i].address, sources[i].size);
+    if (!at[i]) {
+      // Not plain memory (none in play): computed every time.
+      valid = false;
+      SceneLightsValues(values);
+      return values;
+    }
+    if (same && std::memcmp(saved + offset, at[i], sources[i].size) != 0) {
+      same = false;
+    }
+    offset += sources[i].size;
+  }
+  if (same) {
+    return values;
+  }
+  offset = 0;
+  for (size_t i = 0; i < std::size(sources); i++) {
+    std::memcpy(saved + offset, at[i], sources[i].size);
+    offset += sources[i].size;
+  }
+  valid = true;
+  SceneLightsValues(values);
+  return values;
+}
+
 namespace {
 // The textures the last car material set (PartMaterialDraws), for a material
 // that sets none (a shared pair other than 1000-1004).
@@ -2324,15 +2901,14 @@ struct PartTexturesLeft {
 PartTexturesLeft g_part_textures_left;
 }  // namespace
 
-std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& calls,
-                                                               uint32_t frame, uint32_t model,
-                                                               uint32_t shape, int32_t group) {
+bool PartMaterialDraws(const DrawCalls& calls, uint32_t frame, uint32_t model, uint32_t shape,
+                       int32_t group, std::vector<PartMaterialDraw>& out) {
+  out.clear();
   ModelWords words(model);
   const PlainShape sh(ShapeIn(words.shapes(), shape));
   const int32_t count = CountIn(sh, group);
-  std::vector<PartMaterialDraw> out;
   if (count <= 0) {
-    return out;
+    return true;
   }
   ProviderSlots slots(calls, frame, [] {});
   uint32_t material = FirstIn(sh, group);
@@ -2343,7 +2919,7 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
     d.info = *PartMaterialInfo(model, material);
     const int32_t textures = int32_t(rec.texture_count());
     if (textures > 4) {
-      return std::nullopt;
+      return false;
     }
     // The textures as RecordMaterialTextures sets them (stages 0-3).
     auto provider = [&](uint32_t k, uint32_t lr) {
@@ -2439,7 +3015,7 @@ std::optional<std::vector<PartMaterialDraw>> PartMaterialDraws(const DrawCalls& 
       d.environment = texture;
     }
   }
-  return out;
+  return true;
 }
 
 }  // namespace scenery_lists

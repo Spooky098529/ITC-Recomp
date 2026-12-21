@@ -70,6 +70,9 @@ uint32_t CurrentPass();
 // world) is the course's in that pass; others (the minimap's top view) have
 // no blocks of ours.
 bool MatchesCurrent(uint32_t view_projection);
+// The same for a view-projection's 16 words already read (as
+// guest::LoadWords gives them).
+bool MatchesCurrentWords(const uint32_t view_projection[16]);
 
 // A pass block for a draw that isn't a course pass's own (another
 // view-projection: the minimap's top view; a world other than the identity:

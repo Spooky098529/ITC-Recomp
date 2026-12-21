@@ -96,6 +96,13 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
 - **The Vulkan backend doesn't check for BC texture support.** It uses BC
   formats without checking the `textureCompressionBC` feature, so a GPU
   without it would fail with no clear message ([old-hardware.md](old-hardware.md)).
+- **Animated signs show purple and black vertical stripes on the Vista
+  test PC** (compat build, D3D11 at feature level 11_0, a Radeon HD 5700,
+  2026-12-21). The same signs draw right here under Wine. Not the kept
+  course draws: the same with `--course_kept_draws=false`. The logs have no
+  errors and no unsupported textures. Next: check an older build there
+  (before 2026-12-20's less-cpu-2 work) to see whether it's new, then log
+  those signs' textures (format, size, upload) on that PC.
 - Other renderer limits: [renderer.md](renderer.md), [textures.md](textures.md).
 
 ## Tools

@@ -88,7 +88,11 @@ A frame's packet holds:
   game's D3D sampler states). A list can hold **pass ops**
   (`PassOp`, built by `draws/frame/`) in place of draws. Pass ops set
   targets, clears, viewports, scissors, resolves, predicated tiling and the
-  movie frame.
+  movie frame. `AddDraw` gives a new draw to fill in place (the cars build
+  theirs this way; `Add` copies one in). A packet keeps its lists' and
+  chunks' vectors when it's cleared (`Packet::spare_lists`,
+  `spare_chunks`), and `OpenList` and `NewChunk` take them again, so a
+  warmed-up packet allocates nothing a list.
 - **Chunks and places.** `NewChunk({lists})`, or `OpenChunk`, `ChunkAdd`
   and `CloseChunk` for chunks the game keeps open while recording (the
   post effects and the scene target), return a chunk number that the
@@ -219,6 +223,63 @@ no depth pre-pass, because its color draws write depth.
 Each group's or shape's list is wrapped in a chunk and handed to the
 render queue at the group key where the game's entry would have gone.
 
+### Per shape on the main thread (`model_draws.cpp`)
+
+`SceneryDrawShape` (and the Model paths, `ModelDrawShape`,
+`ModelDrawShapeGroups`) take the world and view-projection from
+`MatricesFor`, which keeps the last pair by their words with their
+product: a course pass's shapes share the identity world and the pass's
+view-projection, so the pass makes one product, which gives the
+visibility test's columns (`ShapeVisibleWith`), the loose view's product
+and the sort depth. The model's +28 and +40 and the shape's material
+counts are read once a shape, and the shape's copy is looked up once
+(`CopyLookup`) by its first group with materials.
+`scenery_batches::Find` and `CopyOf` keep their answers on the main
+thread until a model is built or released (`g_generation`), without the
+batches' lock. The draws are built in place (`course_draws::Make` fills
+a `Draw` it's given) in kept vectors (`ScratchDraws`), and `RecordList`
+adds a group's list with one `draws::AddDraws`.
+
+### Kept draws (`model_draws.cpp`, `KeptShape`)
+
+A course pass's own shape (no loose view, no draw hook, its copy a
+plan's) has both groups' finished `Draw`s made once, at its first draw
+through `GatherShapeDraws` and `Make` as above, and kept by shape, pair
+offset and c76 address (`g_kept`). Later passes don't read the records,
+the float4 table, the shaders, the blend table or the texture provider
+again; they patch only what the game changes once a course is loaded,
+which was measured by logging every input of every course draw against
+its first draw over attract races on three courses (2026-12-21):
+
+- the pass's blocks (`blocks[0]` and `[2]`, `course_frame::Current`);
+- animated textures: the animation set's current frame through the
+  provider's host copy (`AnimationCurrentFrame`, `Provider::GetXprTexture`);
+- lone materials' float4 entries: textures 0 and 1's scrolled offsets
+  (the material block's TexOffsetVS) and the textures' third floats
+  (pixel c67);
+- merged groups whose members have float4 entries: `CheckGroups` each
+  pass, as before (their offsets are in the vertices).
+
+Each draw's material block bytes are kept with it and sent through
+`course_draws::SendMaterial` when they differ from what the block was
+last sent, as `Make` sends them. Records, c13, c76, the pixel words,
+blends, shaders, sampler states and meshes never changed between loads.
+The kept draws are dropped when any model is built or released
+(`scenery_batches::Generation`, about every 2 s in a race as the areas
+stream; a provider's answers can change then, as an area's textures are
+given back), when their plan is dropped (`Plan::dropped`), when a
+segment's groups are made again (`Groups::generation`), or when the
+model's words they were made from (vtable, +24, +48, +320, +432, +436)
+differ. About 98% of course shapes in a race are drawn from kept draws.
+`--course_kept_draws=false` makes every shape the old way;
+`--course_kept_draws_check` makes each kept shape the old way too and
+compares ([testing.md](testing.md)).
+
+`course_meshes::Queue` runs once per shape copy: at load on the loader
+thread, or when `OwnCopyOf` makes a copy. `Flush` runs per course draw
+(through `GroupMesh` and `MaterialMesh`) and at the hand-over; with
+nothing queued it's one atomic load, without the lock.
+
 ### Texture arrays (`native/texture_layers.*`, `native/layer_arrays.*`)
 
 A **class** is a 2D texture's fetch words without its addresses: format,
@@ -317,7 +378,12 @@ Every `Model::Draw` for a car part (`car_draw/car_draw.cpp`, and
 lists when **every** material in its groups has a program of ours
 (`PartReady`). The part's shape becomes a mesh of ours in `car.h`'s layout
 (160 bytes a vertex, every element widened to four floats). The mesh is
-made once and kept while its streams and materials stay the same.
+made once and kept while its streams and materials stay the same; a shape
+that isn't skinned is checked once a packet, and its other passes take it
+unchecked (`PartMesh::checked_serial`). Each material keeps its program
+(`PartMaterialMesh::program`), looked up again only when its shader objects
+or their microcode words change, and `PartReady` hands its mesh to the
+`RecordPart*` calls of the same draw.
 Skinned shapes are rebuilt from their morph output as a frame mesh, once
 a frame for each distinct result: a draw whose input bytes match one
 already converted this packet (an XXH3 hash of the streams, the morph's
@@ -340,12 +406,21 @@ shader's hash. Blocks:
 - 0, the scene: lights, plus the shadow matrix, shadow map size and
   `UseProjTex`, resolved at the hand-over from what the queue's chunks
   leave at the key.
-- 1, the object: matrices.
+- 1, the object: matrices. The shaders declare 16 parts' worth (128
+  slots), but every vertex carries part 0, so only part 0's 8 slots (128
+  bytes) are sent (`object::kSentSlots`).
 - 3, the material.
+
+The scene block is made at the hand-over once for each distinct pair of
+lights and key (the frame's lists share a few lights sets,
+`g_lights_sets`). The lights come from `SceneLightsValuesCached`, computed
+again only when the guest bytes they're read from change.
 
 Blocks are pooled by their bytes, so a draw whose bytes a block already
 holds takes that block and nothing is re-sent when the frame's order
-shifts. Textures are always the game's own (`kGameTexture`): stages 0-3
+shifts. The pool checks the block its last take gave before hashing (a
+part's group and depth lists share an object block), and its hash table is
+flat (`base::FlatMap`, rebuilt when blocks are freed). Textures are always the game's own (`kGameTexture`): stages 0-3
 from the material, 6 the environment, 7 the shadow map (filled at the
 hand-over). Cars don't use the layer arrays.
 
@@ -479,6 +554,8 @@ All three are in `itc.toml` (see [settings.md](settings.md)).
 | `--scene_post_draws_skip=<kinds>` | "" | Post kinds (numbers, comma-separated, or `all`) left out |
 | `--scene_shadows_log` | false | Shadow passes' draws logged every 300 frames |
 | `--scene_test_draw` | false | A moving colored quad in the main view through our path |
+| `--course_kept_draws` | true | Course shapes drawn from their kept draws, patched per pass (off: made from the game's records every pass) |
+| `--course_kept_draws_check` | false | Each kept course shape also made the old way and compared; mismatches logged as errors |
 | `--scenery_batches_main` | true | Merging for the main passes (off: every material alone) |
 | `--scenery_batches_offset_pairs` | true | Merging for the +28 passes |
 

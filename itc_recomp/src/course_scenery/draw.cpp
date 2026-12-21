@@ -17,6 +17,8 @@
 
 #include "base/flags.h"
 #include "draws/course_frame.h"
+#include "frame_pacing/sim_step.h"
+#include "frame_pacing/time_step.h"
 #include "base/log.h"
 #include "game_data/data_file.h"
 #include "matrix_math/matrix_math.h"
@@ -35,6 +37,10 @@
 #include <utility>
 
 ITC_FLAG_DECLARE(bool, scenery_batches_main);
+ITC_FLAG_DECLARE(bool, delta_time);
+ITC_FLAG_BOOL(delta_model_animations, true, "ITC",
+              "With --delta_time: advance the course's model animations (scrolling sign "
+              "textures) by the pass's simulated time, not one tick a pass");
 
 namespace course_scenery {
 
@@ -164,6 +170,14 @@ void Draw(const scenery_lists::DrawCalls& draws,
   if ((~m.mask() & 0x4000) != 0) {
     steps.advance(f, set);
     FlushOff();
+    // Model::Animate samples and advances each model's tracks by one, a
+    // tick's worth at 30 fps. With --delta_time every pass draws, so they
+    // advance by the pass's simulated time in ticks instead (the signs'
+    // scrolling textures ran ~5x fast at 144 fps; 0 on a render-only pass
+    // outside a race, a tick on its logic pass).
+    const bool by_delta = ITC_FLAG(delta_time) && ITC_FLAG(delta_model_animations);
+    const double step =
+        frame_pacing::SimStep_PassDelta() * double(frame_pacing::kTicksPerSecond);
     for (uint32_t a = 0; a < m.visible_count(); a++) {
       const VisibleArea area = area_at(a);
       if (area.model_count() == 0) {
@@ -173,7 +187,11 @@ void Draw(const scenery_lists::DrawCalls& draws,
         const uint32_t model =
             schema::AreaModel(Load(area.models_address() + 4 * n)).model().address;
         if (steps.native_model_animation) {
-          model_animation::ModelAnimate(model);
+          if (by_delta) {
+            model_animation::ModelAnimate(model, step);
+          } else {
+            model_animation::ModelAnimate(model);
+          }
         } else {
           guest_call(kModelAnimate, {model}, 0x820F60F4);
         }

@@ -262,6 +262,15 @@ bool MatchesCurrent(uint32_t view_projection) {
   return std::memcmp(m, &g_passes[g_current].pass[pass_slots::kViewProjection], sizeof(m)) == 0;
 }
 
+bool MatchesCurrentWords(const uint32_t view_projection[16]) {
+  if (g_current >= kCameraPasses) {
+    return false;
+  }
+  static_assert(sizeof(Vec4) * 4 == 64);
+  return std::memcmp(view_projection, &g_passes[g_current].pass[pass_slots::kViewProjection],
+                     64) == 0;
+}
+
 const ProjectionTexture* ProjectionTextures(uint32_t camera_pass) {
   static const ProjectionTexture kNone[kProjectionSamplers] = {};
   return camera_pass < kCameraPasses ? g_passes[camera_pass].textures : kNone;

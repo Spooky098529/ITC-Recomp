@@ -4548,127 +4548,146 @@ lifted::Result ParticlesCRecord(uint64_t r1, uint64_t r13, schema::ParticlesCDat
     r9 = r8;
     r7 = frame + 66256;
     const PlainWindow camera_window(direction_at, 16);
-    lifted::ScalarFloatMode();
     const double scale = G::half();
     const double one = G::one();
     const double zero = G::zero();
     const uint32_t zero_word = std::bit_cast<uint32_t>(float(zero));
     const uint32_t one_word = std::bit_cast<uint32_t>(float(one));
     schema::ParticlesCEntryData* entries = ParticlesCEntries(c);
-    uint32_t index = c->oldest;
-    for (;;) {
-      schema::ParticlesCEntryData& e = entries[index];
-      if (e.shown != 0) {
-        r9 = camera + 464;
-        // The entry's axes facing the pass's camera: right = the camera's
-        // direction crossed with (0, 1, 0), up = right crossed with the
-        // direction, each sized by the entry's size; kept as they were when
-        // the direction is 0 long.
-        simde__m128 v0 = AsPs(camera_window.LoadV(direction_at));
-        lifted::VectorFloatMode();
-        simde__m128 v10 = Half();
-        simde__m128 v13 = Dot3(v0, v0);
-        simde__m128 v11 = RootOf(v13, v10);
-        lifted::ScalarFloatMode();
-        const double length = std::bit_cast<float>(WordOf(v11, 0));
-        if (!lifted::CompareFloat(length, zero).eq) {
-          lifted::VectorFloatMode();
-          v10 = Half();
-          lifted::ScalarFloatMode();
-          double size = e.size;
-          v13 = VectorOf(zero_word, one_word, zero_word, zero_word);
-          simde__m128 v12 = Perm135(v13);
-          v11 = Perm99(v13);
-          v13 = Perm99(v0);
-          v0 = Perm135(v0);
-          lifted::VectorFloatMode();
-          v13 = simde_mm_mul_ps(v13, v12);
-          v13 = NegMulSub(v0, v11, v13);
-          v0 = Dot3(v13, v13);
-          v11 = RootOf(v0, v10);
-          v10 = Half();
-          lifted::ScalarFloatMode();
-          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
-          const uint32_t right_scale = std::bit_cast<uint32_t>(float(size));
-          v0 = VectorOf(right_scale, right_scale, right_scale, zero_word);
-          lifted::VectorFloatMode();
-          v0 = simde_mm_mul_ps(v13, v0);
-          StoreHostVector(&e.right_x, v0);
-          v12 = Perm99(v0);
-          v13 = AsPs(camera_window.LoadV(direction_at));
-          v11 = Perm135(v0);
-          v0 = Perm135(v13);
-          v13 = Perm99(v13);
-          v0 = simde_mm_mul_ps(v12, v0);
-          v0 = NegMulSub(v11, v13, v0);
-          v12 = v0;
-          v0 = Dot3(v12, v12);
-          lifted::ScalarFloatMode();
-          size = e.size;
-          lifted::VectorFloatMode();
-          v11 = RootOf(v0, v10);
-          lifted::ScalarFloatMode();
-          size = double(float(size / double(std::bit_cast<float>(WordOf(v11, 0)))));
-          const uint32_t up_scale = std::bit_cast<uint32_t>(float(size));
-          v0 = VectorOf(up_scale, up_scale, up_scale, zero_word);
-          lifted::VectorFloatMode();
-          v0 = simde_mm_mul_ps(v12, v0);
-          StoreHostVector(&e.up_x, v0);
+    // The original switches between the vector mode (flush to zero) and the
+    // scalar mode (denormals kept) several times per entry, each switch an
+    // MXCSR read and write (about 40% of this function on the compat build).
+    // Two passes instead: the axes, all vector work but two divisions, in
+    // the vector mode; then the quads, all scalar work, in the scalar mode.
+    // The results are the same bits: the camera's direction is the same for
+    // every entry, so its length and the right axis' unscaled form are
+    // worked out once; a division done in the vector mode (Quotient) gives
+    // the scalar mode's float but where the size is denormal or the quotient
+    // flushed to zero, and redoes those in the scalar mode.
+    const uint32_t csr = Fpscr::getcsr();
+    const uint32_t scalar_csr = csr & ~uint32_t(Fpscr::FlushMask);
+    const uint32_t vector_csr = csr | uint32_t(Fpscr::FlushMask);
+    // The shown entries, in the original's order, the first 500.
+    uint16_t shown[500];
+    {
+      simde__m128 dir = AsPs(camera_window.LoadV(direction_at));
+      vector_library::PinInMode(dir);
+      Fpscr::setcsr(vector_csr);
+      asm volatile("" ::: "memory");
+      vector_library::PinInMode(dir);
+      // size / root as the scalar mode's float (its bits), from the vector
+      // mode. root is a vector result (never denormal there); the vector
+      // mode reads a denormal size as 0 and flushes a denormal quotient, so
+      // those take the scalar mode (rare: a quotient that isn't 0 is the
+      // same in both modes).
+      auto quotient = [&](float size, float root) -> uint32_t {
+        float q = float(double(size) / double(root));
+        const uint32_t size_bits = std::bit_cast<uint32_t>(size) & 0x7FFFFFFFu;
+        const uint32_t q_bits = std::bit_cast<uint32_t>(q) & 0x7FFFFFFFu;
+        const bool denormal_size = size_bits != 0 && size_bits < 0x00800000u;
+        if (denormal_size || (q_bits == 0 && size_bits != 0)) [[unlikely]] {
+          vector_library::PinInMode(size, root);
+          Fpscr::setcsr(scalar_csr);
+          vector_library::PinInMode(size, root);
+          q = float(double(size) / double(root));
+          vector_library::PinInMode(q);
+          Fpscr::setcsr(vector_csr);
         }
-        // The quad: corners position - right - up, position + right - up,
-        // then those two plus up (right and up times the game's 0.5 where
-        // the original scales them, up whole in the last two), w 1.0, in the list.
-        lifted::ScalarFloatMode();
-        drawn++;
-        const double rx = float(double(e.right_x) * scale);
-        const double ry = float(double(e.right_y) * scale);
-        const double rz = float(double(e.right_z) * scale);
-        const double ux = e.up_x, uy = e.up_y, uz = e.up_z;
-        const double usx = float(ux * scale);
-        const double usy = float(uy * scale);
-        const double usz = float(uz * scale);
-        const double px = e.position_x, py = e.position_y, pz = e.position_z;
-        const double c0x = float(double(float(px - rx)) - usx);
-        const double c0y = float(double(float(py - ry)) - usy);
-        const double c0z = float(double(float(pz - rz)) - usz);
-        const double plus_z = float(pz + rz);
-        const double c1x = float(double(float(px + rx)) - usx);
-        const double c1y = float(double(float(py + ry)) - usy);
-        const double c1z = float(plus_z - usz);
-        f1 = plus_z;
-        const uint32_t corners = list + 80 + 64 * (drawn - 1);
-        const double quad[4][3] = {{c0x, c0y, c0z},
-                                   {c1x, c1y, c1z},
-                                   {float(c0x + ux), float(c0y + uy), float(c0z + uz)},
-                                   {float(ux + c1x), float(uy + c1y), float(uz + c1z)}};
-        for (uint32_t k = 0; k < 4; k++) {
-          stack.SetF(corners + 16 * k + 0, quad[k][0]);
-          stack.SetF(corners + 16 * k + 4, quad[k][1]);
-          stack.SetF(corners + 16 * k + 8, quad[k][2]);
-          stack.SetF(corners + 16 * k + 12, one);
+        return std::bit_cast<uint32_t>(q);
+      };
+      // The direction's length (0: the axes are kept as they were), and the
+      // right axis before its sizing: the direction crossed with (0, 1, 0)
+      // and that one's length.
+      const simde__m128 half = Half();
+      const simde__m128 length_v = RootOf(Dot3(dir, dir), half);
+      const double length = std::bit_cast<float>(WordOf(length_v, 0));
+      const bool facing = !lifted::CompareFloat(length, zero).eq;
+      const simde__m128 y_axis = VectorOf(zero_word, one_word, zero_word, zero_word);
+      const simde__m128 right_unit =
+          NegMulSub(Perm135(dir), Perm99(y_axis), simde_mm_mul_ps(Perm99(dir), Perm135(y_axis)));
+      const float right_length = std::bit_cast<float>(WordOf(RootOf(Dot3(right_unit, right_unit), half), 0));
+      const simde__m128 dir_135 = Perm135(dir);
+      const simde__m128 dir_99 = Perm99(dir);
+      uint32_t index = c->oldest;
+      for (;;) {
+        schema::ParticlesCEntryData& e = entries[index];
+        if (e.shown != 0) {
+          // The entry's axes facing the pass's camera: right = the camera's
+          // direction crossed with (0, 1, 0), up = right crossed with the
+          // direction, each sized by the entry's size.
+          if (facing) {
+            const uint32_t right_scale = quotient(e.size, right_length);
+            const simde__m128 right =
+                simde_mm_mul_ps(right_unit, VectorOf(right_scale, right_scale, right_scale, zero_word));
+            StoreHostVector(&e.right_x, right);
+            const simde__m128 up_unit =
+                NegMulSub(Perm135(right), dir_99, simde_mm_mul_ps(Perm99(right), dir_135));
+            const float up_length = std::bit_cast<float>(WordOf(RootOf(Dot3(up_unit, up_unit), half), 0));
+            const uint32_t up_scale = quotient(e.size, up_length);
+            StoreHostVector(&e.up_x,
+                            simde_mm_mul_ps(up_unit, VectorOf(up_scale, up_scale, up_scale, zero_word)));
+          }
+          shown[drawn++] = uint16_t(index);
+          r7 += 4;
+          r9 = e.alpha_int;
+          if (drawn > 499) {
+            break;
+          }
         }
-        // The color (red, green, blue, alpha_int) at each corner.
-        const uint32_t colors = list + 32080 + 64 * (drawn - 1);
-        for (uint32_t k = 0; k < 4; k++) {
-          stack.SetU32(colors + 16 * k + 0, e.red);
-          stack.SetU32(colors + 16 * k + 4, e.green);
-          stack.SetU32(colors + 16 * k + 8, e.blue);
-          stack.SetU32(colors + 16 * k + 12, e.alpha_int);
-        }
-        r9 = e.alpha_int;
-        stack.SetU32(list + 64080 + 4 * (drawn - 1), 4);
-        stack.SetU32(list + 66080 + 4 * (drawn - 1), 0);
-        r7 += 4;
-        if (drawn > 499) {
+        // The next entry, wrapping after the capacity's last.
+        index = index == c->capacity - 1 ? 0 : index + 1;
+        r6++;
+        if (!(int32_t(r6) < int32_t(c->count))) {
           break;
         }
       }
-      // The next entry, wrapping after the capacity's last.
-      index = index == c->capacity - 1 ? 0 : index + 1;
-      r6++;
-      if (!(int32_t(r6) < int32_t(c->count))) {
-        break;
+      // The axes' stores before the mode changes back.
+      asm volatile("" ::: "memory");
+      Fpscr::setcsr(scalar_csr);
+      asm volatile("" ::: "memory");
+    }
+    for (uint32_t i = 0; i < drawn; i++) {
+      const schema::ParticlesCEntryData& e = entries[shown[i]];
+      // The quad: corners position - right - up, position + right - up,
+      // then those two plus up (right and up times the game's 0.5 where
+      // the original scales them, up whole in the last two), w 1.0, in the list.
+      const double rx = float(double(e.right_x) * scale);
+      const double ry = float(double(e.right_y) * scale);
+      const double rz = float(double(e.right_z) * scale);
+      const double ux = e.up_x, uy = e.up_y, uz = e.up_z;
+      const double usx = float(ux * scale);
+      const double usy = float(uy * scale);
+      const double usz = float(uz * scale);
+      const double px = e.position_x, py = e.position_y, pz = e.position_z;
+      const double c0x = float(double(float(px - rx)) - usx);
+      const double c0y = float(double(float(py - ry)) - usy);
+      const double c0z = float(double(float(pz - rz)) - usz);
+      const double plus_z = float(pz + rz);
+      const double c1x = float(double(float(px + rx)) - usx);
+      const double c1y = float(double(float(py + ry)) - usy);
+      const double c1z = float(plus_z - usz);
+      f1 = plus_z;
+      const uint32_t corners = list + 80 + 64 * i;
+      const double quad[4][3] = {{c0x, c0y, c0z},
+                                 {c1x, c1y, c1z},
+                                 {float(c0x + ux), float(c0y + uy), float(c0z + uz)},
+                                 {float(ux + c1x), float(uy + c1y), float(uz + c1z)}};
+      for (uint32_t k = 0; k < 4; k++) {
+        stack.SetF(corners + 16 * k + 0, quad[k][0]);
+        stack.SetF(corners + 16 * k + 4, quad[k][1]);
+        stack.SetF(corners + 16 * k + 8, quad[k][2]);
+        stack.SetF(corners + 16 * k + 12, one);
       }
+      // The color (red, green, blue, alpha_int) at each corner.
+      const uint32_t colors = list + 32080 + 64 * i;
+      for (uint32_t k = 0; k < 4; k++) {
+        stack.SetU32(colors + 16 * k + 0, e.red);
+        stack.SetU32(colors + 16 * k + 4, e.green);
+        stack.SetU32(colors + 16 * k + 8, e.blue);
+        stack.SetU32(colors + 16 * k + 12, e.alpha_int);
+      }
+      stack.SetU32(list + 64080 + 4 * i, 4);
+      stack.SetU32(list + 66080 + 4 * i, 0);
     }
   }
   // The list's count, then the layer (Overlay::LayerFor, sub_82126630) and

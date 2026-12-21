@@ -25,6 +25,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -68,6 +69,9 @@ struct Group {
 struct Groups {
   ~Groups();  // its blocks freed (FreeLater) and its textures released
   bool made = false;
+  // A new number each time they're made or reset (NextGroupsGeneration):
+  // kept draws made from them check it.
+  uint32_t generation = 0;
   std::vector<Group> groups;
   std::vector<int32_t> group_of;  // by material: its group, else -1
   // By material: its c9-c12 x and y (the words its vertices hold) and the
@@ -146,6 +150,9 @@ struct Plan {
   uint32_t vertex_data = 0;   // the model's +20, +40 and +412 when the plan was made
   uint32_t shapes_address = 0;
   uint32_t shape_count = 0;
+  // Set when the plan is dropped (the model released or built again): what
+  // was kept from it (the course's kept draws) is made again.
+  std::shared_ptr<std::atomic<bool>> dropped = std::make_shared<std::atomic<bool>>(false);
 };
 
 // A material record's triangles (their vertices' numbers, three a
@@ -157,7 +164,8 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
 // data is read here; given back after: native/model_pages.h).
 void Build(uint32_t model);
 // The copy of the shape at `shape_address`, or null (none: drawn from its
-// own buffers); the plan holding it kept by the returned pointer.
+// own buffers); the plan holding it kept by the returned pointer. Main
+// thread (answers kept there until a model is built or released).
 std::shared_ptr<const Plan> CopyOf(uint32_t shape_address, const ShapeCopy** copy);
 // After Build: the shadow passes' meshes read, then the model's data block
 // given back to the system (native/model_pages.h; the copied shapes' copies
@@ -195,7 +203,8 @@ std::optional<draws::course_meshes::Range> MaterialMesh(const ShapeCopy& copy, u
 const ShapeCopy* OwnCopyOf(uint32_t model, uint32_t shape);
 // The groups dropped (their blocks freed), to be made again.
 void ResetGroups(Groups& groups);
-// The model's plan, or null (none). Main thread.
+// The model's plan, or null (none). Main thread (the plan kept there until
+// a model is built or released; the model's words checked every call).
 std::shared_ptr<const Plan> Find(uint32_t model);
 // Before Model::Load on a course model: a plan still kept for it (the
 // model loaded again without Model::Release) dropped.
@@ -204,5 +213,10 @@ void BeforeLoad(uint32_t model);
 // dropped; ReleaseNodes is the pending frees it adds.
 void Release(uint32_t model);
 uint32_t ReleaseNodes(uint32_t model);
+// Bumped whenever a model's plan is built or released (main thread reads
+// it to drop what it keeps by plan).
+uint32_t Generation();
+// A new Groups::generation (main thread).
+uint32_t NextGroupsGeneration();
 
 }  // namespace scenery_batches

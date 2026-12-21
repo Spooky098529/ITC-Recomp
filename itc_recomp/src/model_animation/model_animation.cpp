@@ -405,12 +405,13 @@ uint32_t TrackSetAdvance32(uint32_t set, uint32_t index, double step) {
   return AdvanceTime(set, index, step, 32, 16);
 }
 
-uint32_t ModelAnimate(uint32_t model) {
+uint32_t ModelAnimate(uint32_t model) { return ModelAnimate(model, Lfs(kOne)); }
+
+uint32_t ModelAnimate(uint32_t model, double one) {
   ITC_NATIVE_RUNNING("sub_82594B60 Model::Animate");
   const schema::Model m(model);
   const uint32_t float4s = m.track_set_float4_address();
   uint32_t count = TrackSetCount(float4s);
-  const double one = Lfs(kOne);
   if (int32_t(count) > 0) {
     uint32_t i = 0;
     do {
