@@ -13,6 +13,7 @@ inline constexpr char k_sm3_scene_post_bright_pass_ps_0[] = R"hlsl(float4 _29_te
 float4 _136_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 in_color;
@@ -29,16 +30,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _29_texture_scales[binding >> 2][binding & 3];
+    float scale = _29_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -52,8 +46,7 @@ float4 reader_scaled(float4 texel, int binding)
 
 float4 tap0(float2 uv)
 {
-    int _79_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, int(0), _79_dummy_parameter)).xy);
+    float2 size = float2(texture_sizes[0].xy);
     float4 param = tex2D(tx0, uv + (0.00146484375f.xx / size));
     int param_1 = 0;
     return reader_scaled(param, param_1);
@@ -134,6 +127,7 @@ inline constexpr char k_sm3_scene_post_final_color_ps_0[] = R"hlsl(float4 _37_te
 float4 _337_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -148,16 +142,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _37_texture_scales[binding >> 2][binding & 3];
+    float scale = _37_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -259,8 +246,7 @@ float times(float a, float b)
 
 void frag_main()
 {
-    int _306_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, int(0), _306_dummy_parameter)).xy);
+    float2 size = float2(texture_sizes[0].xy);
     float4 param = tex2D(tx0, in_uv.xy + (0.00146484375f.xx / size));
     int param_1 = 0;
     float4 color = clamp(reader_scaled(param, param_1), 0.0f.xxxx, 1.0f.xxxx);
@@ -319,6 +305,7 @@ float4 _30_texture_scales[3] : register(c25);
 float4 _95_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -335,16 +322,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _30_texture_scales[binding >> 2][binding & 3];
+    float scale = _30_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -366,8 +346,7 @@ float4 tap(float2 uv, float2 rounding)
 void frag_main()
 {
     float2 _step = float2(0.0f, _95_slots[0].y);
-    int _107_dummy_parameter;
-    float2 rounding = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _107_dummy_parameter)).xy);
+    float2 rounding = 0.00146484375f.xx / float2(texture_sizes[0].xy);
     float2 uv = in_uv.xy;
     float2 param = uv;
     float2 param_1 = rounding;
@@ -400,6 +379,7 @@ float4 _30_texture_scales[3] : register(c25);
 float4 _95_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -416,16 +396,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _30_texture_scales[binding >> 2][binding & 3];
+    float scale = _30_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -447,8 +420,7 @@ float4 tap(float2 uv, float2 rounding)
 void frag_main()
 {
     float2 _step = float2(_95_slots[0].x, 0.0f);
-    int _107_dummy_parameter;
-    float2 rounding = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _107_dummy_parameter)).xy);
+    float2 rounding = 0.00146484375f.xx / float2(texture_sizes[0].xy);
     float2 uv = in_uv.xy;
     float2 param = uv;
     float2 param_1 = rounding;
@@ -481,6 +453,7 @@ float4 _30_texture_scales[3] : register(c25);
 float4 _95_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -497,16 +470,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _30_texture_scales[binding >> 2][binding & 3];
+    float scale = _30_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -528,8 +494,7 @@ float4 tap(float2 uv, float2 rounding)
 void frag_main()
 {
     float2 _step = float2(0.0f, _95_slots[0].y);
-    int _107_dummy_parameter;
-    float2 rounding = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _107_dummy_parameter)).xy);
+    float2 rounding = 0.00146484375f.xx / float2(texture_sizes[0].xy);
     float2 uv = in_uv.xy;
     float2 param = uv;
     float2 param_1 = rounding;
@@ -562,6 +527,7 @@ float4 _30_texture_scales[3] : register(c25);
 float4 _95_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -578,16 +544,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _30_texture_scales[binding >> 2][binding & 3];
+    float scale = _30_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -609,8 +568,7 @@ float4 tap(float2 uv, float2 rounding)
 void frag_main()
 {
     float2 _step = float2(_95_slots[0].x, 0.0f);
-    int _107_dummy_parameter;
-    float2 rounding = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _107_dummy_parameter)).xy);
+    float2 rounding = 0.00146484375f.xx / float2(texture_sizes[0].xy);
     float2 uv = in_uv.xy;
     float2 param = uv;
     float2 param_1 = rounding;
@@ -642,6 +600,7 @@ float4 _125_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
 sampler2D tx2 : register(s1);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 in_color;
@@ -658,16 +617,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _23_texture_scales[binding >> 2][binding & 3];
+    float scale = _23_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -682,10 +634,8 @@ float4 reader_scaled(float4 texel, int binding)
 void frag_main()
 {
     float2 uv = in_uv.xy;
-    int _81_dummy_parameter;
-    float2 r0 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _81_dummy_parameter)).xy);
-    int _94_dummy_parameter;
-    float2 r2 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx2, int(0), _94_dummy_parameter)).xy);
+    float2 r0 = 0.00146484375f.xx / float2(texture_sizes[0].xy);
+    float2 r2 = 0.00146484375f.xx / float2(texture_sizes[1].xy);
     float4 param = tex2D(tx0, uv + r0);
     int param_1 = 0;
     float3 glow = reader_scaled(param, param_1).xyz * in_color.xyz;
@@ -719,6 +669,7 @@ sampler2D tx0 : register(s0);
 sampler2D tx1 : register(s1);
 sampler2D tx2 : register(s2);
 sampler2D tx3 : register(s3);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 in_color;
@@ -735,16 +686,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _30_texture_scales[binding >> 2][binding & 3];
+    float scale = _30_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -774,14 +718,10 @@ float3 hold_brightest(float3 color, float limit)
 void frag_main()
 {
     float2 uv = in_uv.xy;
-    int _116_dummy_parameter;
-    float2 r0 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _116_dummy_parameter)).xy);
-    int _129_dummy_parameter;
-    float2 r1 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx1, int(0), _129_dummy_parameter)).xy);
-    int _141_dummy_parameter;
-    float2 r2 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx2, int(0), _141_dummy_parameter)).xy);
-    int _153_dummy_parameter;
-    float2 r3 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx3, int(0), _153_dummy_parameter)).xy);
+    float2 r0 = 0.00146484375f.xx / float2(texture_sizes[0].xy);
+    float2 r1 = 0.00146484375f.xx / float2(texture_sizes[1].xy);
+    float2 r2 = 0.00146484375f.xx / float2(texture_sizes[2].xy);
+    float2 r3 = 0.00146484375f.xx / float2(texture_sizes[3].xy);
     float4 param = tex2D(tx0, uv + r0);
     int param_1 = 0;
     float4 param_2 = tex2D(tx1, uv + r1);
@@ -815,6 +755,7 @@ float4 _65_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
 sampler2D tx1 : register(s1);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -829,16 +770,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _23_texture_scales[binding >> 2][binding & 3];
+    float scale = _23_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -854,10 +788,8 @@ void frag_main()
 {
     float4 blur = _65_slots[7];
     float2 uv = in_uv.xy;
-    int _91_dummy_parameter;
-    float2 r0 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx0, int(0), _91_dummy_parameter)).xy);
-    int _104_dummy_parameter;
-    float2 r1 = 0.00146484375f.xx / float2(int3(spvTextureSize(tx1, int(0), _104_dummy_parameter)).xy);
+    float2 r0 = 0.00146484375f.xx / float2(texture_sizes[0].xy);
+    float2 r1 = 0.00146484375f.xx / float2(texture_sizes[1].xy);
     float4 param = tex2D(tx1, uv + r1);
     int param_1 = 1;
     float2 stored = reader_scaled(param, param_1).xy;
@@ -898,6 +830,7 @@ inline constexpr char k_sm3_scene_post_rect_ps_0[] = R"hlsl(float4 _34_texture_s
 float4 _130_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 out_color;
 static float4 in_uv;
@@ -914,16 +847,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _34_texture_scales[binding >> 2][binding & 3];
+    float scale = _34_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -944,8 +870,7 @@ float4 fetch(float2 uv, float2 size)
 
 float4 sample_rect(float2 uv)
 {
-    int _103_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, int(0), _103_dummy_parameter)).xy);
+    float2 size = float2(texture_sizes[0].xy);
     float2 param = uv;
     float2 param_1 = size;
     return fetch(param, param_1);
@@ -1016,6 +941,7 @@ inline constexpr char k_sm3_scene_post_textured_color_ps_0[] = R"hlsl(float4 _23
 float4 _120_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -1032,16 +958,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _23_texture_scales[binding >> 2][binding & 3];
+    float scale = _23_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -1055,8 +974,7 @@ float4 reader_scaled(float4 texel, int binding)
 
 void frag_main()
 {
-    int _75_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, int(0), _75_dummy_parameter)).xy);
+    float2 size = float2(texture_sizes[0].xy);
     float4 param = tex2D(tx0, in_uv.xy + (0.00146484375f.xx / size));
     int param_1 = 0;
     float4 texel = reader_scaled(param, param_1);
@@ -1078,6 +996,7 @@ inline constexpr char k_sm3_scene_post_weighted_blur_ps_0[] = R"hlsl(float4 _23_
 float4 _101_slots[25] : register(c0);
 
 sampler2D tx0 : register(s0);
+float4 texture_sizes[4] : register(c28);
 
 static float4 in_uv;
 static float4 out_color;
@@ -1094,16 +1013,9 @@ struct SPIRV_Cross_Output
     float4 out_color : COLOR0;
 };
 
-int3 spvTextureSize(Texture2DArray<float4> Tex, int Level, out int Param)
-{
-    int3 ret;
-    Tex.GetDimensions(Level, ret.x, ret.y, ret.z, Param);
-    return ret;
-}
-
 float4 reader_scaled(float4 texel, int binding)
 {
-    float scale = _23_texture_scales[binding >> 2][binding & 3];
+    float scale = _23_texture_scales[binding / 4][binding % 4];
     if (scale > 0.0f)
     {
         return clamp(texel * scale, 0.0f.xxxx, 1.0f.xxxx);
@@ -1117,8 +1029,7 @@ float4 reader_scaled(float4 texel, int binding)
 
 void frag_main()
 {
-    int _75_dummy_parameter;
-    float2 size = float2(int3(spvTextureSize(tx0, int(0), _75_dummy_parameter)).xy);
+    float2 size = float2(texture_sizes[0].xy);
     float3 sum = 0.0f.xxx;
     for (int k = 0; k < 8; k++)
     {
