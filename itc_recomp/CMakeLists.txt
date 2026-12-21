@@ -1147,7 +1147,12 @@ if(WIN32)
     # elevation) is embedded as written by itcconfig.rc, with the linker's
     # own manifest off: lld-link's merge of the two broke trustInfo, and
     # Windows refused to start the program (docs/archived_docs/launcher.md).
-    add_executable(itcconfig WIN32 launcher/main_win32.cpp launcher/itcconfig.rc
+    if(ITC_WIN_X86)
+        set(ITC_LAUNCHER_RC launcher/itcconfig_x86.rc)  # x86, XP's trustInfo
+    else()
+        set(ITC_LAUNCHER_RC launcher/itcconfig.rc)
+    endif()
+    add_executable(itcconfig WIN32 launcher/main_win32.cpp ${ITC_LAUNCHER_RC}
         ${ITC_LAUNCHER_SOURCES})
     target_link_libraries(itcconfig PRIVATE SDL3::SDL3-static comctl32 shell32)
     # In the link libraries, not the link options: CMake's Windows-Clang rule

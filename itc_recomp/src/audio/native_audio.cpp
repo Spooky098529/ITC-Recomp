@@ -352,9 +352,15 @@ class ItcAudioSystem {
       return false;
     }
     const char* name = SDL_GetAudioDeviceName(SDL_GetAudioStreamDevice(stream));
-    ITC_LOG_INFO("native audio: endpoint '{}' ({}): {} ch, {} Hz; submitting {} ch",
-                 name ? name : "?", SDL_GetCurrentAudioDriver(), device_spec.channels,
-                 device_spec.freq, spec.channels);
+    // The device as opened (its sample format and buffer, as SDL hands them
+    // to the driver).
+    SDL_AudioSpec opened = device_spec;
+    int buffer_frames = 0;
+    SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &opened, &buffer_frames);
+    ITC_LOG_INFO("native audio: endpoint '{}' ({}): {} ch, {} Hz, {}, {} frames a buffer; "
+                 "submitting {} ch",
+                 name ? name : "?", SDL_GetCurrentAudioDriver(), opened.channels, opened.freq,
+                 SDL_GetAudioFormatName(opened.format), buffer_frames, spec.channels);
     *out_stream = stream;
     *out_channels = spec.channels;
     return true;
