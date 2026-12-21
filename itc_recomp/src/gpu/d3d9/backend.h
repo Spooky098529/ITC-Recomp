@@ -169,6 +169,7 @@ class Backend final : public gpu::Backend {
   struct Options {
     uint32_t frames_in_flight = 2;
     bool vsync = false;
+    bool eight_shadow_taps = false;  // the shadows' 16 taps cut to 8
   };
   explicit Backend(const Options& options);
   ~Backend() override;

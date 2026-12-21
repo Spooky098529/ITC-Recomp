@@ -353,8 +353,8 @@ draw 2.69 to 2.64 ms, about the size of the noise; it saves runtime calls
 on any CPU (each check is a few compares, about 300 bytes of state).
 
 **Pixel shader loops (done).** Unrolled where they fit in 512 slots, and
-the shadow taps skipped outside the light's view: 30-50% fewer instructions
-in the lit course and car shaders (`docs/d3d9-shaders.md`, "Loops").
+the shadow taps skipped outside the light's view, and the lights of the lit
+course and car shaders worked out at once: about 60% fewer instructions (`docs/d3d9-shaders.md`, "Loops").
 **Format filtering** is kept per image (`ImageObject::filterable`) rather
 than looked up for every texture of every draw.
 

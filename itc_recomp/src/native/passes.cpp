@@ -20,6 +20,7 @@
 #include "draws/draws.h"
 #include "draws/draw_order.h"
 #include "native/scene_draws.h"
+#include "native/scene_programs.h"
 #include "native/surface_classes.h"
 
 #include <algorithm>
@@ -51,8 +52,8 @@ ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
 ITC_FLAG_STRING(shadow_resolution, "default", "ITC",
                 "Resolution of the shadow maps and the ground shadows (native renderer): "
                 "default (the frame's resolution scale), or a scale of the game's sizes such as "
-                "0.5x, 1x (the Xbox 360's), 1.5x, 2x, 3x or 4x (any positive number); read at "
-                "start-up");
+                "0.5x, 1x (the Xbox 360's), 1.5x, 2x, 3x or 4x (any positive number); with "
+                "Direct3D 9, 0.75x is 1x with half the shadow samples; read at start-up");
 ITC_FLAG_STRING(reflection_resolution, "default", "ITC",
                 "Resolution of the car reflections and the rear-view mirror (native "
                 "renderer): default (the frame's resolution scale), or a scale of the game's "
@@ -95,6 +96,11 @@ float TargetScaleFlag(const char* name, const std::string& value) {
   return scale;
 }
 }  // namespace
+
+bool EightShadowTaps() {
+  return scene_programs::ShaderModel3() &&
+         TargetScaleFlag("shadow_resolution", ITC_FLAG(shadow_resolution)) == 0.75f;
+}
 
 void SetSurfaceClass(uint32_t surface, SurfaceClass surface_class) {
   std::lock_guard lock(g_surface_classes_mutex);
@@ -1099,6 +1105,11 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
                s.shown_extent.width, s.shown_extent.height);
   s.max_image_size = backend.MaxImageSize();
   s.shadow_scale = TargetScaleFlag("shadow_resolution", ITC_FLAG(shadow_resolution));
+  if (EightShadowTaps()) {
+    s.shadow_scale = 1.0f;
+    ITC_LOG_INFO("native renderer: shadow_resolution 0.75x with Direct3D 9: 1x, with 8 taps "
+                 "rather than 16");
+  }
   s.reflection_scale = TargetScaleFlag("reflection_resolution", ITC_FLAG(reflection_resolution));
   auto describe = [&](float scale) {
     return scale > 0.0f ? std::format("{}", scale) : std::format("default ({})", s.scale);

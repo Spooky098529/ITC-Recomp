@@ -98,6 +98,17 @@ inline constexpr ChoiceSpec kTargetResolutionChoices[] = {
     {"default", "Match the screen"}, {"0.5x", "0.5x"}, {"1x", "1x (Xbox 360)"},
     {"1.5x", "1.5x"}, {"2x", "2x"}, {"3x", "3x"}, {"4x", "4x"},
 };
+// shadow_resolution's: 0.75x as well, which with Direct3D 9 is 1x with half
+// the shadow samples (native::EightShadowTaps).
+inline constexpr ChoiceSpec kShadowResolutionChoices[] = {
+    {"default", "Match the screen"}, {"0.5x", "0.5x"},
+#if defined(ITC_WIN_X86)
+    {"0.75x", "1x, fewer samples"},
+#else
+    {"0.75x", "0.75x"},
+#endif
+    {"1x", "1x (Xbox 360)"}, {"1.5x", "1.5x"}, {"2x", "2x"}, {"3x", "3x"}, {"4x", "4x"},
+};
 // reflection_rate: the car reflections drawn every frame (full) or only on
 // frames that run a game tick, 30 a second (reduced); only differs with
 // Unlock FPS.

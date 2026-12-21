@@ -97,8 +97,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_0[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_0[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -190,15 +193,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -459,8 +477,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_1[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_1[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -552,15 +573,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -821,8 +857,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_2[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_2[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -914,15 +953,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -1184,8 +1238,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_3[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_3[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -1277,15 +1334,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -1547,8 +1619,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_4[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_4[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _515[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -1639,15 +1714,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_489_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -1906,8 +1996,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_5[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_5[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -1999,15 +2092,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -2269,8 +2377,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_bump_ps_6[] = R"hlsl(static const float2 _231[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_bump_ps_6[] = R"hlsl(static const float2 _231[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _512[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _149_light_slots[89] : register(c12);
 
@@ -2362,15 +2473,30 @@ float shadow_light(float4 coords)
     float2 texel = (1.0f / _149_light_slots[88].x).xx;
     float behind = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_486_pass_slots[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
             behind += float(stored < depth);
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_231[k] * texel), 0.0f, 0.0f)).x;
+                behind += float(stored < depth);
+            }
+        }
+        else
+        {
+            behind *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _255;
@@ -2889,8 +3015,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_0[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_0[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -2979,18 +3108,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -3280,8 +3427,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_1[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_1[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -3370,18 +3520,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -3671,8 +3839,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_2[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_2[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -3761,18 +3932,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -4063,8 +4252,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_3[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_3[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -4153,18 +4345,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -4455,8 +4665,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_4[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_4[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -4544,18 +4757,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -4843,8 +5074,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_5[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_5[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -4933,18 +5167,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;
@@ -5235,8 +5487,11 @@ SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)
     return stage_output;
 }
 )hlsl";
-inline constexpr char k_sm3_scene_lit_projected_ps_6[] = R"hlsl(static const float2 _225[16] = { float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f), float2(0.555007994174957275390625f, 1.52678394317626953125f) };
+inline constexpr char k_sm3_scene_lit_projected_ps_6[] = R"hlsl(static const float2 _225[16] = { float2(1.92511999607086181640625f, -1.63020801544189453125f), float2(0.791552007198333740234375f, -2.0910079479217529296875f), float2(-1.23699200153350830078125f, -1.2267520427703857421875f), float2(-1.24108803272247314453125f, 1.16735994815826416015625f), float2(-1.89952003955841064453125f, -0.0040959999896585941314697265625f), float2(0.662527978420257568359375f, 0.18124799430370330810546875f), float2(0.431104004383087158203125f, 0.83046400547027587890625f), float2(0.555007994174957275390625f, 1.52678394317626953125f), float2(0.460799992084503173828125f, -2.40332794189453125f), float2(-0.708607971668243408203125f, -0.88883197307586669921875f), float2(-0.9369599819183349609375f, -0.4352000057697296142578125f), float2(1.7602560520172119140625f, -0.771071970462799072265625f), float2(-0.0511999987065792083740234375f, 0.10751999914646148681640625f), float2(0.700416028499603271484375f, 0.2795520126819610595703125f), float2(-1.48275196552276611328125f, 2.14527988433837890625f), float2(2.42380809783935546875f, 0.54988801479339599609375f) };
 static const float _458[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+// The backend's own: x 1 for all 16 shadow taps, 0 for the first 8.
+float4 dx9_shadow_taps : register(c223);
 
 float4 _143_scene_lights[89] : register(c12);
 
@@ -5325,18 +5580,36 @@ float shadow(float4 position)
     float2 texel = (1.0f / _143_scene_lights[88].x).xx;
     float lit = 0.0f;
     // Unrolled: ps_3_0 has no indexed constants, so an array's [k] in a loop is a
-    // chain of compares. Outside the light's view the taps aren't read.
+    // chain of compares. Outside the light's view, or without projections
+    // (the pass's flag), the taps aren't read.
     [branch]
-    if (inside)
+    if (inside && (_430_scene_pass[10].x != 0.0f))
     {
         [unroll]
-        for (int k = 0; k < 16; k++)
+        for (int k = 0; k < 8; k++)
         {
             float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
             if (stored < depth)
             {
                 lit += 1.0f;
             }
+        }
+        [branch]
+        if (dx9_shadow_taps.x > 0.5f)
+        {
+            [unroll]
+            for (int k = 8; k < 16; k++)
+            {
+                float stored = tex2Dlod(plshd00, float4(uv + (_225[k] * texel), 0.0f, 0.0f)).x;
+                if (stored < depth)
+                {
+                    lit += 1.0f;
+                }
+            }
+        }
+        else
+        {
+            lit *= 2.0f;  // 8 taps (shadow_resolution 0.75x)
         }
     }
     float _250;

@@ -39,6 +39,12 @@ namespace native {
 inline constexpr uint32_t kResolveDiscardSource = 0x00010000u;
 inline constexpr uint32_t kResolveIntoFrame = 0x00020000u;
 
+// Direct3D 9 with --shadow_resolution=0.75x: the shadows at 1x (the 360's
+// size) read with 8 taps rather than 16, for slow GPUs. Not with the other
+// renderers, where 0.75x is a scale like any other. Read at start-up, after
+// scene_programs::SetShaderModel3.
+bool EightShadowTaps();
+
 class Passes {
  public:
   Passes();

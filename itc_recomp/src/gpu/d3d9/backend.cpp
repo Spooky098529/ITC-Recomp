@@ -722,6 +722,8 @@ void Backend::ForgetState() {
     // can be compared with the shadows (UploadConstants). ps_3_0 has 224.
     std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
     std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
+    // The shadow shaders' dx9_shadow_taps (c223): nothing else sets it.
+    pixel_constants_[223][0] = options_.eight_shadow_taps ? 0.0f : 1.0f;
     device_->SetVertexShaderConstantF(0, vertex_constants_[0], 256);
     device_->SetPixelShaderConstantF(0, pixel_constants_[0], 224);
   }
@@ -1727,8 +1729,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     // SPIRV-Cross's "_<id>_" prefix.
     static const std::regex kPrefix(R"(^_\d+_)");
     name = std::regex_replace(name, kPrefix, "");
-    if (name == "dx9_position_fix") {
-      continue;  // the backend's own (c255)
+    if (name == "dx9_position_fix" || name == "dx9_shadow_taps") {
+      continue;  // the backend's own (vertex c255, pixel c223)
     }
     if (name == "texture_sizes") {
       o.constants.texture_sizes = base;

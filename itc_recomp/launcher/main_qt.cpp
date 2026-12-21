@@ -341,7 +341,7 @@ class Window : public QWidget {
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
     form->addRow("Reflection rate", Choice("reflection_rate", "full", kReflectionRateChoices));
     form->addRow("Shadow resolution",
-                 Choice("shadow_resolution", "default", kTargetResolutionChoices));
+                 Choice("shadow_resolution", "default", kShadowResolutionChoices));
     form->addRow("Reflection resolution",
                  Choice("reflection_resolution", "default", kTargetResolutionChoices));
     form->addRow("HUD and menu filter",
