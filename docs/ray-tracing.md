@@ -198,14 +198,13 @@ can light them.
 - **How bright.** The files don't say. At 100% (`--rt_lamp_brightness`) a lamp straight above
   from about 12.5 m, their usual height, lights as much as its color; it falls with the distance squared, fades
   out at 150 m and shines only downward. Highlights are 2.5 times the diffuse light:
-  `CarLighting::Gather` works out lamp colors for the nearest two (2 and 5 times the
-  lamp's), but in the frame read, the light at a lamp's place reached the cars' shaders
-  black.
+  as the game's own (`CarLighting::Gather`: 2 and 5 times the lamp's color).
 - **Shadows.** A ray from the pixel to each lamp that would show (`lit_by`, `scene.glsl`),
   against everything, the car itself included (from 8 cm on), so a wing shades the trunk
   and the wheel arches stay dark. Sharp edges, no denoiser.
-- **Added to** the game's own light on the cars, which is unchanged, so cars are brighter
-  than in the game near a lamp.
+- **In place of** the game's own lamps on the cars, the nearest two (`CarLighting::Gather`,
+  the point lights' slots 0 and 1): `RtScene::WithoutProjections` makes those black. (Until
+  step 5 both lit the cars.) The rest of the game's light on them is unchanged.
 - **Every lit car program** (3 to 33) has a version in `car_lit.frag` now, not only the
   reflective ones, or paint would be lit and trim not.
 - **In reflections** other cars are lit by the lamps too. The course isn't: its own light
@@ -258,13 +257,42 @@ it does the ground shadows'.
   gets it in the lamps' shadows' pass, cars in `gather_neon` (`car_lit.frag`), and what's
   seen in a reflection has it too. `--rt_neon_brightness` (100; the user's pick by eye).
 
+## Step 5: the cars' own lights
+
+The game gives each car one headlight, from the car's middle: up to 8 of them on the
+course (4 read by its shaders, traffic's left out) and the other cars' on each car (2
+read). Its tail and brake lights light nothing. Here (`--rt_car_lights`, on) every lamp of
+every car, traffic too, lights the course and the other cars, with traced shadows.
+
+- **Which lamps.** `car_scene_draw/car_lights.cpp` hands them over with each race frame's
+  packet (`draws::CarLight`, only when the renderer asks: `draws::WantCarLights`), from the
+  car models, not from the draws: the game draws no glow that faces away from the camera
+  and nothing of a car behind it, whose headlights still have to light what's ahead. The
+  places are the glows' nodes (`hl**ef_*`, `tl**_0k_ef`, `br**_0k_ef`), on or off by the
+  draw block's bits (0x1 on, 0x8 braking, 0x40 high beams). Reversing lights and winkers
+  light nothing.
+- **Headlights** keep the game's color, falloff, cone and picture of a beam (its lights'
+  mask, `plmask00`), thrown from each lamp, the car's light shared between them. Up to
+  150 m.
+- **Tail and brake lights** are red, brightest straight back (the car faces +x in its own
+  space), up to 20 m; how bright is by eye (`kTailStrength`, `kBrakeStrength`).
+- **The game's headlights** are made black in the lights' blocks as they're uploaded
+  (`WithoutProjections`), in every pass, so the mirror's picture has no headlight light.
+- **Where:** the course in the lamps' shadows' pass (all of it, not only near cars), the
+  cars in `gather_car_lights` (not a car's own lights), and what's seen in reflections. The
+  road's bump maps don't show in it: it uses the mesh's normal.
+- `--rt_headlight_brightness`, `--rt_brake_light_brightness` (100; the second is the tail
+  lights' too).
+- **Checked** in attract races, 2026-12-22: headlights and tail lights in still frames. No
+  car was seen braking there, so the brake lights were checked by forcing them on. Not
+  checked: high beams, the mirror, the cockpit view.
+
 ## Later steps
 
 - **Lighting the course by the lamps alone** would need them taken out of its baked
   light; not known to be possible. Glowing shapes for the lamps in reflections were
   dropped (the user's call): the lamps' highlights take their place.
 
-3. **Headlight shadows.** A ray to each headlight instead of its 16-tap shadow map.
 4. **Reflections on the road** and the course's own `ENV_CUBE` materials. The
    road isn't shiny in the game, so this changes its look: the user's call.
 5. **Bounced light.** Only if still wanted. It's noisy and needs a denoiser,
@@ -338,7 +366,7 @@ Each step ends with a build, an attract race and a commit.
 | G (built) | The street lamps on the cars | the user likes how they look |
 | H (built) | The cars' shadows from the lamps on the road | the user likes how they look |
 | J (done) | The neon as a traced light | it lights the road and the car |
-| I | Headlight shadows | they replace the shadow map |
+| I (done) | The cars' headlights, tail and brake lights traced | they light the road and the other cars |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

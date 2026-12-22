@@ -4,7 +4,8 @@
 // in place of the game's ground shadows: drawn over the main view once the
 // course is in it and before the first car: the target is multiplied by the
 // alpha, and the color given back, the cars' own light on the road (headlights,
-// neon), which no lamp's shadow darkens. The neon tubes' light is added here too. The course's light
+// neon), which no lamp's shadow darkens. The neon tubes' light is added here too, and the
+// cars' own lights' (headlights, tail and brake lights) on all of the course. The course's light
 // is in its vertices, the lamps' with it, so this works out what share of it
 // the cars take away: each lamp's that a car is in the way of, and of the light
 // from all around (the sky, the city) what a car right above keeps out. Only
@@ -41,6 +42,9 @@ void main() {
   Hit hit = trace(eye.xyz, direction, 0.01, 400.0, kCourseMask, 0.0, spread);
   if (!hit.there) return;
   vec3 position = eye.xyz + direction * hit.distance;
+  vec3 facing = dot(hit.face, direction) > 0.0 ? -hit.face : hit.face;
+  vec3 beams = hit.surface * car_lights_on(position + facing * 0.02, hit.normal, 0.0);
+  out_color.rgb = beams;
 
   int nearest = -1;
   float distance2 = kNearCar * kNearCar;
@@ -52,8 +56,7 @@ void main() {
     }
   }
   if (nearest < 0) return;
-  vec3 facing = dot(hit.face, direction) > 0.0 ? -hit.face : hit.face;
-  vec3 neon = hit.surface * neon_light(position + facing * 0.01, facing, kCarsMask, true);
+  vec3 neon = beams + hit.surface * neon_light(position + facing * 0.01, facing, kCarsMask, true);
   out_color.rgb = neon;
   if (cars.z == 0) return;  // no lamps' shadows
   // (Fades out toward its reach, so nothing ends in a line.)

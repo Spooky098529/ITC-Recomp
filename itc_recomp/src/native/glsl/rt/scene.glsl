@@ -34,7 +34,7 @@ const uint kTx0 = 1u, kTx1 = 2u, kTx2 = 4u, kBaseColor = 8u, kBaseOver = 16u, kB
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geometries[]; };
-// (Slot 0: the neon tubes' first slot and count.)
+// (Slot 0: the neon tubes' first slot and count, then the cars' own lights'.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -331,6 +331,61 @@ vec3 neon_light(vec3 position, vec3 normal, uint mask, bool shadows) {
       NeonPart part = neon_part(tube, k, position, normal, mask, shadows);
       light += part.color * max(dot(normal, part.direction), 0.0);
     }
+  }
+  return light;
+}
+
+// The cars' own lights (native/rt_scene.cpp's AddCarLights), six slots each:
+// the place and the kind; the way it shines and the game's falloff's x; the
+// color and the beam's picture's number (-1 none); up and the picture's
+// half-angle's tangent; the falloff's y and z and the cone's x and y; the
+// cone's z and its car's number (0: not one that's drawn).
+const float kHeadReach = 150.0, kRearReach = 20.0;
+const float kCarLightShort = 0.35;  // a ray to one ends before its glass and housing
+struct CarLight {
+  vec3 direction;  // to it
+  float distance;
+  vec3 color;      // what reaches the point, before the surface's angle and shadows
+  bool head;
+};
+uint car_lights() { return uint(lights[0].w); }
+uint car_light_owner(uint i) { return uint(lights[uint(lights[0].z) + 6u * i + 5u].y); }
+CarLight car_light(uint i, vec3 position) {
+  uint at = uint(lights[0].z) + 6u * i;
+  vec4 place = lights[at], shines = lights[at + 1u], color = lights[at + 2u];
+  vec3 to_light = place.xyz - position;
+  float distance2 = max(dot(to_light, to_light), 1e-6), distance = sqrt(distance2);
+  CarLight o = CarLight(to_light / distance, distance, vec3(0.0), place.w == 0.0);
+  float reach = o.head ? kHeadReach : kRearReach;
+  float left = clamp(1.0 - distance2 / (reach * reach), 0.0, 1.0);
+  float facing = -dot(o.direction, shines.xyz);
+  if (left <= 0.0 || facing <= 0.0) return o;
+  if (!o.head) {
+    // A lens glowing: brightest straight back, nothing past its sides.
+    o.color = color.rgb * facing * left * left / (distance2 + 0.25);
+    return o;
+  }
+  vec4 up = lights[at + 3u], more = lights[at + 4u];
+  float spot = facing > more.z ? 1.0 : (facing - more.w) * lights[at + 5u].x;
+  if (spot <= 0.0) return o;
+  if (color.w >= 0.0) {
+    // The game's picture of a beam, thrown from the lamp itself.
+    vec3 right = normalize(cross(up.xyz, shines.xyz)), top = cross(shines.xyz, right);
+    vec2 p = vec2(dot(-o.direction, right), dot(-o.direction, top)) / (facing * up.w);
+    if (abs(p.x) >= 1.0 || abs(p.y) >= 1.0) return o;
+    spot *= textureLod(images[nonuniformEXT(uint(color.w))], vec3(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, 0.0), 0.0).x;
+  }
+  o.color = color.rgb * spot * left / (shines.w * distance2 + more.x * distance + more.y);
+  return o;
+}
+// All of them on a surface, with shadows.
+vec3 car_lights_on(vec3 position, vec3 normal, float width) {
+  vec3 light = vec3(0.0);
+  for (uint i = 0u; i < car_lights(); i++) {
+    CarLight l = car_light(i, position);
+    vec3 color = l.color * max(dot(normal, l.direction), 0.0);
+    if (max(color.r, max(color.g, color.b)) < 0.002) continue;
+    if (lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, width, 0xFFu)) light += color;
   }
   return light;
 }

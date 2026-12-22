@@ -3,7 +3,7 @@
 // The cars' lit materials with rays (docs/ray-tracing.md): vulkan-rt's own copy
 // of ../scene/cars/lit.frag, used in the main view in place of theirs. What
 // differs: the street lamps light the surface, each with a ray for its shadow
-// (gather_lamps), as do the neons (gather_neon), and the programs that read the sphere map (ENV_SPHERE) have
+// (gather_lamps), as do the neons (gather_neon) and the other cars' lights (gather_car_lights), and the programs that read the sphere map (ENV_SPHERE) have
 // their reflection traced (reflection_color). lit.frag, its header and the
 // other backends don't use this; a fix there has to be made here too.
 //
@@ -21,7 +21,8 @@ layout(early_fragment_tests) in;
 #endif
 
 layout(push_constant) uniform RayConstants {
-  uint ray_mask;       // what the reflections' rays see: all but the car itself
+  uint ray_mask;       // what the reflections' rays see: all but the car itself; from
+                       // bit 8 the car's number (scene.glsl's car_light_owner)
   float ray_distance;  // how far they go, 0 for none
   uint lamps_first;    // the car's street lamps in `lights`, two slots each:
   uint lamp_count;     // the position, then the color (its brightness in it)
@@ -979,6 +980,36 @@ Light gather_neon(vec3 position, vec3 normal, vec3 reflection, float view_factor
   return light;
 }
 
+// The other cars' headlights, tail and brake lights (its own are drawn as lit).
+const float kHeadOnCars = 0.625;       // the game's: 4 on the course, 2.5 on cars,
+const float kCarLightHighlight = 2.0;  // 5 for the highlights
+Light gather_car_lights(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
+  Light light = Light(vec3(0.0), vec3(0.0));
+  if (gl_HelperInvocation) return light;
+#ifdef SPECULAR
+  vec3 material_specular = specular_color() * view_factor * kCarLightHighlight;
+#endif
+  for (uint i = 0u; i < car_lights(); i++) {
+    uint owner = car_light_owner(i);
+    if (owner != 0u && owner == ray_mask >> 8) continue;
+    CarLight l = car_light(i, position);
+    vec3 color = l.color * (l.head ? kHeadOnCars : 1.0);
+    vec3 diffuse = color * MatAmbientDiffuse.w * light_facing(dot(normal, l.direction));
+    vec3 highlight = vec3(0.0);
+#ifdef SPECULAR
+    highlight = color * material_specular *
+                specular_power(highlight_cosine(reflection, l.direction), MatParam.x) *
+                smoothstep(0.0, 0.1, light_facing(dot(normal, l.direction)));
+#endif
+    vec3 most = max(diffuse, highlight);
+    if (max(most.r, max(most.g, most.b)) < 1.0 / 255.0) continue;
+    if (!lit_by(position + normal * 0.02, l.direction, 0.08, l.distance - kCarLightShort, width, 0xFFu)) continue;
+    light.diffuse += diffuse;
+    light.specular += highlight;
+  }
+  return light;
+}
+
 #ifdef ENV_SPHERE
 // A sphere map: the reflection in view space, onto the map's disc.
 vec3 sphere_reflection(vec3 reflection) {
@@ -1003,12 +1034,12 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
   vec3 picture = sphere_reflection(reflection);
   // Too weak to be seen, or a pixel shaded only for its neighbors' derivatives.
   if (strength < 1.0 / 255.0 || ray_distance <= 0.0 || gl_HelperInvocation) return picture;
-  Hit hit = trace(position, normalize(reflection), 0.02, ray_distance, ray_mask, width, spread);
+  Hit hit = trace(position, normalize(reflection), 0.02, ray_distance, ray_mask & 0xFFu, width, spread);
   if (!hit.there) return picture;
   // The lights of ours the hit's own shading hasn't got: the neon, and on
   // another car the lamps (this car's nearest: it's near enough).
   vec3 at = position + normalize(reflection) * hit.distance + hit.normal * 0.02;
-  vec3 light = neon_light(at, hit.normal, 0xFEu, true);
+  vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
   for (uint i = 0u; hit.car && i < lamp_count; i++) {
     vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
     float strength = lamp_strength(to_lamp) * max(dot(hit.normal, normalize(to_lamp)), 0.0);
@@ -1052,8 +1083,9 @@ void main() {
   Light light = gather_light(position, normal, reflection, shadow, view_factor);
   Light lamps = gather_lamps(position, normal, reflection, view_factor, ray_width);
   Light neon = gather_neon(position, normal, reflection, view_factor);
-  light.diffuse += lamps.diffuse + neon.diffuse;
-  light.specular += lamps.specular + neon.specular;
+  Light beams = gather_car_lights(position, normal, reflection, view_factor, ray_width);
+  light.diffuse += lamps.diffuse + neon.diffuse + beams.diffuse;
+  light.specular += lamps.specular + neon.specular + beams.specular;
 
   vec4 surface = surface_color();
 

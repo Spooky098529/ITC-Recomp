@@ -37,6 +37,13 @@ ITC_FLAG_BOOL(rt_lamp_shadows, true, "ITC",
 ITC_FLAG_BOOL(rt_neon, true, "ITC",
               "With --renderer=vulkan-rt: the cars' neons are lights, traced, in place of the "
               "picture of them the game projects on the road");
+ITC_FLAG_BOOL(rt_car_lights, true, "ITC",
+              "With --renderer=vulkan-rt: every car's headlights, tail and brake lights light the "
+              "road and the other cars, traced, in place of the game's headlights");
+ITC_FLAG_INT32(rt_headlight_brightness, 100, "ITC",
+               "With --renderer=vulkan-rt: how bright the headlights are, in percent");
+ITC_FLAG_INT32(rt_brake_light_brightness, 100, "ITC",
+               "With --renderer=vulkan-rt: how bright the tail and brake lights are, in percent");
 ITC_FLAG_INT32(rt_neon_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the neons are, in percent");
 ITC_FLAG_INT32(rt_lamp_brightness, 100, "ITC",
@@ -52,6 +59,8 @@ constexpr float kLampReach = 150.0f;  // meters; glsl/rt/scene.glsl's kLampReach
 // 0.4): by eye.
 constexpr float kNeonHeight = 0.07f;  // (at 0.12 the skirts hide the side ones)
 constexpr float kNeonStrength = 0.9f;
+// A car's tail lights and its brake lights together, at 100%: by eye.
+constexpr float kTailStrength = 0.8f, kBrakeStrength = 3.0f;
 // A lamp's glows (and the game's own rows of them) nearer each other than this
 // are one lamp (Lights::FindNearest's merge distance).
 constexpr float kLampMerge = 4.0f;
@@ -80,6 +89,7 @@ static_assert(sizeof(Geometry) == 160);
 constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8, kGlowing = 16;  // flags
 constexpr uint32_t kMaskStage = 11;  // the lights' mask, plmask00 (course.h, TexturesOf)
 constexpr uint32_t kGlowStage = 10;  // the lighting projector's image (the neon), prjtx1
+constexpr uint32_t kPointColors = 47, kPointHighlights = 55;  // PntLightColor, PntLightSpecularColor (PS c)
 constexpr uint32_t kPointLit = 1u << 16;  // a course variant's, beside course.h's
 // What a car program's surface is made of (variant).
 constexpr uint32_t kTx0 = 1, kTx1 = 2, kTx2 = 4, kBaseColor = 8, kBaseOver = 16, kBaseAlpha = 32,
@@ -178,6 +188,7 @@ std::unique_ptr<RtScene> RtScene::Make(gpu::Backend& backend) {
   if (!backend.TracesRays()) {
     return nullptr;
   }
+  draws::SetWantCarLights(ITC_FLAG(rt_car_lights));
   return std::unique_ptr<RtScene>(new RtScene(backend));
 }
 
@@ -600,9 +611,44 @@ void RtScene::AddLamps() {
   }
 }
 
+void RtScene::AddCarLights(const draws::Packet& packet) {
+  const uint32_t first = uint32_t(lights_.size() / 4);
+  car_lights_ = 0;
+  auto percent = [](int32_t value) { return float(std::max(value, 0)) / 100.0f; };
+  const float head = percent(ITC_FLAG(rt_headlight_brightness)),
+              rear = percent(ITC_FLAG(rt_brake_light_brightness));
+  for (const draws::CarLight& l : packet.car_lights) {
+    // Its car's number: a car's parts are placed by the same matrix (GroupCars).
+    uint32_t owner = 0;
+    for (uint32_t i = 0; i < car_places_.size() && !owner; i++) {
+      const float x = car_places_[i].at[0] - l.car[0], y = car_places_[i].at[1] - l.car[1],
+                  z = car_places_[i].at[2] - l.car[2];
+      if (x * x + y * y + z * z < 1.0f) {
+        owner = i + 1;
+      }
+    }
+    const float strength = l.share * (l.kind == draws::CarLight::kHead ? head
+                                      : l.kind == draws::CarLight::kTail ? rear * kTailStrength
+                                                                         : rear * kBrakeStrength);
+    const float* d = l.direction;
+    lights_.insert(lights_.end(),
+                   {l.position[0], l.position[1], l.position[2], float(l.kind),
+                    d[0], d[1], d[2], l.falloff[0],
+                    l.color[0] * strength, l.color[1] * strength, l.color[2] * strength,
+                    float(beam_picture_),
+                    l.up[0], l.up[1], l.up[2], std::tan(l.fov * 0.5f),
+                    l.falloff[1], l.falloff[2], l.cone[0], l.cone[1],
+                    l.cone[2], float(owner), 0.0f, 0.0f});
+    car_lights_++;
+  }
+  lights_[2] = float(first);
+  lights_[3] = float(car_lights_);
+}
+
 gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
                                 uint32_t samplers) {
-  if ((!ITC_FLAG(rt_reflections) && !ITC_FLAG(rt_lamps)) ||
+  if ((!ITC_FLAG(rt_reflections) && !ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_neon) &&
+       !ITC_FLAG(rt_car_lights)) ||
       d.program != draws::Program::kCars || !backend_.RaysReady()) {
     return nullptr;
   }
@@ -615,7 +661,7 @@ gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::Ima
   auto [it, added] = ray_shaders_.try_emplace(number << 1 | uint32_t(opaque), nullptr);
   if (added) {
     for (const rt_car_lit::Program& p : rt_car_lit::kPrograms) {
-      if (p.number == number && p.opaque == opaque && (p.reflects || ITC_FLAG(rt_lamps))) {
+      if (p.number == number && p.opaque == opaque && (p.reflects || ITC_FLAG(rt_lamps) || ITC_FLAG(rt_neon) || ITC_FLAG(rt_car_lights))) {
         gpu::ShaderDesc desc;
         desc.stage = gpu::ShaderStage::kPixel;
         desc.spirv = p.spirv;
@@ -643,6 +689,7 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
   if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
     const Instance& instance = parts_[part->second];
     constants.mask &= ~uint32_t(instance.mask);
+    constants.mask |= (instance.car + 1) << 8;
     if (ITC_FLAG(rt_lamps)) {
       constants.lamps_first = car_places_[instance.car].lamps_first;
       constants.lamp_count = car_places_[instance.car].lamp_count;
@@ -659,7 +706,7 @@ void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve
       Make(mesh, find(id));
     }
   }
-  EndBuild(find, resolve);
+  EndBuild(packet, find, resolve);
 }
 
 void RtScene::Make(Mesh& mesh, const MeshBuffers& b) {
@@ -837,6 +884,7 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
       if (const auto mask = AddTexture(d.textures[mask_binding], kMaskStage, resolve)) {
         g.flags |= kMasked;
         g.offsets23[0] = float(*mask);
+        beam_picture_ = int(*mask);
       }
     }
     if (glow_binding != UINT32_MAX) {
@@ -852,7 +900,7 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
   return first;
 }
 
-void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
+void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
   instances_.clear();
   geometries_.clear();
   lights_.assign(4, 0.0f);  // the first slot: where the tubes and the cars are
@@ -860,6 +908,7 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   textures_.clear();
   texture_numbers_.clear();
   missing_textures_ = 0;
+  beam_picture_ = -1;
   uint32_t course = 0;
   // A mesh placed by `world` (columns; null: in the world already).
   auto place = [&](uint32_t id, const Mesh& mesh, const float* world, uint32_t scene_block,
@@ -896,6 +945,7 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   const uint32_t tubes = AddNeon(resolve);
   lights_[0] = float(tubes_first);
   lights_[1] = float(tubes);
+  AddCarLights(packet);
   gpu::TraceTables tables;
   tables.geometries = geometries_.data();
   tables.geometry_bytes = geometries_.size();
@@ -913,11 +963,11 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
       lamps += car.lamp_count;
     }
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes; {} draws with rays and {} meshes' "
+                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars; {} draws with rays and {} meshes' "
                  "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), car_places_.size(), lamps, tubes, traced_draws_, remade_);
+                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, traced_draws_, remade_);
     remade_ = traced_draws_ = 0;
   }
 }
@@ -945,7 +995,21 @@ void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
 
 const uint8_t* RtScene::WithoutProjections(const uint8_t* bytes, uint32_t size) {
   namespace lights = draws::course::lights;
-  if ((!ITC_FLAG(rt_lamp_shadows) && !ITC_FLAG(rt_neon)) || size != lights::kSlots * 16) {
+  const bool beams = race_ && ITC_FLAG(rt_car_lights);
+  if (size == draws::cars::scene::kSlots * 16 && race_) {
+    // A car's lights: slots 0 and 1 the game's nearest lamps (CarLighting::
+    // Gather), 2 to 7 the other cars' headlights.
+    const uint32_t from = ITC_FLAG(rt_lamps) ? 0 : 2, to = beams ? 8 : 2;
+    if (from >= to) {
+      return nullptr;
+    }
+    patched_.assign(bytes, bytes + size);
+    for (uint32_t c : {kPointColors, kPointHighlights}) {
+      std::memset(patched_.data() + (draws::cars::scene::kLightsC0 + c + from) * 16, 0, (to - from) * 16);
+    }
+    return patched_.data();
+  }
+  if ((!ITC_FLAG(rt_lamp_shadows) && !ITC_FLAG(rt_neon) && !beams) || size != lights::kSlots * 16) {
     return nullptr;
   }
   // The projectors' directions, the darkening one's and the lighting one's:
@@ -957,13 +1021,20 @@ const uint8_t* RtScene::WithoutProjections(const uint8_t* bytes, uint32_t size) 
   if (ITC_FLAG(rt_neon)) {
     std::memset(patched_.data() + (lights::kProjectionPos + 1) * 16, 0, 12);
   }
+  if (beams) {
+    // (All eight are headlights: Scenery::RecordHeadlightProjectors.)
+    for (uint32_t c : {kPointColors, kPointHighlights}) {
+      std::memset(patched_.data() + (lights::kPixelFirst + c - lights::kPixelC0) * 16, 0, 8 * 16);
+    }
+  }
   return patched_.data();
 }
 
 bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth,
                               uint32_t samples, uint32_t width, uint32_t height) {
   if (next.program != draws::Program::kCars || shadows_drawn_ == frame_ ||
-      (!ITC_FLAG(rt_lamp_shadows) && neons_.empty()) || car_places_.empty() || !backend_.RaysReady()) {
+      (!ITC_FLAG(rt_lamp_shadows) && neons_.empty() && !car_lights_) ||
+      (car_places_.empty() && !car_lights_) || !backend_.RaysReady()) {
     return false;
   }
   gpu::TraceView view;

@@ -40,6 +40,8 @@ class RtScene {
   // The packet's parts, in this order, then Build once its uploads are asked
   // for, before the frame's first pass.
   void Block(uint32_t block, const uint8_t* bytes, uint32_t size);
+  // The packet the next blocks are of, before them.
+  void BeginPacket(const draws::Packet& packet) { race_ = packet.has_car_lights; }
   // A kept mesh made: left out for good if a position isn't finite.
   // (One with no indices whose vertices are lights is a light file's: its lamps.)
   void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride,
@@ -63,7 +65,9 @@ class RtScene {
   void SetRayConstants(const draws::Draw& draw);
   // A block's bytes without what the game projects on the course and rays do
   // instead (DrawLampShadows): its ground shadows (--rt_lamp_shadows) and the
-  // neon's picture (--rt_neon). Null for any but the course's lights'.
+  // neon's picture (--rt_neon); and without the game's headlights (--rt_car_lights,
+  // the cars' lights' too, and on those its two nearest lamps with --rt_lamps).
+  // Null for any other block.
   const uint8_t* WithoutProjections(const uint8_t* bytes, uint32_t size);
   // In the main view's pass, before a draw: the shadows and the neon's light, once a frame, before
   // the first car. True if drawn: the pass's bindings are to be set again.
@@ -108,7 +112,7 @@ class RtScene {
   void AddLamps();
   void Destroy(Mesh& mesh);
   void Make(Mesh& mesh, const MeshBuffers& buffers);
-  void EndBuild(const Find& find, const Resolve& resolve);
+  void EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // `mesh`'s geometries put in the frame's table (glsl/rt/scene.glsl), the
   // first's number; `scene_block`: a car's lights.
   uint32_t AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuffers& buffers,
@@ -167,6 +171,10 @@ class RtScene {
   void FindStrips(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, const uint8_t* indices,
                   uint32_t index_bytes, bool index_32bit);
   uint32_t AddNeon(const Resolve& resolve);  // the tubes put in lights_, how many
+  void AddCarLights(const draws::Packet& packet);
+  bool race_ = false;           // the packet's cars' lights are known
+  uint32_t car_lights_ = 0;     // the frame's, in lights_
+  int beam_picture_ = -1;       // the course's lights' mask, in textures_
   uint32_t cars_first_ = 0;  // the cars' own slots in lights_
   uint64_t shadows_drawn_ = 0;  // the frame they last were
   std::vector<uint8_t> patched_;

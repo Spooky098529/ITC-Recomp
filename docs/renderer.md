@@ -490,7 +490,9 @@ ships `off`):
 - `--rt_lamps=false`, `--rt_lamp_brightness=<percent>` (`vulkan-rt`): the street lamps'
   light on the cars off, or brighter or dimmer; `--rt_lamp_shadows=false`: the game's
   ground shadows in place of the lamps'; `--rt_neon=false`, `--rt_neon_brightness=<percent>`:
-  the neons as the game projects them, or brighter or dimmer ([ray-tracing.md](ray-tracing.md)).
+  the neons as the game projects them, or brighter or dimmer; `--rt_car_lights=false`,
+  `--rt_headlight_brightness=<percent>`, `--rt_brake_light_brightness=<percent>`: the game's
+  headlights in place of every car's own lights, or those brighter or dimmer ([ray-tracing.md](ray-tracing.md)).
 - `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
   reflections off, or how far their rays go.
 - `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each

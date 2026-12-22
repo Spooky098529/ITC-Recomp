@@ -382,6 +382,18 @@ void HandOver() {
   (void)p;
 }
 
+namespace {
+std::atomic<bool> g_want_car_lights{false};
+}
+void SetWantCarLights(bool want) { g_want_car_lights = want; }
+bool WantCarLights() { return g_want_car_lights; }
+void BeginCarLights() {
+  Packet& p = Open();
+  p.car_lights.clear();
+  p.has_car_lights = true;
+}
+void AddCarLight(const CarLight& light) { Open().car_lights.push_back(light); }
+
 uint32_t PacketSerial() { return Open().serial; }
 
 const Packet* Take() {

@@ -453,6 +453,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (!packet) {
     return;
   }
+  if (rt_scene_) {
+    rt_scene_->BeginPacket(*packet);
+  }
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
     if (rt_checks_) [[unlikely]] {

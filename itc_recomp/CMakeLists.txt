@@ -344,6 +344,7 @@ set(ITC_SOURCES
     src/car_scene_draw/vector16.cpp
     src/car_scene_draw/projectors.cpp
     src/car_scene_draw/lights.cpp
+    src/car_scene_draw/car_lights.cpp
     src/car_scene_draw/texture_projection.cpp
     src/car_scene_draw/scene_draw.cpp
     src/hooks/front_end_car_draw.cpp

@@ -237,6 +237,21 @@ struct Place {
   uint32_t chunk;     // Chunk's number (1-based)
 };
 
+// A lamp of a car's own (car_scene_draw/car_lights.cpp), in the world: only for
+// a renderer that asks for them (WantCarLights).
+struct CarLight {
+  enum Kind : uint8_t { kHead, kTail, kBrake };
+  Kind kind;
+  float share;         // of its car's light of this kind (1 over how many lamps)
+  float position[3];
+  float direction[3];  // the way it shines
+  float up[3];
+  float color[3];
+  float falloff[3], cone[3];  // the game's, a headlight's (PntLightAtten, SpotLightCone)
+  float fov;           // its beam's picture's (the course's lights' mask), radians
+  float car[3];        // its car's place
+};
+
 struct Packet {
   // Numbered as opened (game thread): a marker carries its packet's number,
   // so the render thread can tell a list drawn from another frame's packet.
@@ -252,6 +267,8 @@ struct Packet {
   // Each chunk's lists (chunk n at n - 1), and the places they were given.
   std::vector<std::vector<uint32_t>> chunks;
   std::vector<Place> places;
+  std::vector<CarLight> car_lights;
+  bool has_car_lights = false;  // a race's frame, whether or not any is on
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once
   // the packets have warmed up).
@@ -265,6 +282,8 @@ struct Packet {
     }
     chunks.clear();
     places.clear();
+    car_lights.clear();
+    has_car_lights = false;
     bytes.clear();
     updates.clear();
     meshes.clear();
@@ -336,6 +355,12 @@ void CloseChunk();
 // dropped.
 void AddPlace(const Place& place);
 void ClearPlaces();
+// The cars' lights (car_scene_draw/car_lights.cpp), for a renderer that asked:
+// BeginCarLights drops the frame's so far.
+void SetWantCarLights(bool want);  // any thread
+bool WantCarLights();
+void BeginCarLights();
+void AddCarLight(const CarLight& light);
 // With the frame's command list (main thread).
 void HandOver();
 
