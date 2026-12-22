@@ -35,7 +35,7 @@ const float kAroundReach = 3.0;
 void main() {
   vec2 at = (gl_FragCoord.xy - area.xy) / area.zw * 2.0 - 1.0;
   // The game's clip space has y up.
-  vec4 point = to_world * vec4(at.x, -at.y, 0.5, 1.0);
+  vec4 point = to_world * vec4(at.x, -at.y, 0.0, 1.0);
   vec3 direction = normalize(point.xyz / point.w - eye.xyz);
   float spread = length(dFdy(direction));
   out_color = vec4(0.0, 0.0, 0.0, 1.0);

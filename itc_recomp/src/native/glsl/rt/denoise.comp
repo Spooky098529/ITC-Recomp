@@ -58,7 +58,7 @@ vec3 unpack_normal(uint w) {
 // The last camera's, `camera_ray` (scene.glsl) being this one's.
 vec3 last_ray(ivec2 pixel) {
   vec2 at = (vec2(pixel) + 0.5) / vec2(size()) * 2.0 - 1.0;
-  vec4 p = mat4(number(9u), number(10u), number(11u), number(12u)) * vec4(at.x, -at.y, 0.5, 1.0);
+  vec4 p = mat4(number(9u), number(10u), number(11u), number(12u)) * vec4(at.x, -at.y, 0.0, 1.0);
   return normalize(p.xyz / p.w - number(13u).xyz);
 }
 vec3 now_at(ivec2 p, uvec4 g) { return number(4u).xyz + camera_ray(vec2(p) + 0.5) * uintBitsToFloat(g.x); }

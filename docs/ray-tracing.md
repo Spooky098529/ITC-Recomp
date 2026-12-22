@@ -538,18 +538,25 @@ rear window. Not timed, and not looked at in motion.
 ## Step 17: upscaling (FSR 3.1)
 
 **`--upscaler=fsr`** (off) and **`--upscaler_quality`** (native 100%, quality 67%, balanced 59%,
-performance 50%, ultra_performance 33% of each side): the races' 3D view is drawn smaller and AMD's FSR 3.1.4 makes it the
-frame's size. The HUD and menus are always drawn at full size. In races only: elsewhere (no race, or
-FSR failing) the smaller view is stretched. No game code knows of it.
+performance 50%, ultra_performance 33% of each side): the 3D view of races and
+parking areas is drawn smaller and AMD's FSR 3.1.4 makes it the
+frame's size. The HUD and menus are always drawn at full size. In those alone: elsewhere, or with
+FSR failing, a smaller view is stretched. No game code knows of it.
 
 - **The smaller view** (`Passes::State`, `native/passes.cpp`): the targets 1280 wide with the 3D view's
   MSAA get their own scale (`view_scale`) and one sample. The upscaling is at the resolve that already
-  copied that view into the frame (`UpscaleInto`).
+  copied that view into the frame (`UpscaleInto`). A parking area's view goes to a texture that's then
+  drawn into the frame, so it's upscaled at that copy, into a full-size target of its own (`GetTarget`'s
+  `upscaled`). A race copies its view to textures too, before it's finished: those copies aren't
+  upscaled. FSR must run once a frame (three times over, it moved its history three times).
 - **The shift:** each frame the view moves by part of a pixel (Halton's sequence): the viewport moves,
   and the rays' matrices move with it (`RtScene::Shift`), so the denoiser and the upscaler agree.
-- **Motion** (`glsl/rt/motion.comp`, `RtScene::AddMotion`): each pixel's place from the depth and this
-  frame's camera, put through the last frame's; on a car, a ray says which part it is, and the part's
-  own move is used. `--upscaler_debug` shows it.
+- **Motion** (`glsl/rt/motion.comp`, `RtScene::AddMotion`): each pixel's place on the screen and its depth, put
+  through one matrix from this frame's camera to the last one's; on a car, a ray says which part it is, and the part's
+  own move is added. `--upscaler_debug` shows it. The matrix is made in doubles, and what's still must
+  come out as exactly 0: by way of world places in floats, kilometers from the middle, each pixel moved a
+  little at random, and FSR smeared a parking area's still view (its near distance, 1 cm, makes the
+  rounding worse).
 - **The depth:** far is 0 and near 1 in the game's depth image. FSR's shaders are compiled for the usual
   way round, so `motion.comp` writes its copy turned (1 - depth); the motion uses it as it is. (Turning it
   there too put every pixel 14 cm from the camera: smearing whenever the camera shook.)
@@ -576,6 +583,10 @@ packet (`draws::Packet::parking_area`, 1 to 6). Their 3D view is the target 1280
 game gives 4x MSAA, not a race's 2x (`RtScene::MainViewMsaa`; the surface's own value, so
 `--msaa` doesn't matter to it). The garage and the menus aren't ray traced.
 
+A parking area's near distance is 1 cm. The denoiser's and the lamp shadows' camera rays are aimed by
+a point at the far distance (depth 0): by one near the eye, the rounding gave neighboring pixels the
+same ray, and blocky patches round the cars.
+
 **Their lights** are all in `src/native/rt_parking_areas.cpp`, an entry an area:
 
 - **Tatsumi, Yoyogi:** the light files' lamps, as on the course.
@@ -588,7 +599,8 @@ game gives 4x MSAA, not a race's 2x (`RtScene::MainViewMsaa`; the surface's own 
 
 Seen in stills of all six (`--parking_area`, `testing.md`) from the menu's first camera,
 at 1280x720 without MSAA: Shiodome, Kyobashi and Shibuya held 30 fps, Yoyogi 18, Tatsumi 12,
-Shibaura 11. Not looked at: the other pages' cameras, and the opponents' own lights (none
+Shibaura 11. With FSR (quality, 2560x1440) Tatsumi alone was looked at since its motion was
+made exact: about 9 fps, 5 without. Not looked at: the other pages' cameras, and the opponents' own lights (none
 were on).
 
 ## Later steps

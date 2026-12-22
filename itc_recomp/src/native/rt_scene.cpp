@@ -233,7 +233,8 @@ uint32_t CarFeatures(uint32_t pixel) {
 }
 
 // `m` (columns) inverted; false if it can't be.
-bool Invert(const float m[16], float out[16]) {
+template <typename T>
+bool Invert(const float m[16], T out[16]) {
   double a[4][8] = {};
   for (int r = 0; r < 4; r++) {
     for (int c = 0; c < 4; c++) {
@@ -267,7 +268,7 @@ bool Invert(const float m[16], float out[16]) {
   }
   for (int r = 0; r < 4; r++) {
     for (int c = 0; c < 4; c++) {
-      out[c * 4 + r] = float(a[r][4 + c]);
+      out[c * 4 + r] = T(a[r][4 + c]);
     }
   }
   return true;
@@ -1722,7 +1723,9 @@ void RtScene::AddMoves() {
     }
     float back[16];
     float move[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    if (then && Invert(part->world.data(), back)) {
+    if (then && then->world == part->world) {
+      // (Still: exactly so, for the upscaler.)
+    } else if (then && Invert(part->world.data(), back)) {
       for (int r = 0; r < 3; r++) {
         for (int c = 0; c < 4; c++) {
           move[r * 4 + c] = 0.0f;
@@ -1754,19 +1757,31 @@ void RtScene::Shift(float projection[16]) const {
 void RtScene::AddMotion(uint32_t cars_first) {
   motion_first_ = 0;
   const auto block = blocks_.find(camera_);
-  float to_world[16], projection[16];
+  float to_world[16];
+  double back[16];
   if (!upscale_ || !race_ || !main_size_.width || block == blocks_.end() ||
       block->second.size() < 4 * draws::course::pass::kSlots) {
     return;
   }
   const float* view = block->second.data() + 4 * draws::course::pass::kViewProjection;
   const float* eye = block->second.data() + 4 * draws::course::pass::kEye;
-  std::memcpy(projection, view, sizeof(projection));
-  motion_first_ = uint32_t(lights_.size() / 4);
-  Shift(projection);
-  if (!Invert(projection, to_world)) {
-    motion_first_ = 0;
+  if (!Invert(view, back)) {
     return;
+  }
+  motion_first_ = uint32_t(lights_.size() / 4);
+  // This frame's clip space straight to the last one's, in doubles: by way of the world, in
+  // floats and kilometers from its middle, each pixel of a still view moves a little, by its
+  // rounding, which the upscaler smears.
+  float to_last[16];
+  for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++) {
+      double sum = 0.0;
+      for (int k = 0; k < 4; k++) {
+        sum += double(motion_projection_[k * 4 + r]) * back[c * 4 + k];
+      }
+      to_last[c * 4 + r] = float(sum);
+      to_world[c * 4 + r] = float(back[c * 4 + r]);
+    }
   }
   // The camera's near and far distances and its angle, from its rows.
   auto row = [view](int r, int c) { return view[c * 4 + r]; };
@@ -1802,19 +1817,19 @@ void RtScene::AddMotion(uint32_t cars_first) {
   auto add = [this](const float* from, size_t count) {
     lights_.insert(lights_.end(), from, from + count);
   };
-  add(to_world, 16);
+  add(to_last, 16);
   add(eye, 4);
   add(motion_projection_, 16);
   add(motion_eye_, 4);
   const float last[12] = {float(main_size_.width), float(main_size_.height), jitter_[0], jitter_[1],
-                          motion_jitter_[0], motion_jitter_[1], motion_kept_ ? 1.0f : 0.0f,
-                          float(cars_first), float(motion_first_ + 13), float(placed_parts_.size()),
+                          0.0f, 0.0f, motion_kept_ ? 1.0f : 0.0f,
+                          float(cars_first), float(motion_first_ + 17), float(placed_parts_.size()),
                           turned ? 1.0f : 0.0f, 0.0f};
   add(last, 12);
+  add(to_world, 16);
   AddMoves();
-  std::memcpy(motion_projection_, projection, sizeof(motion_projection_));
+  std::memcpy(motion_projection_, view, sizeof(motion_projection_));
   std::memcpy(motion_eye_, eye, sizeof(motion_eye_));
-  std::memcpy(motion_jitter_, jitter_, sizeof(motion_jitter_));
   motion_frame_ = frame_;
 }
 

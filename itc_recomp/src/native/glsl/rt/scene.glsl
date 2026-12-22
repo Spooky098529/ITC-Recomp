@@ -891,10 +891,12 @@ vec3 road_seen(vec3 position, vec3 ray, out float distance) {
 // to the world, 4 its eye, 5 to 13 the last frame's camera's (the world to its clip space, back,
 // its eye), 14 the frame, whether the last one's light is there, the cars' first instance and
 // the result's number in `images`, 15 the size, the cars' moves' first slot and count.
+// (By a point at the far distance, depth 0: one near the eye, 2 cm in a parking area, is lost
+// in the rounding of places kilometers from the world's middle.)
 vec3 camera_ray(vec2 pixel) {
   uint n = uint(lights[7].x);
   vec2 at = pixel / lights[n + 15u].xy * 2.0 - 1.0;  // (the game's clip space has y up)
-  vec4 p = mat4(lights[n], lights[n + 1u], lights[n + 2u], lights[n + 3u]) * vec4(at.x, -at.y, 0.5, 1.0);
+  vec4 p = mat4(lights[n], lights[n + 1u], lights[n + 2u], lights[n + 3u]) * vec4(at.x, -at.y, 0.0, 1.0);
   return normalize(p.xyz / p.w - lights[n + 4u].xyz);
 }
 // The denoiser's light at the pixel drawn, from the pixels around `at` that show this surface, and

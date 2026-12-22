@@ -46,8 +46,8 @@ ITC_FLAG_STRING(msaa, "game", "ITC",
                 "for the 3D view, 4x for the mirror, reflections, minimap and menus), off, 2x, "
                 "4x or 8x (as far as the GPU goes); targets without MSAA stay as they are");
 ITC_FLAG_STRING(upscaler, "off", "ITC",
-                "With --renderer=vulkan-rt: draw the races' 3D view smaller and upscale it: off, or "
-                "fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
+                "With --renderer=vulkan-rt: draw the 3D view of races and parking areas smaller and "
+                "upscale it: off, or fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
 ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
                 "With --upscaler: the size the 3D view is drawn at: native (all of it, smoother "
                 "edges alone), quality (67% of each side), balanced (59%), performance (50%), ultra_performance (33%)");
@@ -460,7 +460,8 @@ struct Passes::State {
   }
   // The bound surface's target, made (and cleared) on first use; null if
   // its format isn't drawn.
-  Target* GetTarget(uint32_t object, bool depth);
+  // `upscaled`: the full-size picture an upscaled 3D view's surface gets.
+  Target* GetTarget(uint32_t object, bool depth, bool upscaled = false);
   // Clears the whole target (aspects: all if 0).
   void ClearTarget(Target& target, const ClearValue& value, uint32_t aspects = 0);
   // Draws the source's rectangle (left, top, right, bottom; the whole
@@ -594,17 +595,23 @@ void Passes::State::BeginRendering(Target* color, Target* depth) {
 }
 
 Target* Passes::State::GetTarget(uint32_t object,
-                                 bool depth) {
+                                 bool depth, bool upscaled) {
   Surface surface = ReadSurface(object);
   gpu::Format format = depth ? kDepthFormat : ColorFormat(surface.format);
   if (format == gpu::Format::kUndefined || !surface.pitch) {
     return nullptr;
   }
+  // The 3D view with an upscaler, told by its width and MSAA (a race's, or a parking
+  // area's: not the garage's, which has the latter's), and its upscaled picture.
+  const RtScene* rays = view_scale > 0.0f ? scene->rt_scene() : nullptr;
+  const bool view = view_scale > 0.0f && !upscaled && surface.pitch == kMainViewPitch &&
+                    surface.msaa == (rays ? rays->MainViewMsaa() : 1);
   // A target an image, by the surface object the game made it as, its size,
   // samples and format. Surfaces drawn while tiling get targets of their
   // own, as large as the tiles together.
   const uint32_t k0 = uint32_t(depth), k1 = object, k2 = surface.width, k3 = surface.height,
-                 k4 = surface.msaa, k5 = uint32_t(format), k6 = tiling ? 1u : 0u;
+                 k4 = surface.msaa, k5 = uint32_t(format),
+                 k6 = (tiling ? 1u : 0u) | (view ? 2u : 0u) | (upscaled ? 4u : 0u);
   // Compared word by word with the values in registers (a key built in the
   // stack and read back in vectors stalls: the loads wider than the stores).
   for (const RecentTarget& r : recent_targets) {
@@ -628,9 +635,8 @@ Target* Passes::State::GetTarget(uint32_t object,
   t.depth = depth;
   t.surface = surface;
   t.format = format;
-  // (The race's 3D view alone has this width and its MSAA.)
-  t.view = view_scale > 0.0f && surface.pitch == kMainViewPitch && surface.msaa == 1;
-  t.samples = t.view ? 1 : TargetSamples(surface.msaa, format);
+  t.view = view;
+  t.samples = view || upscaled ? 1 : TargetSamples(surface.msaa, format);
   t.guest_extent = {std::clamp(surface.width, 1u, 8192u), std::clamp(surface.height, 1u, 8192u)};
   if (tiling) {
     t.guest_extent = {std::max(t.guest_extent.width, tiling_extent.width),
@@ -1369,6 +1375,7 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
   uint32_t depth_object = render::BoundTargets().depth;
   uint32_t source_object = from_depth ? depth_object : color_object;
   Target* source = source_object ? GetTarget(source_object, from_depth) : nullptr;
+  Target* upscaled = nullptr;
   if (flags & kResolveIntoFrame) {
     // Into the device's render target 0, the frame (ours, kResolveIntoFrame).
     const uint32_t dest_object = draws::DrawOrder::Get().DefaultTarget(0);
@@ -1376,6 +1383,21 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
     if (source && dest && ResolveIntoTarget(*source, *dest, flags)) {
       stats.resolves++;
       stats.resolves_into_target++;
+    } else {
+      stats.resolves_skipped++;
+    }
+  } else if (source && source->view && scene->rt_scene() && scene->rt_scene()->InParkingArea() &&
+             !from_depth && destination && !level_or_slice &&
+             (upscaled = GetTarget(source_object, false, true))) {
+    // A parking area's 3D view, copied to a texture that's then drawn into the frame:
+    // upscaled first. (A race's is at ResolveIntoTarget, once a frame: what it copies to
+    // textures before that isn't upscaled.)
+    EndRendering();
+    RestoreContents(*source);
+    upscaled->handed_image = nullptr;  // all drawn over: not the last frame's, handed over
+    if (UpscaleInto(*source, *upscaled, upscaled->extent.width, upscaled->extent.height, 1.0f) &&
+        ResolveInto(*upscaled, destination, rect, point, flags)) {
+      stats.resolves++;
     } else {
       stats.resolves_skipped++;
     }

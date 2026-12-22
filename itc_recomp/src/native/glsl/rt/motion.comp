@@ -19,10 +19,11 @@ layout(set = 1, binding = 0) uniform sampler2D view_depth;
 layout(set = 1, binding = 1, rg16f) uniform writeonly image2D motion;  // then minus now, in pixels
 layout(set = 1, binding = 2, r32f) uniform writeonly image2D depth_out;
 
-// RtScene::AddMotion's: 0 to 3 the clip space to the world, 4 the eye, 5 to 8 the last frame's
-// world to clip space, 9 its eye, 10 the size and this frame's shift in pixels, 11 the last
-// one's, whether there was one, and the cars' first instance, 12 the moves' first slot and count, and whether
-// far is 0 in the depth and near 1.
+// RtScene::AddMotion's, the cameras without their shifts: 0 to 3 this frame's clip space to the
+// last one's, 4 the eye, 5 to 8 the last frame's world to clip space, 9 its eye, 10 the size and
+// this frame's shift in pixels, 11 whether there was a last one (z) and the cars' first instance,
+// 12 the moves' first slot and count, and whether far is 0 in the depth and near 1, 13 to 16 the
+// clip space to the world.
 vec4 number(uint i) { return lights[first + i]; }
 
 void main() {
@@ -34,27 +35,31 @@ void main() {
   imageStore(depth_out, pixel, vec4(far_is_0 ? 1.0 - depth : depth));  // (FSR's: near at 0)
   vec2 moved = vec2(0.0);
   if (number(11u).z > 0.0) {
-    vec2 at = (vec2(pixel) + 0.5) / size * 2.0 - 1.0;  // (the game's clip space has y up)
-    vec4 p = mat4(number(0u), number(1u), number(2u), number(3u)) * vec4(at.x, -at.y, depth, 1.0);
+    vec2 here = vec2(pixel) + 0.5 - number(10u).zw;
+    vec2 at = here / size * 2.0 - 1.0;  // (the game's clip space has y up)
+    vec4 clip_now = vec4(at.x, -at.y, depth, 1.0);
+    vec4 p = mat4(number(13u), number(14u), number(15u), number(16u)) * clip_now;
     vec3 position = p.xyz / p.w, eye = number(4u).xyz;
-    float far = length(position - eye);
-    vec3 direction = (position - eye) / far;
+    // What the place itself moved, then minus now: added to the camera's move, so that what's
+    // still gets none of the world's rounding.
+    vec3 change = vec3(0.0);
     if (far_is_0 ? depth <= 0.0 : depth >= 1.0) {
-      position = number(9u).xyz + direction * 10000.0;  // the sky goes with the camera
+      change = number(9u).xyz - eye;  // the sky goes with the camera
     } else {
-      Hit hit = trace(eye, direction, 0.01, far * 1.02 + 0.2, 0xFEu, 0.0, 0.0);
+      float far = length(position - eye);
+      Hit hit = trace(eye, (position - eye) / far, 0.01, far * 1.02 + 0.2, 0xFEu, 0.0, 0.0);
       uint cars = uint(number(11u).w);
       if (hit.there && hit.car && abs(hit.distance - far) < 0.1 + 0.01 * far && hit.instance >= cars &&
           hit.instance - cars < uint(number(12u).y)) {
         uint m = uint(number(12u).x) + 3u * (hit.instance - cars);
-        position = vec3(dot(lights[m], vec4(position, 1.0)), dot(lights[m + 1u], vec4(position, 1.0)),
-                        dot(lights[m + 2u], vec4(position, 1.0)));
+        change = vec3(dot(lights[m], vec4(position, 1.0)), dot(lights[m + 1u], vec4(position, 1.0)),
+                      dot(lights[m + 2u], vec4(position, 1.0))) - position;
       }
     }
-    vec4 clip = mat4(number(5u), number(6u), number(7u), number(8u)) * vec4(position, 1.0);
+    vec4 clip = mat4(number(0u), number(1u), number(2u), number(3u)) * clip_now +
+                p.w * (mat4(number(5u), number(6u), number(7u), number(8u)) * vec4(change, 0.0));
     if (clip.w > 0.0) {
-      vec2 then = vec2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * size;
-      moved = (then - number(11u).xy) - (vec2(pixel) + 0.5 - number(10u).zw);
+      moved = vec2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * size - here;
     } else {
       moved = 2.0 * size;  // behind the camera then: nothing of it to keep
     }

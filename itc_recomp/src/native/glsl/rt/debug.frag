@@ -27,7 +27,7 @@ void main() {
   bool shown = mode.x == 1 || (mode.x == 2 && at.x >= 0.0) ||
                (mode.x == 3 && ((pixel.x + pixel.y) & 1) == 0);
   // The game's clip space has y up.
-  vec4 point = to_world * vec4(at.x, -at.y, 0.5, 1.0);
+  vec4 point = to_world * vec4(at.x, -at.y, 0.0, 1.0);
   vec3 direction = normalize(point.xyz / point.w - eye.xyz);
   float spread = length(dFdy(direction));
   Hit hit = trace(eye.xyz, direction, 0.01, 20000.0, 0xFFu, 0.0, spread);

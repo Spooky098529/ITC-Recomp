@@ -65,6 +65,7 @@ class RtScene {
   // The main view's size, as it's drawn: the next frame's denoiser's.
   // The game's MSAA (a surface's) of the 3D view, which tells its target from the
   // others as wide: a race's 2x, a parking area's 4x.
+  bool InParkingArea() const { return parking_area_ != 0; }
   uint32_t MainViewMsaa() const { return parking_area_ ? 2 : 1; }
   void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
   // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
@@ -271,7 +272,7 @@ class RtScene {
   uint32_t motion_first_ = 0;
   uint64_t motion_frame_ = 0;
   bool motion_kept_ = false;
-  float motion_projection_[16] = {}, motion_eye_[4] = {}, motion_jitter_[2] = {};
+  float motion_projection_[16] = {}, motion_eye_[4] = {};
   float camera_near_ = 0.1f, camera_far_ = 10000.0f, camera_fov_ = 1.0f;
   void AddMotion(uint32_t cars_first);
   // Each placed part's move from its place now to the last frame's, on the end of lights_.
