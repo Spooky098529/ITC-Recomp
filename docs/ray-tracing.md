@@ -1,0 +1,186 @@
+# Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
+
+**Status: planned 2026-12-22, nothing built.** Written from reading the code.
+What isn't known yet is under "To check first".
+
+## The aim
+
+Real reflections on the cars first, then ray-traced shadows and street lights,
+keeping the game's own look. Not a path tracer: the frame is still rasterized
+by the same draws, and rays replace single effects, one at a time.
+
+It's a **renderer of its own**, as Direct3D 9 is: a copy of the Vulkan backend
+in a new folder, picked with `renderer = "vulkan-rt"`. The Vulkan, D3D11 and
+D3D9 backends don't change.
+
+## The backend
+
+| | |
+|---|---|
+| Folder | `itc_recomp/src/gpu/vulkan-rt/`, copied from `src/gpu/vulkan/` (about 3,350 lines) |
+| Namespace | `gpu::vulkan_rt` (a namespace can't have a hyphen). The copy's `vk::` function table goes inside it, or the two would be the same symbols |
+| Chosen in | `src/native/renderer.cpp`, beside `api == "d3d9"` |
+| Built in | every build that has the Vulkan backend (not the 32-bit one) |
+| Its own files | the pipeline cache gets another name than `pipelines.bin`, since both backends would write it |
+| Course merging | stays on (`TextureLayers_Merging` is off only for `d3d9`) |
+
+The device also needs, on top of what the Vulkan backend asks for:
+`VK_KHR_acceleration_structure`, `VK_KHR_ray_query`,
+`VK_KHR_deferred_host_operations`, and from Vulkan 1.2 `bufferDeviceAddress`
+and descriptor indexing (runtime arrays, partially bound, updated after bind,
+non-uniform indexing). Without them the log says what's missing and the
+renderer stops. It doesn't fall back to another renderer by itself: the player
+sets `renderer = "vulkan"`.
+
+**Ray queries, not ray tracing pipelines.** A ray query runs inside an ordinary
+pixel shader, so the frame's passes, MSAA and draw order stay as they are, and
+there's no shader binding table.
+
+The backends share `gpu::Backend`. What's new goes in it as virtual functions
+that do nothing by default, as `WarmShaders` does, so the other backends need no
+edits:
+
+- whether the backend traces rays (false by default);
+- a mesh's ranges to be traced (its acceleration structure made or dropped);
+- the frame's instances, before its first pass.
+
+A fix made to the Vulkan backend later has to be made in the copy too.
+
+## The scene the rays see
+
+A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
+(TLAS) places them, and is built again every frame.
+
+| What | BLAS | Each frame |
+|---|---|---|
+| Course shapes | one a shape copy, made once after its mesh is uploaded, compacted; one geometry for each material | in the TLAS as they are (world coordinates, identity matrix) |
+| Car parts (rigid) | one a part mesh, made once, shared by its draws | the part's world matrix (`car.h`, block 1, `kWorld`) |
+| Skinned car shapes | their vertices are a new frame mesh each frame | left out at first; then one built each frame |
+| Sky, sprites, UI, minimap | none | none |
+
+- **Meshes.** Their buffers are already on the GPU
+  (`SceneDraws::BeginPacket`). The copy adds the usages a BLAS build needs. The
+  positions are the first three floats of the vertex in both layouts (`course.h`
+  48 bytes, `car.h` 160 bytes). Indices may be 16-bit (`--scene_16bit_indices`).
+- **Course triangles** come from the index region that holds every material's
+  triangles, not the merged groups' regions, or they'd be there twice.
+- **Which shapes.** At first, the ones this frame's packet draws in any color
+  pass. That's already right for visibility and level of detail, but leaves out
+  what's behind the camera when no pass draws it. If reflections pop, take every
+  loaded area's shapes instead.
+- **When.** New BLASes are built in `BeginPacket` after the uploads, a set
+  amount a frame, so an area streaming in doesn't cause a hitch; then the TLAS,
+  before the first pass opens.
+- **Freed** with their mesh, after the frames in flight.
+- **Memory.** Structures are placed in a few large buffers, not one allocation
+  each. The backend now makes one allocation a buffer, and drivers limit how
+  many there may be.
+
+## What a hit looks like
+
+A ray can land on something that isn't on screen, so it needs its color worked
+out on the spot. A table on the GPU has an entry for each geometry:
+
+- the addresses of its vertices and indices, and their formats;
+- its texture (a number in one big texture array binding, and a layer) and
+  texture offsets;
+- its material color, alpha test and flags.
+
+**Course hits** are cheap to shade well: much of the course is only its textures
+times the vertex color, with the light already in the vertices (`kVertexColor`).
+So a hit is that, plus the headlights' point lights from the pass's lights block
+for the lit kinds. **Car hits** get their paint color or texture, ambient light
+and the directional lights. No ray starts from a hit.
+
+**Cut-out materials** (fences, signs) are marked not opaque, and the shader reads
+their alpha at each candidate hit. Everything else is opaque, which is much
+faster. The number of candidates a ray may go through is capped, so no ray can
+loop without end.
+
+**The texture numbers** follow the texture cache: a texture moved into a layer
+array takes that array and layer, and a freed one is taken out of the table only
+once no frame in flight reads it.
+
+## Step 1: reflections on the cars
+
+The game already does the hard part. `cars/lit.frag` works out each pixel's
+reflected direction, then reads it from a picture: a sphere map (`ENV_SPHERE`) or
+a cube (`ENV_CUBE`), times the material's strength and, for some, Fresnel. The
+picture is camera pass 4's (and its cube faces', passes 5-9), one viewpoint for
+every pixel.
+
+For the materials with `ENV_SPHERE` or `ENV_CUBE`:
+
+1. Trace a ray from the pixel along that direction, up to a set distance.
+2. On a hit, use the hit's color in place of the picture's.
+3. On a miss, use the picture as now. It has the sky, the far buildings and the
+   lights' glows. Near the distance limit, blend the two.
+4. The strength, Fresnel, masks and alpha stay as they are.
+
+- **A car's own body** is left out of its rays at first, with an instance mask,
+  so a coarse body doesn't speckle itself.
+- **No denoiser**: one sharp ray a pixel. Paint in the game is mirror-like.
+- **Normals.** Sharp reflections show faceting the blurry picture hides. If it
+  looks bad, that's what to work on next.
+- **Pass 4 is still drawn** in this step, for the misses. Its cost can go once
+  the sky and lights are in the rays' scene.
+
+**The shaders.** The scene's descriptors go in set 0, which is empty today. The
+ray versions of `lit.frag`'s environment programs are new shaders in a new
+header, used only by this backend. The existing generated headers aren't touched
+and their generators aren't run ([shaders.md](shaders.md)).
+
+**Settings:** `rt_reflections` (on with this renderer) and `rt_distance`.
+
+## Later steps
+
+2. **Lights in reflections.** The glows are sprites and aren't in the rays'
+   scene, so a near street lamp would be missing from a hit's surroundings. The
+   light files give every glow's position, color and size
+   (`draws/sprites/sprites.h`, `instance::`): put small glowing shapes in the
+   scene for them.
+3. **Shadows.** A ray to each headlight instead of its 16-tap shadow map, then
+   the nearest street lamps as real lights with shadows. The course's baked light
+   already has the lamps in it, so lamps should first light only the cars, or the
+   road would be lit twice.
+4. **Reflections on the road** and the course's own `ENV_CUBE` materials. The
+   road isn't shiny in the game, so this changes its look: the user's call.
+5. **Bounced light.** Only if still wanted. It's noisy and needs a denoiser,
+   which is a large piece of work.
+
+## To check first
+
+- Which programs the race's car paint uses, `ENV_SPHERE` or `ENV_CUBE`, and what
+  each one's environment texture is. A material can name one of its own, and
+  that one shouldn't be replaced. Log it.
+- The brightness range of pass 4's picture against the main view's, so hits and
+  misses match. Its target has a format of its own (`cameras/cameras.cpp`,
+  type 4).
+- How many shapes, triangles and structures a race has, and their memory.
+- Whether the other passes that draw cars (the mirror, the garage and menus)
+  should trace too. Races' main view first; the rest keep the picture.
+
+## Order of work
+
+Each step ends with a build, an attract race and a commit.
+
+| | What | Done when |
+|---|---|---|
+| A | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick |
+| B | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
+| C | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
+| D | The geometry table and hit shading | the same view in color looks like the course and cars |
+| E | The cars' reflections | the user likes how they look, and the GPU's time is measured |
+| F | Windows, settings, `itc.toml`, these docs | the Windows build runs it |
+
+C and D come before E on purpose: a wrong scene is easy to see in a full-screen
+view and hard to see in a car door.
+
+**Against GPU hangs:** run B to E with `--native_renderer_validation`, first in
+short runs; no unbounded loops in the shaders; every ray has a finite length and
+start point; vertices that aren't finite are left out of a BLAS. A lost device is
+logged with the last step the GPU finished.
+
+**Measuring:** `--log_gpu_frame_time`, uncapped, alternating runs against
+`renderer = "vulkan"` ([testing.md](testing.md)). No targets are set before E's
+first numbers.
