@@ -25,6 +25,9 @@ bool ShaderModel3();
 // TexturesOf) and samplers. false: no such program compiled.
 bool Describe(draws::course::Program program, gpu::ShaderDesc& vertex, gpu::ShaderDesc& pixel);
 
+// Every course program compiled.
+std::vector<draws::course::Program> CoursePrograms();
+
 // "<vertex shader> + <pixel shader> (pairs ...)", for logs; null when no
 // such program.
 const char* Name(draws::course::Program program);
@@ -45,6 +48,8 @@ struct FamilyProgram {
   // a binding, in vec4 slots 0-2), in place of the draw's own; -1 none.
   int8_t texture_scales_block = -1;
 };
+// The families' variants are all below this (the largest, the cars', is 0x121).
+constexpr uint32_t kVariantLimit = 0x200;
 // Each system's, in native/scene/<system>.cpp: the program `variant`
 // (draws::Draw::variant) of its family; false: none such.
 namespace cars {

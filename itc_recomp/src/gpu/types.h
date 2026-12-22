@@ -153,6 +153,10 @@ struct ImageDesc {
   uint32_t width = 1, height = 1, depth = 1;
   uint32_t layers = 1, levels = 1, samples = 1;
   uint32_t usage = 0;  // ImageUsageBits
+  // A hash of what will be uploaded into it, 0 not known: Direct3D 9 gives
+  // images with the same one texture (Backend::HasContents); the others
+  // ignore it.
+  uint64_t contents = 0;
 };
 
 // What an image is about to be used for (docs/d3d11-backend.md, "Usage, not
@@ -201,6 +205,10 @@ struct BufferDesc {
   // In memory the CPU writes (and reads) directly, mapped for its life;
   // else the GPU's own.
   bool host_visible = false;
+  // The GPU's own: a name for what it will hold, never changed once uploaded
+  // (a hash of it), 0 for none. A backend may give buffers with the same one
+  // the same memory (D3D9 does; Backend::HasContents).
+  uint64_t contents = 0;
 };
 
 // An upload's region: from a staging buffer into an image (rows of

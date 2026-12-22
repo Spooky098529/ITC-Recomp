@@ -284,7 +284,12 @@ void TextureFetchWords(uint32_t stage, uint32_t texture, uint32_t out[6]) {
   }
   Stage s = g_stages[stage < kStages ? stage : 0];
   ApplyTexture(s, texture);
-  std::memcpy(out, s.words, 24);
+  // The last two words stored as one: the texture cache's key reads them
+  // back at once with an 8-byte load, which waited for two 4-byte stores to
+  // reach the cache (no store forwarding from two stores to one load).
+  std::memcpy(out, s.words, 16);
+  const uint64_t tail = uint64_t(s.words[5]) << 32 | s.words[4];
+  std::memcpy(out + 4, &tail, 8);
 }
 
 void SetSamplerState(uint32_t stage, uint32_t state, uint32_t value) {

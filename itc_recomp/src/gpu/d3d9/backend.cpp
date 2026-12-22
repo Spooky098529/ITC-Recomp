@@ -9,14 +9,15 @@
 #include <cstring>
 #include <format>
 #include <fstream>
-#include <regex>
 #include <thread>
 
 #include <d3dcompiler.h>
+#include <intrin.h>
 
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
+#include "debug/slow_frames.h"
 #include "native/d3d9_shaders/sm3_blit_frag.h"
 #include "native/d3d9_shaders/sm3_bytecode.h"
 #include "native/d3d9_shaders/sm3_gamma_frag.h"
@@ -25,6 +26,7 @@
 #include "native/d3d9_shaders/sm3_resolve_frag.h"
 #include "native/d3d9_shaders/sm3_resolve_vert.h"
 #include "native/d3d9_shaders/sm3_swizzle_frag.h"
+#include "native/frame_costs.h"
 
 // Test aids for the device reset (docs/d3d9-backend.md, "Device lost and
 // reset"): the window can't be resized or the device lost by hand in a test.
@@ -34,6 +36,17 @@ ITC_FLAG_INT32(d3d9_test_reset_every_s, 0, "ITC",
 ITC_FLAG_INT32(d3d9_test_resize_every_s, 0, "ITC",
                "On D3D9, every this many seconds, reset the back buffer to 960x540 and back to "
                "the window's size, as a window resize does (a debugging aid; 0 off)");
+
+ITC_FLAG_BOOL(d3d9_share_textures, true, "ITC",
+              "On D3D9, textures with the same contents (known with --asset_cache) are one D3D9 "
+              "texture");
+ITC_FLAG_INT32(d3d9_unused_textures_mb, 96, "ITC",
+               "On D3D9, how much of the shared textures nothing uses now is kept, in MB");
+ITC_FLAG_BOOL(d3d9_share_meshes, true, "ITC",
+              "On D3D9, car meshes with the same contents (known with --asset_cache) share their "
+              "buffers");
+ITC_FLAG_INT32(d3d9_unused_meshes_mb, 32, "ITC",
+               "On D3D9, how much of the shared meshes nothing uses now is kept, in MB");
 
 namespace gpu::d3d9 {
 
@@ -310,7 +323,7 @@ bool DeclType(Format format, BYTE& type) {
 
 // A shader constant array's block, by its name in the SM3 HLSL (SPIRV-Cross's
 // "_<n>_" prefix left off): docs/d3d9-shaders.md's layouts. -1: none known.
-int BlockOfName(const std::string& name) {
+int BlockOfName(std::string_view name) {
   static const std::pair<const char*, int> kNames[] = {
       {"pass_slots", 0},          {"pass_block_slots", 0}, {"scene_pass", 0},
       {"car_scene", 0},           {"screen_slots", 0},     {"frame_offset", 0},
@@ -326,6 +339,84 @@ int BlockOfName(const std::string& name) {
     }
   }
   return -1;
+}
+
+// Shader model 3 bytecode: a version token, then instructions; comments
+// (0xFFFE, their length in tokens above it) can come before them, one of them
+// the constant table (CTAB), which names the registers the shader reads.
+template <typename Visit>  // visit(opcode, its tokens, their count)
+void ForEachInstruction(const std::vector<uint8_t>& code, const Visit& visit) {
+  const size_t count = code.size() / 4;
+  auto token = [&](size_t i) {
+    uint32_t v;
+    std::memcpy(&v, code.data() + 4 * i, 4);
+    return v;
+  };
+  for (size_t at = 1; at < count;) {
+    const uint32_t t = token(at), opcode = t & 0xFFFF;
+    if (opcode == 0xFFFF) {
+      return;  // the end
+    }
+    const size_t length = opcode == 0xFFFE ? (t >> 16) & 0x7FFF : (t >> 24) & 0xF;
+    if (at + 1 + length > count) {
+      return;
+    }
+    visit(opcode, code.data() + 4 * (at + 1), length);
+    at += 1 + length;
+  }
+}
+
+struct ShaderConstant {
+  std::string_view name;  // in the code
+  int32_t base;           // its first c register
+  uint32_t count;
+};
+std::vector<ShaderConstant> ConstantsOf(const std::vector<uint8_t>& code) {
+  std::vector<ShaderConstant> out;
+  ForEachInstruction(code, [&](uint32_t opcode, const uint8_t* tokens, size_t length) {
+    if (opcode != 0xFFFE || length < 8 || std::memcmp(tokens, "CTAB", 4) != 0) {
+      return;
+    }
+    // D3DXSHADER_CONSTANTTABLE, then a D3DXSHADER_CONSTANTINFO each; offsets
+    // from the table's start.
+    const uint8_t* table = tokens + 4;
+    const size_t bytes = 4 * (length - 1);
+    auto u32 = [&](size_t at) {
+      uint32_t v;
+      std::memcpy(&v, table + at, 4);
+      return v;
+    };
+    const uint32_t constants = u32(12), infos = u32(16);
+    for (uint32_t i = 0; i < constants && infos + 20 * (size_t(i) + 1) <= bytes; i++) {
+      const size_t info = infos + 20 * size_t(i);
+      const uint32_t name = u32(info), registers = u32(info + 4);
+      if ((registers & 0xFFFF) != 2 || name >= bytes) {
+        continue;  // not float registers (D3DXRS_FLOAT4)
+      }
+      const char* text = reinterpret_cast<const char*>(table) + name;
+      out.push_back({std::string_view(text, strnlen(text, bytes - name)),
+                     int32_t(registers >> 16), u32(info + 8) & 0xFFFF});
+    }
+  });
+  return out;
+}
+
+// The TEXCOORD<n> inputs a vertex shader declares (dcl_texcoord<n> v<i>).
+std::vector<uint32_t> TexcoordInputs(const std::vector<uint8_t>& code) {
+  std::vector<uint32_t> out;
+  ForEachInstruction(code, [&](uint32_t opcode, const uint8_t* tokens, size_t length) {
+    if (opcode != 31 || length != 2) {
+      return;
+    }
+    uint32_t declared, reg;
+    std::memcpy(&declared, tokens, 4);
+    std::memcpy(&reg, tokens + 4, 4);
+    const uint32_t file = ((reg >> 28) & 7) | ((reg >> 8) & 0x18);
+    if (file == 1 && (declared & 0x1F) == 5) {  // an input, D3DDECLUSAGE_TEXCOORD
+      out.push_back((declared >> 16) & 0xF);
+    }
+  });
+  return out;
 }
 
 // The SM3 HLSL's first line, for logs.
@@ -396,6 +487,58 @@ bool Backend::LoadCompiler() {
   return true;
 }
 
+bool Backend::TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                              uint32_t refresh_denominator) {
+  exclusive_mode_.Width = width;
+  exclusive_mode_.Height = height;
+  exclusive_mode_.RefreshRate =
+      refresh_denominator ? (refresh_numerator + refresh_denominator / 2) / refresh_denominator
+                          : 0;
+  exclusive_mode_.Format = D3DFMT_X8R8G8B8;
+  return true;
+}
+
+// present_ set for exclusive fullscreen in TakeDisplayMode's mode. False if
+// D3D9 can't take it: the window stays borderless.
+bool Backend::PresentExclusive(HWND hwnd) {
+  if (!exclusive_mode_.Width || !exclusive_mode_.Height) {
+    return false;
+  }
+  if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) !=
+      d3d_->GetAdapterMonitor(D3DADAPTER_DEFAULT)) {
+    ITC_LOG_WARN("D3D9: the window isn't on the primary screen: borderless, not exclusive");
+    return false;
+  }
+  // D3D9 takes only the modes it lists, their rates whole (59.94 Hz may be
+  // 59 or 60): the nearest.
+  UINT rate = 0;
+  bool found = false;
+  const UINT count = d3d_->GetAdapterModeCount(D3DADAPTER_DEFAULT, exclusive_mode_.Format);
+  const auto away = [this](UINT hz) {
+    return std::abs(int(hz) - int(exclusive_mode_.RefreshRate));
+  };
+  for (UINT i = 0; i < count; i++) {
+    D3DDISPLAYMODE mode{};
+    if (SUCCEEDED(d3d_->EnumAdapterModes(D3DADAPTER_DEFAULT, exclusive_mode_.Format, i, &mode)) &&
+        mode.Width == exclusive_mode_.Width && mode.Height == exclusive_mode_.Height &&
+        (!found || away(mode.RefreshRate) < away(rate))) {
+      rate = mode.RefreshRate;
+      found = true;
+    }
+  }
+  if (!found) {
+    ITC_LOG_WARN("D3D9: no display mode {}x{}: borderless, not exclusive", exclusive_mode_.Width,
+                 exclusive_mode_.Height);
+    return false;
+  }
+  present_.Windowed = FALSE;
+  present_.BackBufferWidth = exclusive_mode_.Width;
+  present_.BackBufferHeight = exclusive_mode_.Height;
+  present_.BackBufferFormat = exclusive_mode_.Format;
+  present_.FullScreen_RefreshRateInHz = rate;
+  return true;
+}
+
 bool Backend::CreateDevice(HWND hwnd) {
   d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
   if (!d3d_) {
@@ -433,10 +576,31 @@ bool Backend::CreateDevice(HWND hwnd) {
   present_.Windowed = TRUE;
   present_.PresentationInterval =
       options_.vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
+  const D3DPRESENT_PARAMETERS windowed = present_;
   // FPU_PRESERVE: D3D9 would otherwise set the x87 unit to single precision.
-  HRESULT hr = d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
-                                  D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
-                                  &present_, &device_);
+  const auto create = [&] {
+    return d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
+                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+                              &present_, &device_);
+  };
+  HRESULT hr = E_FAIL;
+  if (PresentExclusive(hwnd)) {
+    hr = create();
+    if (SUCCEEDED(hr)) {
+      adapter_format_ = exclusive_mode_.Format;
+      ITC_LOG_INFO("D3D9: exclusive fullscreen: {}x{} at {} Hz{}", present_.BackBufferWidth,
+                   present_.BackBufferHeight, present_.FullScreen_RefreshRateInHz,
+                   options_.vsync ? ", vsync" : "");
+    } else {
+      ITC_LOG_WARN("D3D9: exclusive fullscreen refused: {:08X}; borderless instead",
+                   uint32_t(hr));
+      device_.Reset();
+    }
+  }
+  if (FAILED(hr)) {
+    present_ = windowed;
+    hr = create();
+  }
   if (FAILED(hr)) {
     init_error_ = std::format("D3D9: CreateDevice: {:08X}", uint32_t(hr));
     return false;
@@ -828,6 +992,11 @@ uint32_t Backend::BeginFrame() {
   frame.set_index.clear();
   stage_sets_[0] = stage_sets_[1] = nullptr;
   textures_dirty_ = true;
+  {
+    native::ScopedCost cost(native::g_frame_costs.destroy_ns);
+    DropUnusedTextures();
+    DropUnusedBuffers();
+  }
   EnterScene();
   return frame_index_;
 }
@@ -890,7 +1059,9 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   // A resize or a test reset, after the frame is shown (the next frame draws
   // into the new targets). A lost device is reset at the next EndFrame.
   TestResets();
-  if (!device_lost_ && window_resized_.exchange(false)) {
+  // Exclusive, the back buffer is the display mode's size whatever the
+  // window's is (the desktop's, as D3D9 leaves and enters the mode).
+  if (!device_lost_ && window_resized_.exchange(false) && present_.Windowed) {
     int width = 0, height = 0;
     SDL_GetWindowSizeInPixels(window_, &width, &height);
     if (test_resized_) {
@@ -1357,13 +1528,108 @@ bool Backend::MakeImage(ImageObject& o) {
   return true;
 }
 
+bool Backend::MakeSharedImage(ImageObject& o) {
+  const ImageDesc& d = o.desc;
+  const ContentsKey key = {d.contents,
+                           uint64_t(d.width) | uint64_t(d.height) << 16 | uint64_t(d.layers) << 32,
+                           uint64_t(d.levels) | uint64_t(d.type) << 8 | uint64_t(d.format) << 16};
+  if (auto held = shared_.find(key); held != shared_.end()) {
+    SharedTexture& s = held->second;
+    if (s.left) {
+      return MakeImage(o);  // another's, still being uploaded: one of its own
+    }
+    if (s.users++ == 0) {
+      unused_bytes_ -= s.memory_size;
+    }
+    o.shared = &s;
+    o.texture = s.texture;
+    o.cube = s.cube;
+    o.base = s.texture ? static_cast<IDirect3DBaseTexture9*>(s.texture.Get())
+                       : static_cast<IDirect3DBaseTexture9*>(s.cube.Get());
+    o.format = s.format;
+    o.convert = s.convert;
+    o.filterable = Support(o.format).filter;
+    return true;  // (memory_size 0: the memory is the first one's)
+  }
+  if (!MakeImage(o)) {
+    return false;
+  }
+  if (o.target || (!o.texture && !o.cube)) {
+    return true;
+  }
+  SharedTexture& s = shared_[key];
+  s.key = key;
+  s.texture = o.texture;
+  s.cube = o.cube;
+  s.format = o.format;
+  s.convert = o.convert;
+  s.memory_size = o.memory_size;
+  s.users = 1;
+  s.left = std::max(d.levels, 1u) * (o.cube ? 6 : 1);
+  s.uploaded.assign(s.left, false);
+  o.shared = &s;
+  return true;
+}
+
+void Backend::LeaveShared(SharedTexture& s) {
+  if (--s.users) {
+    return;
+  }
+  if (s.left) {
+    shared_.erase(shared_.find(s.key));  // part of its contents only
+    return;
+  }
+  s.unused_since = ++unused_count_;
+  unused_.push_back({s.unused_since, s.key});
+  unused_bytes_ += s.memory_size;
+}
+
+void Backend::ForgetContents(Image* image) {
+  ImageObject& o = Object(image);
+  if (!o.shared) {
+    return;
+  }
+  LeaveShared(*o.shared);
+  o.shared = nullptr;
+  o.desc.contents = 0;
+  o.texture.Reset();
+  o.cube.Reset();
+  o.base = nullptr;
+  MakeImage(o);
+  textures_dirty_ = true;
+}
+
+void Backend::DropUnusedTextures() {
+  const uint64_t most = uint64_t(std::max(ITC_FLAG(d3d9_unused_textures_mb), 0)) << 20;
+  // Two a frame: destroying one takes a slow PC about 0.1 ms.
+  for (uint32_t dropped = 0; dropped < 2 && unused_bytes_ > most && !unused_.empty();) {
+    const auto [since, key] = unused_.front();
+    unused_.pop_front();
+    auto it = shared_.find(key);
+    if (it == shared_.end() || it->second.users || it->second.unused_since != since) {
+      continue;  // used again since
+    }
+    const SharedTexture& s = it->second;
+    for (DWORD stage = 0; stage < 16; stage++) {
+      if (textures_[stage] && (textures_[stage] == s.texture.Get() ||
+                               textures_[stage] == s.cube.Get())) {
+        SetTexture(stage, nullptr);
+      }
+    }
+    unused_bytes_ -= s.memory_size;
+    shared_.erase(it);
+    dropped++;
+  }
+}
+
 Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
   auto object = std::make_unique<ImageObject>();
   ImageObject& o = *object;
   o.desc = desc;
   // While the device is lost a target may not be made: kept empty, made at
   // the reset.
-  if (!MakeImage(o) && !(device_lost_ && o.target)) {
+  const bool share = desc.contents && !initial && desc.samples <= 1 && ITC_FLAG(d3d9_share_textures);
+  if (!(share ? MakeSharedImage(o) : MakeImage(o)) && !(device_lost_ && o.target)) {
     return nullptr;
   }
   images_.insert(&o);
@@ -1392,6 +1658,9 @@ void Backend::DestroyImage(Image* image) {
   if (o == color_image_ || o == depth_image_) {
     color_image_ = color_image_ == o ? nullptr : color_image_;
     depth_image_ = depth_image_ == o ? nullptr : depth_image_;
+  }
+  if (o->shared) {
+    LeaveShared(*o->shared);
   }
   // Unbound wherever the device holds it (D3D9 keeps a reference).
   for (DWORD stage = 0; stage < 16; stage++) {
@@ -1560,6 +1829,18 @@ void Backend::WriteLevel(ImageObject& o, uint32_t level, uint32_t layer, const u
 // Buffers: our memory always; a GPU buffer's D3D9 buffers made at first use.
 
 Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
+  const bool share = desc.contents && !desc.host_visible && ITC_FLAG(d3d9_share_meshes);
+  if (share) {
+    if (auto held = shared_buffers_.find(KeyOf(desc)); held != shared_buffers_.end()) {
+      BufferObject* b = held->second;
+      if (b->users++ == 0) {
+        unused_buffers_.remove(b);
+        unused_buffer_bytes_ -= desc.size;
+      }
+      native::g_frame_costs.shared_buffers++;
+      return reinterpret_cast<Buffer*>(b);
+    }
+  }
   auto object = std::make_unique<BufferObject>();
   object->desc = desc;
   object->memory.reset(new (std::nothrow) uint8_t[std::max<uint64_t>(desc.size, 1)]);
@@ -1569,6 +1850,10 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
   memory_.buffers++;
   memory_.buffer_bytes += desc.size;
   memory_.host_visible_bytes += desc.host_visible ? desc.size : 0;
+  if (share) {
+    object->users = 1;
+    shared_buffers_[KeyOf(desc)] = object.get();
+  }
   return reinterpret_cast<Buffer*>(object.release());
 }
 
@@ -1577,6 +1862,32 @@ void Backend::DestroyBuffer(Buffer* buffer) {
     return;
   }
   BufferObject* b = &Object(buffer);
+  if (b->users) {
+    if (--b->users) {
+      return;
+    }
+    if (b->filled) {
+      unused_buffers_.push_back(b);
+      unused_buffer_bytes_ += b->desc.size;
+      return;
+    }
+    shared_buffers_.erase(KeyOf(b->desc));
+  }
+  DeleteBuffer(b);
+}
+
+void Backend::DropUnusedBuffers() {
+  const uint64_t most = uint64_t(std::max(ITC_FLAG(d3d9_unused_meshes_mb), 0)) << 20;
+  for (uint32_t dropped = 0; dropped < 2 && unused_buffer_bytes_ > most; dropped++) {
+    BufferObject* b = unused_buffers_.front();
+    unused_buffers_.pop_front();
+    unused_buffer_bytes_ -= b->desc.size;
+    shared_buffers_.erase(KeyOf(b->desc));
+    DeleteBuffer(b);
+  }
+}
+
+void Backend::DeleteBuffer(BufferObject* b) {
   if (b == vertex_buffer_) {
     vertex_buffer_ = nullptr;
   }
@@ -1616,11 +1927,15 @@ std::string Backend::DescribeMemoryBudget() {
     if (o->target) {
       targets++;
       target_bytes += o->memory_size;
-    } else {
+    } else if (!o->shared) {
       const int kind = o->cube ? 1 : o->volume ? 2 : 0;
       managed[kind]++;
       managed_bytes[kind] += o->memory_size;
     }
+  }
+  for (const auto& [key, s] : shared_) {
+    managed[s.cube ? 1 : 0]++;
+    managed_bytes[s.cube ? 1 : 0] += s.memory_size;
   }
   constexpr double kMB = 1048576.0;
   const MemoryCounts& m = memory_;
@@ -1681,8 +1996,11 @@ bool Backend::FillFrom(BufferObject& b, void* out) {
   return false;
 }
 
-IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
+IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b, const uint8_t* bytes) {
   if (!b.vertices) {
+    native::ScopedCost cost(native::g_frame_costs.buffer_ns);
+    native::g_frame_costs.buffers++;
+    native::g_frame_costs.buffer_bytes += b.desc.size;
     const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
     if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), usage, 0, D3DPOOL_MANAGED,
                                            &b.vertices, nullptr))) {
@@ -1693,8 +2011,15 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
     memory_.vertex_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(b.vertices->Lock(0, 0, &p, 0))) {
-      FillFrom(b, p);
+      if (bytes) {
+        std::memcpy(p, bytes, b.desc.size);
+      } else {
+        FillFrom(b, p);
+      }
       b.vertices->Unlock();
+      if (bytes) {
+        b.vertices->PreLoad();  // made ahead of its draws: sent now
+      }
     }
     DropOwnCopy(b);
   }
@@ -1704,6 +2029,9 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
 IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit) {
   ComPtr<IDirect3DIndexBuffer9>& held = index_32bit ? b.indices32 : b.indices16;
   if (!held) {
+    native::ScopedCost cost(native::g_frame_costs.buffer_ns);
+    native::g_frame_costs.buffers++;
+    native::g_frame_costs.buffer_bytes += b.desc.size;
     const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
     if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), usage,
                                           index_32bit ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
@@ -1738,6 +2066,13 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
             row_pitch, layer_pitch);
     WriteLevel(o, r.level, r.layer, memory + r.offset, row_pitch, layer_pitch, 0, 0, r.width,
                r.height);
+    if (SharedTexture* s = o.shared; s && s->left) {
+      const size_t at = size_t(r.level) * (o.cube ? 6 : 1) + r.layer;
+      if (at < s->uploaded.size() && !s->uploaded[at]) {
+        s->uploaded[at] = true;
+        s->left--;
+      }
+    }
   }
 }
 
@@ -1750,6 +2085,14 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   }
   const uint8_t* from = staged + region.source_offset;
   if (region.dest_offset + region.size > to.desc.size) {
+    return;
+  }
+  // (An index buffer's size is rounded up to whole words.)
+  to.filled = to.filled || (region.dest_offset == 0 && region.size + 3 >= to.desc.size);
+  // A vertex buffer filled whole: straight into its D3D9 buffer, not into our
+  // copy first.
+  if (to.desc.usage == (kBufferVertex | kBufferCopyDest) && !to.vertices && !KeepsOwnCopy(to) &&
+      region.dest_offset == 0 && region.size == to.desc.size && VertexBufferOf(to, from)) {
     return;
   }
   // Ours if it has them still, and its D3D9 buffers.
@@ -1779,6 +2122,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   if (!desc.defines.empty()) {
     WarnOnce("a shader with defines (the SM3 set has none): left out");
   }
+  native::ScopedCost cost(native::g_frame_costs.shader_ns);
+  native::g_frame_costs.shaders++;
   const bool vertex = desc.stage == ShaderStage::kVertex;
   std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_3_0" : "ps_3_0");
   if (code.empty()) {
@@ -1789,8 +2134,16 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.stage = desc.stage;
   o.name = desc.hlsl;
   const DWORD* words = reinterpret_cast<const DWORD*>(code.data());
-  HRESULT hr = vertex ? device_->CreateVertexShader(words, &o.vertex)
-                      : device_->CreatePixelShader(words, &o.pixel);
+  HRESULT hr = S_OK;
+  if (vertex) {
+    ComPtr<IDirect3DVertexShader9>& made = vertex_shaders_[desc.hlsl];
+    hr = made ? S_OK : device_->CreateVertexShader(words, &made);
+    o.vertex = made;
+  } else {
+    ComPtr<IDirect3DPixelShader9>& made = pixel_shaders_[desc.hlsl];
+    hr = made ? S_OK : device_->CreatePixelShader(words, &made);
+    o.pixel = made;
+  }
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D9: a compiled shader couldn't be made: {:08X} ({})", uint32_t(hr),
                   FirstLine(desc.hlsl));
@@ -1800,42 +2153,95 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.attributes = desc.attributes;
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
-  // The constant arrays: float4 <name>[n] : register(c<k>).
-  static const std::regex kConstant(
-      R"(float4\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?\s*:\s*register\(\s*c(\d+)\s*\))");
-  const std::string hlsl = desc.hlsl;
-  for (auto it = std::sregex_iterator(hlsl.begin(), hlsl.end(), kConstant);
-       it != std::sregex_iterator(); ++it) {
-    std::string name = (*it)[1].str();
-    const uint32_t count = (*it)[2].matched ? uint32_t(std::stoul((*it)[2].str())) : 1;
-    const int32_t base = int32_t(std::stoul((*it)[3].str()));
+  native::ScopedCost parse_cost(native::g_frame_costs.shader_parse_ns);
+  // Where its constant arrays are, and a vertex shader's vertex index input,
+  // from the bytecode.
+  for (const ShaderConstant& constant : ConstantsOf(code)) {
+    std::string_view name = constant.name;
     // SPIRV-Cross's "_<id>_" prefix.
-    static const std::regex kPrefix(R"(^_\d+_)");
-    name = std::regex_replace(name, kPrefix, "");
+    if (const size_t digits = name.find_first_not_of("0123456789", 1);
+        name.starts_with('_') && digits != std::string_view::npos && digits > 1 &&
+        name[digits] == '_') {
+      name.remove_prefix(digits + 1);
+    }
     if (name == "dx9_position_fix" || name == "dx9_shadow_taps") {
       continue;  // the backend's own (vertex c255, pixel c223)
     }
     if (name == "texture_sizes") {
-      o.constants.texture_sizes = base;
-      o.constants.texture_size_count = count;
+      o.constants.texture_sizes = constant.base;
+      o.constants.texture_size_count = constant.count;
       continue;
     }
     const int block = BlockOfName(name);
     if (block < 0) {
       ITC_LOG_ERROR("D3D9: a shader's constants '{}' (c{}) belong to no known block ({})", name,
-                    base, FirstLine(desc.hlsl));
+                    constant.base, FirstLine(desc.hlsl));
       continue;
     }
-    o.constants.base[block] = base;
-    o.constants.count[block] = count;
+    o.constants.base[block] = constant.base;
+    o.constants.count[block] = constant.count;
   }
-  static const std::regex kVertexId(R"(float\s+vertex_id\s*:\s*TEXCOORD(\d+))");
-  std::smatch match;
-  if (vertex && std::regex_search(hlsl, match, kVertexId)) {
-    o.vertex_id_semantic = int32_t(std::stoul(match[1].str()));
+  if (vertex) {
+    // The TEXCOORD input none of its attributes feeds.
+    for (const uint32_t semantic : TexcoordInputs(code)) {
+      if (std::none_of(o.attributes.begin(), o.attributes.end(),
+                       [&](const VertexAttribute& a) { return a.location == semantic; })) {
+        o.vertex_id_semantic = int32_t(semantic);
+      }
+    }
   }
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
+}
+
+void Backend::SendImage(Image* image) {
+  if (!image || !Object(image).base || device_lost_) {
+    return;
+  }
+  ImageObject& o = Object(image);
+  if (o.shared && std::exchange(o.shared->sent, true)) {
+    return;
+  }
+  o.base->PreLoad();
+}
+
+void Backend::WarmShaders(Shader* vertex, Shader* pixel) {
+  PipelineDesc desc;
+  std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+  desc.vertex = vertex;
+  desc.pixel = pixel;
+  desc.topology = uint32_t(Topology::kTriangleList);
+  desc.src_color = desc.src_alpha = uint32_t(BlendFactor::kOne);
+  desc.write_mask = 0xF;
+  desc.color_format = uint32_t(Format::kR8G8B8A8Unorm);
+  desc.samples = 1;
+  Pipeline* pipeline = GetPipeline(desc);
+  if (!pipeline || device_lost_) {
+    return;
+  }
+  const PipelineObject& p = Object(pipeline);
+  EnterScene();
+  ApplyTargets();
+  device_->SetVertexShader(p.vertex->vertex.Get());
+  device_->SetPixelShader(p.pixel->pixel.Get());
+  device_->SetVertexDeclaration(p.declaration.Get());
+  bound_vertex_shader_ = p.vertex->vertex.Get();
+  bound_pixel_shader_ = p.pixel->pixel.Get();
+  bound_declaration_ = p.declaration.Get();
+  for (const auto& [state, value] : p.states) {
+    SetState(state, value);
+  }
+  if (!p.instanced) {  // (its vertices are in two streams; the shaders are set)
+    // Three vertices of zeros: a triangle with no area.
+    static constexpr uint8_t kZeros[3 * 256] = {};
+    const UINT stride = p.strides[0];
+    if (stride && stride <= 256) {
+      device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, kZeros, stride);
+    }
+  }
+  // It leaves stream 0 unset.
+  bound_streams_[0] = {reinterpret_cast<IDirect3DVertexBuffer9*>(~uintptr_t(0)), 0, 0};
+  pipeline_dirty_ = streams_dirty_ = textures_dirty_ = true;
 }
 
 Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
@@ -1846,6 +2252,8 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   if (made) {
     *made = true;
   }
+  native::ScopedCost cost(native::g_frame_costs.pipeline_ns);
+  native::g_frame_costs.pipelines++;
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
   o.desc = desc;
@@ -2333,6 +2741,10 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
       const bool target = image->surface && (image->surface.Get() == bound_color_ ||
                                              image->surface.Get() == bound_depth_);
       texture = target ? nullptr : image->base;
+      if (bool& drawn = image->shared ? image->shared->drawn : image->drawn; !drawn) {
+        drawn = true;
+        native::g_frame_costs.images_first_drawn++;
+      }
       if (!texture && !target && !device_lost_) {
         WarnOnce(std::format("an image of format {} can't be sampled", int(image->desc.format)));
       }
@@ -2384,7 +2796,9 @@ bool Backend::FlushDraw() {
   if (!p) {
     return false;
   }
+  const bool timed = debug::SlowFrames_On();
   if (pipeline_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     IDirect3DVertexShader9* vs = p->vertex->vertex.Get();
     if (bound_vertex_shader_ != vs) {
       device_->SetVertexShader(vs);
@@ -2405,6 +2819,12 @@ bool Backend::FlushDraw() {
       SetState(state, value);
     }
     pipeline_dirty_ = false;
+    if (timed) {
+      native::FrameCosts& c = native::g_frame_costs;
+      const uint64_t ticks = __rdtsc() - start;
+      c.bind_ticks += ticks;
+      c.worst_bind_ticks = std::max(c.worst_bind_ticks, ticks);
+    }
   }
   if (!p->pixel && !p->id_pixel) {
     SetState(D3DRS_COLORWRITEENABLE, 0);
@@ -2431,6 +2851,7 @@ bool Backend::FlushDraw() {
     SetDrawIdConstant();
   }
   if (streams_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     const UINT shift = p->instanced ? 1 : 0;
     if (p->instanced) {
       SetStream(0, corner_indices_.Get(), 0, 4);
@@ -2443,11 +2864,18 @@ bool Backend::FlushDraw() {
       SetStream(b + shift, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
     }
     streams_dirty_ = false;
+    if (timed) {
+      native::g_frame_costs.stream_ticks += __rdtsc() - start;
+    }
   }
   if (textures_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     ApplyTextureSet(stage_sets_[0], true, p->vertex);
     ApplyTextureSet(stage_sets_[1], false, p->pixel);
     textures_dirty_ = false;
+    if (timed) {
+      native::g_frame_costs.texture_set_ticks += __rdtsc() - start;
+    }
   }
   return true;
 }
@@ -2507,6 +2935,25 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   streams_dirty_ = true;
 }
 
+// --log_slow_frames: a draw call's time (frame_costs.h).
+void Backend::CountDraw(uint64_t ticks) {
+  native::FrameCosts& c = native::g_frame_costs;
+  c.draws++;
+  c.draw_ticks += ticks;
+  bool first = false;
+  for (ShaderObject* shader : {pipeline_->vertex, pipeline_->pixel}) {
+    if (shader && !shader->drawn) {
+      shader->drawn = first = true;
+    }
+  }
+  if (first) {
+    c.new_shader_draws++;
+    c.new_shader_ticks += ticks;
+  } else {
+    c.worst_draw_ticks = std::max(c.worst_draw_ticks, ticks);
+  }
+}
+
 void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_index,
                           int32_t base_vertex, uint32_t first_instance) {
   if (!pipeline_ || pipeline_->culls_all || !index_buffer_ || !FlushDraw()) {
@@ -2535,7 +2982,11 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     vertices = UINT(std::max<int64_t>(count, 1));
   }
   counts_.draws++;
+  const uint64_t began = debug::SlowFrames_On() ? __rdtsc() : 0;
   device_->DrawIndexedPrimitive(pipeline_->primitive, base_vertex, 0, vertices, start, primitives);
+  if (began) {
+    CountDraw(__rdtsc() - began);
+  }
 }
 
 // Clears and copies in the frame (outside passes).
@@ -2843,6 +3294,8 @@ void Backend::RefreshSwizzles(TextureSet* vertex, TextureSet* pixel) {
 }
 
 void Backend::RefreshSwizzle(ViewObject& v) {
+  native::ScopedCost cost(native::g_frame_costs.swizzle_ns);
+  native::g_frame_costs.swizzles++;
   ImageObject& from = *v.image;
   ImageObject& to = *v.copy;
   float constants[8] = {};

@@ -384,7 +384,7 @@ All workflows are in `.github/workflows/`:
 
 | Workflow | Runner | Builds | Zip |
 |---|---|---|---|
-| `build-linux.yml` | `ubuntu-latest`, `ubuntu:22.04` container | `linux-amd64-release` | `itc-<v>-linux-amd64` (`itc`, `itcconfig`, `itc.toml`) |
+| `build-linux.yml` | `ubuntu-latest`, `ubuntu:22.04` container | `linux-amd64-release` | `itc-<v>-linux-amd64` (`itc`, `itcconfig`, `itcprogress.so`, `itc.toml`) |
 | `build-linux-arm64.yml` | `ubuntu-24.04-arm`, `ubuntu:22.04` container | `linux-arm64-release` | `itc-<v>-linux-arm64` ([arm-port.md](arm-port.md)) |
 | `build-windows.yml` | `ubuntu-24.04` | `win-amd64-cross-release` | `itc-<v>-win-amd64` |
 | `build-windows-compat.yml` | `ubuntu-24.04` | `win-amd64-cross-release-compat` | `itc-<v>-win-amd64-compat` |

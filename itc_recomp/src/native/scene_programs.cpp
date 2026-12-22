@@ -125,6 +125,17 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   return true;
 }
 
+std::vector<course::Program> CoursePrograms() {
+  std::vector<course::Program> out;
+  for (const scene_course::Program& p : scene_course::kPrograms) {
+    course::Program program{};
+    program.kind = p.kind;
+    program.variant = p.variant;
+    out.push_back(program);
+  }
+  return out;
+}
+
 const char* Name(course::Program program) {
   const scene_course::Program* p = Get(program);
   return p ? p->name : nullptr;

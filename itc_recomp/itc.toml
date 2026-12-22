@@ -32,8 +32,7 @@ vsync = false
 #                  screen (the screen's resolution with both at 0).
 #   exclusive_fullscreen  in fullscreen, switch the screen to a display mode
 #                  instead: width/height's resolution (the screen's own
-#                  without them) at its highest refresh rate. The
-#                  toggle_fullscreen hotkey uses it too. On Windows the
+#                  without them) at its highest refresh rate. On Windows the
 #                  game also takes true exclusive fullscreen (on Vulkan
 #                  where the driver offers it). On Wayland the compositor
 #                  scales instead of changing the mode.
@@ -183,6 +182,19 @@ reflection_rate = "full"
 #            shadows
 xbox_gamma = "off"
 
+# Asset cache: the game's data unpacked ahead of time into cache/assets/ next
+# to itc, so loading while you drive takes less of the CPU (for slower PCs).
+# With true, itc builds it the next time it starts, behind a small progress
+# window. It takes about 7.5 GB of disk space; with false again, that folder
+# can be deleted.
+asset_cache = false
+
+# Throttle streaming (Direct3D 9 only): what loads while you drive is made
+# ready over several frames instead of all in one, for fewer hitches on
+# slower PCs. New scenery shows up a moment later, and a rival's car that just
+# loaded can appear in parts for an instant.
+throttle_streaming = false
+
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"
@@ -240,5 +252,4 @@ pause = "Escape, P"
 # take Ctrl, Alt or Shift in front ("Alt+Return"), and then works only with
 # exactly those held.
 [hotkeys]
-toggle_fullscreen = "F11, Alt+Return"
 quit = "Ctrl+Q"

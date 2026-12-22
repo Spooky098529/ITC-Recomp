@@ -656,27 +656,26 @@ built for x86-64 with SSE3 (`docs/windows.md`, "The two builds").
 
 With `--exclusive_fullscreen`, DXGI alone changes the display mode
 (`TakeDisplayMode`: SDL keeps the window borderless at the desktop's mode,
-and still handles input, focus and the hotkey). `UpdateExclusive`, before
+and still handles input and focus). `UpdateExclusive`, before
 each present (`docs/renderer.md`): while the window is fullscreen and
 focused, the buffers at the mode's size, `SetFullscreenState(TRUE)`,
 `ResizeTarget` to the mode, the buffers at the mode's size while exclusive;
-left before the window goes windowed or minimizes, entered again after an
+left when the window loses focus or minimizes, entered again after an
 Alt+Tab (DXGI puts the desktop's mode back on focus loss). A refusal is
 logged with its code and time and tried again half a second later (an
 attempt can block a second or more while the display changes). The first
 version let SDL change the mode too: on Vista a return from the taskbar
 then had DXGI refusing (`E_FAIL`) every frame.
 
-After the `toggle_fullscreen` hotkey leaves exclusive for a window, the
-window looked borderless at fullscreen size on Vista, though its style was
-SDL's windowed one (`16CF0000`, logged before and after
-`SetFullscreenState(FALSE)`). `RestoreWindowed` has the main thread make
-SDL apply the border again (off, then on), the windowed size and a
-centered position: checked on Vista (title bar back, F11 in and out of
-exclusive repeatedly). The calls run on the presenting thread (the submit
-thread's when it's on); DXGI's messages to the window are answered by the
-main thread's event loop, which never waits for it. Presents drop the
-tearing flag while exclusive (DXGI refuses it there).
+The calls run on the presenting thread (the submit thread's when it's on);
+DXGI's messages to the window are answered by the main thread's event loop,
+which never waits for it. Presents drop the tearing flag while exclusive
+(DXGI refuses it there). `ResizeBuffers` always gets the flags the swap
+chain was made with (`swapchain_flags_`): with vsync it was once called
+without the tearing flag the chain had, which DXGI refuses, and a flip swap
+chain can't present after a change of state until `ResizeBuffers` succeeds
+(found by reading the code; not yet confirmed on Windows). There's no switching between fullscreen and a window
+while running (the `toggle_fullscreen` hotkey was removed 2026-12-21).
 
 It matters most on Windows 7 and Vista: their bitblt swap chain
 (`Windowed = TRUE`) otherwise goes through DWM when Aero is on, about one

@@ -3,6 +3,7 @@
 #include "archive/semaphores.h"
 
 #include "base/log.h"
+#include "debug/tick_parts.h"
 #include "guest.h"
 #include "schema/video_output.h"
 
@@ -22,6 +23,7 @@ void HostSemaphore::Wait() {
   std::unique_lock<std::mutex> lock(mutex_);
   used_.store(true, std::memory_order_release);
   if (count_.load(std::memory_order_relaxed) <= 0) {
+    const debug::tick_parts::Scope part("waiting for the loader");
     waiters_.fetch_add(1, std::memory_order_acq_rel);
     wake_.wait(lock, [&] { return count_.load(std::memory_order_relaxed) > 0; });
     waiters_.fetch_sub(1, std::memory_order_acq_rel);

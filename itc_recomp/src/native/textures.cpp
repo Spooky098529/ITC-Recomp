@@ -2,11 +2,13 @@
 #include "textures.h"
 #include "base/int_hash.h"
 #include "debug/render_phases.h"
+#include "debug/slow_frames.h"
 #include "frame_costs.h"
 
 #include "buffers.h"
 #include "gpu_memory.h"
 #include "state.h"
+#include "stream_ahead.h"
 #include "gpu/backend.h"
 #include "memory/heap.h"
 
@@ -17,7 +19,9 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <map>
+#include <memory>
 #include <mutex>
 #include "base/os_memory.h"
 #include <span>
@@ -44,6 +48,12 @@ ITC_FLAG_INT32(xpr_preload_kb_per_frame, 1024, "ITC",
                "At most this many KB of a newly loaded XPR's textures loaded ahead of their "
                "draws a frame (to give back its data), the rest in the next frames; 0: all in "
                "one frame. Draws still load what they use at once");
+ITC_FLAG_BOOL(xpr_convert_on_load, true, "ITC",
+              "Untile and byte swap XPR files' textures on the thread that loads the file, so "
+              "the render thread only copies them (docs/textures.md, XPR textures)");
+ITC_FLAG_BOOL(xpr_convert_check, false, "ITC",
+              "A debugging aid: textures --xpr_convert_on_load converted are converted again on "
+              "the render thread, an error logged when they differ");
 ITC_FLAG_BOOL(give_back_xpr_data, true, "ITC",
               "Upload XPR files' textures at load and give their data's pages back to the "
               "system (docs/archived_docs/pc-renderer.md, step 2b)");
@@ -62,16 +72,6 @@ namespace native {
 namespace {
 // Races left (TextureCache_RaceLeft), counted on the main thread.
 std::atomic<uint64_t> g_races_left{0};
-
-// XPR files loaded and released (TextureCache_XprLoaded, _XprReleased),
-// from the threads that load them, for the render thread's frame start.
-struct XprEvent {
-  bool loaded;
-  uint32_t data, size;
-  std::vector<std::array<uint32_t, 6>> fetches;
-};
-std::mutex g_xpr_mutex;
-std::vector<XprEvent> g_xpr_events;
 
 // Physical blocks freed (memory::AddPhysicalFreeListener), as the GPU's
 // addresses and their sizes, with when, from the freeing threads, for the
@@ -716,7 +716,17 @@ void Expand4444To8888(const uint8_t* src, uint8_t* dst, size_t texels, xenos::En
 // tiled layout keeps runs of 16 bytes contiguous (8 for 1-byte blocks: the
 // micro tile's 8 columns), aligned in x, so whole runs are copied at once
 // rather than block by block.
-void GatherTiledRow(uint8_t* out, uint32_t layer_address, uint32_t x,
+//
+// The memory textures are read from: the game's physical memory, or a file's
+// data (ConvertXprFile); `base` is where address 0 would be.
+struct TexelMemory {
+  const uint8_t* base;
+  uint32_t size;
+};
+TexelMemory PhysicalTexels() {
+  return {PhysicalHostAddress(0), kPhysicalMemorySize};
+}
+void GatherTiledRow(const TexelMemory& memory, uint8_t* out, uint32_t layer_address, uint32_t x,
                     uint32_t y, uint32_t count, uint32_t pitch_blocks,
                     uint32_t bytes_per_block_log2) {
   uint32_t run_blocks_log2 = bytes_per_block_log2 ? 4 - std::min(bytes_per_block_log2, 4u) : 3;
@@ -727,8 +737,8 @@ void GatherTiledRow(uint8_t* out, uint32_t layer_address, uint32_t x,
         layer_address + TiledOffset2D(x, y, pitch_blocks, bytes_per_block_log2);
     uint32_t n = std::min(run_blocks - (x & (run_blocks - 1)), end - x);
     uint32_t bytes = n << bytes_per_block_log2;
-    if (address + bytes <= kPhysicalMemorySize) {
-      const uint8_t* in = PhysicalHostAddress(address);
+    if (address + bytes <= memory.size) {
+      const uint8_t* in = memory.base + address;
       if (bytes == 16) {
         std::memcpy(out, in, 16);
       } else if (bytes == 8) {
@@ -749,6 +759,181 @@ using TextureKey = std::array<uint32_t, 6>;
 TextureKey KeyOf(const uint32_t fetch[6]) {
   return {fetch[0] & 0xFFC00000u, fetch[1] & 0xFFFFF4FFu, fetch[2], 0, fetch[4] & 0x3FCu,
           fetch[5] & 0xFFFFFE00u};
+}
+
+// A level's bytes in staging (one layer's), rounded up to 16.
+uint32_t OutBytesPerBlock(const Format& f) {
+  return f.conversion == Conversion::k4444To8888 ? 4 : f.bytes_per_block;
+}
+uint64_t RegionBytes(const Layout& l, const Format& f, uint32_t level) {
+  const uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
+  const uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
+  return Align(w * h * OutBytesPerBlock(f), 16);
+}
+
+// The first guest level a texture from memory is loaded from: its base (or
+// first mip) level, less those --texture_quality drops (`skip`).
+uint32_t FirstLevel(const Layout& l, uint32_t skip) {
+  return std::max(l.base_address ? 0u : 1u, skip);
+}
+
+// One level and layer read from `memory` into `out` (RegionBytes) as the
+// backends take it: untiled, byte swapped, 4444 widened
+// (unless `widen` is false: then rows of bytes_per_block blocks). `out` is only
+// written, never read back (it may be write-combined staging). `row` holds a
+// tiled row's gathered bytes. Any thread.
+void ConvertRegion(const TexelMemory& memory, const Layout& l, const Format& f, xenos::Endian endian,
+                   uint32_t level, uint32_t layer, uint8_t* out, std::vector<uint8_t>& row,
+                   bool widen = true) {
+  const Placement p = Place(l, f, level);
+  const uint32_t width_blocks = DivideUp(std::max(l.width >> level, 1u), f.block_width);
+  const uint32_t height_blocks = DivideUp(std::max(l.height >> level, 1u), f.block_height);
+  const uint32_t row_bytes = width_blocks * f.bytes_per_block;
+  const uint32_t out_row_bytes = width_blocks * (widen ? OutBytesPerBlock(f) : f.bytes_per_block);
+  const uint32_t bytes_per_block_log2 = std::countr_zero(f.bytes_per_block);
+  const uint32_t layer_address = p.address + layer * p.layer_stride;
+  if (l.tiled && row.size() < row_bytes) {
+    row.resize(row_bytes);
+  }
+  for (uint32_t y = 0; y < height_blocks; y++) {
+    // Untiled rows straight from physical memory, tiled ones gathered into
+    // `row` first.
+    uint8_t* out_row = out + size_t(y) * out_row_bytes;
+    const uint8_t* in;
+    if (l.tiled) {
+      GatherTiledRow(memory, row.data(), layer_address, p.x, y + p.y, width_blocks, p.pitch_blocks,
+                     bytes_per_block_log2);
+      in = row.data();
+    } else {
+      const uint32_t address =
+          layer_address + (y + p.y) * p.row_pitch_bytes + p.x * f.bytes_per_block;
+      if (address + row_bytes > memory.size) {
+        // Past the memory: nothing read, the row left zero.
+        std::memset(out_row, 0, out_row_bytes);
+        continue;
+      }
+      in = memory.base + address;
+    }
+    if (widen && f.conversion == Conversion::k4444To8888) {
+      Expand4444To8888(in, out_row, width_blocks, endian);
+    } else {
+      SwapEndianCopy(in, out_row, row_bytes, endian);
+    }
+  }
+}
+
+// A level's layer in a converted XPR file (ConvertXprFile): its bytes, with no
+// padding, and where it starts (the base level at the base address, the mips
+// one after the other from the mip address).
+uint32_t ConvertedBytes(const Layout& l, const Format& f, uint32_t level) {
+  return DivideUp(std::max(l.width >> level, 1u), f.block_width) *
+         DivideUp(std::max(l.height >> level, 1u), f.block_height) * f.bytes_per_block;
+}
+uint32_t ConvertedAddress(const Layout& l, const Format& f, uint32_t level, uint32_t layer) {
+  uint32_t address = level == 0 ? l.base_address : l.mip_address;
+  for (uint32_t m = 1; m < level; m++) {
+    address += ConvertedBytes(l, f, m) * l.layers;
+  }
+  return address + layer * ConvertedBytes(l, f, level);
+}
+
+// An XPR file's texture converted on the thread that loaded the file
+// (--xpr_convert_on_load): every level from FirstLevel up, each layer by
+// layer, RegionBytes each, as Upload stages them. Freed once uploaded.
+std::atomic<uint64_t> g_converted_bytes{0};  // held by all of them now
+// No more than this held at once: a race's start loads far more than an area
+// of the course (4-6 MB), behind a loading screen; past it the render thread
+// converts as it uploads.
+constexpr uint64_t kMaxConvertedBytes = 32u << 20;
+class ConvertedTexture {
+ public:
+  explicit ConvertedTexture(uint64_t size)
+      : data_(std::make_unique_for_overwrite<uint8_t[]>(size)), size_(size) {
+    g_converted_bytes.fetch_add(size_, std::memory_order_relaxed);
+  }
+  ~ConvertedTexture() { g_converted_bytes.fetch_sub(size_, std::memory_order_relaxed); }
+  ConvertedTexture(const ConvertedTexture&) = delete;
+  ConvertedTexture& operator=(const ConvertedTexture&) = delete;
+  uint8_t* data() const { return data_.get(); }
+
+ private:
+  std::unique_ptr<uint8_t[]> data_;
+  uint64_t size_;
+};
+using ConvertedTextures = std::map<TextureKey, std::unique_ptr<ConvertedTexture>>;
+
+// The loading thread's: `fetches` with the GPU's addresses.
+ConvertedTextures ConvertXpr(const std::vector<std::array<uint32_t, 6>>& fetches) {
+  ConvertedTextures converted;
+  std::vector<uint8_t> row;
+  const auto start = std::chrono::steady_clock::now();
+  uint64_t bytes = 0;
+  for (const auto& fetch : fetches) {
+    const xenos::xe_gpu_texture_fetch_t words = ToFetch(fetch.data());
+    Layout l;
+    Format f;
+    if (words.type != xenos::FetchConstantType::kTexture || !GetLayout(words, l) ||
+        !GetFormat(words.format, f)) {
+      continue;
+    }
+    std::unique_ptr<ConvertedTexture>& texture = converted[KeyOf(fetch.data())];
+    if (texture) {
+      continue;  // two records with the same words
+    }
+    const uint32_t first = FirstLevel(l, QualitySkip(l, f));
+    uint64_t size = 0;
+    for (uint32_t level = first; level <= l.max_level; level++) {
+      size += RegionBytes(l, f, level) * l.layers;
+    }
+    if (g_converted_bytes.load(std::memory_order_relaxed) + size > kMaxConvertedBytes) {
+      converted.erase(KeyOf(fetch.data()));
+      break;
+    }
+    texture = std::make_unique<ConvertedTexture>(size);
+    uint8_t* out = texture->data();
+    for (uint32_t level = first; level <= l.max_level; level++) {
+      for (uint32_t layer = 0; layer < l.layers; layer++) {
+        ConvertRegion(PhysicalTexels(), l, f, words.endianness, level, layer, out, row);
+        out += RegionBytes(l, f, level);
+      }
+    }
+    bytes += size;
+  }
+  if (debug::SlowFrames_On()) {
+    ITC_LOG_INFO("XPR textures converted on the loading thread: {} of {} ({:.2f} MB) in {:.2f} ms",
+                 converted.size(), fetches.size(), bytes / 1048576.0,
+                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                     .count());
+  }
+  return converted;
+}
+
+// XPR files loaded and released (TextureCache_XprLoaded, _XprReleased),
+// from the threads that load them, for the render thread's frame start.
+struct XprEvent {
+  bool loaded;
+  uint32_t data, size;
+  std::vector<std::array<uint32_t, 6>> fetches;  // with the GPU's addresses
+  ConvertedTextures converted;
+  bool ready;  // its data holds the textures converted (ConvertXprFile)
+  std::vector<uint64_t> contents;  // then each of `fetches`' contents' hash
+};
+std::mutex g_xpr_mutex;
+// (A deque: MSVC's vector copies as it grows, which these can't be.)
+std::deque<XprEvent> g_xpr_events;
+// Whether a file loaded since the frame began (its event not taken yet) holds
+// `key`'s texture converted already (ConvertXprFile): a draw can ask for one
+// as soon as the loading thread has said it's there.
+bool LoadedReady(const TextureKey& key) {
+  std::lock_guard lock(g_xpr_mutex);
+  for (auto e = g_xpr_events.rbegin(); e != g_xpr_events.rend(); ++e) {
+    if (e->loaded && std::any_of(e->fetches.begin(), e->fetches.end(), [&](const auto& fetch) {
+          return KeyOf(fetch.data()) == key;
+        })) {
+      return e->ready;
+    }
+  }
+  return false;
 }
 
 // GetView's answers by what it's asked: the fetch constant's 6 words and
@@ -871,8 +1056,22 @@ struct TextureCache::State {
     std::vector<std::array<uint32_t, 6>> fetches;
     bool dropped = false;
     uint32_t frames_waited = 0;
+    // Those the loading thread converted and Upload hasn't taken yet.
+    ConvertedTextures converted;
+    // From the asset cache: its data holds its textures converted already
+    // (ConvertXprFile), until its pages are given back.
+    bool ready = false;
+    // Then each of `fetches`' contents' hash, as they were loaded.
+    std::vector<uint64_t> contents;
+    bool Has(const TextureKey& key) const {
+      return std::any_of(fetches.begin(), fetches.end(),
+                         [&](const auto& fetch) { return KeyOf(fetch.data()) == key; });
+    }
   };
   std::map<uint32_t, Xpr> xprs;
+  // Events taken before the frame's writes are (BeginFrame), so the copy of
+  // its data each load made is among those writes or earlier ones.
+  std::deque<XprEvent> xpr_events;
   uint64_t xpr_dropped_bytes = 0;
   uint32_t logged_dropped_misses = 0;
   uint32_t logged_dropped_writes = 0;
@@ -893,6 +1092,39 @@ struct TextureCache::State {
       xpr_dropped_bytes -= it->second.size;
     }
     xprs.erase(it);
+  }
+  // The XPR whose data `address` is in, null for none.
+  Xpr* XprAt(uint32_t address) {
+    auto it = xprs.upper_bound(address);
+    if (it == xprs.begin()) {
+      return nullptr;
+    }
+    --it;
+    return address - it->first < it->second.size ? &it->second : nullptr;
+  }
+  // The XPR whose converted textures hold `key`'s, its data at `address`; null
+  // for none.
+  Xpr* ConvertedAt(uint32_t address, const TextureKey& key) {
+    Xpr* x = XprAt(address);
+    return x && x->converted.contains(key) ? x : nullptr;
+  }
+  // Memory written: XPRs' textures converted from it aren't what it holds.
+  void DropConverted(uint32_t start, uint32_t end) {
+    for (auto it = xprs.lower_bound(end); it != xprs.begin();) {
+      --it;
+      if (it->first + it->second.size <= start) {
+        break;  // XPRs' data don't overlap
+      }
+      it->second.converted.clear();
+      it->second.contents.clear();
+      if (it->second.ready && !it->second.dropped) {
+        // What it held can't be read as the game's own layout: its memory is
+        // another's now.
+        const auto gone = it++;
+        ReleaseXpr(gone);
+        stats.marked++;
+      }
+    }
   }
   bool InDroppedXpr(uint32_t start, uint32_t end) const {
     auto it = xprs.upper_bound(start);
@@ -931,6 +1163,8 @@ struct TextureCache::State {
     gpu::Image* home = nullptr;
     uint32_t home_layer = 0;
     uint64_t memory_size = 0;
+    // Its image's contents' hash (gpu::ImageDesc::contents), 0 not known.
+    uint64_t contents = 0;
     // With --log_gpu_memory: the second (State::now_s) it was last looked up
     // (with --native_renderer_cache_texture_bindings=false, last drawn).
     uint32_t last_drawn_s = 0;
@@ -940,6 +1174,7 @@ struct TextureCache::State {
     // guest's.
     uint32_t skip = 0;
     bool loaded = false;
+    bool sent = false;  // gpu::Backend::SendImage called (ProcessXprs)
     // Moves with each upload (ImageInfo's serial).
     uint64_t serial = 0;
     // An XPR file's texture whose data's pages were given back once it was
@@ -1114,6 +1349,9 @@ struct TextureCache::State {
   void LogWriteSummary();
 
   bool CreateTexture(Texture& texture);
+  // Its data's hash from the asset cache, 0 when it isn't from there or was
+  // written since.
+  uint64_t ContentsOf(const Texture& texture) const;
   // A texture from memory's own image's description (its size after
   // --texture_quality's skip).
   static gpu::ImageDesc OwnImageDesc(const Texture& texture);
@@ -1284,16 +1522,60 @@ bool TextureCache::State::LeaveHome(Texture& t, bool copy) {
   return true;
 }
 
+uint64_t TextureCache::State::ContentsOf(const Texture& t) const {
+  if (t.resolved || !t.layout.base_address) {
+    return 0;
+  }
+  auto find = [&](const auto& fetches, const std::vector<uint64_t>& contents, uint64_t& hash) {
+    for (size_t i = 0; i < fetches.size(); i++) {
+      if (KeyOf(fetches[i].data()) == t.key) {
+        hash = i < contents.size() ? contents[i] : 0;
+        return true;
+      }
+    }
+    return false;
+  };
+  uint64_t hash = 0;
+  {
+    // Loaded since the frame began (as LoadedReady).
+    std::lock_guard lock(g_xpr_mutex);
+    for (auto e = g_xpr_events.rbegin(); e != g_xpr_events.rend(); ++e) {
+      if (e->loaded && find(e->fetches, e->contents, hash)) {
+        return hash;
+      }
+    }
+  }
+  auto x = xprs.upper_bound(t.layout.base_address);
+  if (x != xprs.begin()) {
+    --x;
+    find(x->second.fetches, x->second.contents, hash);
+  }
+  return hash;
+}
+
 bool TextureCache::State::CreateTexture(Texture& t) {
   const Layout& l = t.layout;
   t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
   t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
-  const gpu::ImageDesc desc = OwnImageDesc(t);
+  gpu::ImageDesc desc = OwnImageDesc(t);
+  desc.contents = t.contents = ContentsOf(t);
   if (desc.format == gpu::Format::kUndefined) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
   }
-  t.object = backend->CreateImage(desc);
+  {
+    ScopedCost cost(g_frame_costs.create_ns);
+    t.object = backend->CreateImage(desc);
+  }
+  if (t.object && t.contents && backend->HasContents(t.object)) {
+    // The backend had them (Direct3D 9): nothing to upload.
+    t.loaded = true;
+    t.loaded_frame = frame_number;
+    t.serial = ++upload_serial;
+    g_frame_costs.shared_textures++;
+  } else {
+    g_frame_costs.creates++;
+  }
   if (!t.object) {
     ITC_LOG_ERROR("native renderer: couldn't create a {}x{} texture of format {}", desc.width,
                   desc.height, int(t.format.format));
@@ -1345,18 +1627,12 @@ uint64_t TextureCache::State::Hash(const Texture& t) const {
 bool TextureCache::State::Upload(Texture& t) {
   const Layout& l = t.layout;
   const Format& f = t.format;
-  uint32_t out_bytes_per_block = f.conversion == Conversion::k4444To8888 ? 4 : f.bytes_per_block;
-  uint32_t bytes_per_block_log2 = std::countr_zero(f.bytes_per_block);
   // The levels --texture_quality drops (t.skip) aren't read: each level
   // left is still read from its own place in guest memory (Place), and goes
   // to the image's level `level - skip`.
   const uint32_t skip = t.skip;
-  uint32_t first_level = std::max(l.base_address ? 0u : 1u, skip);
-  auto region_bytes = [&](uint32_t level) -> uint64_t {
-    uint32_t w = DivideUp(std::max(l.width >> level, 1u), f.block_width);
-    uint32_t h = DivideUp(std::max(l.height >> level, 1u), f.block_height);
-    return Align(w * h * out_bytes_per_block, 16);
-  };
+  uint32_t first_level = FirstLevel(l, skip);
+  auto region_bytes = [&](uint32_t level) { return RegionBytes(l, f, level); };
 
   // The whole texture's size in staging, to fit it in one go.
   uint64_t needed = 0;
@@ -1405,6 +1681,10 @@ bool TextureCache::State::Upload(Texture& t) {
     // does, so every level is written): an image of its own to load into.
     return false;
   }
+  if (t.contents && (t.loaded || t.changed)) {
+    backend->ForgetContents(t.object);  // other contents from here on
+    t.contents = 0;
+  }
   ScopedCost cost(g_frame_costs.texture_ns);
   debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
   g_frame_costs.textures++;
@@ -1413,21 +1693,27 @@ bool TextureCache::State::Upload(Texture& t) {
   std::vector<gpu::ImageUpload>& copies = upload_copies;
   std::vector<uint8_t>& row = upload_row;
   copies.clear();
-  const bool expand = f.conversion == Conversion::k4444To8888;
+  // Converted already by the thread that loaded its XPR: only copied.
+  Xpr* const xpr = ConvertedAt(l.base_address ? l.base_address : l.mip_address, t.key);
+  const Xpr* const at = XprAt(l.base_address ? l.base_address : l.mip_address);
+  const bool ready = (at && at->ready && at->Has(t.key)) || LoadedReady(t.key);
+  g_frame_costs.converted_textures += ready;
+  const uint8_t* converted = xpr ? xpr->converted.find(t.key)->second->data() : nullptr;
+  if (converted) {
+    g_frame_costs.converted_textures++;
+    for (uint32_t level = first_level; level < start_level; level++) {
+      converted += region_bytes(level) * l.layers;
+    }
+    converted += region_bytes(start_level) * start_layer;
+  }
   uint64_t staged = 0;
   bool done = true;
   for (uint32_t level = start_level; level <= l.max_level && done; level++) {
-    Placement p = Place(l, f, level);
     uint32_t level_width = std::max(l.width >> level, 1u);
     uint32_t level_height = std::max(l.height >> level, 1u);
     uint32_t width_blocks = DivideUp(level_width, f.block_width);
     uint32_t height_blocks = DivideUp(level_height, f.block_height);
-    uint32_t row_bytes = width_blocks * f.bytes_per_block;
-    uint32_t out_row_bytes = width_blocks * out_bytes_per_block;
     const uint64_t bytes = region_bytes(level);
-    if (l.tiled && row.size() < row_bytes) {
-      row.resize(row_bytes);
-    }
     for (uint32_t layer = level == start_level ? start_layer : 0; layer < l.layers; layer++) {
       // A split load: what doesn't fit waits for the next frame; a level
       // too big for any frame's staging, a buffer of its own.
@@ -1456,32 +1742,38 @@ bool TextureCache::State::Upload(Texture& t) {
       } else {
         out = frame_data.staging_mapped + staging_used;
       }
-      uint32_t layer_address = p.address + layer * p.layer_stride;
-      for (uint32_t y = 0; y < height_blocks; y++) {
-        // A row swapped (and converted) while copied into staging: untiled
-        // rows straight from physical memory, tiled ones gathered into `row`
-        // first. Staging is only written, never read back.
-        uint8_t* out_row = out + size_t(y) * out_row_bytes;
-        const uint8_t* in;
-        if (l.tiled) {
-          GatherTiledRow(row.data(), layer_address, p.x, y + p.y, width_blocks,
-                         p.pitch_blocks, bytes_per_block_log2);
-          in = row.data();
-        } else {
-          uint32_t address =
-              layer_address + (y + p.y) * p.row_pitch_bytes + p.x * f.bytes_per_block;
-          if (address + row_bytes > kPhysicalMemorySize) {
-            // Past physical memory: nothing read, the row left zero.
-            std::memset(out_row, 0, out_row_bytes);
-            continue;
+      if (converted) {
+        std::memcpy(out, converted, bytes);
+        if (ITC_FLAG(xpr_convert_check)) [[unlikely]] {
+          std::vector<uint8_t> now(bytes);
+          ConvertRegion(PhysicalTexels(), l, f, t.endian, level, layer, now.data(), row);
+          static uint64_t checked = 0, differ = 0;
+          const size_t used = size_t(width_blocks) * height_blocks * OutBytesPerBlock(f);
+          if (std::memcmp(now.data(), converted, used) != 0 && differ++ < 40) {
+            ITC_LOG_ERROR("XPR texture at {:08X} level {} layer {}: converted at load isn't what "
+                          "its memory gives now",
+                          l.base_address ? l.base_address : l.mip_address, level, layer);
           }
-          in = PhysicalHostAddress(address);
+          if (++checked % 1000 == 0) {
+            ITC_LOG_INFO("XPR textures' conversion checked: {} levels, {} differ", checked, differ);
+          }
         }
-        if (expand) {
-          Expand4444To8888(in, out_row, width_blocks, t.endian);
+        converted += bytes;
+      } else if (ready) {
+        const uint8_t* in = PhysicalHostAddress(ConvertedAddress(l, f, level, layer));
+        if (f.conversion == Conversion::k4444To8888) {
+          Expand4444To8888(in, out, size_t(width_blocks) * height_blocks, xenos::Endian::kNone);
         } else {
-          SwapEndianCopy(in, out_row, row_bytes, t.endian);
+          std::memcpy(out, in, ConvertedBytes(l, f, level));
         }
+      } else {
+        ConvertRegion(PhysicalTexels(), l, f, t.endian, level, layer, out, row);
+      }
+      if (ITC_FLAG(xpr_convert_check)) [[unlikely]] {
+        // What two runs uploaded can be compared by these lines.
+        ITC_LOG_INFO("texture bytes: {}x{} block {} level {} layer {} hash {:016X}", l.width,
+                     l.height, f.bytes_per_block, level, layer,
+                     base::Hash64(out, size_t(width_blocks) * height_blocks * OutBytesPerBlock(f)));
       }
       gpu::ImageUpload copy;
       copy.offset = own_buffer ? 0 : staging_used;
@@ -1518,6 +1810,9 @@ bool TextureCache::State::Upload(Texture& t) {
     return false;
   }
   t.split_level = 0;
+  if (xpr) {
+    xpr->converted.erase(t.key);
+  }
   (t.loaded ? stats.reloaded : stats.loaded)++;
   t.loaded = true;
   t.serial = ++upload_serial;
@@ -1564,7 +1859,10 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
   if (log_writes_) {
     s.LogWriteSummary();
   }
-  s.DestroyRetired();
+  {
+    ScopedCost cost(g_frame_costs.destroy_ns);
+    s.DestroyRetired();
+  }
   if (s.RetireFreedResolveDestinations()) {
     generation_++;  // answers and last texture sets may hold their views
     memory_generation_++;
@@ -1585,6 +1883,10 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     generation_++;  // answers and last texture sets hold their views
     memory_generation_++;
   }
+  {
+    std::lock_guard lock(g_xpr_mutex);
+    s.xpr_events.swap(g_xpr_events);
+  }
   uint64_t marked = s.stats.marked;
   s.MarkWritten();
   if (s.stats.marked != marked) {
@@ -1592,27 +1894,167 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
     memory_generation_++;
     events_.marked_frames++;
   }
-  ProcessXprs();
+  const uint32_t textures = g_frame_costs.textures;
+  const uint64_t bytes = g_frame_costs.texture_bytes;
+  {
+    ScopedCost cost(g_frame_costs.preload_ns);
+    ProcessXprs();
+  }
+  g_frame_costs.preload_textures += g_frame_costs.textures - textures;
+  g_frame_costs.preload_bytes += g_frame_costs.texture_bytes - bytes;
+}
+
+uint32_t ConvertXprFile(uint8_t* file, size_t bytes) {
+  auto big = [&](size_t at) {
+    return uint32_t(file[at]) << 24 | uint32_t(file[at + 1]) << 16 | uint32_t(file[at + 2]) << 8 |
+           file[at + 3];
+  };
+  if (bytes < 16 || big(0) != kXpr2Magic) {
+    return 0;
+  }
+  const uint32_t header_bytes = big(4), data_bytes = big(8);
+  if (header_bytes < 4 || uint64_t(12) + header_bytes + data_bytes > bytes ||
+      data_bytes >= kPhysicalMemorySize) {
+    return 0;
+  }
+  // The header block: the record count, then 16 bytes a record (its type, its
+  // header's offset, ..), as XPR::Create reads them.
+  const uint32_t count = big(12);
+  if (count == 0 || count > (header_bytes - 4) / 16) {
+    return 0;
+  }
+  // The addresses in the headers are offsets in the data; 0 would be none, so
+  // the data is taken to start a page in.
+  constexpr uint32_t kStart = 0x1000;
+  uint8_t* const data = file + 12 + header_bytes;
+  struct Item {
+    Layout layout;
+    Format format;
+    xenos::Endian endian;
+  };
+  std::map<TextureKey, Item> items;
+  std::vector<std::pair<size_t, TextureKey>> headers;  // each texture's, in the file
+  for (uint32_t i = 0; i < count; i++) {
+    const size_t record = 16 + size_t(i) * 16;
+    const uint32_t header = big(record + 4);
+    if ((big(record) >> 16) != 0x5458 || header > header_bytes || header_bytes - header < 52) {
+      return 0;  // not a texture ('TX')
+    }
+    // Where its fingerprint goes: the same in every one of the game's files.
+    if (big(12 + size_t(header) + kXprFingerprintAt) != kXprFingerprintWas ||
+        big(12 + size_t(header) + kXprFingerprintAt + 4) != kXprFingerprintWas) {
+      return 0;
+    }
+    uint32_t words[6];
+    for (uint32_t w = 0; w < 6; w++) {
+      words[w] = big(12 + size_t(header) + 28 + 4 * w);
+    }
+    words[1] += kStart;
+    if ((words[4] >> 6) & 0xF) {  // more than one level (RelocateTexture)
+      words[5] += kStart;
+    }
+    const xenos::xe_gpu_texture_fetch_t fetch = ToFetch(words);
+    Item item;
+    if (fetch.type != xenos::FetchConstantType::kTexture || !GetLayout(fetch, item.layout) ||
+        !GetFormat(fetch.format, item.format)) {
+      return 0;
+    }
+    item.endian = fetch.endianness;
+    items.emplace(KeyOf(words), item);
+    headers.push_back({12 + size_t(header), KeyOf(words)});
+  }
+  // Each level's layers converted from a copy of the data, back into it.
+  const std::vector<uint8_t> original(data, data + data_bytes);
+  const TexelMemory memory{original.data() - kStart, kStart + data_bytes};
+  std::vector<uint8_t> converted(data_bytes), row;
+  std::vector<std::pair<uint32_t, uint32_t>> written;
+  for (const auto& [key, item] : items) {
+    const Layout& l = item.layout;
+    for (uint32_t level = l.base_address ? 0 : 1; level <= l.max_level; level++) {
+      if (LevelEnd(l, item.format, level) > memory.size) {
+        return 0;
+      }
+      for (uint32_t layer = 0; layer < l.layers; layer++) {
+        const uint32_t start = ConvertedAddress(l, item.format, level, layer);
+        const uint32_t end = start + ConvertedBytes(l, item.format, level);
+        if (start < kStart || end > memory.size) {
+          return 0;
+        }
+        ConvertRegion(memory, l, item.format, item.endian, level, layer,
+                      converted.data() + (start - kStart), row, false);
+        written.push_back({start, end});
+      }
+    }
+  }
+  // Textures sharing memory can't both be converted in it.
+  std::sort(written.begin(), written.end());
+  for (size_t i = 1; i < written.size(); i++) {
+    if (written[i].first < written[i - 1].second) {
+      return 0;
+    }
+  }
+  // Each texture's contents hashed, every level, into its header (0: one with
+  // no base level).
+  for (const auto& [at, key] : headers) {
+    const Item& item = items.at(key);
+    const Layout& l = item.layout;
+    uint64_t hash = 0;
+    if (l.base_address) {
+      for (uint32_t level = 0; level <= l.max_level; level++) {
+        hash = base::Hash64(converted.data() + (ConvertedAddress(l, item.format, level, 0) - kStart),
+                            size_t(ConvertedBytes(l, item.format, level)) * l.layers, hash);
+      }
+      hash = hash ? hash : 1;
+    }
+    for (uint32_t i = 0; i < 8; i++) {
+      file[at + kXprFingerprintAt + i] = uint8_t(hash >> (56 - 8 * i));
+    }
+  }
+  std::memcpy(data, converted.data(), data_bytes);
+  file[3] = uint8_t(kConvertedXprMagic);
+  return uint32_t(items.size());
 }
 
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
-                            std::vector<std::array<uint32_t, 6>> fetches) {
+                            std::vector<std::array<uint32_t, 6>> fetches, bool ready,
+                            const std::vector<uint64_t>& contents) {
+  // The headers' base and mip addresses (words 1 and 5, 4 KB units) are
+  // the CPU's view of the physical memory (0xE0000000, 4 KB back), as
+  // RelocateTexture writes them; SetTexture binds the GPU's address. As
+  // the draws will have them, or each texture is uploaded under a key no
+  // draw asks for and the draws read the given-back pages' zeros (the
+  // menus' 2D elements and much of a race, 2026-11-26). The sampler
+  // fields set at binding aren't in the key (KeyOf).
+  for (auto& fetch : fetches) {
+    for (uint32_t w : {1u, 5u}) {
+      if (fetch[w] & 0xFFFFF000u) {
+        fetch[w] = GpuPhysicalAddress(fetch[w] & 0xFFFFF000u) | (fetch[w] & 0xFFFu);
+      }
+    }
+  }
+  // Converted here, on the loading thread, before anything knows the file is
+  // loaded: the render thread never waits for it.
+  ConvertedTextures converted;
+  if (!ready && ITC_FLAG(give_back_xpr_data) && ITC_FLAG(xpr_convert_on_load)) {
+    converted = ConvertXpr(fetches);
+  }
+  if (ITC_FLAG(give_back_xpr_data)) {
+    stream_ahead::XprPending(GpuPhysicalAddress(data));
+  }
   std::lock_guard lock(g_xpr_mutex);
-  g_xpr_events.push_back({true, data, size, std::move(fetches)});
+  g_xpr_events.push_back({true, data, size, std::move(fetches), std::move(converted), ready,
+                          contents});
 }
 
 void TextureCache_XprReleased(uint32_t data) {
   std::lock_guard lock(g_xpr_mutex);
-  g_xpr_events.push_back({false, data, 0, {}});
+  g_xpr_events.push_back({false, data, 0, {}, {}, false, {}});
 }
 
 void TextureCache::ProcessXprs() {
   State& s = *state_;
-  std::vector<XprEvent> events;
-  {
-    std::lock_guard lock(g_xpr_mutex);
-    events.swap(g_xpr_events);
-  }
+  std::deque<XprEvent> events;
+  events.swap(s.xpr_events);
   if (!ITC_FLAG(give_back_xpr_data)) {
     return;
   }
@@ -1623,22 +2065,28 @@ void TextureCache::ProcessXprs() {
       x = {};
       x.size = e.size;
       x.fetches = std::move(e.fetches);
-      // The headers' base and mip addresses (words 1 and 5, 4 KB units) are
-      // the CPU's view of the physical memory (0xE0000000, 4 KB back), as
-      // RelocateTexture writes them; SetTexture binds the GPU's address. As
-      // the draws will have them, or each texture is uploaded under a key no
-      // draw asks for and the draws read the given-back pages' zeros (the
-      // menus' 2D elements and much of a race, 2026-11-26). The sampler
-      // fields set at binding aren't in the key (KeyOf).
-      for (auto& fetch : x.fetches) {
-        for (uint32_t w : {1u, 5u}) {
-          if (fetch[w] & 0xFFFFF000u) {
-            fetch[w] = GpuPhysicalAddress(fetch[w] & 0xFFFFF000u) | (fetch[w] & 0xFFFu);
+      x.converted = std::move(e.converted);
+      x.ready = e.ready;
+      x.contents = std::move(e.contents);
+      // The writes taken this frame (MarkWritten) are the load's own copy of
+      // the data and those before it, unless the memory was written again
+      // since: then what was converted is stale.
+      for (auto w = s.new_writes.rbegin(); w != s.new_writes.rend(); ++w) {
+        if (w->first < data + x.size && w->second > data) {
+          if (w->first > data || w->second < data + x.size) {
+            x.converted.clear();
+            x.contents.clear();
+            if (x.ready) {
+              s.xprs.erase(data);
+              stream_ahead::XprDone(data);
+            }
           }
+          break;
         }
       }
       continue;
     }
+    stream_ahead::XprDone(data);
     auto it = s.xprs.find(data);
     if (it == s.xprs.end()) {
       continue;
@@ -1656,6 +2104,12 @@ void TextureCache::ProcessXprs() {
   // still load what they use themselves).
   const uint64_t budget = uint64_t(std::max(ITC_FLAG(xpr_preload_kb_per_frame), 0)) * 1024;
   const uint64_t bytes_before = g_frame_costs.texture_bytes;
+  // While pieces of the course wait for their textures (stream_ahead.h), a
+  // time as well: a slow PC takes about 1 ms to make and send one, however
+  // small.
+  constexpr auto kStreamTime = std::chrono::microseconds(4000);
+  const bool streaming = stream_ahead::Streaming();
+  const auto start = std::chrono::steady_clock::now();
   for (auto& [data, x] : s.xprs) {
     if (x.dropped) {
       continue;
@@ -1663,7 +2117,8 @@ void TextureCache::ProcessXprs() {
     bool all = true;
     bool over_budget = false;
     for (const auto& fetch : x.fetches) {
-      if (budget && g_frame_costs.texture_bytes - bytes_before >= budget) {
+      if ((budget && g_frame_costs.texture_bytes - bytes_before >= budget) ||
+          (streaming && std::chrono::steady_clock::now() - start >= kStreamTime)) {
         over_budget = true;
         break;
       }
@@ -1679,6 +2134,12 @@ void TextureCache::ProcessXprs() {
       }
       if (!t->second.loaded) {
         all = false;
+      } else if (!t->second.sent) {
+        t->second.sent = true;
+        if (t->second.object) {
+          ScopedCost cost(g_frame_costs.send_ns);
+          s.backend->SendImage(t->second.object);
+        }
       }
     }
     if (over_budget) {
@@ -1687,12 +2148,18 @@ void TextureCache::ProcessXprs() {
     if (!all && ++x.frames_waited < 600) {
       continue;
     }
+    if (!all && x.ready) {
+      continue;  // only its uploads can read its data
+    }
     if (!all) {
       // Left as is (its data stays) after 600 frames of trying.
       x.dropped = false;
       x.fetches.clear();
+      x.converted.clear();
+      stream_ahead::XprDone(data);
       continue;
     }
+    stream_ahead::XprDone(data);
     for (const auto& fetch : x.fetches) {
       if (auto t = s.textures.find(KeyOf(fetch.data())); t != s.textures.end()) {
         t->second.kept = true;
@@ -1705,6 +2172,7 @@ void TextureCache::ProcessXprs() {
       base::DropPages(reinterpret_cast<void*>(first), end - first);
     }
     x.dropped = true;
+    x.converted.clear();
     s.xpr_dropped_bytes += x.size;
   }
 }
@@ -1970,7 +2438,17 @@ void TextureCache::State::DestroyRetired() {
   auto due = std::partition_point(retired.begin(), retired.end(), [&](const Retired& r) {
     return frame_number >= r.frame_number + frames.size();
   });
-  for (Retired& r : std::span(retired.begin(), due)) {
+  // In a race on Direct3D 9, for about 1 ms a frame (at least one): a piece of
+  // the course's all at once took a slow PC up to 18 ms.
+  const bool spread = stream_ahead::Streaming();
+  const auto start = std::chrono::steady_clock::now();
+  for (auto next = retired.begin(); next != due; ++next) {
+    if (spread && next != retired.begin() &&
+        std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(1)) {
+      due = next;
+      break;
+    }
+    Retired& r = *next;
     for (gpu::View* view : r.views) {
       backend->DestroyView(view);
     }
@@ -2023,6 +2501,7 @@ void TextureCache::State::MarkWritten() {
       released_by_writes++;
       stats.marked++;  // the bindings' answers may hold its textures' views
     }
+    DropConverted(start, end);
     auto it = by_address.lower_bound(start > longest_range ? start - longest_range : 0);
     for (; it != by_address.end() && it->first < end; ++it) {
       auto& [size, texture] = it->second;
@@ -2189,8 +2668,15 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
       return nullptr;
     }
     t.endian = fetch.endianness;
+    t.key = key;
     if (s.logged_dropped_misses < 40) {
       uint32_t start = t.layout.base_address ? t.layout.base_address : t.layout.mip_address;
+      if (const State::Xpr* x = s.XprAt(start); x && x->ready && !x->dropped && !x->Has(key)) {
+        s.logged_dropped_misses++;
+        ITC_LOG_ERROR("native renderer: a texture at {:08X} ({}x{}) asked for from an XPR the "
+                      "asset cache converted, which has none with its words",
+                      start, t.layout.width, t.layout.height);
+      }
       if (s.InDroppedXpr(start, start + 1)) {
         s.logged_dropped_misses++;
         std::string header;
@@ -2240,7 +2726,6 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
       generation_++;  // answers and last texture sets may hold their views
       memory_generation_++;
     }
-    t.key = key;
     it = s.textures.emplace(key, std::move(t)).first;
     events_.created++;
     State::Texture& added = it->second;
@@ -2275,6 +2760,9 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
   // With verify_every_frame_, also hash it every frame, and reload it (and
   // log it) if it changed without a recorded write.
   bool log_writes = log_writes_;
+  if (t.changed && t.contents && s.ContentsOf(t) == t.contents) {
+    t.changed = false;  // its own load's copy: what it holds already
+  }
   if (!t.loaded) {
     if (verify_every_frame_) {
       t.hash = s.Hash(t);

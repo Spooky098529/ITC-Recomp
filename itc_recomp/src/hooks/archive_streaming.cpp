@@ -18,6 +18,7 @@
 #include "hooks/native_entry.h"
 #include "guest_call.h"
 
+#include "archive/asset_cache.h"
 #include "game_data/game_data.h"
 #include "hooks/app_start_up.h"
 #include "hooks/archive.h"
@@ -26,7 +27,9 @@
 #include "schema/files_and_saves.h"
 
 #include "base/log.h"
+#include "debug/slow_frames.h"
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <utility>
@@ -90,9 +93,45 @@ uint32_t ReadPastBlob(uint32_t handle, uint64_t offset, uint32_t bytes) {
   return game_data::ReadAt(handle, offset, scratch.data(), bytes).value_or(0);
 }
 
+// Whether a request is unpacked once read (as archive::PickNext has it).
+bool Unpacks(const schema::ArchiveRequestSlot& slot) {
+  return (slot.flags() & 0x100) && !(slot.flags() & 0x8);
+}
+
+// An asset's first `bytes` bytes from the asset cache (asset_cache.h) into
+// guest memory.
+bool ReadCached(uint32_t id, uint32_t buffer, uint32_t bytes) {
+  bool ok = true;
+  guest::ForEachHostPart(buffer, BlobRoom(buffer, bytes, "a cached asset"),
+                         [&](uint8_t* host, uint32_t part, uint32_t size) {
+    ok = ok && archive::AssetCache_Read(id, part, host, size);
+  });
+  if (!ok) {
+    ITC_LOG_ERROR("archive streaming: can't read asset {} from the asset cache; from its archive",
+                  id);
+  }
+  return ok;
+}
+
+// A compressed request's data into its destination: from the asset cache,
+// where its archive's read was left out (ReadRequest). False: to be unpacked,
+// what it's unpacked from read now if it was to come from the cache.
+bool ReadRequest(uint32_t request, bool use_cache);
+bool UnpackedFromCache(const schema::ArchiveRequestSlot& slot) {
+  const uint32_t size = slot.read_unpacked_size();
+  if (archive::AssetCache_Size(slot.id()) != size || size == 0) {
+    return false;
+  }
+  if (ReadCached(slot.id(), slot.unpack_destination(), size)) {
+    return true;
+  }
+  ReadRequest(slot.address, false);
+  return false;
+}
+
 // An archive request's read (sub_8209DD00's job): +16 the id, +56 the byte
 // offset, +60 the sectors (2,048 bytes), +76 the buffer. False if it fails.
-bool ReadRequest(uint32_t request) {
+bool ReadRequest(uint32_t request, bool use_cache) {
   const schema::ArchiveRequestSlot slot(request);
   const uint32_t id = slot.id();
   const uint32_t offset = slot.read_offset();
@@ -101,6 +140,18 @@ bool ReadRequest(uint32_t request) {
   const schema::CrtOverlapped overlapped = Overlapped();
   overlapped.set_offset(offset);
   overlapped.set_offset_high(0);
+  if (const uint32_t cached = use_cache ? archive::AssetCache_Size(id) : 0; cached != 0) {
+    // One to be unpacked is read from the cache in place of the unpacking
+    // (UnpackedFromCache); one stored as it is, here (less its last sector's
+    // padding).
+    const bool whole = bytes >= cached && bytes - cached < 2048;
+    if (Unpacks(slot) ? cached == slot.read_unpacked_size()
+                      : whole && ReadCached(id, buffer, cached)) {
+      overlapped.set_internal(0);
+      overlapped.set_internal_high(bytes);
+      return true;
+    }
+  }
   auto archive = Archive(id >= kFirstCrsId);
   if (!archive) {
     return false;
@@ -272,6 +323,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E210) {
       report_error(crs ? 0x8209E4CC : 0x8209E494);
     }
   }
+  archive::AssetCache_Open();
   // The loader thread's start (a tail call): object->vtable[1](object, the
   // parameters, 1).
   ctx.r3.u64 = object;
@@ -319,34 +371,55 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E118) {
     });
     return ctx.r3.u32;
   };
+  // --log_slow_frames: what the loop's work took, a line a request.
+  using Clock = std::chrono::steady_clock;
+  const bool timed = debug::SlowFrames_On();
+  auto now = [&] { return timed ? Clock::now() : Clock::time_point{}; };
+  auto ms = [](Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
   for (;;) {
     wait(kWork, 0x8209E148);
     uint32_t request = next(0);
     while (request) {
       const schema::ArchiveRequestSlot slot(request);
       const int32_t state = int32_t(slot.state());
+      const uint32_t id = slot.id(), read_bytes = state == 5 ? slot.sectors() << 11 : 0;
+      uint32_t unpacked_id = 0, unpacked_bytes = 0;
+      const auto started = now();
       if (state > 0 && state <= 2) {
         signal(kRequestDone, 0x8209E194);
       } else if (state == 5) {
-        if (!ReadRequest(request)) {
+        if (!ReadRequest(request, true)) {
           call(0x8209DD6C, [&] { lifted::Enter(ctx, lifted::e8209AC78); });
         }
       } else if (state == 7) {
         ctx.r3.u64 = request;
         call(0x8209E17C, [&] { lifted::Enter(ctx, lifted::entry::e8209DFA8); });
       }
+      const auto read = now();
       if (const auto chained = slot.chained(); chained.address) {
-        ctx.r3.u64 = chained.unpack_destination();
-        ctx.r4.u64 = chained.data();
-        ctx.r5.u64 = chained.read_unpacked_size();
-        call(0x8209E1B4, [&] { lifted::Enter(ctx, game::Ucl::Unpack); });
+        unpacked_id = chained.id();
+        unpacked_bytes = chained.read_unpacked_size();
+        if (!UnpackedFromCache(chained)) {
+          ctx.r3.u64 = chained.unpack_destination();
+          ctx.r4.u64 = chained.data();
+          ctx.r5.u64 = chained.read_unpacked_size();
+          call(0x8209E1B4, [&] { lifted::Enter(ctx, game::Ucl::Unpack); });
+        }
       }
+      const auto unpacked = now();
       if (int32_t(slot.state()) == 5) {
         // The read is done: what the APC's routine (sub_8209D808) did.
         signal(kRequestDone, 0x8209E1D4);
       }
       wait(kRequestDone, 0x8209E1DC);
+      const auto finishing = now();
       request = next(request);
+      if (timed) {
+        ITC_LOG_INFO("loader: read id {} ({:.2f} MB) {:.2f} ms | unpacked id {} (to {:.2f} MB) "
+                     "{:.2f} ms | finished (callbacks) in {:.2f} ms",
+                     id, read_bytes / 1048576.0, ms(read - started), unpacked_id,
+                     unpacked_bytes / 1048576.0, ms(unpacked - read), ms(Clock::now() - finishing));
+      }
     }
     if (G::idle_wanted()) {
       G::set_idle_wanted(0);

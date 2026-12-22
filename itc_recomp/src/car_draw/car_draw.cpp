@@ -162,57 +162,48 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
                                   uint32_t depth_too) {
   const uint32_t frame = Frame(stack, kModelDrawFrame);
   Draw draw;
-  if (OwnedWords(model).Load(schema::Model(model).header_address()) == 0) {
-    draw.r3 = model;
-    return draw;
-  }
-  const uint32_t visible =
-      sl::IsShapeVisible(model, view_projection, world, shape, frame - 96);
-  if ((visible & 0xFF) == 0) {
-    draw.r3 = visible;
-    return draw;
-  }
   const uint32_t record_frame = frame - sl::kModelRecordMaterialsFrame;
+  Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
+  // The model's words, the matrices' product and both groups' materials,
+  // read once for every list below.
+  float object[36];
+  const sl::PartDraws* kept = nullptr;
+  switch (sl::VisiblePartDraws(calls.draw, record_frame, model, view_projection, world, shape,
+                               object, &kept)) {
+    case sl::PartSeen::kNotLoaded:
+      draw.r3 = model;
+      return draw;
+    case sl::PartSeen::kHidden:
+      draw.r3 = 0;
+      return draw;
+    case sl::PartSeen::kRefused:
+      return NotDrawn(model, shape, "a material's textures can't be had without recording");
+    case sl::PartSeen::kSeen:
+      break;
+  }
   draws::cars::PartGroup groups[2];
   draws::cars::PartGroup ours[2];
   uint32_t ours_count = 0;
   const uint32_t keys[2] = {G::key_group0_address(), G::key_group1_address()};
-  // The groups' material counts (Model::MaterialCount), read once: the
-  // model's shapes don't change during its draw.
-  const uint32_t counts[2] = {models::MaterialCount(model, shape, 0),
-                              models::MaterialCount(model, shape, 1)};
-  // The groups' materials in kept vectors (game thread; vectors of their
-  // own should a guest call inside ever draw another part).
-  static std::vector<sl::PartMaterialDraw> kept[2];
-  static int users = 0;
-  struct Use {
-    Use() { ++users; }
-    ~Use() { --users; }
-  } use;
-  std::vector<sl::PartMaterialDraw> nested[2];
-  std::vector<sl::PartMaterialDraw>* materials = users == 1 ? kept : nested;
   for (int32_t g = 0; g < 2; g++) {
     groups[g].group = g;
     groups[g].key = guest::LoadU32(keys[g]);
-    if (counts[g] == 0) {
-      continue;
+    groups[g].materials = kept->groups[g];
+    if (!groups[g].materials.empty()) {
+      ours[ours_count++] = groups[g];
     }
-    Frame(frame, sl::kModelRecordMaterialsFrame);  // its back chain, as its stwu
-    if (!sl::PartMaterialDraws(calls.draw, record_frame, model, shape, g, materials[g])) {
-      return NotDrawn(model, shape, "a material's textures can't be had without recording");
-    }
-    groups[g].materials = materials[g];
-    ours[ours_count++] = groups[g];
   }
   if (ours_count == 0) {
     draw.r3 = 0;  // no materials: nothing queued (the count's r3)
     return draw;
   }
-  if (!draws::cars::PartReady(model, shape, ours, ours_count)) {
+  if (!draws::cars::PartReady(model, shape, ours, ours_count, kept->serial)) {
+    if (draws::cars::PartWaits()) {
+      draw.r3 = 0;
+      return draw;
+    }
     return NotDrawn(model, shape, "no program or mesh of ours (draws/cars: PartReady)");
   }
-  float object[36];
-  sl::ObjectValues(view_projection, world, object);
   const float* const lights = sl::SceneLightsValuesCached();
   const double depth = double(object[14]);  // the recorded constants' +72
   // Our list's chunk, handed to the render queue at `key` with the entry's
@@ -223,7 +214,7 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   };
   const uint32_t lrs[2] = {0x820D05EC, 0x820D0654};
   for (int32_t g = 0; g < 2; g++) {
-    if (counts[g] == 0) {
+    if (groups[g].materials.empty()) {
       draw.queued = false;
       draw.r3 = 0;
       continue;
@@ -236,7 +227,7 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
   if (int32_t(depth_too) == 0) {
     return draw;
   }
-  if (counts[0] == 0) {
+  if (groups[0].materials.empty()) {
     draw.queued = false;
     draw.r3 = 0;
     return draw;

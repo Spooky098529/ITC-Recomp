@@ -16,6 +16,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
 #include "draws/draws.h"
 #include "draws/shadows/contract.h"
 #include "guest.h"
@@ -338,6 +339,7 @@ ShapeMesh* MeshFor(uint32_t model, uint32_t at) {
   auto it = g_shapes.find(at);
   if (it != g_shapes.end() && it->second.built) {
     // Read on the loader thread: made now.
+    const debug::tick_parts::Scope part("new shadow meshes (read by the loader)");
     ShapeMesh& s = it->second;
     Built& b = *s.built;
     s.mesh = draws::MakeMesh(b.vertices, vertex::kStride, b.indices);
@@ -365,6 +367,7 @@ ShapeMesh* MeshFor(uint32_t model, uint32_t at) {
     g_counts.held_missing++;
     return nullptr;
   }
+  const debug::tick_parts::Scope part("new shadow meshes");
   Built b;
   const Fail fail = Read(at, b);
   if (fail != Fail::kNone) {

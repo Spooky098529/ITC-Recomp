@@ -28,8 +28,8 @@ class Backend {
   virtual bool Init() = 0;
   // On the main thread, before AttachWindow: --exclusive_fullscreen's display
   // mode in pixels and its refresh rate (a fraction). True if the backend sets
-  // it itself (D3D11: DXGI's exclusive state), and SDL leaves the display
-  // mode alone; false: SDL sets it on the window.
+  // it itself (D3D11: DXGI's exclusive state; D3D9: the device's), and SDL
+  // leaves the display mode alone; false: SDL sets it on the window.
   virtual bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
                                uint32_t refresh_denominator) {
     return false;
@@ -91,12 +91,27 @@ class Backend {
   // At once: the caller keeps it until the GPU is done with it.
   virtual void DestroyImage(Image* image) = 0;
   virtual const ImageDesc& Describe(const Image* image) const = 0;
+  // Whether an image just made holds what ImageDesc::contents names already:
+  // nothing is to be uploaded into it then.
+  virtual bool HasContents(const Image* image) const {
+    (void)image;
+    return false;
+  }
+  // Before uploading anything but what ImageDesc::contents names into an image
+  // made with it; all of its data is to be uploaded again.
+  virtual void ForgetContents(Image* image) { (void)image; }
   // The device memory it holds, in bytes.
   virtual uint64_t MemorySize(const Image* image) const = 0;
   // Recorded in the frame: the image is next used for `usage`.
   virtual void Use(Image* image, Usage usage) = 0;
   // A buffer (null if it can't be made), destroyed at once.
   virtual Buffer* CreateBuffer(const BufferDesc& desc) = 0;
+  // Whether a buffer just made holds what BufferDesc::contents names already:
+  // nothing is to be uploaded into it then.
+  virtual bool HasContents(const Buffer* buffer) const {
+    (void)buffer;
+    return false;
+  }
   virtual void DestroyBuffer(Buffer* buffer) = 0;
   // A host-visible buffer's memory (null for the GPU's own).
   virtual uint8_t* Mapped(Buffer* buffer) = 0;
@@ -113,6 +128,16 @@ class Backend {
 
   // A shader (null if it can't be made), kept for the backend's life.
   virtual Shader* CreateShader(const ShaderDesc& desc) = 0;
+  // An image whose data is all uploaded, sent to the GPU now where the
+  // driver would wait for its first draw (Direct3D 9's managed textures).
+  virtual void SendImage(Image* image) { (void)image; }
+  // Called in a frame, outside passes: the driver's put-off work for the two
+  // shaders done now, by a draw of nothing with them (Direct3D 9; the others
+  // do theirs with the pipeline).
+  virtual void WarmShaders(Shader* vertex, Shader* pixel) {
+    (void)vertex;
+    (void)pixel;
+  }
   // The pipeline for `desc`, made the first time (`made` set then) and
   // kept; null if it can't be made.
   virtual Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) = 0;

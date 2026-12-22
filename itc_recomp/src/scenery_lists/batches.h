@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "draws/course_meshes.h"
@@ -159,6 +160,10 @@ struct Plan {
 // triangle), its strip made a list with each triangle's facing kept and the
 // degenerate ones left out; false for an index buffer it doesn't read.
 bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out);
+// The same for a record still as its file has it: its index buffer's address
+// an offset into `data`, the file's vertex data.
+bool ReadTriangles(const uint8_t* record, std::span<const uint8_t> data,
+                   std::vector<uint32_t>& out);
 
 // After Model::Load (the course's area models), before HandOver (the index
 // data is read here; given back after: native/model_pages.h).

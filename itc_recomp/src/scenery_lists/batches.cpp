@@ -97,7 +97,10 @@ uint32_t Align(uint32_t v, uint32_t to) { return (v + to - 1) & ~(to - 1); }
 
 }  // namespace
 
-bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
+namespace {
+// `bytes_at(address, size)`: the indices' bytes, null when they can't be read.
+template <typename BytesAt>
+bool ReadTrianglesFrom(const uint8_t* record, BytesAt bytes_at, std::vector<uint32_t>& out) {
   const uint8_t* ib = record + kIndexHeader;
   const uint32_t word0 = Word(ib, 0);
   const bool wide = word0 >> 31;
@@ -117,7 +120,7 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
   if (uint64_t(indices) * size > bytes) {
     return false;
   }
-  const uint8_t* p = guest::PlainRange(address, indices * size);
+  const uint8_t* p = bytes_at(address, indices * size);
   if (!p) {
     return false;
   }
@@ -149,6 +152,23 @@ bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
     run++;
   }
   return true;
+}
+}  // namespace
+
+bool ReadTriangles(const uint8_t* record, std::vector<uint32_t>& out) {
+  return ReadTrianglesFrom(
+      record, [](uint32_t address, uint32_t size) { return guest::PlainRange(address, size); },
+      out);
+}
+
+bool ReadTriangles(const uint8_t* record, std::span<const uint8_t> data,
+                   std::vector<uint32_t>& out) {
+  return ReadTrianglesFrom(
+      record,
+      [data](uint32_t at, uint32_t size) {
+        return at <= data.size() && size <= data.size() - at ? data.data() + at : nullptr;
+      },
+      out);
 }
 
 namespace {

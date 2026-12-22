@@ -29,8 +29,11 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <functional>
+#include <list>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -67,8 +70,30 @@ enum class Convert : uint8_t {
   kWidened,
 };
 
+// The textures by their contents (ImageDesc::contents): images made with the
+// same share one D3D9 texture, since making one is what costs a slow PC the most
+// (docs/d3d9-backend.md, "Hitches while the course loads"). Kept once no image
+// uses it, up to --d3d9_unused_textures_mb of them, the longest unused going
+// first (Backend::DropUnusedTextures).
+using ContentsKey = std::array<uint64_t, 3>;  // the hash; size and layers; levels, type, format
+struct SharedTexture {
+  ContentsKey key{};
+  ComPtr<IDirect3DTexture9> texture;
+  ComPtr<IDirect3DCubeTexture9> cube;
+  D3DFORMAT format = D3DFMT_UNKNOWN;
+  Convert convert = Convert::kNone;
+  uint64_t memory_size = 0;
+  uint32_t users = 0;
+  uint64_t unused_since = 0;     // DestroyImage's count when the last one left
+  std::vector<bool> uploaded;    // each level's faces, by the image that made it
+  uint32_t left = 0;             // of them, still to come; 0: it holds its contents
+  bool sent = false;             // SendImage
+  bool drawn = false;            // as ImageObject's
+};
+
 struct ImageObject {
   ImageDesc desc;
+  SharedTexture* shared = nullptr;  // whose texture it has, null for its own
   D3DFORMAT format = D3DFMT_UNKNOWN;  // D3D9's
   Convert convert = Convert::kNone;
   // Sampled: one of these (none for a target that can't be sampled: a
@@ -90,6 +115,7 @@ struct ImageObject {
   uint64_t memory_size = 0;
   // Counts writes: swizzled copies are drawn again when it moves.
   uint64_t generation = 1;
+  bool drawn = false;  // --log_slow_frames: a draw bound it
 };
 
 struct ViewObject {
@@ -110,6 +136,11 @@ struct BufferObject {
   // a later D3D9 buffer is filled from an earlier one).
   std::unique_ptr<uint8_t[]> memory;
   uint32_t ranges[4] = {};  // DescribeConstants
+  // BufferDesc::contents (--d3d9_share_meshes): the one buffer with them, how
+  // many use it, and whether all of it was uploaded. With no users it's kept,
+  // up to --d3d9_unused_meshes_mb of them, the longest unused going first.
+  uint32_t users = 0;
+  bool filled = false;
   ComPtr<IDirect3DVertexBuffer9> vertices;
   ComPtr<IDirect3DIndexBuffer9> indices16, indices32;
 };
@@ -131,6 +162,7 @@ struct ShaderObject {
   std::vector<VertexAttribute> attributes;
   ConstantLayout constants;
   uint32_t textures = 0, samplers = 0;
+  bool drawn = false;  // CountDraw's: a draw used it
   // A vertex shader fed the vertex's index (vs_3_0 has no vertex id): the
   // TEXCOORD it's read from (the billboards' TEXCOORD3), -1 none.
   int32_t vertex_id_semantic = -1;
@@ -181,6 +213,8 @@ class Backend final : public gpu::Backend {
 
   SDL_WindowFlags WindowFlags() const override { return 0; }
   std::string AttachWindow(SDL_Window* window) override;
+  bool TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
+                       uint32_t refresh_denominator) override;
   bool Init() override;
   void OpenDiskCache(const std::filesystem::path& directory) override;
   Extent2D OutputSize() const override { return shared_output_size_.load(); }
@@ -199,10 +233,18 @@ class Backend final : public gpu::Backend {
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;
   const ImageDesc& Describe(const Image* image) const override { return Object(image).desc; }
+  bool HasContents(const Image* image) const override {
+    return Object(image).shared && !Object(image).shared->left;
+  }
+  void ForgetContents(Image* image) override;
   uint64_t MemorySize(const Image* image) const override { return Object(image).memory_size; }
   void Use(Image*, Usage) override {}
   Buffer* CreateBuffer(const BufferDesc& desc) override;
   void DestroyBuffer(Buffer* buffer) override;
+  bool HasContents(const Buffer* buffer) const override {
+    const BufferObject& b = *reinterpret_cast<const BufferObject*>(buffer);
+    return b.users && b.filled;
+  }
   uint8_t* Mapped(Buffer* buffer) override;
   uint64_t MemorySize(const Buffer* buffer) const override {
     return reinterpret_cast<const BufferObject*>(buffer)->desc.size;
@@ -214,6 +256,8 @@ class Backend final : public gpu::Backend {
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
   Shader* CreateShader(const ShaderDesc& desc) override;
+  void SendImage(Image* image) override;
+  void WarmShaders(Shader* vertex, Shader* pixel) override;
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                              uint32_t view_count, Sampler* const* samplers, uint32_t sampler_count,
@@ -307,6 +351,7 @@ class Backend final : public gpu::Backend {
   };
 
   bool CreateDevice(HWND window);
+  bool PresentExclusive(HWND window);
   bool LoadCompiler();
   void LogCaps();
   bool CreateOwnResources();
@@ -317,11 +362,17 @@ class Backend final : public gpu::Backend {
   // converted (for a target: one it can be drawn into).
   bool ChooseFormat(const ImageDesc& desc, bool target, D3DFORMAT& out, Convert& convert);
   bool MakeImage(ImageObject& o);
+  // The image's D3D9 texture: the one held with its contents, or a new one.
+  bool MakeSharedImage(ImageObject& o);
+  // One image fewer uses it.
+  void LeaveShared(SharedTexture& shared);
+  void DropUnusedTextures();
   // Texels converted from the renderer's layout into the image's D3D9
   // format: `width` x `height` (texels, or a level's for a compressed one)
   // from rows of `row_pitch` bytes into rows of `out_pitch`.
   void ConvertTexels(const ImageObject& o, const uint8_t* in, uint32_t row_pitch, uint32_t width,
                      uint32_t height, uint8_t* out, uint32_t out_pitch);
+  void CountDraw(uint64_t ticks);
   // A level (of a layer: a cube's face) written from the renderer's texels.
   void WriteLevel(ImageObject& o, uint32_t level, uint32_t layer, const uint8_t* texels,
                   uint32_t row_pitch, uint32_t layer_pitch, uint32_t x, uint32_t y,
@@ -361,7 +412,7 @@ class Backend final : public gpu::Backend {
   static bool KeepsOwnCopy(const BufferObject& b);
   void DropOwnCopy(BufferObject& b);
   bool FillFrom(BufferObject& b, void* out);
-  IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b);
+  IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b, const uint8_t* bytes = nullptr);
   IDirect3DIndexBuffer9* IndexBufferOf(BufferObject& b, bool index_32bit);
   void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
   void RefreshSwizzle(ViewObject& view);
@@ -404,6 +455,9 @@ class Backend final : public gpu::Backend {
   ComPtr<IDirect3DDevice9> device_;
   D3DCAPS9 caps_{};
   D3DPRESENT_PARAMETERS present_{};
+  // TakeDisplayMode's (--exclusive_fullscreen; zeros: none): the device is
+  // made exclusive in it, and stays so through resets.
+  D3DDISPLAYMODE exclusive_mode_{};
   D3DFORMAT adapter_format_ = D3DFMT_X8R8G8B8;
   bool intz_ = false;  // depth textures sampled as INTZ
   bool ubyte4_ = false, ubyte4n_ = false, float16_ = false;
@@ -420,6 +474,18 @@ class Backend final : public gpu::Backend {
   // Every live image (CreateImage, DestroyImage): the default-pool ones are
   // made again after a reset.
   std::unordered_set<ImageObject*> images_;
+  std::map<ContentsKey, SharedTexture> shared_;
+  std::deque<std::pair<uint64_t, ContentsKey>> unused_;  // by unused_since; some used again
+  uint64_t unused_bytes_ = 0, unused_count_ = 0;
+  // The buffers with contents, by them and their size and usage; those nothing
+  // uses, the longest unused first.
+  using BufferKey = std::array<uint64_t, 3>;
+  static BufferKey KeyOf(const BufferDesc& d) { return {d.contents, d.size, d.usage}; }
+  std::map<BufferKey, BufferObject*> shared_buffers_;
+  std::list<BufferObject*> unused_buffers_;
+  uint64_t unused_buffer_bytes_ = 0;
+  void DeleteBuffer(BufferObject* b);
+  void DropUnusedBuffers();
   // The debug flags' clocks (seconds counted by frames' steady clock).
   double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
   bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)
@@ -438,6 +504,10 @@ class Backend final : public gpu::Backend {
   std::unordered_map<std::string, std::unique_ptr<char>> resource_layouts_;
   std::vector<std::unique_ptr<SamplerObject>> samplers_;
   std::vector<std::unique_ptr<ShaderObject>> shaders_;
+  // The device's shaders by their HLSL (the programs share many): a slow
+  // PC's driver takes about 10 ms to make one.
+  std::unordered_map<const char*, ComPtr<IDirect3DVertexShader9>> vertex_shaders_;
+  std::unordered_map<const char*, ComPtr<IDirect3DPixelShader9>> pixel_shaders_;
 
   // What's bound.
   PipelineObject* pipeline_ = nullptr;

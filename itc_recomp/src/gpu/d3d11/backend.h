@@ -164,10 +164,6 @@ class Backend final : public gpu::Backend {
     // window fullscreen and focused: the display taken directly, without the
     // compositor (UpdateExclusive).
     bool exclusive_fullscreen = false;
-    // The window's size in pixels out of fullscreen (--width/--height or
-    // 1280x720): put back after DXGI leaves exclusive for a window
-    // (RestoreWindowed).
-    Extent2D windowed_size;
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -363,12 +359,6 @@ class Backend final : public gpu::Backend {
   // state entered while the window is fullscreen and focused (again after an
   // Alt+Tab took it away), left when it isn't.
   void UpdateExclusive();
-  // After exclusive is left for a window (the toggle_fullscreen hotkey): the
-  // window looked borderless at fullscreen size on Vista, though its style
-  // was SDL's windowed one (logged) — its frame and placement not applied
-  // after DXGI's change; the main thread has SDL apply its border, size and
-  // position again (fixed it there).
-  void RestoreWindowed();
   // `compiled`, when given, is set if the HLSL was compiled (in neither the
   // memory nor the disk cache).
   std::vector<uint8_t> Compile(const char* hlsl, const char* profile,
@@ -420,7 +410,10 @@ class Backend final : public gpu::Backend {
   Extent2D output_size_;
   std::atomic<Extent2D> shared_output_size_{};  // output_size_, for any thread
   std::atomic<bool> window_resized_{false};
-  bool tearing_ = false;
+  bool tearing_ = false;  // presents may tear (not with vsync)
+  // The swap chain's flags as made: ResizeBuffers must be given the same
+  // (DXGI refuses to add or remove the tearing one).
+  UINT swapchain_flags_ = 0;
   // In DXGI's exclusive fullscreen (UpdateExclusive): presents without the
   // tearing flag, which DXGI refuses there (an exclusive swap chain tears
   // without it).

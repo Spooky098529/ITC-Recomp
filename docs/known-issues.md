@@ -86,7 +86,69 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
 - **Texture streaming hitches.** XPR textures for an area of the course
   arrive in batches. They're preloaded at most `--xpr_preload_kb_per_frame`
   (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
-  slow machines ([textures.md](textures.md)).
+  slow machines ([textures.md](textures.md)). Since 2026-12-21 the loading
+  thread untiles and byte swaps them; not yet measured on a slow machine.
+  `--asset_cache` ([asset-cache.md](asset-cache.md), off by default) also
+  spares it the unpacking.
+  On the XP test PC (D3D9, 2026-12-22) sharing textures with the same contents
+  halved the long frames in races; those left are mostly rival cars' meshes
+  (up to 15 ms in a frame) and areas seen for the first time
+  ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
+  Not measured either: the loader thread's unpacking taking CPU time from
+  the frame, and D3D11's submit thread and driver.
+- **Long game updates: three causes.** On the XP test PC
+  (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
+  30 ms after the race's start against a usual 13-16. What's inside them was
+  timed here under Wine, and measured there in a second drive
+  (`--log_slow_frames` names the parts).
+  1. **Reshaping a new car's wheels** ("reshaping the wheels"). A new car's
+     first draw takes `CarScene::Draw` 10 ms, usually 1.5. The largest part
+     found is `Blend6` and `Blend7` (`src/second_set/morph.cpp`), about 20
+     blends a car: PPC-shaped code that loaded each word through guest addresses
+     and switched flush-to-zero per vertex. Since 2026-12-22 they run on host
+     pointers (`BlendPlain`; the old code where a range isn't plain memory or
+     the outputs overlap what's read): a car's blends went from about 0.65 ms
+     to 0.03 in the 32-bit build here, 180 blends compared in a race with the
+     same bytes. On the XP PC (one drive before, one after): at most 0.5 ms a
+     pass, and `CarScene::Draw`'s own time in updates with a new car went from
+     10.2 to 4.5 ms (5.5 with the parts timed apart since). The updates with a
+     new car weren't shorter as a whole (24.5 and 23.9 ms): other parts were
+     longer in the second drive.
+  2. **Every kept scenery draw dropped at once** ("scenery draws made again").
+     `Scenery::Draw` takes 7-15 ms, usually 2.5; it had the largest excess in 41
+     of the long updates. `PatchKept` (`src/scenery_lists/model_draws.cpp`)
+     empties the whole list when any model is built or released
+     (`scenery_batches::Generation`), about every 2 s in a race, so 30-65 shapes
+     are made again in one update. Measured there since: about 3 ms more an
+     update, 11 at most, in 55 of the 203 long updates of a 91 s drive, and up to
+     2 ms to empty the list. Not started. The plan:
+     - Drop only the changed model's draws (`KeptShape::model`; the model is
+       known where the generation is counted up).
+     - All are dropped today because a model's textures can go with it while
+       another model's kept draw still names one (a draw holds the game
+       texture's address, which can be reused). First check whether scenery
+       models share textures so; if they do, also drop the draws using a freed
+       texture.
+     - Texture fingerprints don't replace that: only D3D9 keeps the table, and
+       not every texture has one. Nor do mesh fingerprints name a model: two
+       loaded copies of one model have the same.
+     - Check with `--course_kept_draws_check` over attract races.
+     The cars' kept draws are dropped the same way (`models::LoadSerial`), but
+     making them again is cheap (0.1 ms here).
+  3. **The race simulation itself** (found in the second drive): with nothing
+     loading, its handler (`sub_82174BC0`) takes up to 14 ms in some updates,
+     usually 3.6, several in a row, and the simulation's step in render-only
+     passes 5-9 ms, usually 3. Not looked into: what in it takes the time.
+- **To look at: painting a car's decals is slow code.** Each car's decals are
+  painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
+  `raster.cpp`), written step for step as the original's PPC code: every pixel
+  reads four big-endian texels through guest addresses and rounds as the PPC
+  did; then the sheet is compressed (`Vinyl::Compress`). Plain C++ on host
+  pointers, checked to give the same image, should be much faster. Left for now:
+  in a 60 s drive on the XP test PC (2026-12-22) the 48 loads with ids 163 to 889
+  (decals, and wheel parts) took 39 ms together in their callbacks, 3 ms at
+  most, and on the loader thread, not the game's. Not measured: the garage and
+  cars covered in decals, where it could matter.
 
 ## Rendering
 
@@ -103,6 +165,15 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   errors and no unsupported textures. Next: check an older build there
   (before 2026-12-20's less-cpu-2 work) to see whether it's new, then log
   those signs' textures (format, size, upload) on that PC.
+- **To fix: D3D9's list of unused textures grows (a tiny leak).** `unused_`
+  (`src/gpu/d3d9/backend.cpp`) gets an entry (about 32 bytes) each time the last
+  image using a shared texture goes, and `DropUnusedTextures` only takes entries
+  out while over `--d3d9_unused_textures_mb`. Below it, the entries of textures
+  used again since stay: kilobytes over a long session. Taking a texture's entry
+  out when it's used again (`MakeSharedImage`) would do. The textures themselves
+  are bounded: over two attract races they went from 112 to 141 MB (109 without
+  sharing), and stayed at 110-119 with a limit of 16 MB. Long sessions and many
+  visits to the garage haven't been measured.
 - Other renderer limits: [renderer.md](renderer.md), [textures.md](textures.md).
 
 ## Tools

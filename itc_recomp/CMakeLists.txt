@@ -234,6 +234,7 @@ set(ITC_SOURCES
     src/race_states/race_end.cpp
     src/hooks/archive.cpp
     src/archive/archive.cpp
+    src/archive/asset_cache.cpp
     src/archive/semaphores.cpp
     src/hooks/save_interface.cpp
     src/hooks/car_sounds.cpp
@@ -856,11 +857,13 @@ set(ITC_SOURCES
     src/debug/render_phases.cpp
     src/debug/thread_cpu.cpp
     src/debug/slow_frames.cpp
+    src/debug/tick_parts.cpp
     src/native/app_window.cpp
     src/native/buffers.cpp
     src/native/disk_cache.cpp
     src/native/passes.cpp
     src/native/layer_arrays.cpp
+    src/native/stream_ahead.cpp
     src/native/texture_layers.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
@@ -1112,7 +1115,7 @@ if(WIN32)
     else()
         target_link_libraries(itc PRIVATE d3d11 dxgi d3d9 shell32)
     endif()
-    target_sources(itc PRIVATE src/base/crash_log_win.cpp)
+    target_sources(itc PRIVATE src/base/crash_log_win.cpp src/app/progress_window_win.cpp)
     if(ITC_WIN_X86)
         # Windows XP: the imports it lacks (src/base/xp_imports_win.cpp, in
         # place of the Vista one), and the PE header's subsystem version.
@@ -1135,6 +1138,24 @@ if(WIN32)
         # differs (dpps), in every C++ file.
         target_compile_options(itc PRIVATE
             "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/base/simd_compat.h>")
+    endif()
+endif()
+
+# The asset cache's progress window on Linux (docs/asset-cache.md): Qt 6, in a
+# library itc loads when it needs it, so itc itself doesn't depend on Qt.
+if(NOT WIN32)
+    target_sources(itc PRIVATE src/app/progress_window_linux.cpp)
+    target_link_libraries(itc PRIVATE ${CMAKE_DL_LIBS})
+    find_package(Qt6 QUIET COMPONENTS Widgets)
+    if(Qt6_FOUND)
+        add_library(itcprogress MODULE src/app/progress_window_qt.cpp)
+        set_target_properties(itcprogress PROPERTIES PREFIX "")
+        target_include_directories(itcprogress PRIVATE src)
+        target_link_libraries(itcprogress PRIVATE Qt6::Widgets)
+        add_dependencies(itc itcprogress)
+    else()
+        message(STATUS "Qt 6 Widgets not found: itcprogress.so (the asset cache's progress "
+                       "window) not built")
     endif()
 endif()
 

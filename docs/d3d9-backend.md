@@ -83,8 +83,9 @@ compiled and kept in `cache/d3d9_shaders/<hash>.bin`. Details in
   to 53 MB and indices from 11 to 5 MB, and system memory about 36 MB
   (2026-12-21).
 - **Constant buffers**: none. Each SM3 shader declares its blocks (b0-b3) as
-  float4 arrays at fixed `c` registers; `CreateShader` finds them in the HLSL
-  by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,
+  float4 arrays at fixed `c` registers; `CreateShader` finds them in the
+  bytecode's constant table (CTAB; until 2026-12-22 by regexes over the HLSL,
+  on the render thread) by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,
   `material_slots` and the like) and `UploadConstants` copies each block into
   a shadow and then `SetVertex/PixelShaderConstantF`. `texture_sizes[]` (post,
   UI) is filled from the bound textures' sizes (SM3 can't query them).
@@ -277,6 +278,26 @@ How it's done (`EndFrame`, `ResetDevice`, `backend.cpp`):
 Logs: an info line per reset, "D3D9: device reset #n (reason) on thread T
 (the device's: T): back buffer WxH, N target images remade" (and how many couldn't be, if any).
 
+### Exclusive fullscreen (2026-12-21)
+
+With `--fullscreen --exclusive_fullscreen` the device itself is exclusive
+(`Windowed = FALSE`), so `--vsync`'s `D3DPRESENT_INTERVAL_ONE` waits for the
+screen's refresh without a compositor. Before, the device was always
+windowed and SDL changed the display mode. `TakeDisplayMode` gets the mode
+before the device is made (SDL keeps the window borderless at the desktop's
+mode); `PresentExclusive` picks the listed D3D9 mode of that size with the
+nearest refresh rate. No such mode, a window off the primary screen (the
+device is always the default adapter's) or a refused `CreateDevice`: logged,
+and the device is windowed (borderless) for the run. Every `Reset` uses the
+same `present_`, so an alt-tab comes back exclusive. While exclusive, window
+resizes (and `--d3d9_test_resize_every_s`) are ignored: the back buffer is
+the mode's size.
+
+Checked under wined3d in a Wine virtual desktop (`wine explorer
+/desktop=<name>,1280x720`, which keeps mode changes off the real screen):
+an attract race with vsync at 30 fps, six `--d3d9_test_reset_every_s=8`
+resets, no errors. Not yet checked on Windows: tearing, and alt-tab.
+
 ### Debug flags
 
 - `--d3d9_test_reset_every_s=<n>`: every n seconds, the full release,
@@ -426,3 +447,172 @@ view, 4x reflections) against Vulkan at the same setting, mean difference
 0.00026, the same as with MSAA off on both; `--msaa=4x --hdr=false` with
 `--d3d9_test_reset_every_s=5`, 7 resets; no errors, 30 fps. The menus' tiled
 targets (4x) weren't reached by the attract race.
+
+## Hitches while the course loads
+
+`--log_slow_frames` ends its "slow frame" and "streaming frame" lines with
+this backend's own costs: buffers made, the draw calls, shaders and states
+set, textures set, swizzled copies, and the lists' textures found and draws
+made. On the XP test PC (2026-12-22) making a shader took about 10 ms in the
+driver, and the first draw with one under 1 ms; the device's shaders are
+shared by the programs using the same HLSL, and all are made at start with
+`--asset_cache` (`docs/asset-cache.md`).
+
+The hitches left were pieces of the course drawn in the frame they had loaded:
+up to 50 textures made in it (about 0.2 ms each) and first drawn with (about
+0.65 ms each, by a first fit over the log's frames; what it is, below), their meshes made, and an old piece's textures destroyed (up
+to 18 ms). With `--throttle_streaming` ("Throttle Streaming", off by default, Direct3D 9 only,
+`src/native/stream_ahead.h`) a piece that loads while the course is on screen
+is drawn once its meshes are made and its textures sent (`Scenery::Update`
+asks `PieceReady`), at most 20 updates later for the
+textures, and without waiting for them within 250 units:
+
+- textures made ahead for 4 ms a frame at most (`ProcessXprs`), each sent with
+  `PreLoad` (`Backend::SendImage`);
+- the pieces' meshes handed over 1 MB a packet (`course_meshes::FlushPending`);
+- retired textures destroyed for 1 ms a frame.
+
+`--log_slow_frames` logs how long each piece waited. A car that loads in a race
+(about 50 meshes, 2 MB) has its parts' meshes made 512 KB a packet, each part
+drawn once it has its own (`TakeCarMesh`), but not in a race's first 3 seconds.
+On the XP test PC the first of these builds took frames over 40 ms from 39 to
+20 in 85 s of driving, before the cars' part.
+
+The throttling spreads the work more than it removes it: on that PC, whose
+normal frames are near 16.7 ms already, the long hitches became runs of
+slightly late frames.
+
+**The source of the hitch** (XP test PC, 2026-12-22, `--throttle_streaming`
+off): the driver's put-off work for each new texture. The time in the lists'
+draws that nothing explained (about 20 ms of a 66 ms frame) is a few single
+D3D9 calls a frame that block for up to 27 ms, while the frame's other 1,500
+draws take their usual time. Which call blocks varies (a draw, constants, a
+render state): whichever comes when the driver does the work.
+
+- The blocked time follows the textures *made* in the frame: about 0.47 ms
+  each (R2 0.90 over 98 frames), on top of about 0.2 ms in `CreateTexture`. A
+  piece of the course brings 40-60, so 20-30 ms. It follows their MB less
+  well (R2 0.65), and comes also in frames that draw with none of them yet.
+- It isn't the loader thread (R2 0.01), the buffers made (R2 0.03), our own
+  code around the calls, or the log (1-3 lines from the render thread in most
+  such frames).
+- The asset cache can't help: it readies the files' data, and the D3D9 objects
+  are made again each run. Nor can another thread: D3D9's multithreaded flag
+  is one lock around every call.
+
+`tools/d3d9_texture_test.cpp` reproduces it outside the game. On that PC, 50
+textures arriving in one frame, ms over a normal frame (medians of 20):
+
+| | Their own calls | The whole frame | Letting them go |
+|---|---|---|---|
+| New managed textures (what the game does) | 9.5 | 29.3 | 5.8 |
+| The same, never filled | 6.6 | 25.6 | 5.8 |
+| Managed textures used before, refilled | 2.9 | 16.9 | 0 |
+| New video memory textures, `UpdateTexture` | 5.9 | 27.8 | 1.7 |
+| Video memory textures used before, `UpdateTexture` | 2.9 | 16.7 | 0 |
+
+So most of it is making the textures, not their data, and none of it waits for
+a later frame. Reusing textures would take about half of it away (0.70 ms a
+texture with its release to 0.33); refilling one still has about 0.28 ms put
+off, not explained yet.
+
+### Textures by their contents
+
+What's done about it. Most textures a race loads are repeats: the course's
+pieces and the cars each bring copies, and pieces come back (1,952 of 2,186 in
+an attract race; the game's files have 33,703 textures, 4,457 of them
+different). So the backend keeps its D3D9 textures in a table by the hash the
+renderer passes (`ImageDesc::contents`, from the asset cache), size, layers,
+levels, type and format (`SharedTexture`, `MakeSharedImage`). An image whose
+contents are there uses that texture: nothing is made, locked or sent.
+
+- A texture no image uses is kept, up to `--d3d9_unused_textures_mb` (96) of
+  them; past that the longest unused go, two a frame (`DropUnusedTextures`).
+- `ForgetContents` gives an image a texture of its own, before something else is
+  uploaded into it.
+- `--d3d9_share_textures=false` turns it off. Without `--asset_cache` there are no
+  hashes, so nothing is shared.
+
+Driving in an attract race (its start left out): 497 textures made without it,
+97 with it; frames making 10 or more, 19 and 2. An area seen for the first time
+still makes its own.
+
+On the XP test PC (2026-12-22, a drive each on the same stretch, 60 fps, the
+first 5 s of the race left out, `--throttle_streaming` off):
+
+| | Before | With it |
+|---|---|---|
+| Textures made a minute | 530 | 125 |
+| Frames drawn in over 30 ms, a minute | 16 | 8 |
+| Frames drawn in over 40 ms, a minute | 10 | 2 |
+| The longest frame's drawing | 76 ms | 56 ms |
+| Time past 16.7 ms, frames that loaded something, a minute | 1.06 s | 0.70 s |
+
+Most long frames left are rival cars loading: 50-84 meshes in one frame. The
+longest: 4.2 MB of meshes (14.7 ms, most of the 9.8 ms making buffers within
+it) and a 1024x1024 uncompressed texture that isn't from an XPR (9.4 ms with two
+others). On average (11 such frames): 2.0 MB, 7.6 ms, and 6 ms more than usual
+drawing the lists; 34 ms drawn in all.
+
+Car meshes repeat too: in that drive (its first 5 s left out) 189 assets were
+unpacked, 54 of them different, the cars' over and over (one car's body and parts
+18 times), and in an attract race 176 of the 367 car meshes made (12 of 32 MB) had
+been made before. The course's repeat little by size (3 of 151 MB). The last 48
+of a car vertex's 160 bytes are always 0 (`draws/cars/car.h`: layers, offsets,
+part).
+
+### Meshes by their contents
+
+Car meshes with the same hash (`BufferDesc::contents`, from the asset cache:
+[asset-cache.md](asset-cache.md), "Converted car meshes"), size and usage are one
+buffer (`shared_buffers_`): a car that comes back makes and sends nothing. One
+nothing uses is kept, up to `--d3d9_unused_meshes_mb` (32), the longest unused
+going first, two a frame. `--d3d9_share_meshes=false` turns it off.
+
+The wheels aren't in the cache; theirs is a hash of what they're made from, taken
+as the game thread converts them (`PartMeshFor`), so a returning car's fitted
+wheels are shared too. They're most of what repeats within a race.
+
+In 100 s of attract races under wined3d: 648 buffers shared, 1,032 filled
+(course included); without it 1,497 filled. Later cars made about half the
+buffers (30 of 54 in one frame).
+
+On the XP test PC (2026-12-22, one drive each, 60 fps, the first 5 s of the race
+left out; before: textures shared, meshes not):
+
+| | Before | With it |
+|---|---|---|
+| Mesh buffers filled a minute (course included) | 773 | 454 |
+| Their time a minute | 170 ms | 135 ms |
+| Frames drawn in over 30 ms, a minute | 8 | 6 |
+| Frames drawn in over 40 ms | 3 in 78 s | 1 in 55 s |
+| Frames filling 20 or more, drawn in on average | 34 ms (11) | 30 ms (6) |
+
+The longest in both drives (56 and 51 ms) is a rival loading with the same three
+textures that aren't from XPRs, one 1024x1024 uncompressed (4.3 MB, 9.4-9.6 ms); its
+meshes went from 14.7 to 9.2 ms. The game's own tick took 32 ms there in both.
+
+Possible speedup, not done: the wheels blended in the vertex shader. The game
+fits them to each car on the CPU (`Morph::SetUp`, `Morph::Blend`,
+`second_set/morph.cpp`): the base shape plus up to 7 weighted differences to
+other shapes (the tires have 5), once at set-up for most, at each draw for some.
+So it isn't a plain scale, but the base and those shapes could be sent once as
+vertex streams with the weights as constants, and no wheel sent again. It has
+to fit in shader model 3's 16 vertex inputs; whether the tires need all 5 at a
+time isn't known.
+
+`--log_slow_frames` times each step of the lists' draws, the steps over about
+half a millisecond ("stalls"), and the draws with a new texture or mesh apart
+from the rest ("steps:" at the end of its lines; the frame meshes count as new
+ones every frame).
+
+The texture test, built from `itc_recomp/` (it loads on XP; results in
+`texture_test.txt` beside it):
+
+```sh
+clang++ --target=i686-pc-windows-msvc -march=prescott -mfpmath=sse \
+  -DITC_WIN_X86=1 -Isrc -Xmicrosoft-windows-sys-root "$PWD/out/xwin-sdk-x86" \
+  -O2 -std=gnu++23 -fms-runtime-lib=static -D_CRT_SECURE_NO_WARNINGS \
+  tools/d3d9_texture_test.cpp src/base/xp_imports_win.cpp -o out/texture_test.exe \
+  -fuse-ld=lld -Xlinker /SUBSYSTEM:WINDOWS,5.01 -ld3d9 -luser32 -lwinmm -lgdi32 -ladvapi32
+```

@@ -250,7 +250,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
     `std::hash` (FNV-1a on MSVC). `frame_meshes_` is cleared and refilled
     each packet, a node per mesh. Fix: vectors indexed by id, and the
     program and mesh cached per draw in `PrepareList`.
-11. **`LayerArrays::View` walks every layer of every array every frame.**
+11. **Done (2026-12-21): an array is walked only when its class's generation or the texture cache's memory generation has moved, or a texture of it wasn't loaded yet (`docs/textures.md`, The layer arrays' copies).** About 95% of walks left out in a race that streams areas; the same copies, moves and growths as before, the same frame. Render thread, Linux: `GetImage`, `GetView`, `TextureFetchWords`, `LoadWords` and `View` 13.1-13.3% to 10.2% (two profiles before, one after); the cycles a frame didn't show it (2.95 and 2.87 before, 2.89 after: runs vary by more). `GetView`'s remaining 7.8% is the draws' own calls (items 12 and 13).
+    **`LayerArrays::View` walks every layer of every array every frame.**
     Medium, high confidence on the loop. `native/layer_arrays.cpp:394-418`
     (second lookup at `native/textures.cpp:2121`): `TextureLayers_Class`
     returns true even when nothing changed, so each used layer does
@@ -259,7 +260,8 @@ swap chains (`FLIP_DISCARD` with tearing on Windows 10, bitblt on Windows 7).
     hundreds to over a thousand lookups a frame. Fix: skip the walk when the
     class generation and `memory_generation_` are unchanged and no split
     load is pending.
-12. **A byte swap on every texture binding of every draw.** Low.
+12. **Partly done (2026-12-21): `TextureFetchWords` stores its last two words as one 8-byte store.** `GetView` was 7.9% of the render thread (Linux, attract race), 73% of it on one instruction: the 8-byte load of words 4 and 5 for its key, just stored as two 4-byte words, which can't be forwarded to one load. After: `GetView` 2.6%; with the functions around it (`DrawList`, `PrepareList`, `GetSampler`, `MakeTextureSet`, `LoadWords`, `TextureFetchWords`) 19.8% to 16.0%. The cycles a frame didn't show it (2.86 before, 2.88 after, one run each). Prefetching the texture objects a few draws ahead was dropped untried (2026-12-21): too little left to win. `perf annotate` shows the wrong code for functions in `.ltext`: take `perf script -F ip,sym,symoff`'s offsets and `objdump`.
+    **A byte swap on every texture binding of every draw.** Low.
     `render/state.cpp:283-290` (`TextureFetchWords`: copies a `Stage` and
     calls `guest::LoadWords(texture+28, 6)`), from `scene_draws.cpp:608,618`.
     Keep host-order fetch words per texture object.
@@ -300,7 +302,8 @@ static part once (at load, or when the existing mesh or program check
 already sees a change) and patch the dynamic fields every pass
 unconditionally, without comparing.
 
-17. **Car materials: every material's state read again per draw, every pass
+17. **Done (2026-12-21): a part's materials kept and patched per draw (`KeptPartDraws`, `docs/draws.md`, Kept car draws).** Less to win than the course: the paint, alpha, cull mode, blend mode and texture ids are written to the records between draws (`material_passes/`), so they're read every draw. Main thread, Linux, one attract profile each: the car draws' functions with the shared ones they call 19.6% to 16.6%, 2.24 to 2.20 Mcycles a frame; not profiled on compat. `--car_kept_draws_check`: 0 mismatches in 800,000 groups; digest and frame unchanged. Played with the check on: the paint, vinyls, stickers and the rival list look right, 0 mismatches in 400,000 groups. The `draws::Draw`s themselves are still built per draw.
+    **Car materials: every material's state read again per draw, every pass
     (read in detail).** Medium; the cars are 8.9%, of it `MaterialStateOf`
     0.45%, car `RecordList` 0.74%. One path serves every car-shader model:
     `car_draw::ModelDrawOurs` (`car_draw/car_draw.cpp`, reached through
@@ -344,7 +347,8 @@ unconditionally, without comparing.
     The textures could be kept per material and asked again only when the
     provider's copy changes (`models::Provider`'s own generation, if it has
     one; not checked).
-18. **Car parts: per-part words read again per pass (read in detail).**
+18. **Mostly done (2026-12-21), with item 17: the material counts and the model's words read once a part, one matrix product for the visibility test and the object values. The part records' model and shape are still read through `OwnedWords` every pass.**
+    **Car parts: per-part words read again per pass (read in detail).**
     Low-medium; `models::BlockOf` 0.44% and `OwnedWords::Load` 0.48%.
     `ModelDrawOurs` calls `models::MaterialCount` twice a part
     (`models/model.cpp`: `BlockOf` → `ShapesOf`, a handle lookup for the

@@ -1,6 +1,7 @@
 #include <format>
 #include "c_runtime/arrays.h"
 #include "debug/render_phases.h"
+#include "debug/tick_parts.h"
 #include "lifted/names.h"
 #include "lifted/entries.h"
 #include "game_messages.h"
@@ -451,6 +452,7 @@ void Deliver(lifted::Regs& ctx, uint32_t dispatcher, uint32_t message,
       g_pause_drawn_this_pass = true;
     }
     InputWatch_Before();
+    const debug::tick_parts::Scope timed(target, g_current_message);
     if (method == 0x82106540) {
       // The empty destructor (blr) shared by handlers with nothing to do:
       // its entry's work (every register left) without the call.
@@ -587,6 +589,7 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
           // (the race overlays), not only before Draw; the step runs once a
           // pass (sim_step.cpp).
           if (DeltaTimeOn()) {
+            const debug::tick_parts::Scope part("the simulation's step");
             SimStep_BeforeDraw(ctx, dispatcher);
           }
           Deliver(ctx, dispatcher, message, &only);
@@ -598,6 +601,7 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
       // Delta time: a render-only pass's simulation step, camera and pose
       // copy, before its Draw (sim_step.cpp).
       if (DeltaTimeOn()) {
+        const debug::tick_parts::Scope part("the simulation's step");
         SimStep_BeforeDraw(ctx, dispatcher);
       }
       debug::phases::Scope phase(debug::phases::kMainDrawStep);
@@ -954,6 +958,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82099A98) {
   debug::MenuSelectionScan_Before();
   frame_pacing::InputWatch_Before();
   frame_pacing::g_current_tick = target;
+  const debug::tick_parts::Scope part(target);
   if (hooks::NativeFramework()) {
     hooks::TickHandlerInvoke(ctx);
   } else {

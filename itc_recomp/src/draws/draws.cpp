@@ -16,6 +16,7 @@
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -176,7 +177,7 @@ void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes) 
 }
 
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices, uint32_t split) {
+                  std::span<const uint32_t> indices, uint32_t split, uint64_t contents) {
   if (g_upload_log.on) [[unlikely]] {
     NoteUpload(kMesh, __builtin_return_address(0), nullptr,
                vertices.size() + indices.size_bytes());
@@ -187,8 +188,23 @@ uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
   m.vertices_at = PutBytes(p, vertices.data(), vertices.size());
   m.indices_at = PutBytes(p, indices.data(), indices.size_bytes());
   m.vertex_split = split;
+  m.contents = contents;
   p.meshes.push_back(m);
   return m.mesh;
+}
+
+uint32_t MakeHeldMesh(HeldMesh held, uint32_t stride) {
+  if (g_upload_log.on) [[unlikely]] {
+    NoteUpload(kMesh, __builtin_return_address(0), nullptr,
+               held.vertices.size() + held.indices.size());
+  }
+  MeshData m{g_next_mesh++, stride, 0, uint32_t(held.vertices.size()), 0,
+             uint32_t(held.indices.size())};
+  m.is_held = true;
+  m.contents = held.contents;
+  m.held = std::move(held);
+  Open().meshes.push_back(std::move(m));
+  return g_next_mesh - 1;
 }
 
 void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,
@@ -341,7 +357,10 @@ void ClearPlaces() {
 void HandOver() {
   // The course's meshes made or freed (queued by the loader thread), then
   // its pass and lights blocks updated, before the packet goes.
-  course_meshes::Flush();
+  {
+    const debug::tick_parts::Scope part("the course's new meshes");
+    course_meshes::Flush();
+  }
   course_meshes::FrameStats();
   course_frame::HandOver();
   course_draws::HandOver();  // its draws' projection textures, now resolved

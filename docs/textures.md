@@ -72,6 +72,17 @@ staging full on its first load), the draw gets the white 1x1 placeholder.
 When the texture's dimension differs from what the shader declares (for
 example a 2D texture where a cube is expected), it gets transparent black.
 
+## Contents' hashes
+
+The asset cache holds a hash of each XPR texture's contents
+([asset-cache.md](asset-cache.md), "Converted XPR files"). `CreateTexture`
+passes it to the backend (`gpu::ImageDesc::contents`; 0: not known, as for
+everything without the cache). Direct3D 9 gives equal textures one D3D9 texture
+([d3d9-backend.md](d3d9-backend.md), "Textures by their contents"), and
+`Backend::HasContents` then says there's nothing to upload; the other backends
+ignore it. Before a texture is loaded again with something else, `Upload` calls
+`Backend::ForgetContents`.
+
 ## Formats and conversions
 
 `GetFormat` maps the 360 formats the game uses:
@@ -103,7 +114,7 @@ Layout (`GetLayout`, `Place`, `LevelEnd`):
 - Tiled levels are gathered a row at a time from the 360's tiled layout
   (`TiledOffset2D`, `GatherTiledRow`, which copies whole 16-byte runs).
 - Each row is byte-swapped by the fetch's endian mode (8-in-16, 8-in-32,
-  16-in-32) as it's written into staging (`SwapEndianCopy`). The swap
+  16-in-32) as it's written out (`SwapEndianCopy`; `ConvertRegion` does a level's layer). The swap
   uses SSSE3 shuffles on the main x86 build, SSE2 shifts on the compat
   build, and NEON on ARM.
 
@@ -168,11 +179,30 @@ catch writes that weren't recorded, but don't use it: it breaks rendering.
 
 `XPR::Load` (`models/xpr.cpp`) relocates each texture header and, when
 every record in the file is a texture, calls `TextureCache_XprLoaded` with
-the data block and each texture's fetch words. At the next frame's start
+the data block and each texture's fetch words. That untiles and byte swaps
+the textures right there, on the thread that loaded the file (`ConvertXpr`,
+`--xpr_convert_on_load`, default `true`; the archive's loader thread for an
+area of the course), before the game knows the file is loaded, so `Upload`
+on the render thread only copies them into staging. The converted textures
+are freed as they're uploaded; at most 32 MB are held (`kMaxConvertedBytes`),
+the render thread converting the rest itself, as it does every texture that
+isn't from an XPR. A write into the data drops them. `--xpr_convert_check`
+converts each again at its upload and logs an error if they differ, and logs
+a hash of every texture upload, to compare runs.
+
+An area's 1-2 MB frames in an attract race on a fast PC, the time in
+`Upload`: 0.2-0.5 ms before, 0.05-0.2 ms after (compat build under Wine);
+the loading thread takes 0.2-0.35 ms a MB. Not measured on a slow PC.
+`--log_slow_frames` logs both ("streaming frame", "XPR textures converted").
+
+With `--asset_cache` ([asset-cache.md](asset-cache.md)) the files come with
+their textures converted already, and neither thread converts them.
+
+At the next frame's start
 (`ProcessXprs`, `--give_back_xpr_data`, default `true`):
 
-- The fetch words' addresses are translated to the GPU's view of physical
-  memory, so they match the keys draws will ask for.
+- The fetch words' addresses were translated to the GPU's view of physical
+  memory (`TextureCache_XprLoaded`), so they match the keys draws will ask for.
 - Each XPR's textures are uploaded ahead of their draws, at most
   `--xpr_preload_kb_per_frame` KB a frame (default 1024; 0 means all at
   once). An area of the course brings 40-60 textures (4-6 MB) at once, and
@@ -233,6 +263,18 @@ texture into its layer (`CopyImageLayer`, all levels) when the layer's
 serial isn't the texture's. `GetImage` refuses resolve destinations and
 cube or 3D textures. Array images count as
 `gpu_memory::Kind::kLayerArray`.
+
+An array's layers aren't looked up every frame. Once a walk has found every
+texture loaded, the array is settled: skipped until its class's generation
+(a texture given a layer or released) or the cache's `memory_generation`
+(any texture made, written, moved or dropped) differs from what it was as
+that walk began. A texture not loaded yet, or whose reload waits for
+staging, leaves the array unsettled for the next frame. Anything new that
+changes what a cached texture holds must move `memory_generation_`.
+`--layer_arrays_settled=false` walks every frame; `--layer_arrays_check`
+walks the settled ones too and logs an error if one had something to do.
+`--log_memory_use`'s "merged objects" line counts the walks and those left
+out.
 
 ### Stored once
 

@@ -19,6 +19,7 @@
 #include "schema/models.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 
 namespace models {
@@ -84,6 +85,7 @@ void FreeIfAny(uint32_t block) {
 uint32_t Release(uint32_t model) {
   const schema::Model m(model);
   scenery_batches::Release(model);
+  NextLoadSerial();
   draws::shadows::OnModelReleased(model);  // the shadow passes' meshes
   FreeIfAny(m.header_block().address);
   FreeIfAny(m.vertex_data());
@@ -159,6 +161,13 @@ schema::MaterialBlock BlockOf(uint32_t model, uint32_t shape) {
 }
 
 }  // namespace
+
+namespace {
+std::atomic<uint32_t> g_load_serial{1};
+}  // namespace
+
+uint32_t LoadSerial() { return g_load_serial.load(std::memory_order_acquire); }
+void NextLoadSerial() { g_load_serial.fetch_add(1, std::memory_order_release); }
 
 bool ModelConstruct(uint32_t model) {
   ITC_NATIVE_RUNNING("sub_825948C0 Model::Model");

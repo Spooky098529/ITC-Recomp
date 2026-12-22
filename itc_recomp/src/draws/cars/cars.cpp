@@ -23,11 +23,14 @@
 #include "base/hash.h"
 #include "base/int_hash.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
+#include "draws/cars/cached_meshes.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
 #include "guest.h"
 #include "native/shaders.h"
 #include "native/state.h"
+#include "native/stream_ahead.h"
 #include "render/state.h"
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
@@ -38,6 +41,8 @@ ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "lights and material colors left black (their surfaces show black, to see which "
               "are ours)");
 
+ITC_FLAG_BOOL(scene_cars_check_cached, false, "ITC",
+              "Convert each car mesh taken from the asset cache as well, and log any that differ");
 ITC_FLAG_BOOL(scene_cars_share_skinned, true, "ITC",
               "Our car draws' skinned shapes (the morphed wheels): a blend's vertices "
               "converted once a frame, shared by the passes drawing the same bytes, and the "
@@ -524,6 +529,7 @@ inline void ColorVector(const uint8_t* p, uint8_t* o, bool w_one) {
 struct Element {
   bool present = false;
   uint32_t stream = 0, offset = 0, type = 0;
+  bool operator==(const Element&) const = default;
 };
 // By our layout's attribute: position, normal, tangent, color, uv0-2.
 constexpr uint32_t kTo[7] = {V::kPosition, V::kNormal, V::kTangent, V::kColor,
@@ -688,6 +694,36 @@ bool ReadDeclaration(const SegmentStreams& in, Element (&elements)[7]) {
   return elements[0].present;
 }
 
+// The elements of the declaration models::VertexDeclaration gives for a static
+// shape's stream types, as ReadDeclaration reads them; false for types no
+// shape whose vertices stay as its file has them has. PartMeshFor takes a mesh made with
+// them only when they're the declaration's.
+bool ElementsByTypes(const uint32_t types[3], Element (&elements)[7]) {
+  for (Element& el : elements) {
+    el = Element{};
+  }
+  switch (types[0]) {
+    case 16: elements[6] = {true, 0, 12, kFloat16x2}; [[fallthrough]];
+    case 15: elements[5] = {true, 0, 8, kFloat16x2}; [[fallthrough]];
+    case 14: elements[4] = {true, 0, 4, kFloat16x2}; [[fallthrough]];
+    case 0: elements[3] = {true, 0, 0, kD3dColor}; break;
+    default: return false;
+  }
+  // (Positions of type 5, float4: the wheels, which the game fits to each car
+  // in place once they're loaded. Theirs aren't the file's.)
+  if (types[1] != 11) {
+    return false;
+  }
+  elements[0] = {true, 1, 0, kFloat3};
+  switch (types[2]) {
+    case 13: elements[2] = {true, 2, 8, kFloat16x4}; [[fallthrough]];
+    case 12: elements[1] = {true, 2, 0, kFloat16x4}; break;
+    case 6: break;  // no normals
+    default: return false;
+  }
+  return true;
+}
+
 // The vertices converted for a mesh, kept between conversions so they're
 // neither allocated nor zero-filled again (game thread only).
 std::vector<uint8_t> g_converted;
@@ -707,11 +743,31 @@ bool ConvertSegment(const SegmentStreams& in) {
 
 }  // namespace
 
-uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
+uint32_t StreamCount(const uint32_t types[3]) {
+  return types[1] == 9 || types[1] == 10 || types[2] == 6 ? 2 : 3;
+}
+
+bool ConvertByTypes(const uint32_t types[3], const SegmentStreams& in, uint8_t* out) {
+  Element elements[7];
+  if (!ElementsByTypes(types, elements)) {
+    return false;
+  }
+  for (const Element& el : elements) {
+    if (el.present && (el.stream >= in.stream_count ||
+                       el.offset + ElementSize(el.type) > in.strides[el.stream])) {
+      return false;
+    }
+  }
+  ConvertVertices(elements, in, out);
+  return true;
+}
+
+uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices,
+                         uint64_t contents) {
   if (!ConvertSegment(in)) {
     return 0;
   }
-  return draws::MakeMesh(g_converted, V::kStride, indices);
+  return draws::MakeMesh(g_converted, V::kStride, indices, 0, contents);
 }
 
 void DestroySegmentMesh(uint32_t mesh) {
@@ -761,7 +817,7 @@ constexpr Head kHeads[] = {
     {269, kHead2},     {372, kHead1},    {374, kHead2},    {376, kHead56},   {378, kHead16_17},
     {382, kHead1},     {388, kHead1},    {490, kHead2},    {597, kHead56},   {603, kHead56},
 };
-KeyState StateAtKey(uint32_t key) {
+KeyState FindStateAtKey(uint32_t key) {
   KeyState out{0, 4, 0, 2};  // the frame's end: heads 2 (490) and 5 (597, 603)
   for (const Head& h : kHeads) {
     if (h.bucket >= key) {
@@ -775,19 +831,26 @@ KeyState StateAtKey(uint32_t key) {
   return out;
 }
 
+const KeyState& StateAtKey(uint32_t key) {
+  constexpr uint32_t kKeys = 605;  // past the last head's bucket all alike
+  static const std::array<KeyState, kKeys> states = [] {
+    std::array<KeyState, kKeys> a;
+    for (uint32_t k = 0; k < kKeys; k++) {
+      a[k] = FindStateAtKey(k);
+    }
+    return a;
+  }();
+  return states[std::min(key, kKeys - 1)];
+}
+
 // One draw of ours: its triangles in a mesh, its program, its material
 // (model, record) and what its recording set.
 struct OurDraw {
   int32_t group = 0;            // the shape's group (group 1 doesn't set 96)
   uint32_t mesh = 0, first_index = 0, index_count = 0;
   uint32_t index_mesh = 0;      // draws::Draw::index_mesh (0: the mesh's own)
-  ProgramInfo program;
-  uint32_t model = 0, record = 0;
-  uint32_t textures[4] = {};
-  uint32_t environment = 0;
-  uint32_t classes[2] = {};
-  uint32_t blend = 0x00010001;  // render state 3's word (one, zero: opaque)
-  bool own_offsets = false;     // the material's c9-c12 offsets in its block
+  const ProgramInfo* program = nullptr;
+  const scenery_lists::PartMaterialDraw* material = nullptr;
   bool depth = false;           // the depth pre-pass's: depth only, the record's cull
 };
 
@@ -804,6 +867,10 @@ std::vector<OurDraw> g_our_draws;
 // slots; slots 5-62 black with --scene_cars_draws_black), added unless the
 // last set holds the same.
 uint32_t LightsIndex(const float* lights, bool black) {
+  if (!black && !g_lights_sets.empty() &&
+      std::memcmp(g_lights_sets.back().slots, lights, sizeof(LightsSet::slots)) == 0) {
+    return uint32_t(g_lights_sets.size() - 1);
+  }
   LightsSet set;
   std::memcpy(set.slots, lights, sizeof(set.slots));
   if (black) {
@@ -832,17 +899,12 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
   const uint32_t list = draws::OpenList(draws::Target::kAny);
   draws::ReserveDraws(list, draws.size());
   using G = schema::SceneryListsGlobals;
-  const KeyState at_key = StateAtKey(key);
+  const KeyState& at_key = StateAtKey(key);
   for (size_t i = 0; i < draws.size(); i++) {
     const OurDraw& g = draws[i];
-    const ProgramInfo& program = g.program;
-    scenery_lists::PartMaterialState m;
-    uint32_t offsets[8] = {};
-    if (g.own_offsets) {
-      scenery_lists::PartMaterialStateAndOffsets(g.model, g.record, m, offsets);
-    } else {
-      m = scenery_lists::PartMaterialStateOf(g.model, g.record);
-    }
+    const ProgramInfo& program = *g.program;
+    const scenery_lists::PartMaterialDraw& from = *g.material;
+    const scenery_lists::PartMaterialState& m = from.state;
     // The material block.
     std::array<Vec4, material::kSlots> mat{};
     auto put = [&](uint32_t slot, const uint32_t* words) {
@@ -861,10 +923,8 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     const bool alpha_test = g.group == 0 ? m.alpha_test != 0 : at_key.alpha_test == 1;
     mat[material::kAlphaTest][0] = alpha_test ? float(at_key.alpha_func) : 7.0f;
     mat[material::kAlphaTest][1] = float(m.alpha_ref & 0xFF) * (1.0f / 255.0f);
-    if (g.own_offsets) {
-      put(material::kOffsets01, offsets);
-      put(material::kOffsets23, offsets + 4);
-    }
+    put(material::kOffsets01, from.offsets);
+    put(material::kOffsets23, from.offsets + 4);
     if (black) {
       mat[material::kMatColorVS] = {0, 0, 0, 1};
       mat[material::kMatAmbientDiffuse] = {0, 0, 0, 0};
@@ -883,9 +943,9 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     d.state.z_enable = 1;
     d.state.z_write = uint8_t(m.z_write != 0);
     d.state.z_func = kZFunc;
-    {
+    if (!g.depth) {
       // The blend table's word laid out as a blend control (as the course's).
-      const uint32_t b = g.blend;
+      const uint32_t b = from.info.blend;
       d.state.src_color = uint8_t(render::BlendFactor(b & 0x1F));
       d.state.color_op = uint8_t(render::BlendOp(b >> 5 & 7));
       d.state.dst_color = uint8_t(render::BlendFactor(b >> 8 & 0x1F));
@@ -928,10 +988,10 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
     d.blocks[3] = material_block;
     // The environment: the material's own, else the one sampler 6 still
     // holds (the materials that don't set it draw with it).
-    if (g.environment && !g.depth) {
-      g_environment_left = g.environment;
+    if (from.environment && !g.depth) {
+      g_environment_left = from.environment;
     }
-    const uint32_t environment = g.environment          ? g.environment
+    const uint32_t environment = from.environment     ? from.environment
                                  : g_environment_left ? g_environment_left
                                                       : G::sampler6_texture();
     for (uint32_t b = 0; b < program.texture_count && b < draws::kMaxTextures; b++) {
@@ -945,13 +1005,8 @@ uint32_t RecordList(uint32_t key, const float* lights, const float* object,
         x.mip_filter = uint32_t(at_key.mip_filter);
         x.address_u = m.address_u[stage];
         x.address_v = m.address_v[stage];
-        if (stage >= 2 || !g.classes[stage]) {
-          x.kind = draws::TextureKind::kGameTexture;
-          x.value = g.textures[stage];
-        } else {
-          x.kind = draws::TextureKind::kLayerClass;
-          x.value = g.classes[stage];
-        }
+        x.kind = draws::TextureKind::kGameTexture;
+        x.value = from.textures[stage];
       } else if (stage == 6) {
         // Sampler 6's states as the materials set them: Min/MagFilter 4
         // (anisotropic), MaxAnisotropy 3; MipFilter none and clamped
@@ -1048,6 +1103,7 @@ struct PartMesh {
   uint32_t declaration = 0;
   std::vector<PartMaterialMesh> materials;  // both groups', group 0's first
   uint32_t group0_count = 0;  // group 1's first in `materials`
+  uint32_t programs_serial = 0;  // PartReady's `serial` their programs were last found for
   // The packet (draws::PacketSerial) a shape not skinned was last found
   // current in: its other draws in the packet take it unchecked (a shape's
   // streams and records change only as a model loads or is released,
@@ -1250,6 +1306,70 @@ uint32_t SkinnedFrameMesh(PartMesh& mesh, const SegmentStreams& in, uint32_t ver
 // SkinnedFrameMesh); its declaration's elements and its indices are kept
 // while its layout stays the same (SkinnedLayoutCurrent), the indices in a
 // made mesh with --scene_cars_share_skinned.
+// A static shape's mesh from the asset cache, with its materials (`mesh` as
+// PartMeshFor has it, its streams read as `in`); false when there's none for
+// it, or not one made as this shape is drawn.
+bool TakeCachedMesh(PartMesh& mesh, const scenery_lists::PartShape* const (&shapes)[2],
+                    const SegmentStreams& in) {
+  const uint64_t hash = cached::HashOf(shapes[0]->buffers[0], shapes[0]->buffers[1]);
+  const std::optional<cached::Mesh> m = hash ? cached::Find(hash) : std::nullopt;
+  if (!m || m->vertex_count != in.vertex_count ||
+      m->record_indices.size() !=
+          size_t(std::max(shapes[0]->count, 0)) + size_t(std::max(shapes[1]->count, 0))) {
+    return false;
+  }
+  Element made[7], elements[7];
+  if (!ElementsByTypes(shapes[0]->types, made) || !ReadDeclaration(in, elements) ||
+      !std::ranges::equal(made, elements)) {
+    static int logged = 0;
+    if (logged++ < 10) {
+      ITC_LOG_WARN("car draws: stream types {}, {}, {}: a declaration the asset cache's meshes "
+                   "aren't made for",
+                   shapes[0]->types[0], shapes[0]->types[1], shapes[0]->types[2]);
+    }
+    return false;
+  }
+  uint32_t first = 0;
+  for (const scenery_lists::PartShape* sh : shapes) {
+    for (int32_t j = 0; j < sh->count; j++) {
+      const uint32_t record = sh->first + 512 * uint32_t(j);
+      PartMaterialMesh& to = mesh.materials.emplace_back();
+      to.record = record;
+      to.index_buffer = guest::LoadU32(record + 352 + 24);
+      ReadIndexWords(record, to.index_words);
+      to.first_index = first;
+      to.index_count = m->record_indices[mesh.materials.size() - 1];
+      first += to.index_count;
+    }
+  }
+  if (ITC_FLAG(scene_cars_check_cached)) [[unlikely]] {
+    // Converted now as well, and compared.
+    std::vector<uint32_t> triangles;
+    for (const PartMaterialMesh& pm : mesh.materials) {
+      const uint8_t* r = guest::PlainRange(pm.record, 512);
+      if (!r || !scenery_batches::ReadTriangles(r, triangles) ||
+          triangles.size() != pm.first_index + pm.index_count) {
+        ITC_LOG_ERROR("car draws: a cached mesh's materials aren't the shape's");
+      }
+    }
+    bool same = triangles.size() * (m->index_32bit ? 4 : 2) == m->indices.size();
+    for (size_t i = 0; same && i < triangles.size(); i++) {
+      uint32_t index = 0;
+      std::memcpy(&index, &m->indices[i * (m->index_32bit ? 4 : 2)], m->index_32bit ? 4 : 2);
+      same = index == triangles[i];
+    }
+    same = same && ConvertSegment(in) && std::ranges::equal(g_converted, m->vertices);
+    static uint32_t checked = 0, different = 0;
+    checked++;
+    different += !same;
+    ITC_LOG_INFO("car draws: cached meshes checked: {}, different: {}", checked, different);
+  }
+  mesh.mesh = draws::MakeHeldMesh({m->keep, m->vertices, m->indices, m->index_32bit, m->hash},
+                                  V::kStride);
+  return true;
+}
+
+bool g_part_waits = false;  // the last one asked for is left for a later packet
 PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   PartMesh& mesh = g_part_meshes[{model, shape_index}];
   const uint32_t serial = draws::PacketSerial();
@@ -1280,6 +1400,13 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
     return mesh.mesh ? &mesh : nullptr;
   }
+  // A new part's mesh left for a later packet when this one has made enough.
+  if (!shape->skinned && !mesh.skinned && !mesh.mesh &&
+      !native::stream_ahead::TakeCarMesh(serial)) {
+    g_part_waits = true;
+    return nullptr;
+  }
+  const debug::tick_parts::Scope part("new car meshes");
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
   }
@@ -1299,9 +1426,14 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   if (vertices == 0) {
     return nullptr;
   }
+  const scenery_lists::PartShape* const shapes[2] = {shape, shape1};
+  if (!mesh.skinned && TakeCachedMesh(mesh, shapes, in)) {
+    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride);
+    mesh.failed = false;
+    return &mesh;
+  }
   std::vector<uint32_t> indices;
   uint32_t max_index = 0;
-  const scenery_lists::PartShape* shapes[2] = {shape, shape1};
   for (const scenery_lists::PartShape* sh : shapes) {
     for (int32_t j = 0; j < sh->count; j++) {
       const uint32_t record = sh->first + 512 * uint32_t(j);
@@ -1347,7 +1479,12 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     }
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
   } else {
-    mesh.mesh = MakeSegmentMesh(in, indices);
+    // Its contents by what they're made from: the wheels aren't in the asset
+    // cache, but come back the same with their car.
+    const uint64_t contents = base::Hash64(indices.data(), indices.size() * 4,
+                                           StreamsHash(in, vertices) ^ shape->declaration);
+    mesh.mesh = MakeSegmentMesh(in, indices, contents);
+    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride + indices.size() * 4);
   }
   if (!mesh.mesh) {
     return nullptr;
@@ -1375,6 +1512,7 @@ const ProgramInfo* MaterialProgram(PartMaterialMesh& mm, const scenery_lists::Pa
   if (mm.program_state == 0 || mm.ps_object != ps_object || mm.vs_object != vs_object ||
       std::memcmp(mm.ps_words, ps_words, sizeof(ps_words)) != 0 ||
       std::memcmp(mm.vs_words, vs_words, sizeof(vs_words)) != 0) {
+    const debug::tick_parts::Scope part("new car materials' shaders");
     mm.ps_object = ps_object;
     mm.vs_object = vs_object;
     std::memcpy(mm.ps_words, ps_words, sizeof(ps_words));
@@ -1406,12 +1544,23 @@ PartMesh& ReadyMesh(uint32_t model, uint32_t shape) {
 
 }  // namespace
 
-bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count) {
+bool PartWaits() { return g_part_waits; }
+
+bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
+               uint32_t serial) {
   g_ready.mesh = nullptr;
+  g_part_waits = false;
   PartMesh* mesh = PartMeshFor(model, shape);
+  if (g_part_waits) {
+    return false;
+  }
   if (!mesh) {
     g_counts.no_mesh++;
     return false;
+  }
+  if (mesh->programs_serial == serial) [[likely]] {
+    g_ready = {model, shape, mesh};
+    return true;
   }
   for (uint32_t gi = 0; gi < count; gi++) {
     const size_t first = groups[gi].group == 1 ? mesh->group0_count : 0;
@@ -1438,6 +1587,7 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
       }
     }
   }
+  mesh->programs_serial = serial;
   g_ready = {model, shape, mesh};
   return true;
 }
@@ -1460,13 +1610,8 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = range.program;  // PartReady found it (MaterialProgram)
-    d.model = model;
-    d.record = m.record;
-    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
-    d.environment = m.environment;
-    d.blend = m.info.blend;
-    d.own_offsets = true;
+    d.program = &range.program;  // PartReady found it (MaterialProgram)
+    d.material = &m;
     d.group = group.group;
   }
   const uint32_t list = RecordList(group.key, lights, object, draws);
@@ -1495,12 +1640,8 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.index_mesh = mesh.index_mesh;
     d.first_index = range.first_index;
     d.index_count = range.index_count;
-    d.program = range.program;  // PartReady found it (MaterialProgram)
-    d.model = model;
-    d.record = m.record;
-    std::copy(std::begin(m.textures), std::end(m.textures), d.textures);
-    d.environment = m.environment;
-    d.own_offsets = true;
+    d.program = &range.program;  // PartReady found it (MaterialProgram)
+    d.material = &m;
     d.depth = true;
   }
   return RecordList(group.key, lights, object, draws);

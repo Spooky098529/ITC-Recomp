@@ -15,7 +15,7 @@ void AppWindow_AdoptOurWindow(SDL_Window* window) {
   const std::string title = std::string("itc ") + ITC_VERSION;
   SDL_SetWindowTitle(window, title.c_str());
   ITC_LOG_INFO("native renderer: our window is the app's window ({})", title);
-  app::Hotkeys_Start(window);
+  app::Hotkeys_Start();
 }
 
 }  // namespace native

@@ -422,6 +422,23 @@ class Window {
     }
   }
 
+#if !defined(ITC_WIN_X86)
+  // Whether the renderer chosen now is `value`: one of the list's, or the
+  // file's own that the list doesn't have ("d3d9"), shown as it's written.
+  bool RendererIs(std::string_view value) const {
+    const LRESULT index = SendMessageW(renderer_, CB_GETCURSEL, 0, 0);
+    if (index < 0) {
+      return false;
+    }
+    if (size_t(index) < std::size(kRendererChoices)) {
+      return value == kRendererChoices[index].value;
+    }
+    return value == GetString("", "renderer", kDefaultRenderer);
+  }
+  HWND renderer_ = nullptr;
+  HWND throttle_streaming_ = nullptr;
+#endif
+
   std::string GetString(const char* table, const char* key, const char* fallback) const {
     return config_.Get(table, key).value_or(fallback);
   }
@@ -576,8 +593,7 @@ class Window {
     y += kRow;
     Check(page, "fullscreen", "Fullscreen", false, field, y);
     y += kRow;
-    // exclusive_fullscreen as a list (also what the toggle_fullscreen hotkey
-    // goes to, so it stays enabled in a window).
+    // exclusive_fullscreen as a list.
     Label(page, "Fullscreen mode", x + 12, y);
     HWND fullscreen_mode = Combo(page, field, y, 200);
     SendMessageW(fullscreen_mode, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(L"Borderless"));
@@ -633,15 +649,17 @@ class Window {
 #if !defined(ITC_WIN_X86)
     // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
     HWND threaded = Check(page, "d3d11_submit_thread", "D3D11 Threaded Rendering", true, field, y);
-    const auto enable_threaded = [renderer, threaded] {
-      const LRESULT index = SendMessageW(renderer, CB_GETCURSEL, 0, 0);
-      EnableWindow(threaded, index >= 0 && size_t(index) < std::size(kRendererChoices) &&
-                                 std::string_view(kRendererChoices[index].value) == "d3d11");
+    renderer_ = renderer;
+    const auto enable_threaded = [this, threaded] {
+      EnableWindow(threaded, RendererIs("d3d11"));
     };
     enable_threaded();
-    handlers_[GetDlgCtrlID(renderer)] = [enable_threaded](int code) {
+    handlers_[GetDlgCtrlID(renderer)] = [this, enable_threaded](int code) {
       if (code == CBN_SELCHANGE) {
         enable_threaded();
+        if (throttle_streaming_) {
+          EnableWindow(throttle_streaming_, RendererIs("d3d9"));
+        }
       }
     };
     y += kRow;
@@ -704,6 +722,19 @@ class Window {
     y += kRow;
     Label(page, "Log level", x + 12, y);
     Choice(page, "log_level", "off", kLogLevelChoices, x + 150, y);
+    y += kRow + 20;
+    Group(page, L"Loading", x, y, width, 2 * kRow + 28);
+    y += 22;
+    Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
+    y += kRow;
+    HWND throttle =
+        Check(page, "throttle_streaming", kThrottleStreamingLabel, false, x + 150, y);
+#if defined(ITC_WIN_X86)
+    (void)throttle;  // Direct3D 9 whatever the file says
+#else
+    throttle_streaming_ = throttle;  // greyed out but on Direct3D 9
+    EnableWindow(throttle, RendererIs("d3d9"));
+#endif
   }
 
   void InputPage(HWND page) {

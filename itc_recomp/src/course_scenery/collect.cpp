@@ -14,6 +14,7 @@
 #include "draws/course_frame.h"
 #include "game_data/data_file.h"
 #include "matrix_math/matrix_math.h"
+#include "native/stream_ahead.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
@@ -400,6 +401,9 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
   // The visible areas: list A's loaded items with a mask, with list B's
   // loaded models of the same area within the far distance.
   const List a(list_a), b(list_b);
+  // Not the game's: a model that just loaded isn't drawn until the renderer
+  // has it ready (native/stream_ahead.h).
+  native::stream_ahead::SetCourseShown(m.visible_count() != 0);
   m.set_visible_count(0);
   for (uint32_t i = 0; i < a.count(); i++) {
     const Item item(list_items::Slot(a.pointers() + 4 * i));
@@ -440,6 +444,9 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
         continue;
       }
       r3 = model.object();
+      if (!native::stream_ahead::PieceReady(r3, model.distance())) {
+        continue;
+      }
       SetVisible(r3, 1);
       const uint32_t count = entry.model_count();
       guest::StoreU32(entry.models_address() + 4 * count, model.object());

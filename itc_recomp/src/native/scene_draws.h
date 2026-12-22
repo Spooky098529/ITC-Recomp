@@ -89,6 +89,7 @@ class SceneDraws {
   uint64_t mesh_check_frames_ = 0, mesh_check_vertex_updates_ = 0, mesh_check_index_updates_ = 0;
   uint64_t mesh_check_bytes_ = 0, mesh_check_meshes_made_ = 0, mesh_check_logged_ = 0;
   struct Mesh {
+    mutable bool drawn = false;  // --log_slow_frames: a draw used it
     gpu::Buffer* vertices = nullptr;
     gpu::Buffer* indices = nullptr;  // null: drawn without indices only
     uint32_t stride = 0;
@@ -121,6 +122,13 @@ class SceneDraws {
   };
   // The draw's program (made the first time; null if it can't be).
   const Program* GetProgram(const draws::Draw& draw);
+  // Every program made ahead, and drawn with once where the backend gains by
+  // it (gpu::Backend::WarmShaders): on a slow PC making one took 20-50 ms of
+  // the frame that first drew with it. Once, at the first frame, with
+  // --asset_cache.
+  struct StepTimer;
+  void MakeAllPrograms();
+  bool all_programs_made_ = false;
   gpu::View* const* placeholders_ = nullptr;
   gpu::View* const* zeros_ = nullptr;
   uint64_t texture_skips_total_ = 0, other_skips_total_ = 0;

@@ -172,20 +172,14 @@ input type:
 
 | Hotkey | Default | Does |
 | --- | --- | --- |
-| `toggle_fullscreen` | F11, Alt+Return | Window to fullscreen and back (`SDL_SetWindowFullscreen`; as `fullscreen`/`exclusive_fullscreen` set it up) |
 | `quit` | Ctrl+Q | Ends the program as closing the window does (`app::RequestQuit`) |
 
 A binding is an SDL key name with any of `Ctrl+`, `Alt+`, `Shift+` in front
 (case-insensitive; `Control+` works too); it matches only with exactly those
-modifiers held, either side's key, so Alt+Return isn't Return. Actions are
+modifiers held, either side's key, so Ctrl+Q isn't Q. Actions are
 queued on the main thread's loop. With the keyboard as player 1, a hotkey's
 key press isn't also given to the game (`Hotkeys_Match` in `keyboard.cpp`'s
-event watch): Alt+Return doesn't also confirm.
-
-Toggling fullscreen while running remakes the swapchain for the new size,
-but the drawing resolution stays what it was at start: a game started in the
-1280x720 window shows its 1280x720 frame scaled to the screen
-(`docs/renderer.md`).
+event watch).
 
 ## The boot and the title screen
 

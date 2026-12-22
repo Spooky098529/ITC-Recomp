@@ -99,6 +99,7 @@ jobs:
           cp itc_recomp/out/build/linux-amd64-release/itc "dist/${name}/"
           # The settings window (docs/archived_docs/launcher.md; needs the player's Qt 6).
           cp itc_recomp/out/build/linux-amd64-release/itcconfig "dist/${name}/"
+          cp itc_recomp/out/build/linux-amd64-release/itcprogress.so "dist/${name}/"
           # Players' settings, with comments (the scripts stay for testing).
           cp itc_recomp/itc.toml "dist/${name}/"
 
@@ -107,7 +108,7 @@ jobs:
           # library needs to load stay). It doesn't change speed. Other
           # runs' artifacts and local builds keep both for debugging.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig"
+            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig" "dist/${name}/itcprogress.so"
           fi
 
           # Fail if the game needs a library the zip doesn't carry (itcconfig
@@ -117,7 +118,7 @@ jobs:
             echo "Missing libraries:"; echo "$missing"; exit 1
           fi
 
-          (cd "dist/${name}" && zip -9 "../${name}.zip" itc itcconfig itc.toml)
+          (cd "dist/${name}" && zip -9 "../${name}.zip" itc itcconfig itcprogress.so itc.toml)
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: sccache stats

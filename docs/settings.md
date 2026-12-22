@@ -73,7 +73,7 @@ differs, it's in the table above.
 | --- | --- | --- |
 | `width`, `height` | 1280, 720 (0, 0 without `itc.toml`) | The window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars. 0 and 0: a 1280x720 window, but the screen's resolution in fullscreen (itcconfig shows and saves them as 1280x720) |
 | `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
-| `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate, and on Windows take the API's exclusive fullscreen (D3D11's DXGI exclusive state; Vulkan's `VK_EXT_full_screen_exclusive` where the driver has it), entered again after Alt+Tab. The `toggle_fullscreen` hotkey uses it too. On Wayland the compositor scales instead |
+| `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate, and on Windows take the API's exclusive fullscreen (D3D11's DXGI exclusive state; D3D9's exclusive device; Vulkan's `VK_EXT_full_screen_exclusive` where the driver has it), entered again after Alt+Tab. On Wayland the compositor scales instead |
 | `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
 
 See `docs/renderer.md` for how the resolution and black bars are drawn.
@@ -128,7 +128,7 @@ Changes to the game's own behavior, each named for what it fixes:
 | `input_type` | `"gamepad"` | `"gamepad"`, or `"keyboard"`: player 1 plays with the keyboard alone, by the bindings below |
 | `[keyboard_menu]` | (17 actions) | Keys for the menus' actions (`up` ... `move_right`); they press the pad controls the menus read |
 | `[keyboard_race]` | (15 actions) | Keys for the race's actions (`steer_left` ... `pause`), followed whatever buttons the game's options give them |
-| `[hotkeys]` | `toggle_fullscreen = "F11, Alt+Return"`, `quit = "Ctrl+Q"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
+| `[hotkeys]` | `quit = "Ctrl+Q"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
 
 Key names are SDL's ("Return", "Left Shift", "Keypad 8"), comma-separated,
 `""` for none. The full tables with defaults are in `docs/input.md`.
@@ -157,8 +157,8 @@ Four tabs:
 
 - **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
-  (`exclusive_fullscreen`: Borderless or Exclusive, a list; enabled in a
-  window too, as the hotkey uses it; Windows only, not in the Linux
+  (`exclusive_fullscreen`: Borderless or Exclusive, a list;
+  Windows only, not in the Linux
   launcher), `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
@@ -177,8 +177,11 @@ Four tabs:
   Alt and Shift held with the key. Keys past the second that the file lists
   are kept. The prompt names the physical key as SDL does whatever the
   layout; keys SDL can't name, or whose name holds a comma, are refused.
-- **Game options**: the "Game tweaks" above, and `log_level` (Off,
-  Warnings, Info, Debug; the file's other levels are kept).
+- **Game options**: the "Game tweaks" above, `log_level` (Off,
+  Warnings, Info, Debug; the file's other levels are kept), and "Loading":
+  `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
+  [asset-cache.md](asset-cache.md)) and, on Windows, `throttle_streaming`
+  ("Throttle Streaming"; greyed out but on Direct3D 9, [d3d9-backend.md](d3d9-backend.md)).
 
 **Save config and launch** writes every setting, sets
 `first_time_launch = false`, and starts `itc`. Closing the window saves
@@ -252,6 +255,10 @@ See `docs/performance.md`.
 | `--tick_replay_dump_frames=<n>` | 0 | Dump n consecutive frames into the dump folder's `sequence/` |
 | `--native_renderer_validation` | false | The Vulkan validation layer (or the D3D11 debug layer) |
 | `--native_renderer_disk_cache` | true | Keep compiled pipelines in `cache/` next to the executable |
+| `--asset_cache` | false | Load assets from `cache/assets/` when it's made ([asset-cache.md](asset-cache.md)) |
+| `--throttle_streaming` | false | Direct3D 9: spread what loads in a race over several frames ([d3d9-backend.md](d3d9-backend.md)) |
+| `--asset_cache_meshes_mb` | 32 | How much of the cars' converted meshes read last stays in memory |
+| `--build_asset_cache` | false | Make that cache with no window, and exit |
 | `--swapchain_images=<n>` | 0 (2 with vsync, else 4) | Swapchain images to ask Vulkan for |
 | `--d3d11_feature_level`, `--d3d11_warp`, `--d3d11_as_windows_7` | | Force D3D11's lower paths: `docs/d3d11-backend.md` |
 | `--texture_staging_kb=<n>` | 0 (32 MB) | Texture upload staging per frame in flight; a small size loads textures in parts over frames ([textures.md](textures.md)) |

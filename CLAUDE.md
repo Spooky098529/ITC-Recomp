@@ -20,6 +20,7 @@ anything, and keep it up to date as you learn things.
 | `docs/renderer.md` | `gpu::Backend`, the frame and its passes, render targets, MSAA, pacing, resolution, the renderer's debug flags |
 | `docs/draws.md` | How the game hands draws over (`src/draws/`), each system: course (always merged), cars, shadows, post, sprites, UI |
 | `docs/textures.md` | The texture cache, formats, uploads, XPR textures, layer arrays, filtering |
+| `docs/asset-cache.md` | The archives' assets unpacked and their textures converted ahead of time (`--asset_cache`) |
 | `docs/shaders.md` | The live GLSL, the generated headers that are the working shaders, how to fix one |
 | `docs/d3d9-shaders.md` | The shader model 3 HLSL set for a possible Direct3D 9 backend (`d3d9-experimental`), its conventions, `check_sm3_shaders.py` |
 | `docs/d3d11-backend.md` | The Direct3D 11 backend (Windows 7, Fermi, feature levels) |
@@ -158,9 +159,9 @@ Package them into `itc_recomp/out/dist` with Python's zipfile:
 name=itc-<label>-linux-amd64; D=itc_recomp/out/dist/$name
 rm -rf $D $D.zip; mkdir -p $D
 cp itc_recomp/out/build/linux-amd64-release/itc $D/
-cp itc_recomp/out/build/linux-amd64-release/itcconfig $D/
+cp itc_recomp/out/build/linux-amd64-release/{itcconfig,itcprogress.so} $D/
 cp itc_recomp/itc.toml $D/
-(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itc.toml)
+(cd $D && python3 -I -m zipfile -c ../$name.zip itc itcconfig itcprogress.so itc.toml)
 ```
 
 Zips ship `itc.toml` (the player settings, with comments; command-line options

@@ -14,11 +14,16 @@
 #include "frame_pacing/game_messages.h"
 #include "native/frame_costs.h"
 
+#if defined(_WIN32) && !defined(_M_ARM64)
+#include <intrin.h>
+#define ITC_DRAW_TICKS 1
+#endif
+
 ITC_FLAG_BOOL(log_slow_frames, false, "ITC",
               "In races, log every frame much slower than those around it with what the "
               "threads did since the last (textures loaded, shaders and pipelines made, the "
-              "tick's list late, the logic's work, file reads), and every 10 s a count by "
-              "kind (needs --log_level=info)");
+              "tick's list late, the logic's work, file reads), every frame that loaded or "
+              "copied textures with what each part took, and every 10 s a count by kind (needs --log_level=info)");
 
 namespace debug {
 
@@ -52,6 +57,58 @@ RenderSide g_render;
 
 double Ms(int64_t ns) {
   return ns / 1e6;
+}
+
+#ifdef ITC_DRAW_TICKS
+// The lists' draws by step, with each step's stalls, and by what's new in them.
+std::string Steps(const native::FrameCosts& c, double per_ms) {
+  static constexpr const char* kNames[] = {"find",      "pipeline", "state",
+                                           "constants", "buffers",  "draw"};
+  std::string out = " | steps:";
+  for (int i = 0; i < native::FrameCosts::kSteps; i++) {
+    out += std::format(" {} {:.1f}", kNames[i], double(c.step_ticks[i]) / per_ms);
+    if (c.step_stalls[i]) {
+      out += std::format(" (stalls {}: {:.1f})", c.step_stalls[i],
+                         double(c.step_stall_ticks[i]) / per_ms);
+    }
+  }
+  return out + std::format("; streams {:.1f}; new textures {} draws {:.1f} ms, new meshes {} "
+                           "draws {:.1f} ms, the rest {} draws {:.1f} ms",
+                           double(c.stream_ticks) / per_ms, c.new_texture_draws,
+                           double(c.new_texture_ticks) / per_ms, c.new_mesh_draws,
+                           double(c.new_mesh_ticks) / per_ms, c.old_draws,
+                           double(c.old_ticks) / per_ms);
+}
+#endif
+
+// Direct3D 9's own costs, for the slow frame's line; empty on the others.
+std::string D3d9Costs(const native::FrameCosts& c) {
+#ifdef ITC_DRAW_TICKS
+  // The time stamp counter's rate, over the time since the first call.
+  static const auto clock_start = std::chrono::steady_clock::now();
+  static const uint64_t ticks_start = __rdtsc();
+  const double elapsed =
+      std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - clock_start)
+          .count();
+  if (c.draws == 0 || elapsed < 1000) {
+    return {};
+  }
+  const double per_ms = double(__rdtsc() - ticks_start) / elapsed;
+  return std::format(
+      " | D3D9: of the shaders reading constants {:.1f} ms, buffers made {} ({:.2f} MB) {:.1f} "
+      "ms, draws {} in {:.1f} ms ({} with a new shader {:.1f} ms; the worst other {:.1f} ms), "
+      "shaders and states set {:.1f} ms (the worst {:.1f}), textures set {:.1f} ms, {} swizzled "
+      "copies {:.1f} ms, textures sent ahead {:.1f} ms; lists' textures found {:.1f} ms, lists drawn {:.1f} ms",
+      Ms(c.shader_parse_ns), c.buffers, c.buffer_bytes / 1048576.0, Ms(c.buffer_ns), c.draws,
+      double(c.draw_ticks) / per_ms, c.new_shader_draws, double(c.new_shader_ticks) / per_ms,
+      double(c.worst_draw_ticks) / per_ms, double(c.bind_ticks) / per_ms,
+      double(c.worst_bind_ticks) / per_ms, double(c.texture_set_ticks) / per_ms, c.swizzles,
+      Ms(c.swizzle_ns), Ms(c.send_ns), Ms(c.resolve_ns), Ms(c.lists_ns)) +
+         Steps(c, per_ms);
+#else
+  (void)c;
+  return {};
+#endif
 }
 
 void Summarize(RenderSide& r, Clock::time_point now) {
@@ -128,6 +185,28 @@ void SlowFrames_OnPresent(const native::FrameCosts* costs, int64_t present_ns) {
   r.interval_count = std::min<uint32_t>(r.interval_count + 1, r.intervals.size());
   RenderSide::Counts& n = r.counts;
   n.frames++;
+  if (n.frames == 1) {
+    D3d9Costs({});  // starts its clock
+  }
+  // Every frame that loaded or copied textures, slow or not: a fast PC shows
+  // here what a slow one feels.
+  if (costs && (costs->textures || costs->shared_textures || costs->layer_copies || costs->layer_grown || costs->shaders ||
+                costs->buffers || costs->shared_buffers)) {
+    const native::FrameCosts& c = *costs;
+    ITC_LOG_INFO(
+        "streaming frame: {:.2f} ms (median {:.2f}), drawn in {:.2f} | textures {} ({:.2f} MB) "
+        "{:.2f} ms ({} converted at load): preloaded {} ({:.2f} MB), by array walks {} ({:.2f} MB), by draws {} | "
+        "preload {:.2f} ms, walks {:.2f} ms ({} layer copies, {} arrays grown), images made {} "
+        "in {:.2f} ms ({} textures shared one held), destroying {:.2f} ms | shaders {} in {:.2f} ms | meshes {} ({:.2f} MB) {:.2f} "
+        "ms ({} buffers shared one held){}",
+        ms, median, std::chrono::duration<double, std::milli>(now - r.frame_start).count(),
+        c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), c.converted_textures, c.preload_textures,
+        c.preload_bytes / 1048576.0, c.layer_textures, c.layer_bytes / 1048576.0,
+        c.textures - c.preload_textures - c.layer_textures, Ms(c.preload_ns), Ms(c.layer_ns),
+        c.layer_copies, c.layer_grown, c.creates, Ms(c.create_ns), c.shared_textures, Ms(c.destroy_ns),
+        c.shaders, Ms(c.shader_ns), c.mesh_pieces, c.mesh_bytes / 1048576.0, Ms(c.mesh_ns),
+        c.shared_buffers, D3d9Costs(c));
+  }
   if (median > 0 && ms > 1.5 * median && ms > median + 4.0) {
     const native::FrameCosts c = costs ? *costs : native::FrameCosts{};
     const bool textures = c.textures > 0;
@@ -153,12 +232,13 @@ void SlowFrames_OnPresent(const native::FrameCosts* costs, int64_t present_ns) {
         "{:.1f} ms, present {} | textures {} ({:.1f} MB) {:.1f} ms, hashing {:.1f} ms | "
         "shaders made {} in {:.1f} ms (HLSL compiled {} in {:.1f} ms) | pipelines made {} in "
         "{:.1f} ms | {}, longest tick's logic {:.1f} ms (waiting for render {:.1f}) | file "
-        "reads {} ({:.2f} MB) {:.1f} ms",
+        "reads {} ({:.2f} MB) {:.1f} ms | meshes {} ({:.2f} MB) {:.1f} ms{}",
         ms, median, costs ? "tick" : "in-between",
         std::chrono::duration<double, std::milli>(now - r.frame_start).count(), present,
         c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), Ms(c.hash_ns), c.shaders,
         Ms(c.shader_ns), c.compiles, Ms(c.compile_ns), c.pipelines, Ms(c.pipeline_ns), list,
-        Ms(tick_ns), Ms(tick_wait_ns), file_reads, file_bytes / 1048576.0, Ms(file_ns));
+        Ms(tick_ns), Ms(tick_wait_ns), file_reads, file_bytes / 1048576.0, Ms(file_ns),
+        c.mesh_pieces, c.mesh_bytes / 1048576.0, Ms(c.mesh_ns), D3d9Costs(c));
   }
   Summarize(r, now);
 }
