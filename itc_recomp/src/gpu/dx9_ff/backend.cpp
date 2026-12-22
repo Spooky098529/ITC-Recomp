@@ -21,6 +21,9 @@
 #include "native/frame_costs.h"
 
 // The Direct3D 9 backend's flags (gpu/d3d9/backend.cpp), for this one too.
+ITC_FLAG_STRING(remix_skip, "", "GPU",
+                "With --remix: kinds of draws left out, to find what's in the way (course, cars, "
+                "sprites)");
 ITC_FLAG_STRING(remix_dump, "", "GPU",
                 "With --remix: write what's shown into this folder every 150 race frames (BMP)");
 ITC_FLAG_DECLARE(int32_t, d3d9_test_reset_every_s);
@@ -3190,6 +3193,17 @@ bool Backend::FlushDraw() {
       // mesh to Remix, which runs out of its buffer slots and drops what comes after.
       return false;
     }
+    if (redirected_ && !ITC_FLAG(remix_skip).empty()) {
+      static const std::string skip = ITC_FLAG(remix_skip);
+      const Family f = p->vertex->family;
+      const char* name = f == Family::kCourse    ? "course"
+                         : f == Family::kCars    ? "cars"
+                         : f == Family::kSprites ? "sprites"
+                                                 : nullptr;
+      if (name && skip.find(name) != std::string::npos) {
+        return false;
+      }
+    }
   }
   const bool timed = debug::SlowFrames_On();
   const bool fixed = redirected_ && p->fixed_declaration;
@@ -3321,6 +3335,32 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   SetStream(0, expanded, 0, pipeline_->strides[0] + 8);
   device_->DrawPrimitive(D3DPT_TRIANGLELIST, first_instance * 6, instances * 2);
   streams_dirty_ = true;
+}
+
+// --remix_dump: how each draw of a frame is given to Remix, for finding the ones it drops.
+void Backend::LogRemixDraw(const RemixMesh& mesh, UINT primitives) {
+  auto state = [this](D3DRENDERSTATETYPE s) {
+    DWORD value = 0;
+    device_->GetRenderState(s, &value);
+    return value;
+  };
+  ComPtr<IDirect3DBaseTexture9> base;
+  ComPtr<IDirect3DTexture9> texture;
+  D3DSURFACE_DESC desc{};
+  device_->GetTexture(0, &base);
+  if (base && SUCCEEDED(base.As(&texture))) {
+    texture->GetLevelDesc(0, &desc);
+  }
+  ITC_LOG_INFO("DX9 FF: remix draw: {} topology {} blend {} {}/{} alpha test {} func {} ref {} z {} "
+               "write {} func {} cull {} mask {:X} factor {:08X} texture {:08X} {}x{} levels {} "
+               "usage {:X} pool {} vertices {} primitives {}",
+               pipeline_->vertex->name, int(pipeline_->primitive), state(D3DRS_ALPHABLENDENABLE),
+               state(D3DRS_SRCBLEND), state(D3DRS_DESTBLEND), state(D3DRS_ALPHATESTENABLE),
+               state(D3DRS_ALPHAFUNC), state(D3DRS_ALPHAREF), state(D3DRS_ZENABLE),
+               state(D3DRS_ZWRITEENABLE), state(D3DRS_ZFUNC), state(D3DRS_CULLMODE),
+               state(D3DRS_COLORWRITEENABLE), state(D3DRS_TEXTUREFACTOR), uint32_t(desc.Format),
+               desc.Width, desc.Height, base ? base->GetLevelCount() : 0, desc.Usage,
+               int(desc.Pool), mesh.vertex_count, primitives);
 }
 
 namespace {
@@ -3573,6 +3613,9 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
       SetIndexBuffer(mesh->indices.Get());
       device_->DrawIndexedPrimitive(pipeline_->primitive, 0, 0, mesh->vertex_count, 0, primitives);
       counts_.draws++;
+      if (!ITC_FLAG(remix_dump).empty() && remix_frames_ == 600) {
+        LogRemixDraw(*mesh, primitives);
+      }
       streams_dirty_ = pipeline_dirty_ = true;
     }
     return;

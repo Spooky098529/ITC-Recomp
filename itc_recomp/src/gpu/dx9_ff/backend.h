@@ -578,6 +578,7 @@ class Backend final : public gpu::Backend {
   using RemixMeshKey = std::tuple<const BufferObject*, uint64_t, uint64_t, const BufferObject*,
                                   uint64_t, UINT, UINT, int32_t, const ShaderObject*>;
   const RemixMesh* RemixMeshOf(UINT start, UINT count, int32_t base_vertex);
+  void LogRemixDraw(const RemixMesh& mesh, UINT primitives);
   std::map<RemixMeshKey, RemixMesh> remix_meshes_;
   ComPtr<IDirect3DVertexDeclaration9> remix_mesh_declaration_;
   uint64_t remix_mesh_vertices_ = 0, remix_range_vertices_ = 0;
