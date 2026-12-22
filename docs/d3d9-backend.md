@@ -500,9 +500,21 @@ render state): whichever comes when the driver does the work.
   are made again each run. Nor can another thread: D3D9's multithreaded flag
   is one lock around every call.
 
-Not known yet: whether making a texture costs that or filling it, so whether
-reusing textures (a set made at load) would avoid it.
-`tools/d3d9_texture_test.cpp` times both.
+`tools/d3d9_texture_test.cpp` reproduces it outside the game. On that PC, 50
+textures arriving in one frame, ms over a normal frame (medians of 20):
+
+| | Their own calls | The whole frame | Letting them go |
+|---|---|---|---|
+| New managed textures (what the game does) | 9.5 | 29.3 | 5.8 |
+| The same, never filled | 6.6 | 25.6 | 5.8 |
+| Managed textures used before, refilled | 2.9 | 16.9 | 0 |
+| New video memory textures, `UpdateTexture` | 5.9 | 27.8 | 1.7 |
+| Video memory textures used before, `UpdateTexture` | 2.9 | 16.7 | 0 |
+
+So most of it is making the textures, not their data, and none of it waits for
+a later frame. Reusing textures would take about half of it away (0.70 ms a
+texture with its release to 0.33); refilling one still has about 0.28 ms put
+off, not explained yet.
 
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart
