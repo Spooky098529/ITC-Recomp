@@ -83,19 +83,62 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   new build compiles them all again ([windows.md](windows.md)).
 - Write the runner's logs to the PC's own disk, not over the share: log
   writes over the share stalled the main thread for 100-150 ms.
-- **Texture streaming hitches.** XPR textures for an area of the course
-  arrive in batches. They're preloaded at most `--xpr_preload_kb_per_frame`
-  (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
-  slow machines ([textures.md](textures.md)). Since 2026-12-21 the loading
-  thread untiles and byte swaps them; not yet measured on a slow machine.
-  `--asset_cache` ([asset-cache.md](asset-cache.md), off by default) also
-  spares it the unpacking.
-  On the XP test PC (D3D9, 2026-12-22) sharing textures with the same contents
-  halved the long frames in races; those left are mostly rival cars' meshes
-  (up to 15 ms in a frame) and areas seen for the first time
-  ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
-  Not measured either: the loader thread's unpacking taking CPU time from
-  the frame, and D3D11's submit thread and driver.
+- **What still makes races hitch on slow PCs.** From the XP test PC's log of
+  2026-12-22 (D3D9, 60 fps, asset cache on, textures and car meshes shared; one
+  91 s drive): 12 frames drawn in over 30 ms after the first 5 s, the longest
+  49 ms. Usual frames are drawn in 17-19 ms there, so there's no room to spare:
+  a few ms more is a late frame.
+
+  On the render thread (the longest frames):
+  1. **A piece of the course seen for the first time.** Its textures aren't on
+     the GPU yet, so nothing can be shared: 43 made in one frame of 49 ms (8.6 ms
+     to make them, then D3D9 calls that block for 17 ms while the driver does its
+     put-off work). [d3d9-backend.md](d3d9-backend.md), "The source of the hitch".
+     Idea: make them ahead, before the race or while a frame has time left.
+  2. **A rival's or traffic car loading.** 32-68 meshes in one frame, 8-13 ms,
+     about half of it making buffers (48 ms drawn in the worst).
+  3. **Cars' uncompressed textures**, part of 2: about three a car (up to
+     4.3 MB) that aren't from XPRs, so the asset cache doesn't convert them:
+     2-9 ms. Idea: cache them converted.
+
+  On the main thread (details in the next entry):
+  4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
+     more in 28 updates, 11 at most.
+  5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
+     14 ms at most, also with nothing loading. Cause unknown.
+  6. **`CarScene::Update`** (`sub_820C9608`): next to nothing usually, 3-9.5 ms in
+     9 updates. Probably cars being set up or torn down; not looked into.
+  7. **The rest of a new car's first draw**: `CarScene::Draw` 4.5 ms against
+     1.5-3, after the wheels were fixed. Not split up on that PC.
+
+  At the race's start only: the HUD's set-up in one update (21 ms:
+  `sub_8215E6C0`, `sub_8216D450`), shadow meshes (10.6 ms), and the course's first
+  textures and meshes (64 ms drawn).
+
+  Not measured: the loader thread taking CPU time from the other two, long
+  sessions, the garage, and Direct3D 11 and Vulkan on slow PCs. Without the
+  asset cache the loader thread also unpacks and converts everything.
+- **To look at: simpler car reflections, for fewer draws.** From reading the code
+  and the same log (2026-12-22), nothing changed or measured apart yet. With
+  `reflection_rate = "reduced"` that PC's logged slow frames come in two kinds:
+  about 1,070 draws in 15.8 ms without the reflection pass (pass 4) and 1,660 in
+  20.4 ms with it (medians), so the pass is probably about 600 draws, for a
+  128x128 image. No log counts draws by pass, so that's inferred.
+  - Idea: in pass 4, skip course shapes that would cover only a pixel or two
+    (by the visibility check in `SceneryDrawShape`,
+    `src/scenery_lists/model_draws.cpp`) and the light glows
+    (`src/course_scenery/draw_area.cpp`). Estimate: 200-400 draws, 1.5-3 ms in
+    those frames. Small lights and distant objects would be missing from the
+    paint. Shared by every renderer, so behind a setting.
+  - First: the same stretch with `car_reflections = false` shows the most it
+    could save, and a count of draws by pass confirms the share. Compare with
+    `log_level = "off"`: info logging reads the clock around every list, and
+    `--log_slow_frames` around every draw, perhaps 1-4 ms a frame there.
+  - Smaller ideas from the same reading: keep a draw's texture set between
+    frames (`SceneDraws::MakeTextureSet` looks everything up each frame; maybe
+    1.5-2.5 ms, all renderers), cheaper constants and program lookups per draw
+    (1-2 ms), and culling light glows off screen (`DrawLightGroups`; 0.5-2 ms).
+    Instancing the scenery won't help: its meshes barely repeat.
 - **Long game updates: three causes.** On the XP test PC
   (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
   30 ms after the race's start against a usual 13-16. What's inside them was
@@ -165,6 +208,16 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   errors and no unsupported textures. Next: check an older build there
   (before 2026-12-20's less-cpu-2 work) to see whether it's new, then log
   those signs' textures (format, size, upload) on that PC.
+- **To fix: Direct3D 9 on DXVK with MSAA draws only the sky and lights** (no
+  course, no cars; DXVK 3.2 under Wine, 2026-12-22, with the default
+  `--msaa=game`). The log fills with "a 1280x720 target for a depth-only pass
+  couldn't be made". `--msaa=off` draws right; so do wined3d and the XP test PC's
+  driver. Since MSAA came to Direct3D 9 (`30e737fd`); not the asset cache or the
+  shared textures and meshes (the same with each off). `DummyTarget`
+  (`src/gpu/d3d9/backend.cpp`) makes that target in the NULL format when
+  `CheckDeviceMultiSampleType` allows it multisampled, so DXVK probably says yes
+  and then refuses to make it (its answers weren't logged). Fix: when making it
+  fails, make it in X8R8G8B8 instead, then check a frame on DXVK and wined3d.
 - **To fix: D3D9's list of unused textures grows (a tiny leak).** `unused_`
   (`src/gpu/d3d9/backend.cpp`) gets an entry (about 32 bytes) each time the last
   image using a shared texture goes, and `DropUnusedTextures` only takes entries
