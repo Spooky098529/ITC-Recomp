@@ -96,11 +96,11 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
-- **Long game updates while things stream in: two causes.** On the XP test PC
+- **Long game updates: three causes.** On the XP test PC
   (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
   30 ms after the race's start against a usual 13-16. What's inside them was
-  timed here under Wine, so each cause's share on the XP PC is inferred, not
-  measured yet (`--log_slow_frames` names both parts now).
+  timed here under Wine, and measured there in a second drive
+  (`--log_slow_frames` names the parts).
   1. **Reshaping a new car's wheels** ("reshaping the wheels"). A new car's
      first draw takes `CarScene::Draw` 10 ms, usually 1.5. The largest part
      found is `Blend6` and `Blend7` (`src/second_set/morph.cpp`), about 20
@@ -109,13 +109,19 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      pointers (`BlendPlain`; the old code where a range isn't plain memory or
      the outputs overlap what's read): a car's blends went from about 0.65 ms
      to 0.03 in the 32-bit build here, 180 blends compared in a race with the
-     same bytes. Not measured on the XP PC yet.
+     same bytes. On the XP PC (one drive before, one after): 0.3 ms or less a
+     pass, and `CarScene::Draw`'s own time in updates with a new car went from
+     10.2 to 4.5 ms (5.5 with the parts timed apart since). The updates with a
+     new car weren't shorter as a whole (24.5 and 23.9 ms): other parts were
+     longer in the second drive.
   2. **Every kept scenery draw dropped at once** ("scenery draws made again").
      `Scenery::Draw` takes 7-15 ms, usually 2.5; it had the largest excess in 41
      of the long updates. `PatchKept` (`src/scenery_lists/model_draws.cpp`)
      empties the whole list when any model is built or released
      (`scenery_batches::Generation`), about every 2 s in a race, so 30-65 shapes
-     are made again in one update. Not started. The plan:
+     are made again in one update. Measured there since: about 3 ms more an
+     update, 11 at most, in 55 of the 203 long updates of a 91 s drive, and up to
+     2 ms to empty the list. Not started. The plan:
      - Drop only the changed model's draws (`KeptShape::model`; the model is
        known where the generation is counted up).
      - All are dropped today because a model's textures can go with it while
@@ -129,6 +135,10 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      - Check with `--course_kept_draws_check` over attract races.
      The cars' kept draws are dropped the same way (`models::LoadSerial`), but
      making them again is cheap (0.1 ms here).
+  3. **The race simulation itself** (found in the second drive): with nothing
+     loading, its handler (`sub_82174BC0`) takes up to 14 ms in some updates,
+     usually 3.6, several in a row, and the simulation's step in render-only
+     passes 5-9 ms, usually 3. Not looked into: what in it takes the time.
 - **To look at: painting a car's decals is slow code.** Each car's decals are
   painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
   `raster.cpp`), written step for step as the original's PPC code: every pixel
