@@ -575,7 +575,22 @@ wheels are shared too. They're most of what repeats within a race.
 
 In 100 s of attract races under wined3d: 648 buffers shared, 1,032 filled
 (course included); without it 1,497 filled. Later cars made about half the
-buffers (30 of 54 in one frame). Not measured on the XP test PC.
+buffers (30 of 54 in one frame).
+
+On the XP test PC (2026-12-22, one drive each, 60 fps, the first 5 s of the race
+left out; before: textures shared, meshes not):
+
+| | Before | With it |
+|---|---|---|
+| Mesh buffers filled a minute (course included) | 773 | 454 |
+| Their time a minute | 170 ms | 135 ms |
+| Frames drawn in over 30 ms, a minute | 8 | 6 |
+| Frames drawn in over 40 ms | 3 in 78 s | 1 in 55 s |
+| Frames filling 20 or more, drawn in on average | 34 ms (11) | 30 ms (6) |
+
+The longest in both drives (56 and 51 ms) is a rival loading with the same three
+textures that aren't from XPRs, one 1024x1024 uncompressed (4.3 MB, 9.4-9.6 ms); its
+meshes went from 14.7 to 9.2 ms. The game's own tick took 32 ms there in both.
 
 Possible speedup, not done: the wheels blended in the vertex shader. The game
 fits them to each car on the CPU (`Morph::SetUp`, `Morph::Blend`,
