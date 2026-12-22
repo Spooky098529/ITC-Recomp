@@ -597,6 +597,17 @@ void Backend::SetTraceInstances(const TraceInstance* instances, uint32_t count) 
   slot.ready = slot.tables_ready;
 }
 
+VkDescriptorSetLayout Backend::TraceSetLayout() const { return trace_->set_layout; }
+
+VkDescriptorSet Backend::TraceSet() const { return trace_->slots[frame_index_].set; }
+
+bool Backend::RaysReady() const { return trace_->slots[frame_index_].ready; }
+
+void Backend::SetRayConstants(const void* data, uint32_t bytes) {
+  vk::vkCmdPushConstants(commands(), bound_pipeline_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                         std::min(bytes, 16u), data);
+}
+
 std::string Backend::DescribeTrace() const {
   const Trace& t = *trace_;
   return std::format("{} instances in the last frame, {} structures built so far ({} waiting), "

@@ -1,8 +1,8 @@
 # Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
 
-**Status: steps A to D done 2026-12-22**: the copy runs, the course and the cars'
+**Status: steps A to D done, E built 2026-12-22 (its look waits for the user)**: the copy runs, the course and the cars'
 rigid parts are in a scene on the GPU, and `--rt_debug` shows that scene over the
-frame, in the game's own colors. No effect of the game's uses rays yet.
+frame, in the game's own colors. The cars' reflections are traced in the main view.
 
 ## The aim
 
@@ -140,7 +140,9 @@ a cube (`ENV_CUBE`), times the material's strength and, for some, Fresnel. The
 picture is camera pass 4's (and its cube faces', passes 5-9), one viewpoint for
 every pixel.
 
-For the materials with `ENV_SPHERE` or `ENV_CUBE`:
+For the materials with `ENV_SPHERE` (`car_ps` programs 19, 20, 30, 31, 32 and 33 by
+`Draw::variant`; the ones with `ENV_CUBE` reflect nothing in races and are left as
+they are):
 
 1. Trace a ray from the pixel along that direction, up to a set distance.
 2. On a hit, use the hit's color, clamped to 0-1 as the picture is, in place of
@@ -162,7 +164,23 @@ ray versions of `lit.frag`'s environment programs are new shaders in a new
 header, used only by this backend. The existing generated headers aren't touched
 and their generators aren't run ([shaders.md](shaders.md)).
 
-**Settings:** `rt_reflections` (on with this renderer) and `rt_distance`.
+**As built.** `glsl/rt/car_lit.frag` is a copy of `lit.frag` for those six programs;
+only `reflection_color` differs. `SceneDraws::DrawList` swaps it in for the main
+view's draws (`RtScene::RayShader`), with the draw's own textures and blocks, and
+the scene at set 0. Draws with no alpha test have a version of their own with
+early depth tests. A car's parts are put together by where they are
+(`RtScene::GroupCars`: body parts share a matrix, wheels are within 1.7 m of it) and
+each car gets a bit of the instances' mask, so its rays leave it out; with more
+than 7 cars two share a bit and don't reflect each other. Skinned shapes and
+see-through parts aren't in the scene.
+
+**Settings:** `--rt_reflections` (on) and `--rt_distance` (150 m; the last quarter
+blends into the picture). Not in `itc.toml` or `itcconfig` yet (step F).
+
+**Cost** (one run each, 30 fps, 1280x720, the GPU at low clocks): about 1.2 ms of GPU
+time a frame over `--rt_reflections=false` (1.6 ms). About 0.5 ms of it stays with
+rays 1 m long. Early depth tests made no difference; not tracing for helper pixels
+saved about 15% of the frame's GPU time.
 
 ## Later steps
 
@@ -244,7 +262,7 @@ Each step ends with a build, an attract race and a commit.
 | B (done) | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
 | C (done) | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D (done) | The geometry table and hit shading | the same view in color looks like the course and cars |
-| E | The cars' reflections | the user likes how they look, and the GPU's time is measured |
+| E (built) | The cars' reflections | the user likes how they look, and the GPU's time is measured |
 | F | Windows, settings, `itc.toml`, these docs | the Windows build runs it |
 
 C and D come before E on purpose: a wrong scene is easy to see in a full-screen

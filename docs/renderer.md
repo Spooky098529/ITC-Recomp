@@ -487,6 +487,8 @@ ships `off`):
 - `--log_thread_cpu`: each busy thread's CPU use every 2 s.
 - `--log_bind_repeats` (Vulkan): draws that repeat the previous draw's
   bindings, and the driver's time in each kind of call.
+- `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
+  reflections off, or how far their rays go.
 - `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each
   pixel's camera ray hits, over the frame, a color a part or shaded ([ray-tracing.md](ray-tracing.md)).
 - `--log_rt_scene` (`vulkan-rt`): every 5 s, what rays would see and what the

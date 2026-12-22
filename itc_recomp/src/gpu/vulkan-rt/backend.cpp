@@ -1563,6 +1563,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     }
   }
   o.textures = layout;
+  o.rays = desc.traces_rays;
   for (const VertexBinding& b : desc.bindings) {
     o.bindings.push_back({b.binding, b.stride,
                           b.per_instance ? VK_VERTEX_INPUT_RATE_INSTANCE
@@ -1613,18 +1614,24 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
   }
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
-  o.sets[0] = empty_layout_;
+  o.rays = key.pixel && Object(key.pixel).rays;
+  o.sets[0] = o.rays ? TraceSetLayout() : empty_layout_;
   o.sets[1] = constants_layout_;
   o.sets[2] = TexturesLayout(key.vertex, ShaderStage::kVertex);
   o.sets[3] = TexturesLayout(key.pixel, ShaderStage::kPixel);
   if (!key.vertex || !o.sets[2] || !o.sets[3]) {
     return nullptr;  // (kept as made: not tried again)
   }
-  VkPipelineLayout& layout = pipeline_layouts_[{o.sets[2], o.sets[3]}];
+  VkPipelineLayout& layout = (o.rays ? ray_pipeline_layouts_ : pipeline_layouts_)[{o.sets[2], o.sets[3]}];
   if (!layout) {
     VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     info.setLayoutCount = 4;
     info.pSetLayouts = o.sets;
+    const VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 16};
+    if (o.rays) {
+      info.pushConstantRangeCount = 1;
+      info.pPushConstantRanges = &push;
+    }
     vk::vkCreatePipelineLayout(device_, &info, nullptr, &layout);
   }
   o.layout = layout;
@@ -1902,7 +1909,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
     r.constants = constants;
     LogBindRepeats();
   }
-  VkDescriptorSet sets[4] = {empty_set_, last_constants_set_,
+  VkDescriptorSet sets[4] = {Object(pipeline).rays ? TraceSet() : empty_set_, last_constants_set_,
                              vertex ? Handle(vertex) : empty_set_,
                              pixel ? Handle(pixel) : empty_set_};
   {

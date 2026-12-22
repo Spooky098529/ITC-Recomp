@@ -302,6 +302,9 @@ struct ShaderDesc {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<ImageType> textures;
   uint32_t samplers = 0;
+  // A pixel shader that traces rays (a backend that TracesRays): it takes the
+  // rays' scene at set 0 and Backend::SetRayConstants' values.
+  bool traces_rays = false;
   // Its HLSL numbers the samplers from s0 (else after the textures): the
   // merged course shader's, with more than 16 of both.
   bool samplers_at_zero = false;

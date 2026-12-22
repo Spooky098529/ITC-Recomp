@@ -52,6 +52,13 @@ class RtScene {
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
+  // --rt_reflections: the pixel shader that draws `draw` (in the main view) with
+  // its reflection traced, null for one drawn as it is. `like`: the draw's own
+  // shader's textures and samplers, which it shares.
+  gpu::Shader* RayShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
+                         uint32_t samplers);
+  // Its constants, once its pipeline is bound.
+  void SetRayConstants(const draws::Draw& draw);
   // --rt_debug: the view over the finished frame; whether it's wanted.
   bool DebugWanted() const { return debug_ != 0; }
   void DrawDebug(gpu::Image* target, const gpu::Rect& area);
@@ -80,8 +87,12 @@ class RtScene {
     uint32_t mesh;
     uint32_t scene_block;  // its car's lights
     std::array<float, 16> world;
+    uint8_t mask = 0;      // its car's bit (GroupCars)
   };
   void BeginBuild(const draws::Packet& packet);
+  // The parts put into cars, and each car given a bit of the instances' mask,
+  // so a car's rays can leave the car itself out.
+  void GroupCars();
   void Destroy(Mesh& mesh);
   void Make(Mesh& mesh, const MeshBuffers& buffers);
   void EndBuild(const Find& find, const Resolve& resolve);
@@ -113,6 +124,9 @@ class RtScene {
   std::vector<CourseDraw> course_draws_;  // the frame's, taken by the next Build
   std::unordered_map<uint32_t, uint32_t> pass_blocks_;  // block -> its draws
   std::vector<Instance> parts_;
+  std::unordered_map<uint32_t, uint32_t> part_of_block_;  // object block -> in parts_
+  std::unordered_map<uint32_t, gpu::Shader*> ray_shaders_;  // by the program's number << 1 | opaque
+  uint32_t traced_draws_ = 0, cars_ = 0;
   std::vector<gpu::TraceInstance> instances_;
   // The frame's tables (gpu::TraceTables).
   std::vector<uint8_t> geometries_;

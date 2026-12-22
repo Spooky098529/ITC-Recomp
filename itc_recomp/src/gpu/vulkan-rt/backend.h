@@ -33,6 +33,7 @@ struct ShaderObject {
   VkDescriptorSetLayout textures = VK_NULL_HANDLE;
   std::vector<VkVertexInputBindingDescription> bindings;
   std::vector<VkVertexInputAttributeDescription> attributes;
+  bool rays = false;  // ShaderDesc::traces_rays
 };
 
 // A pipeline as this backend holds it (behind gpu::Pipeline), with its
@@ -42,6 +43,7 @@ struct PipelineObject {
   VkPipeline pipeline = VK_NULL_HANDLE;
   VkPipelineLayout layout = VK_NULL_HANDLE;
   VkDescriptorSetLayout sets[4] = {};
+  bool rays = false;  // set 0 is the rays' scene
 };
 
 // A buffer as this backend holds it (behind gpu::Buffer).
@@ -119,6 +121,8 @@ class Backend final : public gpu::Backend {
   uint32_t MaxTraceTextures() const override { return 4096; }
   void SetTraceTables(const TraceTables& tables) override;
   bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) override;
+  bool RaysReady() const override;
+  void SetRayConstants(const void* data, uint32_t bytes) override;
   std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
@@ -221,6 +225,8 @@ class Backend final : public gpu::Backend {
   struct Trace;
   Trace* trace_ = nullptr;
   bool CreateTrace(uint32_t scratch_alignment);
+  VkDescriptorSetLayout TraceSetLayout() const;
+  VkDescriptorSet TraceSet() const;  // the frame's
   // A frame begun: no rays until its SetTraceInstances.
   void ForgetTraceFrame();
   // After a pass of our own: what the draws before it had bound is gone.
@@ -365,6 +371,9 @@ class Backend final : public gpu::Backend {
   std::unordered_map<std::pair<VkDescriptorSetLayout, VkDescriptorSetLayout>, VkPipelineLayout,
                      LayoutPairHash>
       pipeline_layouts_;
+  std::unordered_map<std::pair<VkDescriptorSetLayout, VkDescriptorSetLayout>, VkPipelineLayout,
+                     LayoutPairHash>
+      ray_pipeline_layouts_;
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
   // The last pipeline found (draws in a row mostly share one): compared
   // before hashing the description. Pipelines are made at once and never

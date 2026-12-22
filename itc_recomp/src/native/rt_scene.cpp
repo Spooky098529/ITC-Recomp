@@ -12,6 +12,7 @@
 #include "base/log.h"
 #include "draws/cars/car.h"
 #include "draws/course.h"
+#include "native/generated_rt_car_lit_frag.h"
 
 ITC_FLAG_STRING(rt_debug, "", "ITC",
                 "With --renderer=vulkan-rt, a debugging aid: what each pixel's camera ray hits in "
@@ -19,9 +20,18 @@ ITC_FLAG_STRING(rt_debug, "", "ITC",
                 "(every other pixel), a color a part or material; color, color-split or "
                 "color-mix: the hits shaded; docs/ray-tracing.md");
 
+ITC_FLAG_BOOL(rt_reflections, true, "ITC",
+              "With --renderer=vulkan-rt: the cars' reflections traced (off: the game's picture of "
+              "the surroundings, as the other renderers have it)");
+ITC_FLAG_INT32(rt_distance, 150, "ITC",
+               "With --renderer=vulkan-rt: how far the reflections' rays go, in meters; past it "
+               "the game's picture is reflected");
+
 namespace native {
 
 namespace {
+
+constexpr uint8_t kCourseMask = 1;  // the instances' mask: the course, then 7 bits for the cars
 
 // A mesh's structure is made once its triangles have stayed the same for
 // this many frames (its groups are made over a few draws).
@@ -259,6 +269,7 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
   // The cars' rigid parts, by this frame's matrices: a part once, whichever
   // passes and materials draw it.
   parts_.clear();
+  part_of_block_.clear();
   for (const draws::List& list : packet.lists) {
     for (const draws::Draw& d : list.draws) {
       if (d.program != draws::Program::kCars || d.index_mesh || !d.index_count ||
@@ -271,7 +282,7 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
         continue;
       }
       AddRange(d.mesh, false, d);
-      Instance part{d.mesh, d.blocks[0], {}};
+      Instance part{d.mesh, d.blocks[0], {}, 0};
       std::memcpy(part.world.data(), object->second.data() + 4 * draws::cars::object::kWorld,
                   sizeof(part.world));
       // (A part's draws follow each other.)
@@ -279,13 +290,112 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
       for (size_t i = parts_.size(); i-- > 0 && !there;) {
         there = parts_[i].mesh == part.mesh &&
                 std::memcmp(parts_[i].world.data(), part.world.data(), sizeof(part.world)) == 0;
+        if (there) {
+          part_of_block_[d.blocks[1]] = uint32_t(i);
+        }
       }
       if (!there && std::all_of(part.world.begin(), part.world.end(),
                                 [](float v) { return std::isfinite(v); })) {
+        part_of_block_[d.blocks[1]] = uint32_t(parts_.size());
         parts_.push_back(part);
       }
     }
   }
+  GroupCars();
+}
+
+void RtScene::GroupCars() {
+  // A car's body parts all have its own matrix; its wheels and the like have
+  // theirs, up to 1.7 m from it. So: the matrices by how many parts share
+  // them, each a car's unless a car is already that near, then every part to
+  // the nearest car.
+  struct Placement {
+    const float* world;
+    uint32_t parts;
+  };
+  std::vector<Placement> placements;
+  for (const Instance& part : parts_) {
+    auto same = std::find_if(placements.begin(), placements.end(), [&](const Placement& p) {
+      return std::memcmp(p.world, part.world.data(), sizeof(part.world)) == 0;
+    });
+    if (same != placements.end()) {
+      same->parts++;
+    } else {
+      placements.push_back({part.world.data(), 1});
+    }
+  }
+  std::stable_sort(placements.begin(), placements.end(),
+                   [](const Placement& a, const Placement& b) { return a.parts > b.parts; });
+  auto distance2 = [](const float* a, const float* b) {
+    const float x = a[12] - b[12], y = a[13] - b[13], z = a[14] - b[14];
+    return x * x + y * y + z * z;
+  };
+  constexpr float kReach = 1.75f;
+  std::vector<const float*> cars;
+  for (const Placement& p : placements) {
+    if (std::none_of(cars.begin(), cars.end(), [&](const float* car) {
+          return distance2(car, p.world) < kReach * kReach;
+        })) {
+      cars.push_back(p.world);
+    }
+  }
+  for (Instance& part : parts_) {
+    size_t nearest = 0;
+    for (size_t i = 1; i < cars.size(); i++) {
+      if (distance2(cars[i], part.world.data()) < distance2(cars[nearest], part.world.data())) {
+        nearest = i;
+      }
+    }
+    // (With more than 7 cars two share a bit and don't reflect each other.)
+    part.mask = uint8_t(2u << (nearest % 7));
+  }
+  cars_ = uint32_t(cars.size());
+}
+
+gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
+                                uint32_t samplers) {
+  if (!ITC_FLAG(rt_reflections) || d.program != draws::Program::kCars ||
+      !backend_.RaysReady()) {
+    return nullptr;
+  }
+  const uint32_t number = d.variant & draws::cars::variant::kPixelMask;
+  // No alpha test: the shader that rejects hidden pixels before their ray.
+  const auto material = blocks_.find(d.blocks[3]);
+  constexpr uint32_t kTest = 4 * draws::cars::material::kAlphaTest;
+  const bool opaque = !d.state.blend && material != blocks_.end() &&
+                      material->second.size() > kTest && material->second[kTest] == 7.0f;
+  auto [it, added] = ray_shaders_.try_emplace(number << 1 | uint32_t(opaque), nullptr);
+  if (added) {
+    for (const rt_car_lit::Program& p : rt_car_lit::kPrograms) {
+      if (p.number == number && p.opaque == opaque) {
+        gpu::ShaderDesc desc;
+        desc.stage = gpu::ShaderStage::kPixel;
+        desc.spirv = p.spirv;
+        desc.spirv_words = p.words;
+        desc.textures = textures;
+        desc.samplers = samplers;
+        desc.traces_rays = true;
+        it->second = backend_.CreateShader(desc);
+        if (!it->second) {
+          ITC_LOG_ERROR("rt scene: the car program {}'s ray shader wasn't made", number);
+        }
+      }
+    }
+  }
+  return it->second;
+}
+
+void RtScene::SetRayConstants(const draws::Draw& d) {
+  struct {
+    uint32_t mask;
+    float distance;
+  } constants{0xFF, float(std::max(ITC_FLAG(rt_distance), 1))};
+  // (A skinned shape's isn't in the scene: nothing of its own to leave out.)
+  if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
+    constants.mask &= ~uint32_t(parts_[part->second].mask);
+  }
+  backend_.SetRayConstants(&constants, sizeof(constants));
+  traced_draws_++;
 }
 
 void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
@@ -480,7 +590,8 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   missing_textures_ = 0;
   uint32_t course = 0;
   // A mesh placed by `world` (columns; null: in the world already).
-  auto place = [&](uint32_t id, const Mesh& mesh, const float* world, uint32_t scene_block) {
+  auto place = [&](uint32_t id, const Mesh& mesh, const float* world, uint32_t scene_block,
+                   uint8_t mask) {
     for (int both = 0; both < 2; both++) {
       if (mesh.wanted || !backend_.TraceMeshReady(mesh.traced[both])) {
         continue;
@@ -488,6 +599,7 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
       gpu::TraceInstance& to = instances_.emplace_back();
       to.mesh = mesh.traced[both];
       to.both_sides = both != 0;
+      to.mask = mask;
       for (int r = 0; world && r < 3; r++) {
         for (int c = 0; c < 4; c++) {
           to.transform[r * 4 + c] = world[c * 4 + r];
@@ -499,12 +611,12 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   };
   for (const auto& [id, mesh] : meshes_) {
     if (mesh.course) {
-      place(id, mesh, nullptr, 0);
+      place(id, mesh, nullptr, 0, kCourseMask);
     }
   }
   for (const Instance& part : parts_) {
     if (const auto it = meshes_.find(part.mesh); it != meshes_.end()) {
-      place(part.mesh, it->second, part.world.data(), part.scene_block);
+      place(part.mesh, it->second, part.world.data(), part.scene_block, part.mask);
     }
   }
   gpu::TraceTables tables;
@@ -520,11 +632,12 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   if (now - last_log_ >= std::chrono::seconds(5)) {
     last_log_ = now;
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights; {} meshes' triangles changed since the last line",
+                 "not had), {} sets of lights, {} cars; {} draws with traced reflections and {} meshes' "
+                 "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), remade_);
-    remade_ = 0;
+                 light_slots_.size(), cars_, traced_draws_, remade_);
+    remade_ = traced_draws_ = 0;
   }
 }
 

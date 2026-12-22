@@ -1223,6 +1223,14 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const bool depth_only = DepthOnly(d);
     desc.vertex = program->vertex;
     desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
+    // Its reflection traced, with a backend that traces rays.
+    gpu::Shader* const ray_pixel =
+        rt_scene_ && pass.main_view && !depth_only
+            ? rt_scene_->RayShader(d, program->textures, program->samplers)
+            : nullptr;
+    if (ray_pixel) {
+      desc.pixel = ray_pixel;
+    }
     desc.topology = d.topology;
     // The draw's state, as the game thread gives it (depth only in passes
     // with a depth target).
@@ -1302,6 +1310,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kState);
     backend_.BindPipeline(pipeline);
+    if (ray_pixel) {
+      rt_scene_->SetRayConstants(d);
+    }
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
     timer.Step(FrameCosts::kConstants);
     // Two regions (the course's meshes): bindings 0 and 1 from the same

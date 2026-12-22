@@ -126,6 +126,14 @@ class Backend {
     (void)view;
     return false;
   }
+  // Whether this frame's scene can be traced (SetTraceInstances made it).
+  virtual bool RaysReady() const { return false; }
+  // After BindPipeline of one whose pixel shader traces_rays: its push
+  // constants (16 bytes at most).
+  virtual void SetRayConstants(const void* data, uint32_t bytes) {
+    (void)data;
+    (void)bytes;
+  }
   virtual std::string DescribeTrace() const { return {}; }
 
   // A sampler, kept for the backend's life (null if it can't be made).
