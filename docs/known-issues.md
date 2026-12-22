@@ -114,7 +114,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
      14 ms at most, also with nothing loading. Frames slightly over 1/60 s ran the
      simulation twice; since 2026-12-22 one step to 19.2 ms and two at most past
-     it, not measured there yet.
+     it. In the next drive there: 11 updates, 8 ms at most.
   6. **`CarScene::Update`** (`sub_820C9608`): next to nothing usually, 3-9.5 ms in
      9 updates. Probably cars being set up or torn down; not looked into.
   7. **The rest of a new car's first draw**: `CarScene::Draw` 4.5 ms against
@@ -188,13 +188,19 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      The cars' kept draws are dropped the same way (`models::LoadSerial`), but
      making them again is cheap (0.1 ms here).
   3. **The race simulation itself** (found in the second drive; changed
-     2026-12-22, not measured there since): its handler (`sub_82174BC0`) took up
+     2026-12-22): its handler (`sub_82174BC0`) took up
      to 14 ms in some updates, usually 3.6, and the simulation's step in
      render-only passes 5-9 ms, usually 3. A pass over 1/60 s was split into
      steps of at most that, so a frame of 16.72 ms ran the simulation twice and
      a late one up to four times. Now a pass takes one step to 19.2 ms and two
      past it, however late ([delta-time.md](delta-time.md)). Counted here in attract races capped at
-     60 fps: 30 steps in 30 render-only passes, 54-57 before. Replays recorded
+     60 fps: 30 steps in 30 render-only passes, 54-57 before. On the XP test PC,
+     one drive before and one after (88 and 98 s of racing, not the same route or
+     traffic, and reflections at half size only in the first): updates where the
+     simulation took 3 ms or more over usual 46, then 11; its worst 14, then 8 ms;
+     slow frames 80, then 21 a minute; 57.5, then 59.4 fps on average. The
+     second drive took 5,968 steps in 5,702 passes. What's left of the slow
+     frames: textures loading, and the scenery draws above (23 updates in both). Replays recorded
      before can drift from their race where frames were over 1/60 s: their
      steps are worked out from each entry's delta.
 - **To look at: painting a car's decals is slow code.** Each car's decals are
