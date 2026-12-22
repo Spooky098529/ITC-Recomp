@@ -8,6 +8,7 @@
 #include "buffers.h"
 #include "gpu_memory.h"
 #include "state.h"
+#include "stream_ahead.h"
 #include "gpu/backend.h"
 #include "memory/heap.h"
 
@@ -1167,6 +1168,7 @@ struct TextureCache::State {
     // guest's.
     uint32_t skip = 0;
     bool loaded = false;
+    bool sent = false;  // gpu::Backend::SendImage called (ProcessXprs)
     // Moves with each upload (ImageInfo's serial).
     uint64_t serial = 0;
     // An XPR file's texture whose data's pages were given back once it was
@@ -1958,6 +1960,9 @@ void TextureCache_XprLoaded(uint32_t data, uint32_t size,
   if (!ready && ITC_FLAG(give_back_xpr_data) && ITC_FLAG(xpr_convert_on_load)) {
     converted = ConvertXpr(fetches);
   }
+  if (ITC_FLAG(give_back_xpr_data)) {
+    stream_ahead::XprPending(GpuPhysicalAddress(data));
+  }
   std::lock_guard lock(g_xpr_mutex);
   g_xpr_events.push_back({true, data, size, std::move(fetches), std::move(converted), ready});
 }
@@ -1992,6 +1997,7 @@ void TextureCache::ProcessXprs() {
             x.converted.clear();
             if (x.ready) {
               s.xprs.erase(data);
+              stream_ahead::XprDone(data);
             }
           }
           break;
@@ -1999,6 +2005,7 @@ void TextureCache::ProcessXprs() {
       }
       continue;
     }
+    stream_ahead::XprDone(data);
     auto it = s.xprs.find(data);
     if (it == s.xprs.end()) {
       continue;
@@ -2016,6 +2023,12 @@ void TextureCache::ProcessXprs() {
   // still load what they use themselves).
   const uint64_t budget = uint64_t(std::max(ITC_FLAG(xpr_preload_kb_per_frame), 0)) * 1024;
   const uint64_t bytes_before = g_frame_costs.texture_bytes;
+  // While pieces of the course wait for their textures (stream_ahead.h), a
+  // time as well: a slow PC takes about 1 ms to make and send one, however
+  // small.
+  constexpr auto kStreamTime = std::chrono::microseconds(4000);
+  const bool streaming = stream_ahead::Streaming();
+  const auto start = std::chrono::steady_clock::now();
   for (auto& [data, x] : s.xprs) {
     if (x.dropped) {
       continue;
@@ -2023,7 +2036,8 @@ void TextureCache::ProcessXprs() {
     bool all = true;
     bool over_budget = false;
     for (const auto& fetch : x.fetches) {
-      if (budget && g_frame_costs.texture_bytes - bytes_before >= budget) {
+      if ((budget && g_frame_costs.texture_bytes - bytes_before >= budget) ||
+          (streaming && std::chrono::steady_clock::now() - start >= kStreamTime)) {
         over_budget = true;
         break;
       }
@@ -2039,6 +2053,12 @@ void TextureCache::ProcessXprs() {
       }
       if (!t->second.loaded) {
         all = false;
+      } else if (!t->second.sent) {
+        t->second.sent = true;
+        if (t->second.object) {
+          ScopedCost cost(g_frame_costs.send_ns);
+          s.backend->SendImage(t->second.object);
+        }
       }
     }
     if (over_budget) {
@@ -2055,8 +2075,10 @@ void TextureCache::ProcessXprs() {
       x.dropped = false;
       x.fetches.clear();
       x.converted.clear();
+      stream_ahead::XprDone(data);
       continue;
     }
+    stream_ahead::XprDone(data);
     for (const auto& fetch : x.fetches) {
       if (auto t = s.textures.find(KeyOf(fetch.data())); t != s.textures.end()) {
         t->second.kept = true;
@@ -2335,7 +2357,17 @@ void TextureCache::State::DestroyRetired() {
   auto due = std::partition_point(retired.begin(), retired.end(), [&](const Retired& r) {
     return frame_number >= r.frame_number + frames.size();
   });
-  for (Retired& r : std::span(retired.begin(), due)) {
+  // In a race on Direct3D 9, for about 1 ms a frame (at least one): a piece of
+  // the course's all at once took a slow PC up to 18 ms.
+  const bool spread = stream_ahead::Streaming();
+  const auto start = std::chrono::steady_clock::now();
+  for (auto next = retired.begin(); next != due; ++next) {
+    if (spread && next != retired.begin() &&
+        std::chrono::steady_clock::now() - start >= std::chrono::milliseconds(1)) {
+      due = next;
+      break;
+    }
+    Retired& r = *next;
     for (gpu::View* view : r.views) {
       backend->DestroyView(view);
     }

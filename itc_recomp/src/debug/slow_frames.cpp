@@ -76,12 +76,12 @@ std::string D3d9Costs(const native::FrameCosts& c) {
       " | D3D9: of the shaders reading constants {:.1f} ms, buffers made {} ({:.2f} MB) {:.1f} "
       "ms, draws {} in {:.1f} ms ({} with a new shader {:.1f} ms; the worst other {:.1f} ms), "
       "shaders and states set {:.1f} ms (the worst {:.1f}), textures set {:.1f} ms, {} swizzled "
-      "copies {:.1f} ms; lists' textures found {:.1f} ms, lists drawn {:.1f} ms",
+      "copies {:.1f} ms, textures sent ahead {:.1f} ms; lists' textures found {:.1f} ms, lists drawn {:.1f} ms",
       Ms(c.shader_parse_ns), c.buffers, c.buffer_bytes / 1048576.0, Ms(c.buffer_ns), c.draws,
       double(c.draw_ticks) / per_ms, c.new_shader_draws, double(c.new_shader_ticks) / per_ms,
       double(c.worst_draw_ticks) / per_ms, double(c.bind_ticks) / per_ms,
       double(c.worst_bind_ticks) / per_ms, double(c.texture_set_ticks) / per_ms, c.swizzles,
-      Ms(c.swizzle_ns), Ms(c.resolve_ns), Ms(c.lists_ns));
+      Ms(c.swizzle_ns), Ms(c.send_ns), Ms(c.resolve_ns), Ms(c.lists_ns));
 #else
   (void)c;
   return {};

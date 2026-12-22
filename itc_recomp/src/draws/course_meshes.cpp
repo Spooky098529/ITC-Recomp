@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <unordered_set>
 
@@ -15,6 +16,7 @@
 #include "draws/course.h"
 #include "draws/draws.h"
 #include "guest.h"
+#include "native/stream_ahead.h"
 #include "native/texture_layers.h"
 
 ITC_FLAG_DECLARE(bool, log_memory_use);
@@ -115,6 +117,7 @@ struct Pending {
   bool release = false;
   std::vector<uint8_t> vertices;
   std::vector<uint32_t> indices;
+  native::stream_ahead::MeshCount piece;  // of a piece of the course that waits for it
 };
 std::vector<Pending> g_pending;  // in order
 
@@ -260,14 +263,19 @@ bool ConvertVertices(uint32_t declaration, const Stream streams[3], uint32_t str
 
 void Queue(const std::shared_ptr<ShapeMesh>& mesh, std::vector<uint8_t> vertices,
            std::vector<uint32_t> indices) {
+  native::stream_ahead::MeshCount piece = native::stream_ahead::PieceMeshes();
+  if (piece) {
+    piece->fetch_add(1, std::memory_order_relaxed);
+  }
   std::lock_guard lock(g_mutex);
-  g_pending.push_back({mesh, false, std::move(vertices), std::move(indices)});
+  g_pending.push_back(
+      {mesh, false, std::move(vertices), std::move(indices), std::move(piece)});
   detail::g_any.store(true, std::memory_order_release);
 }
 
 void Release(const std::shared_ptr<ShapeMesh>& mesh) {
   std::lock_guard lock(g_mutex);
-  g_pending.push_back({mesh, true, {}, {}});
+  g_pending.push_back({mesh, true, {}, {}, {}});
   detail::g_any.store(true, std::memory_order_release);
 }
 
@@ -296,6 +304,12 @@ void detail::FlushPending() {
       released.insert(p.mesh.get());
     }
   }
+  // While pieces of the course wait for their meshes, about this many bytes
+  // of them a packet; the rest stay queued.
+  constexpr size_t kPieceBytes = 1024 * 1024;
+  const bool spread = native::stream_ahead::Streaming();
+  size_t piece_bytes = 0;
+  std::vector<Pending> later;
   for (Pending& p : pending) {
     ShapeMesh& m = *p.mesh;
     if (p.release) {
@@ -309,12 +323,31 @@ void detail::FlushPending() {
     // A mesh released before it was made (its release later in the list)
     // isn't made.
     if (m.released || released.contains(&m)) {
+      if (p.piece) {
+        p.piece->fetch_sub(1, std::memory_order_release);
+      }
       continue;
+    }
+    if (p.piece && spread) {
+      if (piece_bytes >= kPieceBytes) {
+        later.push_back(std::move(p));
+        continue;
+      }
+      piece_bytes += p.vertices.size() + p.indices.size() * sizeof(uint32_t);
     }
     m.vertex_count = uint32_t(p.vertices.size() / VertexBytes());
     m.mesh = draws::MakeMesh(p.vertices, V::kBaseStride, p.indices,
                              native::TextureLayers_Merging() ? V::WordsAt(m.vertex_count) : 0);
     p.vertices = {};  // the packet holds them now
+    if (p.piece) {
+      p.piece->fetch_sub(1, std::memory_order_release);
+    }
+  }
+  if (!later.empty()) {
+    std::lock_guard lock(g_mutex);
+    g_pending.insert(g_pending.begin(), std::make_move_iterator(later.begin()),
+                     std::make_move_iterator(later.end()));
+    g_any.store(true, std::memory_order_release);
   }
 }
 

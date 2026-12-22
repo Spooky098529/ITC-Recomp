@@ -217,6 +217,7 @@ class Backend final : public gpu::Backend {
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
   Shader* CreateShader(const ShaderDesc& desc) override;
+  void SendImage(Image* image) override;
   void WarmShaders(Shader* vertex, Shader* pixel) override;
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,

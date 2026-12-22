@@ -1857,6 +1857,9 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b, const uint8_t* 
         FillFrom(b, p);
       }
       b.vertices->Unlock();
+      if (bytes) {
+        b.vertices->PreLoad();  // made ahead of its draws: sent now
+      }
     }
     DropOwnCopy(b);
   }
@@ -2020,6 +2023,12 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   }
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
+}
+
+void Backend::SendImage(Image* image) {
+  if (image && Object(image).base && !device_lost_) {
+    Object(image).base->PreLoad();
+  }
 }
 
 void Backend::WarmShaders(Shader* vertex, Shader* pixel) {

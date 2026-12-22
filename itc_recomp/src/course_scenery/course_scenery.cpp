@@ -17,6 +17,7 @@
 #include "models/texture_provider.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
+#include "native/stream_ahead.h"
 #include "scenery_lists/batches.h"
 #include "scenery_lists/scenery_lists.h"
 #include "schema/course_scenery.h"
@@ -1108,6 +1109,7 @@ bool Unload(const Calls& calls, uint32_t stack, uint32_t manager, uint32_t* r3) 
   if (!hooks::NativeHeapActive()) {
     return false;
   }
+  native::stream_ahead::SetCourseShown(false);
   // The original's 96-byte frame held only its back chain (E5 step 6).
   const Manager m(manager);
   if (const uint32_t areas = m.visible_areas().address; areas != 0) {
@@ -1930,7 +1932,10 @@ uint32_t AreaLightsOnLoaded(uint32_t lights) {
 uint32_t AreaModelOnLoaded(const Calls& calls, uint32_t stack, uint32_t model) {
   ITC_NATIVE_RUNNING("sub_820F1CE8 AreaModel::OnLoaded");
   memory::PhysicalTag tag("model vertices: course");
+  native::stream_ahead::BeginPiece();
   AreaModelParse(calls, stack, model);  // its 96-byte frame only a back chain
+  const schema::XPR xpr(schema::AreaModel(model).xpr().address);
+  native::stream_ahead::EndPiece(model, xpr.address ? xpr.data_block() : 0);
   MarkLoaded(model);
   return model;
 }
@@ -2093,6 +2098,7 @@ uint32_t CourseSetReset(const Calls& calls, uint32_t stack, uint32_t set) {
 
 uint32_t AreaModelReset(const Calls& calls, uint32_t stack, uint32_t model) {
   ITC_NATIVE_RUNNING("sub_820F12F8 AreaModel::Reset");
+  native::stream_ahead::PieceReset(model);
   ParseCalls parse{&calls, stack};
   const schema::AreaModel am(model);
   const uint32_t mesh = am.model().address;

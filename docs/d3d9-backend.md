@@ -457,3 +457,20 @@ made. On the XP test PC (2026-12-22) making a shader took about 10 ms in the
 driver, and the first draw with one under 1 ms; the device's shaders are
 shared by the programs using the same HLSL, and all are made at start with
 `--asset_cache` (`docs/asset-cache.md`).
+
+The hitches left were pieces of the course drawn in the frame they had loaded:
+up to 50 textures made in it (about 0.2 ms each) and first drawn with (about
+0.65 ms each, by a fit over the log's frames; probably the driver sending the
+managed texture), their meshes made, and an old piece's textures destroyed (up
+to 18 ms). With `--stream_ahead` (on by default, Direct3D 9 only,
+`src/native/stream_ahead.h`) a piece that loads while the course is on screen
+is drawn once its meshes are made and its textures sent (`Scenery::Update`
+asks `PieceReady`), at most 20 updates later for the textures:
+
+- textures made ahead for 4 ms a frame at most (`ProcessXprs`), each sent with
+  `PreLoad` (`Backend::SendImage`);
+- the pieces' meshes handed over 1 MB a packet (`course_meshes::FlushPending`);
+- retired textures destroyed for 1 ms a frame.
+
+`--log_slow_frames` logs how long each piece waited. Not covered: cars loaded
+in a race (about 50 meshes and 3 textures in one frame).

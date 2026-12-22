@@ -63,6 +63,7 @@ struct FrameCosts {
   // The scene's lists: their draws' programs and textures found or loaded,
   // and their draws made (SceneDraws), all backends.
   int64_t resolve_ns = 0;
+  int64_t send_ns = 0;  // textures sent ahead of their draws (gpu::Backend::SendImage)
   int64_t lists_ns = 0;
 };
 

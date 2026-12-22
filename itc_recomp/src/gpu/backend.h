@@ -113,6 +113,9 @@ class Backend {
 
   // A shader (null if it can't be made), kept for the backend's life.
   virtual Shader* CreateShader(const ShaderDesc& desc) = 0;
+  // An image whose data is all uploaded, sent to the GPU now where the
+  // driver would wait for its first draw (Direct3D 9's managed textures).
+  virtual void SendImage(Image* image) { (void)image; }
   // Called in a frame, outside passes: the driver's put-off work for the two
   // shaders done now, by a draw of nothing with them (Direct3D 9; the others
   // do theirs with the pipeline).

@@ -862,6 +862,7 @@ set(ITC_SOURCES
     src/native/disk_cache.cpp
     src/native/passes.cpp
     src/native/layer_arrays.cpp
+    src/native/stream_ahead.cpp
     src/native/texture_layers.cpp
     src/native/refcount.cpp
     src/native/renderer.cpp
