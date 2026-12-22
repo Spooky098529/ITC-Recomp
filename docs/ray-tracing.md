@@ -66,7 +66,8 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
 | Course shapes | one a shape copy, made from the triangles the main view draws of it (not compacted yet); one geometry for each range drawn | in the TLAS as they are (world coordinates, identity matrix) |
 | Car parts (rigid) | one a part mesh, made once, shared by its draws | the part's world matrix (`car.h`, block 1, `kWorld`) |
 | Skinned car shapes | their vertices are a new frame mesh each frame | left out at first; then one built each frame |
-| Sky, sprites, UI, minimap | none | none |
+| Sky | its dome, moved with the camera | four textures, unlit |
+| Sprites, UI, minimap | none | none |
 
 - **Meshes.** Their buffers are already on the GPU
   (`SceneDraws::BeginPacket`). The copy adds the usages a BLAS build needs. The
@@ -128,7 +129,7 @@ main view before the post effects: walls, buildings and unlit road within about
 1%, road under the headlights within about 3%. The headlights need their mask
 texture (`plmask00`), or a wall they light is 2.5 times too bright. Left out:
 highlights, reflections, shadows and projected images, so the car's body is
-darker than drawn; blended draws, sprites and the sky aren't in the scene.
+darker than drawn; blended draws and sprites aren't in the scene.
 
 **Cost** at 30 fps, 1280x720, medians of one run each: 1.29 ms of GPU time a frame
 with `vulkan`, 1.61 with `vulkan-rt` (the structures and tables made, no rays),
@@ -319,7 +320,7 @@ source in it together. In a race this renderer skips it and lights the course it
   material (`generated_rt_course_lit.h`: 8 sets of textures, each with and without an alpha
   test), in place of the game-shaped ones in the main view (`RtScene::RayCourse`). The
   vertex color's alpha still counts. A material that reads no vertex color is drawn as before.
-- **Left as they were:** the sky and anything else not drawn with the camera's pass block,
+- **Left as they were:** the sky as drawn and anything else not drawn with the camera's pass block,
   light blended over the course, the minimap, and the other passes (the rear-view camera's
   picture and the paint's reflection map still have the baked light).
 - **Lamps:** all the light files' (7,348 on the loaded course, one a place), the ones
@@ -330,15 +331,38 @@ source in it together. In a race this renderer skips it and lights the course it
 - **Shadows:** a ray a lamp against the course and the cars, four within 14 m of a car. The
   pass of step 3 then only adds the headlights and the neon: it darkens nothing.
 - **In reflections** and the wing mirrors the course is lit the same way.
-- **Dark now:** signs, billboards and what's above the lamps, as nothing else lights them yet.
+- **Dark now:** what's above the lamps with no sign near, as nothing else lights it yet.
   `--rt_baked_light` (percent, 0) keeps some of the vertices' light.
 - **The game's bloom** is off with this renderer (`--rt_bloom`): it was made for the baked
   light and washed the lit road out.
 
+## Step 8: the signs as lights, and the buildings' glass
+
+**Signs and billboards** (`--rt_signs`, on; `--rt_sign_brightness`):
+
+- **Which:** the game marks them. Most of the course's vertices are 0.2 to 0.5 bright, but a
+  sign's are all pure white, so its picture shows as it is. `RtScene::KeepWhite` keeps a course mesh's
+  white vertices, and `FindSigns` takes the flat, upright pieces of 0.5 to 600 square meters. About
+  480 near the camera in the race checked: ad boards, road signs and rooftop billboards.
+- **Shown** at their picture's own brightness, not lit by anything (`shines`, `scene.glsl`).
+- **Their light** is their picture's color there, so a yellow board lights yellow (`sign_part`):
+  4 parts with a ray each up close, one from far away, only in front of the board, with
+  the lamps' grid for which reach a pixel. Faint contributions are skipped: with them it ran at 9
+  fps. `kSignStrength` (4, by eye) is over what the picture's brightness on screen would give.
+- **On** the road, walls, buildings and cars, and in what reflections show.
+- **Not the game's bloom test** (the user's idea) by itself: a pale wall under a lamp passes it too.
+  Lit windows aren't lights yet; the game leaves them unshaded in their materials.
+
+**The buildings' glass** (`ENV` in `course_lit.frag`) reflects what a ray hits, lit by the
+lamps and signs, in place of the game's fixed picture of a street.
+
+**The sky** is in the rays' scene for it: one dome (`IsSky`: drawn without a depth test by a camera
+that turns but stays at 0), placed at the camera each frame. The cars' paint and the wing mirrors
+stop at `--rt_distance` and still use the game's pictures past it.
+
 ## Later steps
 
-- **Signs and lit boards as lights:** found by their bright vertex color, kept bright, and
-  made lights for the cars and the course. Then the light from all around (the sky, the city).
+- **The light from all around** (the sky, the city), so nothing is pure black; lit windows as lights.
 - Glowing shapes for the lamps in reflections were dropped (the user's call): the lamps'
   highlights take their place.
 
@@ -418,6 +442,7 @@ Each step ends with a build, an attract race and a commit.
 | I (done) | The cars' headlights, tail and brake lights traced | they light the road and the other cars |
 | K (built) | The wing mirrors' glass traced | the user likes how they look |
 | L (built) | The street lamps light the course, its baked light skipped | the user likes how it looks |
+| M (built) | The signs as lights, the buildings' glass and the sky in the rays' scene | the user likes how it looks |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

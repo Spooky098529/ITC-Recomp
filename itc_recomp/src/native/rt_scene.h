@@ -108,6 +108,7 @@ class RtScene {
   };
   struct Mesh {
     bool course = false;
+    bool sky = false;              // a dome around the camera, in a space of its own
     std::map<Range, Material> ranges;  // a geometry each, in this order
     bool wanted = false;           // its ranges changed since it was made
     uint64_t changed = 0;          // the frame they last did
@@ -155,6 +156,7 @@ class RtScene {
   // A lights block's lights in the frame's table, their first slot.
   uint32_t AddLights(uint32_t block, bool car);
   void AddRange(uint32_t mesh, bool course, const draws::Draw& draw);
+  bool IsSky(const draws::Draw& draw) const;
   // The block 0 most of the frame's course draws in the main view took: the
   // camera's (others are models drawn in a space of their own).
   uint32_t Camera() const;

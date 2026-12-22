@@ -111,7 +111,8 @@ struct Geometry {
   float offsets01[4], offsets23[4];
 };
 static_assert(sizeof(Geometry) == 160);
-constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8, kGlowing = 16;  // flags
+constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8, kGlowing = 16,
+                   kSky = 32;  // flags
 constexpr uint32_t kMaskStage = 11;  // the lights' mask, plmask00 (course.h, TexturesOf)
 constexpr uint32_t kGlowStage = 10;  // the lighting projector's image (the neon), prjtx1
 constexpr uint32_t kPointColors = 47, kPointHighlights = 55;  // PntLightColor, PntLightSpecularColor (PS c)
@@ -455,6 +456,17 @@ void RtScene::AddRange(uint32_t id, bool course, const draws::Draw& d) {
   }
 }
 
+bool RtScene::IsSky(const draws::Draw& d) const {
+  // Drawn behind everything, with a camera that turns but stays at 0.
+  const auto pass = blocks_.find(d.blocks[0]);
+  if (d.state.z_enable || pass == blocks_.end() ||
+      pass->second.size() < 4 * draws::course::pass::kSlots) {
+    return false;
+  }
+  const float* last = pass->second.data() + 4 * (draws::course::pass::kViewProjection + 3);
+  return std::abs(last[0]) < 0.01f && std::abs(last[1]) < 0.01f && std::abs(last[3]) < 0.01f;
+}
+
 void RtScene::CourseDrawn(const draws::Draw& d) {
   // See-through materials and what isn't a list of triangles are left out.
   if (d.program != draws::Program::kCourse || d.course.kind == draws::course::Kind::kFog ||
@@ -485,6 +497,11 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
   for (const CourseDraw& d : course_draws_) {
     if (d.pass_block == camera) {
       AddRange(d.draw.mesh, true, d.draw);
+    } else if (IsSky(d.draw)) {
+      AddRange(d.draw.mesh, true, d.draw);
+      if (const auto sky = meshes_.find(d.draw.mesh); sky != meshes_.end()) {
+        sky->second.sky = true;
+      }
     }
   }
   course_draws_.clear();
@@ -793,7 +810,7 @@ void RtScene::IndicesChanged(uint32_t mesh, uint32_t offset, const uint8_t* byte
 void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
   mesh.signs.clear();
   const auto kept = white_.find(id);
-  if (!mesh.course || kept == white_.end()) {
+  if (!mesh.course || mesh.sky || kept == white_.end()) {
     return;
   }
   using Vec = std::array<float, 3>;
@@ -1255,7 +1272,7 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
       g.flags |= kIndicesOdd;  // read as 32-bit words
       g.indices -= 2;
     }
-    g.flags |= (mesh.course ? 0 : kCar) | (b.index_32bit ? kIndex32 : 0);
+    g.flags |= (mesh.course ? 0 : kCar) | (mesh.sky ? kSky : 0) | (b.index_32bit ? kIndex32 : 0);
     g.base_vertex = range.base;
     const auto found = blocks_.find(d.blocks[3]);
     static const BlockBytes kNone;
@@ -1383,7 +1400,14 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
     }
   };
   for (const auto& [id, mesh] : meshes_) {
-    if (mesh.course) {
+    if (mesh.sky) {
+      const auto pass = blocks_.find(camera_);
+      if (pass != blocks_.end() && pass->second.size() >= 4 * draws::course::pass::kSlots) {
+        const float* eye = pass->second.data() + 4 * draws::course::pass::kEye;
+        const float world[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, eye[0], eye[1], eye[2], 1};
+        place(id, mesh, world, 0, kCourseMask);
+      }
+    } else if (mesh.course) {
       place(id, mesh, nullptr, 0, kCourseMask);
     }
   }

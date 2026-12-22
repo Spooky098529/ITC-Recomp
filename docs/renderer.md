@@ -495,7 +495,8 @@ ships `off`):
   headlights in place of every car's own lights, or those brighter or dimmer ([ray-tracing.md](ray-tracing.md)).
 - `--rt_course_lamps=false`, `--rt_baked_light=<percent>` (`vulkan-rt`): the course with its
   baked light instead of the traced street lamps', or with some of it kept (0);
-  `--rt_bloom=true`: the game's bloom back.
+  `--rt_bloom=true`: the game's bloom back; `--rt_signs=false`,
+  `--rt_sign_brightness=<percent>`: the signs' light off, or brighter or dimmer.
 - `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
   reflections off, or how far their rays go.
 - `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each

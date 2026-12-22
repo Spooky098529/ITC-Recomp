@@ -24,7 +24,7 @@ struct Geometry {
   vec4 offsets01, offsets23;  // (kMasked: offsets23.x the lights' mask, in `images`;
                               // kGlowing: offsets23.y the cars' neon and lamps' image)
 };
-const uint kCar = 1u, kIndex32 = 2u, kIndicesOdd = 4u, kMasked = 8u, kGlowing = 16u;  // Geometry::flags
+const uint kCar = 1u, kIndex32 = 2u, kIndicesOdd = 4u, kMasked = 8u, kGlowing = 16u, kSky = 32u;  // Geometry::flags
 // A course variant's bits (draws/course.h).
 const uint kTwoTextures = 1u, kDetailBlend = 2u, kShadeBase = 4u, kShadeDetail = 8u,
            kShadeResult = 16u, kVertexAlpha = 32u, kColor = 64u, kPointLit = 1u << 16;
@@ -590,6 +590,11 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   }
   if ((g.flags & kGlowing) != 0u) {
     hit.added += glow(g.lights, int(g.offsets23.y), position, normal);
+  }
+  if ((g.flags & kSky) != 0u) {
+    hit.color = course_color(has, s, shade);
+    hit.surface = vec3(0.0);
+    return hit;
   }
   if (course_traced()) {
     // Lit by lamps_on, by whoever asked: here only what takes no light, and

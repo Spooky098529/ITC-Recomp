@@ -51,7 +51,7 @@ layout(location = 4) in vec4 v_color;
 layout(location = 5) flat in uvec2 v_layers;
 layout(location = 0) out vec4 out_color;
 
-const float kGlassReach = 400.0;  // the buildings' glass's reflections
+const float kGlassReach = 20000.0;  // the buildings' glass's reflections
 const float kNearCar = 14.0;  // soft shadows this near one
 
 void main() {
@@ -108,20 +108,19 @@ void main() {
   vec3 color = course_color(variant, s, shade);
 #ifdef ENV
   vec3 reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
-  // What's really there, in place of the game's picture of a street; with nothing
-  // hit, the picture at its blurriest, for the sky's color.
+  // What's really there, the sky too, in place of the game's picture of a street.
   float strength = material_slots[2].y * (1.0 - s.detail.a);
   if (strength > 1.0 / 255.0 && !gl_HelperInvocation) {
     float width = length(dFdx(v_world)) + length(dFdy(v_world));
     float spread = min(max(length(dFdx(reflection)), length(dFdy(reflection))), 0.5);
     vec3 from = v_world + face * 0.02;
     Hit hit = trace(from, normalize(reflection), 0.02, kGlassReach, 0xFFu, width, spread);
-    vec3 seen = textureLod(samplerCube(environment, environment_sampler), vec3(0.0, 1.0, 0.0), 16.0).rgb;
-    if (hit.there) {
+    vec3 seen = hit.color;
+    if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
       vec3 at = from + normalize(reflection) * hit.distance + hit.normal * 0.02;
       vec3 light = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
       if (hit.distance < 60.0) light += car_lights_on(at, hit.normal, 0.0);
-      seen = mix(hit.color + hit.surface * light, seen, smoothstep(0.75 * kGlassReach, kGlassReach, hit.distance));
+      seen += hit.surface * light;
     }
     color += seen * strength;
   }
