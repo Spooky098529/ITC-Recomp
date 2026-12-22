@@ -22,6 +22,9 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
       continue;
     }
 #if defined(_WIN32)
+    if (FfShaders()) {
+      return false;  // no shadows (--light_shadows) and no motion blur there
+    }
     FillShaders(p, ShaderModel3() ? d3d9::scene_shadows::kHlsl : scene_shadows::kHlsl, program);
 #else
     FillShaders(p, nullptr, program);

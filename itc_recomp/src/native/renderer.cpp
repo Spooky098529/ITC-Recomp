@@ -24,6 +24,7 @@
 #include "gpu/d3d11/submit_thread.h"
 #endif
 #include "gpu/d3d9/backend.h"
+#include "gpu/dx9_ff/backend.h"
 #include "native/scene_programs.h"
 #endif
 
@@ -134,7 +135,9 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "compared between builds)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
                 "The graphics API: vulkan, d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
-                "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md)");
+                "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md) or "
+                "dx9_ff (Windows only, an experiment for DirectX 8 class GPUs, without most "
+                "effects; docs/dx9-ff-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
                "Window width in pixels (in fullscreen, the drawing width); 0: 1280, or "
                "from height at 16:9");
@@ -463,6 +466,12 @@ bool Renderer::Init() {
     scene_programs::SetShaderModel3(true);
     options.eight_shadow_taps = EightShadowTaps();
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
+  } else if (api == "dx9_ff") {
+    gpu::dx9_ff::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.vsync = ITC_FLAG(vsync);
+    scene_programs::SetFfShaders(true);
+    backend_ = std::make_unique<gpu::dx9_ff::Backend>(options);
   }
 #endif
 #if defined(ITC_WIN_X86)

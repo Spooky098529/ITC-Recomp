@@ -46,7 +46,7 @@ bool TextureLayers_Merging() {
 #if defined(ITC_WIN_X86)
   return false;  // the 32-bit build has only Direct3D 9
 #elif defined(_WIN32)
-  static const bool merging = ITC_FLAG(renderer) != "d3d9";
+  static const bool merging = ITC_FLAG(renderer) != "d3d9" && ITC_FLAG(renderer) != "dx9_ff";
   return merging;
 #else
   return true;

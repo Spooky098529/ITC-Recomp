@@ -262,6 +262,13 @@ ITC_FLAG_BOOL(first_time_launch, false, "UI",
 
 ITC_FLAG_DECLARE(bool, delta_time);
 ITC_FLAG_DECLARE(int32_t, max_fps);
+ITC_FLAG_DECLARE(std::string, renderer);
+ITC_FLAG_DECLARE(bool, hdr);
+ITC_FLAG_DECLARE(bool, motion_blur);
+ITC_FLAG_DECLARE(bool, car_reflections);
+ITC_FLAG_DECLARE(bool, hud_mirror);
+ITC_FLAG_DECLARE(bool, light_shadows);
+ITC_FLAG_DECLARE(std::string, scene_post_draws_skip);
 
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
@@ -285,6 +292,15 @@ int main(int argc, char* argv[]) {
   // (docs/less-threads.md, item 1).
   if (!ITC_FLAG(delta_time)) {
     ITC_FLAG(max_fps) = 30;
+  }
+  // What the renderer for DirectX 8 class GPUs doesn't draw
+  // (docs/dx9-ff-backend.md), whatever itc.toml says.
+  if (ITC_FLAG(renderer) == "dx9_ff") {
+    ITC_FLAG(hdr) = ITC_FLAG(motion_blur) = false;
+    ITC_FLAG(car_reflections) = ITC_FLAG(hud_mirror) = ITC_FLAG(light_shadows) = false;
+    // All but the textured rectangles (draws/post/post.h's kinds): the glow,
+    // the blurs and the color filter.
+    ITC_FLAG(scene_post_draws_skip) = "1,3,4,5,6,7,8,9,10,11";
   }
   const app::Paths paths = app::ResolvePaths(exe_dir);
   app::SetUpLogging(exe_dir, paths, others);

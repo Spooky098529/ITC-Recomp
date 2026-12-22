@@ -1105,6 +1105,8 @@ endif()
 if(WIN32)
     # The Direct3D 9 backend, an experiment (docs/d3d9-backend.md).
     list(APPEND ITC_SOURCES src/gpu/d3d9/backend.cpp)
+    # And its cut-down copy for DirectX 8 class GPUs (docs/dx9-ff-backend.md).
+    list(APPEND ITC_SOURCES src/gpu/dx9_ff/backend.cpp)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})

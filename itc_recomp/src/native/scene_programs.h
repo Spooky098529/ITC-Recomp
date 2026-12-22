@@ -18,6 +18,10 @@ namespace native::scene_programs {
 // before any shader is made). Only one backend runs at a time.
 void SetShaderModel3(bool on);
 bool ShaderModel3();
+// The same for the dx9_ff backend's (src/native/dx9_ff_shaders/,
+// docs/dx9-ff-backend.md): then ShaderDesc::hlsl is a shader's name.
+void SetFfShaders(bool on);
+bool FfShaders();
 
 // The program's two shaders for Backend::CreateShader: the vertex input
 // (two bindings, draws::course::vertex's regions: kBaseStride and
@@ -96,6 +100,22 @@ void FillShaders(const GeneratedProgram& p, const char* const* hlsl, FamilyProgr
   }
   program.name = p.name;
 }
+
+#if defined(_WIN32)
+// The dx9_ff shaders' names by a program's variant (ff_bytecode.h's `table`)
+// into its descriptions; false: that renderer doesn't draw it.
+template <class Table>
+bool FillFfShaders(const Table& table, uint32_t key, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps) {
+  for (const auto& p : table) {
+    if (p.key == key) {
+      vs.hlsl = p.vertex;
+      ps.hlsl = p.pixel;
+      return true;
+    }
+  }
+  return false;
+}
+#endif
 
 // The family's Describe (false for kTest, kCourse and unknown families).
 bool DescribeFamily(draws::Program family, uint32_t variant, FamilyProgram& program);

@@ -13,6 +13,11 @@
 #include "schema/app_start_up.h"
 #include "schema/scene_target.h"
 
+ITC_FLAG_BOOL(hdr, true, "ITC",
+              "The 3D view drawn in floating point (the game's own, values above white kept "
+              "for the glow and motion blur); false: in 8-bit color, as the screen (lighter "
+              "on the GPU, the glow a little dimmer around the brightest lights)");
+
 namespace app_start_up {
 
 namespace {
@@ -27,11 +32,6 @@ void Parameters(uint32_t at, uint32_t edram) {
   Store(at + 4, 0);
   Store(at + 8, 0);
 }
-
-ITC_FLAG_BOOL(hdr, true, "ITC",
-              "The 3D view drawn in floating point (the game's own, values above white kept "
-              "for the glow and motion blur); false: in 8-bit color, as the screen (lighter "
-              "on the GPU, the glow a little dimmer around the brightest lights)");
 
 // The 3D view's color: the 360's 7e3 float format (drawn as RGBA16F), or
 // with --hdr=false 8-bit color (the game's own 8888 surfaces' format).

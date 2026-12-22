@@ -1,4 +1,4 @@
-// The Direct3D 9 backend (backend.h; docs/d3d9-backend.md).
+// The dx9_ff backend (backend.h; docs/dx9-ff-backend.md).
 
 #include "gpu/dx9_ff/backend.h"
 
@@ -11,42 +11,22 @@
 #include <fstream>
 #include <thread>
 
-#include <d3dcompiler.h>
 #include <intrin.h>
 
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
 #include "debug/slow_frames.h"
-#include "native/d3d9_shaders/sm3_blit_frag.h"
-#include "native/d3d9_shaders/sm3_bytecode.h"
-#include "native/d3d9_shaders/sm3_gamma_frag.h"
-#include "native/d3d9_shaders/sm3_id_frag.h"
-#include "native/d3d9_shaders/sm3_movie_frag.h"
-#include "native/d3d9_shaders/sm3_resolve_frag.h"
-#include "native/d3d9_shaders/sm3_resolve_vert.h"
-#include "native/d3d9_shaders/sm3_swizzle_frag.h"
+#include "native/dx9_ff_shaders/ff_bytecode.h"
 #include "native/frame_costs.h"
 
-// Test aids for the device reset (docs/d3d9-backend.md, "Device lost and
-// reset"): the window can't be resized or the device lost by hand in a test.
-ITC_FLAG_INT32(d3d9_test_reset_every_s, 0, "ITC",
-               "On D3D9, release everything in the default pool and Reset the device every "
-               "this many seconds, as after a lost device (a debugging aid; 0 off)");
-ITC_FLAG_INT32(d3d9_test_resize_every_s, 0, "ITC",
-               "On D3D9, every this many seconds, reset the back buffer to 960x540 and back to "
-               "the window's size, as a window resize does (a debugging aid; 0 off)");
-
-ITC_FLAG_BOOL(d3d9_share_textures, true, "ITC",
-              "On D3D9, textures with the same contents (known with --asset_cache) are one D3D9 "
-              "texture");
-ITC_FLAG_INT32(d3d9_unused_textures_mb, 96, "ITC",
-               "On D3D9, how much of the shared textures nothing uses now is kept, in MB");
-ITC_FLAG_BOOL(d3d9_share_meshes, true, "ITC",
-              "On D3D9, car meshes with the same contents (known with --asset_cache) share their "
-              "buffers");
-ITC_FLAG_INT32(d3d9_unused_meshes_mb, 32, "ITC",
-               "On D3D9, how much of the shared meshes nothing uses now is kept, in MB");
+// The Direct3D 9 backend's flags (gpu/d3d9/backend.cpp), for this one too.
+ITC_FLAG_DECLARE(int32_t, d3d9_test_reset_every_s);
+ITC_FLAG_DECLARE(int32_t, d3d9_test_resize_every_s);
+ITC_FLAG_DECLARE(bool, d3d9_share_textures);
+ITC_FLAG_DECLARE(int32_t, d3d9_unused_textures_mb);
+ITC_FLAG_DECLARE(bool, d3d9_share_meshes);
+ITC_FLAG_DECLARE(int32_t, d3d9_unused_meshes_mb);
 
 namespace gpu::dx9_ff {
 
@@ -54,8 +34,10 @@ namespace {
 
 constexpr D3DFORMAT kIntz = D3DFORMAT(MAKEFOURCC('I', 'N', 'T', 'Z'));
 constexpr D3DFORMAT kNullTarget = D3DFORMAT(MAKEFOURCC('N', 'U', 'L', 'L'));
-// Indices fed to the billboards (vs_3_0 has no vertex id): 0 to this - 1.
-constexpr uint32_t kCornerIndices = 64;
+// The vertex constants the shaders use (vs_1_1's 96) and the backend's own
+// among them (common.hlsl, own.hlsl), and ps_1_1's.
+constexpr UINT kVertexConstants = 96, kPixelConstants = 8;
+constexpr UINT kPositionFix = 95, kOwnHalfPixel = 92;
 
 bool IsDepth(Format format) {
   return format == Format::kD32Float || format == Format::kD32FloatS8Uint;
@@ -311,7 +293,11 @@ bool DeclType(Format format, BYTE& type) {
     case Format::kR32G32B32A32Float: case Format::kR32G32B32A32Uint:
       type = D3DDECLTYPE_FLOAT4;
       return true;
-    case Format::kR8G8B8A8Unorm: type = D3DDECLTYPE_UBYTE4N; return true;
+    case Format::kR8G8B8A8Unorm: 
+      // The bytes read as b, g, r, a (the shaders put them right): every
+      // GPU has D3DCOLOR, few of this class UBYTE4N.
+      type = D3DDECLTYPE_D3DCOLOR;
+      return true;
     case Format::kR16G16Float: type = D3DDECLTYPE_FLOAT16_2; return true;
     case Format::kR16G16B16A16Float: type = D3DDECLTYPE_FLOAT16_4; return true;
     case Format::kR16G16Unorm: type = D3DDECLTYPE_USHORT2N; return true;
@@ -321,27 +307,8 @@ bool DeclType(Format format, BYTE& type) {
   }
 }
 
-// A shader constant array's block, by its name in the SM3 HLSL (SPIRV-Cross's
-// "_<n>_" prefix left off): docs/d3d9-shaders.md's layouts. -1: none known.
-int BlockOfName(std::string_view name) {
-  static const std::pair<const char*, int> kNames[] = {
-      {"pass_slots", 0},          {"pass_block_slots", 0}, {"scene_pass", 0},
-      {"car_scene", 0},           {"screen_slots", 0},     {"frame_offset", 0},
-      {"car_object", 1},          {"object_slots", 1},     {"billboard_slots", 1},
-      {"slots", 1},               {"lights_block_slots", 2}, {"light_slots", 2},
-      {"scene_lights", 2},        {"velocity_slots", 2},   {"texture_scales", 2},
-      {"material_block_slots", 3}, {"material_slots", 3},  {"scene_material", 3},
-      {"car_material", 3},        {"material_color", 3},
-  };
-  for (const auto& [n, block] : kNames) {
-    if (name == n) {
-      return block;
-    }
-  }
-  return -1;
-}
-
-// Shader model 3 bytecode: a version token, then instructions; comments
+// Shader model 1 bytecode: a version token, then instructions and their
+// parameters (these have bit 31 set; an instruction's length isn't in it); comments
 // (0xFFFE, their length in tokens above it) can come before them, one of them
 // the constant table (CTAB), which names the registers the shader reads.
 template <typename Visit>  // visit(opcode, its tokens, their count)
@@ -357,7 +324,17 @@ void ForEachInstruction(const std::vector<uint8_t>& code, const Visit& visit) {
     if (opcode == 0xFFFF) {
       return;  // the end
     }
-    const size_t length = opcode == 0xFFFE ? (t >> 16) & 0x7FFF : (t >> 24) & 0xF;
+    size_t length = 0;
+    if (opcode == 0xFFFE) {
+      length = (t >> 16) & 0x7FFF;
+    } else if (opcode == 81) {  // def: a register and four floats
+      length = 5;
+    } else {
+      while (at + 1 + length < count && (token(at + 1 + length) >> 31) &&
+             token(at + 1 + length) != 0x0000FFFF) {
+        length++;
+      }
+    }
     if (at + 1 + length > count) {
       return;
     }
@@ -419,11 +396,13 @@ std::vector<uint32_t> TexcoordInputs(const std::vector<uint8_t>& code) {
   return out;
 }
 
-// The SM3 HLSL's first line, for logs.
-std::string FirstLine(const char* hlsl) {
-  const char* end = std::strchr(hlsl, '\n');
-  std::string line(hlsl, end ? size_t(end - hlsl) : std::strlen(hlsl));
-  return line.size() > 80 ? line.substr(0, 80) : line;
+const native::dx9_ff::Shader* FindShader(const char* name) {
+  for (const native::dx9_ff::Shader& s : native::dx9_ff::kShaders) {
+    if (std::strcmp(s.name, name) == 0) {
+      return &s;
+    }
+  }
+  return nullptr;
 }
 
 }  // namespace
@@ -441,7 +420,7 @@ Backend::~Backend() = default;
 
 void Backend::WarnOnce(const std::string& message) {
   if (warned_.insert(message).second) {
-    ITC_LOG_WARN("D3D9: {}", message);
+    ITC_LOG_WARN("DX9 FF: {}", message);
   }
 }
 
@@ -452,39 +431,13 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   hwnd_ = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(window),
                                                    SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
   if (!hwnd_) {
-    return "D3D9: the window has no HWND";
+    return "DX9 FF: the window has no HWND";
   }
   window_thread_ = GetCurrentThreadId();
   if (!CreateDevice(hwnd_)) {
-    return init_error_.empty() ? "D3D9: couldn't create the device" : init_error_;
+    return init_error_.empty() ? "DX9 FF: couldn't create the device" : init_error_;
   }
   return {};
-}
-
-// The HLSL compiler, loaded only for a shader the embedded set
-// (sm3_bytecode.h) lacks: one edited since tools/d3d9_bytecode.py last ran.
-bool Backend::LoadCompiler() {
-  if (compile_) {
-    return true;
-  }
-  if (compiler_missing_) {
-    return false;
-  }
-#if defined(ITC_WIN_X86)
-  // Windows XP: d3dcompiler_47 doesn't run there; the DirectX End-User
-  // Runtime's (June 2010) d3dcompiler_43 compiles shader model 3 the same.
-  const char* name = "d3dcompiler_43.dll";
-#else
-  const char* name = "d3dcompiler_47.dll";
-#endif
-  HMODULE compiler = LoadLibraryA(name);
-  compile_ = compiler ? reinterpret_cast<void*>(GetProcAddress(compiler, "D3DCompile")) : nullptr;
-  if (!compile_) {
-    compiler_missing_ = true;
-    ITC_LOG_ERROR("D3D9: {} (D3DCompile) not found, for a shader not in the embedded set", name);
-    return false;
-  }
-  return true;
 }
 
 bool Backend::TakeDisplayMode(uint32_t width, uint32_t height, uint32_t refresh_numerator,
@@ -506,7 +459,7 @@ bool Backend::PresentExclusive(HWND hwnd) {
   }
   if (MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) !=
       d3d_->GetAdapterMonitor(D3DADAPTER_DEFAULT)) {
-    ITC_LOG_WARN("D3D9: the window isn't on the primary screen: borderless, not exclusive");
+    ITC_LOG_WARN("DX9 FF: the window isn't on the primary screen: borderless, not exclusive");
     return false;
   }
   // D3D9 takes only the modes it lists, their rates whole (59.94 Hz may be
@@ -527,7 +480,7 @@ bool Backend::PresentExclusive(HWND hwnd) {
     }
   }
   if (!found) {
-    ITC_LOG_WARN("D3D9: no display mode {}x{}: borderless, not exclusive", exclusive_mode_.Width,
+    ITC_LOG_WARN("DX9 FF: no display mode {}x{}: borderless, not exclusive", exclusive_mode_.Width,
                  exclusive_mode_.Height);
     return false;
   }
@@ -542,23 +495,24 @@ bool Backend::PresentExclusive(HWND hwnd) {
 bool Backend::CreateDevice(HWND hwnd) {
   d3d_.Attach(Direct3DCreate9(D3D_SDK_VERSION));
   if (!d3d_) {
-    init_error_ = "D3D9: Direct3DCreate9 failed (no Direct3D 9 runtime)";
+    init_error_ = "DX9 FF: Direct3DCreate9 failed (no Direct3D 9 runtime)";
     return false;
   }
   if (FAILED(d3d_->GetDeviceCaps(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, &caps_))) {
-    init_error_ = "D3D9: no hardware device (GetDeviceCaps failed)";
+    init_error_ = "DX9 FF: no hardware device (GetDeviceCaps failed)";
     return false;
   }
-  if (caps_.VertexShaderVersion < D3DVS_VERSION(3, 0) ||
-      caps_.PixelShaderVersion < D3DPS_VERSION(3, 0)) {
-    init_error_ = std::format(
-        "D3D9: the GPU has vertex shaders {}.{} and pixel shaders {}.{}; shader model 3.0 is "
-        "needed",
-        D3DSHADER_VERSION_MAJOR(caps_.VertexShaderVersion),
-        D3DSHADER_VERSION_MINOR(caps_.VertexShaderVersion),
-        D3DSHADER_VERSION_MAJOR(caps_.PixelShaderVersion),
-        D3DSHADER_VERSION_MINOR(caps_.PixelShaderVersion));
+  if (caps_.PixelShaderVersion < D3DPS_VERSION(1, 1)) {
+    init_error_ = std::format("DX9 FF: the GPU has pixel shaders {}.{}; 1.1 is needed",
+                              D3DSHADER_VERSION_MAJOR(caps_.PixelShaderVersion),
+                              D3DSHADER_VERSION_MINOR(caps_.PixelShaderVersion));
     return false;
+  }
+  // Without vertex shaders in the GPU (some of this class) they run on the CPU.
+  const bool hardware_vertices = caps_.VertexShaderVersion >= D3DVS_VERSION(1, 1) &&
+                                 (caps_.DevCaps & D3DDEVCAPS_HWTRANSFORMANDLIGHT);
+  if (!hardware_vertices) {
+    ITC_LOG_WARN("DX9 FF: no vertex shaders in the GPU: run on the CPU");
   }
   D3DDISPLAYMODE mode{};
   if (SUCCEEDED(d3d_->GetAdapterDisplayMode(D3DADAPTER_DEFAULT, &mode))) {
@@ -580,7 +534,9 @@ bool Backend::CreateDevice(HWND hwnd) {
   // FPU_PRESERVE: D3D9 would otherwise set the x87 unit to single precision.
   const auto create = [&] {
     return d3d_->CreateDevice(D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
-                              D3DCREATE_HARDWARE_VERTEXPROCESSING | D3DCREATE_FPU_PRESERVE,
+                              (hardware_vertices ? D3DCREATE_HARDWARE_VERTEXPROCESSING
+                                                 : D3DCREATE_SOFTWARE_VERTEXPROCESSING) |
+                                  D3DCREATE_FPU_PRESERVE,
                               &present_, &device_);
   };
   HRESULT hr = E_FAIL;
@@ -588,11 +544,11 @@ bool Backend::CreateDevice(HWND hwnd) {
     hr = create();
     if (SUCCEEDED(hr)) {
       adapter_format_ = exclusive_mode_.Format;
-      ITC_LOG_INFO("D3D9: exclusive fullscreen: {}x{} at {} Hz{}", present_.BackBufferWidth,
+      ITC_LOG_INFO("DX9 FF: exclusive fullscreen: {}x{} at {} Hz{}", present_.BackBufferWidth,
                    present_.BackBufferHeight, present_.FullScreen_RefreshRateInHz,
                    options_.vsync ? ", vsync" : "");
     } else {
-      ITC_LOG_WARN("D3D9: exclusive fullscreen refused: {:08X}; borderless instead",
+      ITC_LOG_WARN("DX9 FF: exclusive fullscreen refused: {:08X}; borderless instead",
                    uint32_t(hr));
       device_.Reset();
     }
@@ -602,13 +558,13 @@ bool Backend::CreateDevice(HWND hwnd) {
     hr = create();
   }
   if (FAILED(hr)) {
-    init_error_ = std::format("D3D9: CreateDevice: {:08X}", uint32_t(hr));
+    init_error_ = std::format("DX9 FF: CreateDevice: {:08X}", uint32_t(hr));
     return false;
   }
   output_size_ = {present_.BackBufferWidth, present_.BackBufferHeight};
   shared_output_size_ = output_size_;
   if (FAILED(device_->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back_buffer_))) {
-    init_error_ = "D3D9: no back buffer";
+    init_error_ = "DX9 FF: no back buffer";
     return false;
   }
   LogCaps();
@@ -642,8 +598,6 @@ void Backend::LogCaps() {
                                         D3DUSAGE_RENDERTARGET, D3DRTYPE_SURFACE, kNullTarget))) {
     null_format_ = kNullTarget;
   }
-  ubyte4_ = caps_.DeclTypes & D3DDTCAPS_UBYTE4;
-  ubyte4n_ = caps_.DeclTypes & D3DDTCAPS_UBYTE4N;
   float16_ = (caps_.DeclTypes & D3DDTCAPS_FLOAT16_2) && (caps_.DeclTypes & D3DDTCAPS_FLOAT16_4);
   std::string missing;
   auto lack = [&](bool has, const char* what) {
@@ -652,9 +606,6 @@ void Backend::LogCaps() {
       missing += what;
     }
   };
-  lack(intz_, "INTZ depth textures (shadows and depth resolves read nothing)");
-  lack(ubyte4_, "UBYTE4 attributes (the cars' part index)");
-  lack(ubyte4n_, "UBYTE4N attributes (vertex colors)");
   lack(float16_, "half-float attributes");
   lack(caps_.DevCaps2 & D3DDEVCAPS2_STREAMOFFSET, "stream offsets");
   lack(caps_.MaxVertexIndex > 0xFFFF, "32-bit indices");
@@ -666,15 +617,9 @@ void Backend::LogCaps() {
   lack(caps_.TextureAddressCaps & D3DPTADDRESSCAPS_BORDER, "border addressing");
   lack(caps_.RasterCaps & D3DPRASTERCAPS_SCISSORTEST, "scissor tests");
   lack(caps_.RasterCaps & D3DPRASTERCAPS_DEPTHBIAS, "depth bias");
-  lack(Support(D3DFMT_A16B16G16R16F).target, "RGBA16F targets");
-  lack(Support(D3DFMT_A16B16G16R16F).filter, "RGBA16F filtering");
-  lack(Support(D3DFMT_R32F).target, "R32F targets (the draw id pass)");
-  lack(Support(D3DFMT_R32F).texture, "R32F textures (the gamma table)");
-  lack(Support(D3DFMT_G16R16F).target, "RG16F targets (kept as RGBA16F)");
-  lack(Support(D3DFMT_R16F).target, "R16F targets (kept wider)");
-  lack(Support(D3DFMT_A2B10G10R10).target, "A2B10G10R10 targets (kept as RGBA16F)");
   lack(Support(D3DFMT_DXT1).texture && Support(D3DFMT_DXT5).texture, "DXT textures");
-  ITC_LOG_INFO("D3D9: {} (vendor {:04X}, device {:04X}, driver {}.{}.{}.{}), vs {}.{} ps {}.{}, "
+  lack(!(caps_.TextureCaps & D3DPTEXTURECAPS_POW2), "textures of any size without conditions");
+  ITC_LOG_INFO("DX9 FF: {} (vendor {:04X}, device {:04X}, driver {}.{}.{}.{}), vs {}.{} ps {}.{}, "
                "{}x{} textures at most, {} vertex constants, anisotropy {}x, depth targets {}, "
                "depth-only passes target {}",
                id.Description, id.VendorId, id.DeviceId, HIWORD(id.DriverVersion.HighPart),
@@ -687,9 +632,9 @@ void Backend::LogCaps() {
                intz_ ? "INTZ (sampled)" : "D24S8 (not sampled)",
                null_format_ == kNullTarget ? "NULL" : "X8R8G8B8");
   if (!missing.empty()) {
-    ITC_LOG_WARN("D3D9: the GPU lacks: {}", missing);
+    ITC_LOG_WARN("DX9 FF: the GPU lacks: {}", missing);
   }
-  ITC_LOG_INFO("D3D9: no texture arrays: arrays have one layer, so materials sharing no "
+  ITC_LOG_INFO("DX9 FF: no texture arrays: arrays have one layer, so materials sharing no "
                "texture draw alone; MSAA at most {}x in RGBA8, {}x in RGBA16F (HDR), {}x in "
                "depth",
                SamplesOf(D3DFMT_A8R8G8B8, 8), SamplesOf(D3DFMT_A16B16G16R16F, 8),
@@ -706,153 +651,44 @@ bool Backend::Init() {
   return CreateOwnResources();
 }
 
-void Backend::OpenDiskCache(const std::filesystem::path& directory) {
-  cache_directory_ = directory / "d3d9_shaders";
-  std::error_code error;
-  std::filesystem::create_directories(cache_directory_, error);
-}
+void Backend::OpenDiskCache(const std::filesystem::path&) {}  // nothing is compiled
 
-constexpr UINT kCompileFlags = D3DCOMPILE_OPTIMIZATION_LEVEL3;
-
-namespace {
-
-// tools/d3d9_bytecode.py's key for a shader's HLSL (FNV-1a, 64 bits).
-uint64_t SourceHash(const char* text) {
-  uint64_t value = 0xCBF29CE484222325ull;
-  for (const char* c = text; *c; ++c) {
-    value = (value ^ uint8_t(*c)) * 0x100000001B3ull;
-  }
-  return value;
-}
-
-}  // namespace
-
-// The shaders' bytecode: from the embedded set (sm3_bytecode.h), else
-// compiled once and kept in memory and on disk by its hash.
-std::vector<uint8_t> Backend::Compile(const char* hlsl, const char* profile, bool* compiled) {
-  std::lock_guard lock(compile_mutex_);
-  const uint64_t source_hash = SourceHash(hlsl);
-  const bool pixel = profile[0] == 'p';
-  for (const native::d3d9::Sm3Bytecode& entry : native::d3d9::kSm3Bytecode) {
-    if (entry.source_hash == source_hash && entry.pixel == pixel) {
-      const uint8_t* bytes = reinterpret_cast<const uint8_t*>(entry.tokens);
-      return std::vector<uint8_t>(bytes, bytes + entry.token_count * 4);
-    }
-  }
-  uint64_t key = base::Hash64(hlsl, std::strlen(hlsl));
-  key = base::Hash64(profile, std::strlen(profile), key);
-  const UINT flags = kCompileFlags;
-  key = base::Hash64(&flags, sizeof(flags), key);
-  if (auto found = compiled_.find(key); found != compiled_.end()) {
-    return found->second;
-  }
-  ITC_LOG_WARN("D3D9: a {} shader not in the embedded set (sm3_bytecode.h is stale: run "
-               "tools/d3d9_bytecode.py), from the disk cache or compiled: {}",
-               profile, FirstLine(hlsl));
-  std::filesystem::path file;
-  if (!cache_directory_.empty()) {
-    file = cache_directory_ / std::format("{:016X}.bin", key);
-    std::ifstream in(file, std::ios::binary);
-    if (in) {
-      std::vector<uint8_t> code((std::istreambuf_iterator<char>(in)),
-                                std::istreambuf_iterator<char>());
-      if (!code.empty()) {
-        return compiled_[key] = std::move(code);
-      }
-    }
-  }
-  if (compiled) {
-    *compiled = true;
-  }
-  if (!LoadCompiler()) {
-    return {};
-  }
-  using CompileFn = HRESULT(WINAPI*)(LPCVOID, SIZE_T, LPCSTR, const D3D_SHADER_MACRO*,
-                                     ID3DInclude*, LPCSTR, LPCSTR, UINT, UINT, ID3DBlob**,
-                                     ID3DBlob**);
-  ComPtr<ID3DBlob> code, errors;
-  HRESULT hr = reinterpret_cast<CompileFn>(compile_)(hlsl, std::strlen(hlsl), nullptr, nullptr,
-                                                     nullptr, "main", profile, kCompileFlags, 0,
-                                                     &code, &errors);
+bool Backend::MakePixelShader(const char* name, ComPtr<IDirect3DPixelShader9>& out) {
+  const native::dx9_ff::Shader* s = FindShader(name);
+  const HRESULT hr =
+      s ? device_->CreatePixelShader(reinterpret_cast<const DWORD*>(s->tokens), &out) : E_FAIL;
   if (FAILED(hr)) {
-    ITC_LOG_ERROR("D3D9: a {} shader didn't compile ({}): {}", profile, FirstLine(hlsl),
-                  errors ? static_cast<const char*>(errors->GetBufferPointer()) : "");
-    return {};
+    ITC_LOG_ERROR("DX9 FF: the pixel shader {} couldn't be made: {:08X}", name, uint32_t(hr));
   }
-  const uint8_t* bytes = static_cast<const uint8_t*>(code->GetBufferPointer());
-  std::vector<uint8_t> result(bytes, bytes + code->GetBufferSize());
-  if (!file.empty()) {
-    std::ofstream out(file, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(result.data()), std::streamsize(result.size()));
-  }
-  return compiled_[key] = std::move(result);
+  return SUCCEEDED(hr);
 }
-
-bool Backend::MakePixelShader(const char* hlsl, ComPtr<IDirect3DPixelShader9>& out) {
-  std::vector<uint8_t> code = Compile(hlsl, "ps_3_0");
-  return !code.empty() &&
-         SUCCEEDED(device_->CreatePixelShader(reinterpret_cast<const DWORD*>(code.data()), &out));
-}
-
-// A part of a target cleared by a draw (a value D3DCOLOR can't hold).
-constexpr char kClearHlsl[] = R"hlsl(float4 color : register(c0);
-float4 main() : COLOR0 { return color; }
-)hlsl";
 
 bool Backend::CreateOwnResources() {
-  std::vector<uint8_t> code = Compile(native::d3d9::k_sm3_resolve_vert, "vs_3_0");
-  if (code.empty() || FAILED(device_->CreateVertexShader(
-                          reinterpret_cast<const DWORD*>(code.data()), &fullscreen_vertex_))) {
-    ITC_LOG_ERROR("D3D9: the full-screen vertex shader couldn't be made");
+  const native::dx9_ff::Shader* vertex = FindShader("own_fullscreen");
+  if (!vertex || FAILED(device_->CreateVertexShader(reinterpret_cast<const DWORD*>(vertex->tokens),
+                                                    &fullscreen_vertex_))) {
+    ITC_LOG_ERROR("DX9 FF: the full-screen vertex shader couldn't be made");
     return false;
   }
-  if (!MakePixelShader(native::d3d9::k_sm3_resolve_frag, resolve_.pixel) ||
-      !MakePixelShader(native::d3d9::k_sm3_movie_frag, movie_.pixel) ||
-      !MakePixelShader(native::d3d9::k_sm3_blit_frag, blit_.pixel) ||
-      !MakePixelShader(native::d3d9::k_sm3_swizzle_frag, swizzle_.pixel) ||
-      !MakePixelShader(native::d3d9::k_sm3_gamma_frag, gamma_.pixel) ||
-      !MakePixelShader(native::d3d9::k_sm3_id_frag, id_pixel_) ||
-      !MakePixelShader(kClearHlsl, clear_.pixel)) {
-    ITC_LOG_ERROR("D3D9: the backend's own shaders couldn't be made");
+  if (!MakePixelShader("own_copy", copy_) || !MakePixelShader("own_matrix", matrix_) ||
+      !MakePixelShader("own_channel", channel_) ||
+      !MakePixelShader("own_from_alpha", from_alpha_) || !MakePixelShader("own_movie", movie_) ||
+      !MakePixelShader("own_clear", clear_)) {
     return false;
   }
-  // The full-screen triangle's indices and the billboards' corners: floats
-  // 0, 1, 2... (vs_3_0 has no vertex id).
+  // The full-screen triangle's corners, 0-1 over the target.
   const D3DVERTEXELEMENT9 elements[] = {
-      {0, 0, D3DDECLTYPE_FLOAT1, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0}, D3DDECL_END()};
-  if (FAILED(device_->CreateVertexDeclaration(elements, &fullscreen_declaration_))) {
+      {0, 0, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0}, D3DDECL_END()};
+  static constexpr float kCorners[6] = {0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 2.0f};
+  void* p = nullptr;
+  if (FAILED(device_->CreateVertexDeclaration(elements, &fullscreen_declaration_)) ||
+      FAILED(device_->CreateVertexBuffer(sizeof(kCorners), D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED,
+                                         &fullscreen_corners_, nullptr)) ||
+      FAILED(fullscreen_corners_->Lock(0, 0, &p, 0))) {
     return false;
   }
-  auto make_indices = [&](uint32_t count, ComPtr<IDirect3DVertexBuffer9>& out) {
-    if (FAILED(device_->CreateVertexBuffer(count * 4, D3DUSAGE_WRITEONLY, 0, D3DPOOL_MANAGED, &out,
-                                           nullptr))) {
-      return false;
-    }
-    float* p = nullptr;
-    if (FAILED(out->Lock(0, 0, reinterpret_cast<void**>(&p), 0))) {
-      return false;
-    }
-    for (uint32_t i = 0; i < count; i++) {
-      p[i] = float(i);
-    }
-    out->Unlock();
-    return true;
-  };
-  if (!make_indices(3, fullscreen_indices_) || !make_indices(kCornerIndices, corner_indices_)) {
-    return false;
-  }
-  if (FAILED(device_->CreateIndexBuffer(kCornerIndices * 2, D3DUSAGE_WRITEONLY, D3DFMT_INDEX16,
-                                        D3DPOOL_MANAGED, &corner_index_buffer_, nullptr))) {
-    return false;
-  }
-  uint16_t* indices = nullptr;
-  if (FAILED(corner_index_buffer_->Lock(0, 0, reinterpret_cast<void**>(&indices), 0))) {
-    return false;
-  }
-  for (uint32_t i = 0; i < kCornerIndices; i++) {
-    indices[i] = uint16_t(i);
-  }
-  corner_index_buffer_->Unlock();
+  std::memcpy(p, kCorners, sizeof(kCorners));
+  fullscreen_corners_->Unlock();
   ForgetState();
   return true;
 }
@@ -887,13 +723,11 @@ void Backend::ForgetState() {
     SetState(D3DRS_SEPARATEALPHABLENDENABLE,
              (caps_.PrimitiveMiscCaps & D3DPMISCCAPS_SEPARATEALPHABLEND) ? TRUE : FALSE);
     // The constants zeroed, on the device and in the shadows, so uploads
-    // can be compared with the shadows (UploadConstants). ps_3_0 has 224.
+    // can be compared with the shadows (UploadConstants).
     std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
     std::memset(pixel_constants_, 0, sizeof(pixel_constants_));
-    // The shadow shaders' dx9_shadow_taps (c223): nothing else sets it.
-    pixel_constants_[223][0] = options_.eight_shadow_taps ? 0.0f : 1.0f;
-    device_->SetVertexShaderConstantF(0, vertex_constants_[0], 256);
-    device_->SetPixelShaderConstantF(0, pixel_constants_[0], 224);
+    device_->SetVertexShaderConstantF(0, vertex_constants_[0], kVertexConstants);
+    device_->SetPixelShaderConstantF(0, pixel_constants_[0], kPixelConstants);
   }
 }
 
@@ -1043,11 +877,11 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   LeaveScene();
   HRESULT hr = device_->Present(nullptr, nullptr, nullptr, nullptr);
   if (hr == D3DERR_DEVICELOST || hr == D3DERR_DEVICENOTRESET) {
-    ITC_LOG_INFO("D3D9: the device was lost: nothing drawn until it can be reset");
+    ITC_LOG_INFO("DX9 FF: the device was lost: nothing drawn until it can be reset");
     device_lost_ = true;
     shown_ok = false;
   } else if (FAILED(hr)) {
-    ITC_LOG_ERROR("D3D9: Present: {:08X}", uint32_t(hr));
+    ITC_LOG_ERROR("DX9 FF: Present: {:08X}", uint32_t(hr));
     shown_ok = false;
   }
   if (frame.done && !device_lost_) {
@@ -1124,7 +958,7 @@ HRESULT Backend::OnWindowThread(const std::function<HRESULT()>& call) {
     c.result = c.run();
   };
   if (!SDL_RunOnMainThread(run, &data, true)) {
-    WarnOnce(std::format("D3D9: SDL_RunOnMainThread: {}", SDL_GetError()));
+    WarnOnce(std::format("DX9 FF: SDL_RunOnMainThread: {}", SDL_GetError()));
   }
   return data.result;
 }
@@ -1176,7 +1010,7 @@ void Backend::ResetDevice(const char* reason) {
     // object wasn't released, or the wrong thread.
     if (hr != last_error) {
       last_error = hr;
-      ITC_LOG_ERROR("D3D9: Reset ({}) failed: {:08X}, on thread {} (the device's: {}); {} target "
+      ITC_LOG_ERROR("DX9 FF: Reset ({}) failed: {:08X}, on thread {} (the device's: {}); {} target "
                     "images released, tried again until it succeeds",
                     reason, uint32_t(hr), uint32_t(thread), uint32_t(window_thread_), released);
     }
@@ -1205,13 +1039,13 @@ void Backend::ResetDevice(const char* reason) {
   output_size_ = {present_.BackBufferWidth, present_.BackBufferHeight};
   shared_output_size_ = output_size_;
   resets_++;
-  ITC_LOG_INFO("D3D9: device reset #{} ({}) on thread {} (the device's: {}): back buffer {}x{}, "
+  ITC_LOG_INFO("DX9 FF: device reset #{} ({}) on thread {} (the device's: {}): back buffer {}x{}, "
                "{} target images remade{}",
                resets_, reason, uint32_t(thread), uint32_t(window_thread_), output_size_.width,
                output_size_.height, remade,
                failed ? std::format(", {} couldn't be (logged above)", failed) : std::string());
   if (resets_ == 1) {
-    ITC_LOG_INFO("D3D9: the targets' contents are lost on a reset: the renderer draws them "
+    ITC_LOG_INFO("DX9 FF: the targets' contents are lost on a reset: the renderer draws them "
                  "again");
   }
 }
@@ -1233,7 +1067,7 @@ void Backend::LogCounts() {
   if (++counts_.frames < 300) {
     return;
   }
-  ITC_LOG_INFO("D3D9: {} frames: {} draws, {} own draws, {} constant uploads ({} registers), "
+  ITC_LOG_INFO("DX9 FF: {} frames: {} draws, {} own draws, {} constant uploads ({} registers), "
                "{} texture sets, {} swizzled copies",
                counts_.frames, counts_.draws, counts_.own_draws, counts_.constant_uploads,
                counts_.constant_registers, counts_.texture_sets, counts_.swizzle_refreshes);
@@ -1470,7 +1304,7 @@ bool Backend::MakeImage(ImageObject& o) {
   } else {
     if (desc.layers > 1) {
       // MaxArrayLayers is 1: this shouldn't come. Its first layer only.
-      ITC_LOG_ERROR("D3D9: a 2D image of {} layers asked for (no texture arrays): its first "
+      ITC_LOG_ERROR("DX9 FF: a 2D image of {} layers asked for (no texture arrays): its first "
                     "layer only",
                     desc.layers);
     }
@@ -1500,7 +1334,7 @@ bool Backend::MakeImage(ImageObject& o) {
     }
   }
   if (FAILED(hr)) {
-    ITC_LOG_ERROR("D3D9: an image ({}x{}x{}, format {} as {:08X}, {} levels, {} layers, usage "
+    ITC_LOG_ERROR("DX9 FF: an image ({}x{}x{}, format {} as {:08X}, {} levels, {} layers, usage "
                   "{:X}) couldn't be made: {:08X}",
                   desc.width, desc.height, desc.depth, int(desc.format), uint32_t(o.format),
                   desc.levels, desc.layers, desc.usage, uint32_t(hr));
@@ -1991,7 +1825,7 @@ bool Backend::FillFrom(BufferObject& b, void* out) {
   if (read(b.vertices.Get()) || read(b.indices16.Get()) || read(b.indices32.Get())) {
     return true;
   }
-  ITC_LOG_ERROR("D3D9: a buffer of {} bytes has nothing to fill a new D3D9 buffer from",
+  ITC_LOG_ERROR("DX9 FF: a buffer of {} bytes has nothing to fill a new D3D9 buffer from",
                 b.desc.size);
   return false;
 }
@@ -2004,7 +1838,7 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b, const uint8_t* 
     const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
     if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), usage, 0, D3DPOOL_MANAGED,
                                            &b.vertices, nullptr))) {
-      ITC_LOG_ERROR("D3D9: a vertex buffer of {} bytes couldn't be made", b.desc.size);
+      ITC_LOG_ERROR("DX9 FF: a vertex buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
     memory_.vertex_buffers++;
@@ -2036,7 +1870,7 @@ IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit)
     if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), usage,
                                           index_32bit ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
                                           D3DPOOL_MANAGED, &held, nullptr))) {
-      ITC_LOG_ERROR("D3D9: an index buffer of {} bytes couldn't be made", b.desc.size);
+      ITC_LOG_ERROR("DX9 FF: an index buffer of {} bytes couldn't be made", b.desc.size);
       return nullptr;
     }
     memory_.index_buffers++;
@@ -2088,6 +1922,7 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
     return;
   }
   // (An index buffer's size is rounded up to whole words.)
+  to.expanded.Reset();
   to.filled = to.filled || (region.dest_offset == 0 && region.size + 3 >= to.desc.size);
   // A vertex buffer filled whole: straight into its D3D9 buffer, not into our
   // copy first.
@@ -2111,82 +1946,61 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   write(to.indices32.Get());
 }
 
-// Shaders: the SM3 HLSL the renderer hands over (scene_programs'
-// SetShaderModel3), its constant blocks found by their arrays' names.
+// Shaders: ShaderDesc::hlsl holds the name of one in the embedded set
+// (native/dx9_ff_shaders/ff_bytecode.h). Its constant arrays are named
+// b<block>_<first slot>.
 
 Shader* Backend::CreateShader(const ShaderDesc& desc) {
-  if (!desc.hlsl) {
-    ITC_LOG_ERROR("D3D9: a shader without HLSL");
+  const native::dx9_ff::Shader* found = desc.hlsl ? FindShader(desc.hlsl) : nullptr;
+  const bool vertex = desc.stage == ShaderStage::kVertex;
+  if (!found || found->pixel == vertex) {
+    ITC_LOG_ERROR("DX9 FF: no {} shader '{}'", vertex ? "vertex" : "pixel",
+                  desc.hlsl ? std::string(desc.hlsl).substr(0, 40) : "");
     return nullptr;
-  }
-  if (!desc.defines.empty()) {
-    WarnOnce("a shader with defines (the SM3 set has none): left out");
   }
   native::ScopedCost cost(native::g_frame_costs.shader_ns);
   native::g_frame_costs.shaders++;
-  const bool vertex = desc.stage == ShaderStage::kVertex;
-  std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_3_0" : "ps_3_0");
-  if (code.empty()) {
-    return nullptr;
-  }
   auto object = std::make_unique<ShaderObject>();
   ShaderObject& o = *object;
   o.stage = desc.stage;
-  o.name = desc.hlsl;
-  const DWORD* words = reinterpret_cast<const DWORD*>(code.data());
+  o.name = found->name;
+  std::copy(std::begin(found->stages), std::end(found->stages), std::begin(o.stages));
+  o.alpha_test_slot = found->alpha_test_slot;
+  const DWORD* words = reinterpret_cast<const DWORD*>(found->tokens);
   HRESULT hr = S_OK;
   if (vertex) {
-    ComPtr<IDirect3DVertexShader9>& made = vertex_shaders_[desc.hlsl];
+    ComPtr<IDirect3DVertexShader9>& made = vertex_shaders_[found->name];
     hr = made ? S_OK : device_->CreateVertexShader(words, &made);
     o.vertex = made;
   } else {
-    ComPtr<IDirect3DPixelShader9>& made = pixel_shaders_[desc.hlsl];
+    ComPtr<IDirect3DPixelShader9>& made = pixel_shaders_[found->name];
     hr = made ? S_OK : device_->CreatePixelShader(words, &made);
     o.pixel = made;
   }
   if (FAILED(hr)) {
-    ITC_LOG_ERROR("D3D9: a compiled shader couldn't be made: {:08X} ({})", uint32_t(hr),
-                  FirstLine(desc.hlsl));
+    ITC_LOG_ERROR("DX9 FF: the shader {} couldn't be made: {:08X}", o.name, uint32_t(hr));
     return nullptr;
   }
   o.bindings = desc.bindings;
-  o.attributes = desc.attributes;
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
-  native::ScopedCost parse_cost(native::g_frame_costs.shader_parse_ns);
-  // Where its constant arrays are, and a vertex shader's vertex index input,
-  // from the bytecode.
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(found->tokens);
+  const std::vector<uint8_t> code(bytes, bytes + size_t(found->token_count) * 4);
   for (const ShaderConstant& constant : ConstantsOf(code)) {
-    std::string_view name = constant.name;
-    // SPIRV-Cross's "_<id>_" prefix.
-    if (const size_t digits = name.find_first_not_of("0123456789", 1);
-        name.starts_with('_') && digits != std::string_view::npos && digits > 1 &&
-        name[digits] == '_') {
-      name.remove_prefix(digits + 1);
+    const std::string name(constant.name);
+    unsigned block = 0, first = 0;
+    if (std::sscanf(name.c_str(), "b%u_%u", &block, &first) == 2 && block < 4) {
+      o.constants.push_back({uint8_t(block), first, uint32_t(constant.base), constant.count});
+    } else if (constant.base < int32_t(kOwnHalfPixel)) {
+      ITC_LOG_ERROR("DX9 FF: {}'s constants '{}' belong to no block", o.name, name);
     }
-    if (name == "dx9_position_fix" || name == "dx9_shadow_taps") {
-      continue;  // the backend's own (vertex c255, pixel c223)
-    }
-    if (name == "texture_sizes") {
-      o.constants.texture_sizes = constant.base;
-      o.constants.texture_size_count = constant.count;
-      continue;
-    }
-    const int block = BlockOfName(name);
-    if (block < 0) {
-      ITC_LOG_ERROR("D3D9: a shader's constants '{}' (c{}) belong to no known block ({})", name,
-                    constant.base, FirstLine(desc.hlsl));
-      continue;
-    }
-    o.constants.base[block] = constant.base;
-    o.constants.count[block] = constant.count;
   }
   if (vertex) {
-    // The TEXCOORD input none of its attributes feeds.
-    for (const uint32_t semantic : TexcoordInputs(code)) {
-      if (std::none_of(o.attributes.begin(), o.attributes.end(),
-                       [&](const VertexAttribute& a) { return a.location == semantic; })) {
-        o.vertex_id_semantic = int32_t(semantic);
+    // Only what the shader reads is declared.
+    const std::vector<uint32_t> inputs = TexcoordInputs(code);
+    for (const VertexAttribute& a : desc.attributes) {
+      if (std::find(inputs.begin(), inputs.end(), a.location) != inputs.end()) {
+        o.attributes.push_back(a);
       }
     }
   }
@@ -2269,39 +2083,31 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
       o.instanced |= b.per_instance;
     }
   }
-  // The vertex declaration: attribute n is TEXCOORDn; an instanced
-  // pipeline's binding n is stream n + 1, after the backend's indices.
-  const BYTE shift = o.instanced ? 1 : 0;
+  // The vertex declaration: attribute n is TEXCOORDn. An instanced draw's one
+  // stream is its instances repeated for each vertex (Expanded), the corner
+  // after them.
   std::vector<D3DVERTEXELEMENT9> elements;
   if (o.instanced) {
-    if (o.vertex->vertex_id_semantic < 0) {
-      ITC_LOG_ERROR("D3D9: an instanced vertex shader without a vertex_id input ({})",
-                    FirstLine(o.vertex->name));
-      return nullptr;
-    }
-    elements.push_back({0, 0, D3DDECLTYPE_FLOAT1, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD,
-                        BYTE(o.vertex->vertex_id_semantic)});
-  } else if (o.vertex->vertex_id_semantic >= 0) {
-    WarnOnce("a vertex shader reading vertex_id in a draw that isn't instanced: reads 0");
+    elements.push_back({0, WORD(o.strides[0]), D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT,
+                        D3DDECLUSAGE_TEXCOORD, 3});
   }
   for (const VertexAttribute& a : o.vertex->attributes) {
     BYTE type;
     if (!DeclType(a.format, type)) {
-      ITC_LOG_ERROR("D3D9: vertex attribute format {} has no D3D9 type", int(a.format));
+      ITC_LOG_ERROR("DX9 FF: vertex attribute format {} has no D3D9 type", int(a.format));
       return nullptr;
     }
-    if ((type == D3DDECLTYPE_UBYTE4 && !ubyte4_) || (type == D3DDECLTYPE_UBYTE4N && !ubyte4n_) ||
-        ((type == D3DDECLTYPE_FLOAT16_2 || type == D3DDECLTYPE_FLOAT16_4) && !float16_)) {
+    if (((type == D3DDECLTYPE_FLOAT16_2 || type == D3DDECLTYPE_FLOAT16_4) && !float16_)) {
       WarnOnce(std::format("vertex attribute type {} isn't there: the pipeline isn't made",
                            int(type)));
       return nullptr;
     }
-    elements.push_back({WORD(a.binding + shift), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT,
+    elements.push_back({WORD(a.binding), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT,
                         D3DDECLUSAGE_TEXCOORD, BYTE(a.location)});
   }
   elements.push_back(D3DDECL_END());
   if (FAILED(device_->CreateVertexDeclaration(elements.data(), &o.declaration))) {
-    ITC_LOG_ERROR("D3D9: a vertex declaration couldn't be made ({})", FirstLine(o.vertex->name));
+    ITC_LOG_ERROR("DX9 FF: a vertex declaration couldn't be made ({})", o.vertex->name);
     return nullptr;
   }
   switch (Topology(desc.topology)) {
@@ -2356,7 +2162,7 @@ TextureSet* Backend::MakeTextureSet(Shader* shader, ShaderStage stage, View* con
                                     uint32_t sampler_count, bool* found) {
   Frame& frame = frames_[frame_index_];
   if (view_count > TextureSetObject::kMaxViews || sampler_count > TextureSetObject::kMaxViews) {
-    ITC_LOG_ERROR("D3D9: a texture set of {} views and {} samplers (at most 16)", view_count,
+    ITC_LOG_ERROR("DX9 FF: a texture set of {} views and {} samplers (at most 16)", view_count,
                   sampler_count);
     view_count = std::min(view_count, TextureSetObject::kMaxViews);
     sampler_count = std::min(sampler_count, TextureSetObject::kMaxViews);
@@ -2410,28 +2216,40 @@ bool Backend::DescribeConstants(Buffer* buffer, const uint32_t ranges[4]) {
   return true;
 }
 
-// A block's bytes into the stage's registers the shader reads it at.
+// A block's bytes into the constants the stage's shader reads them at.
 void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data,
                               uint32_t bytes) {
   if (!shader || !data) {
     return;
   }
-  const int32_t base = shader->constants.base[slot];
-  if (base < 0 || base >= 256) {
-    return;
+  for (const ConstantRange& r : shader->constants) {
+    if (r.block == slot && bytes > r.first * 16) {
+      UploadRange(shader->stage, r.base, r.count, data + r.first * 16, bytes - r.first * 16);
+    }
   }
-  const uint32_t count = std::min({shader->constants.count[slot], (bytes + 15) / 16,
-                                   uint32_t(256 - base)});
+  // The alpha test, a render state here (FlushDraw).
+  if (shader->alpha_test_slot >= 0 && slot == 3 &&
+      bytes >= uint32_t(shader->alpha_test_slot + 1) * 16) {
+    float test[2];
+    std::memcpy(test, data + shader->alpha_test_slot * 16, sizeof(test));
+    alpha_function_ = uint32_t(test[0]) & 7;
+    alpha_reference_ = test[1];
+  }
+}
+
+void Backend::UploadRange(ShaderStage stage, uint32_t base, uint32_t registers,
+                          const uint8_t* data, uint32_t bytes) {
+  const uint32_t count = std::min(registers, (bytes + 15) / 16);
   if (!count) {
     return;
   }
-  float(*shadow)[4] = shader->stage == ShaderStage::kVertex ? vertex_constants_ : pixel_constants_;
+  float(*shadow)[4] = stage == ShaderStage::kVertex ? vertex_constants_ : pixel_constants_;
   // Only the registers from the first to the last that differ from what the
   // device holds (the shadow); none differing, no call. Most uploads repeat
   // the last one's bytes, so the whole block is compared first. Past the
   // bytes written, zeros (a partial last register).
   const uint32_t whole = std::min(bytes / 16, count);
-  const uint32_t tail = std::min<uint32_t>(bytes - whole * 16, 16);
+  const uint32_t tail = whole < count ? std::min<uint32_t>(bytes - whole * 16, 16) : 0;
   float last_register[4] = {};
   if (whole < count) {
     std::memcpy(last_register, data + whole * 16, tail);
@@ -2455,7 +2273,7 @@ void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_
   for (uint32_t r = first; r <= last; r++) {
     std::memcpy(shadow[base + r], source(r), 16);
   }
-  if (shader->stage == ShaderStage::kVertex) {
+  if (stage == ShaderStage::kVertex) {
     device_->SetVertexShaderConstantF(UINT(base + first), shadow[base + first], changed);
   } else {
     device_->SetPixelShaderConstantF(UINT(base + first), shadow[base + first], changed);
@@ -2485,9 +2303,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       bytes = uint32_t(std::min<uint64_t>(bytes, c.desc.size - offsets[i]));
     }
     UploadConstants(p.vertex, i, data, bytes);
-    if (!p.id_pixel) {
-      UploadConstants(p.pixel, i, data, bytes);
-    }
+    UploadConstants(p.pixel, i, data, bytes);
   }
   stage_sets_[0] = reinterpret_cast<const TextureSetObject*>(vertex);
   stage_sets_[1] = reinterpret_cast<const TextureSetObject*>(pixel);
@@ -2533,9 +2349,7 @@ void Backend::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pix
       continue;
     }
     UploadConstants(p.vertex, i, o->bytes.data(), uint32_t(o->bytes.size()));
-    if (!p.id_pixel) {
-      UploadConstants(p.pixel, i, o->bytes.data(), uint32_t(o->bytes.size()));
-    }
+    UploadConstants(p.pixel, i, o->bytes.data(), uint32_t(o->bytes.size()));
   }
   stage_sets_[0] = reinterpret_cast<const TextureSetObject*>(vertex);
   stage_sets_[1] = reinterpret_cast<const TextureSetObject*>(pixel);
@@ -2554,7 +2368,7 @@ IDirect3DSurface9* Backend::DummyTarget(const ImageObject& depth) {
                    width, height,
                    SamplesOf(null_format_, samples) == samples ? null_format_ : D3DFMT_X8R8G8B8,
                    SampleType(depth.desc), 0, FALSE, &held, nullptr))) {
-    ITC_LOG_ERROR("D3D9: a {}x{} target for a depth-only pass couldn't be made", width, height);
+    ITC_LOG_ERROR("DX9 FF: a {}x{} target for a depth-only pass couldn't be made", width, height);
     return nullptr;
   }
   return held.Get();
@@ -2608,7 +2422,7 @@ void Backend::ApplyViewportAndScissor() {
                         1.0f - (2.0f * (d.y - y0) + height) / h + 1.0f / h};
   if (std::memcmp(fix, position_fix_, sizeof(fix)) != 0) {
     std::memcpy(position_fix_, fix, sizeof(fix));
-    device_->SetVertexShaderConstantF(255, position_fix_, 1);
+    device_->SetVertexShaderConstantF(kPositionFix, position_fix_, 1);
   }
   RECT scissor = scissor_;
   if (target_size_.width) {
@@ -2625,7 +2439,7 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
   color_image_ = color.image ? &Object(color.image) : nullptr;
   depth_image_ = depth.image ? &Object(depth.image) : nullptr;
   if (color_image_ && !color_image_->surface) {
-    ITC_LOG_ERROR("D3D9: a pass into an image that isn't a target");
+    ITC_LOG_ERROR("DX9 FF: a pass into an image that isn't a target");
     color_image_ = nullptr;
   }
   in_pass_ = true;
@@ -2652,7 +2466,7 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
                          LONG(area.y + int32_t(area.height))};
       device_->Clear(1, &rect, D3DCLEAR_TARGET, ToColor(value), 1.0f, 0);
     } else {
-      BeginOwnPass(color_image_->surface.Get(), area, clear_.pixel.Get(), value, 1);
+      BeginOwnPass(color_image_->surface.Get(), area, clear_.Get(), value, 1);
       DrawOwnTriangle();
       EndOwnPass();
     }
@@ -2733,8 +2547,10 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
     return;
   }
   const uint32_t count = set ? set->view_count : 0;
-  for (uint32_t i = 0; i < 16; i++) {
+  // The four stages, each the binding the shader's table gives it.
+  for (uint32_t stage = 0; stage < 4; stage++) {
     IDirect3DBaseTexture9* texture = nullptr;
+    const uint32_t i = shader && shader->stages[stage] >= 0 ? shader->stages[stage] : ~0u;
     if (i < count && set->views[i]) {
       ImageObject* image = set->views[i]->Bound();
       // An image drawn into now isn't sampled (undefined in D3D9).
@@ -2757,38 +2573,14 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
               value != D3DTEXF_NONE && value != D3DTEXF_POINT && !image->filterable) {
             value = D3DTEXF_POINT;
           }
-          SetSamplerState(i, D3DSAMPLERSTATETYPE(s), value);
+          SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), value);
         }
       }
-    } else if (i >= count && textures_[i] == nullptr) {
+    } else if (textures_[stage] == nullptr) {
       continue;
     }
-    SetTexture(i, texture);
+    SetTexture(stage, texture);
   }
-  SetTextureSizes(shader, set);
-}
-
-// Post's and the UI's texture_sizes[]: each bound texture's width and height.
-void Backend::SetTextureSizes(const ShaderObject* shader, const TextureSetObject* set) {
-  if (!shader || shader->constants.texture_sizes < 0 || !set) {
-    return;
-  }
-  const uint32_t count = std::min<uint32_t>(shader->constants.texture_size_count, 16);
-  float sizes[16][4] = {};
-  for (uint32_t i = 0; i < count; i++) {
-    sizes[i][0] = sizes[i][1] = 1.0f;
-    if (i < set->view_count && set->views[i]) {
-      const ImageObject* image = set->views[i]->Bound();
-      sizes[i][0] = float(image->desc.width);
-      sizes[i][1] = float(image->desc.height);
-    }
-  }
-  const uint32_t base = uint32_t(shader->constants.texture_sizes);
-  if (!count || std::memcmp(pixel_constants_[base], sizes, size_t(count) * 16) == 0) {
-    return;
-  }
-  std::memcpy(pixel_constants_[base], sizes, size_t(count) * 16);
-  device_->SetPixelShaderConstantF(base, &sizes[0][0], count);
 }
 
 bool Backend::FlushDraw() {
@@ -2804,9 +2596,8 @@ bool Backend::FlushDraw() {
       device_->SetVertexShader(vs);
       bound_vertex_shader_ = vs;
     }
-    IDirect3DPixelShader9* ps = p->id_pixel ? p->id_pixel.Get()
-                                : p->pixel  ? p->pixel->pixel.Get()
-                                            : clear_.pixel.Get();  // depth only: no color written
+    IDirect3DPixelShader9* ps = p->pixel ? p->pixel->pixel.Get()
+                                         : clear_.Get();  // depth only: no color written
     if (bound_pixel_shader_ != ps) {
       device_->SetPixelShader(ps);
       bound_pixel_shader_ = ps;
@@ -2826,7 +2617,7 @@ bool Backend::FlushDraw() {
       c.worst_bind_ticks = std::max(c.worst_bind_ticks, ticks);
     }
   }
-  if (!p->pixel && !p->id_pixel) {
+  if (!p->pixel) {
     SetState(D3DRS_COLORWRITEENABLE, 0);
   }
   // The blend factor (its color the constant's alpha where a color factor
@@ -2847,21 +2638,22 @@ bool Backend::FlushDraw() {
   // 1/2^24 for D24).
   SetState(D3DRS_DEPTHBIAS, FloatBits(bias_constant_ / 16777216.0f));
   SetState(D3DRS_SLOPESCALEDEPTHBIAS, FloatBits(bias_slope_));
-  if (p->id_pixel) {
-    SetDrawIdConstant();
+  // The alpha test: passed where alpha compares so with the reference.
+  const bool test = p->pixel && p->pixel->alpha_test_slot >= 0 && alpha_function_ != 7;
+  SetState(D3DRS_ALPHATESTENABLE, test ? TRUE : FALSE);
+  if (test) {
+    SetState(D3DRS_ALPHAFUNC, alpha_function_ + 1);
+    SetState(D3DRS_ALPHAREF,
+             DWORD(std::lround(std::clamp(alpha_reference_, 0.0f, 1.0f) * 255.0f)));
   }
-  if (streams_dirty_) {
+  if (streams_dirty_ && !p->instanced) {
     const uint64_t start = timed ? __rdtsc() : 0;
-    const UINT shift = p->instanced ? 1 : 0;
-    if (p->instanced) {
-      SetStream(0, corner_indices_.Get(), 0, 4);
-    }
     for (uint32_t b = 0; b < vertex_buffer_count_ && vertex_buffer_; b++) {
       IDirect3DVertexBuffer9* buffer = VertexBufferOf(*vertex_buffer_);
       if (!buffer) {
         return false;
       }
-      SetStream(b + shift, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
+      SetStream(b, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
     }
     streams_dirty_ = false;
     if (timed) {
@@ -2910,29 +2702,61 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
     device_->DrawPrimitive(pipeline_->primitive, first_vertex, primitives);
     return;
   }
-  // Instanced: indexed (D3D9 instances only those), the corner indices
-  // stream 0, the per-instance bindings from their first instance.
-  if (first_vertex + vertices > kCornerIndices) {
-    WarnOnce("an instanced draw of more vertices than the backend's indices: not drawn");
+  IDirect3DVertexBuffer9* expanded =
+      vertex_buffer_ ? Expanded(*vertex_buffer_, uint32_t(vertex_offsets_[0]),
+                                pipeline_->strides[0], first_instance + instances)
+                     : nullptr;
+  if (!expanded || vertices != 6) {
+    WarnOnce("an instanced draw that couldn't be expanded: not drawn");
     return;
   }
-  for (uint32_t b = 0; b < vertex_buffer_count_ && vertex_buffer_; b++) {
-    if (pipeline_->per_instance[b]) {
-      SetStream(b + 1, VertexBufferOf(*vertex_buffer_),
-                               UINT(vertex_offsets_[b] + uint64_t(first_instance) *
-                                                             pipeline_->strides[b]),
-                               pipeline_->strides[b]);
-      device_->SetStreamSourceFreq(b + 1, D3DSTREAMSOURCE_INSTANCEDATA | 1u);
+  SetStream(0, expanded, 0, pipeline_->strides[0] + 8);
+  device_->DrawPrimitive(D3DPT_TRIANGLELIST, first_instance * 6, instances * 2);
+  streams_dirty_ = true;
+}
+
+// The instances at `offset` of a buffer, each repeated for its quad's six
+// vertices with the corner's signs after it: made once, again when the buffer
+// changes or more are drawn.
+IDirect3DVertexBuffer9* Backend::Expanded(BufferObject& b, uint32_t offset, uint32_t stride,
+                                          uint32_t instances) {
+  if (b.expanded && b.expanded_offset == offset && b.expanded_count >= instances) {
+    return b.expanded.Get();
+  }
+  const uint32_t count = uint32_t((b.desc.size - offset) / stride);
+  std::vector<uint8_t> copy;
+  const uint8_t* from = b.memory.get();
+  if (!from) {
+    copy.resize(b.desc.size);
+    if (!FillFrom(b, copy.data())) {
+      return nullptr;
+    }
+    from = copy.data();
+  }
+  if (count < instances || !count) {
+    return nullptr;
+  }
+  b.expanded.Reset();
+  uint8_t* out = nullptr;
+  if (FAILED(device_->CreateVertexBuffer(count * 6 * (stride + 8), D3DUSAGE_WRITEONLY, 0,
+                                         D3DPOOL_MANAGED, &b.expanded, nullptr)) ||
+      FAILED(b.expanded->Lock(0, 0, reinterpret_cast<void**>(&out), 0))) {
+    b.expanded.Reset();
+    return nullptr;
+  }
+  // Two triangles of the corners +right +up, -right +up, -right -up, +right -up.
+  static constexpr float kCorners[6][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, 1}, {-1, -1}, {1, -1}};
+  for (uint32_t i = 0; i < count; i++) {
+    for (const float(&corner)[2] : kCorners) {
+      std::memcpy(out, from + offset + size_t(i) * stride, stride);
+      std::memcpy(out + stride, corner, 8);
+      out += stride + 8;
     }
   }
-  device_->SetStreamSourceFreq(0, D3DSTREAMSOURCE_INDEXEDDATA | instances);
-  SetIndexBuffer(corner_index_buffer_.Get());
-  device_->DrawIndexedPrimitive(pipeline_->primitive, 0, 0, kCornerIndices, first_vertex,
-                                primitives);
-  for (UINT s = 0; s <= vertex_buffer_count_; s++) {
-    device_->SetStreamSourceFreq(s, 1);
-  }
-  streams_dirty_ = true;
+  b.expanded->Unlock();
+  b.expanded_offset = offset;
+  b.expanded_count = count;
+  return b.expanded.Get();
 }
 
 // --log_slow_frames: a draw call's time (frame_costs.h).
@@ -3003,7 +2827,7 @@ void Backend::ClearColor(Image* image, const uint32_t bits[4]) {
   }
   const Rect all{0, 0, o.desc.width, o.desc.height};
   EnterScene();
-  BeginOwnPass(o.surface.Get(), all, clear_.pixel.Get(), value, 1);
+  BeginOwnPass(o.surface.Get(), all, clear_.Get(), value, 1);
   DrawOwnTriangle();
   EndOwnPass();
   Written(o);
@@ -3298,9 +3122,43 @@ void Backend::RefreshSwizzle(ViewObject& v) {
   native::g_frame_costs.swizzles++;
   ImageObject& from = *v.image;
   ImageObject& to = *v.copy;
-  float constants[8] = {};
+  // Which of the own shaders gives the swizzle (own.hlsl). A component of the
+  // view reads `select`: 0-3 the image's, 4 zero, 5 one.
+  float constants[20] = {};
+  IDirect3DPixelShader9* pixel = matrix_.Get();
+  int select[4];
+  int channel = -1;  // the one component every other reads, if there's one
+  bool one_channel = true;
   for (int i = 0; i < 4; i++) {
-    constants[i] = float(int(v.desc.swizzle[i]));  // kR..kA 0-3, kZero 4, kOne 5
+    select[i] = int(v.desc.swizzle[i]);
+    if (select[i] < 4) {
+      one_channel = one_channel && (channel < 0 || channel == select[i]);
+      channel = select[i];
+    }
+  }
+  if (one_channel && channel >= 0) {
+    pixel = channel == 3 ? from_alpha_.Get() : channel_.Get();
+    if (channel < 3) {
+      constants[channel] = 1.0f;
+    }
+    for (int i = 0; i < 4; i++) {
+      constants[4 + i] = select[i] < 4 ? 1.0f : 0.0f;
+      constants[8 + i] = select[i] == 5 ? 1.0f : 0.0f;
+    }
+  } else {
+    for (int i = 0; i < 3; i++) {
+      if (select[i] < 3) {
+        constants[i * 4 + select[i]] = 1.0f;
+      } else if (select[i] == 3) {
+        WarnOnce("a view with alpha as one of several colors: that color 0");
+      }
+      constants[12 + i] = select[i] == 5 ? 1.0f : 0.0f;
+    }
+    constants[15] = select[3] == 5 ? 1.0f : 0.0f;
+    constants[19] = select[3] == 3 ? 1.0f : 0.0f;
+    if (select[3] < 3) {
+      WarnOnce("a view with a color as its alpha besides others: the alpha 0");
+    }
   }
   for (uint32_t level = 0; level < std::max(to.desc.levels, 1u); level++) {
     ComPtr<IDirect3DSurface9> hold;
@@ -3310,13 +3168,10 @@ void Backend::RefreshSwizzle(ViewObject& v) {
     }
     const uint32_t width = std::max(to.desc.width >> level, 1u);
     const uint32_t height = std::max(to.desc.height >> level, 1u);
-    constants[4] = float(level);
-    constants[6] = float(width);
-    constants[7] = float(height);
-    BeginOwnPass(target, {0, 0, width, height}, swizzle_.pixel.Get(), constants, 2);
+    BeginOwnPass(target, {0, 0, width, height}, pixel, constants, 5);
     SetOwnSampler(0, from.base, false);
-    SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_POINT);
-    SetSamplerState(0, D3DSAMP_MAXMIPLEVEL, 0);
+    // The level read alone.
+    SetSamplerState(0, D3DSAMP_MAXMIPLEVEL, level);
     DrawOwnTriangle();
     EndOwnPass();
   }
@@ -3328,7 +3183,8 @@ void Backend::RefreshSwizzle(ViewObject& v) {
 // The backend's own passes.
 
 void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
-                           IDirect3DPixelShader9* pixel, const float* constants, uint32_t count) {
+                           IDirect3DPixelShader9* pixel, const float* constants, uint32_t count,
+                           const float* source) {
   EnterScene();
   if (bound_color_ != target) {
     SetColorTarget(target);
@@ -3362,8 +3218,12 @@ void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
     device_->SetVertexDeclaration(fullscreen_declaration_.Get());
     bound_declaration_ = fullscreen_declaration_.Get();
   }
-  SetStream(0, fullscreen_indices_.Get(), 0, 4);
-  device_->SetStreamSourceFreq(0, 1);
+  SetState(D3DRS_ALPHATESTENABLE, FALSE);
+  SetStream(0, fullscreen_corners_.Get(), 0, 8);
+  static constexpr float kWhole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
+  float own[8] = {-1.0f / float(std::max(area.width, 1u)), 1.0f / float(std::max(area.height, 1u))};
+  std::copy_n(source ? source : kWhole, 4, own + 4);
+  device_->SetVertexShaderConstantF(kOwnHalfPixel, own, 2);
   if (count) {
     device_->SetPixelShaderConstantF(0, constants, count);
     own_constants_used_ = std::max(own_constants_used_, count);
@@ -3405,12 +3265,11 @@ bool Backend::DrawCopy(ImageObject& source, const Rect& from, IDirect3DSurface9*
     return false;
   }
   (void)dest_size;
-  const float constants[8] = {float(to.x), float(to.y), float(to.width), float(to.height),
-                              float(from.x) / float(source.desc.width),
-                              float(from.y) / float(source.desc.height),
-                              float(from.width) / float(source.desc.width),
-                              float(from.height) / float(source.desc.height)};
-  BeginOwnPass(dest, to, blit_.pixel.Get(), constants, 2);
+  const float at[4] = {float(from.x) / float(source.desc.width),
+                       float(from.y) / float(source.desc.height),
+                       float(from.width) / float(source.desc.width),
+                       float(from.height) / float(source.desc.height)};
+  BeginOwnPass(dest, to, copy_.Get(), nullptr, 0, at);
   SetOwnSampler(0, texture, linear && source.filterable);
   DrawOwnTriangle();
   EndOwnPass();
@@ -3441,15 +3300,25 @@ bool Backend::DrawResolve(const ResolveDraw& draw) {
                          int(source.desc.format), texture != nullptr, int(dest.desc.format)));
     return false;
   }
-  const float constants[8] = {float(draw.offset[0]),
-                              float(draw.offset[1]),
-                              1.0f,  // (averaged already)
-                              draw.scale,
-                              draw.swap_red_blue ? 1.0f : 0.0f,
-                              draw.clamp_unit ? 1.0f : 0.0f,
-                              float(source.desc.width),
-                              float(source.desc.height)};
-  BeginOwnPass(dest.surface.Get(), draw.area, resolve_.pixel.Get(), constants, 2);
+  const float at[4] = {float(draw.area.x + draw.offset[0]) / float(source.desc.width),
+                       float(draw.area.y + draw.offset[1]) / float(source.desc.height),
+                       float(draw.area.width) / float(source.desc.width),
+                       float(draw.area.height) / float(source.desc.height)};
+  if (draw.scale == 1.0f && !draw.swap_red_blue) {
+    BeginOwnPass(dest.surface.Get(), draw.area, copy_.Get(), nullptr, 0, at);
+  } else {
+    if (draw.scale > 1.0f) {
+      WarnOnce(std::format("a resolve scaled by {} (ps_1_1's constants end at 1): by 1",
+                           draw.scale));
+    }
+    float constants[20] = {};
+    const float scale = std::min(draw.scale, 1.0f);
+    constants[draw.swap_red_blue ? 2 : 0] = scale;
+    constants[4 + 1] = scale;
+    constants[8 + (draw.swap_red_blue ? 0 : 2)] = scale;
+    constants[19] = scale;
+    BeginOwnPass(dest.surface.Get(), draw.area, matrix_.Get(), constants, 5, at);
+  }
   SetOwnSampler(0, texture, false);
   DrawOwnTriangle();
   EndOwnPass();
@@ -3462,9 +3331,11 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
   if (!target.surface) {
     return false;
   }
-  const float constants[4] = {float(area.x), float(area.y), float(area.width),
-                              float(area.height)};
-  BeginOwnPass(target.surface.Get(), area, movie_.pixel.Get(), constants, 1);
+  // The red, green and blue of v, u, an offset and y, halved (own.hlsl).
+  static constexpr float kWeights[16] = {
+      0.8963f, -0.2665f, 0.0f, 0.0f, 0.0f, -0.1066f, 1.0f, 0.0f,
+      -0.0364f, -0.0364f, -0.0364f, 0.0f, 0.5822f, 0.5822f, 0.5822f, 1.0f};
+  BeginOwnPass(target.surface.Get(), area, movie_.Get(), kWeights, 4);
   for (DWORD i = 0; i < 3; i++) {
     SetOwnSampler(i, Object(planes[i]).base, true);
   }
@@ -3474,103 +3345,13 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
   return true;
 }
 
-// The gamma pass: the frame copied aside (StretchRect), then drawn back
-// through the table (D3D9 has no compute shaders to do it in place).
-bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) {
-  ImageObject& o = Object(image);
-  if (!o.surface) {
-    return false;
-  }
-  if (!gamma_table_) {
-    if (!Support(D3DFMT_R32F).texture ||
-        FAILED(device_->CreateTexture(256, 1, 1, 0, D3DFMT_R32F, D3DPOOL_MANAGED, &gamma_table_,
-                                      nullptr))) {
-      ITC_LOG_ERROR("D3D9: --xbox_gamma needs R32F textures, which this GPU lacks");
-      return false;
-    }
-    D3DLOCKED_RECT locked{};
-    if (FAILED(gamma_table_->LockRect(0, &locked, nullptr, 0))) {
-      return false;
-    }
-    float* values = static_cast<float*>(locked.pBits);
-    for (int i = 0; i < 256; i++) {
-      values[i] = float(table[i]);
-    }
-    gamma_table_->UnlockRect(0);
-  }
-  if (!gamma_source_ || gamma_source_->desc.width != o.desc.width ||
-      gamma_source_->desc.height != o.desc.height || gamma_source_->format != o.format) {
-    ImageDesc desc = o.desc;
-    desc.usage = kImageSampled | kImageColorTarget;
-    DestroyImage(reinterpret_cast<Image*>(gamma_source_.release()));
-    gamma_source_.reset(reinterpret_cast<ImageObject*>(CreateImage(desc)));
-    if (!gamma_source_) {
-      return false;
-    }
-  }
-  const RECT rect{0, 0, LONG(size.width), LONG(size.height)};
-  LeaveScene();
-  device_->StretchRect(o.surface.Get(), &rect, gamma_source_->surface.Get(), &rect, D3DTEXF_NONE);
-  const float constants[4] = {float(o.desc.width), float(o.desc.height), 0.0f, 0.0f};
-  BeginOwnPass(o.surface.Get(), {0, 0, size.width, size.height}, gamma_.pixel.Get(), constants,
-               1);
-  SetOwnSampler(0, gamma_source_->base, false);
-  SetOwnSampler(1, gamma_table_.Get(), false);
-  DrawOwnTriangle();
-  EndOwnPass();
-  Written(o);
-  return true;
+bool Backend::ApplyGamma(Image*, Extent2D, const uint16_t*) {
+  WarnOnce("--xbox_gamma isn't done by this renderer");
+  return false;
 }
 
-// The draw ID pass: the draw's vertex side with id_frag writing the id as a
-// float into R32F.
-Pipeline* Backend::GetIdPipeline(const PipelineDesc& desc) {
-  PipelineDesc key = desc;
-  key.pixel = nullptr;
-  key.blend_enable = key.src_color = key.dst_color = key.color_op = 0;
-  key.src_alpha = key.dst_alpha = key.alpha_op = key.write_mask = 0;
-  key.color_format = key.samples = 0;
-  key.depth = 1;
-  auto [it, added] = id_pipelines_.try_emplace(key);
-  if (!added) {
-    return it->second ? reinterpret_cast<Pipeline*>(it->second.get()) : nullptr;
-  }
-  PipelineDesc build = key;
-  build.write_mask = 0xF;
-  build.color_format = uint32_t(Format::kR32Uint);
-  build.samples = 1;
-  Pipeline* base = GetPipeline(build);
-  if (!base) {
-    return nullptr;
-  }
-  auto object = std::make_unique<PipelineObject>(Object(base));
-  object->id_pixel = id_pixel_;
-  const std::string layout = std::format("id t{}s{}", object->vertex->textures,
-                                         object->vertex->samplers);
-  auto& interned = resource_layouts_[layout];
-  if (!interned) {
-    interned.reset(new char);
-  }
-  object->resource_layout = interned.get();
-  it->second = std::move(object);
-  return reinterpret_cast<Pipeline*>(it->second.get());
-}
-
-void Backend::SetDrawId(uint32_t id) {
-  draw_id_ = float(id);
-  if (pipeline_ && pipeline_->id_pixel) {
-    SetDrawIdConstant();
-  }
-}
-
-// The id pixel shader's c0 (the draw's id), kept in the shadow like every
-// other constant.
-void Backend::SetDrawIdConstant() {
-  const float values[4] = {draw_id_, 0.0f, 0.0f, 0.0f};
-  if (std::memcmp(pixel_constants_[0], values, 16) != 0) {
-    std::memcpy(pixel_constants_[0], values, 16);
-    device_->SetPixelShaderConstantF(0, values, 1);
-  }
-}
+// The draw ID pass (a debugging aid) needs integer or float targets.
+Pipeline* Backend::GetIdPipeline(const PipelineDesc&) { return nullptr; }
+void Backend::SetDrawId(uint32_t) {}
 
 }  // namespace gpu::dx9_ff

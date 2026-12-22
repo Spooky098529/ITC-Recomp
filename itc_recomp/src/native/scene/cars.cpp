@@ -12,6 +12,7 @@
 #include "native/generated_scene_cars_hlsl.h"
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_cars.h"
+#include "native/dx9_ff_shaders/ff_bytecode.h"
 #endif
 #include "native/scene_programs.h"
 
@@ -58,6 +59,10 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
   }
 #if defined(_WIN32)
   FillShaders(*p, ShaderModel3() ? d3d9::scene_cars::kHlsl : scene_cars::kHlsl, program);
+  if (FfShaders() &&
+      !FillFfShaders(dx9_ff::kCars, variant, program.vertex, program.pixel)) {
+    return false;
+  }
 #else
   FillShaders(*p, nullptr, program);
 #endif

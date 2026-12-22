@@ -38,6 +38,10 @@ ITC_FLAG_BOOL(car_reflections, true, "ITC",
               "Draw the cars' reflections: camera pass 4 (and its cube map's faces, 5 to 9), "
               "the scene drawn again into the map every car's paint, windows, wheels and "
               "trim and the wing mirrors' glass reflect (~400 draws a frame)");
+// (Off, the other renderers' shaders would read shadow maps never drawn.)
+ITC_FLAG_BOOL(light_shadows, true, "ITC",
+              "Draw the shadow passes (headlights, ground and self-shadows); --renderer=dx9_ff, "
+              "whose shaders read none, turns it off");
 ITC_FLAG_BOOL(hud_mirror, true, "ITC",
               "Draw the rear-view mirror in the in-car views' HUD: camera pass 3, the scene "
               "drawn again behind the car");
@@ -942,7 +946,9 @@ uint32_t EnableForView() {
   ITC_NATIVE_RUNNING("sub_820AA1A8 CameraPasses::EnableForView");
   if (G::viewports().split() == 0) {
     for (uint32_t i : {0, 10, 11, 12, 19, 20}) {
-      Enable(Pass(i));
+      if (i == 0 || i == 19 || ITC_FLAG(light_shadows)) {
+        Enable(Pass(i));
+      }
     }
     const uint32_t view_mode = G::viewports().first().view_mode();
     if ((view_mode == 2 || view_mode == 1) && ITC_FLAG(hud_mirror)) {
@@ -950,7 +956,9 @@ uint32_t EnableForView() {
     }
   } else {
     for (uint32_t i : {1, 2, 13, 14, 15, 16, 17, 18, 20}) {
-      Enable(Pass(i));
+      if (i < 3 || ITC_FLAG(light_shadows)) {
+        Enable(Pass(i));
+      }
     }
   }
   // The reflection passes: with --delta_time only on logic passes (the 360

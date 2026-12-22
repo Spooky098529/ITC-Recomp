@@ -1,28 +1,13 @@
-// The Direct3D 9.0c backend (docs/d3d9-backend.md): gpu::Backend over
-// Direct3D 9 with shader model 3, Windows only (--renderer=d3d9), an
-// experiment for shader model 3 GPUs (GeForce 6/7, Radeon X1000). Its
-// shaders are the hand-written SM3 set (src/native/d3d9_shaders/,
-// docs/d3d9-shaders.md), which the renderer hands over in ShaderDesc::hlsl
-// when this backend runs (scene_programs::SetShaderModel3). Their bytecode
-// is embedded (sm3_bytecode.h, made by tools/d3d9_bytecode.py, found by the
-// HLSL's hash); one missing from it (edited since) is compiled at first use
-// by D3DCompile (vs_3_0, ps_3_0) and kept on disk.
+// The dx9_ff backend (docs/dx9-ff-backend.md): gpu::Backend over Direct3D 9 for
+// GPUs of DirectX 8's class (vs_1_1, ps_1_1: GeForce 3 and 4 Ti, Radeon 8500, and
+// shader model 2's), Windows only (--renderer=dx9_ff). A copy of gpu/d3d9 cut to
+// what those have; the two are kept apart on purpose.
 //
-// What Direct3D 9 lacks, done here:
-// - texture arrays: none; MaxArrayLayers is 1, so the renderer gives each
-//   texture class one layer and draws every other material alone (its own
-//   texture), and a 1-layer array is a plain 2D texture;
-// - constant buffers: each shader's blocks are float4 arrays at fixed c
-//   registers (found in its HLSL), uploaded at each bind;
-// - integer formats and attributes: the id target is R32F, a 32-bit uint
-//   attribute is read as UBYTE4 (its low byte), uint bits holding floats as
-//   floats;
-// - view swizzles: a swizzled view is a copy drawn through swizzle_frag, as
-//   on D3D11;
-// - formats without a D3D9 twin (RGBA8, RG8, small BC images, BC5) are
-//   converted at upload into BGRA8;
-// - vertex ids: the full-screen triangle and the billboards get a stream of
-//   indices from the backend (instancing by SetStreamSourceFreq).
+// Its shaders are native/dx9_ff_shaders/, compiled ahead of time
+// (tools/ff_shaders.py) and handed over by name in ShaderDesc::hlsl. Against
+// gpu/d3d9's: the alpha test is a render state; at most four textures, picked by
+// the shader's table; 8-bit targets; no instancing (Expanded); no gamma or
+// draw ID pass.
 
 #pragma once
 
@@ -143,15 +128,15 @@ struct BufferObject {
   bool filled = false;
   ComPtr<IDirect3DVertexBuffer9> vertices;
   ComPtr<IDirect3DIndexBuffer9> indices16, indices32;
+  ComPtr<IDirect3DVertexBuffer9> expanded;  // Backend::Expanded
+  uint32_t expanded_offset = 0, expanded_count = 0;
 };
 
-// Where a shader's constant blocks (b0-b3) are: a float4 array at a c
-// register each (count 0: not read), and texture_sizes[] (post, UI).
-struct ConstantLayout {
-  int32_t base[4] = {-1, -1, -1, -1};
-  uint32_t count[4] = {};
-  int32_t texture_sizes = -1;
-  uint32_t texture_size_count = 0;
+// Part of a constant block (b0-b3) a shader reads: `count` slots from `first`, at
+// the constants from `base`.
+struct ConstantRange {
+  uint8_t block;
+  uint32_t first, base, count;
 };
 
 struct ShaderObject {
@@ -160,25 +145,22 @@ struct ShaderObject {
   ComPtr<IDirect3DPixelShader9> pixel;
   std::vector<VertexBinding> bindings;
   std::vector<VertexAttribute> attributes;
-  ConstantLayout constants;
+  std::vector<ConstantRange> constants;
+  int8_t stages[4] = {-1, -1, -1, -1};  // the texture binding each stage reads
+  int8_t alpha_test_slot = -1;          // of block 3
   uint32_t textures = 0, samplers = 0;
   bool drawn = false;  // CountDraw's: a draw used it
-  // A vertex shader fed the vertex's index (vs_3_0 has no vertex id): the
-  // TEXCOORD it's read from (the billboards' TEXCOORD3), -1 none.
-  int32_t vertex_id_semantic = -1;
-  const char* name = nullptr;  // for logs: the HLSL's first line
+  const char* name = nullptr;  // for logs
 };
 
 struct PipelineObject {
   PipelineDesc desc;
   ShaderObject* vertex = nullptr;
   ShaderObject* pixel = nullptr;  // null: depth only
-  ComPtr<IDirect3DPixelShader9> id_pixel;  // the draw ID pass's
   ComPtr<IDirect3DVertexDeclaration9> declaration;
   D3DPRIMITIVETYPE primitive = D3DPT_TRIANGLELIST;
   bool culls_all = false;
-  // Instanced (a per-instance binding): stream 0 is the backend's vertex
-  // indices, the renderer's binding n stream n + 1.
+  // Instanced (a per-instance binding): drawn from Expanded.
   bool instanced = false;
   uint32_t strides[16] = {};
   bool per_instance[16] = {};
@@ -206,7 +188,6 @@ class Backend final : public gpu::Backend {
   struct Options {
     uint32_t frames_in_flight = 2;
     bool vsync = false;
-    bool eight_shadow_taps = false;  // the shadows' 16 taps cut to 8
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -325,10 +306,6 @@ class Backend final : public gpu::Backend {
   struct DescHash {
     size_t operator()(const PipelineDesc& desc) const;
   };
-  // A pass of the backend's own: a full-screen triangle into one target.
-  struct OwnPass {
-    ComPtr<IDirect3DPixelShader9> pixel;
-  };
   struct Readback {
     ComPtr<IDirect3DSurface9> staging;  // system memory, the source's size and format
     BufferObject* buffer = nullptr;
@@ -352,11 +329,9 @@ class Backend final : public gpu::Backend {
 
   bool CreateDevice(HWND window);
   bool PresentExclusive(HWND window);
-  bool LoadCompiler();
   void LogCaps();
   bool CreateOwnResources();
-  std::vector<uint8_t> Compile(const char* hlsl, const char* profile, bool* compiled = nullptr);
-  bool MakePixelShader(const char* hlsl, ComPtr<IDirect3DPixelShader9>& out);
+  bool MakePixelShader(const char* name, ComPtr<IDirect3DPixelShader9>& out);
   FormatSupport Support(D3DFORMAT format) const;
   // The D3D9 format an image of `format` is kept in, and how its texels are
   // converted (for a target: one it can be drawn into).
@@ -407,8 +382,10 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void ApplyTextureSet(const TextureSetObject* set, bool vertex_stage, const ShaderObject* shader);
   void UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data, uint32_t bytes);
-  void SetDrawIdConstant();
-  void SetTextureSizes(const ShaderObject* shader, const TextureSetObject* set);
+  void UploadRange(ShaderStage stage, uint32_t base, uint32_t registers, const uint8_t* data,
+                   uint32_t bytes);
+  IDirect3DVertexBuffer9* Expanded(BufferObject& b, uint32_t offset, uint32_t stride,
+                                   uint32_t instances);
   static bool KeepsOwnCopy(const BufferObject& b);
   void DropOwnCopy(BufferObject& b);
   bool FillFrom(BufferObject& b, void* out);
@@ -421,7 +398,7 @@ class Backend final : public gpu::Backend {
   // pixel constants c0 onward `constants` (`count` float4s). EndOwnPass puts
   // the renderer's targets and viewport back.
   void BeginOwnPass(IDirect3DSurface9* target, const Rect& area, IDirect3DPixelShader9* pixel,
-                    const float* constants, uint32_t count);
+                    const float* constants, uint32_t count, const float* source = nullptr);
   void DrawOwnTriangle();
   void EndOwnPass();
   void SetOwnSampler(DWORD stage, IDirect3DBaseTexture9* texture, bool linear);
@@ -460,7 +437,7 @@ class Backend final : public gpu::Backend {
   D3DDISPLAYMODE exclusive_mode_{};
   D3DFORMAT adapter_format_ = D3DFMT_X8R8G8B8;
   bool intz_ = false;  // depth textures sampled as INTZ
-  bool ubyte4_ = false, ubyte4n_ = false, float16_ = false;
+  bool float16_ = false;
   mutable std::unordered_map<uint32_t, FormatSupport> format_support_;
   ComPtr<IDirect3DSurface9> back_buffer_;
   Extent2D output_size_;
@@ -489,18 +466,11 @@ class Backend final : public gpu::Backend {
   // The debug flags' clocks (seconds counted by frames' steady clock).
   double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
   bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)
-  std::filesystem::path cache_directory_;
-  void* compile_ = nullptr;  // D3DCompile (d3dcompiler_47, _43 on XP), loaded when needed
-  bool compiler_missing_ = false;  // LoadCompiler found none: not tried again
-  std::mutex compile_mutex_;
-  std::unordered_map<uint64_t, std::vector<uint8_t>> compiled_;
-
   std::vector<Frame> frames_;
   uint32_t frame_index_ = 0;
   bool in_scene_ = false;
 
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
-  std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> id_pipelines_;
   std::unordered_map<std::string, std::unique_ptr<char>> resource_layouts_;
   std::vector<std::unique_ptr<SamplerObject>> samplers_;
   std::vector<std::unique_ptr<ShaderObject>> shaders_;
@@ -516,7 +486,7 @@ class Backend final : public gpu::Backend {
   ImageObject* depth_image_ = nullptr;
   bool in_pass_ = false;
   // The renderer's viewport (any size or place), and the one D3D9 is given:
-  // whole pixels within the target. Vertex c255 makes up the difference and
+  // whole pixels within the target. Vertex c95 makes up the difference and
   // D3D9's half pixel (docs/d3d9-shaders.md, "Position fix").
   Viewport wanted_viewport_{};
   D3DVIEWPORT9 viewport_{};
@@ -554,24 +524,15 @@ class Backend final : public gpu::Backend {
   D3DVIEWPORT9 bound_viewport_{};
   RECT bound_scissor_{};
   bool viewport_known_ = false, scissor_known_ = false;
-  // The draw ID pass's id (SetDrawId), set as a pixel constant at each draw
-  // of an ID pipeline.
-  float draw_id_ = 0.0f;
+  // The bound material's alpha test (gpu::CompareOp, 7: none).
+  uint32_t alpha_function_ = 7;
+  float alpha_reference_ = 0.0f;
 
   // The backend's own.
   ComPtr<IDirect3DVertexShader9> fullscreen_vertex_;
   ComPtr<IDirect3DVertexDeclaration9> fullscreen_declaration_;
-  ComPtr<IDirect3DVertexBuffer9> fullscreen_indices_;  // 0, 1, 2 as floats
-  // The billboards' corner indices (0-5 as floats) and an index buffer of
-  // 0-5: D3D9 instances only indexed draws.
-  ComPtr<IDirect3DVertexBuffer9> corner_indices_;
-  ComPtr<IDirect3DIndexBuffer9> corner_index_buffer_;
-  OwnPass resolve_, movie_, blit_, swizzle_, gamma_, clear_;
-  ComPtr<IDirect3DPixelShader9> id_pixel_;
-  ComPtr<IDirect3DTexture9> gamma_table_;
-  std::unique_ptr<ImageObject> gamma_source_;  // the frame copied, for the gamma pass
-  // (gamma_source_ is made by CreateImage and released by DestroyImage, so
-  // it's in images_ and remade on a reset like any image.)
+  ComPtr<IDirect3DVertexBuffer9> fullscreen_corners_;
+  ComPtr<IDirect3DPixelShader9> copy_, matrix_, channel_, from_alpha_, movie_, clear_;
   std::vector<uint8_t> constant_scratch_;
   // What each stage's float constants hold on the device (the shadows):
   // uploads send only the registers that differ. The own passes overwrite

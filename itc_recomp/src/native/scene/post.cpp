@@ -13,6 +13,7 @@
 #include "native/generated_scene_post_hlsl.h"
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_post.h"
+#include "native/dx9_ff_shaders/ff_bytecode.h"
 #endif
 
 namespace native::scene_programs::post {
@@ -61,6 +62,10 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
   }
 #if defined(_WIN32)
   FillShaders(*p, ShaderModel3() ? d3d9::scene_post::kHlsl : scene_post::kHlsl, program);
+  if (FfShaders() &&
+      !FillFfShaders(dx9_ff::kPost, variant, program.vertex, program.pixel)) {
+    return false;
+  }
 #else
   FillShaders(*p, nullptr, program);
 #endif
