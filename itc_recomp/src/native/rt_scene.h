@@ -43,7 +43,7 @@ class RtScene {
   // A kept mesh made: left out for good if a position isn't finite.
   // (One with no indices whose vertices are lights is a light file's: its lamps.)
   void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride,
-                bool indexed);
+                const uint8_t* indices, uint32_t index_bytes, bool index_32bit);
   // Its indices changed (its merged groups made again), or it's gone.
   void MeshChanged(uint32_t mesh);
   void MeshDropped(uint32_t mesh);
@@ -61,11 +61,11 @@ class RtScene {
                          uint32_t samplers);
   // Its constants, once its pipeline is bound.
   void SetRayConstants(const draws::Draw& draw);
-  // --rt_lamp_shadows: whether the cars' shadows from the lamps replace the
-  // game's ground shadows, and a block's bytes with those off: the course's
-  // lights' (DrawLampShadows draws the others). Null for any other block.
-  const uint8_t* WithoutGroundShadows(const uint8_t* bytes, uint32_t size);
-  // In the main view's pass, before a draw: the shadows, once a frame, before
+  // A block's bytes without what the game projects on the course and rays do
+  // instead (DrawLampShadows): its ground shadows (--rt_lamp_shadows) and the
+  // neon's picture (--rt_neon). Null for any but the course's lights'.
+  const uint8_t* WithoutProjections(const uint8_t* bytes, uint32_t size);
+  // In the main view's pass, before a draw: the shadows and the neon's light, once a frame, before
   // the first car. True if drawn: the pass's bindings are to be set again.
   bool DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth, uint32_t samples,
                        uint32_t width, uint32_t height);
@@ -151,6 +151,22 @@ class RtScene {
     uint32_t lamps_first = 0, lamp_count = 0;  // in lights_ (AddLamps)
   };
   std::vector<CarPlace> car_places_;
+  std::vector<const Lamp*> taken_;
+  // A neon shape's strips (flat on the road under the car, one a tube).
+  struct Strip {
+    float a[3], b[3];       // its ends, the car's space
+    float middle[2], end[2];  // the texture's coordinates there
+  };
+  std::unordered_map<uint32_t, std::vector<Strip>> strips_;  // by mesh
+  struct Neon {
+    uint32_t mesh;
+    std::array<float, 16> world;
+    draws::Draw draw;
+  };
+  std::vector<Neon> neons_;  // the frame's
+  void FindStrips(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, const uint8_t* indices,
+                  uint32_t index_bytes, bool index_32bit);
+  uint32_t AddNeon(const Resolve& resolve);  // the tubes put in lights_, how many
   uint32_t cars_first_ = 0;  // the cars' own slots in lights_
   uint64_t shadows_drawn_ = 0;  // the frame they last were
   std::vector<uint8_t> patched_;

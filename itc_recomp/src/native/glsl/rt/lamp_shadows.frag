@@ -4,7 +4,7 @@
 // in place of the game's ground shadows: drawn over the main view once the
 // course is in it and before the first car: the target is multiplied by the
 // alpha, and the color given back, the cars' own light on the road (headlights,
-// neon), which no lamp's shadow darkens. The course's light
+// neon), which no lamp's shadow darkens. The neon tubes' light is added here too. The course's light
 // is in its vertices, the lamps' with it, so this works out what share of it
 // the cars take away: each lamp's that a car is in the way of, and of the light
 // from all around (the sky, the city) what a car right above keeps out. Only
@@ -19,7 +19,8 @@ layout(push_constant) uniform View {
   vec4 eye;
   vec4 area;      // the frame's x, y, width, height in the target
   ivec4 cars;     // x: the cars' first slot in `lights`, y: how many (two slots
-                  // each: the place; its lamps' first slot and count)
+                  // each: the place; its lamps' first slot and count), z: 1
+                  // with the lamps' shadows
 };
 layout(location = 0) out vec4 out_color;
 
@@ -51,9 +52,13 @@ void main() {
     }
   }
   if (nearest < 0) return;
+  vec3 facing = dot(hit.face, direction) > 0.0 ? -hit.face : hit.face;
+  vec3 neon = hit.surface * neon_light(position + facing * 0.01, facing, kCarsMask, true);
+  out_color.rgb = neon;
+  if (cars.z == 0) return;  // no lamps' shadows
   // (Fades out toward its reach, so nothing ends in a line.)
   float shown = 1.0 - smoothstep(0.7 * kNearCar, kNearCar, sqrt(distance2));
-  vec3 normal = dot(hit.face, direction) > 0.0 ? -hit.face : hit.face;
+  vec3 normal = facing;
   position += normal * 0.01;
   vec3 side = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0.0, 1.0, 0.0))
                                             : cross(normal, vec3(1.0, 0.0, 0.0)));
@@ -91,5 +96,5 @@ void main() {
     left += light * seen / float(kLampRays);
   }
   float share = mix(1.0, dot(left, vec3(1.0)) / dot(all, vec3(1.0)), shown);
-  out_color = vec4(hit.added * (1.0 - share), share);
+  out_color = vec4(hit.added * (1.0 - share) + neon, share);
 }

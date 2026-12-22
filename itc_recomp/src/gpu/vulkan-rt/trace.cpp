@@ -648,8 +648,9 @@ bool Backend::MakeViewLayout() {
 }
 
 // The full-screen triangle, its pipeline and set bound: a camera's constants
-// and two numbers of the shader's.
-void Backend::DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second) {
+// and three numbers of the shader's.
+void Backend::DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second,
+                       int32_t third) {
   struct {
     float to_world[16], eye[4], area[4];
     int32_t numbers[4];
@@ -663,6 +664,7 @@ void Backend::DrawView(const Rect& area, const TraceView& view, int32_t first, i
   constants.area[3] = float(area.height);
   constants.numbers[0] = first;
   constants.numbers[1] = second;
+  constants.numbers[2] = third;
   const VkCommandBuffer commands = this->commands();
   vk::vkCmdPushConstants(commands, trace_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                          sizeof(constants), &constants);
@@ -694,7 +696,7 @@ bool Backend::DrawLampShadows(const TraceView& view, Format color, bool depth, u
   vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second);
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, t.layout, 0, 1, &slot.set,
                               0, nullptr);
-  DrawView(area, view, view.cars_first, view.cars);
+  DrawView(area, view, view.cars_first, view.cars, view.shadows ? 1 : 0);
   ForgetOwnPass();
   return true;
 }
@@ -729,7 +731,7 @@ bool Backend::DrawTraceView(Image* target_image, const Rect& area, const TraceVi
   vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second);
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, t.layout, 0, 1, &slot.set,
                               0, nullptr);
-  DrawView(area, view, view.mode, view.shaded ? 1 : 0);
+  DrawView(area, view, view.mode, view.shaded ? 1 : 0, 0);
   EndPass();
   ForgetOwnPass();
   return true;

@@ -250,7 +250,8 @@ class Backend final : public gpu::Backend {
   // A pipeline drawing the resolve's viewport-covering triangle with
   // `pixel` into one color target, no blending.
   bool MakeViewLayout();
-  void DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second);
+  void DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second,
+                int32_t third);
   VkPipeline MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
                                     VkFormat format, VkSampleCountFlagBits samples,
                                     VkFormat depth = VK_FORMAT_UNDEFINED, bool multiply = false);

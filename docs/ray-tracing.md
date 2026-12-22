@@ -192,12 +192,12 @@ The game has every lamp's place and color in its light files (the glows' billboa
 can light them.
 
 - **Which lamps.** `RtScene::MeshMade` keeps each light file's lights. Each frame every car
-  gets its nearest 8 above it within 60 m, lights within 4 m of each other taken as one
-  (`RtScene::AddLamps`; the game's own `Lights::FindNearest` merges at 4 m too). Usually
-  6-7 a car on the highway. They go after the lights in the frame's table.
+  gets every one above it within 150 m (no limit on how many: the user's call), lights within 4 m of each other taken as one
+  (`RtScene::AddLamps`; the game's own `Lights::FindNearest` merges at 4 m too): 27 or so
+  a car on the highway. They go after the lights in the frame's table.
 - **How bright.** The files don't say. At 100% (`--rt_lamp_brightness`) a lamp straight above
   from about 12.5 m, their usual height, lights as much as its color; it falls with the distance squared, fades
-  out at 60 m and shines only downward. Highlights are 2.5 times the diffuse light:
+  out at 150 m and shines only downward. Highlights are 2.5 times the diffuse light:
   `CarLighting::Gather` works out lamp colors for the nearest two (2 and 5 times the
   lamp's), but in the frame read, the light at a lamp's place reached the cars' shaders
   black.
@@ -208,18 +208,19 @@ can light them.
   than in the game near a lamp.
 - **Every lit car program** (3 to 33) has a version in `car_lit.frag` now, not only the
   reflective ones, or paint would be lit and trim not.
-- **Not lit by lamps:** cars seen in reflections, and the course.
+- **In reflections** other cars are lit by the lamps too. The course isn't: its own light
+  has them.
 
-**Cost** (30 fps, 1280x720, low clocks, medians of two runs each): 2.9 ms of GPU time a
+**Cost** with at most 8 lamps a car, before the shadows and the neon (30 fps, 1280x720, low clocks, medians of two runs each): 2.9 ms of GPU time a
 frame without the lamps, 5.2 with; 4.5 with the lamps and no reflections (one run).
 
-**Settings:** `--rt_lamps` (on), `--rt_lamp_brightness` (100), `--rt_lamp_shadows` (on). Not in `itc.toml` yet.
+**Settings:** `--rt_lamps` (on), `--rt_lamp_brightness` (100), `--rt_lamp_shadows` (on), `--rt_neon` (on), `--rt_neon_brightness` (100). Not in `itc.toml` yet.
 
 ## Step 3: the cars' shadows from the lamps
 
 They replace the game's ground shadows, here only (`--rt_lamp_shadows`, on). The game draws
 a picture of the cars from above and the road's shaders subtract it, at a strength of
-0.04 (`prjtx0`, the darkening projector). `RtScene::WithoutGroundShadows` turns that off
+0.04 (`prjtx0`, the darkening projector). `RtScene::WithoutProjections` turns that off
 in the course's lights block as it's uploaded (`ProjectionPos` 0: nothing faces it); the
 shaders and the passes that draw the picture are as they were.
 
@@ -237,13 +238,32 @@ shaders and the passes that draw the picture are as they were.
 
 Drawn at the pixel's center, so a 2x MSAA edge shares one shadow value.
 
+## Step 4: the neon as a light
+
+The game projects a picture of the neons on the road (`prjtx1`, the lighting projector);
+here (`--rt_neon`, on) they're tubes that light the road, the walls, their own car and
+the others, with traced shadows. `RtScene::WithoutProjections` turns the picture off as
+it does the ground shadows'.
+
+- **Where the tubes are.** The picture is made of flat strips, one a tube, on the road
+  plane in the car's space: one at the front, one at the rear, one a side
+  (`fb_neon01_shape` and the like). `RtScene::FindStrips` finds them when a mesh is made
+  (few vertices, all at the road and facing up; triangles joined by their vertices) and
+  puts a tube along each one's middle, 7 cm over it: at 12 cm the skirts hid the side
+  ones.
+- **Color and blinking** are the game's: its texture read along the tube, and the draw's
+  alpha (`LightKit::BlinkLevel`). The LED and spot kits should work the same way if
+  their shapes lie on the road too; none was seen.
+- **Light.** Eight points a tube, a ray each (`neon_part`, `scene.glsl`), up to 8 m. The road
+  gets it in the lamps' shadows' pass, cars in `gather_neon` (`car_lit.frag`), and what's
+  seen in a reflection has it too. `--rt_neon_brightness` (100; the user's pick by eye).
+
 ## Later steps
 
-2. **The neon as a real light** (the user's call), in place of the picture the game
-   projects onto the road. Glowing shapes for the lamps in reflections were dropped
-   (also the user's call): the lamps' highlights take their place. Lighting the course
-   by the lamps alone would need them taken out of its baked light; not known to be
-   possible.
+- **Lighting the course by the lamps alone** would need them taken out of its baked
+  light; not known to be possible. Glowing shapes for the lamps in reflections were
+  dropped (the user's call): the lamps' highlights take their place.
+
 3. **Headlight shadows.** A ray to each headlight instead of its 16-tap shadow map.
 4. **Reflections on the road** and the course's own `ENV_CUBE` materials. The
    road isn't shiny in the game, so this changes its look: the user's call.
@@ -317,7 +337,7 @@ Each step ends with a build, an attract race and a commit.
 | E (built) | The cars' reflections | the user likes how they look, and the GPU's time is measured |
 | G (built) | The street lamps on the cars | the user likes how they look |
 | H (built) | The cars' shadows from the lamps on the road | the user likes how they look |
-| J | The neon as a traced light | it lights the road and the car |
+| J (done) | The neon as a traced light | it lights the road and the car |
 | I | Headlight shadows | they replace the shadow map |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |

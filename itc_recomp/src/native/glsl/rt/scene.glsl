@@ -34,6 +34,7 @@ const uint kTx0 = 1u, kTx1 = 2u, kTx2 = 4u, kBaseColor = 8u, kBaseOver = 16u, kB
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geometries[]; };
+// (Slot 0: the neon tubes' first slot and count.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -231,7 +232,7 @@ vec3 point_lights(uint first, vec3 position, vec3 normal, int count, bool switch
 // How strongly a street lamp lights what's `to_lamp` from it, before its color
 // (which has its brightness) and the surface's angle: downward only, less with
 // the distance squared.
-const float kLampReach2 = 60.0 * 60.0;  // rt_scene.cpp's kLampReach
+const float kLampReach2 = 150.0 * 150.0;  // rt_scene.cpp's kLampReach
 const float kLampNear2 = 4.0 * 4.0;     // no brighter than from about here
 const float kLampShort = 1.5;           // a ray to a lamp ends before its housing
 float lamp_strength(vec3 to_lamp) {
@@ -286,11 +287,61 @@ vec3 course_color(uint has, Surface s, vec3 shade) {
   return color;
 }
 
+// The neon tubes under the cars (native/rt_scene.cpp's AddNeon), three slots each:
+// one end and the brightness, the other and the texture's number, then the
+// texture's coordinates at the middle and at the ends. A tube lights as this
+// many points along it, each with a ray for its shadow (`shadows` false: none).
+const int kNeonParts = 8;
+const float kNeonReach = 8.0;
+struct NeonPart {
+  vec3 direction;  // to it
+  vec3 color;      // what reaches the point, before the surface's angle
+};
+bool near_neon(uint tube, vec3 position) {
+  vec3 a = lights[tube].xyz, along = lights[tube + 1u].xyz - a;
+  vec3 from = position - a - along * clamp(dot(position - a, along) / dot(along, along), 0.0, 1.0);
+  return dot(from, from) < kNeonReach * kNeonReach;
+}
+NeonPart neon_part(uint tube, int part, vec3 position, vec3 normal, uint mask, bool shadows) {
+  vec4 a = lights[tube], b = lights[tube + 1u], uv = lights[tube + 2u];
+  float t = (float(part) + 0.5) / float(kNeonParts);
+  vec3 to_part = mix(a.xyz, b.xyz, t) - position;
+  float distance2 = dot(to_part, to_part), distance = sqrt(distance2);
+  NeonPart o = NeonPart(to_part / max(distance, 1e-4), vec3(0.0));
+  float left = clamp(1.0 - distance2 / (kNeonReach * kNeonReach), 0.0, 1.0);
+  if (left <= 0.0 || dot(normal, o.direction) <= 0.0) return o;
+  // Brightest straight out from the tube, nothing along it.
+  float across = length(cross(normalize(b.xyz - a.xyz), o.direction));
+  float strength = a.w * length(b.xyz - a.xyz) / float(kNeonParts) * across * left * left /
+                   (distance2 + 0.01);
+  vec3 color = textureLod(images[nonuniformEXT(uint(b.w))],
+                          vec3(mix(uv.xy, uv.zw, abs(2.0 * t - 1.0)), 0.0), 0.0).rgb * strength;
+  if (max(color.r, max(color.g, color.b)) < 0.0005) return o;
+  if (shadows && !lit_by(position, o.direction, 0.01, distance - 0.03, 0.0, mask)) return o;
+  o.color = color;
+  return o;
+}
+vec3 neon_light(vec3 position, vec3 normal, uint mask, bool shadows) {
+  vec3 light = vec3(0.0);
+  uint first = uint(lights[0].x), count = uint(lights[0].y);
+  for (uint i = 0u; i < count; i++) {
+    uint tube = first + 3u * i;
+    if (!near_neon(tube, position)) continue;
+    for (int k = 0; k < kNeonParts; k++) {
+      NeonPart part = neon_part(tube, k, position, normal, mask, shadows);
+      light += part.color * max(dot(normal, part.direction), 0.0);
+    }
+  }
+  return light;
+}
+
 struct Hit {
   bool there;
   float distance;
   vec3 color;     // linear with the frame's own, not clamped
   vec3 added;     // what of it the cars' own lights add to the course
+  vec3 surface;   // its color with a light of 1 on it
+  vec3 normal;    // facing the ray
   uint geometry;  // in `geometries`
   vec3 face;      // the triangle's own normal
   bool car;
@@ -300,7 +351,7 @@ struct Hit {
 // unit of distance (a pixel's angle), `width` its width at the start.
 Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask, float width,
           float spread) {
-  Hit hit = Hit(false, farthest, vec3(0.0), vec3(0.0), 0u, vec3(0.0), false);
+  Hit hit = Hit(false, farthest, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0u, vec3(0.0), false);
   rayQueryEXT query;
   rayQueryInitializeEXT(query, scene, gl_RayFlagsCullBackFacingTrianglesEXT, mask, origin, nearest, direction,
                         farthest);
@@ -332,8 +383,11 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   vec3 normal = mat3(to_world) * s.normal;
   float size = dot(normal, normal);
   normal = size > 0.0 ? normal * inversesqrt(size) : vec3(0.0);
+  hit.normal = size > 0.0 ? normal : s.face;
+  if (dot(hit.normal, direction) > 0.0) hit.normal = -hit.normal;
   uint has = g.variant;
   if (hit.car) {
+    hit.surface = (has & kUnlit) != 0u ? vec3(0.0) : s.color * s.light * g.ambient_diffuse.w;
     if ((has & kUnlit) != 0u) {
       hit.color = s.color * s.light;
       return hit;
@@ -361,5 +415,6 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     hit.added += glow(g.lights, int(g.offsets23.y), position, normal);
   }
   hit.color = course_color(has, s, shade) + hit.added;
+  hit.surface = course_color(has, s, vec3(1.0));
   return hit;
 }

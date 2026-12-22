@@ -242,7 +242,9 @@ struct TraceView {
   int32_t mode = 1;  // 1 the whole frame, 2 its right half, 3 every other pixel
   bool shaded = false;  // the hits' colors, else a color a geometry
   // DrawLampShadows: the cars' first slot in the lights' table, and how many.
+  // (`shadows` false: the neon alone.)
   int32_t cars_first = 0, cars = 0;
+  bool shadows = true;
 };
 // What a frame's hits are shaded from (glsl/rt/scene.glsl): the geometries'
 // and the lights' tables, as the shaders lay them out, and the textures the

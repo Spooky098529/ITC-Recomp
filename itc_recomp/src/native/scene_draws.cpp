@@ -459,10 +459,10 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       rt_checks_->Block(u.block, bytes, u.size);
     }
     if (rt_scene_) {
-      rt_scene_->Block(u.block, bytes, u.size);
-      if (const uint8_t* patched = rt_scene_->WithoutGroundShadows(bytes, u.size)) {
+      if (const uint8_t* patched = rt_scene_->WithoutProjections(bytes, u.size)) {
         bytes = patched;
       }
+      rt_scene_->Block(u.block, bytes, u.size);
     }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
@@ -517,7 +517,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       rt_scene_->MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
                                             : packet->bytes.data() + m.vertices_at,
                           m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride,
-                          m.index_bytes != 0 || m.is_held);
+                          m.is_held ? m.held.indices.data() : packet->bytes.data() + m.indices_at,
+                          m.is_held ? uint32_t(m.held.indices.size()) : m.index_bytes,
+                          !m.is_held || m.held.index_32bit);
     }
     Mesh mesh;
     mesh.stride = m.vertex_stride;
