@@ -9,8 +9,10 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -31,6 +33,7 @@ class RtScene {
     gpu::Buffer* vertices = nullptr;
     gpu::Buffer* indices = nullptr;
     uint32_t stride = 0, vertex_count = 0;
+    uint32_t split = 0;  // the second region's start (draws::MeshData::vertex_split)
     bool index_32bit = true;
   };
 
@@ -42,16 +45,11 @@ class RtScene {
   // Its indices changed (its merged groups made again), or it's gone.
   void MeshChanged(uint32_t mesh);
   void MeshDropped(uint32_t mesh);
-  template <typename Find>  // mesh number -> MeshBuffers (no vertices: none)
-  void Build(const draws::Packet& packet, Find find) {
-    BeginBuild(packet);
-    for (auto& [id, mesh] : meshes_) {
-      if (mesh.wanted) {
-        Make(id, mesh, find(id));
-      }
-    }
-    EndBuild();
-  }
+  // `find`: a mesh number's MeshBuffers (no vertices: none). `resolve`: a
+  // draw's texture at a stage as this frame binds it (no view: none).
+  using Find = std::function<MeshBuffers(uint32_t mesh)>;
+  using Resolve = std::function<gpu::TraceTexture(const draws::Texture& texture, uint32_t stage)>;
+  void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
   // --rt_debug: the view over the finished frame; whether it's wanted.
@@ -65,20 +63,37 @@ class RtScene {
     int32_t base;
     auto operator<=>(const Range&) const = default;
   };
+  struct Material {
+    bool opaque, both_sides;
+    draws::Draw draw;  // the last that drew the range: its textures and blocks
+  };
   struct Mesh {
     bool course = false;
-    std::map<Range, bool> ranges;  // -> opaque
+    std::map<Range, Material> ranges;  // a geometry each, in this order
     bool wanted = false;           // its ranges changed since it was made
     uint64_t changed = 0;          // the frame they last did
-    gpu::TraceMesh* traced = nullptr;
+    // Its ranges whose back faces are hidden, and the ones seen from both
+    // sides (few): a ray culls them by the structure.
+    gpu::TraceMesh* traced[2] = {};
   };
   struct Instance {
     uint32_t mesh;
+    uint32_t scene_block;  // its car's lights
     std::array<float, 16> world;
   };
   void BeginBuild(const draws::Packet& packet);
-  void Make(uint32_t id, Mesh& mesh, const MeshBuffers& buffers);
-  void EndBuild();
+  void Destroy(Mesh& mesh);
+  void Make(Mesh& mesh, const MeshBuffers& buffers);
+  void EndBuild(const Find& find, const Resolve& resolve);
+  // `mesh`'s geometries put in the frame's table (glsl/rt/scene.glsl), the
+  // first's number; `scene_block`: a car's lights.
+  uint32_t AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuffers& buffers,
+                         uint32_t scene_block, const Resolve& resolve);
+  // A draw's texture's number in the frame's table, none if it can't be had.
+  std::optional<uint32_t> AddTexture(const draws::Texture& texture, uint32_t stage,
+                                     const Resolve& resolve);
+  // A lights block's lights in the frame's table, their first slot.
+  uint32_t AddLights(uint32_t block, bool car);
   void AddRange(uint32_t mesh, bool course, const draws::Draw& draw);
   // The block 0 most of the frame's course draws in the main view took: the
   // camera's (others are models drawn in a space of their own).
@@ -86,7 +101,8 @@ class RtScene {
 
   gpu::Backend& backend_;
   int debug_ = 0;
-  using BlockBytes = std::array<float, 48>;
+  bool debug_shaded_ = false;
+  using BlockBytes = std::vector<float>;
   std::unordered_map<uint32_t, BlockBytes> blocks_;
   std::unordered_map<uint32_t, Mesh> meshes_;
   std::unordered_set<uint32_t> not_finite_;
@@ -98,6 +114,18 @@ class RtScene {
   std::unordered_map<uint32_t, uint32_t> pass_blocks_;  // block -> its draws
   std::vector<Instance> parts_;
   std::vector<gpu::TraceInstance> instances_;
+  // The frame's tables (gpu::TraceTables).
+  std::vector<uint8_t> geometries_;
+  std::vector<float> lights_;
+  std::unordered_map<uint32_t, uint32_t> light_slots_;  // block -> first slot
+  std::vector<gpu::TraceTexture> textures_;
+  struct TextureHash {
+    size_t operator()(const gpu::TraceTexture& t) const {
+      return std::hash<const void*>()(t.view) * 31 + std::hash<const void*>()(t.sampler);
+    }
+  };
+  std::unordered_map<gpu::TraceTexture, uint32_t, TextureHash> texture_numbers_;
+  uint32_t missing_textures_ = 0;
   uint64_t frame_ = 0;
   uint32_t remade_ = 0;
   std::chrono::steady_clock::time_point last_log_ = std::chrono::steady_clock::now();

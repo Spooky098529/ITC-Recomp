@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <iterator>
 #include <string>
 
 #include "base/flags.h"
@@ -15,7 +16,8 @@
 ITC_FLAG_STRING(rt_debug, "", "ITC",
                 "With --renderer=vulkan-rt, a debugging aid: what each pixel's camera ray hits in "
                 "the rays' scene, drawn over the frame: full, split (the right half) or mix "
-                "(every other pixel); docs/ray-tracing.md");
+                "(every other pixel), a color a part or material; color, color-split or "
+                "color-mix: the hits shaded; docs/ray-tracing.md");
 
 namespace native {
 
@@ -24,6 +26,71 @@ namespace {
 // A mesh's structure is made once its triangles have stayed the same for
 // this many frames (its groups are made over a few draws).
 constexpr uint64_t kSettledFrames = 3;
+
+// glsl/rt/scene.glsl's Geometry.
+struct Geometry {
+  uint64_t base, words, indices;
+  uint32_t flags, variant;
+  int32_t base_vertex;
+  uint32_t lights;
+  uint32_t textures[2];
+  float vertex_color[4], base_color[4], ambient_diffuse[4], texture_alpha[4];
+  float alpha_test[4];
+  float offsets01[4], offsets23[4];
+};
+static_assert(sizeof(Geometry) == 160);
+constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8;  // flags
+constexpr uint32_t kMaskStage = 11;  // the lights' mask, plmask00 (course.h, TexturesOf)
+constexpr uint32_t kPointLit = 1u << 16;  // a course variant's, beside course.h's
+// What a car program's surface is made of (variant).
+constexpr uint32_t kTx0 = 1, kTx1 = 2, kTx2 = 4, kBaseColor = 8, kBaseOver = 16, kBaseAlpha = 32,
+                   kTx1Over = 64, kUnlit = 128, kTexAlpha = 256, kDirectional = 512,
+                   kTwoSided = 1024;
+
+// By the pixel shader's number (draws/cars/car.h's variant; the defines
+// glsl/materials/variants.txt gives each, in its order).
+uint32_t CarFeatures(uint32_t pixel) {
+  constexpr uint32_t kLit = kDirectional;
+  constexpr uint32_t kLit0 = kLit | kTx0 | kTexAlpha, kLit1 = kLit | kTx1 | kTexAlpha,
+                     kLit2 = kLit | kTx2 | kTexAlpha;
+  constexpr uint32_t kFeatures[] = {
+      kUnlit | kTx0 | kTexAlpha,  // 0
+      kUnlit | kTx0 | kTexAlpha,
+      kUnlit,
+      kLit0,
+      kLit0,
+      kLit,  // 5
+      kLit1,
+      kLit,
+      kLit0,
+      kLit,
+      kLit0,  // 10
+      kLit,
+      kLit0,
+      kLit0,
+      kLit1,
+      kLit2,  // 15
+      kLit0 | kTx1,
+      kLit0,
+      kLit,
+      kLit,
+      kLit0,  // 20
+      kLit,
+      kLit0,
+      kLit2,
+      kLit0 | kTx1,
+      kLit0 | kBaseColor,  // 25
+      kLit,
+      kLit0,
+      kLit | kTx0,
+      kLit0,
+      kLit | kTx0 | kBaseColor | kBaseAlpha,  // 30
+      kLit | kTx0 | kBaseColor | kBaseOver | kBaseAlpha,
+      kLit | kTx0,
+      kTx0 | kTx1 | kTx1Over | kTwoSided,
+  };
+  return pixel < std::size(kFeatures) ? kFeatures[pixel] : kLit;
+}
 
 // `m` (columns) inverted; false if it can't be.
 bool Invert(const float m[16], float out[16]) {
@@ -77,15 +144,23 @@ std::unique_ptr<RtScene> RtScene::Make(gpu::Backend& backend) {
 
 RtScene::RtScene(gpu::Backend& backend) : backend_(backend) {
   const std::string& debug = ITC_FLAG(rt_debug);
-  debug_ = debug == "full" ? 1 : debug == "split" ? 2 : debug == "mix" ? 3 : 0;
+  debug_shaded_ = debug.starts_with("color");
+  debug_ = debug == "full" || debug == "color"          ? 1
+           : debug == "split" || debug == "color-split" ? 2
+           : debug == "mix" || debug == "color-mix"     ? 3
+                                                        : 0;
   if (!debug.empty() && !debug_) {
-    ITC_LOG_WARN("native renderer: --rt_debug={}: not full, split or mix", debug);
+    ITC_LOG_WARN("native renderer: --rt_debug={}: not full, split, mix, color, color-split or color-mix", debug);
   }
 }
 
 void RtScene::Block(uint32_t block, const uint8_t* bytes, uint32_t size) {
-  if (size <= sizeof(BlockBytes)) {
-    std::memcpy(blocks_[block].data(), bytes, size);
+  // (The largest that's read: the course's lights. The UI's and others'
+  // larger ones aren't.)
+  if (size <= draws::course::lights::kSlots * 16) {
+    BlockBytes& to = blocks_[block];
+    to.resize(size / 4);
+    std::memcpy(to.data(), bytes, to.size() * 4);
   }
 }
 
@@ -101,11 +176,18 @@ void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, u
   }
 }
 
+void RtScene::Destroy(Mesh& mesh) {
+  for (gpu::TraceMesh*& traced : mesh.traced) {
+    backend_.DestroyTraceMesh(traced);
+    traced = nullptr;
+  }
+}
+
 void RtScene::MeshChanged(uint32_t mesh) {
   auto it = meshes_.find(mesh);
   if (it != meshes_.end()) {
     // Its triangles' order is another now; found again as it's drawn.
-    backend_.DestroyTraceMesh(it->second.traced);
+    Destroy(it->second);
     meshes_.erase(it);
     remade_++;
   }
@@ -114,7 +196,7 @@ void RtScene::MeshChanged(uint32_t mesh) {
 void RtScene::MeshDropped(uint32_t mesh) {
   auto it = meshes_.find(mesh);
   if (it != meshes_.end()) {
-    backend_.DestroyTraceMesh(it->second.traced);
+    Destroy(it->second);
     meshes_.erase(it);
   }
   not_finite_.erase(mesh);
@@ -127,12 +209,17 @@ void RtScene::AddRange(uint32_t id, bool course, const draws::Draw& d) {
   const uint32_t test = 4 * (course ? draws::course::material::kAlphaTest
                                     : draws::cars::material::kAlphaTest);
   const auto material = blocks_.find(d.blocks[3]);
-  const bool opaque = material == blocks_.end() || material->second[test] == 7.0f;
+  const bool opaque = material == blocks_.end() || material->second.size() <= test ||
+                      material->second[test] == 7.0f;
   Mesh& mesh = meshes_[id];
   mesh.course = course;
-  if (mesh.ranges.emplace(Range{d.first_index, d.index_count, d.base_vertex}, opaque).second) {
+  auto [range, added] = mesh.ranges.try_emplace(
+      Range{d.first_index, d.index_count, d.base_vertex}, Material{opaque, d.state.cull == uint8_t(gpu::CullMode::kNone), d});
+  if (added) {
     mesh.wanted = true;
     mesh.changed = frame_;
+  } else {
+    range->second.draw = d;
   }
 }
 
@@ -180,11 +267,11 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
         continue;
       }
       const auto object = blocks_.find(d.blocks[1]);
-      if (object == blocks_.end()) {
+      if (object == blocks_.end() || object->second.size() < 4 * (draws::cars::object::kWorld + 4)) {
         continue;
       }
       AddRange(d.mesh, false, d);
-      Instance part{d.mesh, {}};
+      Instance part{d.mesh, d.blocks[0], {}};
       std::memcpy(part.world.data(), object->second.data() + 4 * draws::cars::object::kWorld,
                   sizeof(part.world));
       // (A part's draws follow each other.)
@@ -201,72 +288,254 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
   }
 }
 
-void RtScene::Make(uint32_t id, Mesh& mesh, const MeshBuffers& b) {
-  (void)id;
+void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
+  BeginBuild(packet);
+  for (auto& [id, mesh] : meshes_) {
+    if (mesh.wanted) {
+      Make(mesh, find(id));
+    }
+  }
+  EndBuild(find, resolve);
+}
+
+void RtScene::Make(Mesh& mesh, const MeshBuffers& b) {
   if (frame_ - mesh.changed < kSettledFrames || !b.vertices || !b.indices) {
     return;
   }
   mesh.wanted = false;
-  std::vector<gpu::TraceTriangles> list;
-  for (const auto& [range, opaque] : mesh.ranges) {
+  std::vector<gpu::TraceTriangles> lists[2];
+  for (const auto& [range, material] : mesh.ranges) {
     gpu::TraceTriangles t;
     t.vertex_stride = b.stride;
     t.vertices = b.vertex_count;
     t.index_32bit = b.index_32bit;
-    t.opaque = opaque;
+    t.opaque = material.opaque;
     t.triangles = range.count / 3;
     t.vertex_buffer = b.vertices;
     t.index_buffer = b.indices;
     t.first_index = range.first;
     t.first_vertex = uint32_t(range.base);
-    list.push_back(t);
+    lists[material.both_sides].push_back(t);
   }
-  backend_.DestroyTraceMesh(mesh.traced);
-  mesh.traced = backend_.CreateTraceMesh(list.data(), uint32_t(list.size()));
+  Destroy(mesh);
+  for (int both = 0; both < 2; both++) {
+    if (!lists[both].empty()) {
+      mesh.traced[both] = backend_.CreateTraceMesh(lists[both].data(), uint32_t(lists[both].size()));
+    }
+  }
 }
 
-void RtScene::EndBuild() {
+uint32_t RtScene::AddLights(uint32_t id, bool car) {
+  auto [slot, added] = light_slots_.try_emplace(id, uint32_t(lights_.size() / 4));
+  if (added) {
+    // The same 58 slots (the game's pixel constants 5 to 62) in both blocks.
+    constexpr uint32_t kSlots = 58;
+    const uint32_t from = car ? draws::cars::scene::kLightsC0 + draws::course::lights::kPixelC0
+                              : draws::course::lights::kPixelFirst;
+    const auto block = blocks_.find(id);
+    if (block != blocks_.end() && block->second.size() >= (from + kSlots) * 4) {
+      const float* at = block->second.data() + from * 4;
+      lights_.insert(lights_.end(), at, at + kSlots * 4);
+    } else {
+      lights_.resize(lights_.size() + kSlots * 4);  // dark
+    }
+    if (!car) {
+      // Then the point lights' mask spaces (4 matrices).
+      using draws::course::lights::kProjectorMasks;
+      if (block != blocks_.end() && block->second.size() >= (kProjectorMasks + 16) * 4) {
+        const float* at = block->second.data() + kProjectorMasks * 4;
+        lights_.insert(lights_.end(), at, at + 16 * 4);
+      } else {
+        lights_.resize(lights_.size() + 16 * 4);
+      }
+    }
+  }
+  return slot->second;
+}
+
+std::optional<uint32_t> RtScene::AddTexture(const draws::Texture& from, uint32_t stage,
+                                            const Resolve& resolve) {
+  const gpu::TraceTexture texture = resolve(from, stage);
+  if (texture.view && texture.sampler) {
+    const auto known = texture_numbers_.find(texture);
+    if (known != texture_numbers_.end()) {
+      return known->second;
+    }
+    if (textures_.size() < backend_.MaxTraceTextures()) {
+      const uint32_t number = uint32_t(textures_.size());
+      texture_numbers_.emplace(texture, number);
+      textures_.push_back(texture);
+      return number;
+    }
+  }
+  missing_textures_++;
+  return std::nullopt;
+}
+
+uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuffers& b,
+                                uint32_t scene_block,
+                                const Resolve& resolve) {
+  const uint32_t first = uint32_t(geometries_.size() / sizeof(Geometry));
+  const uint64_t vertices = backend_.BufferAddress(b.vertices);
+  const uint64_t indices = backend_.BufferAddress(b.indices);
+  for (const auto& [range, material] : mesh.ranges) {
+    if (material.both_sides != both_sides) {
+      continue;
+    }
+    const draws::Draw& d = material.draw;
+    Geometry g{};
+    g.base = vertices;
+    g.words = vertices + b.split;
+    g.indices = indices + uint64_t(range.first) * (b.index_32bit ? 4 : 2);
+    if (g.indices & 2) {
+      g.flags |= kIndicesOdd;  // read as 32-bit words
+      g.indices -= 2;
+    }
+    g.flags |= (mesh.course ? 0 : kCar) | (b.index_32bit ? kIndex32 : 0);
+    g.base_vertex = range.base;
+    const auto found = blocks_.find(d.blocks[3]);
+    static const BlockBytes kNone;
+    const BlockBytes& m = found != blocks_.end() ? found->second : kNone;
+    auto slot = [&m](uint32_t n, float to[4]) {
+      if (m.size() >= (n + 1) * 4) {
+        std::memcpy(to, m.data() + n * 4, 16);
+      }
+    };
+    uint32_t bindings[2] = {0, UINT32_MAX}, stages[2] = {0, 1}, mask_binding = UINT32_MAX;
+    if (mesh.course) {
+      namespace material_slots = draws::course::material;
+      slot(material_slots::kMatColorVS, g.vertex_color);
+      slot(material_slots::kModTexAlpha, g.texture_alpha);
+      slot(material_slots::kTexOffsets, g.offsets01);
+      slot(material_slots::kAlphaTest, g.alpha_test);
+      float alone[4] = {};
+      slot(material_slots::kAlone, alone);
+      g.alpha_test[2] = alone[0];
+      using Kind = draws::course::Kind;
+      g.variant = d.course.variant & 0x7F;
+      if (d.course.kind == Kind::kLitProjected || d.course.kind == Kind::kLitProjectedBump ||
+          (d.course.variant & draws::course::variant::kPointLights)) {
+        g.variant |= kPointLit;
+      }
+      // The headlights' mask, where the pass has the projections on.
+      const auto pass = blocks_.find(d.blocks[0]);
+      if (pass != blocks_.end() && pass->second.size() > draws::course::pass::kFlags * 4 &&
+          pass->second[draws::course::pass::kFlags * 4] != 0.0f) {
+        const draws::course::TextureStages t = draws::course::TexturesOf(d.course);
+        for (uint32_t i = 0; i < t.count; i++) {
+          if (t.stages[i] == kMaskStage) {
+            mask_binding = i;
+          }
+        }
+      }
+      g.lights = AddLights(d.blocks[2], false);
+      if (d.course.variant & draws::course::variant::kTwoTextures) {
+        bindings[1] = 1;
+      }
+    } else {
+      namespace material_slots = draws::cars::material;
+      slot(material_slots::kMatColorVS, g.vertex_color);
+      slot(material_slots::kBaseColor, g.base_color);
+      slot(material_slots::kMatAmbientDiffuse, g.ambient_diffuse);
+      slot(material_slots::kModTexAlpha, g.texture_alpha);
+      slot(material_slots::kAlphaTest, g.alpha_test);
+      slot(material_slots::kOffsets01, g.offsets01);
+      slot(material_slots::kOffsets23, g.offsets23);
+      g.variant = CarFeatures(d.variant & draws::cars::variant::kPixelMask);
+      g.lights = AddLights(scene_block, true);
+      if (g.variant & kTx2) {
+        stages[0] = 2;
+      } else if (!(g.variant & kTx0)) {
+        bindings[0] = UINT32_MAX;
+      }
+      if (g.variant & kTx1) {
+        bindings[1] = g.variant & kTx0 ? 1 : 0;
+      }
+    }
+    for (uint32_t i = 0; i < 2; i++) {
+      if (bindings[i] != UINT32_MAX) {
+        g.textures[i] = AddTexture(d.textures[bindings[i]], stages[i], resolve).value_or(0);
+      }
+    }
+    if (mask_binding != UINT32_MAX) {
+      if (const auto mask = AddTexture(d.textures[mask_binding], kMaskStage, resolve)) {
+        g.flags |= kMasked;
+        g.offsets23[0] = float(*mask);
+      }
+    }
+    const size_t at = geometries_.size();
+    geometries_.resize(at + sizeof(g));
+    std::memcpy(geometries_.data() + at, &g, sizeof(g));
+  }
+  return first;
+}
+
+void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   instances_.clear();
+  geometries_.clear();
+  lights_.clear();
+  light_slots_.clear();
+  textures_.clear();
+  texture_numbers_.clear();
+  missing_textures_ = 0;
   uint32_t course = 0;
+  // A mesh placed by `world` (columns; null: in the world already).
+  auto place = [&](uint32_t id, const Mesh& mesh, const float* world, uint32_t scene_block) {
+    for (int both = 0; both < 2; both++) {
+      if (mesh.wanted || !backend_.TraceMeshReady(mesh.traced[both])) {
+        continue;
+      }
+      gpu::TraceInstance& to = instances_.emplace_back();
+      to.mesh = mesh.traced[both];
+      to.both_sides = both != 0;
+      for (int r = 0; world && r < 3; r++) {
+        for (int c = 0; c < 4; c++) {
+          to.transform[r * 4 + c] = world[c * 4 + r];
+        }
+      }
+      to.custom = AddGeometries(mesh, both != 0, find(id), scene_block, resolve);
+      course += mesh.course;
+    }
+  };
   for (const auto& [id, mesh] : meshes_) {
-    if (mesh.course && mesh.traced) {
-      gpu::TraceInstance& to = instances_.emplace_back();  // world coordinates already
-      to.mesh = mesh.traced;
-      course++;
+    if (mesh.course) {
+      place(id, mesh, nullptr, 0);
     }
   }
   for (const Instance& part : parts_) {
-    const auto it = meshes_.find(part.mesh);
-    if (it == meshes_.end() || !it->second.traced) {
-      continue;
+    if (const auto it = meshes_.find(part.mesh); it != meshes_.end()) {
+      place(part.mesh, it->second, part.world.data(), part.scene_block);
     }
-    gpu::TraceInstance& to = instances_.emplace_back();
-    to.mesh = it->second.traced;
-    for (int r = 0; r < 3; r++) {
-      for (int c = 0; c < 4; c++) {
-        to.transform[r * 4 + c] = part.world[size_t(c * 4 + r)];
-      }
-    }
-    to.custom = 1 + part.mesh % 0xFFFFFE;
   }
+  gpu::TraceTables tables;
+  tables.geometries = geometries_.data();
+  tables.geometry_bytes = geometries_.size();
+  tables.lights = lights_.data();
+  tables.light_bytes = lights_.size() * sizeof(float);
+  tables.textures = textures_.data();
+  tables.texture_count = uint32_t(textures_.size());
+  backend_.SetTraceTables(tables);
   backend_.SetTraceInstances(instances_.data(), uint32_t(instances_.size()));
   const auto now = std::chrono::steady_clock::now();
   if (now - last_log_ >= std::chrono::seconds(5)) {
     last_log_ = now;
-    ITC_LOG_INFO("rt scene: {} course shapes and {} car parts asked for; {}; {} meshes' triangles "
-                 "changed since the last line",
-                 course, instances_.size() - course, backend_.DescribeTrace(), remade_);
+    ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
+                 "not had), {} sets of lights; {} meshes' triangles changed since the last line",
+                 course, instances_.size() - course, backend_.DescribeTrace(),
+                 geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
+                 light_slots_.size(), remade_);
     remade_ = 0;
   }
 }
 
 void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
   const auto block = blocks_.find(Camera());
-  if (block == blocks_.end()) {
+  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots) {
     return;  // no course in the main view
   }
   gpu::TraceView view;
   view.mode = debug_;
+  view.shaded = debug_shaded_;
   if (!Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, view.to_world)) {
     return;
   }

@@ -55,6 +55,8 @@ struct Backend::Trace {
   RawBuffer scratch;
   struct Slot {  // a frame in flight's
     RawBuffer instances, top_buffer;
+    RawBuffer tables[2];  // the geometries, the lights
+    bool tables_ready = false;
     VkAccelerationStructureKHR top = VK_NULL_HANDLE;
     VkDescriptorSet set = VK_NULL_HANDLE;
     bool ready = false;
@@ -69,6 +71,7 @@ struct Backend::Trace {
   };
   std::vector<Retired> retired;
   uint64_t frame = 0;
+  std::vector<VkDescriptorImageInfo> images;  // kept for its memory
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
   VkPipelineLayout layout = VK_NULL_HANDLE;
@@ -205,17 +208,36 @@ bool Backend::CreateTrace(uint32_t scratch_alignment) {
   Trace& t = *trace_;
   t.scratch_alignment = std::max(scratch_alignment, 1u);
   t.slots.resize(frames_.size());
-  VkDescriptorSetLayoutBinding binding{0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1,
-                                       VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+  // The scene, the geometries, the lights, the textures (glsl/rt/scene.glsl).
+  const VkDescriptorSetLayoutBinding bindings[4] = {
+      {0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MaxTraceTextures(),
+       VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+  // (Update after bind for its higher limits on the number of textures.)
+  const VkDescriptorBindingFlags binding_flags[4] = {
+      0, 0, 0,
+      VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT};
+  VkDescriptorSetLayoutBindingFlagsCreateInfo flags_info{
+      VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO};
+  flags_info.bindingCount = 4;
+  flags_info.pBindingFlags = binding_flags;
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 1;
-  set_info.pBindings = &binding;
-  VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR,
-                            uint32_t(t.slots.size())};
+  set_info.pNext = &flags_info;
+  set_info.flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT;
+  set_info.bindingCount = 4;
+  set_info.pBindings = bindings;
+  const uint32_t sets = uint32_t(t.slots.size());
+  const VkDescriptorPoolSize sizes[3] = {
+      {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, sets},
+      {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 2 * sets},
+      {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MaxTraceTextures() * sets}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-  pool_info.maxSets = uint32_t(t.slots.size());
-  pool_info.poolSizeCount = 1;
-  pool_info.pPoolSizes = &size;
+  pool_info.flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT;
+  pool_info.maxSets = sets;
+  pool_info.poolSizeCount = 3;
+  pool_info.pPoolSizes = sizes;
   if (vk::vkCreateDescriptorSetLayout(device_, &set_info, nullptr, &t.set_layout) != VK_SUCCESS ||
       vk::vkCreateDescriptorPool(device_, &pool_info, nullptr, &t.pool) != VK_SUCCESS) {
     return false;
@@ -232,7 +254,64 @@ bool Backend::CreateTrace(uint32_t scratch_alignment) {
   return true;
 }
 
-void Backend::ForgetTraceFrame() { trace_->slots[frame_index_].ready = false; }
+void Backend::ForgetTraceFrame() {
+  trace_->slots[frame_index_].ready = false;
+  trace_->slots[frame_index_].tables_ready = false;
+}
+
+uint64_t Backend::BufferAddress(Buffer* buffer) const {
+  return buffer ? AddressOf(device_, Handle(buffer)) : 0;
+}
+
+void Backend::SetTraceTables(const TraceTables& tables) {
+  Trace& t = *trace_;
+  if (t.failed) {
+    return;
+  }
+  // The slot's last frame is done: its set and buffers are free to change.
+  Trace::Slot& slot = t.slots[frame_index_];
+  const void* from[2] = {tables.geometries, tables.lights};
+  const uint64_t bytes[2] = {tables.geometry_bytes, tables.light_bytes};
+  for (uint32_t i = 0; i < 2; i++) {
+    if (!slot.tables[i].buffer || bytes[i] > slot.tables[i].size) {
+      FreeRaw(device_, slot.tables[i]);
+      if (!MakeRaw(device_, memory_properties_, std::max<uint64_t>(2 * bytes[i], 64 << 10),
+                   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, true, slot.tables[i])) {
+        t.failed = true;
+        ITC_LOG_ERROR("native renderer: ray tracing: a table's buffer couldn't be made: no rays "
+                      "from now on");
+        return;
+      }
+      VkDescriptorBufferInfo info{slot.tables[i].buffer, 0, VK_WHOLE_SIZE};
+      VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+      write.dstSet = slot.set;
+      write.dstBinding = 1 + i;
+      write.descriptorCount = 1;
+      write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+      write.pBufferInfo = &info;
+      vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+    }
+    if (bytes[i]) {
+      std::memcpy(slot.tables[i].mapped, from[i], bytes[i]);
+    }
+  }
+  std::vector<VkDescriptorImageInfo>& images = t.images;
+  images.clear();
+  for (uint32_t i = 0; i < std::min(tables.texture_count, MaxTraceTextures()); i++) {
+    images.push_back({Handle(tables.textures[i].sampler), Handle(tables.textures[i].view),
+                      VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
+  }
+  if (!images.empty()) {
+    VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+    write.dstSet = slot.set;
+    write.dstBinding = 3;
+    write.descriptorCount = uint32_t(images.size());
+    write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    write.pImageInfo = images.data();
+    vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+  }
+  slot.tables_ready = true;
+}
 
 TraceMesh* Backend::CreateTraceMesh(const TraceTriangles* geometries, uint32_t count) {
   auto* mesh = new TraceMesh;
@@ -442,7 +521,7 @@ void Backend::SetTraceInstances(const TraceInstance* instances, uint32_t count) 
     std::memcpy(&to.transform, from.transform, sizeof(to.transform));
     to.instanceCustomIndex = from.custom & 0xFFFFFF;
     to.mask = from.mask;
-    to.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+    to.flags = from.both_sides ? VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR : 0;
     to.accelerationStructureReference = from.mesh->address;
     std::memcpy(slot.instances.mapped + sizeof(to) * used++, &to, sizeof(to));
   }
@@ -515,7 +594,7 @@ void Backend::SetTraceInstances(const TraceInstance* instances, uint32_t count) 
   vk::vkCmdBuildAccelerationStructuresKHR(commands, 1, &build, &ranges);
   StructureBarrier(commands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                    VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR);
-  slot.ready = true;
+  slot.ready = slot.tables_ready;
 }
 
 std::string Backend::DescribeTrace() const {
@@ -581,6 +660,7 @@ bool Backend::DrawTraceView(Image* target_image, const Rect& area, const TraceVi
   constants.area[2] = float(area.width);
   constants.area[3] = float(area.height);
   constants.mode[0] = view.mode;
+  constants.mode[1] = view.shaded ? 1 : 0;
   vk::vkCmdPushConstants(commands, t.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
                          &constants);
   vk::vkCmdDraw(commands, 3, 1, 0, 0);

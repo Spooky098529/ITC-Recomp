@@ -1,21 +1,20 @@
 #version 460
-#extension GL_EXT_ray_query : require
-// --rt_debug (docs/ray-tracing.md, step C): what each pixel's camera ray hits
-// in the rays' scene, over the drawn frame, to see that the two line up.
-// Only the vulkan-rt backend's. Compiled by hand into
-// native/generated_rt_debug_frag.h (docs/shaders.md, "Fixing a shader"):
+#extension GL_GOOGLE_include_directive : require
+// --rt_debug (docs/ray-tracing.md): what each pixel's camera ray hits in the
+// rays' scene, over the drawn frame, to see that the two line up. Only the
+// vulkan-rt backend's. Compiled by hand into native/generated_rt_debug_frag.h
+// (docs/shaders.md, "Fixing a shader"), again after a change to scene.glsl:
 //   glslc -O --target-env=vulkan1.3 -mfmt=c debug.frag -o -
 
-layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+#include "scene.glsl"
+
 layout(push_constant) uniform View {
   mat4 to_world;  // clip space to the world
   vec4 eye;
   vec4 area;      // the frame's x, y, width, height in the target
-  ivec4 mode;     // x: 1 the whole frame, 2 its right half, 3 every other pixel
+  ivec4 mode;     // x: 1 the whole frame, 2 its right half, 3 every other pixel; y: 1 shaded
 };
 layout(location = 0) out vec4 out_color;
-
-const int kMaxCandidates = 64;  // no ray goes through more
 
 vec3 hue(uint n) {
   float h = fract(float(n) * 0.61803398875);
@@ -30,31 +29,21 @@ void main() {
   // The game's clip space has y up.
   vec4 point = to_world * vec4(at.x, -at.y, 0.5, 1.0);
   vec3 direction = normalize(point.xyz / point.w - eye.xyz);
-
-  rayQueryEXT query;
-  rayQueryInitializeEXT(query, scene, gl_RayFlagsNoneEXT, 0xFF, eye.xyz, 0.01, direction, 20000.0);
-  for (int i = 0; i < kMaxCandidates && rayQueryProceedEXT(query); i++) {
-    if (rayQueryGetIntersectionTypeEXT(query, false) ==
-        gl_RayQueryCandidateIntersectionTriangleEXT) {
-      rayQueryConfirmIntersectionEXT(query);  // a cut-out: taken as solid here
-    }
-  }
-  bool hit = rayQueryGetIntersectionTypeEXT(query, true) ==
-             gl_RayQueryCommittedIntersectionTriangleEXT;
-  float t = hit ? rayQueryGetIntersectionTEXT(query, true) : 20000.0;
-  vec3 position = eye.xyz + direction * t;
+  float spread = length(dFdy(direction));
+  Hit hit = trace(eye.xyz, direction, 0.01, 20000.0, 0xFFu, 0.0, spread);
+  vec3 position = eye.xyz + direction * hit.distance;
   vec3 normal = cross(dFdx(position), dFdy(position));
   if (!shown) discard;
-  if (!hit) {
+  if (!hit.there) {
     out_color = vec4(0.10, 0.0, 0.15, 1.0);
     return;
   }
+  if (mode.y == 1) {
+    out_color = vec4(clamp(hit.color, 0.0, 1.0), 1.0);
+    return;
+  }
+  // A color a geometry: the cars' bright, the course's pale.
   float facing = abs(dot(normal / max(length(normal), 1e-20), direction));
-  // Cars (custom index 1 on) bright, a color a part; the course pale, a color
-  // a material.
-  uint car = rayQueryGetIntersectionInstanceCustomIndexEXT(query, true);
-  uint geometry = rayQueryGetIntersectionGeometryIndexEXT(query, true);
-  uint instance = rayQueryGetIntersectionInstanceIdEXT(query, true);
-  vec3 color = car != 0u ? hue(car) : mix(vec3(0.6), hue(instance * 37u + geometry), 0.35);
+  vec3 color = hit.car ? hue(hit.geometry) : mix(vec3(0.6), hue(hit.geometry), 0.35);
   out_color = vec4(color * (0.35 + 0.65 * facing), 1.0);
 }

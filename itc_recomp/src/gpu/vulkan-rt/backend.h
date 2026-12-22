@@ -115,6 +115,9 @@ class Backend final : public gpu::Backend {
   void DestroyTraceMesh(TraceMesh* mesh) override;
   bool TraceMeshReady(const TraceMesh* mesh) const override;
   void SetTraceInstances(const TraceInstance* instances, uint32_t count) override;
+  uint64_t BufferAddress(Buffer* buffer) const override;
+  uint32_t MaxTraceTextures() const override { return 4096; }
+  void SetTraceTables(const TraceTables& tables) override;
   bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) override;
   std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {

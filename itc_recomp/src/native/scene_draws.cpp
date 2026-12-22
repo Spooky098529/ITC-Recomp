@@ -771,9 +771,21 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
         b = {m.vertices, m.indices, m.stride,
              uint32_t((m.vertex_split ? m.vertex_split : backend_.MemorySize(m.vertices)) /
                       m.stride),
-             m.index_32bit};
+             m.vertex_split, m.index_32bit};
       }
       return b;
+    },
+    [this](const draws::Texture& texture, uint32_t stage) {
+      gpu::TraceTexture to;
+      if (!textures_ || !layer_arrays_) {
+        return to;
+      }
+      // As MakeTextureSet has a course's or car's own.
+      to.view = ResolveView(texture, stage, stage, gpu::ImageType::k2DArray);
+      if (to.view) {
+        to.sampler = ResolveSampler(texture, stage, true);
+      }
+      return to;
     });
   }
 }

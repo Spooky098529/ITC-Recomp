@@ -104,6 +104,14 @@ class Backend {
     (void)mesh;
     return false;
   }
+  // A buffer's address for the shaders (TraceTables), 0 with no rays.
+  virtual uint64_t BufferAddress(Buffer* buffer) const {
+    (void)buffer;
+    return 0;
+  }
+  virtual uint32_t MaxTraceTextures() const { return 0; }
+  // Before SetTraceInstances: what the frame's hits are shaded from.
+  virtual void SetTraceTables(const TraceTables& tables) { (void)tables; }
   // Once a frame, before its first pass: what the frame's rays see (meshes
   // not built yet are left out).
   virtual void SetTraceInstances(const TraceInstance* instances, uint32_t count) {

@@ -1,8 +1,8 @@
 # Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
 
-**Status: steps A to C done 2026-12-22**: the copy runs, the course and the cars'
+**Status: steps A to D done 2026-12-22**: the copy runs, the course and the cars'
 rigid parts are in a scene on the GPU, and `--rt_debug` shows that scene over the
-frame. No effect of the game's uses rays yet.
+frame, in the game's own colors. No effect of the game's uses rays yet.
 
 ## The aim
 
@@ -48,6 +48,12 @@ edits:
 
 A fix made to the Vulkan backend later has to be made in the copy too.
 
+**Its shaders are its own.** Every shader that traces rays is in
+`src/native/glsl/rt/`, compiled by hand into a `native/generated_rt_*.h` header
+only this backend includes. Its ordinary draws use the same shaders as the other
+backends, unchanged; one that needs rays gets a copy in `glsl/rt/`, and the
+existing file and header stay as they are.
+
 ## The scene the rays see
 
 A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
@@ -80,16 +86,20 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
 
 **The code (step C).** `native/rt_scene.*` keeps what's in the scene, from the
 draws; `gpu/vulkan-rt/trace.cpp` builds the structures (at most about 150,000
-triangles a frame, in 32 MB buffers) and draws the debug view. `--rt_debug=full`,
+triangles a frame, in 32 MB buffers) and draws the debug view. Rays miss back
+faces, as the draws cull them; the few ranges drawn from both sides are in a
+structure of their own. `--rt_debug=full`,
 `split` (the right half) or `mix` (every other pixel) shows what each pixel's
 camera ray hits: a color a car part, a paler one a course range, dark purple for
-nothing. Cut-outs are solid in it. In a race: 54-56 course shapes and 37-55 car
+nothing. `color`, `color-split` and `color-mix` show the hits shaded (step D).
+In a race: 54-56 course shapes and 37-55 car
 parts, 62-67 MB of structures.
 
 ## What a hit looks like
 
 A ray can land on something that isn't on screen, so it needs its color worked
-out on the spot. A table on the GPU has an entry for each geometry:
+out on the spot. `native/rt_scene.cpp` writes a table every frame with an entry
+for each geometry (about 500), and `glsl/rt/scene.glsl` shades from it:
 
 - the addresses of its vertices and indices, and their formats;
 - its texture (a number in one big texture array binding, and a layer) and
@@ -107,9 +117,20 @@ their alpha at each candidate hit. Everything else is opaque, which is much
 faster. The number of candidates a ray may go through is capped, so no ray can
 loop without end.
 
-**The texture numbers** follow the texture cache: a texture moved into a layer
-array takes that array and layer, and a freed one is taken out of the table only
-once no frame in flight reads it.
+**The textures** (about 160) are looked up again every frame, the way the draws
+look theirs up, into a descriptor set of the frame's own, so a freed or moved one
+is never left in it. A hit's mip level comes from how wide a pixel's cone is there.
+
+**How close it is.** At tick 300, eight patches of the shaded view against the
+main view before the post effects: walls, buildings and unlit road within about
+1%, road under the headlights within about 3%. The headlights need their mask
+texture (`plmask00`), or a wall they light is 2.5 times too bright. Left out:
+highlights, reflections, shadows and projected images, so the car's body is
+darker than drawn; blended draws, sprites and the sky aren't in the scene.
+
+**Cost** at 30 fps, 1280x720, medians of one run each: 1.29 ms of GPU time a frame
+with `vulkan`, 1.61 with `vulkan-rt` (the structures and tables made, no rays),
+about 2.8 with every pixel's ray traced and shaded.
 
 ## Step 1: reflections on the cars
 
@@ -219,10 +240,10 @@ Each step ends with a build, an attract race and a commit.
 
 | | What | Done when |
 |---|---|---|
-| A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth, and one of step B's, 0.6% of the shown pixels off by more than 1/255, both by the same amount, cause not looked for; Vulkan's own 4 runs were identical) |
+| A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth 0.6% of the shown pixels off by more than 1/255; plain Vulkan has since given the same difference, so it isn't the copy's) |
 | B (done) | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
 | C (done) | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
-| D | The geometry table and hit shading | the same view in color looks like the course and cars |
+| D (done) | The geometry table and hit shading | the same view in color looks like the course and cars |
 | E | The cars' reflections | the user likes how they look, and the GPU's time is measured |
 | F | Windows, settings, `itc.toml`, these docs | the Windows build runs it |
 

@@ -1,0 +1,302 @@
+// The rays' scene for vulkan-rt's own shaders (docs/ray-tracing.md): its
+// descriptors (set 0), and what a ray's hit looks like. Included by the
+// shaders in this folder; the other backends have none of it.
+//
+// A hit is shaded from the tables native/rt_scene.cpp fills every frame: the
+// course as its shaders do (course_*.frag: the textures by the vertex color,
+// and the point lights where the material takes them), the cars as
+// cars/lit.frag does, both without highlights, reflections and shadows.
+
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_buffer_reference_uvec2 : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+// native/rt_scene.cpp's Geometry.
+struct Geometry {
+  uvec2 base, words, indices;  // addresses: the vertices, their second region, the indices
+  uint flags, variant;
+  int base_vertex;
+  uint lights;       // its first slot in `lights`
+  uint textures[2];  // in `images`
+  vec4 vertex_color, base_color, ambient_diffuse, texture_alpha;
+  vec4 alpha_test;   // x the function, y the reference, z 1: a course material drawn alone
+  vec4 offsets01, offsets23;  // (kMasked: offsets23.x the lights' mask, in `images`)
+};
+const uint kCar = 1u, kIndex32 = 2u, kIndicesOdd = 4u, kMasked = 8u;  // Geometry::flags
+// A course variant's bits (draws/course.h).
+const uint kTwoTextures = 1u, kDetailBlend = 2u, kShadeBase = 4u, kShadeDetail = 8u,
+           kShadeResult = 16u, kVertexAlpha = 32u, kColor = 64u, kPointLit = 1u << 16;
+// A car program's (native/rt_scene.cpp's CarFeatures).
+const uint kTx0 = 1u, kTx1 = 2u, kTx2 = 4u, kBaseColor = 8u, kBaseOver = 16u, kBaseAlpha = 32u,
+           kTx1Over = 64u, kUnlit = 128u, kTexAlpha = 256u, kDirectional = 512u, kTwoSided = 1024u;
+
+layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geometries[]; };
+layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
+layout(set = 0, binding = 3) uniform sampler2DArray images[];
+
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Words { uint at[]; };
+
+const int kMaxCandidates = 64;  // no ray goes through more cut-outs
+
+struct Surface {
+  vec3 color;  // unlit
+  float alpha;
+  vec3 light;      // what the course's vertices hold, or the car's vertex color
+  vec4 detail;     // the course's second texture, its alpha the coverage
+  vec3 normal;     // the mesh's space
+};
+
+vec2 half2(uint w) { return unpackHalf2x16(w); }
+float f(Words w, uint i) { return uintBitsToFloat(w.at[i]); }
+vec2 f2(Words w, uint i) { return vec2(f(w, i), f(w, i + 1u)); }
+vec3 f3(Words w, uint i) { return vec3(f(w, i), f(w, i + 1u), f(w, i + 2u)); }
+vec4 f4(Words w, uint i) { return vec4(f3(w, i), f(w, i + 3u)); }
+
+uvec3 triangle(Geometry g, uint primitive) {
+  Words w = Words(g.indices);
+  uint i = primitive * 3u;
+  uvec3 v;
+  if ((g.flags & kIndex32) != 0u) {
+    v = uvec3(w.at[i], w.at[i + 1u], w.at[i + 2u]);
+  } else {
+    if ((g.flags & kIndicesOdd) != 0u) i++;
+    for (uint k = 0u; k < 3u; k++) v[k] = (w.at[(i + k) >> 1] >> (16u * ((i + k) & 1u))) & 0xFFFFu;
+  }
+  return v + uint(g.base_vertex);
+}
+
+// A texture at the mip a cone of `width` (where it meets the surface) covers;
+// `area` the triangle's.
+vec4 image(uint number, vec2 uv, uint layer, vec2 a, vec2 b, float area, float width) {
+  vec2 size = vec2(textureSize(images[nonuniformEXT(number)], 0).xy);
+  float texels = abs(a.x * b.y - a.y * b.x) * size.x * size.y;
+  float level = 0.5 * log2(max(texels, 1e-12) / max(area, 1e-12)) + log2(max(width, 1e-12));
+  return textureLod(images[nonuniformEXT(number)], vec3(uv, float(layer)), max(level, 0.0));
+}
+
+Surface surface(Geometry g, uint primitive, vec2 at, mat4x3 to_world, float width) {
+  uvec3 v = triangle(g, primitive);
+  vec3 weights = vec3(1.0 - at.x - at.y, at);
+  bool car = (g.flags & kCar) != 0u;
+  uint stride = car ? 40u : 12u;  // words
+  Words base = Words(g.base);
+  vec3 position[3], normal = vec3(0.0);
+  vec4 color = vec4(0.0);
+  vec2 uv[3][3];
+  for (int k = 0; k < 3; k++) {
+    uint o = v[k] * stride;
+    position[k] = f3(base, o);
+    if (car) {
+      normal += weights[k] * f3(base, o + 4u);
+      color += weights[k] * f4(base, o + 12u);
+      uv[0][k] = f2(base, o + 16u);
+      uv[1][k] = f2(base, o + 20u);
+      uv[2][k] = f2(base, o + 24u);
+    } else {
+      normal += weights[k] * vec3(half2(base.at[o + 4u]), half2(base.at[o + 5u]).x);
+      color += weights[k] * unpackUnorm4x8(base.at[o + 8u]);
+      uv[0][k] = half2(base.at[o + 9u]);
+      uv[1][k] = half2(base.at[o + 10u]);
+      uv[2][k] = half2(base.at[o + 11u]);
+    }
+  }
+  uvec2 layers = uvec2(0u);
+  vec4 offsets01 = g.offsets01;
+  vec2 offsets23 = g.offsets23.xy;
+  if (car) {
+    uint o = v.x * stride;
+    layers = uvec2(base.at[o + 28u], base.at[o + 29u]);
+    offsets01 += f4(base, o + 30u);
+    offsets23 += f2(base, o + 34u);
+  } else if (g.alpha_test.z == 0.0) {
+    Words words = Words(g.words);
+    uint o = v.x * 10u;
+    layers = uvec2(words.at[o], words.at[o + 1u]);
+    offsets01 = f4(words, o + 2u);
+  }
+  color *= g.vertex_color;
+  float area = length(cross(mat3(to_world) * (position[1] - position[0]),
+                            mat3(to_world) * (position[2] - position[0])));
+  vec2 place[3];
+  vec2 edge1[3], edge2[3];
+  for (int s = 0; s < 3; s++) {
+    place[s] = weights.x * uv[s][0] + weights.y * uv[s][1] + weights.z * uv[s][2];
+    edge1[s] = uv[s][1] - uv[s][0];
+    edge2[s] = uv[s][2] - uv[s][0];
+  }
+  place[0] += offsets01.xy;
+  place[1] += offsets01.zw;
+  place[2] += offsets23;
+
+  Surface o;
+  o.normal = normal;
+  o.light = color.rgb;
+  o.detail = vec4(0.0);
+  if (!car) {
+    float scale = (g.variant & kVertexAlpha) != 0u ? color.a : 1.0;
+    vec4 tx0 = image(g.textures[0], place[0], layers.x, edge1[0], edge2[0], area, width);
+    o.color = tx0.rgb * g.texture_alpha.x;
+    if ((g.variant & kTwoTextures) != 0u) {
+      vec4 tx1 = image(g.textures[1], place[1], layers.y, edge1[1], edge2[1], area, width);
+      o.detail = vec4(tx1.rgb * g.texture_alpha.y, tx1.a * scale);
+      o.alpha = clamp(tx0.a + tx1.a, 0.0, 1.0);
+    } else {
+      o.alpha = clamp(tx0.a * scale, 0.0, 1.0);
+    }
+    return o;
+  }
+  // The cars (cars/lit.frag's surface_color, cars/unlit.frag).
+  uint has = g.variant;
+  vec3 scale = (has & kTexAlpha) != 0u ? g.texture_alpha.xyz : vec3(1.0);
+  vec4 t0 = vec4(1.0), t1 = vec4(1.0), c = vec4(1.0);
+  if ((has & kTx0) != 0u) t0 = image(g.textures[0], place[0], layers.x, edge1[0], edge2[0], area, width);
+  if ((has & kTx1) != 0u) t1 = image(g.textures[1], place[1], layers.y, edge1[1], edge2[1], area, width);
+  bool alpha_in = false;
+  if ((has & kTx1Over) != 0u) {
+    float a = max(t0.a, color.a);
+    c.a = a + t1.a - a * t1.a;
+    c.rgb = c.a > 0.001 ? (t1.rgb * t1.a + t0.rgb * a * (1.0 - t1.a)) / c.a : vec3(0.0);
+    alpha_in = true;
+  } else if ((has & (kTx0 | kTx1)) == (kTx0 | kTx1)) {
+    float a = t0.a * scale.x, b = t1.a * scale.y;
+    c = vec4(mix(t0.rgb, t1.rgb, b), 1.0 - (1.0 - a) * (1.0 - b));
+  } else if ((has & kBaseColor) != 0u) {
+    float a = t0.a * scale.x;
+    c.rgb = (has & kBaseOver) != 0u ? mix(t0.rgb, g.base_color.rgb, a)
+                                    : mix(g.base_color.rgb, t0.rgb, a);
+    c.a = (has & kBaseAlpha) != 0u ? g.base_color.a : 1.0 - (1.0 - g.base_color.a) * (1.0 - a);
+  } else if ((has & kTx0) != 0u) {
+    c = vec4(t0.rgb, t0.a * scale.x);
+  } else if ((has & kTx1) != 0u) {
+    c = vec4(t1.rgb, t1.a * scale.y);
+  } else if ((has & kTx2) != 0u) {
+    vec4 t2 = image(g.textures[0], place[2], 0u, edge1[2], edge2[2], area, width);
+    c = vec4(t2.rgb, t2.a * scale.z);
+  }
+  o.color = c.rgb;
+  o.alpha = clamp(alpha_in ? c.a : c.a * color.a, 0.0, 1.0);
+  return o;
+}
+
+bool alpha_passes(Geometry g, float alpha) {
+  uint function = uint(g.alpha_test.x) & 7u;
+  float reference = g.alpha_test.y;
+  return function == 7u || (alpha < reference && (function & 1u) != 0u) ||
+         (alpha == reference && (function & 2u) != 0u) ||
+         (alpha > reference && (function & 4u) != 0u);
+}
+
+// The pass's lights in the game's order (draws/course.h's lights: pixel c5
+// on): directions 0, point positions 3, falloffs 11, spot directions 19,
+// cones 27, ambient 35, directional colors 36, point colors 42; for the
+// course, then the point lights' mask spaces, 58, a matrix each. `mask`: the
+// mask's number in `images`, -1 none.
+float light_mask(uint first, int light, int mask, vec3 position) {
+  if (mask < 0) return 1.0;
+  uint at = first + 58u + 4u * uint(light);
+  vec4 p = mat4(lights[at], lights[at + 1u], lights[at + 2u], lights[at + 3u]) * vec4(position, 1.0);
+  p.xyz /= p.w;
+  if (abs(p.x) >= 1.0 || abs(p.y) >= 1.0 || p.z <= 0.0 || p.z >= 1.0) return 0.0;
+  return textureLod(images[nonuniformEXT(mask)], vec3(p.x * 0.5 + 0.5, 0.5 - p.y * 0.5, 0.0), 0.0).x;
+}
+vec3 point_lights(uint first, vec3 position, vec3 normal, int count, bool switched, bool two_sided,
+                  int mask) {
+  vec3 light = vec3(0.0);
+  for (int i = 0; i < count; i++) {
+    vec4 color = lights[first + 42u + i];
+    if (switched && color.w <= 0.5) continue;
+    vec3 to_light = lights[first + 3u + i].xyz - position;
+    float distance2 = max(dot(to_light, to_light), 1e-6);
+    vec3 direction = to_light * inversesqrt(distance2);
+    vec3 falloff = lights[first + 11u + i].xyz;
+    float below = falloff.x * distance2 + falloff.y * sqrt(distance2) + falloff.z;
+    vec4 cone = lights[first + 27u + i];
+    float cosine = dot(direction, lights[first + 19u + i].xyz);
+    float spot = cosine > cone.x ? 1.0 : (cosine - cone.y) * cone.z;
+    if (spot <= 0.0 || below <= 0.0) continue;
+    float facing = dot(normal, direction);
+    light += color.rgb * (two_sided ? abs(facing) : max(facing, 0.0)) * (spot / below) *
+             light_mask(first, i, mask, position);
+  }
+  return light;
+}
+
+struct Hit {
+  bool there;
+  float distance;
+  vec3 color;     // linear with the frame's own, not clamped
+  uint geometry;  // in `geometries`
+  bool car;
+};
+
+// The nearest hit along a ray, shaded. `spread`: the ray's cone's growth a
+// unit of distance (a pixel's angle), `width` its width at the start.
+Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask, float width,
+          float spread) {
+  Hit hit = Hit(false, farthest, vec3(0.0), 0u, false);
+  rayQueryEXT query;
+  rayQueryInitializeEXT(query, scene, gl_RayFlagsCullBackFacingTrianglesEXT, mask, origin, nearest, direction,
+                        farthest);
+  for (int i = 0; i < kMaxCandidates && rayQueryProceedEXT(query); i++) {
+    if (rayQueryGetIntersectionTypeEXT(query, false) !=
+        gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+    Geometry g = geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(query, false) +
+                            rayQueryGetIntersectionGeometryIndexEXT(query, false)];
+    Surface s = surface(g, rayQueryGetIntersectionPrimitiveIndexEXT(query, false),
+                        rayQueryGetIntersectionBarycentricsEXT(query, false),
+                        rayQueryGetIntersectionObjectToWorldEXT(query, false),
+                        width + spread * rayQueryGetIntersectionTEXT(query, false));
+    if (alpha_passes(g, s.alpha)) rayQueryConfirmIntersectionEXT(query);
+  }
+  if (rayQueryGetIntersectionTypeEXT(query, true) !=
+      gl_RayQueryCommittedIntersectionTriangleEXT) return hit;
+  hit.there = true;
+  hit.distance = rayQueryGetIntersectionTEXT(query, true);
+  hit.geometry = rayQueryGetIntersectionInstanceCustomIndexEXT(query, true) +
+                 rayQueryGetIntersectionGeometryIndexEXT(query, true);
+  Geometry g = geometries[hit.geometry];
+  hit.car = (g.flags & kCar) != 0u;
+  mat4x3 to_world = rayQueryGetIntersectionObjectToWorldEXT(query, true);
+  Surface s = surface(g, rayQueryGetIntersectionPrimitiveIndexEXT(query, true),
+                      rayQueryGetIntersectionBarycentricsEXT(query, true), to_world,
+                      width + spread * hit.distance);
+  vec3 position = origin + direction * hit.distance;
+  vec3 normal = mat3(to_world) * s.normal;
+  float size = dot(normal, normal);
+  normal = size > 0.0 ? normal * inversesqrt(size) : vec3(0.0);
+  uint has = g.variant;
+  if (hit.car) {
+    if ((has & kUnlit) != 0u) {
+      hit.color = s.color * s.light;
+      return hit;
+    }
+    bool two_sided = (has & kTwoSided) != 0u;
+    vec3 light = vec3(0.0);
+    if ((has & kDirectional) != 0u) {
+      for (uint i = 0u; i < 3u; i++) {
+        float facing = dot(normal, lights[g.lights + i].xyz);
+        light += lights[g.lights + 36u + i].rgb * (two_sided ? abs(facing) : max(facing, 0.0));
+      }
+    }
+    light += point_lights(g.lights, position, normal, two_sided ? 2 : 4, false, two_sided, -1);
+    hit.color = s.color * s.light *
+                (lights[g.lights + 35u].rgb + g.ambient_diffuse.rgb + light * g.ambient_diffuse.w);
+    return hit;
+  }
+  vec3 shade = (has & kColor) != 0u ? s.light : vec3(1.0);
+  if ((has & (kPointLit | kColor)) == (kPointLit | kColor)) {
+    shade += point_lights(g.lights, position, normal, 4, true, false,
+                          (g.flags & kMasked) != 0u ? int(g.offsets23.x) : -1);
+  }
+  vec3 color = s.color;
+  if ((has & kShadeBase) != 0u) color *= shade;
+  if ((has & kTwoTextures) != 0u) {
+    vec3 detail = (has & kShadeDetail) != 0u ? s.detail.rgb * shade : s.detail.rgb;
+    color = (has & kDetailBlend) != 0u ? mix(color, detail, s.detail.a) : color + detail * s.detail.a;
+  }
+  if ((has & kShadeResult) != 0u) color *= shade;
+  hit.color = color;
+  return hit;
+}

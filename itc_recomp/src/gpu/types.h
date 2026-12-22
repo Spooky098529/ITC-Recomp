@@ -233,12 +233,32 @@ struct TraceInstance {
   float transform[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
   uint32_t custom = 0;
   uint8_t mask = 0xFF;
+  bool both_sides = false;  // else its back faces (counterclockwise) are missed
 };
 // The camera of a debug view of the rays' scene.
 struct TraceView {
   float to_world[16] = {};  // clip space (y up) to the world, columns
   float eye[4] = {};
   int32_t mode = 1;  // 1 the whole frame, 2 its right half, 3 every other pixel
+  bool shaded = false;  // the hits' colors, else a color a geometry
+};
+// What a frame's hits are shaded from (glsl/rt/scene.glsl): the geometries'
+// and the lights' tables, as the shaders lay them out, and the textures the
+// geometries name by number.
+struct View;
+struct Sampler;
+struct TraceTexture {
+  View* view = nullptr;  // a 2D array
+  Sampler* sampler = nullptr;
+  bool operator==(const TraceTexture&) const = default;
+};
+struct TraceTables {
+  const void* geometries = nullptr;
+  uint64_t geometry_bytes = 0;
+  const void* lights = nullptr;
+  uint64_t light_bytes = 0;
+  const TraceTexture* textures = nullptr;
+  uint32_t texture_count = 0;  // MaxTraceTextures at most
 };
 // What a structure over some triangles takes, in bytes.
 struct TraceSizes {
