@@ -202,6 +202,14 @@ rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.
 rt_reflect_scenery = false
+# Upscaling: draws the 3D view in races smaller than the window and upscales it,
+# which is much faster and a little softer. The HUD and menus stay full size.
+#   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)
+#   upscaler_quality  each side's share of the window's: "native" (100%, for
+#                     smoother edges only), "quality" (67%), "balanced" (59%)
+#                     or "performance" (50%)
+upscaler = "off"
+upscaler_quality = "quality"
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false

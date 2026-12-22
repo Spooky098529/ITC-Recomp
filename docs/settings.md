@@ -177,7 +177,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
 - **Ray tracing** (hidden with the other renderers): check boxes for the denoiser (`rt_denoise`) and the
   cheaper light (`rt_cheap_bounce`, `rt_cheap_reflections`, off), "Cars reflect scenery"
-  (`rt_reflect_scenery`, off),
+  (`rt_reflect_scenery`, off), the upscaler (`upscaler`, off) and its size (`upscaler_quality`; with an
+  upscaler on, `msaa` is hidden on the Video tab and keeps its value),
   a slider for each of the other `rt_` settings in `itc.toml`, and "Reset to defaults". They're listed in `launcher/settings.h`
   (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays

@@ -63,6 +63,11 @@ class RtScene {
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
   // The main view's size, as it's drawn: the next frame's denoiser's.
   void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
+  // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
+  // down). Upscaling() after it: the view is moved so, and `run` has what the upscaler asks.
+  void Jitter(float x, float y) { jitter_[0] = x, jitter_[1] = y, upscale_ = true; }
+  bool Upscaling() const { return motion_first_ != 0; }
+  void DescribeCamera(gpu::Backend::UpscaleRun& run) const;
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
   // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
@@ -251,6 +256,20 @@ class RtScene {
   uint64_t denoised_ = 0;
   float last_projection_[16] = {}, last_to_world_[16] = {}, last_eye_[4] = {};
   std::vector<Instance> last_parts_;
+  // The upscaler's (AddMotion): this frame's shift, its numbers' first slot in lights_ (0 for
+  // none), and the last frame's camera.
+  bool upscale_ = false;
+  float jitter_[2] = {};
+  uint32_t motion_first_ = 0;
+  uint64_t motion_frame_ = 0;
+  bool motion_kept_ = false;
+  float motion_projection_[16] = {}, motion_eye_[4] = {}, motion_jitter_[2] = {};
+  float camera_near_ = 0.1f, camera_far_ = 10000.0f, camera_fov_ = 1.0f;
+  void AddMotion(uint32_t cars_first);
+  // Each placed part's move from its place now to the last frame's, on the end of lights_.
+  void AddMoves();
+  // A main view's world to clip space with this frame's shift in it.
+  void Shift(float projection[16]) const;
   std::vector<const Instance*> placed_parts_;  // instances_' from the cars' first on
   uint32_t parts_unknown_ = 0;  // with no place in the last frame
   bool race_ = false;           // the packet's cars' lights are known

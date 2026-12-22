@@ -165,9 +165,15 @@ class Window : public QWidget {
       for (QWidget* widget : replaced_by_rays_) {
         widget->setVisible(!on);
       }
+      // An upscaler smooths edges itself.
+      const bool upscaled = on && upscaler_->currentData().toString() != "off";
+      msaa_->setVisible(!upscaled);
+      msaa_label_->setVisible(!upscaled);
+      upscaler_quality_->setEnabled(upscaled);
     };
     show_renderers();
     connect(renderer_, &QComboBox::currentIndexChanged, this, show_renderers);
+    connect(upscaler_, &QComboBox::currentIndexChanged, this, show_renderers);
 
     auto* save = new QPushButton("Save config and launch");
     save->setDefault(true);
@@ -273,8 +279,20 @@ class Window : public QWidget {
   QWidget* RayTracingTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
+    auto* upscaling = new QGroupBox("Upscaling");
+    auto* form = new QFormLayout(upscaling);
+    upscaler_ = Choice("upscaler", "off", kUpscalerChoices);
+    upscaler_quality_ = Choice("upscaler_quality", "quality", kUpscalerQualityChoices);
+    upscaler_->setToolTip(kUpscalerTip);
+    form->addRow("Upscaler", upscaler_);
+    form->addRow("Quality", upscaler_quality_);
+    slider_resets_.push_back([this] {
+      upscaler_->setCurrentIndex(upscaler_->findData("off"));
+      upscaler_quality_->setCurrentIndex(upscaler_quality_->findData("quality"));
+    });
+    layout->addWidget(upscaling);
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
-    auto* form = new QFormLayout(rays);
+    form = new QFormLayout(rays);
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
     denoiser->setToolTip(kDenoiserTip);
     form->addRow("", denoiser);
@@ -432,8 +450,9 @@ class Window : public QWidget {
     renderer_ = Choice("renderer", "vulkan", kLinuxRendererChoices);
     form->addRow("Renderer", renderer_);
 #endif
-    form->addRow("Anti-aliasing",
-                 Choice("msaa", "game", kMsaaChoices));
+    msaa_ = Choice("msaa", "game", kMsaaChoices);
+    form->addRow("Anti-aliasing", msaa_);
+    msaa_label_ = form->labelForField(msaa_);
     form->addRow("Texture filtering",
                  Choice("texture_filtering", "16x", kTextureFilteringChoices));
     form->addRow("Texture quality", Choice("texture_quality", "high", kTextureQualityChoices));
@@ -581,6 +600,10 @@ class Window : public QWidget {
   // Each setting's write into config_, run by SaveAndLaunch.
   std::vector<std::function<void()>> saves_;
   QComboBox* renderer_ = nullptr;
+  QComboBox* upscaler_ = nullptr;
+  QComboBox* upscaler_quality_ = nullptr;
+  QComboBox* msaa_ = nullptr;
+  QWidget* msaa_label_ = nullptr;
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<std::function<void()>> slider_resets_;
 };

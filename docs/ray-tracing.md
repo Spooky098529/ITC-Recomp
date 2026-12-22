@@ -452,7 +452,7 @@ from Quake II RTX's code, which is GPL. `glsl/rt/denoise.comp`, `gpu/vulkan-rt/d
 - **Defaults** with it: 1 ray on the course, 2 on the cars. Without it 6 and 8 or more.
 - **The neon in the bounced light** now has shadows: it shone through its car onto the road, and from
   there on the fences (the user saw it, and no longer does).
-- **Checked:** chase, tick 300, still frames, no validation errors. 14 to 18 fps there in most of the
+- **Checked:** chase, tick 300, still frames (no validation layer installed there). 14 to 18 fps there in most of the
   race, about as before: the reflections and the lamps' shadows still trace their own rays.
   In motion, an attract race in the chase view: the user says it looks good. Not checked: tunnels,
   other views and courses.
@@ -469,7 +469,7 @@ no ray can hit them.
   distance (the road is rough), then by the road itself. At most some 12 frames are kept (`0.08`).
 - **The change's sample** takes the last frame's eye too, or a reflection would differ by the move.
 - **How strong and how broken up** by the asphalt's texture is added after, in the course's shader.
-- **Checked:** chase, tick 300, a still frame, no validation errors. Not checked: motion.
+- **Checked:** chase, tick 300, a still frame (no validation layer installed there). Not checked: motion.
 
 **Full light by default, cheaper by choice** (the user's rule: a better GPU should get the better
 light; speed doesn't decide defaults for now). Where a bounce lands every lamp and car's light has
@@ -525,8 +525,37 @@ surroundings took over past `--rt_distance`. It's only a longer reach for the ca
 (`kSceneryReach`, past the sky's dome), so the shaders are the same. The wing mirrors keep
 `--rt_distance` and the rear-view camera's picture past it. Off by default: it makes the cars
 visibly shinier, and the user likes the look without it. Checked in one still frame of the
-attract race (0 validation errors): the skyline shows on the boot lid and the bumper, the sky in the
+attract race (no validation layer installed there): the skyline shows on the boot lid and the bumper, the sky in the
 rear window. Not timed, and not looked at in motion.
+
+## Step 17: upscaling (FSR 3.1)
+
+**`--upscaler=fsr`** (off) and **`--upscaler_quality`** (native 100%, quality 67%, balanced 59%,
+performance 50% of each side): the races' 3D view is drawn smaller and AMD's FSR 3.1.4 makes it the
+frame's size. The HUD and menus are always drawn at full size. In races only: elsewhere (no race, or
+FSR failing) the smaller view is stretched. No game code knows of it.
+
+- **The smaller view** (`Passes::State`, `native/passes.cpp`): the targets 1280 wide with the 3D view's
+  MSAA get their own scale (`view_scale`) and one sample. The upscaling is at the resolve that already
+  copied that view into the frame (`UpscaleInto`).
+- **The shift:** each frame the view moves by part of a pixel (Halton's sequence): the viewport moves,
+  and the rays' matrices move with it (`RtScene::Shift`), so the denoiser and the upscaler agree.
+- **Motion** (`glsl/rt/motion.comp`, `RtScene::AddMotion`): each pixel's place from the depth and this
+  frame's camera, put through the last frame's; on a car, a ray says which part it is, and the part's
+  own move is used. `--upscaler_debug` shows it.
+- **The depth is turned round:** the game's clip space has far at 0 and near at 1, and its viewport
+  swaps them, so the depth image has near at 0. Reading it unswapped broke up everything thin.
+- **FSR** (`gpu/vulkan-rt/upscale.cpp`): `Backend::Upscale` takes color, depth, motion and the shift,
+  all another upscaler would need. `fsr/compat.h` and `fsr/glue.cpp` stand in for what the SDK's Windows
+  build gives it, and get round two crashes: it calls functions of extensions we don't turn on (we
+  report one extension), and one of its structures asks for more alignment than its memory has.
+- **No sharper textures:** AMD advises picking sharper texture levels. Here that made moire on the
+  course's mesh walls, so it isn't done.
+
+Checked in stills of the attract race at 1280x720 and 2560x1440 (no validation layer installed there, so our Vulkan use is unchecked). At 720p (from
+848x477) small text is rough; at 1440p (from 1712x963) it's clear. Not done: the mask for
+see-through things (smoke, light trails), which may leave trails. Not looked at: the other qualities,
+the garage and menus.
 
 ## Later steps
 
@@ -615,6 +644,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| V (built) | Upscaling: FSR 3.1 | the user likes how it looks in motion |
 | U (built) | The cars reflect the far scenery and the sky (a setting, off) | built |
 | T (built) | The bounced light's resolution, a limit on the lamps checked | built |
 | S (built) | The bounce count, the ambient shadows' strength, the road's reflections' resolution | built |

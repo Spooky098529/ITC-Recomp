@@ -524,6 +524,11 @@ bool Backend::CreateDevice() {
   enabled.features.independentBlend = supported.features.independentBlend;
   enabled.features.samplerAnisotropy = supported.features.samplerAnisotropy;
   enabled.features.imageCubeArray = supported.features.imageCubeArray;
+  // FSR's shaders (upscale.cpp).
+  can_upscale_ = supported.features.shaderStorageImageExtendedFormats &&
+                 supported.features.shaderStorageImageWriteWithoutFormat;
+  enabled.features.shaderStorageImageExtendedFormats = can_upscale_;
+  enabled.features.shaderStorageImageWriteWithoutFormat = can_upscale_;
 
   float priority = 1.0f;
   VkDeviceQueueCreateInfo queue_info{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};

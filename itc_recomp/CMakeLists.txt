@@ -1101,7 +1101,38 @@ if(NOT ITC_WIN_X86)
     list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp
         # Its copy with ray tracing (docs/ray-tracing.md).
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
-        src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp)
+        src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
+        src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)
+endif()
+if(NOT ITC_WIN_X86)
+    # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
+    # the few files of AMD's SDK it is, unchanged. The SDK's own build is for
+    # Windows alone; compat.h and glue.cpp supply what it would.
+    set(ITC_FFX "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/FidelityFX-SDK/sdk")
+    add_library(itc_fsr STATIC
+        ${ITC_FFX}/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp
+        ${ITC_FFX}/src/backends/vk/ffx_vk.cpp
+        ${ITC_FFX}/src/shared/ffx_assert.cpp
+        ${ITC_FFX}/src/shared/ffx_breadcrumbs_list.cpp
+        ${ITC_FFX}/src/shared/ffx_message.cpp
+        ${ITC_FFX}/src/shared/ffx_object_management.cpp)
+    target_include_directories(itc_fsr PRIVATE src ${ITC_FFX}/include/FidelityFX/host
+        ${ITC_FFX}/src/shared ${ITC_FFX}/src/components ${ITC_FFX}/src/backends/shared)
+    target_include_directories(itc_fsr SYSTEM PUBLIC ${ITC_FFX}/include)
+    target_compile_definitions(itc_fsr PRIVATE FFX_FSR3UPSCALER)
+    # (Not C++26, which drops the <codecvt> it uses.)
+    set_target_properties(itc_fsr PROPERTIES CXX_STANDARD 20)
+    if(MSVC)
+        target_compile_options(itc_fsr PRIVATE /w
+            "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/vulkan-rt/fsr/compat.h")
+    else()
+        target_compile_options(itc_fsr PRIVATE -w
+            "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/vulkan-rt/fsr/compat.h")
+        if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+            target_compile_options(itc_fsr PRIVATE -mcmodel=large)
+        endif()
+    endif()
+    target_link_libraries(itc_fsr PRIVATE itc_vulkan_headers)
 endif()
 if(WIN32 AND NOT ITC_WIN_X86)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the
@@ -1114,6 +1145,11 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
+if(NOT ITC_WIN_X86)
+    target_link_libraries(itc PRIVATE itc_fsr)
+    set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${ITC_FFX}/src/components")
+endif()
 if(WIN32)
     if(ITC_WIN_X86)
         # Windows XP: Direct3D 9 alone (no D3D11 backend, no DXGI).

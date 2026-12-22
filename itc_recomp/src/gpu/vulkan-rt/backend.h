@@ -128,6 +128,8 @@ class Backend final : public gpu::Backend {
   bool PrepareDenoiser(Extent2D size, bool* kept) override;
   uint32_t DenoisedTexture() const override { return MaxTraceTextures() - 1; }
   void Denoise(const DenoiseRun& run) override;
+  bool CanUpscale() const override { return can_upscale_; }
+  Image* Upscale(const UpscaleRun& run) override;
   std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
@@ -231,6 +233,11 @@ class Backend final : public gpu::Backend {
   Trace* trace_ = nullptr;
   struct Denoiser;  // denoise.cpp
   Denoiser* denoiser_ = nullptr;
+  struct Upscaler;
+  Upscaler* upscaler_ = nullptr;
+  bool can_upscale_ = false;  // the device has what FSR's shaders use
+  bool MakeMotionPass();
+  bool SizeUpscaler(Extent2D render, Extent2D output);
   bool MakeDenoiser();
   bool SizeDenoiser(Extent2D size);
   bool CreateTrace(uint32_t scratch_alignment);

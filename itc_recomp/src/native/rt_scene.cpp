@@ -1566,7 +1566,11 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddCarLights(packet);
   AddMirror(packet, resolve);
   parts_unknown_ = 0;
+  AddMotion(cars_first);
   const bool denoise = AddDenoiser(cars_first);
+  if (!denoise && motion_first_) {
+    last_parts_ = parts_;
+  }
   gpu::TraceTables tables;
   tables.geometries = geometries_.data();
   tables.geometry_bytes = geometries_.size();
@@ -1609,12 +1613,16 @@ bool RtScene::AddDenoiser(uint32_t first) {
     return false;
   }
   const auto block = blocks_.find(camera_);
-  float to_world[16];
-  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots ||
-      !Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, to_world)) {
+  float to_world[16], projection[16];
+  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots) {
     return false;
   }
-  const float* projection = block->second.data() + 4 * draws::course::pass::kViewProjection;
+  std::memcpy(projection, block->second.data() + 4 * draws::course::pass::kViewProjection,
+              sizeof(projection));
+  Shift(projection);
+  if (!Invert(projection, to_world)) {
+    return false;
+  }
   const float* eye = block->second.data() + 4 * draws::course::pass::kEye;
   bool kept = false;
   if (!backend_.PrepareDenoiser(main_size_, &kept)) {
@@ -1637,6 +1645,16 @@ bool RtScene::AddDenoiser(uint32_t first) {
                          float(backend_.DenoisedTexture()), float(main_size_.width),
                          float(main_size_.height), float(moves_first), float(moves)};
   add(last, 8);
+  AddMoves();
+  std::memcpy(last_projection_, projection, sizeof(last_projection_));
+  std::memcpy(last_to_world_, to_world, sizeof(last_to_world_));
+  std::memcpy(last_eye_, eye, sizeof(last_eye_));
+  last_parts_ = parts_;
+  return true;
+}
+
+void RtScene::AddMoves() {
+  parts_unknown_ = 0;
   // Each part's move from its place now to the last frame's: the same mesh with the same
   // block then, else the nearest of its mesh.
   for (const Instance* part : placed_parts_) {
@@ -1673,13 +1691,90 @@ bool RtScene::AddDenoiser(uint32_t first) {
     } else {
       parts_unknown_++;
     }
-    add(move, 12);
+    lights_.insert(lights_.end(), move, move + 12);
   }
-  std::memcpy(last_projection_, projection, sizeof(last_projection_));
-  std::memcpy(last_to_world_, to_world, sizeof(last_to_world_));
-  std::memcpy(last_eye_, eye, sizeof(last_eye_));
-  last_parts_ = parts_;
-  return true;
+}
+
+void RtScene::Shift(float projection[16]) const {
+  if (!motion_first_) {
+    return;
+  }
+  // (Columns; the game's clip space has y up.)
+  const float x = 2.0f * jitter_[0] / float(main_size_.width);
+  const float y = -2.0f * jitter_[1] / float(main_size_.height);
+  for (int c = 0; c < 4; c++) {
+    projection[c * 4] += x * projection[c * 4 + 3];
+    projection[c * 4 + 1] += y * projection[c * 4 + 3];
+  }
+}
+
+void RtScene::AddMotion(uint32_t cars_first) {
+  motion_first_ = 0;
+  const auto block = blocks_.find(camera_);
+  float to_world[16], projection[16];
+  if (!upscale_ || !race_ || !main_size_.width || block == blocks_.end() ||
+      block->second.size() < 4 * draws::course::pass::kSlots) {
+    return;
+  }
+  const float* view = block->second.data() + 4 * draws::course::pass::kViewProjection;
+  const float* eye = block->second.data() + 4 * draws::course::pass::kEye;
+  std::memcpy(projection, view, sizeof(projection));
+  motion_first_ = uint32_t(lights_.size() / 4);
+  Shift(projection);
+  if (!Invert(projection, to_world)) {
+    motion_first_ = 0;
+    return;
+  }
+  // The camera's near and far distances and its angle, from its rows.
+  auto row = [view](int r, int c) { return view[c * 4 + r]; };
+  float across = 0.0f, along = 0.0f, at_eye = row(2, 3);
+  for (int c = 0; c < 3; c++) {
+    across += row(1, c) * row(1, c);
+    along += row(2, c) * row(3, c);
+    at_eye += row(2, c) * eye[c];
+  }
+  // (The game's clip space has far at 0 and near at 1; its viewport turns that round, so the
+  // depth image has near at 0.)
+  const bool turned = along < 0.0f;
+  if (across > 0.0f && along != 0.0f) {
+    const float at_zero = -at_eye / along, at_one = at_eye / (1.0f - along);
+    camera_fov_ = 2.0f * std::atan(1.0f / std::sqrt(across));
+    camera_near_ = std::max(turned ? at_one : at_zero, 0.001f);
+    camera_far_ = std::max(turned ? at_zero : at_one, camera_near_ + 1.0f);
+  }
+  // (A cut: the camera farther than anything drives in a frame.)
+  float moved = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    moved += (eye[i] - motion_eye_[i]) * (eye[i] - motion_eye_[i]);
+  }
+  motion_kept_ = motion_frame_ && motion_frame_ + 1 == frame_ && moved < 30.0f * 30.0f;
+  auto add = [this](const float* from, size_t count) {
+    lights_.insert(lights_.end(), from, from + count);
+  };
+  add(to_world, 16);
+  add(eye, 4);
+  add(motion_projection_, 16);
+  add(motion_eye_, 4);
+  const float last[12] = {float(main_size_.width), float(main_size_.height), jitter_[0], jitter_[1],
+                          motion_jitter_[0], motion_jitter_[1], motion_kept_ ? 1.0f : 0.0f,
+                          float(cars_first), float(motion_first_ + 13), float(placed_parts_.size()),
+                          turned ? 1.0f : 0.0f, 0.0f};
+  add(last, 12);
+  AddMoves();
+  std::memcpy(motion_projection_, projection, sizeof(motion_projection_));
+  std::memcpy(motion_eye_, eye, sizeof(motion_eye_));
+  std::memcpy(motion_jitter_, jitter_, sizeof(motion_jitter_));
+  motion_frame_ = frame_;
+}
+
+void RtScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {
+  run.numbers = motion_first_;
+  run.jitter[0] = jitter_[0];
+  run.jitter[1] = jitter_[1];
+  run.reset = !motion_kept_;
+  run.camera_near = camera_near_;
+  run.camera_far = camera_far_;
+  run.camera_fov = camera_fov_;
 }
 
 bool RtScene::CameraView(gpu::TraceView& view) const {
@@ -1687,6 +1782,13 @@ bool RtScene::CameraView(gpu::TraceView& view) const {
   if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots ||
       !Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, view.to_world)) {
     return false;
+  }
+  if (motion_first_) {
+    float projection[16];
+    std::memcpy(projection, block->second.data() + 4 * draws::course::pass::kViewProjection,
+                sizeof(projection));
+    Shift(projection);
+    Invert(projection, view.to_world);
   }
   std::memcpy(view.eye, block->second.data() + 4 * draws::course::pass::kEye, sizeof(view.eye));
   return true;

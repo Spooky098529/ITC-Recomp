@@ -184,6 +184,16 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",
      "Past it the cars reflect the game's own picture."},
 };
+// The ray tracing renderer's upscaler (docs/ray-tracing.md, step 17). Each side's share is of the
+// window's.
+inline constexpr ChoiceSpec kUpscalerChoices[] = {{"off", "Off"}, {"fsr", "AMD FSR 3.1"}};
+inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
+    {"native", "Native (100%, smoother edges only)"}, {"quality", "Quality (67%)"},
+    {"balanced", "Balanced (59%)"}, {"performance", "Performance (50%)"},
+};
+inline constexpr char kUpscalerTip[] =
+    "Draws the 3D view in races smaller and upscales it: much faster, a little softer. "
+    "It smooths edges itself, so Anti-aliasing isn't used with it.";
 inline constexpr CheckSpec kRayLookChecks[] = {
     {"rt_reflect_scenery", "Cars reflect scenery",
      "The paint and the windows show the real sky and far buildings, not the game's own picture. "

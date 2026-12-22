@@ -152,6 +152,25 @@ class Backend {
     bool shadows = false;     // how open each place is too, for --rt_ambient_shadows
   };
   virtual void Denoise(const DenoiseRun& run) { (void)run; }
+  // The 3D view drawn smaller, made the frame's size (docs/ray-tracing.md, step 17). Outside a
+  // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
+  // backend's own), null if it can't be.
+  virtual bool CanUpscale() const { return false; }
+  struct UpscaleRun {
+    Image* color = nullptr;  // the view's, one sample, and its depth
+    Image* depth = nullptr;
+    Extent2D color_size{}, output{};
+    float jitter[2] = {};  // how far the view's draws were moved, in its pixels, y down
+    uint32_t numbers = 0;  // motion.comp's in the frame's `lights`
+    bool reset = false;    // nothing to do with the last frame's
+    bool show_motion = false;
+    float camera_near = 0.1f, camera_far = 10000.0f, camera_fov = 1.0f;  // fov: up and down, radians
+    float frame_ms = 16.7f;
+  };
+  virtual Image* Upscale(const UpscaleRun& run) {
+    (void)run;
+    return nullptr;
+  }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push
