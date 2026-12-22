@@ -451,10 +451,11 @@ from Quake II RTX's code, which is GPL. `glsl/rt/denoise.comp`, `gpu/vulkan-rt/d
 - **Cars' parts** are matched with the last frame's by mesh and block, else the nearest.
 - **Defaults** with it: 1 ray on the course, 2 on the cars. Without it 6 and 8 or more.
 - **The neon in the bounced light** now has shadows: it shone through its car onto the road, and from
-  there on the fences (the user saw it; no still frame caught it).
+  there on the fences (the user saw it, and no longer does).
 - **Checked:** chase, tick 300, still frames, no validation errors. 14 to 18 fps there in most of the
   race, about as before: the reflections and the lamps' shadows still trace their own rays.
-  Not checked: motion (smearing, lag), tunnels, other views and courses.
+  In motion, an attract race in the chase view: the user says it looks good. Not checked: tunnels,
+  other views and courses.
 - **Not yet through it:** the lamps' shadows and the reflections.
 
 ## Later steps
