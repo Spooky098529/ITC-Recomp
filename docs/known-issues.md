@@ -105,8 +105,10 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      (`CarModel::MakePlate`, `src/car_models/plate.cpp`) and the 1024x1024 decal
      sheet (`src/car_models/vinyl.cpp`), most of the bytes. The sheet is
      compressed once its decals are painted, so one drawn uncompressed has no
-     decals (all zeros) or isn't finished. Not confirmed in that PC's log. Idea:
-     one shared blank texture for the sheets without decals. Not started.
+     decals: it's blank, or has only a carbon bonnet painted on it. Since
+     2026-12-22 a blank one is 16x16 (`MakeSheet`, `src/car_models/car_model.cpp`),
+     as traffic's; one with a carbon bonnet and no decals is still 4 MB. Which of
+     the two the rival in that PC's logs had isn't known. Not measured there yet.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or

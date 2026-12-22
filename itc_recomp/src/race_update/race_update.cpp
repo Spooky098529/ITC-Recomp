@@ -4,7 +4,6 @@
 
 #include "race_update/race_update.h"
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "car_scene_draw/ops.h"
 #include "course_scenery/course_scenery.h"
@@ -17,7 +16,6 @@
 #include "post_effects/post_effects.h"
 #include "schema/ai_drivers.h"
 #include "schema/camera_modes.h"
-#include "schema/car_makers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
 #include "schema/car_physics.h"
@@ -37,14 +35,8 @@
 #include "vehicle_accessors/vehicle_accessors.h"
 
 #include <bit>
-#include <format>
 #include <cstddef>
 #include <cstring>
-#include <string>
-
-ITC_FLAG_BOOL(log_race_cars, false, "ITC",
-              "Log each of the race's cars and the decals on it, as a race starts and when the "
-              "list of cars changes");
 
 namespace race_update {
 
@@ -242,59 +234,6 @@ uint32_t LoadScenery(const course_scenery::Calls& calls, uint32_t stack,
   return cs::StartLoad(calls, frame, guest::LoadU32(cs::kCreated));
 }
 
-namespace {
-
-// --log_race_cars: every racer record's set-up (SceneModelRecord::FromCar into
-// `scratch`, a scene model record its caller fills next) and the decals its
-// loader asks for from it (CarModelLoadDecals).
-void LogRaceCars(const GuestCall& call, uint32_t frame, uint32_t scratch) {
-  constexpr uint32_t kFromCar = 0x8215B878, kRecordBytes = 3936, kCarCount = 0x59610;
-  const uint32_t race = G::race_data().address;
-  const uint32_t records = G::race_data().racer_records_address();
-  const uint32_t count = guest::LoadU32(race + kCarCount);
-  if (count > 93) {
-    return;
-  }
-  static uint64_t logged = 0;
-  uint64_t key = count + 1;
-  for (uint32_t i = 0; i < count; i++) {
-    const uint32_t car = records + kRecordBytes * i;
-    key = key * 1099511628211ull ^ guest::LoadU32(car + 3912) ^ uint64_t(guest::LoadU32(car + 12)) << 32;
-  }
-  if (key == logged) {
-    return;
-  }
-  logged = key;
-  ITC_LOG_INFO("race cars: {} records", count);
-  for (uint32_t i = 0; i < count; i++) {
-    const uint32_t car = records + kRecordBytes * i;
-    call(kFromCar, {scratch, car, uint64_t(int64_t(-1))}, frame, 0x8215C15C);
-    const schema::SceneModelRecord rec(scratch);
-    const uint32_t block = rec.block();
-    std::string decals;
-    if (rec.kind() != 3) {
-      // Vinyl layers, then the stickers' eight groups (CarModelLoadDecals).
-      for (uint32_t k = 0; k < 6; k++) {
-        const int32_t index = int32_t(guest::LoadU32(scratch + 192 + 64 * k));
-        if (index >= 0) {
-          decals += std::format(" {}", index + (k < 3 ? 163 : 189));
-        }
-      }
-      for (uint32_t k = 0; k < 48; k++) {
-        const uint32_t sticker = scratch + 576 + 64 * k;
-        const int32_t index = int32_t(guest::LoadU32(sticker));
-        if (index >= 0) {
-          decals += std::format(" {}", guest::LoadU32(sticker + 8) == 9 ? index : index + 383);
-        }
-      }
-    }
-    ITC_LOG_INFO("race car {}: item {} flags {:X} kind {} block {} | decals{}", i,
-                 guest::LoadU32(car + 3912), guest::LoadU32(car + 3888), rec.kind(), block, decals);
-  }
-}
-
-}  // namespace
-
 uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
                         uint32_t slot, uint32_t car, uint64_t pick) {
   ITC_NATIVE_RUNNING("sub_8215C0D8 RaceScene::RemakeCarModel");
@@ -315,9 +254,6 @@ uint32_t RemakeCarModel(const GuestCall& call, uint32_t stack, uint32_t scene,
   }
   car_slot.set_pool_index(int32_t(uint32_t(vehicle_accessors::ScenePoolsClaimB(scene, 7))));
   const uint32_t record = car_slot.record_address();
-  if (ITC_FLAG(log_race_cars)) [[unlikely]] {
-    LogRaceCars(call, frame, record);
-  }
   call(kFromCar, {record, car, pick}, frame, 0x8215C15C);
   const uint32_t model = uint32_t(
       call(kSetUpB, {scene, 7, uint32_t(car_slot.pool_index()), record}, frame, 0x8215C170));

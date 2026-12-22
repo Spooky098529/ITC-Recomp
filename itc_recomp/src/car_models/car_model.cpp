@@ -151,6 +151,49 @@ int32_t TeamEmblem(uint32_t block) {
   return index > 26 ? -1 : kEmblems[index];
 }
 
+namespace {
+
+// The stickers' eight groups of six records, as LoadDecals goes through them.
+constexpr uint32_t kGroups[8] = {1360, 976, 1744, 2128, 3280, 2896, 2512, 592};
+
+// Whether anything is painted on the car's sheet: a vinyl layer or a sticker
+// (LoadDecals loads any), or the carbon bonnet's image (drawn as the body's
+// file loads, and by ReloadDecals).
+bool SheetPainted(uint32_t car_model) {
+  const CarModel car(car_model);
+  if (int32_t(car.extra_image()) == 1) {
+    return true;
+  }
+  const auto set = [](uint32_t record) {
+    return int32_t(schema::CarModelDecalRecord(record).index()) >= 0;
+  };
+  for (uint32_t i = 0; i < 6; i++) {
+    if (set(car.vinyl_layers_address() + 64 * i)) {
+      return true;
+    }
+  }
+  for (uint32_t j = 0; j < 48; j++) {
+    if (set(car_model + kGroups[j / 6] + 64 * (j % 6))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The car's vinyl sheet, cleared. Not the game's: a car with nothing on it
+// gets a 16 x 16 one, as traffic does (TrafficCarLoad). The game
+// makes it 1024 x 1024 too and never compresses it: 4 MB of transparent pixels
+// sent to the GPU as the car is first drawn.
+void MakeSheet(uint32_t car_model, uint32_t stack) {
+  const CarModel car(car_model);
+  const bool painted = SheetPainted(car_model);
+  TextureCreate(kSheetFormat, painted ? G::vinyl_sheet_width() : 16,
+                painted ? G::vinyl_sheet_height() : 16, car.vinyl_sheet_address(),
+                car.vinyl_sheet_data_address(), stack);
+}
+
+}  // namespace
+
 uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load) {
   ITC_NATIVE_RUNNING("sub_820D5B50 CarModel::LoadDecals");
   const CarModel car(car_model);
@@ -174,7 +217,6 @@ uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load) {
     LoadSlotLoadShared(slot, uint32_t(index + (i < 3 ? 163 : 189)), car_model,
                        kOnDecalLoaded, load);
   }
-  static constexpr uint32_t kGroups[8] = {1360, 976, 1744, 2128, 3280, 2896, 2512, 592};
   for (int32_t j = 47; j >= 0; j--) {
     const schema::CarModelDecalRecord record(car_model + kGroups[j / 6] + 64 * uint32_t(j % 6));
     const uint32_t slot = car.sticker_slots_address() + 48 * uint32_t(j);
@@ -218,8 +260,6 @@ std::optional<uint32_t> CarModelLoadExterior(uint32_t car_model, uint32_t setup,
   if (!native::Buffers_Memcpy(car.record_address(), setup, 3696, 0x820D5EF0)) {
     return std::nullopt;
   }
-  TextureCreate(kSheetFormat, G::vinyl_sheet_width(), G::vinyl_sheet_height(),
-                car.vinyl_sheet_address(), car.vinyl_sheet_data_address(), stack - 112);
   const uint32_t block = car.block();
   if (int32_t(block) >= 18) {
     const int32_t emblem = TeamEmblem(block);
@@ -228,6 +268,7 @@ std::optional<uint32_t> CarModelLoadExterior(uint32_t car_model, uint32_t setup,
       car.set_emblem_sticker_region(9);
     }
   }
+  MakeSheet(car_model, stack - 112);  // the game makes it before the emblem
   const uint32_t set = car.first_set().model_set();
   if (set == 0) {
     CarModelLoadSetA(car_model, load);
@@ -250,8 +291,6 @@ uint32_t CarModelReloadDecals(uint32_t car_model, uint32_t stack,
   for (uint32_t k = 0; k < 6; k++) {
     LoadSlotReset(car.sticker_slots_address() + 48 * k);
   }
-  TextureCreate(kSheetFormat, G::vinyl_sheet_width(), G::vinyl_sheet_height(),
-                car.vinyl_sheet_address(), car.vinyl_sheet_data_address(), stack - 320);
   // (+3724 isn't 1: the adapter's check.)
   const uint32_t block = car.block();
   if (int32_t(block) >= 18) {
@@ -261,6 +300,7 @@ uint32_t CarModelReloadDecals(uint32_t car_model, uint32_t stack,
       car.set_emblem_sticker_region(9);
     }
   }
+  MakeSheet(car_model, stack - 320);
   return CarModelLoadDecals(car_model, load);
 }
 
