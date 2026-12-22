@@ -1227,9 +1227,12 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       }
       continue;
     }
-    if (rt_scene_ && pass.main_view) {
+    // (The views the cars and the course are lit by rays in.)
+    const bool rays =
+        rt_scene_ && (pass.main_view || RtScene::IsRearView(pass.width, pass.height));
+    if (rays) {
       rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
-                                 pass.height);
+                                 pass.height, pass.main_view);
     }
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
@@ -1238,7 +1241,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
     // Its reflection and the lamps traced, with a backend that traces rays.
     gpu::Shader* const ray_pixel =
-        rt_scene_ && pass.main_view && !depth_only
+        rays && !depth_only
             ? rt_scene_->RayShader(d, program->textures, program->samplers)
             : nullptr;
     if (ray_pixel) {
