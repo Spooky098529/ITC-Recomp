@@ -83,7 +83,23 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   new build compiles them all again ([windows.md](windows.md)).
 - Write the runner's logs to the PC's own disk, not over the share: log
   writes over the share stalled the main thread for 100-150 ms.
-- **What still makes races hitch on slow PCs.** From the XP test PC's log of
+- **Mid-race hitches on the XP test PC, where they stand (2026-12-22).** Three
+  drives, each with that day's build, without each race's first 3 s. Routes and
+  traffic weren't controlled, so only the large differences mean something:
+
+  | Build | Added since the one before | Raced | Over 40 ms, a minute | Over 33 ms, a minute | Average fps |
+  |---|---|---|---|---|---|
+  | 6d98ccc1 | the simulation's fewer steps | 1.6 min | 4.4 (61 ms at most) | 6.9 | 59.4 |
+  | a81f6f43 | decal sheets: small when blank, always compressed, with stb_dxt | 2.5 min | 2.8 (48) | 8.0 | 58.0 |
+  | 4467ccb5 | only a changed model's kept scenery draws dropped | 3.1 min | 0.6 (50) | 3.2 | 58.4 |
+
+  In the last one the user saw no hitches to speak of. Its two frames over 40 ms
+  came in the first 15 s of a short race; the 164 s race had none. A decal load
+  that took 1.2 to 1.5 s on the loader thread took under 50 ms from a81f6f43 on.
+  What's left has no single large cause: car meshes loading, and the game's logic
+  running somewhat long.
+- **What still makes races hitch on slow PCs** (as measured before the fixes
+  above). From the XP test PC's log of
   2026-12-22 (D3D9, 60 fps, asset cache on, textures and car meshes shared; one
   91 s drive): 12 frames drawn in over 30 ms after the first 5 s, the longest
   49 ms. Usual frames are drawn in 17-19 ms there, so there's no room to spare:
@@ -110,7 +126,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      only a carbon bonnet is compressed once that's painted
      (`CarModelsFileLoaded`, `src/hooks/car_models.cpp`). Compressing uses
      stb_dxt (`src/car_models/sheet_compress.cpp`): 4 ms a sheet on the
-     development PC, not 98. Not measured there yet.
+     development PC, not 98; under 50 ms there for loads that took 1.2 to 1.5 s.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
@@ -171,13 +187,15 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      new car weren't shorter as a whole (24.5 and 23.9 ms): other parts were
      longer in the second drive.
   2. **Every kept scenery draw dropped at once** ("scenery draws made again";
-     fixed 2026-12-22, not yet measured on that PC). Any model built or released,
+     fixed 2026-12-22). Any model built or released,
      about every 2 s in a race, dropped them all, so about 48 shapes were made
      again in one update: 3-5 ms, in 47 of the 94 long updates of a 150 s drive.
      An area's model there has one shape. Now only the changed model's draws go
      ([draws.md](draws.md), "Kept draws"): its textures are its own or the course
      set's, which stay as long as the course. Six attract races with
-     `--course_kept_draws_check` had no mismatch.
+     `--course_kept_draws_check` had no mismatch. In the next drive there no
+     rebuild took 2 ms (2 shapes in 1.1 ms at most), against 13 and 18 a minute
+     in the two drives before.
      The cars' kept draws are dropped the same way (`models::LoadSerial`), but
      making them again is cheap (0.1 ms here).
   3. **The race simulation itself** (found in the second drive; changed
