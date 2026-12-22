@@ -105,7 +105,8 @@ void main() {
     if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? 4 : 1) +
                                        signs_on(v_world + face * 0.02, normal, 0.0) +
                                        ambient_on(v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
-                                                  smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world))) +
+                                                  smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world)),
+                                                  kAmbientRays) +
                                        car_lights_on(v_world + face * 0.02, normal, 0.0);
     if (near && !gl_HelperInvocation) shade += neon_light(v_world + face * 0.01, face, 0xFEu, true);
   }

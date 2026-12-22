@@ -412,7 +412,7 @@ vec3 signs_on(vec3 position, vec3 normal, float width) {
   return light;
 }
 
-// The light from all around on the course: the sky's, by its pictures' average, from
+// The light from all around on the course and the cars: the sky's, by its pictures' average, from
 // above, and a little of the city's from the sides and below.
 vec3 sky_color() {
   vec3 color = vec3(0.0);
@@ -429,23 +429,26 @@ const vec3 kCityColor = vec3(1.0, 0.82, 0.6) * 0.09;
 vec3 from_around(vec3 sky, vec3 direction) {
   return mix(kCityColor, sky, smoothstep(-0.2, 0.6, direction.y)) * lights[4].x;
 }
-// With what's near keeping it out (12 rays spread by the cosine, the same for every
+// On the cars too, in place of the game's own: a flat 0.25 and a white 0.5 from one side.
+bool cars_ambient() { return course_traced() && lights[4].x > 0.0; }
+// With what's near keeping it out (`rays` of them spread by the cosine, the same for every
 // pixel: no noise); `far` 1: too far away for that to be seen, no rays.
-const int kAmbientRays = 12;
+const int kAmbientRays = 12, kAmbientCarRays = 24;
 const float kAmbientReach = 6.0;
-vec3 ambient_on(vec3 position, vec3 normal, float far) {
+vec3 ambient_on(vec3 position, vec3 normal, float far, int rays) {
   if (lights[4].x <= 0.0) return vec3(0.0);
   vec3 sky = sky_color(), whole = from_around(sky, normal) * 0.7;
   if (far >= 1.0) return whole;
-  vec3 side = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0.0, 1.0, 0.0))
-                                            : cross(normal, vec3(1.0, 0.0, 0.0)));
+  // (Two directions across it that turn smoothly with it, so no line shows on a curve.)
+  float a = 1.0 / max(1.0 + normal.y, 1e-3);
+  vec3 side = normalize(vec3(1.0 - normal.x * normal.x * a, -normal.x, -normal.x * normal.z * a));
   vec3 up = cross(normal, side), light = vec3(0.0);
-  for (int i = 0; i < kAmbientRays; i++) {
-    float r2 = (float(i) + 0.5) / float(kAmbientRays), turn = float(i) * 2.39996323;
+  for (int i = 0; i < rays; i++) {
+    float r2 = (float(i) + 0.5) / float(rays), turn = float(i) * 2.39996323;
     vec3 ray = sqrt(r2) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r2) * normal;
     if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) light += from_around(sky, ray);
   }
-  return mix(light / float(kAmbientRays), whole, far);
+  return mix(light / float(rays), whole, far);
 }
 
 // What the lighting projector (a picture of the cars' neon seen from above) adds
@@ -635,7 +638,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     }
     bool two_sided = (has & kTwoSided) != 0u;
     vec3 light = vec3(0.0);
-    if ((has & kDirectional) != 0u) {
+    if ((has & kDirectional) != 0u && !cars_ambient()) {
       for (uint i = 0u; i < 3u; i++) {
         float facing = dot(normal, lights[g.lights + i].xyz);
         light += lights[g.lights + 36u + i].rgb * (two_sided ? abs(facing) : max(facing, 0.0));
@@ -643,7 +646,8 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     }
     light += point_lights(g.lights, position, normal, two_sided ? 2 : 4, false, two_sided, -1);
     hit.color = s.color * s.light *
-                (lights[g.lights + 35u].rgb + g.ambient_diffuse.rgb + light * g.ambient_diffuse.w);
+                ((cars_ambient() ? ambient_on(position, hit.normal, 1.0, 0) : lights[g.lights + 35u].rgb) +
+                 g.ambient_diffuse.rgb + light * g.ambient_diffuse.w);
     return hit;
   }
   vec3 shade = (has & kColor) != 0u ? s.light : vec3(1.0);
@@ -668,7 +672,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
     hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
-    hit.color += hit.surface * ambient_on(position, hit.normal, 1.0);
+    hit.color += hit.surface * ambient_on(position, hit.normal, 1.0, 0);
     return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;

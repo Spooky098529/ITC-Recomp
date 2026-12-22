@@ -374,7 +374,14 @@ stop at `--rt_distance` and still use the game's pictures past it.
 
 ## Step 9: the light from all around
 
-On the course only (`ambient_on`, `scene.glsl`; `--rt_ambient`, percent, 100); the cars keep the game's.
+On the course and the cars (`ambient_on`, `scene.glsl`; `--rt_ambient`, percent, 100).
+
+- **On the cars** (`around_color`, `car_lit.frag`) it's in place of the game's own, a flat 0.25
+  and a white 0.5 from one fixed side with its highlight (the values logged in an attract race):
+  24 rays a pixel, fading to none from 60 to 120 m. Cars seen in reflections get it without
+  rays. The game's light is back with `--rt_ambient=0` or `--rt_course_lamps=false`, and outside races.
+  Checked in one still frame of the cockpit view, whose interior is darker now, as the roof is in the
+  way; the user approved it. Not checked: other paints, the garage and menus.
 
 - **Its color:** the average of the sky dome's four pictures from above, a little warm city
   light (`kCityColor`, by eye) from the sides and below. `kAmbientStrength` (0.5) is by eye too.

@@ -883,7 +883,7 @@ Light gather_light(vec3 position, vec3 normal, vec3 reflection, float shadow, fl
   vec3 material_specular = specular_color() * view_factor;
 #endif
 #ifdef HAS_DLightDir
-  for (int i = 0; i < DIRECTIONAL_COUNT; i++) {
+  for (int i = 0; i < DIRECTIONAL_COUNT && !cars_ambient(); i++) {
     vec3 direction = DLightDir(i).xyz;  // toward the light
     float reach = i == 0 ? shadow : 1.0;
     vec3 diffuse = DLightColor(i).rgb * MatAmbientDiffuse.w * light_facing(dot(normal, direction));
@@ -955,6 +955,18 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
     light.specular += highlight;
   }
   return light;
+}
+
+// The light from all around: the sky's and the city's in a race, or the game's.
+vec3 around_color(vec3 position, vec3 normal) {
+  if (!cars_ambient()) return AmbientColor.rgb;
+  if (gl_HelperInvocation || dot(normal, normal) < 1e-4) return vec3(0.0);
+  vec3 to_eye = EyePos.xyz - position;
+  normal = normalize(normal);
+#ifdef TWO_SIDED
+  if (dot(normal, to_eye) < 0.0) normal = -normal;
+#endif
+  return ambient_on(position + normal * 0.03, normal, smoothstep(60.0, 120.0, length(to_eye)), kAmbientCarRays);
 }
 
 // The neon tubes near the surface, this car's and the others'.
@@ -1156,7 +1168,7 @@ void main() {
 
   vec4 surface = surface_color();
 
-  vec3 lighting = AmbientColor.rgb + MatAmbientDiffuse.rgb + light.diffuse;
+  vec3 lighting = around_color(position, normal) + MatAmbientDiffuse.rgb + light.diffuse;
   vec4 color;
   color.rgb = times(times(surface.rgb, v_color.rgb), lighting) + light.specular;
 #ifdef TX1_OVER
