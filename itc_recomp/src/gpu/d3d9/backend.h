@@ -90,6 +90,7 @@ struct ImageObject {
   uint64_t memory_size = 0;
   // Counts writes: swizzled copies are drawn again when it moves.
   uint64_t generation = 1;
+  bool drawn = false;  // --log_slow_frames: a draw bound it
 };
 
 struct ViewObject {

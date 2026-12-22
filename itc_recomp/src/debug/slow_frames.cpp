@@ -59,6 +59,28 @@ double Ms(int64_t ns) {
   return ns / 1e6;
 }
 
+#ifdef ITC_DRAW_TICKS
+// The lists' draws by step, with each step's stalls, and by what's new in them.
+std::string Steps(const native::FrameCosts& c, double per_ms) {
+  static constexpr const char* kNames[] = {"find",      "pipeline", "state",
+                                           "constants", "buffers",  "draw"};
+  std::string out = " | steps:";
+  for (int i = 0; i < native::FrameCosts::kSteps; i++) {
+    out += std::format(" {} {:.1f}", kNames[i], double(c.step_ticks[i]) / per_ms);
+    if (c.step_stalls[i]) {
+      out += std::format(" (stalls {}: {:.1f})", c.step_stalls[i],
+                         double(c.step_stall_ticks[i]) / per_ms);
+    }
+  }
+  return out + std::format("; streams {:.1f}; new textures {} draws {:.1f} ms, new meshes {} "
+                           "draws {:.1f} ms, the rest {} draws {:.1f} ms",
+                           double(c.stream_ticks) / per_ms, c.new_texture_draws,
+                           double(c.new_texture_ticks) / per_ms, c.new_mesh_draws,
+                           double(c.new_mesh_ticks) / per_ms, c.old_draws,
+                           double(c.old_ticks) / per_ms);
+}
+#endif
+
 // Direct3D 9's own costs, for the slow frame's line; empty on the others.
 std::string D3d9Costs(const native::FrameCosts& c) {
 #ifdef ITC_DRAW_TICKS
@@ -81,7 +103,8 @@ std::string D3d9Costs(const native::FrameCosts& c) {
       double(c.draw_ticks) / per_ms, c.new_shader_draws, double(c.new_shader_ticks) / per_ms,
       double(c.worst_draw_ticks) / per_ms, double(c.bind_ticks) / per_ms,
       double(c.worst_bind_ticks) / per_ms, double(c.texture_set_ticks) / per_ms, c.swizzles,
-      Ms(c.swizzle_ns), Ms(c.send_ns), Ms(c.resolve_ns), Ms(c.lists_ns));
+      Ms(c.swizzle_ns), Ms(c.send_ns), Ms(c.resolve_ns), Ms(c.lists_ns)) +
+         Steps(c, per_ms);
 #else
   (void)c;
   return {};

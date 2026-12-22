@@ -2567,6 +2567,10 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
       const bool target = image->surface && (image->surface.Get() == bound_color_ ||
                                              image->surface.Get() == bound_depth_);
       texture = target ? nullptr : image->base;
+      if (!image->drawn) {
+        image->drawn = true;
+        native::g_frame_costs.images_first_drawn++;
+      }
       if (!texture && !target && !device_lost_) {
         WarnOnce(std::format("an image of format {} can't be sampled", int(image->desc.format)));
       }
@@ -2673,6 +2677,7 @@ bool Backend::FlushDraw() {
     SetDrawIdConstant();
   }
   if (streams_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     const UINT shift = p->instanced ? 1 : 0;
     if (p->instanced) {
       SetStream(0, corner_indices_.Get(), 0, 4);
@@ -2685,6 +2690,9 @@ bool Backend::FlushDraw() {
       SetStream(b + shift, buffer, UINT(vertex_offsets_[b]), p->strides[b]);
     }
     streams_dirty_ = false;
+    if (timed) {
+      native::g_frame_costs.stream_ticks += __rdtsc() - start;
+    }
   }
   if (textures_dirty_) {
     const uint64_t start = timed ? __rdtsc() : 0;

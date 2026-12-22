@@ -62,6 +62,19 @@ struct FrameCosts {
   uint32_t swizzles = 0;
   // The scene's lists: their draws' programs and textures found or loaded,
   // and their draws made (SceneDraws), all backends.
+  // The lists' draws step by step (--log_slow_frames, x86), in the same
+  // ticks; a step over half a millisecond is a stall (the thread may have
+  // been switched out).
+  enum Step { kFind, kPipeline, kState, kConstants, kBuffers, kDraw, kSteps };
+  uint64_t step_ticks[kSteps] = {};
+  uint64_t step_stall_ticks[kSteps] = {};
+  uint32_t step_stalls[kSteps] = {};
+  uint64_t stream_ticks = 0;  // of kDraw, D3D9's vertex streams set
+  // The draws binding a texture or a mesh nothing drew with before, and the
+  // rest, whole.
+  uint32_t images_first_drawn = 0;  // counted by the backend (D3D9)
+  uint32_t new_texture_draws = 0, new_mesh_draws = 0, old_draws = 0;
+  uint64_t new_texture_ticks = 0, new_mesh_ticks = 0, old_ticks = 0;
   int64_t resolve_ns = 0;
   int64_t send_ns = 0;  // textures sent ahead of their draws (gpu::Backend::SendImage)
   int64_t lists_ns = 0;

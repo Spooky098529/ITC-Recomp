@@ -18,6 +18,7 @@
 #include "guest.h"
 #include "render/sampler_constants.h"
 #include "archive/asset_cache.h"
+#include "debug/slow_frames.h"
 #include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
@@ -32,6 +33,15 @@
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_test_frag.h"
 #include "native/d3d9_shaders/sm3_scene_test_vert.h"
+#endif
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
+#define ITC_STEP_TICKS 1
+#if defined(_WIN32)
+#include <intrin.h>
+#else
+#include <x86intrin.h>
+#endif
 #endif
 
 namespace native {
@@ -346,6 +356,57 @@ void SceneDraws::MakeAllPrograms() {
                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
                    .count());
 }
+
+// --log_slow_frames: a list's draws timed step by step (frame_costs.h).
+struct SceneDraws::StepTimer {
+#ifdef ITC_STEP_TICKS
+  const bool on = debug::SlowFrames_On();
+  uint64_t start = 0, last = 0;
+  uint32_t images = 0;
+  // Half a millisecond at 2 GHz or more.
+  static constexpr uint64_t kStall = 1'000'000;
+  void Begin() {
+    if (on) {
+      start = last = __rdtsc();
+      images = g_frame_costs.images_first_drawn;
+    }
+  }
+  void Step(FrameCosts::Step step) {
+    if (!on) {
+      return;
+    }
+    const uint64_t now = __rdtsc(), ticks = now - last;
+    last = now;
+    g_frame_costs.step_ticks[step] += ticks;
+    if (ticks > kStall) {
+      g_frame_costs.step_stall_ticks[step] += ticks;
+      g_frame_costs.step_stalls[step]++;
+    }
+  }
+  void End(const Mesh& mesh) {
+    if (!on) {
+      return;
+    }
+    FrameCosts& c = g_frame_costs;
+    const uint64_t ticks = last - start;
+    if (c.images_first_drawn != images) {
+      c.new_texture_draws++;
+      c.new_texture_ticks += ticks;
+    } else if (!mesh.drawn) {
+      c.new_mesh_draws++;
+      c.new_mesh_ticks += ticks;
+    } else {
+      c.old_draws++;
+      c.old_ticks += ticks;
+    }
+    mesh.drawn = true;
+  }
+#else
+  void Begin() {}
+  void Step(FrameCosts::Step) {}
+  void End(const Mesh&) {}
+#endif
+};
 
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (!all_programs_made_) {
@@ -1054,6 +1115,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   // The depth bias set (Passes set the pass's before the list).
   float bias_constant = pass.bias_constant, bias_slope = pass.bias_slope;
   ScopedCost lists_cost(g_frame_costs.lists_ns);
+  StepTimer timer;
   const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
   for (size_t n = 0; n < list_draws.size(); n++) {
     const draws::Draw& d = list_draws[n];
@@ -1062,6 +1124,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       texture_skips_total_++;
       continue;
     }
+    timer.Begin();
     const Program* program = GetProgram(d);
     const Mesh* mesh = FindMesh(d.mesh);
     const bool indexed = d.index_count != 0;
@@ -1114,10 +1177,12 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     desc.color_format = uint32_t(pass.color_format);
     desc.depth = pass.depth;
     desc.samples = pass.samples;
+    timer.Step(FrameCosts::kFind);
     gpu::Pipeline* pipeline = backend_.GetPipeline(desc);
     if (!pipeline) {
       continue;
     }
+    timer.Step(FrameCosts::kPipeline);
     gpu::Block* blocks[4] = {};
     for (int b = 0; b < 4; b++) {
       if (d.blocks[b]) {
@@ -1161,8 +1226,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
         bias_slope = slope;
       }
     }
+    timer.Step(FrameCosts::kState);
     backend_.BindPipeline(pipeline);
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
+    timer.Step(FrameCosts::kConstants);
     // Two regions (the course's meshes): bindings 0 and 1 from the same
     // buffer; the base vertex applies to both.
     const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
@@ -1170,11 +1237,16 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     if (indexed) {
       backend_.BindIndexBuffer(index_mesh->indices, index_mesh->index_offset,
                                index_mesh->index_32bit);
+    }
+    timer.Step(FrameCosts::kBuffers);
+    if (indexed) {
       backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
                            d.first_instance);
     } else {
       backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
     }
+    timer.Step(FrameCosts::kDraw);
+    timer.End(*mesh);
     drawn++;
     textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }

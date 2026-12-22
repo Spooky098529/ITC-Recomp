@@ -478,3 +478,11 @@ textures, and without waiting for them within 250 units:
 drawn once it has its own (`TakeCarMesh`), but not in a race's first 3 seconds.
 On the XP test PC the first of these builds took frames over 40 ms from 39 to
 20 in 85 s of driving, before the cars' part.
+
+The throttling spreads the work more than it removes it: on that PC, whose
+normal frames are near 16.7 ms already, the long hitches became runs of
+slightly late frames. What the extra time in the lists' draws is (about 20 ms
+of a 66 ms frame) isn't known yet; `--log_slow_frames` now times each step of
+them, the steps over half a millisecond ("stalls"), and the draws with a new
+texture or mesh apart from the rest ("steps:" at the end of its lines; the
+frame meshes count as new ones every frame).
