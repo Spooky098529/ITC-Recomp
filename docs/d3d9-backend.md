@@ -535,7 +535,22 @@ contents are there uses that texture: nothing is made, locked or sent.
 
 Driving in an attract race (its start left out): 497 textures made without it,
 97 with it; frames making 10 or more, 19 and 2. An area seen for the first time
-still makes its own. Not measured on the XP test PC yet.
+still makes its own.
+
+On the XP test PC (2026-12-22, a drive each on the same stretch, 60 fps, the
+first 5 s of the race left out, `--throttle_streaming` off):
+
+| | Before | With it |
+|---|---|---|
+| Textures made a minute | 530 | 125 |
+| Frames drawn in over 30 ms, a minute | 16 | 8 |
+| Frames drawn in over 40 ms, a minute | 10 | 2 |
+| The longest frame's drawing | 76 ms | 56 ms |
+| Time past 16.7 ms, frames that loaded something, a minute | 1.06 s | 0.70 s |
+
+Most long frames left are rival cars loading: 50-84 meshes in one frame. The
+longest: 4.2 MB of meshes (14.7 ms, and 9.8 ms making their buffers) and a
+1024x1024 uncompressed texture that isn't from an XPR (9.4 ms with two others).
 
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart
