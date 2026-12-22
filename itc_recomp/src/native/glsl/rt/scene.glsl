@@ -314,10 +314,13 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
 // is, whatever lights the place (its signs and billboards). They're lights here.
 bool shines(vec3 vertex_color) { return min(vertex_color.r, min(vertex_color.g, vertex_color.b)) > 0.97; }
 
-// The signs (native/rt_scene.cpp's AddSigns), five slots each: the middle and the
+// The signs and the walls with lit windows (native/rt_scene.cpp's AddSigns), seven slots each: the middle and the
 // geometry; half its width, a vector, and a vertex of it (for its layer and offsets);
 // half its height, and its area by the brightness; the picture's coordinates in the
-// middle and what half the width adds; what half the height adds. Each lights as four
+// middle and what half the width adds; what half the height adds, then for a wall a
+// factor on its picture (0 for a sign) and how much of its second texture covers it; that
+// texture's coordinates, as the first's. A wall's windows are its first texture where
+// the second, the wall itself, doesn't cover it. Each lights as four
 // parts, by its picture there, with a ray each; from far for its size as one.
 const float kSignLeast = 0.02;  // rt_scene.cpp's
 struct SignPart {
@@ -349,20 +352,33 @@ SignPart sign_part(uint sign, int part, int parts, vec3 position, vec3 normal, u
   float least = 0.004 / float(parts);
   if (strength * dot(normal, o.direction) < least) return o;
   Geometry g = geometries[uint(middle.w)];
-  uint layer = 0u;
-  vec2 offset = g.offsets01.xy;
+  uvec2 layer = uvec2(0u);
+  vec4 offset = g.offsets01;
   if (g.alpha_test.z == 0.0) {
     Words words = Words(g.words);
-    layer = words.at[uint(right.w) * 10u];
-    offset = f2(words, uint(right.w) * 10u + 2u);
+    uint at = uint(right.w) * 10u;
+    layer = uvec2(words.at[at], words.at[at + 1u]);
+    offset = f4(words, at + 2u);
   }
   // The picture over this part of it.
   vec2 across = uv.zw, down = lights[sign + 4u].xy;
   vec2 texels = vec2(textureSize(images[nonuniformEXT(g.textures[0])], 0).xy);
   float level = log2(max(max(length(across * texels), length(down * texels)) * (parts == 1 ? 2.0 : 1.0), 1.0));
   vec3 color = textureLod(images[nonuniformEXT(g.textures[0])],
-                          vec3(uv.xy + offset + across * at.x + down * at.y, float(layer)), level).rgb *
-               g.texture_alpha.x * g.vertex_color.rgb * strength;
+                          vec3(uv.xy + offset.xy + across * at.x + down * at.y, float(layer.x)), level).rgb *
+               g.texture_alpha.x * strength;
+  vec4 wall = lights[sign + 4u];
+  if (wall.z == 0.0) {
+    color *= g.vertex_color.rgb;
+  } else {
+    vec4 uv1 = lights[sign + 5u];
+    vec2 down1 = lights[sign + 6u].xy;
+    vec2 texels1 = vec2(textureSize(images[nonuniformEXT(g.textures[1])], 0).xy);
+    float level1 = log2(max(max(length(uv1.zw * texels1), length(down1 * texels1)) * (parts == 1 ? 2.0 : 1.0), 1.0));
+    float covered = textureLod(images[nonuniformEXT(g.textures[1])],
+                               vec3(uv1.xy + offset.zw + uv1.zw * at.x + down1 * at.y, float(layer.y)), level1).a;
+    color *= wall.z * (1.0 - clamp(covered * wall.w, 0.0, 1.0));
+  }
   if (max(color.r, max(color.g, color.b)) * dot(normal, o.direction) < least) return o;
   if (!lit_by(position, o.direction, 0.0, distance, width, mask)) return o;
   o.color = color;
@@ -374,7 +390,7 @@ vec3 signs_on(vec3 position, vec3 normal, float width) {
   uint first = uint(lights[3].x), grid = uint(lights[3].z);
   uvec2 list = in_grid(grid, position);
   for (uint n = list.x; n < list.y; n++) {
-    uint sign = first + 5u * of_grid(grid, n);
+    uint sign = first + 7u * of_grid(grid, n);
     int parts = sign_parts(sign, position, normal);
     for (int k = 0; k < parts; k++) {
       SignPart part = sign_part(sign, k, parts, position, normal, 0xFFu, width);

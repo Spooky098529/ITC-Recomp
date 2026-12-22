@@ -991,7 +991,7 @@ Light gather_signs(vec3 position, vec3 normal, vec3 reflection, float view_facto
   uint first = uint(lights[3].x), grid = uint(lights[3].z);
   uvec2 list = in_grid(grid, position);
   for (uint n = list.x; n < list.y; n++) {
-    uint sign = first + 5u * of_grid(grid, n);
+    uint sign = first + 7u * of_grid(grid, n);
     int parts = sign_parts(sign, position, normal);
     for (int k = 0; k < parts; k++) {
       SignPart part = sign_part(sign, k, parts, position + normal * 0.02, normal, 0xFFu, width);

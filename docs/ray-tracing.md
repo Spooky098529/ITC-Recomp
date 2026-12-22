@@ -341,8 +341,8 @@ source in it together. In a race this renderer skips it and lights the course it
 **Signs and billboards** (`--rt_signs`, on; `--rt_sign_brightness`):
 
 - **Which:** the game marks them. Most of the course's vertices are 0.2 to 0.5 bright, but a
-  sign's are all pure white, so its picture shows as it is. `RtScene::KeepWhite` keeps a course mesh's
-  white vertices, and `FindSigns` takes the flat, upright pieces of 0.5 to 600 square meters. About
+  sign's are all pure white, so its picture shows as it is. `RtScene::KeepCourse` keeps a course mesh's
+  vertices, and `FindSigns` takes the white, flat, upright pieces of 0.5 to 600 square meters. About
   480 near the camera in the race checked: ad boards, road signs and rooftop billboards.
 - **Shown** at their picture's own brightness, not lit by anything (`shines`, `scene.glsl`).
 - **Their light** is their picture's color there, so a yellow board lights yellow (`sign_part`):
@@ -351,7 +351,10 @@ source in it together. In a race this renderer skips it and lights the course it
   fps. `kSignStrength` (4, by eye) is over what the picture's brightness on screen would give.
 - **On** the road, walls, buildings and cars, and in what reflections show.
 - **Not the game's bloom test** (the user's idea) by itself: a pale wall under a lamp passes it too.
-  Lit windows aren't lights yet; the game leaves them unshaded in their materials.
+- **Lit windows** (`--rt_windows`, off): the walls whose material leaves its first texture, the
+  windows, unshaded under the shaded wall. Each wall is cut into sections of up to 24 m that light
+  as signs do, by the windows' average color there; 1,700 to 2,000 within 600 m. In the frame
+  compared (TV camera, tick 420) only 0.3% of the pixels got 1/255 brighter or more, so it's off.
 
 **The buildings' glass** (`ENV` in `course_lit.frag`) reflects what a ray hits, lit by the
 lamps and signs, in place of the game's fixed picture of a street.
@@ -362,7 +365,7 @@ stop at `--rt_distance` and still use the game's pictures past it.
 
 ## Later steps
 
-- **The light from all around** (the sky, the city), so nothing is pure black; lit windows as lights.
+- **The light from all around** (the sky, the city), so nothing is pure black.
 - Glowing shapes for the lamps in reflections were dropped (the user's call): the lamps'
   highlights take their place.
 

@@ -58,6 +58,9 @@ ITC_FLAG_BOOL(rt_course_lamps, true, "ITC",
 ITC_FLAG_BOOL(rt_signs, true, "ITC",
               "With --rt_course_lamps: the course's signs and billboards shown as bright as their "
               "pictures are, and lighting the course and the cars, traced");
+ITC_FLAG_BOOL(rt_windows, false, "ITC",
+              "With --rt_signs: the buildings' lit windows light the course and the cars too (too "
+              "little to see on the highway)");
 ITC_FLAG_INT32(rt_sign_brightness, 100, "ITC",
                "With --rt_signs: how bright their light is, in percent");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
@@ -87,6 +90,9 @@ constexpr float kCourseLampStrength = 0.5f * kLampStrength;
 
 // A sign's light at 100%, over what its picture's brightness on screen would give: by eye.
 constexpr float kSignStrength = 4.0f;
+// A wall's windows: in sections this wide at most, the ones this near the camera; their
+// picture (dim on average) is taken as this bright at most, for how far it's worth a ray.
+constexpr float kWallSection = 24.0f, kWallsNear = 600.0f, kWallBrightest = 0.25f;
 constexpr float kSignReach = 150.0f;  // at most
 constexpr float kSignLeast = 0.5f, kSignMost = 600.0f;  // square meters: smaller and larger aren't signs
 // The grid of the lamps on the course (glsl/rt/scene.glsl's): squares a side, meters.
@@ -248,7 +254,7 @@ void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, u
     FindStrips(mesh, vertices, bytes, indices, index_bytes, index_32bit);
   }
   if (stride == draws::course::vertex::kBaseStride && index_bytes) {
-    KeepWhite(mesh, vertices, bytes, indices, index_bytes, index_32bit);
+    KeepCourse(mesh, vertices, bytes, indices, index_bytes, index_32bit);
   }
   if (!index_bytes && stride == light::kStride) {
     lamps_changed_ = true;
@@ -301,7 +307,7 @@ void RtScene::MeshDropped(uint32_t mesh) {
   not_finite_.erase(mesh);
   lamps_changed_ |= lamps_.erase(mesh) != 0;
   strips_.erase(mesh);
-  white_.erase(mesh);
+  kept_.erase(mesh);
 }
 
 void RtScene::FindStrips(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
@@ -763,54 +769,55 @@ uint32_t RtScene::AddGrid(const std::vector<Reach>& reaches) {
   return grid;
 }
 
-void RtScene::KeepWhite(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
-                        const uint8_t* indices, uint32_t index_bytes, bool index_32bit) {
+void RtScene::KeepCourse(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
+                         const uint8_t* indices, uint32_t index_bytes, bool index_32bit) {
   namespace v = draws::course::vertex;
-  white_.erase(mesh);
-  White white;
-  for (uint32_t n = 0; (n + 1) * v::kBaseStride <= bytes; n++) {
-    const uint8_t* at = vertices + size_t(n) * v::kBaseStride;
-    if (std::min({at[v::kColor], at[v::kColor + 1], at[v::kColor + 2]}) >= 250) {
-      White::Vertex& to = white.vertices[n];
-      std::memcpy(to.position, at + v::kPosition, sizeof(to.position));
-      uint16_t uv[2];
-      std::memcpy(uv, at + v::kUv0, sizeof(uv));
-      for (int k = 0; k < 2; k++) {
-        // A half float.
-        const int exponent = uv[k] >> 10 & 31, fraction = uv[k] & 1023;
-        const float value = exponent ? std::ldexp(float(1024 + fraction), exponent - 25)
-                                     : std::ldexp(float(fraction), -24);
-        to.uv[k] = uv[k] & 0x8000 ? -value : value;
-      }
+  kept_.erase(mesh);
+  Kept kept;
+  auto half = [](uint16_t h) {
+    const int exponent = h >> 10 & 31, fraction = h & 1023;
+    const float value = exponent ? std::ldexp(float(1024 + fraction), exponent - 25)
+                                 : std::ldexp(float(fraction), -24);
+    return h & 0x8000 ? -value : value;
+  };
+  kept.vertices.resize(bytes / v::kBaseStride);
+  for (size_t n = 0; n < kept.vertices.size(); n++) {
+    const uint8_t* at = vertices + n * v::kBaseStride;
+    Kept::Vertex& to = kept.vertices[n];
+    std::memcpy(to.position, at + v::kPosition, sizeof(to.position));
+    uint16_t uv[4];
+    std::memcpy(uv, at + v::kUv0, 4);
+    std::memcpy(uv + 2, at + v::kUv1, 4);
+    for (int k = 0; k < 4; k++) {
+      to.uv[k / 2][k % 2] = half(uv[k]);
     }
+    to.alpha = float(at[v::kColor + 3]) / 255.0f;
+    to.white = std::min({at[v::kColor], at[v::kColor + 1], at[v::kColor + 2]}) >= 250;
   }
-  if (white.vertices.size() < 3) {
-    return;
-  }
-  white.indices.resize(index_bytes / (index_32bit ? 4 : 2));
+  kept.indices.resize(index_bytes / (index_32bit ? 4 : 2));
   if (index_32bit) {
-    std::memcpy(white.indices.data(), indices, white.indices.size() * 4);
+    std::memcpy(kept.indices.data(), indices, kept.indices.size() * 4);
   } else {
-    for (size_t n = 0; n < white.indices.size(); n++) {
+    for (size_t n = 0; n < kept.indices.size(); n++) {
       uint16_t index;
       std::memcpy(&index, indices + n * 2, 2);
-      white.indices[n] = index;
+      kept.indices[n] = index;
     }
   }
-  white_.emplace(mesh, std::move(white));
+  kept_.emplace(mesh, std::move(kept));
 }
 
 void RtScene::IndicesChanged(uint32_t mesh, uint32_t offset, const uint8_t* bytes, uint32_t size) {
-  const auto white = white_.find(mesh);
-  if (white != white_.end() && size_t(offset) + size <= white->second.indices.size() * 4) {
-    std::memcpy(reinterpret_cast<uint8_t*>(white->second.indices.data()) + offset, bytes, size);
+  const auto kept = kept_.find(mesh);
+  if (kept != kept_.end() && size_t(offset) + size <= kept->second.indices.size() * 4) {
+    std::memcpy(reinterpret_cast<uint8_t*>(kept->second.indices.data()) + offset, bytes, size);
   }
 }
 
 void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
   mesh.signs.clear();
-  const auto kept = white_.find(id);
-  if (!mesh.course || mesh.sky || kept == white_.end()) {
+  const auto kept = kept_.find(id);
+  if (!mesh.course || mesh.sky || kept == kept_.end()) {
     return;
   }
   using Vec = std::array<float, 3>;
@@ -821,21 +828,26 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
   };
   struct Triangle {
     uint32_t v[3];
-    const White::Vertex* at[3];
+    const Kept::Vertex* at[3];
     Vec normal;
     float area;
   };
-  const White& white = kept->second;
+  const Kept& from_mesh = kept->second;
   for (const auto& [range, material] : mesh.ranges) {
+    // A wall: its first texture unshaded (the windows), the second shaded over it.
+    namespace has = draws::course::variant;
+    const uint32_t shading = has::kTwoTextures | has::kDetailBlend | has::kShadeBase |
+                             has::kShadeDetail | has::kShadeResult;
+    const bool wall = ITC_FLAG(rt_windows) && (material.draw.course.variant & shading) ==
+                          (has::kTwoTextures | has::kDetailBlend | has::kShadeDetail);
     std::vector<Triangle> triangles;
-    for (uint32_t n = range.first; n + 3 <= range.first + range.count && n + 3 <= white.indices.size(); n += 3) {
+    for (uint32_t n = range.first; n + 3 <= range.first + range.count && n + 3 <= from_mesh.indices.size(); n += 3) {
       Triangle t;
       bool all = true;
       for (int k = 0; k < 3 && all; k++) {
-        t.v[k] = uint32_t(int32_t(white.indices[n + k]) + range.base);
-        const auto vertex = white.vertices.find(t.v[k]);
-        all = vertex != white.vertices.end();
-        t.at[k] = all ? &vertex->second : nullptr;
+        t.v[k] = uint32_t(int32_t(from_mesh.indices[n + k]) + range.base);
+        all = t.v[k] < from_mesh.vertices.size() && (wall || from_mesh.vertices[t.v[k]].white);
+        t.at[k] = all ? &from_mesh.vertices[t.v[k]] : nullptr;
       }
       if (!all) {
         continue;
@@ -851,7 +863,8 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       t.area = length / 2;
       triangles.push_back(t);
     }
-    // Together: triangles the same way that share a corner's place.
+    // Together: triangles the same way that share a corner's place (a wall's, its
+    // picture's coordinates too).
     std::vector<uint32_t> group(triangles.size());
     for (uint32_t n = 0; n < group.size(); n++) {
       group[n] = n;
@@ -862,13 +875,16 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       }
       return n;
     };
-    std::map<std::array<int64_t, 6>, uint32_t> corners;
+    std::map<std::array<int64_t, 8>, uint32_t> corners;
     for (uint32_t n = 0; n < triangles.size(); n++) {
-      for (const White::Vertex* at : triangles[n].at) {
-        std::array<int64_t, 6> key;
+      for (const Kept::Vertex* at : triangles[n].at) {
+        std::array<int64_t, 8> key{};
         for (int k = 0; k < 3; k++) {
           key[k] = std::llround(at->position[k] * 50.0f);
           key[k + 3] = std::llround(triangles[n].normal[k] * 8.0f);
+        }
+        for (int k = 0; wall && k < 2; k++) {
+          key[k + 6] = std::llround(at->uv[0][k] * 64.0f);
         }
         const auto [known, added] = corners.try_emplace(key, n);
         if (!added) {
@@ -881,7 +897,8 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       pieces[root(n)].push_back(&triangles[n]);
     }
     for (const auto& [first, piece] : pieces) {
-      const Triangle& t = *piece[0];
+      const Triangle& t = **std::max_element(
+          piece.begin(), piece.end(), [](auto* a, auto* b) { return a->area < b->area; });
       const Vec normal = t.normal;
       Vec right = cross({0.0f, 1.0f, 0.0f}, normal);
       const float length = std::sqrt(dot(right, right));
@@ -892,7 +909,7 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       float low[2] = {INFINITY, INFINITY}, high[2] = {-INFINITY, -INFINITY}, area = 0.0f;
       for (const Triangle* p : piece) {
         area += p->area;
-        for (const White::Vertex* at : p->at) {
+        for (const Kept::Vertex* at : p->at) {
           const Vec from = minus(at->position, t.at[0]->position);
           const float place[2] = {dot(from, right), dot(from, up)};
           for (int k = 0; k < 2; k++) {
@@ -903,7 +920,7 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       }
       // (One that's mostly holes, or a row of small ones, isn't one board.)
       const float whole = (high[0] - low[0]) * (high[1] - low[1]);
-      if (area < kSignLeast || area > kSignMost || area < 0.4f * whole) {
+      if (area < kSignLeast || (!wall && area > kSignMost) || area < 0.4f * whole) {
         continue;
       }
       // The picture's coordinates along its sides, from the first triangle's.
@@ -913,22 +930,36 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
       Sign sign{};
       sign.range = range;
       sign.vertex = t.v[0];
-      sign.area = area;
-      const float half[2] = {(high[0] - low[0]) / 2, (high[1] - low[1]) / 2},
-                  middle[2] = {(high[0] + low[0]) / 2, (high[1] + low[1]) / 2};
-      for (int k = 0; k < 3; k++) {
-        sign.middle[k] = t.at[0]->position[k] + right[k] * middle[0] + up[k] * middle[1];
-        sign.right[k] = right[k] * half[0];
-        sign.up[k] = up[k] * half[1];
+      sign.wall = wall;
+      sign.covered = (t.at[0]->alpha + t.at[1]->alpha + t.at[2]->alpha) / 3.0f;
+      // (A sign whole, a wall in sections.)
+      const float size[2] = {high[0] - low[0], high[1] - low[1]};
+      const int across_count = wall ? int(std::ceil(size[0] / kWallSection)) : 1,
+                up_count = wall ? int(std::ceil(size[1] / kWallSection)) : 1;
+      const float half[2] = {size[0] / float(2 * across_count), size[1] / float(2 * up_count)};
+      sign.area = area / float(across_count * up_count);
+      for (int section = 0; section < across_count * up_count; section++) {
+        const float middle[2] = {low[0] + half[0] * float(2 * (section % across_count) + 1),
+                                 low[1] + half[1] * float(2 * (section / across_count) + 1)};
+        for (int k = 0; k < 3; k++) {
+          sign.middle[k] = t.at[0]->position[k] + right[k] * middle[0] + up[k] * middle[1];
+          sign.right[k] = right[k] * half[0];
+          sign.up[k] = up[k] * half[1];
+        }
+        for (int set = 0; set < 2; set++) {
+          float* const to[3] = {set ? sign.uv1 : sign.uv, set ? sign.uv1_right : sign.uv_right,
+                                set ? sign.uv1_up : sign.uv_up};
+          for (int k = 0; k < 2; k++) {
+            const float da = t.at[1]->uv[set][k] - t.at[0]->uv[set][k],
+                        db = t.at[2]->uv[set][k] - t.at[0]->uv[set][k];
+            const float along_right = (da * by - db * ay) / across, along_up = (db * ax - da * bx) / across;
+            to[0][k] = t.at[0]->uv[set][k] + along_right * middle[0] + along_up * middle[1];
+            to[1][k] = along_right * half[0];
+            to[2][k] = along_up * half[1];
+          }
+        }
+        mesh.signs.push_back(sign);
       }
-      for (int k = 0; k < 2; k++) {
-        const float da = t.at[1]->uv[k] - t.at[0]->uv[k], db = t.at[2]->uv[k] - t.at[0]->uv[k];
-        const float along_right = (da * by - db * ay) / across, along_up = (db * ax - da * bx) / across;
-        sign.uv[k] = t.at[0]->uv[k] + along_right * middle[0] + along_up * middle[1];
-        sign.uv_right[k] = along_right * half[0];
-        sign.uv_up[k] = along_up * half[1];
-      }
-      mesh.signs.push_back(sign);
     }
   }
 }
@@ -941,20 +972,32 @@ void RtScene::AddSigns() {
   const float strength = kSignStrength * float(std::max(ITC_FLAG(rt_sign_brightness), 0)) / 100.0f;
   const uint32_t first = uint32_t(lights_.size() / 4);
   std::vector<Reach> reaches;
+  uint32_t walls = 0;
+  constexpr float kMiddle = kLampSquare * kLampSquares / 2;
   for (const auto& [sign, geometry] : signs_) {
+    const float x = sign->middle[0] - corner_[0] - kMiddle, z = sign->middle[2] - corner_[1] - kMiddle;
+    if (sign->wall && x * x + z * z > kWallsNear * kWallsNear) {
+      continue;
+    }
+    const float light = sign->area * strength * (sign->wall ? kWallBrightest : 1.0f);
     // (As far as it's more than glsl/rt/scene.glsl's kSignLeast, from its edge.)
     const float size = std::sqrt(sign->right[0] * sign->right[0] + sign->right[2] * sign->right[2]);
     reaches.push_back({sign->middle[0], sign->middle[2],
-                       std::min(std::sqrt(sign->area * strength / 0.02f), kSignReach) + size});
+                       std::min(std::sqrt(light / 0.02f), kSignReach) + size});
     const float* m = sign->middle;
     const float* r = sign->right;
     const float* u = sign->up;
     lights_.insert(lights_.end(),
                    {m[0], m[1], m[2], float(geometry), r[0], r[1], r[2], float(sign->vertex),
-                    u[0], u[1], u[2], sign->area * strength, sign->uv[0], sign->uv[1],
-                    sign->uv_right[0], sign->uv_right[1], sign->uv_up[0], sign->uv_up[1], 0.0f, 0.0f});
+                    u[0], u[1], u[2], light, sign->uv[0], sign->uv[1],
+                    sign->uv_right[0], sign->uv_right[1], sign->uv_up[0], sign->uv_up[1],
+                    sign->wall ? 1.0f / kWallBrightest : 0.0f, sign->covered,
+                    sign->uv1[0], sign->uv1[1], sign->uv1_right[0], sign->uv1_right[1],
+                    sign->uv1_up[0], sign->uv1_up[1], 0.0f, 0.0f});
+    walls += sign->wall;
   }
   signs_lit_ = uint32_t(reaches.size());
+  walls_lit_ = walls;
   const uint32_t grid = AddGrid(reaches);
   lights_[12] = float(first);
   lights_[13] = float(signs_lit_);
@@ -1354,10 +1397,11 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
         g.offsets23[1] = float(*glow);
       }
     }
-    for (const Sign& sign : mesh.signs) {
-      if (sign.range == range) {
-        signs_.push_back({&sign, uint32_t(geometries_.size() / sizeof(Geometry))});
-      }
+    // (They're in the ranges' order.)
+    const auto signs = std::equal_range(mesh.signs.begin(), mesh.signs.end(), Sign{range},
+                                        [](const Sign& a, const Sign& b) { return a.range < b.range; });
+    for (auto sign = signs.first; sign != signs.second; ++sign) {
+      signs_.push_back({&*sign, uint32_t(geometries_.size() / sizeof(Geometry))});
     }
     const size_t at = geometries_.size();
     geometries_.resize(at + sizeof(g));
@@ -1442,11 +1486,11 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
       lamps += car.lamp_count;
     }
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars, {} lamps and {} signs on the course; {} draws with rays and {} meshes' "
+                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars, {} lamps and {} signs ({} of them walls' windows) on the course; {} draws with rays and {} meshes' "
                  "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, course_lamps_, signs_lit_, traced_draws_, remade_);
+                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, course_lamps_, signs_lit_, walls_lit_, traced_draws_, remade_);
     remade_ = traced_draws_ = 0;
   }
 }

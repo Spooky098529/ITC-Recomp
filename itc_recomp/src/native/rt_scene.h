@@ -105,6 +105,9 @@ class RtScene {
     float middle[3], right[3], up[3];  // the last two half its size; right x up faces out
     float uv[2], uv_right[2], uv_up[2];
     float area;
+    bool wall = false;     // its lit windows, not a sign: the second texture over them
+    float covered = 1.0f;  // how much of it
+    float uv1[2] = {}, uv1_right[2] = {}, uv1_up[2] = {};
   };
   struct Mesh {
     bool course = false;
@@ -134,8 +137,10 @@ class RtScene {
   void AddCourseLamps();
   // --rt_signs: the course's signs and billboards: the flat upright pieces of its
   // meshes whose vertices are all white. Found in a mesh's ranges as it's made
-  // (FindSigns, from what KeepWhite kept of it), and put in the frame's table.
-  void KeepWhite(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, const uint8_t* indices,
+  // (FindSigns, from what KeepCourse kept of it), and put in the frame's table. With
+  // --rt_windows the walls whose material leaves its first texture unshaded too, in
+  // sections: their lit windows.
+  void KeepCourse(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, const uint8_t* indices,
                  uint32_t index_bytes, bool index_32bit);
   void AddSigns();
   // The grid's corner on the lights' table; `reach[i]`: x, z and how far of the i-th
@@ -196,17 +201,20 @@ class RtScene {
   std::vector<const Lamp*> taken_;
   std::vector<Lamp> all_lamps_;  // the lamps of every file, one a place
   bool lamps_changed_ = false;
-  // A course mesh's white vertices and all its indices (none kept without any).
-  struct White {
-    struct Vertex { float position[3], uv[2]; };
-    std::unordered_map<uint32_t, Vertex> vertices;
+  // A course mesh's vertices and indices, for FindSigns.
+  struct Kept {
+    struct Vertex {
+      float position[3], uv[2][2], alpha;
+      bool white;
+    };
+    std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
   };
-  std::unordered_map<uint32_t, White> white_;
+  std::unordered_map<uint32_t, Kept> kept_;
   void FindSigns(uint32_t id, Mesh& mesh);
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
   float corner_[2] = {};  // the grid's
-  uint32_t signs_lit_ = 0;
+  uint32_t signs_lit_ = 0, walls_lit_ = 0;
   std::vector<std::vector<uint32_t>> lamp_squares_;  // the grid's: the lamps that reach each
   // A neon shape's strips (flat on the road under the car, one a tube).
   struct Strip {
