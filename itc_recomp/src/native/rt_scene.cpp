@@ -12,6 +12,7 @@
 #include "base/log.h"
 #include "draws/cars/car.h"
 #include "draws/course.h"
+#include "draws/sprites/sprites.h"
 #include "native/generated_rt_car_lit_frag.h"
 
 ITC_FLAG_STRING(rt_debug, "", "ITC",
@@ -27,9 +28,24 @@ ITC_FLAG_INT32(rt_distance, 150, "ITC",
                "With --renderer=vulkan-rt: how far the reflections' rays go, in meters; past it "
                "the game's picture is reflected");
 
+ITC_FLAG_BOOL(rt_lamps, true, "ITC",
+              "With --renderer=vulkan-rt: the street lamps light the cars, each with a ray for its "
+              "shadow");
+ITC_FLAG_INT32(rt_lamp_brightness, 100, "ITC",
+               "With --renderer=vulkan-rt: how bright the street lamps are on the cars, in percent");
+
 namespace native {
 
 namespace {
+
+constexpr float kLampReach = 60.0f;  // meters; glsl/rt/car_lit.frag's kLampReach2
+constexpr uint32_t kMostLamps = 8;   // a car's
+// A lamp's glows (and the game's own rows of them) nearer each other than this
+// are one lamp (Lights::FindNearest's merge distance).
+constexpr float kLampMerge = 4.0f;
+// At 100%, a lamp straight above from about 12.5 m (they hang 13 m up) lights as
+// much as its color.
+constexpr float kLampStrength = 172.0f;
 
 constexpr uint8_t kCourseMask = 1;  // the instances' mask: the course, then 7 bits for the cars
 
@@ -174,7 +190,22 @@ void RtScene::Block(uint32_t block, const uint8_t* bytes, uint32_t size) {
   }
 }
 
-void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride) {
+void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride,
+                       bool indexed) {
+  namespace light = draws::sprites::instance;
+  if (!indexed && stride == light::kStride) {
+    std::vector<Lamp>& lamps = lamps_[mesh];
+    lamps.clear();
+    for (uint32_t at = 0; at + stride <= bytes; at += stride) {
+      Lamp& lamp = lamps.emplace_back();
+      std::memcpy(lamp.position, vertices + at + light::kPosition, sizeof(lamp.position));
+      std::memcpy(lamp.color, vertices + at + light::kColor, sizeof(lamp.color));
+      for (float& c : lamp.color) {
+        c /= 255.0f;
+      }
+    }
+    return;
+  }
   for (uint32_t at = 0; stride >= 12 && at + 12 <= bytes; at += stride) {
     float p[3];
     std::memcpy(p, vertices + at, sizeof(p));
@@ -210,6 +241,7 @@ void RtScene::MeshDropped(uint32_t mesh) {
     meshes_.erase(it);
   }
   not_finite_.erase(mesh);
+  lamps_.erase(mesh);
 }
 
 void RtScene::AddRange(uint32_t id, bool course, const draws::Draw& d) {
@@ -348,14 +380,61 @@ void RtScene::GroupCars() {
     }
     // (With more than 7 cars two share a bit and don't reflect each other.)
     part.mask = uint8_t(2u << (nearest % 7));
+    part.car = uint32_t(nearest);
   }
-  cars_ = uint32_t(cars.size());
+  car_places_.clear();
+  for (const float* car : cars) {
+    car_places_.push_back({{car[12], car[13], car[14]}});
+  }
+}
+
+void RtScene::AddLamps() {
+  if (!ITC_FLAG(rt_lamps)) {
+    return;
+  }
+  const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f;
+  std::vector<std::pair<float, const Lamp*>> near;
+  for (CarPlace& car : car_places_) {
+    near.clear();
+    for (const auto& [mesh, lamps] : lamps_) {
+      for (const Lamp& lamp : lamps) {
+        const float x = lamp.position[0] - car.at[0], y = lamp.position[1] - car.at[1],
+                    z = lamp.position[2] - car.at[2];
+        const float distance2 = x * x + y * y + z * z;
+        if (y > 0.0f && distance2 < kLampReach * kLampReach) {
+          near.emplace_back(distance2, &lamp);
+        }
+      }
+    }
+    std::sort(near.begin(), near.end());
+    const Lamp* taken[kMostLamps];
+    car.lamps_first = uint32_t(lights_.size() / 4);
+    car.lamp_count = 0;
+    for (const auto& [distance2, lamp] : near) {
+      const bool same = std::any_of(taken, taken + car.lamp_count, [lamp = lamp](const Lamp* other) {
+        const float x = lamp->position[0] - other->position[0],
+                    y = lamp->position[1] - other->position[1],
+                    z = lamp->position[2] - other->position[2];
+        return x * x + y * y + z * z < kLampMerge * kLampMerge;
+      });
+      if (same) {
+        continue;
+      }
+      taken[car.lamp_count++] = lamp;
+      lights_.insert(lights_.end(), {lamp->position[0], lamp->position[1], lamp->position[2], 0.0f,
+                                     lamp->color[0] * brightness, lamp->color[1] * brightness,
+                                     lamp->color[2] * brightness, 0.0f});
+      if (car.lamp_count == kMostLamps) {
+        break;
+      }
+    }
+  }
 }
 
 gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
                                 uint32_t samplers) {
-  if (!ITC_FLAG(rt_reflections) || d.program != draws::Program::kCars ||
-      !backend_.RaysReady()) {
+  if ((!ITC_FLAG(rt_reflections) && !ITC_FLAG(rt_lamps)) ||
+      d.program != draws::Program::kCars || !backend_.RaysReady()) {
     return nullptr;
   }
   const uint32_t number = d.variant & draws::cars::variant::kPixelMask;
@@ -367,7 +446,7 @@ gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::Ima
   auto [it, added] = ray_shaders_.try_emplace(number << 1 | uint32_t(opaque), nullptr);
   if (added) {
     for (const rt_car_lit::Program& p : rt_car_lit::kPrograms) {
-      if (p.number == number && p.opaque == opaque) {
+      if (p.number == number && p.opaque == opaque && (p.reflects || ITC_FLAG(rt_lamps))) {
         gpu::ShaderDesc desc;
         desc.stage = gpu::ShaderStage::kPixel;
         desc.spirv = p.spirv;
@@ -389,10 +468,14 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
   struct {
     uint32_t mask;
     float distance;
-  } constants{0xFF, float(std::max(ITC_FLAG(rt_distance), 1))};
+    uint32_t lamps_first, lamp_count;
+  } constants{0xFF, ITC_FLAG(rt_reflections) ? float(std::max(ITC_FLAG(rt_distance), 1)) : 0.0f, 0, 0};
   // (A skinned shape's isn't in the scene: nothing of its own to leave out.)
   if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
-    constants.mask &= ~uint32_t(parts_[part->second].mask);
+    const Instance& instance = parts_[part->second];
+    constants.mask &= ~uint32_t(instance.mask);
+    constants.lamps_first = car_places_[instance.car].lamps_first;
+    constants.lamp_count = car_places_[instance.car].lamp_count;
   }
   backend_.SetRayConstants(&constants, sizeof(constants));
   traced_draws_++;
@@ -619,6 +702,7 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
       place(part.mesh, it->second, part.world.data(), part.scene_block, part.mask);
     }
   }
+  AddLamps();
   gpu::TraceTables tables;
   tables.geometries = geometries_.data();
   tables.geometry_bytes = geometries_.size();
@@ -631,12 +715,16 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   const auto now = std::chrono::steady_clock::now();
   if (now - last_log_ >= std::chrono::seconds(5)) {
     last_log_ = now;
+    uint32_t lamps = 0;
+    for (const CarPlace& car : car_places_) {
+      lamps += car.lamp_count;
+    }
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights, {} cars; {} draws with traced reflections and {} meshes' "
+                 "not had), {} sets of lights, {} cars with {} lamps; {} draws with rays and {} meshes' "
                  "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), cars_, traced_draws_, remade_);
+                 light_slots_.size(), car_places_.size(), lamps, traced_draws_, remade_);
     remade_ = traced_draws_ = 0;
   }
 }

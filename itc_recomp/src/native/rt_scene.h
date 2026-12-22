@@ -41,7 +41,9 @@ class RtScene {
   // for, before the frame's first pass.
   void Block(uint32_t block, const uint8_t* bytes, uint32_t size);
   // A kept mesh made: left out for good if a position isn't finite.
-  void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride);
+  // (One with no indices whose vertices are lights is a light file's: its lamps.)
+  void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride,
+                bool indexed);
   // Its indices changed (its merged groups made again), or it's gone.
   void MeshChanged(uint32_t mesh);
   void MeshDropped(uint32_t mesh);
@@ -52,8 +54,8 @@ class RtScene {
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
-  // --rt_reflections: the pixel shader that draws `draw` (in the main view) with
-  // its reflection traced, null for one drawn as it is. `like`: the draw's own
+  // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
+  // view) with its reflection and the street lamps traced, null for one drawn as it is. `like`: the draw's own
   // shader's textures and samplers, which it shares.
   gpu::Shader* RayShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
                          uint32_t samplers);
@@ -88,11 +90,14 @@ class RtScene {
     uint32_t scene_block;  // its car's lights
     std::array<float, 16> world;
     uint8_t mask = 0;      // its car's bit (GroupCars)
+    uint32_t car = 0;      // in car_places_
   };
   void BeginBuild(const draws::Packet& packet);
   // The parts put into cars, and each car given a bit of the instances' mask,
   // so a car's rays can leave the car itself out.
   void GroupCars();
+  // --rt_lamps: each car's nearest street lamps in the frame's table.
+  void AddLamps();
   void Destroy(Mesh& mesh);
   void Make(Mesh& mesh, const MeshBuffers& buffers);
   void EndBuild(const Find& find, const Resolve& resolve);
@@ -126,7 +131,16 @@ class RtScene {
   std::vector<Instance> parts_;
   std::unordered_map<uint32_t, uint32_t> part_of_block_;  // object block -> in parts_
   std::unordered_map<uint32_t, gpu::Shader*> ray_shaders_;  // by the program's number << 1 | opaque
-  uint32_t traced_draws_ = 0, cars_ = 0;
+  uint32_t traced_draws_ = 0;
+  struct Lamp {
+    float position[3], color[3];  // the color 0 to 1
+  };
+  std::unordered_map<uint32_t, std::vector<Lamp>> lamps_;  // by the light file's mesh
+  struct CarPlace {
+    float at[3];
+    uint32_t lamps_first = 0, lamp_count = 0;  // in lights_ (AddLamps)
+  };
+  std::vector<CarPlace> car_places_;
   std::vector<gpu::TraceInstance> instances_;
   // The frame's tables (gpu::TraceTables).
   std::vector<uint8_t> geometries_;

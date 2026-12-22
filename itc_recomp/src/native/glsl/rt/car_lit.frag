@@ -1,16 +1,17 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-// The cars' reflective materials with the reflection traced (docs/ray-tracing.md,
-// step E): vulkan-rt's own copy of ../scene/cars/lit.frag for the programs that
-// read the sphere map (ENV_SPHERE), used in the main view in place of theirs.
-// Only the reflection differs: reflection_color, below. lit.frag, its header
-// and the other backends don't use this; a fix there has to be made here too.
+// The cars' lit materials with rays (docs/ray-tracing.md): vulkan-rt's own copy
+// of ../scene/cars/lit.frag, used in the main view in place of theirs. What
+// differs: the street lamps light the surface, each with a ray for its shadow
+// (gather_lamps), and the programs that read the sphere map (ENV_SPHERE) have
+// their reflection traced (reflection_color). lit.frag, its header and the
+// other backends don't use this; a fix there has to be made here too.
 //
 // CAR_PROGRAM: the pixel shader's number (draws/cars/car.h's variant), its
 // features below as glsl/scene/systems/cars.py gives them. Compiled by hand into
-// native/generated_rt_car_lit_frag.h, again after a change to scene.glsl, each of
-// 19, 20, 30, 31, 32 and 33, and all but 33 again with -DOPAQUE (for draws with no
-// alpha test: hidden pixels are rejected before their ray):
+// native/generated_rt_car_lit_frag.h, again after a change to scene.glsl: 3 to 33,
+// and 19, 20, 30, 31 and 32 again with -DOPAQUE (for draws with no alpha test:
+// hidden pixels are rejected before their rays):
 //   glslc -O --target-env=vulkan1.3 -DCAR_PROGRAM=19 -mfmt=c car_lit.frag -o -
 
 #include "scene.glsl"
@@ -20,8 +21,10 @@ layout(early_fragment_tests) in;
 #endif
 
 layout(push_constant) uniform RayConstants {
-  uint ray_mask;       // what the rays see: all but the car itself
-  float ray_distance;  // how far they go
+  uint ray_mask;       // what the reflections' rays see: all but the car itself
+  float ray_distance;  // how far they go, 0 for none
+  uint lamps_first;    // the car's street lamps in `lights`, two slots each:
+  uint lamp_count;     // the position, then the color (its brightness in it)
 };
 
 // --- the contract (draws/cars/car.h) ---
@@ -39,7 +42,227 @@ layout(push_constant) uniform RayConstants {
 #define CARS_MATERIAL_SLOTS 9
 
 // --- the programs ---
-#if CAR_PROGRAM == 19  // ps_B2B10AE1E0E9FE13
+#if CAR_PROGRAM == 3  // ps_9C3EB0925F0E75E8
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 4  // ps_BDEC67D7B4DF91A1
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 5  // ps_ADC9112A32A92816
+#define NORMALIZE_NORMAL
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 0
+#elif CAR_PROGRAM == 6  // ps_9545946DCF6DAA68
+#define NORMALIZE_NORMAL
+#define TX1_UV uv1
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx1_VIEW t0
+#define tx1_SAMPLER s0
+#define tx1_LAYER v_layers.y
+#elif CAR_PROGRAM == 7  // ps_4D4E75047AD3113C
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 0
+#elif CAR_PROGRAM == 8  // ps_081DC50B5AC61E86
+#define TX0_UV uv0
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 9  // ps_D44A670FAC1645E2
+#define SPECULAR
+#define SPECULAR_FLOOR 0.0
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 0
+#elif CAR_PROGRAM == 10  // ps_E879BF6541C75A18
+#define TX0_UV uv0
+#define SPECULAR
+#define SPECULAR_FLOOR 0.0
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 11  // ps_503D67F05D6DAA03
+#define NORMALIZE_NORMAL
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 0
+#elif CAR_PROGRAM == 12  // ps_72DE42674BE25160
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 13  // ps_7D284F3081040B09
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 14  // ps_BD9BB201950E597D
+#define NORMALIZE_NORMAL
+#define TX1_UV uv1
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx1_VIEW t0
+#define tx1_SAMPLER s0
+#define tx1_LAYER v_layers.y
+#elif CAR_PROGRAM == 15  // ps_703BAF8642EAEBBC
+#define NORMALIZE_NORMAL
+#define TX2_UV uv2
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define tx2_VIEW t0
+#define tx2_SAMPLER s0
+#define tx2_LAYER 0
+#elif CAR_PROGRAM == 16  // ps_0E1E9AD0349FAC43
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define TX1_UV uv1
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define tx1_VIEW t1
+#define tx1_SAMPLER s1
+#define tx1_LAYER v_layers.y
+#elif CAR_PROGRAM == 17  // ps_9631C4722114ACD5
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPTX0_UV uv1
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define sptx0_VIEW t1
+#define sptx0_SAMPLER s1
+#define sptx0_LAYER v_layers.y
+#elif CAR_PROGRAM == 18  // ps_B4CDFEA09B540BC3
+#define BTX0_UV uv1
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE texture2DArray
+#define btx0_VIEW t0
+#define btx0_SAMPLER s0
+#define btx0_LAYER v_layers.x
+#elif CAR_PROGRAM == 19  // ps_B2B10AE1E0E9FE13
 #define NORMALIZE_NORMAL
 #define SPECULAR
 #define ENV_SPHERE
@@ -75,6 +298,199 @@ layout(push_constant) uniform RayConstants {
 #define spheretx0_VIEW t1
 #define spheretx0_SAMPLER s1
 #define spheretx0_LAYER 0
+#elif CAR_PROGRAM == 21  // ps_919CB09ADFA6FA77
+#define NORMALIZE_NORMAL
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 1
+#define TEXTURE0_TYPE textureCube
+#define cubetx0_VIEW t0
+#define cubetx0_SAMPLER s0
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 22  // ps_7ECFFC514C780F01
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE textureCube
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define cubetx0_VIEW t1
+#define cubetx0_SAMPLER s1
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 23  // ps_B69BADFDF194591C
+#define NORMALIZE_NORMAL
+#define TX2_UV uv2
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE textureCube
+#define tx2_VIEW t0
+#define tx2_SAMPLER s0
+#define tx2_LAYER 0
+#define cubetx0_VIEW t1
+#define cubetx0_SAMPLER s1
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 24  // ps_27A79CBF2701BC34
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define TX1_UV uv1
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 3
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE texture2DArray
+#define TEXTURE2_TYPE textureCube
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define tx1_VIEW t1
+#define tx1_SAMPLER s1
+#define tx1_LAYER v_layers.y
+#define cubetx0_VIEW t2
+#define cubetx0_SAMPLER s2
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 25  // ps_B69B96EA03E33591
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define BASE_COLOR
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE textureCube
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define cubetx0_VIEW t1
+#define cubetx0_SAMPLER s1
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 26  // ps_31BAD415DAE7A479
+#define NORMALIZE_NORMAL
+#define SPTX0_UV uv0
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE textureCube
+#define sptx0_VIEW t0
+#define sptx0_SAMPLER s0
+#define sptx0_LAYER v_layers.x
+#define cubetx0_VIEW t1
+#define cubetx0_SAMPLER s1
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 27  // ps_799FD00553C9E4AA
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPTX0_UV uv1
+#define SPECULAR
+#define ENV_CUBE
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 3
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE texture2DArray
+#define TEXTURE2_TYPE textureCube
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define sptx0_VIEW t1
+#define sptx0_SAMPLER s1
+#define sptx0_LAYER v_layers.y
+#define cubetx0_VIEW t2
+#define cubetx0_SAMPLER s2
+#define cubetx0_LAYER 0
+#elif CAR_PROGRAM == 28  // ps_6E9AB15C8DAAAB83
+#define SHADOW
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPECULAR
+#define PROJTEX_CLAMP
+#define ALPHA_SATURATE
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE texture2DArray
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define dlshd00_VIEW t1
+#define dlshd00_SAMPLER s1
+#define dlshd00_LAYER 0
+#elif CAR_PROGRAM == 29  // ps_AFAAAD8C18FA5956
+#define NORMALIZE_NORMAL
+#define TX0_UV uv0
+#define SPECULAR
+#define BACKLIT_HIGHLIGHT
+#define ENV_CUBE
+#define ALPHA_SATURATE
+#define PROJTEX_CLAMP
+#define HAS_DLightDir
+#define HAS_PntLightPos
+#define HAS_ModTexAlpha
+#define DIRECTIONAL_COUNT 3
+#define POINT_COUNT 4
+#define TEXTURE_COUNT 2
+#define TEXTURE0_TYPE texture2DArray
+#define TEXTURE1_TYPE textureCube
+#define tx0_VIEW t0
+#define tx0_SAMPLER s0
+#define tx0_LAYER v_layers.x
+#define cubetx0_VIEW t1
+#define cubetx0_SAMPLER s1
+#define cubetx0_LAYER 0
 #elif CAR_PROGRAM == 30  // ps_A3888CA6DC7CAAAA
 #define SHADOW
 #define NORMALIZE_NORMAL
@@ -507,6 +923,42 @@ Light gather_light(vec3 position, vec3 normal, vec3 reflection, float shadow, fl
   return light;
 }
 
+// The street lamps near the car (native/rt_scene.cpp's AddLamps): each shines
+// downward, less with the distance squared, on what its ray isn't kept from.
+const float kLampReach2 = 60.0 * 60.0;  // rt_scene.cpp's kLampReach
+const float kLampNear2 = 4.0 * 4.0;     // no brighter than from about here
+const float kLampHighlight = 2.5;       // the game's own ratio (its unused lamp colors)
+Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
+  Light light = Light(vec3(0.0), vec3(0.0));
+  if (gl_HelperInvocation) return light;
+#ifdef SPECULAR
+  vec3 material_specular = specular_color() * view_factor * kLampHighlight;
+#endif
+  for (uint i = 0u; i < lamp_count; i++) {
+    vec3 to_lamp = lights[lamps_first + 2u * i].xyz - position;
+    float distance2 = dot(to_lamp, to_lamp);
+    float distance = sqrt(distance2);
+    vec3 direction = to_lamp / distance;
+    float left = clamp(1.0 - distance2 / kLampReach2, 0.0, 1.0);
+    float strength = left * left / (distance2 + kLampNear2) * smoothstep(0.05, 0.35, direction.y);
+    vec3 color = lights[lamps_first + 2u * i + 1u].rgb * strength;
+    vec3 diffuse = color * MatAmbientDiffuse.w * light_facing(dot(normal, direction));
+    vec3 highlight = vec3(0.0);
+#ifdef SPECULAR
+    highlight = color * material_specular *
+                specular_power(highlight_cosine(reflection, direction), MatParam.x) *
+                smoothstep(0.0, 0.1, light_facing(dot(normal, direction)));
+#endif
+    // Too weak to be seen: no ray.
+    vec3 most = max(diffuse, highlight);
+    if (max(most.r, max(most.g, most.b)) < 1.0 / 255.0) continue;
+    if (!lit_by(position + normal * 0.02, direction, distance, width)) continue;
+    light.diffuse += diffuse;
+    light.specular += highlight;
+  }
+  return light;
+}
+
 #ifdef ENV_SPHERE
 // A sphere map: the reflection in view space, onto the map's disc.
 vec3 sphere_reflection(vec3 reflection) {
@@ -526,15 +978,17 @@ vec3 sphere_reflection(vec3 reflection) {
 // reach, or with nothing hit (the sky, the glows), that picture. `width` and
 // `spread`: how wide the pixel is on the surface, and how fast its reflection
 // widens.
+#ifdef ENV_SPHERE
 vec3 reflection_color(vec3 position, vec3 reflection, float strength, float width, float spread) {
   vec3 picture = sphere_reflection(reflection);
   // Too weak to be seen, or a pixel shaded only for its neighbors' derivatives.
-  if (strength < 1.0 / 255.0 || gl_HelperInvocation) return picture;
+  if (strength < 1.0 / 255.0 || ray_distance <= 0.0 || gl_HelperInvocation) return picture;
   Hit hit = trace(position, normalize(reflection), 0.02, ray_distance, ray_mask, width, spread);
   if (!hit.there) return picture;
   return mix(clamp(hit.color, 0.0, 1.0), picture,
              smoothstep(0.75 * ray_distance, ray_distance, hit.distance));
 }
+#endif
 
 bool alpha_test(float alpha) {
   uint function = uint(car_material[CARS_MATERIAL_ALPHA_TEST].x) & 7u;
@@ -564,6 +1018,9 @@ void main() {
   if (UseProjTex) shadow = shadow_taps(v_shadow);
 #endif
   Light light = gather_light(position, normal, reflection, shadow, view_factor);
+  Light lamps = gather_lamps(position, normal, reflection, view_factor, ray_width);
+  light.diffuse += lamps.diffuse;
+  light.specular += lamps.specular;
 
   vec4 surface = surface_color();
 

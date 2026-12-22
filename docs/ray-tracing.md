@@ -2,7 +2,9 @@
 
 **Status: steps A to D done, E built 2026-12-22 (its look waits for the user)**: the copy runs, the course and the cars'
 rigid parts are in a scene on the GPU, and `--rt_debug` shows that scene over the
-frame, in the game's own colors. The cars' reflections are traced in the main view.
+frame, in the game's own colors. The cars' reflections are traced in the main view, and
+the street lamps light the cars, with traced shadows (step G, its look waits for the
+user too).
 
 ## The aim
 
@@ -165,7 +167,8 @@ header, used only by this backend. The existing generated headers aren't touched
 and their generators aren't run ([shaders.md](shaders.md)).
 
 **As built.** `glsl/rt/car_lit.frag` is a copy of `lit.frag` for those six programs;
-only `reflection_color` differs. `SceneDraws::DrawList` swaps it in for the main
+only `reflection_color` differed at first (step 2 below adds the lamps and the other
+lit programs). `SceneDraws::DrawList` swaps it in for the main
 view's draws (`RtScene::RayShader`), with the draw's own textures and blocks, and
 the scene at set 0. Draws with no alpha test have a version of their own with
 early depth tests. A car's parts are put together by where they are
@@ -182,17 +185,45 @@ time a frame over `--rt_reflections=false` (1.6 ms). About 0.5 ms of it stays wi
 rays 1 m long. Early depth tests made no difference; not tracing for helper pixels
 saved about 15% of the frame's GPU time.
 
+## Step 2: the street lamps on the cars
+
+The game has every lamp's place and color in its light files (the glows' billboards,
+`draws/sprites/sprites.h`, `instance::`). The cars have no baked light, so real lamps
+can light them.
+
+- **Which lamps.** `RtScene::MeshMade` keeps each light file's lights. Each frame every car
+  gets its nearest 8 above it within 60 m, lights within 4 m of each other taken as one
+  (`RtScene::AddLamps`; the game's own `Lights::FindNearest` merges at 4 m too). Usually
+  6-7 a car on the highway. They go after the lights in the frame's table.
+- **How bright.** The files don't say. At 100% (`--rt_lamp_brightness`) a lamp straight above
+  from about 12.5 m, their usual height, lights as much as its color; it falls with the distance squared, fades
+  out at 60 m and shines only downward. Highlights are 2.5 times the diffuse light:
+  `CarLighting::Gather` works out lamp colors for the nearest two (2 and 5 times the
+  lamp's), but in the frame read, the light at a lamp's place reached the cars' shaders
+  black.
+- **Shadows.** A ray from the pixel to each lamp that would show (`lit_by`, `scene.glsl`),
+  against everything, the car itself included (from 8 cm on), so a wing shades the trunk
+  and the wheel arches stay dark. Sharp edges, no denoiser.
+- **Added to** the game's own light on the cars, which is unchanged, so cars are brighter
+  than in the game near a lamp.
+- **Every lit car program** (3 to 33) has a version in `car_lit.frag` now, not only the
+  reflective ones, or paint would be lit and trim not.
+- **Not lit by lamps:** cars seen in reflections, and the course.
+
+**Cost** (30 fps, 1280x720, low clocks, medians of two runs each): 2.9 ms of GPU time a
+frame without the lamps, 5.2 with; 4.5 with the lamps and no reflections (one run).
+
+**Settings:** `--rt_lamps` (on), `--rt_lamp_brightness` (100). Not in `itc.toml` yet.
+
 ## Later steps
 
-2. **Lights in reflections.** The glows are sprites and aren't in the rays'
-   scene, so a near street lamp would be missing from a hit's surroundings. The
-   light files give every glow's position, color and size
-   (`draws/sprites/sprites.h`, `instance::`): put small glowing shapes in the
-   scene for them.
-3. **Shadows.** A ray to each headlight instead of its 16-tap shadow map, then
-   the nearest street lamps as real lights with shadows. The course's baked light
-   already has the lamps in it, so lamps should first light only the cars, or the
-   road would be lit twice.
+2. **Street lamps as lights**: on the cars, built (below). Next, the cars' shadows from
+   the lamps on the road: the course's baked light already has the lamps in it, so a
+   blocked lamp darkens it and none is added (else the road is lit twice). Lighting the
+   course by the lamps alone would need them taken out of the baked light; not known
+   to be possible. Glowing shapes for the lamps in reflections were dropped (the
+   user's call): the lamps' highlights take their place.
+3. **Headlight shadows.** A ray to each headlight instead of its 16-tap shadow map.
 4. **Reflections on the road** and the course's own `ENV_CUBE` materials. The
    road isn't shiny in the game, so this changes its look: the user's call.
 5. **Bounced light.** Only if still wanted. It's noisy and needs a denoiser,
@@ -263,6 +294,9 @@ Each step ends with a build, an attract race and a commit.
 | C (done) | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D (done) | The geometry table and hit shading | the same view in color looks like the course and cars |
 | E (built) | The cars' reflections | the user likes how they look, and the GPU's time is measured |
+| G (built) | The street lamps on the cars | the user likes how they look |
+| H | The cars' shadows from the lamps on the road | a car's shadow moves as it passes a lamp |
+| I | Headlight shadows | they replace the shadow map |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

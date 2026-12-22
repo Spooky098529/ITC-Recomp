@@ -223,6 +223,29 @@ vec3 point_lights(uint first, vec3 position, vec3 normal, int count, bool switch
   return light;
 }
 
+// Whether a lamp `distance` away along `direction` lights a point: nothing in
+// between, seen from either side, but what's right at the point (the surface
+// itself) and at the lamp (its housing).
+bool lit_by(vec3 origin, vec3 direction, float distance, float width) {
+  const float kFrom = 0.08, kShort = 1.5;
+  if (distance <= kFrom + kShort) return true;
+  rayQueryEXT query;
+  rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT, 0xFFu, origin, kFrom,
+                        direction, distance - kShort);
+  for (int i = 0; i < kMaxCandidates && rayQueryProceedEXT(query); i++) {
+    if (rayQueryGetIntersectionTypeEXT(query, false) !=
+        gl_RayQueryCandidateIntersectionTriangleEXT) continue;
+    Geometry g = geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(query, false) +
+                            rayQueryGetIntersectionGeometryIndexEXT(query, false)];
+    Surface s = surface(g, rayQueryGetIntersectionPrimitiveIndexEXT(query, false),
+                        rayQueryGetIntersectionBarycentricsEXT(query, false),
+                        rayQueryGetIntersectionObjectToWorldEXT(query, false), width);
+    if (alpha_passes(g, s.alpha)) rayQueryConfirmIntersectionEXT(query);
+  }
+  return rayQueryGetIntersectionTypeEXT(query, true) ==
+         gl_RayQueryCommittedIntersectionNoneEXT;
+}
+
 struct Hit {
   bool there;
   float distance;
