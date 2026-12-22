@@ -70,6 +70,15 @@ ITC_FLAG_INT32(rt_tunnel_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the tunnels' lamps are, in percent");
 ITC_FLAG_INT32(rt_road_reflections, 100, "ITC",
                "With --rt_course_lamps: how strong the road's reflections are, in percent");
+ITC_FLAG_INT32(rt_bounce, 100, "ITC",
+               "With --rt_course_lamps: how strong the light is that the course and the cars throw "
+               "on what's near them, in percent (0: none, and no rays for it)");
+ITC_FLAG_INT32(rt_around_rays, 6, "ITC",
+               "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
+ITC_FLAG_INT32(rt_car_around_rays, 8, "ITC", "The same on the cars");
+ITC_FLAG_INT32(rt_reflection_rays, 6, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
+ITC_FLAG_INT32(rt_shadow_rays, 4, "ITC",
+               "Rays a pixel and lamp for the soft shadows on the course near cars (1 to 64; 1: hard)");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
                "With --rt_course_lamps: how much of the light in the course's vertices' color is "
                "kept, in percent");
@@ -1441,7 +1450,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   geometries_.clear();
   // The first slots: where the tubes, the cars' lights, the mirror and the course's lamps are, and
   // how much of the course's own light is kept.
-  lights_.assign(24, 0.0f);
+  lights_.assign(28, 0.0f);
   sky_images_.clear();
   signs_.clear();
   light_slots_.clear();
@@ -1491,6 +1500,11 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddCourseLamps();
   AddSigns();
   lights_[16] = kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
+  lights_[18] = float(std::max(ITC_FLAG(rt_bounce), 0)) / 100.0f;
+  lights_[19] = float(std::clamp(ITC_FLAG(rt_shadow_rays), 1, 64));
+  lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
+  lights_[25] = float(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
+  lights_[26] = float(std::clamp(ITC_FLAG(rt_reflection_rays), 0, 64));
   lights_[17] = kRoadReflections * float(std::max(ITC_FLAG(rt_road_reflections), 0)) / 100.0f;
   for (size_t i = 0; i < 4; i++) {
     lights_[20 + i] = i < sky_images_.size() ? float(sky_images_[i]) : -1.0f;

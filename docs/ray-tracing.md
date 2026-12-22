@@ -408,6 +408,29 @@ What's level and lit, the road mostly, reflects as rough, dry asphalt (`road_ref
 - **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: the tunnels, motion.
 - **Speed:** at 1280x720, 15 to 19 fps in the chase view with the first version.
 
+## Step 11: bounced light, and how many rays
+
+**Bounced light** (`--rt_bounce`, percent, 100): step 9's rays now go 30 m (`kBounceReach`) and
+give back the light on what they hit (`ambient_on`, `bounce_light`, `scene.glsl`), on the course
+and the cars: the road lights the barriers, the walls and the ceiling.
+
+- **The light where a ray lands:** the lamps' and the cars', with one shadow ray, to the one that
+  lights it most, for all of them; the neon's without. A sign's isn't added: it lights things itself (step 8).
+- **One bounce.** The rest is step 9's flat light on what's hit.
+- **In place of** the tunnels' soft light (`kTunnelBounce`), which `--rt_bounce=0` brings back.
+
+**Rays a pixel** (the first three 0 to 64): `--rt_around_rays` (6: sky and bounce on the course),
+`--rt_car_around_rays` (8), `--rt_reflection_rays` (6: the road's), `--rt_shadow_rays` (4, 1 to 64: a lamp's soft
+shadow near cars). The same directions for every pixel, so few rays show as steps, not grain.
+
+- **Speed** at 1280x720, chase view: 8 fps with 12, 24, 12 and 4 rays; 15 to 16 with the defaults;
+  21 to 27 with 2, 2, 1 and 1.
+- **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: tunnels, motion.
+
+**A denoiser** is planned (the user's choice), so few random rays do. NVIDIA's NRD is out: its
+license forbids use that would put it under an open source license. AMD's Ray Regeneration needs
+Direct3D 12 and, officially, RDNA 4. So one of our own.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -493,6 +516,7 @@ Each step ends with a build, an attract race and a commit.
 | M (built) | The signs as lights, the buildings' glass and the sky in the rays' scene | the user likes how it looks |
 | N (built) | The light from the sky and the city | the user likes how it looks |
 | O (built) | The road's reflections | the user likes how they look |
+| P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

@@ -68,7 +68,6 @@ float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
 }
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
 // the rest (signs, buildings, cars, the sky) by rays spread as its roughness spreads them.
-const int kRoadRays = 12;
 const float kRoadFar = 200.0;
 vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
   vec3 light = vec3(0.0);
@@ -97,10 +96,11 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
   vec3 across = cross(normal, along);
   vec3 seen = vec3(0.0), on_hits = vec3(0.0);
   float hits = 0.0;
-  for (int k = 0; k < kRoadRays; k++) {
+  int rays = int(lights[6].z);
+  for (int k = 0; k < rays; k++) {
     // The little faces' tilts, GGX's without its farthest fifth, from none out; the light
     // on what the first hits stands for the others'.
-    float u = 0.8 * float(k) / float(kRoadRays), turn = float(k) * 2.39996323;
+    float u = 0.8 * float(k) / float(rays), turn = float(k) * 2.39996323;
     vec3 tilted = normalize(normal + kRoadRough * sqrt(u / (1.0 - u)) * (cos(turn) * along + sin(turn) * across));
     vec3 ray = 2.0 * dot(to_eye, tilted) * tilted - to_eye;
     if (dot(ray, normal) <= 0.005) continue;
@@ -164,11 +164,11 @@ void main() {
       near = near || distance(lights[cars_first + 2u * i].xyz, v_world) < kNearCar;
     }
     shade = v_color.rgb * baked;
-    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? 4 : 1) +
+    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? int(lights[4].w) : 1) +
                                        signs_on(v_world + face * 0.02, normal, 0.0) +
                                        ambient_on(v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
                                                   smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world)),
-                                                  kAmbientRays) +
+                                                  int(lights[6].x)) +
                                        car_lights_on(v_world + face * 0.02, normal, 0.0);
     if (near && !gl_HelperInvocation) shade += neon_light(v_world + face * 0.01, face, 0xFEu, true);
   }

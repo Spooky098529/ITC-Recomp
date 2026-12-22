@@ -39,8 +39,9 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
 // corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
-// grid's first slot. Slot 4: how bright the light from all around is, and the road's
-// reflections. Slot 5: the sky's
+// grid's first slot. Slot 4: how bright the light from all around is, the road's
+// reflections, how strong the bounced light is, the soft shadows' rays a lamp. Slot 6: the
+// rays a pixel for the light from around on the course, on the cars, for the reflections. Slot 5: the sky's
 // four pictures' numbers, below 0 for none.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
@@ -301,7 +302,7 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
     float distance2 = dot(to_lamp, to_lamp);
     bool tunnel = lights[first + 2u * i].w > 0.0;
     if (distance2 >= (tunnel ? kTunnelReach2 : kLampReach2)) continue;
-    if (tunnel) {
+    if (tunnel && lights[4].z <= 0.0) {  // (--rt_bounce traces it)
       // What the walls and the road throw back, the ceiling's only light: no rays, and
       // none on what faces away (the road over the tunnel).
       float left = 1.0 - distance2 / kTunnelReach2;
@@ -432,24 +433,9 @@ vec3 from_around(vec3 sky, vec3 direction) {
 }
 // On the cars too, in place of the game's own: a flat 0.25 and a white 0.5 from one side.
 bool cars_ambient() { return course_traced() && lights[4].x > 0.0; }
-// With what's near keeping it out (`rays` of them spread by the cosine, the same for every
-// pixel: no noise); `far` 1: too far away for that to be seen, no rays.
-const int kAmbientRays = 12, kAmbientCarRays = 24;
-const float kAmbientReach = 6.0;
-vec3 ambient_on(vec3 position, vec3 normal, float far, int rays) {
-  if (lights[4].x <= 0.0) return vec3(0.0);
-  vec3 sky = sky_color(), whole = from_around(sky, normal) * 0.7;
-  if (far >= 1.0) return whole;
-  // (Two directions across it that turn smoothly with it, so no line shows on a curve.)
-  float a = 1.0 / max(1.0 + normal.y, 1e-3);
-  vec3 side = normalize(vec3(1.0 - normal.x * normal.x * a, -normal.x, -normal.x * normal.z * a));
-  vec3 up = cross(normal, side), light = vec3(0.0);
-  for (int i = 0; i < rays; i++) {
-    float r2 = (float(i) + 0.5) / float(rays), turn = float(i) * 2.39996323;
-    vec3 ray = sqrt(r2) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r2) * normal;
-    if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) light += from_around(sky, ray);
-  }
-  return mix(light / float(rays), whole, far);
+// All of it on a surface with nothing in the way.
+vec3 ambient_flat(vec3 normal) {
+  return lights[4].x > 0.0 ? from_around(sky_color(), normal) * 0.7 : vec3(0.0);
 }
 
 // What the lighting projector (a picture of the cars' neon seen from above) adds
@@ -647,7 +633,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     }
     light += point_lights(g.lights, position, normal, two_sided ? 2 : 4, false, two_sided, -1);
     hit.color = s.color * s.light *
-                ((cars_ambient() ? ambient_on(position, hit.normal, 1.0, 0) : lights[g.lights + 35u].rgb) +
+                ((cars_ambient() ? ambient_flat(hit.normal) : lights[g.lights + 35u].rgb) +
                  g.ambient_diffuse.rgb + light * g.ambient_diffuse.w);
     return hit;
   }
@@ -673,10 +659,78 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
     hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
-    hit.color += hit.surface * ambient_on(position, hit.normal, 1.0, 0);
+    hit.color += hit.surface * ambient_flat(hit.normal);
     return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;
   hit.surface = course_color(has, s, vec3(1.0));
   return hit;
+}
+
+// The lamps' and the cars' lights on what a bounce's ray hits: one shadow ray, to the one
+// that lights it most, stands for all of them. The neon's has none. (Not the signs'.)
+vec3 bounce_light(vec3 position, vec3 normal) {
+  vec3 light = vec3(0.0), direction = vec3(0.0);
+  float most = 0.0, away = 0.0;
+  uint first = uint(lights[1].z), grid = uint(lights[2].w);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint i = of_grid(grid, n);
+    vec3 to_lamp = lights[first + 2u * i].xyz - position;
+    float distance2 = dot(to_lamp, to_lamp);
+    if (distance2 >= (lights[first + 2u * i].w > 0.0 ? kTunnelReach2 : kLampReach2)) continue;
+    float distance = sqrt(distance2);
+    vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) * max(dot(normal, to_lamp) / distance, 0.0);
+    light += color;
+    if (color.g > most) {
+      most = color.g;
+      direction = to_lamp / distance;
+      away = distance - kLampShort;
+    }
+  }
+  for (uint i = 0u; i < car_lights(); i++) {
+    CarLight l = car_light(i, position);
+    vec3 color = l.color * max(dot(normal, l.direction), 0.0);
+    light += color;
+    float size = max(color.r, color.g);
+    if (size > most) {
+      most = size;
+      direction = l.direction;
+      away = l.distance - kCarLightShort;
+    }
+  }
+  if (most < 0.002 || !lit_by(position, direction, 0.02, away, 0.0, 0xFFu)) light = vec3(0.0);
+  return light + neon_light(position, normal, 0xFEu, false);
+}
+
+// The light from all around with what's near in its way (`rays` of them spread by the
+// cosine, the same for every pixel: no noise), and what that gives back of the light on it
+// (--rt_bounce, lights[4].z; 0: it's dark). `far` 1: too far away for that to be seen, no rays.
+const float kAmbientReach = 6.0, kBounceReach = 30.0;
+vec3 ambient_on(vec3 position, vec3 normal, float far, int rays) {
+  if (lights[4].x <= 0.0 && lights[4].z <= 0.0) return vec3(0.0);
+  vec3 whole = ambient_flat(normal);
+  if (far >= 1.0 || rays <= 0) return whole;
+  vec3 sky = sky_color();
+  // (Two directions across it that turn smoothly with it, so no line shows on a curve.)
+  float a = 1.0 / max(1.0 + normal.y, 1e-3);
+  vec3 side = normalize(vec3(1.0 - normal.x * normal.x * a, -normal.x, -normal.x * normal.z * a));
+  vec3 up = cross(normal, side), light = vec3(0.0);
+  for (int i = 0; i < rays; i++) {
+    float r2 = (float(i) + 0.5) / float(rays), turn = float(i) * 2.39996323;
+    vec3 ray = sqrt(r2) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r2) * normal;
+    if (lights[4].z > 0.0) {
+      Hit hit = trace(position, ray, 0.0, kBounceReach, 0xFFu, 0.0, 1.0 / sqrt(float(rays)));
+      if (hit.there) {
+        // (A sign takes no light: it lights what's near by itself, signs_on.)
+        if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) <= 0.0) continue;
+        vec3 at = position + ray * hit.distance + hit.normal * 0.02;
+        light += (min(hit.color, vec3(1.0)) + hit.surface * bounce_light(at, hit.normal)) * lights[4].z;
+        continue;
+      }
+    }
+    // (`trace` doesn't see the backs of things: this does.)
+    if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) light += from_around(sky, ray);
+  }
+  return mix(light / float(rays), whole, far);
 }

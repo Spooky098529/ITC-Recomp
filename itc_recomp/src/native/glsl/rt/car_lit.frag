@@ -966,7 +966,7 @@ vec3 around_color(vec3 position, vec3 normal) {
 #ifdef TWO_SIDED
   if (dot(normal, to_eye) < 0.0) normal = -normal;
 #endif
-  return ambient_on(position + normal * 0.03, normal, smoothstep(60.0, 120.0, length(to_eye)), kAmbientCarRays);
+  return ambient_on(position + normal * 0.03, normal, smoothstep(60.0, 120.0, length(to_eye)), int(lights[6].y));
 }
 
 // The neon tubes near the surface, this car's and the others'.
