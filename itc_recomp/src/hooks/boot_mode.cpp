@@ -12,6 +12,7 @@
 
 #include "hooks/boot_mode.h"
 #include "hooks/native_entry.h"
+#include "hooks/parking_area.h"
 
 #include "base/flags.h"
 #include "lifted/sdk.h"
@@ -60,6 +61,9 @@ bm::Calls BootModeCalls(lifted::Regs& ctx, std::function<bool()> finished_early)
   calls.pcr = ctx.r13.u32;
   calls.ffmpeg_movies = ITC_FLAG(play_movies_with_ffmpeg);
   calls.finished_early = std::move(finished_early);
+  if (ParkingAreaAsked()) {
+    calls.after_movies = [&ctx](uint32_t type, uint32_t sp) { return ParkingAreaMode(ctx, sp, type); };
+  }
   return calls;
 }
 

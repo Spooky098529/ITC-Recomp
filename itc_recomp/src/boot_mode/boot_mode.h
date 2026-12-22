@@ -87,6 +87,9 @@ struct Calls {
   // --play_movies_with_ffmpeg: the movie class's slots are our player's.
   bool ffmpeg_movies = false;
   std::function<bool()> finished_early;
+  // --parking_area: the mode after the boot's movies, from the game's own and
+  // the caller's frame (0: ask again next tick). Empty without the flag.
+  std::function<uint32_t(uint32_t type, uint32_t sp)> after_movies;
 };
 
 // --- Movies:: (docs/functions/movies.md): the movie class's slots on the

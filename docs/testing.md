@@ -259,3 +259,13 @@ launches there may set `audio_mute = true`). Windows test zips are in
 
 History: `docs/archived_docs/pad-replay.md`, `docs/archived_docs/tick-replay.md`,
 `docs/archived_docs/more-native.md` (where the digest check came from).
+
+## Starting in a parking area
+
+`--parking_area=<n>` starts the game in one of the career's parking areas, with no menus:
+1 Shiodome, 2 Kyobashi, 3 Tatsumi, 4 Shibaura, 5 Shibuya, 6 Yoyogi. It's a new game with
+every rival stage reached, so each has opponents; the player's save isn't loaded, and
+nothing is saved or deleted while the flag is on. All six were seen in frame dumps
+(`--native_renderer_dump=<dir>`, then a file named `now` in it: there's no race to dump
+from). Not tried: racing from one, or going back to the garage (the new game has no car).
+The code is `src/hooks/parking_area.cpp`.
