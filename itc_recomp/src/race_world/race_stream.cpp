@@ -1101,7 +1101,7 @@ void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
   }
   if (frame_pacing::DeltaTimeOn()) {
     // Delta time (docs/archived_docs/delta-time.md, step 2): this pass's share of the
-    // simulation in steps of at most 1/60, the tick's logic around it; the
+    // simulation in one or two steps (frame_pacing::SimStep_Count), the tick's logic around it; the
     // render-only passes until the next tick step the same way
     // (frame_pacing/sim_step.cpp).
     const double dt = frame_pacing::GetTimeDelta();

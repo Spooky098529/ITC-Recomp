@@ -60,9 +60,10 @@ inline double g_world_pairs_owed = 0.0;
 // (~1.0) while CollisionWorldUpdate runs it, else the update's own.
 inline double g_pairs_share = 1.0;
 
-// The step in 1/60 s units (BeginStep's dt x 60; 1.0 for a 1/60 step, at
-// most ~1.001 with delta time's steps: SimStep_Count's 1e-3 tolerance lets a
-// step run up to 0.1% over 1/60 s; nothing relies on it staying <= 1).
+// The step in 1/60 s units (BeginStep's dt x 60; 1.0 for a 1/60 step). Above
+// 1 where a pass takes few long steps (SimStep_Count): to 1.15 in one step,
+// to 2 after a hitch (two steps of the delta's cap, 1/15 s). Unit tests:
+// test_long_steps.cpp, to 4.
 inline double StepScale(const schema::VehicleData* h) {
   return double(h->dt) * 60.0;
 }

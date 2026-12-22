@@ -204,6 +204,7 @@ set(ITC_SOURCES
     src/hooks/car_models.cpp
     src/car_models/load_slots.cpp
     src/car_models/car_model.cpp
+    src/car_models/sheet_compress.cpp
     src/car_models/vinyl.cpp
     src/car_models/scene_fill.cpp
     src/car_models/tga.cpp

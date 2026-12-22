@@ -124,6 +124,8 @@ void PositionRow(uint32_t from, uint32_t to) {
 
 }  // namespace
 
+bool IsBodyFile(uint32_t request, uint32_t car) { return TextureSet(request, car) == 0; }
+
 bool FileLoadedNative(FileLoadedSet set, uint32_t request, uint32_t car) {
   const int i = TextureSet(request, car);
   if (i < 0) {

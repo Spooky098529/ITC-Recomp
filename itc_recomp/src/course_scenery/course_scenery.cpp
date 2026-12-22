@@ -1797,6 +1797,7 @@ uint32_t CourseSetParse(const Calls& calls, uint32_t stack, uint32_t set) {
       }
     }
   }
+  scenery_batches::SharedTexturesChanged();
   return entry;
 }
 
@@ -2075,6 +2076,7 @@ uint32_t CourseSetReset(const Calls& calls, uint32_t stack, uint32_t set) {
   ITC_NATIVE_RUNNING("sub_820F1138 CourseSet::Reset");
   ParseCalls parse{&calls, stack};
   const schema::CourseSet cs(set);
+  scenery_batches::SharedTexturesChanged();
   ReleaseXpr(parse, cs.xpr_address(), 0x820F1154);
   ReleaseModel(parse, cs.model_address(), 0x820F115C);
   ListRelease list_release{&parse};

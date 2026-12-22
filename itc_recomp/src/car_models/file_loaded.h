@@ -38,6 +38,9 @@ struct FileLoadedCalls {
 // texture set's (+3956) when +3724 is 1 (sub_820C4E68's image drawn into the
 // sheet, not mapped: the original's; it runs in play), nor, for set a, when that
 // set's buffer (+3968 + 24i) isn't pages the allocation layer gave.
+// Ours: whether `request` is the car's body file, whose callback paints the
+// carbon bonnet.
+bool IsBodyFile(uint32_t request, uint32_t car);
 bool FileLoadedNative(FileLoadedSet set, uint32_t request, uint32_t car);
 
 // sub_820D47A8 / sub_820D4F80: r3 = the request's serial, r4 = its buffer,

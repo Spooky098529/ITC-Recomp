@@ -8,7 +8,10 @@ under `sub_822B8F10` that the stored shaders replaced, and not reached
 from it). In play its only user is the vinyl sheet: `Vinyl::Compress`
 (`sub_820ED090`, [`car-models.md`](car-models.md)) converts the car's
 1024 x 1024 A8R8G8B8 sheet (`0x18280086`) to DXT5 (`0x1A200054`) with
-`XGCompressSurface` (probably), once per car load. Its other entry point,
+`XGCompressSurface` (probably), once per car load. Since 2026-12-22 ours
+uses stb_dxt instead (`src/car_models/sheet_compress.cpp`: 4 ms a sheet on the
+development PC, not 98), and its texture isn't byte-swapped (`0x1A200014`):
+nothing in play runs the code below any more. Its other entry point,
 `XGCopySurface` (probably, `sub_82368170`), is reached only from
 `XGCompressSurface` itself, for DXN and CTX1 destinations, and never ran.
 

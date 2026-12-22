@@ -206,12 +206,30 @@ ITC_REGS_STEP(CarModelsMakePlate) {
   ctx.r3.u64 = *r3;
 }
 
+uint32_t CarModelsVinylCompressAt(lifted::Regs& ctx, uint32_t width,
+                                  uint32_t height, uint32_t header_in, uint32_t data_in);
+
 void CarModelsFileLoaded(lifted::Regs& ctx, cm::FileLoadedSet set) {
   const bool a = set == cm::FileLoadedSet::kA;
   const uint32_t request = ctx.r3.u32, buffer = ctx.r4.u32, car = ctx.r6.u32;
   if (!hooks::ModelsNativeLifetime() || !native::Buffers_NativeMemcpy() ||
       !cm::FileLoadedNative(set, request, car)) {
+    // Read before the original runs: it's done with the slot once it returns.
+    const schema::CarModel c(car);
+    const bool finish_sheet = cm::IsBodyFile(request, car) && int32_t(c.decals_state()) == 2 &&
+                              cm::SheetWaitsForBonnet(car);
     (a ? ITC_REGS_FN(lifted::original::c820D47A8) : ITC_REGS_FN(lifted::original::c820D4F80))(ctx);
+    if (finish_sheet) {
+      // The bonnet is painted: the sheet compressed, as OnDecalLoaded does
+      // after the last decal, and the car ready (CarModelLoadExterior).
+      using G = schema::CarModelsGlobals;
+      ctx.fpscr.disableFlushMode();
+      const uint64_t r3 = ctx.r3.u64;
+      CarModelsVinylCompressAt(ctx, G::vinyl_sheet_width(), G::vinyl_sheet_height(),
+                               c.vinyl_sheet_address(), c.vinyl_sheet_data_address());
+      ctx.r3.u64 = r3;
+      c.set_decals_state(3);
+    }
     return;
   }
   ctx.fpscr.disableFlushMode();
@@ -302,12 +320,11 @@ uint32_t CarModelsVinylCompressAt(lifted::Regs& ctx, uint32_t width,
   std::optional<uint32_t> r3;
   // Resource::Release from its frame, with the original's return addresses.
   guest_call::InFrame(ctx, cm::kVinylCompressFrameBytes, 0x820ED1C0, [&](uint32_t) {
-    const cm::VinylCalls calls{TextureCompressionGuestCall(ctx),
-                               [&ctx](uint32_t surface, int which) {
-                                 ctx.r3.u64 = surface;
-                                 ctx.lr = which == 0 ? 0x820ED1C0 : 0x820ED1C8;
-                                 lifted::Enter(ctx, game::Resource::Release);
-                               }};
+    const cm::VinylCalls calls{[&ctx](uint32_t surface, int which) {
+      ctx.r3.u64 = surface;
+      ctx.lr = which == 0 ? 0x820ED1C0 : 0x820ED1C8;
+      lifted::Enter(ctx, game::Resource::Release);
+    }};
     r3 = cm::VinylCompress(width, height, header_in, data_in, stack, calls);
   });
   ctx.lr = lr;

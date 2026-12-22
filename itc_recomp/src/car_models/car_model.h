@@ -66,7 +66,12 @@ constexpr uint32_t kOnDecalLoaded = 0x820D5750;
 // index + 383, or the index itself when the record's +8 is 9) into +4380 +
 // 48j, with OnDecalLoaded and the car model; a negative index leaves the
 // slot's +20 = 1. +4088 = 2, or 3 when nothing was asked for. Returns 1.
-uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load);
+// Ours: `sheet_waits` (LoadExterior's SheetWaitsForBonnet) leaves the state as
+// it is when there are none, for the body's callback to finish.
+uint32_t CarModelLoadDecals(uint32_t car_model, const archive::LoadCall& load,
+                            bool sheet_waits = false);
+// Ours: whether the car's sheet has only a carbon bonnet painted on it.
+bool SheetWaitsForBonnet(uint32_t car_model);
 
 // CarModel::LoadExterior (sub_820D5EC8): the 3,696-byte set-up copied to
 // +32 (memcpy, native::Buffers_Memcpy), the vinyl sheet made (Texture::Create

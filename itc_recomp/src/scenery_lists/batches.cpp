@@ -52,6 +52,7 @@ std::unordered_map<uint32_t, std::shared_ptr<const Plan>> g_plans;
 std::unordered_map<uint32_t, uint32_t> g_shape_models;
 // Bumped under g_mutex whenever g_plans or g_shape_models change.
 std::atomic<uint32_t> g_generation{0};
+std::atomic<uint32_t> g_shared_textures_generation{0};
 
 // Find's and CopyOf's answers kept on the main thread (their only caller)
 // without the lock, dropped when the generation moves (a model built or
@@ -67,6 +68,14 @@ uint32_t g_cache_generation = UINT32_MAX;
 }  // namespace
 
 uint32_t Generation() { return g_generation.load(std::memory_order_acquire); }
+
+uint32_t SharedTexturesGeneration() {
+  return g_shared_textures_generation.load(std::memory_order_acquire);
+}
+
+void SharedTexturesChanged() {
+  g_shared_textures_generation.fetch_add(1, std::memory_order_release);
+}
 
 uint32_t NextGroupsGeneration() {
   static uint32_t next = 0;

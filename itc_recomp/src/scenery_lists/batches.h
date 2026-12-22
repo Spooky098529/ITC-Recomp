@@ -221,6 +221,11 @@ uint32_t ReleaseNodes(uint32_t model);
 // Bumped whenever a model's plan is built or released (main thread reads
 // it to drop what it keeps by plan).
 uint32_t Generation();
+// Bumped when the textures the course's models share (the course set's XPR)
+// are loaded or released: whatever holds one of them is dropped. A model's
+// own textures come and go with its plan.
+uint32_t SharedTexturesGeneration();
+void SharedTexturesChanged();
 // A new Groups::generation (main thread).
 uint32_t NextGroupsGeneration();
 
