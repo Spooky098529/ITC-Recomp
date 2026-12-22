@@ -145,7 +145,7 @@ Add these to a run (they need `--log_level=info`):
 | `--log_thread_cpu` | false | each busy thread's CPU use, by name, every 2 s (`debug/thread_cpu.cpp`) |
 | `--log_gpu_frame_time` | false | the GPU's time a frame from timestamp queries, mean and worst, once a second |
 | `--log_frame_costs` | false | each frame's time on the render thread, the D3D11 submit thread and the GPU |
-| `--log_slow_frames` | false | in races, frames much slower than their neighbors, with what happened since the last frame (textures, shaders, pipelines, file reads, a late tick) |
+| `--log_slow_frames` | false | in races, frames much slower than their neighbors, with what happened since the last frame (textures, shaders, pipelines, file reads, a late tick); also the main thread's passes much longer than usual ("long pass"), by the game function or step that took the time, and every 10 s their means ("usual pass"; `src/debug/tick_parts.h`) |
 | `--log_render_phases` | false | CPU cycles a frame in each phase of the render and main threads |
 | `--log_present_timing` | false | presents against the screen's refreshes (D3D11) |
 | `--log_memory_use` | false | memory use every 5 s ([memory.md](memory.md)) |

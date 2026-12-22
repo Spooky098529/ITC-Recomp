@@ -27,6 +27,7 @@
 #include "debug/profile_samples.h"
 #include "debug/render_phases.h"
 #include "debug/slow_frames.h"
+#include "debug/tick_parts.h"
 #include "debug/state_capture.h"
 #include "time_step.h"
 #include "game_messages.h"
@@ -256,13 +257,17 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
               wait_start - times.pass_start);
   }
   debug::ImageDump_OnPass();
+  std::optional<debug::tick_parts::Scope> hand_over(std::in_place, "handing over the draws");
   draws::HandOver();  // our own draws' packet, with the list (draws/draws.h)
   native::Renderer_OnListHandedOver(!frame_pacing::GameMessages_IsRenderOnlyPass());
+  hand_over.reset();
   ctx.r3.u64 = renderer;
   {
+    debug::tick_parts::Scope part(debug::tick_parts::kWaitForRender);
     debug::phases::Scope phase(debug::phases::kMainWaitRender);
     lifted::original::c820920D8(ctx);
   }
+  debug::tick_parts::PassEnds(frame_pacing::GameMessages_InRace());
   auto pacing_start = FrameTimes::Clock::now();
   g_tick_wait_for_render += pacing_start - wait_start;
 
@@ -290,6 +295,7 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
     times.MaybeLog();
   }
   frame_pacing::GameMessages_SetRenderOnlyPass(render_only);
+  debug::tick_parts::PassStarts(!render_only);
   debug::FrameStateDiff_OnPassStart(render_only);
   debug::IdleTimerScan_OnPassStart(render_only, frame_pacing::GameMessages_InRace());
   debug::MenuSelectionScan_OnPassStart(render_only, frame_pacing::GameMessages_Paused(),

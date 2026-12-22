@@ -96,6 +96,16 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
+- **To look at: painting a car's decals is slow code.** Each car's decals are
+  painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
+  `raster.cpp`), written step for step as the original's PPC code: every pixel
+  reads four big-endian texels through guest addresses and rounds as the PPC
+  did; then the sheet is compressed (`Vinyl::Compress`). Plain C++ on host
+  pointers, checked to give the same image, should be much faster. Left for now:
+  in a 60 s drive on the XP test PC (2026-12-22) the 48 loads with ids 163 to 889
+  (decals, and wheel parts) took 39 ms together in their callbacks, 3 ms at
+  most, and on the loader thread, not the game's. Not measured: the garage and
+  cars covered in decals, where it could matter.
 
 ## Rendering
 

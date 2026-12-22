@@ -23,6 +23,7 @@
 #include "base/hash.h"
 #include "base/int_hash.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
 #include "draws/cars/cached_meshes.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
@@ -1405,6 +1406,7 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     g_part_waits = true;
     return nullptr;
   }
+  const debug::tick_parts::Scope part("new car meshes");
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
   }

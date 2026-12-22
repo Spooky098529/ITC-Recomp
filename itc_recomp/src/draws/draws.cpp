@@ -16,6 +16,7 @@
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
 
 #ifndef _WIN32
 #include <dlfcn.h>
@@ -356,7 +357,10 @@ void ClearPlaces() {
 void HandOver() {
   // The course's meshes made or freed (queued by the loader thread), then
   // its pass and lights blocks updated, before the packet goes.
-  course_meshes::Flush();
+  {
+    const debug::tick_parts::Scope part("the course's new meshes");
+    course_meshes::Flush();
+  }
   course_meshes::FrameStats();
   course_frame::HandOver();
   course_draws::HandOver();  // its draws' projection textures, now resolved

@@ -5,6 +5,7 @@
 #include "guest.h"
 
 #include "base/log.h"
+#include "debug/tick_parts.h"
 #include "hooks/lifted_call.h"
 #include "schema/camera_modes.h"
 #include "schema/cameras.h"
@@ -49,6 +50,7 @@ uint64_t RaceDrawStep(uint32_t sp, uint64_t r13, uint32_t race) {
   const schema::RaceScene scene(race);
   const uint32_t frame = lifted_call::PushFrame(sp, 112);
   auto call = [&](uint32_t function, std::initializer_list<uint64_t> args) {
+    const debug::tick_parts::Scope part(function);
     return lifted_call::Call(function, frame, r13, args).r3;
   };
   uint64_t r3 = 0;
