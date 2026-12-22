@@ -163,12 +163,16 @@ inline constexpr CheckSpec kRayCheapChecks[] = {
      "The same for what the road reflects, and without the light the signs throw on it."},
 };
 inline constexpr SliderSpec kRayCountSliders[] = {
+    {"rt_bounces", "Light bounces", 1, 0, 8, 1, "",
+     "How many times light bounces from one thing to the next. 0: none, only the sky's light."},
     {"rt_around_rays", "Sky and bounced light, road", 1, 0, 64, 1, "",
      "Rays a pixel on the road and the buildings. 0: a flat light. Without the denoiser: 6 or more."},
     {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 64, 1, "",
      "Rays a pixel on the cars. 0: a flat light. Without the denoiser: 8 or more."},
     {"rt_reflection_rays", "Road reflections", 1, 0, 64, 1, "",
      "Rays a pixel. 0: only the lamps' and the cars' lights are reflected. Without the denoiser: 6 or more."},
+    {"rt_reflection_resolution", "Road reflection resolution", 100, 0, 100, 25, "%",
+     "Lower: fewer pixels trace one each frame, by turns (with the denoiser). 0: no road reflections."},
     {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, "",
      "Rays a pixel for each lamp, near cars. 1: hard edges."},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",
@@ -177,6 +181,8 @@ inline constexpr SliderSpec kRayCountSliders[] = {
 inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%", "0 also saves its rays."},
     {"rt_ambient", "Sky and city light", 100, 0, 300, 5, "%", ""},
+    {"rt_ambient_shadows", "Ambient shadow strength", 100, 0, 300, 5, "%",
+     "How dark corners and the road under cars get. 0: no such shadows."},
     {"rt_road_reflections", "Road reflections", 100, 0, 300, 5, "%", ""},
     {"rt_lamp_brightness", "Street lamps", 100, 0, 300, 5, "%", "The tunnels' lamps too."},
     {"rt_tunnel_brightness", "Tunnel lamps", 100, 0, 300, 5, "%", "On top of the street lamps'."},

@@ -41,10 +41,13 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
 // grid's first slot. Slot 4: how bright the light from all around is, the road's
 // reflections, how strong the bounced light is, the soft shadows' rays a lamp. Slot 6: the
-// rays a pixel for the light from around on the course, on the cars, for the reflections. Slot 5: the sky's
+// rays a pixel for the light from around on the course, on the cars, for the reflections, then
+// how many times light bounces. Slot 5: the sky's
 // four pictures' numbers, below 0 for none. Slot 7: the denoiser's numbers' first slot,
 // 0 without it: rt_scene.cpp's AddDenoiser; then 1 for what the road reflects lit the cheap way,
-// for the denoiser having the road's reflections too, for the bounced light the cheap way.)
+// for the denoiser having the road's reflections too, for the bounced light the cheap way.
+// Slot 8: how strong the ambient shadows are, 1 as they are; how many of the road's pixels trace
+// their reflection a frame, 1 all.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -579,13 +582,14 @@ struct Hit {
   vec3 face;      // the triangle's own normal
   bool car;
   uint instance;  // in the scene
+  vec3 around;    // what of `color` is ambient_flat's
 };
 
 // The nearest hit along a ray, shaded. `spread`: the ray's cone's growth a
 // unit of distance (a pixel's angle), `width` its width at the start.
 Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask, float width,
           float spread) {
-  Hit hit = Hit(false, farthest, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0u, vec3(0.0), false, 0u);
+  Hit hit = Hit(false, farthest, vec3(0.0), vec3(0.0), vec3(0.0), vec3(0.0), 0u, vec3(0.0), false, 0u, vec3(0.0));
   rayQueryEXT query;
   rayQueryInitializeEXT(query, scene, gl_RayFlagsCullBackFacingTrianglesEXT, mask, origin, nearest, direction,
                         farthest);
@@ -636,6 +640,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
       }
     }
     light += point_lights(g.lights, position, normal, two_sided ? 2 : 4, false, two_sided, -1);
+    if (cars_ambient()) hit.around = s.color * s.light * ambient_flat(hit.normal);
     hit.color = s.color * s.light *
                 ((cars_ambient() ? ambient_flat(hit.normal) : lights[g.lights + 35u].rgb) +
                  g.ambient_diffuse.rgb + light * g.ambient_diffuse.w);
@@ -663,7 +668,8 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
     hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
-    hit.color += hit.surface * ambient_flat(hit.normal);
+    hit.around = hit.surface * ambient_flat(hit.normal);
+    hit.color += hit.around;
     return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;
@@ -720,34 +726,69 @@ void across(vec3 normal, out vec3 side, out vec3 up) {
   side = normalize(vec3(1.0 - normal.x * normal.x * a, -normal.x, -normal.x * normal.z * a));
   up = cross(normal, side);
 }
+uint hash(uint v) {
+  v = v * 747796405u + 2891336453u;
+  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (v >> 22u) ^ v;
+}
+float unit(uint v) { return float(v >> 8u) / 16777216.0; }
 // What comes along one ray: the light from around if nothing's near in its way, and what that
-// gives back of the light on it (--rt_bounce, lights[4].z; 0: it's dark).
-vec3 ambient_ray(vec3 position, vec3 ray, vec3 sky, float spread) {
-  if (lights[4].z > 0.0) {
+// gives back of the light on it (--rt_bounce, lights[4].z; 0: it's dark). With more bounces
+// (--rt_bounces, lights[6].w) a ray goes on from there, one way by `seed`, in place of the flat
+// light from around, which is what the last takes for all the light that's left.
+// `open`: how far it is to what's in the ray's way, 1 from kShadowReach on.
+const float kShadowReach = 3.0;
+vec3 ambient_ray(vec3 position, vec3 ray, vec3 sky, float spread, uint seed, out float open) {
+  vec3 light = vec3(0.0), left = vec3(1.0);
+  open = 1.0;
+  int bounces = lights[4].z > 0.0 ? int(lights[6].w) : 0;
+  for (int i = 0; i < bounces; i++) {
     Hit hit = trace(position, ray, 0.0, kBounceReach, 0xFFu, 0.0, spread);
-    if (hit.there) {
-      // (A sign takes no light: it lights what's near by itself, signs_on.)
-      if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) <= 0.0) return vec3(0.0);
-      vec3 at = position + ray * hit.distance + hit.normal * 0.02;
-      return (min(hit.color, vec3(1.0)) + hit.surface * bounce_light(at, hit.normal, lights[7].w > 0.0)) * lights[4].z;
+    if (!hit.there) break;
+    if (i == 0) open = min(hit.distance / kShadowReach, 1.0);
+    if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) <= 0.0) {
+      // A sign takes no light. It lights what's near by itself (signs_on), but not what a
+      // bounce lands on, so from there on it's seen. (Not the cars' lamps: bounce_light's.)
+      return i > 0 && !hit.car ? light + left * min(hit.color, vec3(1.0)) : light;
     }
+    vec3 at = position + ray * hit.distance + hit.normal * 0.02;
+    bool last = i == bounces - 1;
+    light += left * lights[4].z * (clamp(hit.color - (last ? vec3(0.0) : hit.around), 0.0, 1.0) +
+                                   hit.surface * bounce_light(at, hit.normal, lights[7].w > 0.0));
+    left *= min(hit.surface, vec3(1.0)) * lights[4].z;
+    if (last || max(left.r, max(left.g, left.b)) < 0.01) return light;
+    vec3 side, up;
+    across(hit.normal, side, up);
+    seed = hash(seed);
+    float r = unit(seed);
+    seed = hash(seed);
+    float turn = unit(seed) * 6.28318531;
+    ray = sqrt(r) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r) * hit.normal;
+    position = at;
+    spread = 0.5;
   }
   // (`trace` doesn't see the backs of things: this does.)
-  return lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu) ? from_around(sky, ray) : vec3(0.0);
+  if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) return light + left * from_around(sky, ray);
+  if (left == vec3(1.0)) open = lit_by(position, ray, 0.0, kShadowReach, 0.0, 0xFFu) ? 1.0 : 0.3;
+  return light;
 }
 // The light from all around and the bounced light with no denoiser: `rays` of them spread by the
 // cosine, the same for every pixel (no noise). `far` 1: too far away for that to be seen, no rays.
-vec3 ambient_on(vec3 position, vec3 normal, float far, int rays) {
+vec3 ambient_on(vec3 position, vec3 normal, float far, int rays, out float open) {
+  open = 1.0;
   if (lights[4].x <= 0.0 && lights[4].z <= 0.0) return vec3(0.0);
   vec3 whole = ambient_flat(normal);
   if (far >= 1.0 || rays <= 0) return whole;
   vec3 sky = sky_color(), side, up, light = vec3(0.0);
   across(normal, side, up);
+  float opens = 0.0, one;
   for (int i = 0; i < rays; i++) {
     float r2 = (float(i) + 0.5) / float(rays), turn = float(i) * 2.39996323;
     vec3 ray = sqrt(r2) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r2) * normal;
-    light += ambient_ray(position, ray, sky, 1.0 / sqrt(float(rays)));
+    light += ambient_ray(position, ray, sky, 1.0 / sqrt(float(rays)), hash(uint(i)), one);
+    opens += one;
   }
+  open = mix(opens / float(rays), 1.0, far);
   return mix(light / float(rays), whole, far);
 }
 
@@ -794,7 +835,7 @@ vec3 camera_ray(vec2 pixel) {
   return normalize(p.xyz / p.w - lights[n + 4u].xyz);
 }
 // The denoiser's light at the pixel drawn, from the pixels around `at` that show this surface, and
-// their normal. `layer`: 0 the light from around, 2 the road's reflections. False with none (what
+// their normal. `layer`: 0 the light from around, 2 the road's reflections, 3 how open it is. False with none (what
 // the rays' scene lacks).
 bool denoised(vec2 at, vec3 position, vec3 normal, int layer, out vec3 light_here, out vec3 facing) {
   uint n = uint(lights[7].x), picture = uint(lights[n + 14u].w);
@@ -826,12 +867,26 @@ bool denoised(vec2 at, vec3 position, vec3 normal, int layer, out vec3 light_her
   facing = normalize(facing);
   return true;
 }
+// --rt_ambient_shadows: the light from around on a pixel, darker the more closed in it is (`open`,
+// 1 with nothing near), however much bounces there; or below 1 with what's kept out of it given back.
+vec3 ambient_shadowed(vec3 light, vec3 whole, float open) {
+  float strength = lights[8].x;
+  if (strength >= 1.0) return light * pow(clamp(open, 0.05, 1.0), strength - 1.0);
+  return light + whole * (1.0 - clamp(open, 0.0, 1.0)) * (1.0 - strength);
+}
 // The light from around at the pixel drawn: the denoiser's, or by rays from here.
 vec3 ambient_here(vec2 at, vec3 position, vec3 normal, float far, int rays) {
-  if (lights[7].x <= 0.0) return ambient_on(position, normal, far, rays);
   vec3 light, facing;
-  if (!denoised(at, position, normal, 0, light, facing)) return ambient_on(position, normal, far, min(rays, 4));
+  if (lights[7].x <= 0.0 || !denoised(at, position, normal, 0, light, facing)) {
+    float open;
+    light = ambient_on(position, normal, far, lights[7].x <= 0.0 ? rays : min(rays, 4), open);
+    return ambient_shadowed(light, ambient_flat(normal), open);
+  }
   // (Its normal is the shape's: what the pixel's own, from its bump map, changes.)
   vec3 own = ambient_flat(normal), shape = ambient_flat(facing);
+  if (lights[8].x != 1.0) {
+    vec3 open, unused;
+    if (denoised(at, position, normal, 3, open, unused)) light = ambient_shadowed(light, shape, open.x);
+  }
   return light * clamp(own / max(shape, vec3(1e-4)), vec3(0.5), vec3(2.0));
 }

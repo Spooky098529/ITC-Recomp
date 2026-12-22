@@ -416,7 +416,7 @@ and the cars: the road lights the barriers, the walls and the ceiling.
 
 - **The light where a ray lands:** the lamps' and the cars', each with its shadow (with
   `--rt_cheap_bounce` one shadow ray, to the one that lights it most, for all of them); the neon's with its own. A sign's isn't added: it lights things itself (step 8).
-- **One bounce.** The rest is step 9's flat light on what's hit.
+- **One bounce** by default (`--rt_bounces`, step 14). The rest is step 9's flat light on what's hit.
 - **In place of** the tunnels' soft light (`kTunnelBounce`), which `--rt_bounce=0` brings back.
 
 **Rays a pixel** (the first three 0 to 64): `--rt_around_rays` (1: sky and bounce on the course),
@@ -476,6 +476,25 @@ light; speed doesn't decide defaults for now). Where a bounce lands every lamp a
 its own shadow ray, and so has every lamp and sign on what the road reflects.
 `--rt_cheap_bounce` and `--rt_cheap_reflections` (off; check boxes in the launcher) take one shadow
 ray for all of them, the second without the signs' light.
+
+## Step 14: how many bounces, the ambient shadows' strength, the road's reflections' resolution
+
+Three sliders in the launcher, at what was there before by default.
+
+- **`--rt_bounces`** (0 to 8, 1): `ambient_ray` goes on from where a ray lands, one random way, in
+  place of the flat light there (`Hit::around`), which only the last bounce takes. 0: the sky's light
+  with its shadows alone (what RTAO is), and the tunnels' soft light (`kTunnelBounce`). From the
+  second bounce on a sign that's hit gives its light (what it lights at first is `signs_on`'s).
+  In a still frame: 0 to 1 the barriers a third brighter, 1 to 3 another 4%.
+- **`--rt_ambient_shadows`** (percent, 100): the light from around times how open a place is, to the
+  power of the strength less 1; below 100% the light kept out is given back. How open: how far the
+  rays go, up to 3 m (`kShadowReach`): the denoiser's third signal, only filtered when it's not 100%.
+  (By how much light there is it did nothing: the bounced light fills the same places.) The user
+  watched a race at 300%: fine.
+- **`--rt_reflection_resolution`** (percent of each side, 100; 25 to 100, or 0): so many of the road's
+  pixels of each 4 x 4 trace their reflection in a frame, by turns, with the denoiser; each counts
+  more the fewer there are. 0: no road reflections at all, the lamps' glints neither, denoiser or not.
+  Not looked at yet below 100%.
 
 ## Later steps
 
@@ -564,6 +583,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| S (built) | The bounce count, the ambient shadows' strength, the road's reflections' resolution | built |
 | R (built) | The road's reflections through it; the cheaper light as settings | the user likes how it looks in motion |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |

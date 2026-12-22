@@ -73,6 +73,12 @@ ITC_FLAG_INT32(rt_road_reflections, 100, "ITC",
 ITC_FLAG_INT32(rt_bounce, 100, "ITC",
                "With --rt_course_lamps: how strong the light is that the course and the cars throw "
                "on what's near them, in percent (0: none, and no rays for it)");
+ITC_FLAG_INT32(rt_ambient_shadows, 100, "ITC",
+               "How dark the shadows in the light from all around are (corners, under cars), in "
+               "percent (0: none)");
+ITC_FLAG_INT32(rt_bounces, 1, "ITC",
+               "How many times light bounces (0 to 8; 0: none, the sky's light alone); a flat light "
+               "stands for the rest");
 ITC_FLAG_BOOL(rt_denoise, true, "ITC",
               "The sky's light, the bounced light and the road's reflections from few random rays a pixel, cleaned up over time and "
               "across the picture; off: the same rays for every pixel, which need more");
@@ -80,6 +86,10 @@ ITC_FLAG_INT32(rt_around_rays, 1, "ITC",
                "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
 ITC_FLAG_INT32(rt_car_around_rays, 2, "ITC", "The same on the cars");
 ITC_FLAG_INT32(rt_reflection_rays, 1, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
+ITC_FLAG_INT32(rt_reflection_resolution, 100, "ITC",
+               "With --rt_denoise: the resolution the road's reflections are traced at, in percent of "
+               "each side (25 to 100): so many pixels a frame, by turns. 0, with or without it: no "
+               "road reflections");
 ITC_FLAG_BOOL(rt_cheap_bounce, false, "ITC",
               "Where a bounce lands, one shadow ray for all the lamps and cars' lights instead of one "
               "for each: faster, less exact");
@@ -1459,7 +1469,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   geometries_.clear();
   // The first slots: where the tubes, the cars' lights, the mirror and the course's lamps are, and
   // how much of the course's own light is kept.
-  lights_.assign(32, 0.0f);
+  lights_.assign(36, 0.0f);
   sky_images_.clear();
   signs_.clear();
   light_slots_.clear();
@@ -1512,7 +1522,13 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddCourseLamps();
   AddSigns();
   lights_[16] = kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
-  lights_[18] = float(std::max(ITC_FLAG(rt_bounce), 0)) / 100.0f;
+  // (No bounces is no bounced light: the tunnels get their soft light instead, as with 0%.)
+  const int bounces = std::clamp(ITC_FLAG(rt_bounces), 0, 8);
+  lights_[18] = bounces ? float(std::max(ITC_FLAG(rt_bounce), 0)) / 100.0f : 0.0f;
+  lights_[27] = float(bounces);
+  const float side = float(std::clamp(ITC_FLAG(rt_reflection_resolution), 25, 100)) / 100.0f;
+  lights_[33] = side * side;
+  lights_[32] = float(std::max(ITC_FLAG(rt_ambient_shadows), 0)) / 100.0f;
   lights_[19] = float(std::clamp(ITC_FLAG(rt_shadow_rays), 1, 64));
   lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
   lights_[25] = float(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
@@ -1520,6 +1536,9 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[29] = ITC_FLAG(rt_cheap_reflections) ? 1.0f : 0.0f;
   lights_[31] = ITC_FLAG(rt_cheap_bounce) ? 1.0f : 0.0f;
   lights_[17] = kRoadReflections * float(std::max(ITC_FLAG(rt_road_reflections), 0)) / 100.0f;
+  if (ITC_FLAG(rt_reflection_resolution) <= 0) {
+    lights_[17] = 0.0f;  // none, the lamps' glints neither
+  }
   for (size_t i = 0; i < 4; i++) {
     lights_[20 + i] = i < sky_images_.size() ? float(sky_images_[i]) : -1.0f;
   }
@@ -1541,7 +1560,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   backend_.SetTraceTables(tables);
   backend_.SetTraceInstances(instances_.data(), uint32_t(instances_.size()));
   if (denoise && backend_.RaysReady()) {
-    backend_.Denoise(lights_[30] > 0.0f);
+    backend_.Denoise(lights_[30] > 0.0f, lights_[32] != 1.0f);
     denoised_ = frame_;
   }
   const auto now = std::chrono::steady_clock::now();

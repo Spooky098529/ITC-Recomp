@@ -15,7 +15,7 @@ constexpr uint32_t kCell = 3;  // denoise.comp's
 }  // namespace
 
 struct Backend::Denoiser {
-  // (Two layers but for the first: the light's and the reflections'.)
+  // (A layer a signal but for the first: the light, the reflections, how open it is.)
   // The frame's and the last's, by turns: what the camera sees, the rays' light, the filtered
   // light, the brightness's moments.
   Image* pairs[4][2] = {};
@@ -118,15 +118,15 @@ bool Backend::SizeDenoiser(Extent2D size) {
     image = CreateImage(desc, nullptr);
     return image != nullptr;
   };
-  bool ok = make(d.result, Format::kR16G16B16A16Float, size.width, size.height, 3);
+  bool ok = make(d.result, Format::kR16G16B16A16Float, size.width, size.height, 4);
   for (uint32_t i = 0; i < 2; i++) {
     for (uint32_t k = 0; k < 4; k++) {
       ok = make(d.pairs[k][i], k ? Format::kR16G16B16A16Float : Format::kR32G32B32A32Uint,
-                size.width, size.height, k ? 2 : 1) && ok;
+                size.width, size.height, k ? 3 : 1) && ok;
     }
     ok = make(d.change[i], Format::kR16G16B16A16Float, (size.width + kCell - 1) / kCell,
-              (size.height + kCell - 1) / kCell, 2) && ok;
-    ok = make(d.work[i], Format::kR16G16B16A16Float, size.width, size.height, 2) && ok;
+              (size.height + kCell - 1) / kCell, 3) && ok;
+    ok = make(d.work[i], Format::kR16G16B16A16Float, size.width, size.height, 3) && ok;
   }
   if (!ok) {
     return false;
@@ -186,7 +186,7 @@ bool Backend::PrepareDenoiser(Extent2D size, bool* kept) {
   return true;
 }
 
-void Backend::Denoise(bool reflections) {
+void Backend::Denoise(bool reflections, bool shadows) {
   Denoiser& d = *denoiser_;
   const VkCommandBuffer commands = this->commands();
   for (auto& pair : d.pairs) {
@@ -216,8 +216,12 @@ void Backend::Denoise(bool reflections) {
     vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, d.steps[step]);
     const uint32_t cell = step == 1 ? kCell : 1;
     for (int32_t turn = 0; turn < kTurns[step]; turn++) {
-      // (The first step traces both signals' rays; each has layers of its own.)
-      for (int32_t signal = 0; signal < (reflections && step ? 2 : 1); signal++) {
+      // (The first step traces every signal's rays; each has layers of its own.)
+      const bool wanted[3] = {true, reflections && step, shadows && step};
+      for (int32_t signal = 0; signal < 3; signal++) {
+        if (!wanted[signal]) {
+          continue;
+        }
         const int32_t push[2] = {turn, signal};
         vk::vkCmdPushConstants(commands, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), push);
         vk::vkCmdDispatch(commands, (d.size.width + 8 * cell - 1) / (8 * cell),
