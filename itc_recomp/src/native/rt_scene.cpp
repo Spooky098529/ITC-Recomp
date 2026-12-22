@@ -68,6 +68,8 @@ ITC_FLAG_INT32(rt_ambient, 100, "ITC",
                "on the course, in percent");
 ITC_FLAG_INT32(rt_tunnel_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the tunnels' lamps are, in percent");
+ITC_FLAG_INT32(rt_road_reflections, 100, "ITC",
+               "With --rt_course_lamps: how strong the road's reflections are, in percent");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
                "With --rt_course_lamps: how much of the light in the course's vertices' color is "
                "kept, in percent");
@@ -98,6 +100,8 @@ constexpr float kTunnelStrength = 0.2f, kTunnelReach = 40.0f;
 
 // The light from all around at 100%, by the sky's own color: by eye.
 constexpr float kAmbientStrength = 0.5f;
+// The road's reflections at 100%, of what course_lit.frag works out: by eye (at 1 it looked wet).
+constexpr float kRoadReflections = 0.4f;
 // A sign's light at 100%, over what its picture's brightness on screen would give: by eye.
 constexpr float kSignStrength = 4.0f;
 // A wall's windows: in sections this wide at most, the ones this near the camera; their
@@ -1487,6 +1491,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddCourseLamps();
   AddSigns();
   lights_[16] = kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
+  lights_[17] = kRoadReflections * float(std::max(ITC_FLAG(rt_road_reflections), 0)) / 100.0f;
   for (size_t i = 0; i < 4; i++) {
     lights_[20 + i] = i < sky_images_.size() ? float(sky_images_[i]) : -1.0f;
   }

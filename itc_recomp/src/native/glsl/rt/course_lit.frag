@@ -3,8 +3,8 @@
 // The course lit by the street lamps and the signs (docs/ray-tracing.md), each with rays for its
 // shadow, in place of the light in its vertices' color (of which `baked` is
 // kept). One for every kind of course material but the minimap's: the surface is
-// glsl/scene/course_*.frag's. The headlights, the neon and the other cars' lights
-// are added after it (lamp_shadows.frag). Only the vulkan-rt backend's. Compiled by hand
+// glsl/scene/course_*.frag's. The cars' lights and the neon light it here too, and what's
+// level (the road) reflects. Only the vulkan-rt backend's. Compiled by hand
 // into native/generated_rt_course_lit.h, again after a change to scene.glsl, once
 // for each set of textures (set 3: the views, then a sampler each):
 //   VIEWS  how many; the first texture at 0, the second at 1 with TWO
@@ -53,6 +53,67 @@ layout(location = 0) out vec4 out_color;
 
 const float kGlassReach = 20000.0;  // the buildings' glass's reflections
 const float kNearCar = 14.0;  // soft shadows this near one
+
+// What rough asphalt gives back of a light toward the eye, beside what it scatters
+// (GGX): from low down it stretches toward the eye.
+const float kRoadRough = 0.25;
+float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
+  float nl = dot(normal, to_light), nv = max(dot(normal, to_eye), 0.02);
+  if (nl <= 0.0) return 0.0;
+  vec3 between = normalize(to_eye + to_light);
+  float nh = dot(normal, between), a2 = kRoadRough * kRoadRough, d = nh * nh * (a2 - 1.0) + 1.0;
+  float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(to_eye, between), 0.0), 5.0);
+  float hidden = 0.5 / (nl * mix(nv, 1.0, kRoadRough) + nv * mix(nl, 1.0, kRoadRough));
+  return a2 / (d * d) * hidden * fresnel * nl;
+}
+// The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
+// the rest (signs, buildings, cars, the sky) by a fan of rays, as wide as it blurs.
+const int kRoadRays = 6;
+const float kRoadFan = 0.16, kRoadFar = 200.0;
+vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
+  vec3 light = vec3(0.0);
+  uint first = uint(lights[1].z), grid = uint(lights[2].w);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint i = of_grid(grid, n);
+    vec3 to_lamp = lights[first + 2u * i].xyz - position;
+    float distance2 = dot(to_lamp, to_lamp);
+    if (distance2 >= (lights[first + 2u * i].w > 0.0 ? kTunnelReach2 : kLampReach2)) continue;
+    float away = sqrt(distance2);
+    vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) * road_lobe(normal, to_eye, to_lamp / away);
+    if (max(color.r, max(color.g, color.b)) < 0.003) continue;
+    if (lit_by(position, to_lamp / away, 0.0, away - kLampShort, 0.0, 0xFFu)) light += color;
+  }
+  for (uint i = 0u; i < car_lights(); i++) {
+    CarLight l = car_light(i, position);
+    vec3 color = l.color * road_lobe(normal, to_eye, l.direction);
+    if (max(color.r, max(color.g, color.b)) < 0.003) continue;
+    if (lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, 0.0, 0xFFu)) light += color;
+  }
+  float strength = (0.02 + 0.35 * pow(1.0 - max(dot(normal, to_eye), 0.0), 5.0)) *
+                   (1.0 - smoothstep(0.6 * kRoadFar, kRoadFar, eye_distance));
+  if (strength < 1.0 / 255.0) return light;
+  // The fan is upright, in the plane the eye looks along.
+  vec3 along = normalize(to_eye - normal * dot(to_eye, normal) + vec3(1e-5, 0.0, 0.0));
+  vec3 seen = vec3(0.0), on_hits = vec3(0.0);
+  float hits = 0.0;
+  for (int k = 0; k < kRoadRays; k++) {
+    // From the middle one out; the light on what it hits stands for the others'.
+    float turn = float((k + 1) / 2) * ((k & 1) != 0 ? 1.0 : -1.0) * kRoadFan / float(kRoadRays);
+    vec3 tilted = normalize(normal + along * turn);
+    vec3 ray = 2.0 * dot(to_eye, tilted) * tilted - to_eye;
+    if (dot(ray, normal) <= 0.005) continue;
+    hits += 1.0;
+    Hit hit = trace(position, ray, 0.02, kGlassReach, 0xFFu, 0.0, 2.0 * kRoadFan / float(kRoadRays));
+    if (!hit.there) continue;
+    if (k == 0 && max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
+      vec3 at = position + ray * hit.distance + hit.normal * 0.02;
+      on_hits = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
+    }
+    seen += clamp(hit.color + hit.surface * on_hits, 0.0, 1.0);
+  }
+  return light + seen / max(hits, 1.0) * strength;
+}
 
 void main() {
   vec3 to_eye = normalize(pass_slots[8].xyz - v_world);
@@ -111,6 +172,14 @@ void main() {
     if (near && !gl_HelperInvocation) shade += neon_light(v_world + face * 0.01, face, 0xFEu, true);
   }
   vec3 color = course_color(variant, s, shade);
+#ifndef ENV
+  // (What's level and lit: the road, mostly.)
+  float level = smoothstep(0.85, 0.95, face.y) * lights[4].y;
+  if (level > 0.0 && (variant & kColor) != 0u && !gl_HelperInvocation) {
+    vec3 up = normalize(mix(face, dot(normal, normal) > 0.01 ? normalize(normal) : face, 0.3));
+    color += road_reflection(v_world + face * 0.02, up, to_eye, distance(pass_slots[8].xyz, v_world)) * level;
+  }
+#endif
 #ifdef ENV
   vec3 reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
   // What's really there, the sky too, in place of the game's picture of a street.

@@ -498,7 +498,8 @@ ships `off`):
   `--rt_bloom=true`: the game's bloom back; `--rt_signs=false`,
   `--rt_sign_brightness=<percent>`: the signs' light off, or brighter or dimmer;
   `--rt_ambient=<percent>`: the light from the sky and the city;
-  `--rt_tunnel_brightness=<percent>`: the tunnels' lamps.
+  `--rt_tunnel_brightness=<percent>`: the tunnels' lamps;
+  `--rt_road_reflections=<percent>`: the road's reflections.
 - `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
   reflections off, or how far their rays go.
 - `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each

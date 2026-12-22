@@ -390,6 +390,20 @@ On the course and the cars (`ambient_on`, `scene.glsl`; `--rt_ambient`, percent,
 - **Speed:** at 1280x720 the chase view checked ran at 19 to 24 fps with it, the TV view at 25 to 30.
   Under 30 the game itself runs slow.
 
+## Step 10: the road's reflections
+
+What's level and lit, the road mostly, reflects as rough, dry asphalt (`road_reflection`,
+`course_lit.frag`; `--rt_road_reflections`, percent, 100).
+
+- **Lamps and the cars' lights:** no ray can hit them, so it's worked out from their places
+  (`road_lobe`, GGX, roughness `kRoadRough`), a shadow ray each. From low down it stretches toward the eye.
+- **Signs, buildings, cars, the sky:** 6 rays fanned out upright, for a blur without noise, more
+  at shallow angles, none past 200 m. What they hit is lit by the lamps and signs at the
+  middle ray's hit only, for all six.
+- **How strong:** `kRoadReflections` (0.4) of that, by eye. At 1 the road looked wet (the user: "a bit too reflective").
+- **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: the tunnels, motion.
+- **Speed:** at 1280x720, 15 to 19 fps in the chase view.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -474,6 +488,7 @@ Each step ends with a build, an attract race and a commit.
 | L (built) | The street lamps light the course, its baked light skipped | the user likes how it looks |
 | M (built) | The signs as lights, the buildings' glass and the sky in the rays' scene | the user likes how it looks |
 | N (built) | The light from the sky and the city | the user likes how it looks |
+| O (built) | The road's reflections | the user likes how they look |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

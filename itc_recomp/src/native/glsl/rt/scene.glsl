@@ -39,7 +39,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
 // corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
-// grid's first slot. Slot 4: how bright the light from all around is. Slot 5: the sky's
+// grid's first slot. Slot 4: how bright the light from all around is, and the road's
+// reflections. Slot 5: the sky's
 // four pictures' numbers, below 0 for none.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
