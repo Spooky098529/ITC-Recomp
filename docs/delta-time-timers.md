@@ -50,7 +50,7 @@ collision world) and the parts of `src/vehicle/vehicle.cpp` that drive it.
 
 | Function | What assumes the step | Status |
 |---|---|---|
-| `sub_820C3020` Vehicle::Tick | 2 steps of 1/60 a tick | Replaced, with the flag on, by `VehicleSimStep`: n = ceil(delta × 60) steps of delta / n (`SimStep_Count`) |
+| `sub_820C3020` Vehicle::Tick | 2 steps of 1/60 a tick | Replaced, with the flag on, by `VehicleSimStep`: one step of the pass's delta (`SimStep_Count`) |
 | `sub_820C3020` Vehicle::Tick | Edge flags 0x1, 0x2, 0x10000 cleared after the first step | scaled: latched by input record until a step applies them (`VehicleLatchInputEdges`) |
 | `sub_820BFD30` Vehicle::ApplyInput | dt 1/60 for steering, ramps, handbrake (dt × 4) | dt: passed the step's dt |
 | `sub_820AFAE8` Vehicle::BeginStep | Stores `dt`, `inverse_dt` | dt. Pinned back to 1/60 and 60 after each delta step (the AI reads `inverse_dt`) |
@@ -61,7 +61,7 @@ collision world) and the parts of `src/vehicle/vehicle.cpp` that drive it.
 | `sub_820B4778` UpdateDrivetrain | Clutch coupling c² as a share per substep | scaled: `1 - pow(1 - c², substep share)` |
 | `sub_820B0718` AntiLock | `abs_count` per substep; on/off per substep | no reader (count). On/off rate follows the substeps, ~600 Hz kept by `DeltaSubsteps` |
 | `sub_820B1790` TractionControl | Counter ±1 a step, cap 30 | scaled: a float in `DeltaStepState`, ± the scale; the field holds its whole part |
-| `sub_820B22D8` UpdateEngineTorque | Rev limiter timer 0.05 s | scaled: the free window kept at 1/60 s at any step; a timer under 1e-5 s ends |
+| `sub_820B22D8` UpdateEngineTorque | Rev limiter timer 0.05 s | scaled: the free window kept at 1/60 s at any step (a longer step gets that share of the throttle); a timer under 1e-5 s ends |
 | `sub_820B22D8` UpdateEngineTorque | Nitrous drain = throttle a step | scaled |
 | `sub_820B4CF0` UpdateGearbox | Shift timer | dt |
 | `sub_820B4CF0` UpdateGearbox | Clutch +0.05 a step (both ramps) | scaled. Held-out-while-braking gets the whole 0.05 (a level read the same step) |
@@ -76,10 +76,10 @@ collision world) and the parts of `src/vehicle/vehicle.cpp` that drive it.
 | `sub_820B3788` UpdateBackfire | Cap 5 + 4 × dt × count | scaled: 1/60 in place of dt |
 | `sub_820B3788` UpdateBackfire | Fires on a throttle drop of 0.2 between steps; `backfire` one-step pulse | left |
 | `sub_820B39C8` UpdateTireWear | Wear × dt, cap 0.05 a step | scaled (cap) |
-| `sub_820B2A48` UpdateAero | Engine shake phase + rpm × 5 a step, one-step push | scaled: runs once per whole 1/60 s owed, push × 1/scale (same impulse); the extra part taken out of `unknown_80/84` |
+| `sub_820B2A48` UpdateAero | Engine shake phase + rpm × 5 a step, one-step push | scaled: runs once per whole 1/60 s owed (several in a longer step), push × 1/scale (same impulse); the extra part taken out of `unknown_80/84` |
 | `sub_820AFDA8` TurnWheels | Drawn wheel angle limit ±0.52 rad a step | scaled |
 | `sub_820B7658` RigidBody::Integrate | dt-explicit; damping terms never run for cars | dt |
-| ApplyForces | Tip correction sets the spin every step | scaled: torques' angular momentum carried over each 1/60 s window (`tip_window`, `tip_built`) |
+| ApplyForces | Tip correction sets the spin every step | scaled: torques' angular momentum carried over each 1/60 s window, a longer step's torque cut to 1/60 s of it (`tip_window`, `tip_built`) |
 | UpdateAtRest | Contact strength (an impulse) < 70; rest speed 0.08 m/s | scaled: strength / (step × 30), speed × the step's share |
 | `sub_820B87B0` SolvePairs | Pair clock += dt, next check < clock + dt | dt (clock in seconds) |
 | `sub_820B87B0` SolvePairs | Push-out shares (x, z all; y a quarter) a solve | scheduled: pairs solved once per 1/30 s of game time with the time owed; shares by `g_pairs_share` |

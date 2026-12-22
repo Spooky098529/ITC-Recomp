@@ -151,13 +151,6 @@ void LogStats() {
 
 }  // namespace
 
-int SimStep_Count(double delta) {
-  if (delta <= 0.0) {
-    return 0;
-  }
-  return std::max(1, int(std::ceil(delta * 60.0 - 1e-3)));
-}
-
 void SimStep_OnLogicPassStart() {
   g_world = 0;
   g_world_dispatcher = 0;

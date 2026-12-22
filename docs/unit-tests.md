@@ -5,7 +5,7 @@ The physics' unit tests (`itc_recomp/unit_tests/`, the executable
 collision directly, without the game, on cars made from scratch. Most cases
 compare [delta-time.md](delta-time.md)'s forms (the same game time split
 into shorter or uneven steps, each in a `DeltaStepScope`) with the original
-fixed 1/60 s step, within stated tolerances. There are 368 tests, and they
+fixed 1/60 s step, within stated tolerances. There are 391 tests, and they
 run in about a second: no window, no game data, no other threads, no race.
 `itc_recomp/tools/unit_tests.sh` builds them in a folder of their own and
 writes clang source-based coverage reports. No CI workflow runs them; they
@@ -251,8 +251,13 @@ The groups, by file (test counts as of this writing):
   uneven steps: cruising, steering (pad and AI), braking (with and without
   ABS), from rest with each gearbox, turbo, nitrous, reverse, dropped,
   tipped, at rest.
-- **Collision** (`test_collision_world.cpp` 18, `_pairs_window.cpp` 6,
-  `_narrow.cpp` 5, `_track.cpp` 7, `_wall_query.cpp` 12): world updates
+- **Long steps** (`test_long_steps.cpp` 6, `long_steps_*` in
+  `test_input_whole_car.cpp` 14): steps over 1/60 s, as under 60 fps
+  (`LongSchedules`: 17 ms to 1/30 s; to 1/15 s where a case says so): one step a
+  frame, the rev limiter's duty, the engine shake, the tip correction, whole
+  cars against the original, and the ride's stability.
+- **Collision** (`test_collision_world.cpp` 20, `_pairs_window.cpp` 6,
+  `_narrow.cpp` 5, `_track.cpp` 7, `_wall_query.cpp` 13): world updates
   against planes (resting, walls, scraping), the pair clock, crashes and the
   narrow phase's paths, push-out shares, the pairs' once-per-1/30 s window,
   the track's kept contacts, the wall query's allowances.

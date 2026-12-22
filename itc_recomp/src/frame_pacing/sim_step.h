@@ -23,9 +23,11 @@
 
 namespace frame_pacing {
 
-// The number of steps a pass of `delta` seconds takes, each at most 1/60 s
-// (a jittery ~1/30 still gives 2); 0 for a delta of 0 (banked, no step).
-int SimStep_Count(double delta);
+// The number of steps a pass of `delta` seconds takes: one of the whole delta
+// (at most 1/15 s, time_step.h), or none for a delta of 0 (banked).
+inline int SimStep_Count(double delta) {
+  return delta > 0.0 ? 1 : 0;
+}
 
 // A logic pass starts (GameMessages_SetRenderOnlyPass): the notes cleared,
 // so a render-only pass uses only what the latest logic pass ran.

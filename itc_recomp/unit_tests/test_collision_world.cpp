@@ -289,6 +289,39 @@ TEST(collision_world_head_on_crash) {
                    {"momentum", 1e-5, "equal masses, equal and opposite impulses"}});
 }
 
+// The crash at steps longer than a tick (the solve given the step's time):
+// the boxes stop each other and part, none passing through, the momentum kept.
+TEST(collision_world_head_on_crash_long_steps) {
+  WorldPlanes planes;
+  for (float speed : {6.0f, 20.0f}) {
+    for (double dt : {1.0 / 50, 1.0 / 30, 0.05, 1.0 / 15}) {
+      TwoCars c;
+      WorldScenario s;
+      s.planes = &planes;
+      s.ticks = 12;
+      s.setup = [&] {
+        c.a = MakeCar({}, 0);
+        c.b = MakeCar({}, 1);
+        SetCarBox(c.a);
+        SetCarBox(c.b);
+        PlaceBox(c.a, -2.25f, 2.0f, 0.0f, 0.0f, speed, 0.0f, 0.0f);
+        PlaceBox(c.b, 2.25f, 2.0f, 0.0f, 0.0f, -speed, 0.0f, 0.0f);
+      };
+      s.move = [&](double h) {
+        Drift(c.a, h);
+        Drift(c.b, h);
+      };
+      s.record = [&](Recorder& r) { RecordBody(r, "a", c.a); };
+      RunWorldDelta(s, Split{"one", {dt}});
+      const std::string at = std::format(" at {} m/s each, {:.1f} ms", speed, dt * 1000);
+      CHECK(Position(c.a).x < Position(c.b).x - 4.0f, "still apart, not through each other" + at);
+      CHECK(Velocity(c.a).x <= 0.0f && Velocity(c.a).x > -0.1f * speed,
+            std::format("A's rebound{}: {}", at, Velocity(c.a).x));
+      CHECK_NEAR(double(Velocity(c.a).x) + double(Velocity(c.b).x), 0.0, 1e-4, "the momentum" + at);
+    }
+  }
+}
+
 // The same crash with B's body fixed (RigidBody's byte +0): Respond's push
 // moves only A (B's share -1, push_b off), and B stays put, exactly, in both
 // forms. A's impulse isn't compared: RigidBody::ContactImpulseWith leaves a
@@ -534,6 +567,34 @@ TEST(collision_world_into_wall) {
                    {"a.vel", 0.08, "velocity-based bounce: 1% of 8 m/s"},
                    {"a.spin", 0.05, "four corners at once: none"},
                    {"a.contact", 1.0, "the last update may or may not still touch"}});
+}
+
+// The same wall at steps longer than a tick, to the delta's cap: the box is
+// put back in front of it with the same bounce (e = 0.05), from 30 to 300
+// km/h.
+TEST(collision_world_into_wall_long_steps) {
+  WorldPlanes planes;
+  planes.walls.push_back({-1.0f, 0.0f, 0.0f, -5.0f, 0x01000000, 9});
+  for (float kmh : {30.0f, 100.0f, 300.0f}) {
+    const float speed = kmh / 3.6f;
+    for (double dt : {1.0 / 50, 1.0 / 30, 0.05, 1.0 / 15}) {
+      Car a;
+      WorldScenario s;
+      s.planes = &planes;
+      s.ticks = 6;
+      s.setup = [&] {
+        a = MakeCar({}, 0);
+        SetCarBox(a);
+        PlaceBox(a, 2.75f, 2.0f, 0.0f, 0.0f, speed, 0.0f, 0.0f);
+      };
+      s.move = [&](double h) { Drift(a, h); };
+      s.record = [&](Recorder& r) { RecordBody(r, "a", a); };
+      RunWorldDelta(s, Split{"one", {dt}});
+      const std::string at = std::format(" at {} km/h, {:.1f} ms", kmh, dt * 1000);
+      CHECK(Position(a).x < 2.85f, "in front of the wall" + at);
+      CHECK_NEAR(Velocity(a).x, -0.05 * speed, 0.01 * speed, "the bounce" + at);
+    }
+  }
 }
 
 // Scraping the wall at an angle (8 m/s in, 2 m/s along it, heading 0.3

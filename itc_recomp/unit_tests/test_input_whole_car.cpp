@@ -69,8 +69,16 @@ float RpmAt(const Car& car, float speed, uint32_t gear) {
   return float(wheel * spec.final_drive * spec.gear_ratios[gear] / 0.10471976);
 }
 
-void Whole(Car& car, const WholeRun& run, std::vector<Tolerance> extra = {},
+// While one is alive, the cases below run at LongSchedules' steps.
+bool g_long_steps = false;
+struct LongSteps {
+  LongSteps() { g_long_steps = true; }
+  ~LongSteps() { g_long_steps = false; }
+};
+
+void Whole(Car& car, WholeRun run, std::vector<Tolerance> extra = {},
            const char* file = __builtin_FILE(), int line = __builtin_LINE()) {
+  run.long_steps = g_long_steps;
   // The case's own first: the first of equal prefixes wins.
   std::vector<Tolerance> t = extra;
   const std::vector<Tolerance> general = Tolerances();
@@ -88,6 +96,7 @@ void FullLock(InputKind kind, int ticks, std::vector<Tolerance> extra = {},
       .ticks = ticks,
       .on_tick = [kind](Car& c,
                         int) { SetInput(c, {.kind = kind, .steering = -1.0f, .throttle = 0.3f}); },
+      .long_steps = g_long_steps,
   };
   std::vector<Tolerance> t = extra;  // the case's own first (the first prefix wins)
   const std::vector<Tolerance> general = Tolerances();
@@ -95,7 +104,8 @@ void FullLock(InputKind kind, int ticks, std::vector<Tolerance> extra = {},
   const std::vector<WholeState> states = CompareWhole(car, run, t, file, line);
   // The heading after the span at each step size (the user's "turns too
   // fast" at high frame rates): old, then WholeSchedules' order.
-  const std::vector<Schedule> schedules = WholeSchedules(ticks);
+  const std::vector<Schedule> schedules =
+      g_long_steps ? LongSchedules(ticks) : WholeSchedules(ticks);
   std::string line_text = std::format("heading after {} ticks: old {:.5f}", ticks, states[0].heading);
   for (size_t k = 0; k < schedules.size(); k++) {
     line_text += std::format(", {} {:.5f} ({:+.2f}%)", schedules[k].label, states[k + 1].heading,
@@ -427,6 +437,112 @@ TEST(input_whole_at_rest_1_tick) {
 }
 TEST(input_whole_at_rest_30_ticks) {
   AtRest(30);
+}
+
+// --- Steps longer than 1/60 s (one step a frame, under 60 fps) ---
+
+TEST(long_steps_full_lock_pad_30_ticks) {
+  const LongSteps on;
+  FullLock(InputKind::kPad, 30);
+}
+TEST(long_steps_full_lock_ai_30_ticks) {
+  const LongSteps on;
+  FullLock(InputKind::kAi, 30);
+}
+TEST(long_steps_full_brake_30_ticks) {
+  const LongSteps on;
+  FullBrake(30, true, 1.0f);
+}
+// As LockingBrakes, for longer steps: the clutch's test comes up to a longer
+// step late, and the ABS's phase can be any of its swing (10 to 28 rad/s).
+// The speed, what they do, holds as everywhere.
+std::vector<Tolerance> LongLockingBrakes() {
+  return {{"rpm", 300.0, "the clutch-out threshold crossed up to a 1/30 s step late"},
+          {"spin", 18.0, "ABS's release cycle: any phase of its swing"}};
+}
+TEST(long_steps_full_brake_strong_abs_30_ticks) {
+  const LongSteps on;
+  FullBrake(30, true, 4.0f, LongLockingBrakes());
+}
+TEST(long_steps_full_brake_strong_no_abs_30_ticks) {
+  const LongSteps on;
+  FullBrake(30, false, 4.0f, LongLockingBrakes());
+}
+TEST(long_steps_from_rest_manual_150_ticks) {
+  const LongSteps on;
+  FromRest(Gearbox::kManual, 150);
+}
+TEST(long_steps_from_rest_automatic_150_ticks) {
+  const LongSteps on;
+  FromRest(Gearbox::kAutomatic, 150);
+}
+TEST(long_steps_rev_limiter_30_ticks) {
+  const LongSteps on;
+  RevLimiter(30);
+}
+TEST(long_steps_nitrous_30_ticks) {
+  const LongSteps on;
+  Nitrous(30);
+}
+TEST(long_steps_dropped_30_ticks) {
+  const LongSteps on;
+  Dropped(30);
+}
+TEST(long_steps_tipped_1_tick) {
+  const LongSteps on;
+  Tipped(1);
+}
+TEST(long_steps_tipped_30_ticks) {
+  const LongSteps on;
+  Tipped(30);
+}
+TEST(long_steps_at_rest_30_ticks) {
+  const LongSteps on;
+  AtRest(30);
+}
+
+// A second at each speed, coasting, on the throttle and braking, at steps up
+// to the delta's cap (1/15 s): the ride stays as level as at 1/60 s (nothing
+// swings itself up) and the speed the original's. Braking, any one run can
+// lose 1.3 m/s in a dip of ~1 cm, at any step (the original's own 1/60 s has
+// it at 200 km/h, brake 0.5): its chance, not the step's length, so the speed
+// is held to 1.5 m/s there.
+TEST(long_steps_stable) {
+  struct Pedals {
+    float brake, throttle;
+  };
+  for (const Pedals pedals : {Pedals{0.0f, 0.0f}, Pedals{0.0f, 1.0f}, Pedals{0.5f, 0.0f}, Pedals{1.0f, 0.0f}}) {
+    for (float kmh : {60.0f, 130.0f, 200.0f}) {
+      Car car = Cruising(kmh / 3.6f, 5, 0.0f);
+      SetRpm(car, RpmAt(car, kmh / 3.6f, 5));
+      const Snapshot start = Take(car);
+      auto run = [&](double dt, const std::string& at) {
+        const int steps = int(std::lround(1.0 / (dt == 0.0 ? FixedDt() : dt)));
+        for (int i = 0; i < steps; i++) {
+          SetInput(car, {.kind = InputKind::kAi, .throttle = pedals.throttle, .brake = pedals.brake});
+          if (dt == 0.0) {
+            FixedStep(car);
+          } else {
+            DeltaSimStep(car, dt);
+          }
+          const double y = cp::BodyVector(car.rb, cp::kBodyCenterOfMass).y;
+          if (!(y > 0.23 && y < 0.27)) {
+            CHECK(false, std::format("the ride height{}, step {}: {}", at, i, y));
+            break;
+          }
+        }
+        const double speed = car.h->speed;
+        Restore(car, start);
+        return speed;
+      };
+      const std::string at = std::format(" at {} km/h, brake {}, throttle {}", kmh, pedals.brake, pedals.throttle);
+      const double old = run(0.0, at);
+      for (double dt : {1.0 / 60, 0.02, 0.025, 1.0 / 30, 0.04, 0.05, 1.0 / 15}) {
+        const std::string step = std::format("{}, {:.1f} ms", at, dt * 1000);
+        CHECK_NEAR(run(dt, step), old, pedals.brake > 0.0f ? 1.5 : 0.1, "the speed" + step);
+      }
+    }
+  }
 }
 
 }  // namespace

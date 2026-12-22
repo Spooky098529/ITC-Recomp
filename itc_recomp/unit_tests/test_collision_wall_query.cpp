@@ -72,7 +72,7 @@ void QueryAfterUpdate(const Car& car, const Wall& wall, Found& found, bool scale
   if (adjust) {
     adjust(wq);
   }
-  const bool delta = cp::g_world_share < 1.0 && scaled;
+  const bool delta = cp::g_world_share != 1.0 && scaled;
   const bool was = cp::g_delta_step;
   cp::g_delta_step = delta;
   uint32_t hit = 0;
@@ -176,6 +176,25 @@ TEST(collision_wall_query_corner_too_far_behind) {
   const Wall wall{kWallX, -5.0f, 5.0f};
   CompareWorld(WallScenario(car, planes, found, kWallX + 0.3f, 0.0f, kSpeed, wall), kFoundExact);
   CHECK_EQ(found.corner_updates + found.edge_updates, 0, "too far behind: none");
+}
+
+// One step longer than a tick (under 30 fps for a frame, the delta's cap): a
+// car starting in front of the wall is found however far past it the step
+// takes it, at 300 km/h 5.6 m, more than its own length.
+TEST(collision_wall_query_long_step_no_tunneling) {
+  WorldPlanes planes;
+  Car car;
+  Found found;
+  const Wall wall{kWallX, -5.0f, 5.0f};
+  for (float kmh : {30.0f, 100.0f, 200.0f, 300.0f}) {
+    for (double dt : {1.0 / 50, 1.0 / 30, 0.05, 1.0 / 15}) {
+      const float speed = kmh / 3.6f;
+      const float front = kWallX - 0.5f * speed * float(dt);
+      RunWorldDelta(WallScenario(car, planes, found, front, 0.0f, speed, wall), Split{"one", {dt}});
+      CHECK(found.corner_updates + found.edge_updates > 0,
+            std::format("the wall found at {} km/h in a {:.1f} ms step", kmh, dt * 1000));
+    }
+  }
 }
 
 // Moving away from the wall, and not moving in x and z (falling): no hit.

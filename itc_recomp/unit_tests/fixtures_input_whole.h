@@ -112,6 +112,8 @@ struct WholeRun {
   std::function<void(Car&, int tick)> on_tick;
   // Extra outputs beyond the standard ones.
   std::function<void(Car&, Recorder&)> record;
+  // Compared at LongSchedules instead of WholeSchedules.
+  bool long_steps = false;
 };
 
 // A schedule: each step's seconds and whether a tick starts before it
@@ -197,6 +199,19 @@ inline std::vector<Schedule> WholeSchedules(int ticks) {
   };
 }
 
+// Steps longer than the original's 1/60 s, as frames under 60 fps give (one
+// step a frame: frame_pacing::SimStep_Count): the usual ones to 1/30 s.
+// Below 30 fps the simulation's clock gives 1/30 s a frame.
+inline std::vector<Schedule> LongSchedules(int ticks) {
+  return {
+      DeltaSchedule(ticks, 0.017, "17ms"),
+      DeltaSchedule(ticks, 1.0 / 50.0, "1/50"),
+      DeltaSchedule(ticks, 1.0 / 40.0, "1/40"),
+      DeltaSchedule(ticks, 1.0 / 30.0, "1/30"),
+      PatternSchedule(ticks, {0.024, 1.0 / 30.0 - 0.024}, "24ms+9.3ms"),
+  };
+}
+
 // Runs the schedule from the car's current state and records the standard
 // outputs: position, heading (unwrapped), yaw rate, speed, steering, wheel
 // spins, rpm, gear, boost, wheels on the ground. The car is put back.
@@ -271,7 +286,8 @@ inline std::vector<WholeState> CompareWhole(Car& car, const WholeRun& run,
                                             const std::vector<Tolerance>& tolerances,
                                             const char* file = __builtin_FILE(),
                                             int line = __builtin_LINE()) {
-  std::vector<Schedule> schedules = WholeSchedules(run.ticks);
+  std::vector<Schedule> schedules =
+      run.long_steps ? LongSchedules(run.ticks) : WholeSchedules(run.ticks);
   schedules.insert(schedules.begin(), FixedSchedule(run.ticks));
   std::vector<WholeState> states;
   for (const Schedule& s : schedules) {

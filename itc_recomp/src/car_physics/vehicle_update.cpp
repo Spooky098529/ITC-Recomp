@@ -272,7 +272,9 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
   // throttle: one 1/60 s step on, then ~0.05 s cut. With delta time's
   // shorter steps the free window stays 1/60 s long (the timer is set
   // 1/60 - dt above 0.05 and the throttle is cut only below 0.05), so the
-  // limiter's duty cycle doesn't change with the step.
+  // limiter's duty cycle doesn't change with the step. A longer step has the
+  // window's share of the throttle, and the time it runs past a cycle's end
+  // (the timer below 0) comes off the next cycle's cut.
   const double timer = double(h->rev_limiter);
   if (timer > zero) {
     double left = Fsubs(timer, double(h->dt));
@@ -290,8 +292,13 @@ void VehicleUpdateEngineTorque(schema::VehicleData* h) {
     }
   } else if (!(double(h->rpm) < limiter_rpm)) {
     if (DeltaStep()) {
-      h->rev_limiter = float(rdata::Float(0x82002204) +
-                             Fsubs(rdata::Float(0x820029E8), double(h->dt)));
+      const double window = rdata::Float(0x820029E8), dt = double(h->dt);
+      double left = rdata::Float(0x82002204) + Fsubs(window, dt);
+      if (dt > window) {
+        left += timer;  // (0 or less here)
+        throttle *= window / dt;
+      }
+      h->rev_limiter = float(left);
     } else {
       SetHBits(h->rev_limiter, rdata::Bits(0x82002204));
     }
@@ -1391,9 +1398,11 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
   const double one = kOneValue;
   double amount = Fmadds(Fsubs(one, peak), c, rdata::Float(0x82001FBC));
   // With delta time's step (step_scale.h) the shake below, a 1/60 s step's,
-  // runs once each whole 1/60 s step owed, its push x 1 / the step's share
-  // (the push is a force over this shorter step: the same impulse).
+  // runs once each whole 1/60 s step owed (more than once in a step longer
+  // than that), its push x 1 / the step's share (the push is a force over
+  // this step: the same impulse).
   double push_share = 1.0;
+  int runs = 1;
   if (DeltaStep()) {
     DeltaStepState& state = DeltaStepStateOf(h);
     state.shake_extra = 0.0f;
@@ -1402,36 +1411,39 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h) {
       state.shake_steps = float(owed);
       return r3;
     }
-    state.shake_steps = float(owed - 1.0);
+    runs = int(owed);
+    state.shake_steps = float(owed - double(runs));
     push_share = 1.0 / StepScale(h);
   }
-  const double phase = Fmadds(rpm, c, double(h->engine_shake));
-  h->engine_shake = float(phase);
   amount = Fmuls(amount, per);
   amount = Fmuls(amount, rdata::Float(0x82002A28));
-  if (phase < one) {
-    return r3;
-  }
-  const int32_t count = h->engine_shake_count;
-  const int32_t step = count % 4;
-  if (step == 0 || step == 2) {
-    double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
-    if (DeltaStep()) {
-      const double unscaled = push;
-      push *= push_share;
-      // The part above the 1/60 s step's push, taken back out of the
-      // ground-frame sum ApplyForces makes (+80/+84 read the force, not
-      // the impulse).
-      DeltaStepStateOf(h).shake_extra = float(push - unscaled);
+  for (int run = 0; run < runs; run++) {
+    const double phase = Fmadds(rpm, c, double(h->engine_shake));
+    h->engine_shake = float(phase);
+    if (phase < one) {
+      continue;
     }
-    const vl::Vector shake = {float(zero), float(push), float(zero), float(one)};
-    AddToHVec(h->wheel_accumulators_0_x, shake);
-    AddToHVec(h->wheel_accumulators_1_x, shake);
-    r3 = kR3Vehicle + 2544 + 16;
+    const int32_t count = h->engine_shake_count;
+    const int32_t step = count % 4;
+    if (step == 0 || step == 2) {
+      double push = step == 0 ? Fmuls(amount, rdata::Float(0x82002A24)) : Fmuls(amount, c);
+      if (DeltaStep()) {
+        // The part above the 1/60 s step's push (their mean, of several),
+        // taken back out of the ground-frame sum ApplyForces makes (+80/+84
+        // read the force, not the impulse).
+        const double unscaled = push / double(runs);
+        push *= push_share;
+        DeltaStepStateOf(h).shake_extra += float(push - unscaled);
+      }
+      const vl::Vector shake = {float(zero), float(push), float(zero), float(one)};
+      AddToHVec(h->wheel_accumulators_0_x, shake);
+      AddToHVec(h->wheel_accumulators_1_x, shake);
+      r3 = kR3Vehicle + 2544 + 16;
+    }
+    const int32_t next = h->engine_shake_count;
+    h->engine_shake = float(zero);
+    h->engine_shake_count = next <= 4 ? next + 1 : 0;
   }
-  const int32_t next = h->engine_shake_count;
-  h->engine_shake = float(zero);
-  h->engine_shake_count = next <= 4 ? next + 1 : 0;
   return r3;
 }
 
@@ -1694,25 +1706,44 @@ uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
     if (d != nullptr) {
       const double dt = double(h->dt);
       vl::Vector& torque = BodyVector(d, kBodyTorque);
-      const double built[3] = {double(torque.x) * dt, double(torque.y) * dt,
-                               double(torque.z) * dt};
-      torque.x = float(double(torque.x) + double(state.tip_built[0]) / dt);
-      torque.y = float(double(torque.y) + double(state.tip_built[1]) / dt);
-      torque.z = float(double(torque.z) + double(state.tip_built[2]) / dt);
-      // The windows follow game time: a step past the window's end gives
-      // the next window the part of its torque over the time past the end.
-      const double window = double(state.tip_window) + dt;
-      const double over = window - rdata::Float(0x820029E8);
-      if (over > -1e-6) {
-        const double next = over > 1e-6 ? over / dt : 0.0;
-        state.tip_window = float(next > 0.0 ? over : 0.0);
-        for (int i = 0; i < 3; i++) {
-          state.tip_built[i] = float(built[i] * next);
+      const double step = rdata::Float(0x820029E8);
+      if (dt > step + 1e-6) {
+        // A step longer than the window: the original's spin at its every
+        // 1/60 s was the set one + the torque / 60, not more. The time past
+        // its last whole window starts the next one, as below.
+        const double share = step / dt;
+        double over = std::fmod(double(state.tip_window) + dt, step);
+        if (over < 1e-6 || over > step - 1e-6) {
+          over = 0.0;
         }
+        state.tip_window = float(over);
+        state.tip_built[0] = float(double(torque.x) * over);
+        state.tip_built[1] = float(double(torque.y) * over);
+        state.tip_built[2] = float(double(torque.z) * over);
+        torque.x = float(double(torque.x) * share);
+        torque.y = float(double(torque.y) * share);
+        torque.z = float(double(torque.z) * share);
       } else {
-        state.tip_window = float(window);
-        for (int i = 0; i < 3; i++) {
-          state.tip_built[i] = float(double(state.tip_built[i]) + built[i]);
+        const double built[3] = {double(torque.x) * dt, double(torque.y) * dt,
+                                 double(torque.z) * dt};
+        torque.x = float(double(torque.x) + double(state.tip_built[0]) / dt);
+        torque.y = float(double(torque.y) + double(state.tip_built[1]) / dt);
+        torque.z = float(double(torque.z) + double(state.tip_built[2]) / dt);
+        // The windows follow game time: a step past the window's end gives
+        // the next window the part of its torque over the time past the end.
+        const double window = double(state.tip_window) + dt;
+        const double over = window - step;
+        if (over > -1e-6) {
+          const double next = over > 1e-6 ? over / dt : 0.0;
+          state.tip_window = float(next > 0.0 ? over : 0.0);
+          for (int i = 0; i < 3; i++) {
+            state.tip_built[i] = float(built[i] * next);
+          }
+        } else {
+          state.tip_window = float(window);
+          for (int i = 0; i < 3; i++) {
+            state.tip_built[i] = float(double(state.tip_built[i]) + built[i]);
+          }
         }
       }
     } else {
