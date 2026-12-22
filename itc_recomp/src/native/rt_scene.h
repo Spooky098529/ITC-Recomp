@@ -51,6 +51,8 @@ class RtScene {
                 const uint8_t* indices, uint32_t index_bytes, bool index_32bit);
   // Its indices changed (its merged groups made again), or it's gone.
   void MeshChanged(uint32_t mesh);
+  // The new ones (32-bit, `offset` in bytes), for the signs among them.
+  void IndicesChanged(uint32_t mesh, uint32_t offset, const uint8_t* bytes, uint32_t size);
   void MeshDropped(uint32_t mesh);
   // `find`: a mesh number's MeshBuffers (no vertices: none). `resolve`: a
   // draw's texture at a stage as this frame binds it (no view: none).
@@ -97,6 +99,13 @@ class RtScene {
     bool opaque, both_sides;
     draws::Draw draw;  // the last that drew the range: its textures and blocks
   };
+  struct Sign {
+    Range range;           // it's in
+    uint32_t vertex;       // one of its own
+    float middle[3], right[3], up[3];  // the last two half its size; right x up faces out
+    float uv[2], uv_right[2], uv_up[2];
+    float area;
+  };
   struct Mesh {
     bool course = false;
     std::map<Range, Material> ranges;  // a geometry each, in this order
@@ -105,6 +114,7 @@ class RtScene {
     // Its ranges whose back faces are hidden, and the ones seen from both
     // sides (few): a ray culls them by the structure.
     gpu::TraceMesh* traced[2] = {};
+    std::vector<Sign> signs;
   };
   struct Instance {
     uint32_t mesh;
@@ -121,11 +131,22 @@ class RtScene {
   void AddLamps();
   // --rt_course_lamps: every street lamp there is, for the course.
   void AddCourseLamps();
+  // --rt_signs: the course's signs and billboards: the flat upright pieces of its
+  // meshes whose vertices are all white. Found in a mesh's ranges as it's made
+  // (FindSigns, from what KeepWhite kept of it), and put in the frame's table.
+  void KeepWhite(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, const uint8_t* indices,
+                 uint32_t index_bytes, bool index_32bit);
+  void AddSigns();
+  // The grid's corner on the lights' table; `reach[i]`: x, z and how far of the i-th
+  // light. A light list a square, in lights_: its first slot.
+  struct Reach { float x, z, reach; };
+  uint32_t AddGrid(const std::vector<Reach>& reaches);
   void Destroy(Mesh& mesh);
-  void Make(Mesh& mesh, const MeshBuffers& buffers);
+  void Make(uint32_t id, Mesh& mesh, const MeshBuffers& buffers);
   void EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // `mesh`'s geometries put in the frame's table (glsl/rt/scene.glsl), the
   // first's number; `scene_block`: a car's lights.
+  // (Its signs' geometries' numbers go in signs_.)
   uint32_t AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuffers& buffers,
                          uint32_t scene_block, const Resolve& resolve);
   // A draw's texture's number in the frame's table, none if it can't be had.
@@ -173,8 +194,18 @@ class RtScene {
   std::vector<const Lamp*> taken_;
   std::vector<Lamp> all_lamps_;  // the lamps of every file, one a place
   bool lamps_changed_ = false;
+  // A course mesh's white vertices and all its indices (none kept without any).
+  struct White {
+    struct Vertex { float position[3], uv[2]; };
+    std::unordered_map<uint32_t, Vertex> vertices;
+    std::vector<uint32_t> indices;
+  };
+  std::unordered_map<uint32_t, White> white_;
+  void FindSigns(uint32_t id, Mesh& mesh);
+  std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
+  float corner_[2] = {};  // the grid's
+  uint32_t signs_lit_ = 0;
   std::vector<std::vector<uint32_t>> lamp_squares_;  // the grid's: the lamps that reach each
-  uint32_t lamp_places_ = 0;
   // A neon shape's strips (flat on the road under the car, one a tube).
   struct Strip {
     float a[3], b[3];       // its ends, the car's space

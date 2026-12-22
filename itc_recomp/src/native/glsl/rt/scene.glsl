@@ -38,7 +38,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // the rear-view camera's matrix's first slot, 0 for none, and its picture's number;
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
-// corner's x and z, and its first slot.)
+// corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
+// grid's first slot.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -274,16 +275,24 @@ const float kLampRadius = 0.35;
 const int kLampSquares = 64;       // rt_scene.cpp's
 const float kLampSquare = 32.0;
 bool course_traced() { return lights[1].w > 0.0; }
-vec3 lamps_on(vec3 position, vec3 normal, int parts) {
-  vec3 light = vec3(0.0);
+// The places in a grid's list of what reaches a point: the first and one past the last.
+uvec2 in_grid(uint grid, vec3 position) {
   ivec2 square = ivec2(floor((position.xz - lights[2].yz) / kLampSquare));
-  if (any(lessThan(square, ivec2(0))) || any(greaterThanEqual(square, ivec2(kLampSquares)))) return light;
-  uint first = uint(lights[1].z), grid = uint(lights[2].w), at = uint(square.y * kLampSquares + square.x);
+  if (any(lessThan(square, ivec2(0))) || any(greaterThanEqual(square, ivec2(kLampSquares)))) return uvec2(0u);
+  uint at = uint(square.y * kLampSquares + square.x);
   vec4 pair = lights[grid + (at >> 1)];
   uvec2 list = uvec2((at & 1u) != 0u ? pair.zw : pair.xy);
-  uint places = grid + uint(kLampSquares * kLampSquares) / 2u;
-  for (uint n = list.x; n < list.x + list.y; n++) {
-    uint i = uint(lights[places + (n >> 2)][n & 3u]);
+  return uvec2(list.x, list.x + list.y);
+}
+uint of_grid(uint grid, uint n) {
+  return uint(lights[grid + uint(kLampSquares * kLampSquares) / 2u + (n >> 2)][n & 3u]);
+}
+vec3 lamps_on(vec3 position, vec3 normal, int parts) {
+  vec3 light = vec3(0.0);
+  uint first = uint(lights[1].z), grid = uint(lights[2].w);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint i = of_grid(grid, n);
     vec3 to_lamp = lights[first + 2u * i].xyz - position;
     if (dot(to_lamp, to_lamp) >= kLampReach2) continue;
     vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
@@ -297,6 +306,80 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
       if (lit_by(position, to_part / distance, 0.0, distance - kLampShort, 0.0, 0xFFu)) seen += 1.0;
     }
     light += color * seen / float(parts);
+  }
+  return light;
+}
+
+// A course vertex color that's white: the game shows the picture as bright as it
+// is, whatever lights the place (its signs and billboards). They're lights here.
+bool shines(vec3 vertex_color) { return min(vertex_color.r, min(vertex_color.g, vertex_color.b)) > 0.97; }
+
+// The signs (native/rt_scene.cpp's AddSigns), five slots each: the middle and the
+// geometry; half its width, a vector, and a vertex of it (for its layer and offsets);
+// half its height, and its area by the brightness; the picture's coordinates in the
+// middle and what half the width adds; what half the height adds. Each lights as four
+// parts, by its picture there, with a ray each; from far for its size as one.
+const float kSignLeast = 0.02;  // rt_scene.cpp's
+struct SignPart {
+  vec3 direction;  // to it
+  vec3 color;      // what reaches the point, before the surface's angle
+};
+// How many parts it lights the point as: 0, too little of it to see.
+int sign_parts(uint sign, vec3 position, vec3 normal) {
+  vec3 to = lights[sign].xyz - position, right = lights[sign + 1u].xyz, up = lights[sign + 2u].xyz;
+  float size = dot(right, right) + dot(up, up);
+  if (dot(cross(right, up), to) >= 0.0) return 0;  // behind it
+  if (dot(normal, to) < -sqrt(size)) return 0;
+  float distance2 = dot(to, to);
+  if (lights[sign + 2u].w < kSignLeast * (distance2 + 0.25 * size)) return 0;
+  return distance2 < 16.0 * size ? 4 : 1;
+}
+SignPart sign_part(uint sign, int part, int parts, vec3 position, vec3 normal, uint mask, float width) {
+  vec4 middle = lights[sign], right = lights[sign + 1u], up = lights[sign + 2u], uv = lights[sign + 3u];
+  vec2 at = parts == 1 ? vec2(0.0) : vec2((part & 1) != 0 ? 0.5 : -0.5, (part & 2) != 0 ? 0.5 : -0.5);
+  vec3 out_of = normalize(cross(right.xyz, up.xyz));
+  vec3 to_part = middle.xyz + right.xyz * at.x + up.xyz * at.y + out_of * 0.1 - position;
+  float distance2 = dot(to_part, to_part), distance = sqrt(distance2);
+  SignPart o = SignPart(to_part / max(distance, 1e-4), vec3(0.0));
+  float facing = -dot(out_of, o.direction);
+  if (facing <= 0.0 || dot(normal, o.direction) <= 0.0) return o;
+  // (No brighter than right in front of it.)
+  float size = dot(right.xyz, right.xyz) + dot(up.xyz, up.xyz);
+  float strength = up.w / float(parts) * facing / (3.14159265 * distance2 + size);
+  float least = 0.004 / float(parts);
+  if (strength * dot(normal, o.direction) < least) return o;
+  Geometry g = geometries[uint(middle.w)];
+  uint layer = 0u;
+  vec2 offset = g.offsets01.xy;
+  if (g.alpha_test.z == 0.0) {
+    Words words = Words(g.words);
+    layer = words.at[uint(right.w) * 10u];
+    offset = f2(words, uint(right.w) * 10u + 2u);
+  }
+  // The picture over this part of it.
+  vec2 across = uv.zw, down = lights[sign + 4u].xy;
+  vec2 texels = vec2(textureSize(images[nonuniformEXT(g.textures[0])], 0).xy);
+  float level = log2(max(max(length(across * texels), length(down * texels)) * (parts == 1 ? 2.0 : 1.0), 1.0));
+  vec3 color = textureLod(images[nonuniformEXT(g.textures[0])],
+                          vec3(uv.xy + offset + across * at.x + down * at.y, float(layer)), level).rgb *
+               g.texture_alpha.x * g.vertex_color.rgb * strength;
+  if (max(color.r, max(color.g, color.b)) * dot(normal, o.direction) < least) return o;
+  if (!lit_by(position, o.direction, 0.0, distance, width, mask)) return o;
+  o.color = color;
+  return o;
+}
+vec3 signs_on(vec3 position, vec3 normal, float width) {
+  vec3 light = vec3(0.0);
+  if (lights[3].y == 0.0) return light;
+  uint first = uint(lights[3].x), grid = uint(lights[3].z);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint sign = first + 5u * of_grid(grid, n);
+    int parts = sign_parts(sign, position, normal);
+    for (int k = 0; k < parts; k++) {
+      SignPart part = sign_part(sign, k, parts, position, normal, 0xFFu, width);
+      light += part.color * max(dot(normal, part.direction), 0.0);
+    }
   }
   return light;
 }
@@ -511,10 +594,11 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   if (course_traced()) {
     // Lit by lamps_on, by whoever asked: here only what takes no light, and
     // the vertices' light that's kept.
-    if ((has & kColor) != 0u) shade = s.light * lights[2].x;
+    bool sign = lights[3].w != 0.0 && shines(s.light);
+    if ((has & kColor) != 0u && !sign) shade = s.light * lights[2].x;
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
-    hit.surface = course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
+    hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
     return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;

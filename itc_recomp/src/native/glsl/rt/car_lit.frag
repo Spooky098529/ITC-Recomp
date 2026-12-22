@@ -981,6 +981,31 @@ Light gather_neon(vec3 position, vec3 normal, vec3 reflection, float view_factor
   return light;
 }
 
+// The signs and billboards in front of the surface.
+Light gather_signs(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
+  Light light = Light(vec3(0.0), vec3(0.0));
+  if (gl_HelperInvocation || lights[3].y == 0.0) return light;
+#ifdef SPECULAR
+  vec3 material_specular = specular_color() * view_factor;
+#endif
+  uint first = uint(lights[3].x), grid = uint(lights[3].z);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint sign = first + 5u * of_grid(grid, n);
+    int parts = sign_parts(sign, position, normal);
+    for (int k = 0; k < parts; k++) {
+      SignPart part = sign_part(sign, k, parts, position + normal * 0.02, normal, 0xFFu, width);
+      light.diffuse += part.color * MatAmbientDiffuse.w * max(dot(normal, part.direction), 0.0);
+#ifdef SPECULAR
+      light.specular += part.color * material_specular *
+                        specular_power(highlight_cosine(reflection, part.direction), MatParam.x) *
+                        smoothstep(0.0, 0.1, dot(normal, part.direction));
+#endif
+    }
+  }
+  return light;
+}
+
 // The other cars' headlights, tail and brake lights (its own are drawn as lit).
 const float kGlass = 0.85;  // how much a mirror gives back
 const float kHeadOnCars = 0.625;       // the game's: 4 on the course, 2.5 on cars,
@@ -1043,6 +1068,7 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
   vec3 at = position + normalize(reflection) * hit.distance + hit.normal * 0.02;
   vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
   if (!hit.car && course_traced()) light += lamps_on(at, hit.normal, 1);
+  light += signs_on(at, hit.normal, width);
   for (uint i = 0u; hit.car && i < lamp_count; i++) {
     vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
     float strength = lamp_strength(to_lamp) * max(dot(hit.normal, normalize(to_lamp)), 0.0);
@@ -1070,6 +1096,7 @@ vec3 mirror_color(vec3 position, vec3 reflection, float width, float spread) {
     vec3 at = position + direction * hit.distance + hit.normal * 0.02;
     vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
   if (!hit.car && course_traced()) light += lamps_on(at, hit.normal, 1);
+  light += signs_on(at, hit.normal, width);
     for (uint i = 0u; hit.car && i < lamp_count; i++) {
       vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
       vec3 lamp = lights[lamps_first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
@@ -1123,8 +1150,9 @@ void main() {
   Light lamps = gather_lamps(position, normal, reflection, view_factor, ray_width);
   Light neon = gather_neon(position, normal, reflection, view_factor);
   Light beams = gather_car_lights(position, normal, reflection, view_factor, ray_width);
-  light.diffuse += lamps.diffuse + neon.diffuse + beams.diffuse;
-  light.specular += lamps.specular + neon.specular + beams.specular;
+  Light signs = gather_signs(position, normal, reflection, view_factor, ray_width);
+  light.diffuse += lamps.diffuse + neon.diffuse + beams.diffuse + signs.diffuse;
+  light.specular += lamps.specular + neon.specular + beams.specular + signs.specular;
 
   vec4 surface = surface_color();
 

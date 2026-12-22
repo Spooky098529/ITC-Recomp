@@ -649,6 +649,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
     if (rt_scene_ && u.indices) {
       rt_scene_->MeshChanged(u.mesh);
+      rt_scene_->IndicesChanged(u.mesh, u.offset, packet->bytes.data() + u.bytes_at, u.size);
     }
     Update up{u.offset, u.size, packet->bytes.data() + u.bytes_at};
     auto it = meshes_.find(u.mesh);

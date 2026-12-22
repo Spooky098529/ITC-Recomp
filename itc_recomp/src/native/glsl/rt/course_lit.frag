@@ -1,6 +1,6 @@
 #version 460
 #extension GL_GOOGLE_include_directive : require
-// The course lit by the street lamps (docs/ray-tracing.md), each with rays for its
+// The course lit by the street lamps and the signs (docs/ray-tracing.md), each with rays for its
 // shadow, in place of the light in its vertices' color (of which `baked` is
 // kept). One for every kind of course material but the minimap's: the surface is
 // glsl/scene/course_*.frag's. The headlights, the neon and the other cars' lights
@@ -51,6 +51,7 @@ layout(location = 4) in vec4 v_color;
 layout(location = 5) flat in uvec2 v_layers;
 layout(location = 0) out vec4 out_color;
 
+const float kGlassReach = 400.0;  // the buildings' glass's reflections
 const float kNearCar = 14.0;  // soft shadows this near one
 
 void main() {
@@ -94,19 +95,36 @@ void main() {
 #endif
 
   vec3 shade = vec3(1.0);  // (a material that reads no vertex color takes no light)
-  if ((variant & kColor) != 0u) {
+  // (Nor does a sign, which shows its picture as bright as it is.)
+  if ((variant & kColor) != 0u && !(lights[3].w != 0.0 && shines(v_color.rgb))) {
     bool near = false;
     for (uint i = 0u; i < cars; i++) {
       near = near || distance(lights[cars_first + 2u * i].xyz, v_world) < kNearCar;
     }
     shade = v_color.rgb * baked;
-    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? 4 : 1);
+    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? 4 : 1) +
+                                       signs_on(v_world + face * 0.02, normal, 0.0);
   }
   vec3 color = course_color(variant, s, shade);
 #ifdef ENV
   vec3 reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
-  color += texture(samplerCube(environment, environment_sampler), reflection).rgb *
-           material_slots[2].y * (1.0 - s.detail.a);
+  // What's really there, in place of the game's picture of a street; with nothing
+  // hit, the picture at its blurriest, for the sky's color.
+  float strength = material_slots[2].y * (1.0 - s.detail.a);
+  if (strength > 1.0 / 255.0 && !gl_HelperInvocation) {
+    float width = length(dFdx(v_world)) + length(dFdy(v_world));
+    float spread = min(max(length(dFdx(reflection)), length(dFdy(reflection))), 0.5);
+    vec3 from = v_world + face * 0.02;
+    Hit hit = trace(from, normalize(reflection), 0.02, kGlassReach, 0xFFu, width, spread);
+    vec3 seen = textureLod(samplerCube(environment, environment_sampler), vec3(0.0, 1.0, 0.0), 16.0).rgb;
+    if (hit.there) {
+      vec3 at = from + normalize(reflection) * hit.distance + hit.normal * 0.02;
+      vec3 light = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
+      if (hit.distance < 60.0) light += car_lights_on(at, hit.normal, 0.0);
+      seen = mix(hit.color + hit.surface * light, seen, smoothstep(0.75 * kGlassReach, kGlassReach, hit.distance));
+    }
+    color += seen * strength;
+  }
 #endif
   out_color = vec4(max(color, vec3(0.0)), s.alpha) * pass_slots[11].x;
 }
