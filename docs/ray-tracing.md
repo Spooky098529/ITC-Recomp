@@ -263,7 +263,8 @@ Each step ends with a build, an attract race and a commit.
 | C (done) | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D (done) | The geometry table and hit shading | the same view in color looks like the course and cars |
 | E (built) | The cars' reflections | the user likes how they look, and the GPU's time is measured |
-| F | Windows, settings, `itc.toml`, these docs | the Windows build runs it |
+| F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
+| Last | The Windows build, once the rest is done | it runs there |
 
 C and D come before E on purpose: a wrong scene is easy to see in a full-screen
 view and hard to see in a car door.
