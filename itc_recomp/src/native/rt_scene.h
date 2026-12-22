@@ -41,7 +41,10 @@ class RtScene {
   // for, before the frame's first pass.
   void Block(uint32_t block, const uint8_t* bytes, uint32_t size);
   // The packet the next blocks are of, before them.
-  void BeginPacket(const draws::Packet& packet) { race_ = packet.has_car_lights; }
+  void BeginPacket(const draws::Packet& packet) {
+    race_ = packet.has_car_lights;
+    mirror_picture_ = packet.mirror_picture;
+  }
   // A kept mesh made: left out for good if a position isn't finite.
   // (One with no indices whose vertices are lights is a light file's: its lamps.)
   void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride,
@@ -54,6 +57,8 @@ class RtScene {
   using Find = std::function<MeshBuffers(uint32_t mesh)>;
   using Resolve = std::function<gpu::TraceTexture(const draws::Texture& texture, uint32_t stage)>;
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
+  // A course draw made in another view that size: the rear-view camera's block kept.
+  void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
   // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
@@ -172,6 +177,11 @@ class RtScene {
                   uint32_t index_bytes, bool index_32bit);
   uint32_t AddNeon(const Resolve& resolve);  // the tubes put in lights_, how many
   void AddCarLights(const draws::Packet& packet);
+  // The wing mirrors' glass shows the rear-view camera's picture in the game.
+  bool IsMirror(const draws::Draw& draw) const;
+  uint32_t mirror_picture_ = 0;  // its texture
+  uint32_t mirror_pass_ = 0;     // its course draws' block 0
+  void AddMirror(const draws::Packet& packet, const Resolve& resolve);
   bool race_ = false;           // the packet's cars' lights are known
   uint32_t car_lights_ = 0;     // the frame's, in lights_
   int beam_picture_ = -1;       // the course's lights' mask, in textures_

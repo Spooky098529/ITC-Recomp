@@ -1345,8 +1345,12 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
-    if (rt_scene_ && pass.main_view) {
-      rt_scene_->CourseDrawn(d);
+    if (rt_scene_) {
+      if (pass.main_view) {
+        rt_scene_->CourseDrawn(d);
+      } else {
+        rt_scene_->OtherCourseDrawn(d, pass.width, pass.height);
+      }
     }
     if (rt_checks_ && indexed) [[unlikely]] {
       rt_checks_->Draw({&d, d.mesh, meshes_.contains(d.mesh), mesh->stride,

@@ -34,7 +34,8 @@ const uint kTx0 = 1u, kTx1 = 2u, kTx2 = 4u, kBaseColor = 8u, kBaseOver = 16u, kB
 
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geometries[]; };
-// (Slot 0: the neon tubes' first slot and count, then the cars' own lights'.)
+// (Slot 0: the neon tubes' first slot and count, then the cars' own lights'. Slot 1:
+// the rear-view camera's matrix's first slot, 0 for none, and its picture's number.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 

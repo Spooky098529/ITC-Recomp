@@ -387,8 +387,9 @@ std::atomic<bool> g_want_car_lights{false};
 }
 void SetWantCarLights(bool want) { g_want_car_lights = want; }
 bool WantCarLights() { return g_want_car_lights; }
-void BeginCarLights() {
+void BeginCarLights(uint32_t mirror_picture) {
   Packet& p = Open();
+  p.mirror_picture = mirror_picture;
   p.car_lights.clear();
   p.has_car_lights = true;
 }

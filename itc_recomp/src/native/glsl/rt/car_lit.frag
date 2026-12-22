@@ -22,7 +22,8 @@ layout(early_fragment_tests) in;
 
 layout(push_constant) uniform RayConstants {
   uint ray_mask;       // what the reflections' rays see: all but the car itself; from
-                       // bit 8 the car's number (scene.glsl's car_light_owner)
+                       // bit 8 the car's number (scene.glsl's car_light_owner);
+                       // bit 31: a wing mirror's glass
   float ray_distance;  // how far they go, 0 for none
   uint lamps_first;    // the car's street lamps in `lights`, two slots each:
   uint lamp_count;     // the position, then the color (its brightness in it)
@@ -981,6 +982,7 @@ Light gather_neon(vec3 position, vec3 normal, vec3 reflection, float view_factor
 }
 
 // The other cars' headlights, tail and brake lights (its own are drawn as lit).
+const float kGlass = 0.85;  // how much a mirror gives back
 const float kHeadOnCars = 0.625;       // the game's: 4 on the course, 2.5 on cars,
 const float kCarLightHighlight = 2.0;  // 5 for the highlights
 Light gather_car_lights(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
@@ -991,7 +993,7 @@ Light gather_car_lights(vec3 position, vec3 normal, vec3 reflection, float view_
 #endif
   for (uint i = 0u; i < car_lights(); i++) {
     uint owner = car_light_owner(i);
-    if (owner != 0u && owner == ray_mask >> 8) continue;
+    if (owner != 0u && owner == ((ray_mask >> 8) & 0xFFFFu)) continue;
     CarLight l = car_light(i, position);
     vec3 color = l.color * (l.head ? kHeadOnCars : 1.0);
     vec3 diffuse = color * MatAmbientDiffuse.w * light_facing(dot(normal, l.direction));
@@ -1050,6 +1052,41 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
   hit.color += hit.surface * light;
   return mix(clamp(hit.color, 0.0, 1.0), picture,
              smoothstep(0.75 * ray_distance, ray_distance, hit.distance));
+}
+#endif
+
+#if CAR_PROGRAM == 12 || CAR_PROGRAM == 21
+// A wing mirror's glass: what a ray along the true reflection hits; past the rays'
+// reach or with nothing hit (the sky, the lamps' glows) the rear-view camera's
+// picture, looked up the same way the ray goes.
+vec3 mirror_color(vec3 position, vec3 reflection, float width, float spread) {
+  if (gl_HelperInvocation) return vec3(0.0);
+  vec3 direction = normalize(reflection);
+  Hit hit = trace(position, direction, 0.02, max(ray_distance, 1.0), ray_mask & 0xFFu, width, spread);
+  float far = hit.there ? smoothstep(0.75 * ray_distance, ray_distance, hit.distance) : 1.0;
+  vec3 color = vec3(0.0);
+  if (far < 1.0) {
+    vec3 at = position + direction * hit.distance + hit.normal * 0.02;
+    vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
+    for (uint i = 0u; hit.car && i < lamp_count; i++) {
+      vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
+      vec3 lamp = lights[lamps_first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
+                  max(dot(hit.normal, normalize(to_lamp)), 0.0);
+      if (max(lamp.r, max(lamp.g, lamp.b)) < 0.01) continue;
+      if (lit_by(at, normalize(to_lamp), 0.08, length(to_lamp) - kLampShort, width, 0xFFu)) light += lamp;
+    }
+    color = hit.color + hit.surface * light;
+  }
+  uint camera = uint(lights[1].x);
+  if (far > 0.0 && camera != 0u) {
+    vec4 p = mat4(lights[camera], lights[camera + 1u], lights[camera + 2u], lights[camera + 3u]) *
+             vec4(position + direction * 1000.0, 1.0);
+    if (p.w > 0.0) {
+      vec2 uv = clamp(vec2(p.x / p.w * 0.5 + 0.5, 0.5 - p.y / p.w * 0.5), 0.002, 0.998);
+      color = mix(color, textureLod(images[nonuniformEXT(uint(lights[1].y))], vec3(uv, 0.0), 0.0).rgb, far);
+    }
+  }
+  return color;
 }
 #endif
 
@@ -1118,6 +1155,17 @@ void main() {
   if (UseProjTex) color.rgb = max(color.rgb, 0.0);
 #endif
 
+#if CAR_PROGRAM == 12
+  if ((ray_mask >> 31) != 0u) {
+    vec3 eye = normalize(EyePos.xyz - position);
+    vec3 way = 2.0 * dot(eye, normal) * normal - eye;
+    color.rgb = kGlass * mirror_color(position, way, ray_width, min(max(length(dFdx(way)), length(dFdy(way))), 0.5));
+  }
+#elif CAR_PROGRAM == 21
+  if (ray_distance > 0.0) {
+    color.rgb += kGlass * min(MatParam.y, 1.0) * mirror_color(position, reflection, ray_width, ray_spread);
+  }
+#endif
 #ifndef OPAQUE
   if (!alpha_test(color.a)) discard;
 #endif

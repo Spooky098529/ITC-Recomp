@@ -8,6 +8,7 @@
 
 #include <cmath>
 
+#include "cameras/cameras.h"
 #include "car_draw/car_draw.h"
 #include "draws/draws.h"
 #include "guest.h"
@@ -50,7 +51,7 @@ void HandOverCarLights(uint32_t count, const std::function<uint32_t(uint32_t)>& 
   if (!draws::WantCarLights()) {
     return;
   }
-  draws::BeginCarLights();
+  draws::BeginCarLights(cameras::RenderTarget(0));
   const schema::CarScene scene = G::scene();
   auto floats = [](uint32_t address, float to[3]) {
     for (uint32_t i = 0; i < 3; i++) {

@@ -268,6 +268,7 @@ struct Packet {
   std::vector<std::vector<uint32_t>> chunks;
   std::vector<Place> places;
   std::vector<CarLight> car_lights;
+  uint32_t mirror_picture = 0;  // the rear-view camera's (a game texture), with car_lights
   bool has_car_lights = false;  // a race's frame, whether or not any is on
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once
@@ -359,7 +360,7 @@ void ClearPlaces();
 // BeginCarLights drops the frame's so far.
 void SetWantCarLights(bool want);  // any thread
 bool WantCarLights();
-void BeginCarLights();
+void BeginCarLights(uint32_t mirror_picture);
 void AddCarLight(const CarLight& light);
 // With the frame's command list (main thread).
 void HandOver();

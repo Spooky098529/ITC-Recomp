@@ -611,6 +611,40 @@ void RtScene::AddLamps() {
   }
 }
 
+bool RtScene::IsMirror(const draws::Draw& d) const {
+  return mirror_picture_ && d.program == draws::Program::kCars &&
+         (d.variant & draws::cars::variant::kPixelMask) == 12 &&
+         d.textures[0].kind == draws::TextureKind::kGameTexture &&
+         d.textures[0].value == mirror_picture_;
+}
+
+void RtScene::OtherCourseDrawn(const draws::Draw& d, uint32_t width, uint32_t height) {
+  // (Its target is 512x128, whatever the scale; the reflections' are square.)
+  if (d.program == draws::Program::kCourse && width == 4 * height) {
+    mirror_pass_ = d.blocks[0];
+  }
+}
+
+void RtScene::AddMirror(const draws::Packet& packet, const Resolve& resolve) {
+  const auto pass = blocks_.find(mirror_pass_);
+  if (pass == blocks_.end() || pass->second.size() < 4 * draws::course::pass::kSlots) {
+    return;
+  }
+  for (const draws::List& list : packet.lists) {
+    for (const draws::Draw& d : list.draws) {
+      if (IsMirror(d)) {
+        if (const auto number = AddTexture(d.textures[0], 0, resolve)) {
+          lights_[4] = float(lights_.size() / 4);
+          lights_[5] = float(*number);
+          const float* m = pass->second.data() + 4 * draws::course::pass::kViewProjection;
+          lights_.insert(lights_.end(), m, m + 16);
+        }
+        return;
+      }
+    }
+  }
+}
+
 void RtScene::AddCarLights(const draws::Packet& packet) {
   const uint32_t first = uint32_t(lights_.size() / 4);
   car_lights_ = 0;
@@ -694,6 +728,9 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
       constants.lamps_first = car_places_[instance.car].lamps_first;
       constants.lamp_count = car_places_[instance.car].lamp_count;
     }
+  }
+  if (constants.distance > 0.0f && IsMirror(d)) {
+    constants.mask |= 1u << 31;
   }
   backend_.SetRayConstants(&constants, sizeof(constants));
   traced_draws_++;
@@ -903,7 +940,7 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
 void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
   instances_.clear();
   geometries_.clear();
-  lights_.assign(4, 0.0f);  // the first slot: where the tubes and the cars are
+  lights_.assign(8, 0.0f);  // the first slots: where the tubes, the cars' lights and the mirror are
   light_slots_.clear();
   textures_.clear();
   texture_numbers_.clear();
@@ -946,6 +983,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[0] = float(tubes_first);
   lights_[1] = float(tubes);
   AddCarLights(packet);
+  AddMirror(packet, resolve);
   gpu::TraceTables tables;
   tables.geometries = geometries_.data();
   tables.geometry_bytes = geometries_.size();
