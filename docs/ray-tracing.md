@@ -285,7 +285,29 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   lights' too).
 - **Checked** in attract races, 2026-12-22: headlights and tail lights in still frames. No
   car was seen braking there, so the brake lights were checked by forcing them on. Not
-  checked: high beams, the mirror, the cockpit view.
+  checked: high beams, the mirror, the lights in the in-car views.
+
+## Step 6: the wing mirrors
+
+- **In the game** the glass is a car part drawn by `car_ps_12` with the rear-view camera's
+  picture (`CameraPasses::RenderTarget(0)`, 512x128) as its texture, dimmed: both sides show
+  the same view straight back.
+- **Here** a ray goes from the glass along the true reflection (`mirror_color` in
+  `car_lit.frag`), so each side shows what's really beside and behind it. What it hits is lit
+  by the neon and the cars' lights, and cars by the street lamps too. The glass gives back
+  `kGlass` (0.85) of it.
+- **Past the rays' reach**, or with nothing hit (the sky), it's the rear-view camera's picture,
+  looked up in the ray's direction (`AddMirror`: its matrix and picture's number in `lights`,
+  found from slot 1).
+- **Which draws:** `IsMirror`, by the texture; bit 31 of the push constant's mask tells the
+  shader. It's on with `--rt_reflections`. `car_ps_21`, the trim whose cube is black in
+  races, uses the same function.
+- **The HUD's rear-view mirror** is left as the game draws it, without our lights (the user's
+  call, for now). An unfinished, unchecked try is in the history, reverted.
+- **Cars behind** are in the rays' scene only if some view draws them. In the in-car views the
+  rear-view camera does; with `--hud_mirror=false` or from the chase camera they're missing.
+- **Checked** in still frames of an attract race in view 1 (`--attract_view=1`), 2026-12-22.
+  Not checked: another car in the glass, the left mirror, motion.
 
 ## Later steps
 
@@ -367,6 +389,7 @@ Each step ends with a build, an attract race and a commit.
 | H (built) | The cars' shadows from the lamps on the road | the user likes how they look |
 | J (done) | The neon as a traced light | it lights the road and the car |
 | I (done) | The cars' headlights, tail and brake lights traced | they light the road and the other cars |
+| K (built) | The wing mirrors' glass traced | the user likes how they look |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

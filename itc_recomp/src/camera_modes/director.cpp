@@ -25,7 +25,7 @@
 
 ITC_FLAG_INT32(attract_view, -1, "ITC",
                "Testing: the attract race's view, as its camera button picks it: 0 the chase "
-               "camera, 1 and 2 the in-car views (2 the cockpit), 4 the TV cameras (-1: the "
+               "camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (-1: the "
                "game's, 4)");
 ITC_FLAG_BOOL(log_camera_stick, false, "ITC",
               "With --delta_time, log the camera stick read fresh for view 1's look angle "

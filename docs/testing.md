@@ -66,6 +66,8 @@ the standard ones.
 - `--skip_intro` sometimes stalls the boot. If the log has no
   `boot: first front buffer resolve (sub_8258D998)`
   line, restart the run.
+- `--attract_view=<n>` (default -1, the game's TV cameras) picks the view: 0 the chase
+  camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (`src/camera_modes/director.cpp`).
 - `--attract_seed=<n>` (default -1, off) sets the game's random seed before
   the attract race is set up and again at the race's start. Use it to make
   the race the same every run when attract races drift.
