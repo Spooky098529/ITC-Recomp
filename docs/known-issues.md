@@ -98,8 +98,15 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   2. **A rival's or traffic car loading.** 32-68 meshes in one frame, 8-13 ms,
      about half of it making buffers (48 ms drawn in the worst).
   3. **Cars' uncompressed textures**, part of 2: about three a car (up to
-     4.3 MB) that aren't from XPRs, so the asset cache doesn't convert them:
-     2-9 ms. Idea: cache them converted.
+     4.3 MB), 2-9 ms. The asset cache already has every texture that comes from
+     a file converted (but for 56 odd XPRs); these aren't in any file: the game
+     makes them on the CPU as the car loads, so they can't be converted ahead.
+     By their sizes (4.3 MB together) they're the two 300x150 license plates
+     (`CarModel::MakePlate`, `src/car_models/plate.cpp`) and the 1024x1024 decal
+     sheet (`src/car_models/vinyl.cpp`), most of the bytes. The sheet is
+     compressed once its decals are painted, so one drawn uncompressed has no
+     decals (all zeros) or isn't finished. Not confirmed in that PC's log. Idea:
+     one shared blank texture for the sheets without decals. Not started.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
@@ -144,7 +151,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   30 ms after the race's start against a usual 13-16. What's inside them was
   timed here under Wine, and measured there in a second drive
   (`--log_slow_frames` names the parts).
-  1. **Reshaping a new car's wheels** ("reshaping the wheels"). A new car's
+  1. **Reshaping a new car's wheels** ("reshaping the wheels"; fixed). A new car's
      first draw takes `CarScene::Draw` 10 ms, usually 1.5. The largest part
      found is `Blend6` and `Blend7` (`src/second_set/morph.cpp`), about 20
      blends a car: PPC-shaped code that loaded each word through guest addresses
