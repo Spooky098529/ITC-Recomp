@@ -29,8 +29,10 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -67,8 +69,30 @@ enum class Convert : uint8_t {
   kWidened,
 };
 
+// The textures by their contents (ImageDesc::contents): images made with the
+// same share one D3D9 texture, since making one is what costs a slow PC the most
+// (docs/d3d9-backend.md, "Hitches while the course loads"). Kept once no image
+// uses it, up to --d3d9_unused_textures_mb of them, the longest unused going
+// first (Backend::DropUnusedTextures).
+using ContentsKey = std::array<uint64_t, 3>;  // the hash; size and layers; levels, type, format
+struct SharedTexture {
+  ContentsKey key{};
+  ComPtr<IDirect3DTexture9> texture;
+  ComPtr<IDirect3DCubeTexture9> cube;
+  D3DFORMAT format = D3DFMT_UNKNOWN;
+  Convert convert = Convert::kNone;
+  uint64_t memory_size = 0;
+  uint32_t users = 0;
+  uint64_t unused_since = 0;     // DestroyImage's count when the last one left
+  std::vector<bool> uploaded;    // each level's faces, by the image that made it
+  uint32_t left = 0;             // of them, still to come; 0: it holds its contents
+  bool sent = false;             // SendImage
+  bool drawn = false;            // as ImageObject's
+};
+
 struct ImageObject {
   ImageDesc desc;
+  SharedTexture* shared = nullptr;  // whose texture it has, null for its own
   D3DFORMAT format = D3DFMT_UNKNOWN;  // D3D9's
   Convert convert = Convert::kNone;
   // Sampled: one of these (none for a target that can't be sampled: a
@@ -203,6 +227,10 @@ class Backend final : public gpu::Backend {
   Image* CreateImage(const ImageDesc& desc, const void* initial = nullptr) override;
   void DestroyImage(Image* image) override;
   const ImageDesc& Describe(const Image* image) const override { return Object(image).desc; }
+  bool HasContents(const Image* image) const override {
+    return Object(image).shared && !Object(image).shared->left;
+  }
+  void ForgetContents(Image* image) override;
   uint64_t MemorySize(const Image* image) const override { return Object(image).memory_size; }
   void Use(Image*, Usage) override {}
   Buffer* CreateBuffer(const BufferDesc& desc) override;
@@ -324,6 +352,11 @@ class Backend final : public gpu::Backend {
   // converted (for a target: one it can be drawn into).
   bool ChooseFormat(const ImageDesc& desc, bool target, D3DFORMAT& out, Convert& convert);
   bool MakeImage(ImageObject& o);
+  // The image's D3D9 texture: the one held with its contents, or a new one.
+  bool MakeSharedImage(ImageObject& o);
+  // One image fewer uses it.
+  void LeaveShared(SharedTexture& shared);
+  void DropUnusedTextures();
   // Texels converted from the renderer's layout into the image's D3D9
   // format: `width` x `height` (texels, or a level's for a compressed one)
   // from rows of `row_pitch` bytes into rows of `out_pitch`.
@@ -431,6 +464,9 @@ class Backend final : public gpu::Backend {
   // Every live image (CreateImage, DestroyImage): the default-pool ones are
   // made again after a reset.
   std::unordered_set<ImageObject*> images_;
+  std::map<ContentsKey, SharedTexture> shared_;
+  std::deque<std::pair<uint64_t, ContentsKey>> unused_;  // by unused_since; some used again
+  uint64_t unused_bytes_ = 0, unused_count_ = 0;
   // The debug flags' clocks (seconds counted by frames' steady clock).
   double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
   bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)

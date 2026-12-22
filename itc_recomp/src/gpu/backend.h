@@ -91,6 +91,15 @@ class Backend {
   // At once: the caller keeps it until the GPU is done with it.
   virtual void DestroyImage(Image* image) = 0;
   virtual const ImageDesc& Describe(const Image* image) const = 0;
+  // Whether an image just made holds what ImageDesc::contents names already:
+  // nothing is to be uploaded into it then.
+  virtual bool HasContents(const Image* image) const {
+    (void)image;
+    return false;
+  }
+  // Before uploading anything but what ImageDesc::contents names into an image
+  // made with it; all of its data is to be uploaded again.
+  virtual void ForgetContents(Image* image) { (void)image; }
   // The device memory it holds, in bytes.
   virtual uint64_t MemorySize(const Image* image) const = 0;
   // Recorded in the frame: the image is next used for `usage`.

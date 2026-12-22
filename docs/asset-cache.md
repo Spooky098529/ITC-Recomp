@@ -85,7 +85,7 @@ data as it is. The game's own texture layout can't be read from such a file.
 
 A hash of each texture's contents replaces two words of its header (+20, 8
 bytes; 0xFFFF0000 twice in all 33,703 of them, of which 4,457 are different):
-equal textures share one on Direct3D 9 ([textures.md](textures.md), "Shared textures"). `XPR::Create` takes
+equal textures share one on Direct3D 9 ([d3d9-backend.md](d3d9-backend.md), "Textures by their contents"). `XPR::Create` takes
 it out and puts the words back.
 
 Left as they are (converted at load, as without the cache): XPRs that aren't

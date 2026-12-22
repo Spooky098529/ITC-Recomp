@@ -153,6 +153,10 @@ struct ImageDesc {
   uint32_t width = 1, height = 1, depth = 1;
   uint32_t layers = 1, levels = 1, samples = 1;
   uint32_t usage = 0;  // ImageUsageBits
+  // A hash of what will be uploaded into it, 0 not known: Direct3D 9 gives
+  // images with the same one texture (Backend::HasContents); the others
+  // ignore it.
+  uint64_t contents = 0;
 };
 
 // What an image is about to be used for (docs/d3d11-backend.md, "Usage, not

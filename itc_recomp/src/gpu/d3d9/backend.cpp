@@ -37,6 +37,12 @@ ITC_FLAG_INT32(d3d9_test_resize_every_s, 0, "ITC",
                "On D3D9, every this many seconds, reset the back buffer to 960x540 and back to "
                "the window's size, as a window resize does (a debugging aid; 0 off)");
 
+ITC_FLAG_BOOL(d3d9_share_textures, true, "ITC",
+              "On D3D9, textures with the same contents (known with --asset_cache) are one D3D9 "
+              "texture");
+ITC_FLAG_INT32(d3d9_unused_textures_mb, 96, "ITC",
+               "On D3D9, how much of the shared textures nothing uses now is kept, in MB");
+
 namespace gpu::d3d9 {
 
 namespace {
@@ -981,6 +987,10 @@ uint32_t Backend::BeginFrame() {
   frame.set_index.clear();
   stage_sets_[0] = stage_sets_[1] = nullptr;
   textures_dirty_ = true;
+  {
+    native::ScopedCost cost(native::g_frame_costs.destroy_ns);
+    DropUnusedTextures();
+  }
   EnterScene();
   return frame_index_;
 }
@@ -1512,13 +1522,108 @@ bool Backend::MakeImage(ImageObject& o) {
   return true;
 }
 
+bool Backend::MakeSharedImage(ImageObject& o) {
+  const ImageDesc& d = o.desc;
+  const ContentsKey key = {d.contents,
+                           uint64_t(d.width) | uint64_t(d.height) << 16 | uint64_t(d.layers) << 32,
+                           uint64_t(d.levels) | uint64_t(d.type) << 8 | uint64_t(d.format) << 16};
+  if (auto held = shared_.find(key); held != shared_.end()) {
+    SharedTexture& s = held->second;
+    if (s.left) {
+      return MakeImage(o);  // another's, still being uploaded: one of its own
+    }
+    if (s.users++ == 0) {
+      unused_bytes_ -= s.memory_size;
+    }
+    o.shared = &s;
+    o.texture = s.texture;
+    o.cube = s.cube;
+    o.base = s.texture ? static_cast<IDirect3DBaseTexture9*>(s.texture.Get())
+                       : static_cast<IDirect3DBaseTexture9*>(s.cube.Get());
+    o.format = s.format;
+    o.convert = s.convert;
+    o.filterable = Support(o.format).filter;
+    return true;  // (memory_size 0: the memory is the first one's)
+  }
+  if (!MakeImage(o)) {
+    return false;
+  }
+  if (o.target || (!o.texture && !o.cube)) {
+    return true;
+  }
+  SharedTexture& s = shared_[key];
+  s.key = key;
+  s.texture = o.texture;
+  s.cube = o.cube;
+  s.format = o.format;
+  s.convert = o.convert;
+  s.memory_size = o.memory_size;
+  s.users = 1;
+  s.left = std::max(d.levels, 1u) * (o.cube ? 6 : 1);
+  s.uploaded.assign(s.left, false);
+  o.shared = &s;
+  return true;
+}
+
+void Backend::LeaveShared(SharedTexture& s) {
+  if (--s.users) {
+    return;
+  }
+  if (s.left) {
+    shared_.erase(shared_.find(s.key));  // part of its contents only
+    return;
+  }
+  s.unused_since = ++unused_count_;
+  unused_.push_back({s.unused_since, s.key});
+  unused_bytes_ += s.memory_size;
+}
+
+void Backend::ForgetContents(Image* image) {
+  ImageObject& o = Object(image);
+  if (!o.shared) {
+    return;
+  }
+  LeaveShared(*o.shared);
+  o.shared = nullptr;
+  o.desc.contents = 0;
+  o.texture.Reset();
+  o.cube.Reset();
+  o.base = nullptr;
+  MakeImage(o);
+  textures_dirty_ = true;
+}
+
+void Backend::DropUnusedTextures() {
+  const uint64_t most = uint64_t(std::max(ITC_FLAG(d3d9_unused_textures_mb), 0)) << 20;
+  // Two a frame: destroying one takes a slow PC about 0.1 ms.
+  for (uint32_t dropped = 0; dropped < 2 && unused_bytes_ > most && !unused_.empty();) {
+    const auto [since, key] = unused_.front();
+    unused_.pop_front();
+    auto it = shared_.find(key);
+    if (it == shared_.end() || it->second.users || it->second.unused_since != since) {
+      continue;  // used again since
+    }
+    const SharedTexture& s = it->second;
+    for (DWORD stage = 0; stage < 16; stage++) {
+      if (textures_[stage] && (textures_[stage] == s.texture.Get() ||
+                               textures_[stage] == s.cube.Get())) {
+        SetTexture(stage, nullptr);
+      }
+    }
+    unused_bytes_ -= s.memory_size;
+    shared_.erase(it);
+    dropped++;
+  }
+}
+
 Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
   auto object = std::make_unique<ImageObject>();
   ImageObject& o = *object;
   o.desc = desc;
   // While the device is lost a target may not be made: kept empty, made at
   // the reset.
-  if (!MakeImage(o) && !(device_lost_ && o.target)) {
+  const bool share = desc.contents && !initial && desc.samples <= 1 && ITC_FLAG(d3d9_share_textures);
+  if (!(share ? MakeSharedImage(o) : MakeImage(o)) && !(device_lost_ && o.target)) {
     return nullptr;
   }
   images_.insert(&o);
@@ -1547,6 +1652,9 @@ void Backend::DestroyImage(Image* image) {
   if (o == color_image_ || o == depth_image_) {
     color_image_ = color_image_ == o ? nullptr : color_image_;
     depth_image_ = depth_image_ == o ? nullptr : depth_image_;
+  }
+  if (o->shared) {
+    LeaveShared(*o->shared);
   }
   // Unbound wherever the device holds it (D3D9 keeps a reference).
   for (DWORD stage = 0; stage < 16; stage++) {
@@ -1771,11 +1879,15 @@ std::string Backend::DescribeMemoryBudget() {
     if (o->target) {
       targets++;
       target_bytes += o->memory_size;
-    } else {
+    } else if (!o->shared) {
       const int kind = o->cube ? 1 : o->volume ? 2 : 0;
       managed[kind]++;
       managed_bytes[kind] += o->memory_size;
     }
+  }
+  for (const auto& [key, s] : shared_) {
+    managed[s.cube ? 1 : 0]++;
+    managed_bytes[s.cube ? 1 : 0] += s.memory_size;
   }
   constexpr double kMB = 1048576.0;
   const MemoryCounts& m = memory_;
@@ -1906,6 +2018,13 @@ void Backend::UploadImage(Buffer* staging, Image* image, const ImageUpload* regi
             row_pitch, layer_pitch);
     WriteLevel(o, r.level, r.layer, memory + r.offset, row_pitch, layer_pitch, 0, 0, r.width,
                r.height);
+    if (SharedTexture* s = o.shared; s && s->left) {
+      const size_t at = size_t(r.level) * (o.cube ? 6 : 1) + r.layer;
+      if (at < s->uploaded.size() && !s->uploaded[at]) {
+        s->uploaded[at] = true;
+        s->left--;
+      }
+    }
   }
 }
 
@@ -2026,9 +2145,14 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
 }
 
 void Backend::SendImage(Image* image) {
-  if (image && Object(image).base && !device_lost_) {
-    Object(image).base->PreLoad();
+  if (!image || !Object(image).base || device_lost_) {
+    return;
   }
+  ImageObject& o = Object(image);
+  if (o.shared && std::exchange(o.shared->sent, true)) {
+    return;
+  }
+  o.base->PreLoad();
 }
 
 void Backend::WarmShaders(Shader* vertex, Shader* pixel) {
@@ -2567,8 +2691,8 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
       const bool target = image->surface && (image->surface.Get() == bound_color_ ||
                                              image->surface.Get() == bound_depth_);
       texture = target ? nullptr : image->base;
-      if (!image->drawn) {
-        image->drawn = true;
+      if (bool& drawn = image->shared ? image->shared->drawn : image->drawn; !drawn) {
+        drawn = true;
         native::g_frame_costs.images_first_drawn++;
       }
       if (!texture && !target && !device_lost_) {

@@ -57,11 +57,6 @@ ITC_FLAG_BOOL(xpr_convert_check, false, "ITC",
 ITC_FLAG_BOOL(give_back_xpr_data, true, "ITC",
               "Upload XPR files' textures at load and give their data's pages back to the "
               "system (docs/archived_docs/pc-renderer.md, step 2b)");
-ITC_FLAG_BOOL(share_textures, true, "ITC",
-              "Direct3D 9: XPR files' textures with the same contents are one Direct3D texture, "
-              "kept for a while once nothing uses it (docs/textures.md, \"Shared textures\")");
-ITC_FLAG_INT32(share_textures_unused_mb, 96, "ITC",
-               "Direct3D 9: how much of the shared textures nothing uses now is kept, in MB");
 ITC_FLAG_BOOL(native_renderer_log_texture_writes, false, "ITC",
               "Log which code writes textures' memory: on first load and when a texture "
               "is found changed, what the library's memcpy wrote there (a debugging aid; "
@@ -913,45 +908,6 @@ ConvertedTextures ConvertXpr(const std::vector<std::array<uint32_t, 6>>& fetches
   return converted;
 }
 
-// Textures with the same contents share one image (State::Shared): on
-// Direct3D 9 only, where making one costs the most and none move into texture
-// arrays. Set by Init.
-std::atomic<bool> g_share_textures{false};
-
-// An XPR file's textures' contents' hashes by key. The asset cache's files hold
-// them (ConvertXprFile); this hashes those ConvertXpr converted instead, on the
-// loading thread, every level: `fetches` with the GPU's addresses.
-using Fingerprints = std::map<TextureKey, uint64_t>;
-Fingerprints FingerprintsOf(const std::vector<std::array<uint32_t, 6>>& fetches,
-                            const ConvertedTextures& converted) {
-  Fingerprints prints;
-  for (const auto& fetch : fetches) {
-    const xenos::xe_gpu_texture_fetch_t words = ToFetch(fetch.data());
-    Layout l;
-    Format f;
-    if (words.type != xenos::FetchConstantType::kTexture || !GetLayout(words, l) ||
-        !GetFormat(words.format, f) || !l.base_address) {
-      continue;
-    }
-    const TextureKey key = KeyOf(fetch.data());
-    if (auto c = converted.find(key); c != converted.end() && c->second) {
-      uint64_t hash = 0;
-      const uint8_t* in = c->second->data();
-      for (uint32_t level = FirstLevel(l, QualitySkip(l, f)); level <= l.max_level; level++) {
-        const size_t used = size_t(DivideUp(std::max(l.width >> level, 1u), f.block_width)) *
-                            DivideUp(std::max(l.height >> level, 1u), f.block_height) *
-                            OutBytesPerBlock(f);
-        for (uint32_t layer = 0; layer < l.layers; layer++) {
-          hash = base::Hash64(in, used, hash);  // (not the padding, never written)
-          in += RegionBytes(l, f, level);
-        }
-      }
-      prints[key] = hash ? hash : 1;  // 0: none
-    }
-  }
-  return prints;
-}
-
 // XPR files loaded and released (TextureCache_XprLoaded, _XprReleased),
 // from the threads that load them, for the render thread's frame start.
 struct XprEvent {
@@ -960,7 +916,7 @@ struct XprEvent {
   std::vector<std::array<uint32_t, 6>> fetches;  // with the GPU's addresses
   ConvertedTextures converted;
   bool ready;  // its data holds the textures converted (ConvertXprFile)
-  Fingerprints fingerprints;  // with g_share_textures
+  std::vector<uint64_t> contents;  // then each of `fetches`' contents' hash
 };
 std::mutex g_xpr_mutex;
 // (A deque: MSVC's vector copies as it grows, which these can't be.)
@@ -1105,7 +1061,8 @@ struct TextureCache::State {
     // From the asset cache: its data holds its textures converted already
     // (ConvertXprFile), until its pages are given back.
     bool ready = false;
-    Fingerprints fingerprints;
+    // Then each of `fetches`' contents' hash, as they were loaded.
+    std::vector<uint64_t> contents;
     bool Has(const TextureKey& key) const {
       return std::any_of(fetches.begin(), fetches.end(),
                          [&](const auto& fetch) { return KeyOf(fetch.data()) == key; });
@@ -1159,7 +1116,7 @@ struct TextureCache::State {
         break;  // XPRs' data don't overlap
       }
       it->second.converted.clear();
-      it->second.fingerprints.clear();
+      it->second.contents.clear();
       if (it->second.ready && !it->second.dropped) {
         // What it held can't be read as the game's own layout: its memory is
         // another's now.
@@ -1195,31 +1152,8 @@ struct TextureCache::State {
   // done.
   std::vector<std::pair<uint64_t, gpu::Buffer*>> own_staging;
 
-  // An image textures with the same contents share (g_share_textures), with its
-  // views; kept once nothing uses it, up to --share_textures_unused_mb, the
-  // longest unused going first (EvictShared).
-  // The key: the contents' hash (FingerprintsOf), the image's size and layers,
-  // its levels, type and format.
-  using ShareKey = std::array<uint64_t, 3>;
-  struct Shared {
-    ShareKey key{};
-    gpu::Image* object = nullptr;
-    uint64_t memory_size = 0;
-    uint32_t users = 0;
-    uint64_t unused_since = 0;  // the frame
-    bool loaded = false;        // all its data uploaded
-    std::unordered_map<uint32_t, gpu::View*, base::IntHash> views;  // by swizzle
-  };
-  std::map<ShareKey, Shared> shared;
-  std::deque<std::pair<uint64_t, ShareKey>> unused;  // by unused_since; some used again
-  uint64_t unused_bytes = 0;
-  // An image left by a texture still held: answers and last sets hold its views.
-  bool views_moved = false;
-
   struct Texture {
     TextureKey key{};
-    // Whose image `object` is, null for its own.
-    Shared* shared = nullptr;
     Layout layout{};
     Format format{};
     xenos::Endian endian = xenos::Endian::kNone;
@@ -1229,6 +1163,8 @@ struct TextureCache::State {
     gpu::Image* home = nullptr;
     uint32_t home_layer = 0;
     uint64_t memory_size = 0;
+    // Its image's contents' hash (gpu::ImageDesc::contents), 0 not known.
+    uint64_t contents = 0;
     // With --log_gpu_memory: the second (State::now_s) it was last looked up
     // (with --native_renderer_cache_texture_bindings=false, last drawn).
     uint32_t last_drawn_s = 0;
@@ -1413,17 +1349,9 @@ struct TextureCache::State {
   void LogWriteSummary();
 
   bool CreateTexture(Texture& texture);
-  // The key of a texture's contents, for those in an XPR whose data is as it
-  // was loaded; nothing for others.
-  std::optional<ShareKey> ShareKeyOf(const Texture& texture) const;
-  void UseShared(Texture& texture, Shared& image);
-  // One texture fewer uses it.
-  void LeaveShared(Shared& image);
-  void DestroyShared(std::map<ShareKey, Shared>::iterator it);
-  void EvictShared();
-  // A texture to load (or load again): given the image that holds its contents
-  // already, if there's one. True when nothing is left to load.
-  bool FindShared(Texture& texture);
+  // Its data's hash from the asset cache, 0 when it isn't from there or was
+  // written since.
+  uint64_t ContentsOf(const Texture& texture) const;
   // A texture from memory's own image's description (its size after
   // --texture_quality's skip).
   static gpu::ImageDesc OwnImageDesc(const Texture& texture);
@@ -1594,169 +1522,68 @@ bool TextureCache::State::LeaveHome(Texture& t, bool copy) {
   return true;
 }
 
-std::optional<TextureCache::State::ShareKey> TextureCache::State::ShareKeyOf(
-    const Texture& t) const {
-  if (!g_share_textures.load(std::memory_order_relaxed) || t.resolved || !t.layout.base_address) {
-    return std::nullopt;
+uint64_t TextureCache::State::ContentsOf(const Texture& t) const {
+  if (t.resolved || !t.layout.base_address) {
+    return 0;
   }
+  auto find = [&](const auto& fetches, const std::vector<uint64_t>& contents, uint64_t& hash) {
+    for (size_t i = 0; i < fetches.size(); i++) {
+      if (KeyOf(fetches[i].data()) == t.key) {
+        hash = i < contents.size() ? contents[i] : 0;
+        return true;
+      }
+    }
+    return false;
+  };
   uint64_t hash = 0;
-  bool pending = false;  // loaded since the frame began (as LoadedReady)
   {
+    // Loaded since the frame began (as LoadedReady).
     std::lock_guard lock(g_xpr_mutex);
-    for (auto e = g_xpr_events.rbegin(); e != g_xpr_events.rend() && !pending; ++e) {
-      if (e->loaded && std::any_of(e->fetches.begin(), e->fetches.end(), [&](const auto& fetch) {
-            return KeyOf(fetch.data()) == t.key;
-          })) {
-        pending = true;
-        if (auto f = e->fingerprints.find(t.key); f != e->fingerprints.end()) {
-          hash = f->second;
-        }
+    for (auto e = g_xpr_events.rbegin(); e != g_xpr_events.rend(); ++e) {
+      if (e->loaded && find(e->fetches, e->contents, hash)) {
+        return hash;
       }
     }
   }
-  if (!pending) {
-    auto x = xprs.upper_bound(t.layout.base_address);
-    if (x == xprs.begin()) {
-      return std::nullopt;
-    }
+  auto x = xprs.upper_bound(t.layout.base_address);
+  if (x != xprs.begin()) {
     --x;
-    if (auto f = x->second.fingerprints.find(t.key); f != x->second.fingerprints.end()) {
-      hash = f->second;
-    }
+    find(x->second.fetches, x->second.contents, hash);
   }
-  if (!hash) {
-    return std::nullopt;
-  }
-  const gpu::ImageDesc d = OwnImageDesc(t);
-  return ShareKey{hash, uint64_t(d.width) | uint64_t(d.height) << 16 | uint64_t(d.layers) << 32,
-                  uint64_t(d.levels) | uint64_t(d.type) << 8 | uint64_t(t.format.format) << 16};
-}
-
-void TextureCache::State::UseShared(Texture& t, Shared& image) {
-  if (image.users++ == 0 && image.loaded) {
-    unused_bytes -= image.memory_size;
-  }
-  t.shared = &image;
-  t.object = image.object;
-  t.memory_size = image.memory_size;
-}
-
-void TextureCache::State::LeaveShared(Shared& image) {
-  if (--image.users) {
-    return;
-  }
-  if (!image.loaded) {  // part of its data only
-    DestroyShared(shared.find(image.key));
-    return;
-  }
-  image.unused_since = frame_number;
-  unused.push_back({frame_number, image.key});
-  unused_bytes += image.memory_size;
-}
-
-// Once the frames that may still use it are done.
-void TextureCache::State::DestroyShared(std::map<ShareKey, Shared>::iterator it) {
-  Shared& image = it->second;
-  Retired r{frame_number, gpu_memory::Kind::kTexture, image.object, image.memory_size, {}};
-  for (const auto& [swizzle, view] : image.views) {
-    if (view) {
-      r.views.push_back(view);
-    }
-  }
-  retired.push_back(std::move(r));
-  shared.erase(it);
-}
-
-void TextureCache::State::EvictShared() {
-  const uint64_t most = uint64_t(std::max(ITC_FLAG(share_textures_unused_mb), 0)) << 20;
-  // Two a frame: destroying one takes a slow PC about 0.1 ms.
-  for (uint32_t gone = 0; gone < 2 && unused_bytes > most && !unused.empty();) {
-    const auto [since, key] = unused.front();
-    unused.pop_front();
-    auto it = shared.find(key);
-    if (it == shared.end() || it->second.users || it->second.unused_since != since) {
-      continue;  // used again since
-    }
-    unused_bytes -= it->second.memory_size;
-    DestroyShared(it);
-    gone++;
-  }
-}
-
-bool TextureCache::State::FindShared(Texture& t) {
-  const std::optional<ShareKey> key = ShareKeyOf(t);
-  if (!key) {
-    return false;
-  }
-  if (t.shared && t.shared->key == *key) {
-    // Written over with what it held, or loaded meanwhile for another texture.
-    t.changed = false;
-    if (t.shared->loaded && !t.loaded) {
-      t.loaded = true;
-      t.serial = ++upload_serial;
-    }
-    return t.loaded;
-  }
-  auto it = shared.find(*key);
-  if (it == shared.end() || !it->second.loaded || t.home) {
-    return false;
-  }
-  if (t.shared) {
-    LeaveShared(*t.shared);
-  } else if (t.object) {
-    Retire(t);
-    t.views.clear();
-  }
-  UseShared(t, it->second);
-  t.split_level = 0;
-  t.changed = false;
-  t.loaded = true;
-  t.serial = ++upload_serial;
-  views_moved = true;
-  g_frame_costs.shared_textures++;
-  return true;
+  return hash;
 }
 
 bool TextureCache::State::CreateTexture(Texture& t) {
   const Layout& l = t.layout;
   t.skip = t.resolved ? 0 : QualitySkip(l, t.format);
   t.levels = t.resolved ? 1 : l.max_level + 1 - t.skip;
-  const gpu::ImageDesc desc = OwnImageDesc(t);
+  gpu::ImageDesc desc = OwnImageDesc(t);
+  desc.contents = t.contents = ContentsOf(t);
   if (desc.format == gpu::Format::kUndefined) {
     ITC_LOG_ERROR("native renderer: texture format {} has no gpu::Format", int(t.format.format));
     return false;
   }
-  const std::optional<ShareKey> share = ShareKeyOf(t);
-  if (auto held = share ? shared.find(*share) : shared.end(); held != shared.end()) {
-    UseShared(t, held->second);
-    if (held->second.loaded) {
-      t.loaded = true;
-      t.loaded_frame = frame_number;
-      t.serial = ++upload_serial;
-      g_frame_costs.shared_textures++;
-    }
-  } else {
+  {
     ScopedCost cost(g_frame_costs.create_ns);
-    g_frame_costs.creates++;
     t.object = backend->CreateImage(desc);
+  }
+  if (t.object && t.contents && backend->HasContents(t.object)) {
+    // The backend had them (Direct3D 9): nothing to upload.
+    t.loaded = true;
+    t.loaded_frame = frame_number;
+    t.serial = ++upload_serial;
+    g_frame_costs.shared_textures++;
+  } else {
+    g_frame_costs.creates++;
   }
   if (!t.object) {
     ITC_LOG_ERROR("native renderer: couldn't create a {}x{} texture of format {}", desc.width,
                   desc.height, int(t.format.format));
     return false;
   }
-  if (!t.shared) {
-    t.memory_size = backend->MemorySize(t.object);
-    gpu_memory::Allocated(t.resolved ? gpu_memory::Kind::kResolved : gpu_memory::Kind::kTexture,
-                          t.memory_size);
-    if (share) {
-      Shared& image = shared[*share];
-      image.key = *share;
-      image.object = t.object;
-      image.memory_size = t.memory_size;
-      UseShared(t, image);
-    }
-  }
+  t.memory_size = backend->MemorySize(t.object);
+  gpu_memory::Allocated(t.resolved ? gpu_memory::Kind::kResolved : gpu_memory::Kind::kTexture,
+                        t.memory_size);
   if (t.resolved) {
     stats.textures++;
     return true;
@@ -1849,18 +1676,14 @@ bool TextureCache::State::Upload(Texture& t) {
       return false;
     }
   }
-  if (t.shared && t.changed) {
-    // Its memory holds something else now: the others keep the image.
-    LeaveShared(*t.shared);
-    t.shared = nullptr;
-    t.object = nullptr;
-    t.memory_size = 0;
-    views_moved = true;
-  }
   if (!t.object && !LeaveHome(t, false)) {
     // Reloaded while living in a layer (only a texture with its base level
     // does, so every level is written): an image of its own to load into.
     return false;
+  }
+  if (t.contents && (t.loaded || t.changed)) {
+    backend->ForgetContents(t.object);  // other contents from here on
+    t.contents = 0;
   }
   ScopedCost cost(g_frame_costs.texture_ns);
   debug::phases::Scope phase(debug::phases::kRenderTextureLoads);
@@ -1992,9 +1815,6 @@ bool TextureCache::State::Upload(Texture& t) {
   }
   (t.loaded ? stats.reloaded : stats.loaded)++;
   t.loaded = true;
-  if (t.shared) {
-    t.shared->loaded = true;
-  }
   t.serial = ++upload_serial;
   return true;
 }
@@ -2018,7 +1838,6 @@ bool TextureCache::Init(gpu::Backend& backend, uint32_t frames_in_flight) {
     gpu_memory::Allocated(gpu_memory::Kind::kStaging, backend.MemorySize(f.staging_object));
   }
   memory::AddPhysicalFreeListener(&OnPhysicalFreed);
-  g_share_textures = ITC_FLAG(share_textures) && backend.MaxArrayLayers() == 1;
   return true;
 }
 
@@ -2043,7 +1862,6 @@ void TextureCache::BeginFrame(uint32_t frame_index) {
   {
     ScopedCost cost(g_frame_costs.destroy_ns);
     s.DestroyRetired();
-    s.EvictShared();
   }
   if (s.RetireFreedResolveDestinations()) {
     generation_++;  // answers and last texture sets may hold their views
@@ -2199,7 +2017,7 @@ uint32_t ConvertXprFile(uint8_t* file, size_t bytes) {
 
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
                             std::vector<std::array<uint32_t, 6>> fetches, bool ready,
-                            const std::vector<uint64_t>& file_fingerprints) {
+                            const std::vector<uint64_t>& contents) {
   // The headers' base and mip addresses (words 1 and 5, 4 KB units) are
   // the CPU's view of the physical memory (0xE0000000, 4 KB back), as
   // RelocateTexture writes them; SetTexture binds the GPU's address. As
@@ -2223,21 +2041,9 @@ void TextureCache_XprLoaded(uint32_t data, uint32_t size,
   if (ITC_FLAG(give_back_xpr_data)) {
     stream_ahead::XprPending(GpuPhysicalAddress(data));
   }
-  Fingerprints fingerprints;
-  if (g_share_textures.load(std::memory_order_relaxed) && ITC_FLAG(give_back_xpr_data)) {
-    if (ready) {
-      for (size_t i = 0; i < fetches.size() && i < file_fingerprints.size(); i++) {
-        if (file_fingerprints[i]) {
-          fingerprints[KeyOf(fetches[i].data())] = file_fingerprints[i];
-        }
-      }
-    } else {
-      fingerprints = FingerprintsOf(fetches, converted);
-    }
-  }
   std::lock_guard lock(g_xpr_mutex);
   g_xpr_events.push_back({true, data, size, std::move(fetches), std::move(converted), ready,
-                          std::move(fingerprints)});
+                          contents});
 }
 
 void TextureCache_XprReleased(uint32_t data) {
@@ -2261,7 +2067,7 @@ void TextureCache::ProcessXprs() {
       x.fetches = std::move(e.fetches);
       x.converted = std::move(e.converted);
       x.ready = e.ready;
-      x.fingerprints = std::move(e.fingerprints);
+      x.contents = std::move(e.contents);
       // The writes taken this frame (MarkWritten) are the load's own copy of
       // the data and those before it, unless the memory was written again
       // since: then what was converted is stale.
@@ -2269,7 +2075,7 @@ void TextureCache::ProcessXprs() {
         if (w->first < data + x.size && w->second > data) {
           if (w->first > data || w->second < data + x.size) {
             x.converted.clear();
-            x.fingerprints.clear();
+            x.contents.clear();
             if (x.ready) {
               s.xprs.erase(data);
               stream_ahead::XprDone(data);
@@ -2467,10 +2273,6 @@ void TextureCache::State::RetireLoaded() {
 // Its image, memory and views are destroyed once the frames that may
 // use them are done; the caller drops it from the maps.
 void TextureCache::State::Retire(const Texture& t) {
-  if (t.shared) {
-    LeaveShared(*t.shared);
-    return;
-  }
   if (t.home) {
     // Its views of the layer go; the layer is the array's.
     homes.erase({t.home, t.home_layer});
@@ -2958,8 +2760,8 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
   // With verify_every_frame_, also hash it every frame, and reload it (and
   // log it) if it changed without a recorded write.
   bool log_writes = log_writes_;
-  if (!t.loaded || t.changed) {
-    s.FindShared(t);
+  if (t.changed && t.contents && s.ContentsOf(t) == t.contents) {
+    t.changed = false;  // its own load's copy: what it holds already
   }
   if (!t.loaded) {
     if (verify_every_frame_) {
@@ -2999,14 +2801,6 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
     }
   }
 
-  if (s.views_moved) {
-    s.views_moved = false;
-    generation_++;
-    memory_generation_++;
-  }
-  if (!t.object && !t.home) {
-    return nullptr;  // no image to be had (memory short)
-  }
   cacheable = !t.changed;  // else staging was full: try again next call
   t.last_drawn_s = s.now_s;
   return s.GetSwizzledView(t, fetch.swizzle, natural);
@@ -3014,7 +2808,7 @@ gpu::View* TextureCache::LookUpView(const uint32_t fetch_words[6], gpu::ImageTyp
 
 gpu::View* TextureCache::State::GetSwizzledView(Texture& t, uint32_t swizzle,
                                                 gpu::ImageType natural) {
-  gpu::View*& view = (t.shared ? t.shared->views : t.views)[swizzle];
+  gpu::View*& view = t.views[swizzle];
   if (!view) {
     auto component = [&](uint32_t i) {
       uint32_t select = (swizzle >> (3 * i)) & 7;
@@ -3080,7 +2874,7 @@ bool TextureCache::MoveIntoLayer(const uint32_t fetch_words[6], uint64_t serial,
   // Only a texture from memory with its base level (so a reload writes every
   // level of a new image, Upload), loaded and unchanged since the layer's
   // copy, with an image of its own.
-  if (!t.object || t.shared || t.home || t.resolved || t.handed || !t.loaded || t.changed ||
+  if (!t.object || t.home || t.resolved || t.handed || !t.loaded || t.changed ||
       t.serial != serial || t.layout.cube || t.layout.layers != 1 || !t.layout.base_address ||
       t.staging_bytes > s.staging_size) {
     // (One loaded over several frames would be reloaded into an empty image

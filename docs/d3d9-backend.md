@@ -516,10 +516,26 @@ a later frame. Reusing textures would take about half of it away (0.70 ms a
 texture with its release to 0.33); refilling one still has about 0.28 ms put
 off, not explained yet.
 
-What's done about it: textures with the same contents are one D3D9 texture,
-kept once unused ([textures.md](textures.md), "Shared textures"), since most of
-those a race loads are repeats. An area seen for the first time still makes its
-own. Not measured on the XP test PC yet.
+### Textures by their contents
+
+What's done about it. Most textures a race loads are repeats: the course's
+pieces and the cars each bring copies, and pieces come back (1,952 of 2,186 in
+an attract race; the game's files have 33,703 textures, 4,457 of them
+different). So the backend keeps its D3D9 textures in a table by the hash the
+renderer passes (`ImageDesc::contents`, from the asset cache), size, layers,
+levels, type and format (`SharedTexture`, `MakeSharedImage`). An image whose
+contents are there uses that texture: nothing is made, locked or sent.
+
+- A texture no image uses is kept, up to `--d3d9_unused_textures_mb` (96) of
+  them; past that the longest unused go, two a frame (`DropUnusedTextures`).
+- `ForgetContents` gives an image a texture of its own, before something else is
+  uploaded into it.
+- `--d3d9_share_textures=false` turns it off. Without `--asset_cache` there are no
+  hashes, so nothing is shared.
+
+Driving in an attract race (its start left out): 497 textures made without it,
+97 with it; frames making 10 or more, 19 and 2. An area seen for the first time
+still makes its own. Not measured on the XP test PC yet.
 
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart

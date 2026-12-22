@@ -291,7 +291,7 @@ void TextureCache_RaceLeft();
 // fingerprint (empty otherwise).
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
                             std::vector<std::array<uint32_t, 6>> fetches, bool converted,
-                            const std::vector<uint64_t>& fingerprints);
+                            const std::vector<uint64_t>& contents);
 
 // An XPR file's textures (`file` whole: its header, header block and data)
 // untiled and byte swapped in place, for the asset cache: each texture's base

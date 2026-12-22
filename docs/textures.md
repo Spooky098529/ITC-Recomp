@@ -72,28 +72,16 @@ staging full on its first load), the draw gets the white 1x1 placeholder.
 When the texture's dimension differs from what the shader declares (for
 example a 2D texture where a cube is expected), it gets transparent black.
 
-## Shared textures
+## Contents' hashes
 
-Direct3D 9 only (`MaxArrayLayers` 1; `--share_textures`, default `true`): XPR
-files' textures with the same contents are one image. The course's pieces and
-the cars each bring their own copies, and pieces load again as they come back:
-in an attract race 1,952 of 2,186 textures loaded while racing (152 of 174 MB)
-had been loaded before, and on Direct3D 9 each new one costs a slow PC over
-half a millisecond ([d3d9-backend.md](d3d9-backend.md), "Hitches while the
-course loads").
-
-- The asset cache holds each texture's hash (XXH3 over every level), made with
-  it ([asset-cache.md](asset-cache.md), "Converted XPR files"): nothing is
-  hashed while loading. Without the cache the loading thread hashes what it
-  converted (`FingerprintsOf`); with neither, textures aren't shared.
-- `State::shared` holds the images by hash, size, layers, levels, type and
-  format, with their views. `CreateTexture` takes one that's there: nothing is
-  made or uploaded.
-- One nothing uses any more is kept, up to `--share_textures_unused_mb` (96) of
-  them, through race ends too. Past that the longest unused go, two a frame
-  (`EvictShared`).
-- A texture whose memory is written with something else gets an image of its
-  own (`Upload`); the others keep theirs.
+The asset cache holds a hash of each XPR texture's contents
+([asset-cache.md](asset-cache.md), "Converted XPR files"). `CreateTexture`
+passes it to the backend (`gpu::ImageDesc::contents`; 0: not known, as for
+everything without the cache). Direct3D 9 gives equal textures one D3D9 texture
+([d3d9-backend.md](d3d9-backend.md), "Textures by their contents"), and
+`Backend::HasContents` then says there's nothing to upload; the other backends
+ignore it. Before a texture is loaded again with something else, `Upload` calls
+`Backend::ForgetContents`.
 
 ## Formats and conversions
 
