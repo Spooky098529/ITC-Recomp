@@ -103,12 +103,12 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      makes them on the CPU as the car loads, so they can't be converted ahead.
      By their sizes (4.3 MB together) they're the two 300x150 license plates
      (`CarModel::MakePlate`, `src/car_models/plate.cpp`) and the 1024x1024 decal
-     sheet (`src/car_models/vinyl.cpp`), most of the bytes. The sheet is
-     compressed once its decals are painted, so one drawn uncompressed has no
-     decals: it's blank, or has only a carbon bonnet painted on it. Since
-     2026-12-22 a blank one is 16x16 (`MakeSheet`, `src/car_models/car_model.cpp`),
-     as traffic's; one with a carbon bonnet and no decals is still 4 MB. Which of
-     the two the rival in that PC's logs had isn't known. Not measured there yet.
+     sheet (`src/car_models/vinyl.cpp`), most of the bytes. The game
+     compresses the sheet (to 1 MB) only after its last decal is painted, so a
+     car without decals sent all 4 MB. Since 2026-12-22 a blank sheet is 16x16
+     (`MakeSheet`, `src/car_models/car_model.cpp`), as traffic's, and one with
+     only a carbon bonnet is compressed once that's painted
+     (`CarModelsFileLoaded`, `src/hooks/car_models.cpp`). Not measured there yet.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
