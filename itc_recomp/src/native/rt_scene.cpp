@@ -86,6 +86,12 @@ ITC_FLAG_INT32(rt_around_rays, 1, "ITC",
                "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
 ITC_FLAG_INT32(rt_car_around_rays, 2, "ITC", "The same on the cars");
 ITC_FLAG_INT32(rt_reflection_rays, 1, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
+ITC_FLAG_INT32(rt_bounce_resolution, 100, "ITC",
+               "With --rt_denoise: the resolution the bounced light and the sky's are traced at, in "
+               "percent of each side (25 to 100): so many pixels a frame, by turns");
+ITC_FLAG_INT32(rt_lamp_limit, 0, "ITC",
+               "How many street and tunnel lamps have rays for their shadows at a place, the brightest "
+               "there (1 to 30); the rest are taken to be as shadowed as those. 0: all of them");
 ITC_FLAG_INT32(rt_reflection_resolution, 100, "ITC",
                "With --rt_denoise: the resolution the road's reflections are traced at, in percent of "
                "each side (25 to 100): so many pixels a frame, by turns. 0, with or without it: no "
@@ -1528,6 +1534,9 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[27] = float(bounces);
   const float side = float(std::clamp(ITC_FLAG(rt_reflection_resolution), 25, 100)) / 100.0f;
   lights_[33] = side * side;
+  const float bounce_side = float(std::clamp(ITC_FLAG(rt_bounce_resolution), 25, 100)) / 100.0f;
+  lights_[35] = bounce_side * bounce_side;
+  lights_[34] = float(std::clamp(ITC_FLAG(rt_lamp_limit), 0, 30));
   lights_[32] = float(std::max(ITC_FLAG(rt_ambient_shadows), 0)) / 100.0f;
   lights_[19] = float(std::clamp(ITC_FLAG(rt_shadow_rays), 1, 64));
   lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
@@ -1560,7 +1569,11 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   backend_.SetTraceTables(tables);
   backend_.SetTraceInstances(instances_.data(), uint32_t(instances_.size()));
   if (denoise && backend_.RaysReady()) {
-    backend_.Denoise(lights_[30] > 0.0f, lights_[32] != 1.0f);
+    gpu::Backend::DenoiseRun run;
+    run.light = std::clamp(int(std::lround(lights_[35] * 16.0f)), 1, 16);
+    run.reflections = lights_[30] > 0.0f ? std::clamp(int(std::lround(lights_[33] * 16.0f)), 1, 16) : 0;
+    run.shadows = lights_[32] != 1.0f;
+    backend_.Denoise(run);
     denoised_ = frame_;
   }
   const auto now = std::chrono::steady_clock::now();

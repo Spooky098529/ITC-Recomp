@@ -146,6 +146,7 @@ struct SliderSpec {
   int fallback, least, most, step;
   const char* unit;  // after the number
   const char* tip;
+  bool most_is_all = false;  // its right end is "All", 0 in the file
 };
 inline constexpr char kDenoiserTip[] =
     "Cleans up the sky's light, the bounced light and the road's reflections, so a ray or two a "
@@ -165,6 +166,8 @@ inline constexpr CheckSpec kRayCheapChecks[] = {
 inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_bounces", "Light bounces", 1, 0, 8, 1, "",
      "How many times light bounces from one thing to the next. 0: none, only the sky's light."},
+    {"rt_bounce_resolution", "Bounced light resolution", 100, 25, 100, 25, "%",
+     "Lower: fewer pixels trace the bounced light and the sky's each frame, by turns. Needs the denoiser."},
     {"rt_around_rays", "Sky and bounced light, road", 1, 0, 64, 1, "",
      "Rays a pixel on the road and the buildings. 0: a flat light. Without the denoiser: 6 or more."},
     {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 64, 1, "",
@@ -173,6 +176,9 @@ inline constexpr SliderSpec kRayCountSliders[] = {
      "Rays a pixel. 0: only the lamps' and the cars' lights are reflected. Without the denoiser: 6 or more."},
     {"rt_reflection_resolution", "Road reflection resolution", 100, 0, 100, 25, "%",
      "Lower: fewer pixels trace one each frame, by turns (with the denoiser). 0: no road reflections."},
+    {"rt_lamp_limit", "Lamps checked for shadows", 0, 5, 35, 5, "",
+     "At each place, the brightest first; the rest share their average. Fewer: faster, less exact, "
+     "in tunnels most of all.", true},
     {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, "",
      "Rays a pixel for each lamp, near cars. 1: hard edges."},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",

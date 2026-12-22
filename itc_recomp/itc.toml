@@ -178,6 +178,9 @@ rt_denoise = true
 # rt_bounces: how many times light bounces from one thing to the next (0 to 8;
 # 0: none, only the sky's light).
 rt_bounces = 1
+# The resolution the bounced light and the sky's are traced at, in percent, 25
+# to 100, with rt_denoise. Lower is faster.
+rt_bounce_resolution = 100
 # Rays a pixel: more is smoother and slower (0 to 64; the last 1 to 64).
 #   rt_around_rays      the sky's and the bounced light on the road and the
 #                       buildings (0: a flat light)
@@ -192,6 +195,9 @@ rt_reflection_rays = 1
 # 0: no road reflections.)
 rt_reflection_resolution = 100
 rt_shadow_rays = 4
+# How many street and tunnel lamps are checked for shadows at each place, the
+# brightest first (1 to 30; 0: all). Fewer is faster, in tunnels most of all.
+rt_lamp_limit = 0
 rt_distance = 150
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).

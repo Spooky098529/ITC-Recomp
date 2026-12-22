@@ -241,16 +241,17 @@ class Window : public QWidget {
     slider->setRange(spec.least / spec.step, spec.most / spec.step);
     slider->setPageStep(1);
     auto value = std::make_shared<int>(GetInt(spec.key, spec.fallback));
-    slider->setValue(*value / spec.step);
+    const auto position = [spec](int v) { return spec.most_is_all && v <= 0 ? spec.most / spec.step : v / spec.step; };
+    slider->setValue(position(*value));
     auto* number = new QLabel;
     number->setMinimumWidth(48);
     number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    const auto show = [number, value, unit = spec.unit] {
-      number->setText(QString::number(*value) + unit);
+    const auto show = [number, value, spec] {
+      number->setText(spec.most_is_all && *value <= 0 ? QString("All") : QString::number(*value) + spec.unit);
     };
     show();
-    connect(slider, &QSlider::valueChanged, this, [value, show, step = spec.step](int at) {
-      *value = at * step;
+    connect(slider, &QSlider::valueChanged, this, [value, show, spec](int at) {
+      *value = spec.most_is_all && at * spec.step >= spec.most ? 0 : at * spec.step;
       show();
     });
     auto* row = new QWidget;
@@ -261,8 +262,8 @@ class Window : public QWidget {
     row->setToolTip(spec.tip);
     form->addRow(spec.label, row);
     form->labelForField(row)->setToolTip(spec.tip);
-    slider_resets_.push_back([slider, value, show, fallback = spec.fallback, step = spec.step] {
-      slider->setValue(fallback / step);
+    slider_resets_.push_back([slider, value, show, position, fallback = spec.fallback] {
+      slider->setValue(position(fallback));
       *value = fallback;
       show();
     });

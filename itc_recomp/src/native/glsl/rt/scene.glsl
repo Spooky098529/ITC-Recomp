@@ -47,7 +47,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // 0 without it: rt_scene.cpp's AddDenoiser; then 1 for what the road reflects lit the cheap way,
 // for the denoiser having the road's reflections too, for the bounced light the cheap way.
 // Slot 8: how strong the ambient shadows are, 1 as they are; how many of the road's pixels trace
-// their reflection a frame, 1 all.)
+// their reflection a frame, 1 all; how many lamps have rays at a place, 0 all; how
+// many of the pixels trace the light from around and the bounced light a frame.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -297,10 +298,70 @@ uvec2 in_grid(uint grid, vec3 position) {
 uint of_grid(uint grid, uint n) {
   return uint(lights[grid + uint(kLampSquares * kLampSquares) / 2u + (n >> 2)][n & 3u]);
 }
+const float kRoadRough = 0.45;
+// What rough asphalt gives back of a light toward the eye, beside what it scatters
+// (GGX): from low down it stretches toward the eye.
+float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
+  float nl = dot(normal, to_light), nv = max(dot(normal, to_eye), 0.02);
+  if (nl <= 0.0) return 0.0;
+  vec3 between = normalize(to_eye + to_light);
+  float nh = dot(normal, between), a2 = kRoadRough * kRoadRough, d = nh * nh * (a2 - 1.0) + 1.0;
+  float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(to_eye, between), 0.0), 5.0);
+  float hidden = 0.5 / (nl * mix(nv, 1.0, kRoadRough) + nv * mix(nl, 1.0, kRoadRough));
+  return a2 / (d * d) * hidden * fresnel * nl;
+}
+
+// --rt_lamp_limit (lights[8].z, 0 none): only so many lamps have rays for their shadows at a place,
+// those that light it most; the others count as shadowed as those are on average.
+const int kMostChecked = 30;
+// How bright a lamp has to be there to be one of them, 0 for all. `list`: numbers in `grid`, or with
+// no grid the lamps themselves. `to_eye`: of what the road gives back to it, 0 of what lights it.
+float lamp_least(uint first, uint grid, uvec2 list, vec3 position, vec3 normal, vec3 to_eye) {
+  int most = min(int(lights[8].z), kMostChecked), have = 0, dimmest = 0;
+  if (most <= 0 || list.y - list.x <= uint(most)) return 0.0;
+  bool glint = dot(to_eye, to_eye) > 0.0;
+  float best[kMostChecked];
+  for (uint n = list.x; n < list.y; n++) {
+    uint i = grid != 0u ? of_grid(grid, n) : n;
+    vec3 to_lamp = lights[first + 2u * i].xyz - position, direction = normalize(to_lamp), color = lights[first + 2u * i + 1u].rgb;
+    if (grid != 0u && dot(to_lamp, to_lamp) >= (lights[first + 2u * i].w > 0.0 ? kTunnelReach2 : kLampReach2)) continue;
+    float bright = max(color.r, max(color.g, color.b)) * lamp_strength(to_lamp) *
+                   (glint ? road_lobe(normal, to_eye, direction) : max(dot(normal, direction), 0.0));
+    if (have < most) {
+      best[have] = bright;
+      if (bright < best[dimmest]) dimmest = have;
+      have++;
+    } else if (bright > best[dimmest]) {
+      best[dimmest] = bright;
+      for (int k = 0; k < most; k++) {
+        if (best[k] < best[dimmest]) dimmest = k;
+      }
+    }
+  }
+  return have < most ? 0.0 : best[dimmest] * 0.999;
+}
+struct LampShare {
+  vec3 rest;           // the light of the ones with no rays
+  float checked, seen;  // of the others: all of it, and what's in no shadow
+};
+bool not_checked(vec3 color, float least, inout LampShare share) {
+  if (max(color.r, max(color.g, color.b)) >= least) return false;
+  share.rest += color;
+  return true;
+}
+void lamp_checked(vec3 color, float seen, inout LampShare share) {
+  float bright = max(color.r, max(color.g, color.b));
+  share.checked += bright;
+  share.seen += bright * seen;
+}
+vec3 lamps_unchecked(LampShare share) { return share.rest * (share.seen / max(share.checked, 1e-6)); }
+
 vec3 lamps_on(vec3 position, vec3 normal, int parts) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
   uvec2 list = in_grid(grid, position);
+  float least = lamp_least(first, grid, list, position, normal, vec3(0.0));
+  LampShare share = LampShare(vec3(0.0), 0.0, 0.0);
   for (uint n = list.x; n < list.y; n++) {
     uint i = of_grid(grid, n);
     vec3 to_lamp = lights[first + 2u * i].xyz - position;
@@ -317,6 +378,7 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
     vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
                  max(dot(normal, normalize(to_lamp)), 0.0);
     if (max(color.r, max(color.g, color.b)) < 0.002) continue;
+    if (not_checked(color, least, share)) continue;
     float seen = 0.0;
     for (int k = 0; k < parts; k++) {
       float turn = (float(k) + 0.5) * 6.2831853 / float(parts);
@@ -325,8 +387,9 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
       if (lit_by(position, to_part / distance, 0.0, distance - kLampShort, 0.0, 0xFFu)) seen += 1.0;
     }
     light += color * seen / float(parts);
+    lamp_checked(color, seen / float(parts), share);
   }
-  return light;
+  return light + lamps_unchecked(share);
 }
 
 // A course vertex color that's white: the game shows the picture as bright as it
@@ -794,7 +857,7 @@ vec3 ambient_on(vec3 position, vec3 normal, float far, int rays, out float open)
 
 // The road's reflections, of what rays can hit: how rough it is, how far from the eye they show,
 // and what's road: level, and the course's.
-const float kRoadRough = 0.45, kRoadFar = 200.0, kSeenFar = 20000.0;
+const float kRoadFar = 200.0, kSeenFar = 20000.0;
 bool road_reflects(vec3 face, float eye_distance) {
   return lights[7].z > 0.0 && face.y > 0.85 && eye_distance < kRoadFar;
 }
@@ -843,6 +906,9 @@ bool denoised(vec2 at, vec3 position, vec3 normal, int layer, out vec3 light_her
   vec3 sum = vec3(0.0);
   facing = light_here = vec3(0.0);
   float total = 0.0;
+  // Else what's nearly this surface: a badge or a sticker takes the light of what it's on.
+  vec3 near_sum = vec3(0.0), near_facing = vec3(0.0);
+  float near_total = 0.0;
   const ivec2 kAround[5] = ivec2[](ivec2(0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
   for (int i = 0; i < 5; i++) {
     ivec2 p = middle + kAround[i];
@@ -851,18 +917,32 @@ bool denoised(vec2 at, vec3 position, vec3 normal, int layer, out vec3 light_her
     if (light.a <= 0.0) continue;
     vec3 there = texelFetch(images[picture], ivec3(p, 1), 0).xyz;
     vec3 place = lights[n + 4u].xyz + camera_ray(vec2(p) + 0.5) * light.a;
-    if (abs(dot(place - position, there)) > 0.06 + 0.01 * light.a) continue;
+    float off = abs(dot(place - position, there));
+    if (off > 0.25 + 0.03 * light.a) continue;
     float w = pow(max(dot(there, normal), 0.0), 4.0) * (i == 0 ? 1.0 : 0.05);
+    bool near = off > 0.06 + 0.01 * light.a || w < 0.01;
+    if (near) w = max(dot(there, normal) + 0.3, 0.0) * (i == 0 ? 1.0 : 0.05);
     if (layer != 0) {
       light = texelFetch(images[picture], ivec3(p, layer), 0);
       if (light.a <= 0.0) continue;
+    }
+    if (near) {
+      near_sum += light.rgb * w;
+      near_facing += there * w;
+      near_total += w;
+      continue;
     }
     sum += light.rgb * w;
     facing += there * w;
     total += w;
     if (i == 0 && w > 0.5) break;
   }
-  if (total < 0.01) return false;
+  if (total < 0.01) {
+    if (near_total < 0.01) return false;
+    sum = near_sum;
+    facing = near_facing;
+    total = near_total;
+  }
   light_here = sum / total;
   facing = normalize(facing);
   return true;

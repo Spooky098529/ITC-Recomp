@@ -496,6 +496,27 @@ Three sliders in the launcher, at what was there before by default.
   more the fewer there are. 0: no road reflections at all, the lamps' glints neither, denoiser or not.
   Not looked at yet below 100%.
 
+## Step 15: what's slow, and two more sliders
+
+Measured at 1280x720 in the attract race's chase view (ticks 60 to 200, open road), with one thing off at a
+time, of 66.3 ms a frame: the bounced light 21.5 ms, the signs' light 6, the road's reflections 5,
+the lamps' soft shadows near cars (1 ray for 4) 5, the cars' reflections 3. Not measured in a tunnel,
+where the user saw it slowest.
+
+- **`--rt_bounce_resolution`** (percent of each side, 100; 25 to 100): so many pixels of each 4 x 4 trace
+  the bounced light and the sky's in a frame, by turns, with the denoiser. At 50%: 58.1 ms for 63.9. A
+  still frame at 50% (before the packing) looked the same; not looked at in motion.
+- **Packed:** the pixels that trace are a dispatch of their own (`STEP` 4 in `denoise.comp`), next to each
+  other. Spread over the picture they saved nothing: the GPU waits for the slowest of a block. The
+  road's reflections' resolution goes the same way.
+- **`--rt_lamp_limit`** (0, all; 1 to 30): only the lamps that light a place most have shadow rays, the
+  others count as shadowed as those are on average. On the course, the cars and the road's glints.
+  At 5 it gained nothing on open road; not tried in a tunnel.
+- **Where the denoiser has no such surface** (badges, stickers, edges: 0.5% of the picture) a pixel now
+  takes the light of what it's nearly on, before rays of its own. Without those pixels' rays at
+  all the frame took 56.1 ms, but this change gained nothing measurable: which of them cost it isn't known.
+- **Where the rest of the bounced light's time goes** isn't known either: no bounces took 44.4 ms.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -583,6 +604,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| T (built) | The bounced light's resolution, a limit on the lamps checked | built |
 | S (built) | The bounce count, the ambient shadows' strength, the road's reflections' resolution | built |
 | R (built) | The road's reflections through it; the cheaper light as settings | the user likes how it looks in motion |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |

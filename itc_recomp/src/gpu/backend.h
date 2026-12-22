@@ -146,8 +146,12 @@ class Backend {
   }
   virtual uint32_t DenoisedTexture() const { return 0; }  // its result's number in the textures
   // After SetTraceInstances, outside a pass, with RaysReady.
-  // (`reflections`: the road's too; `shadows`: how open each place is, for --rt_ambient_shadows.)
-  virtual void Denoise(bool reflections, bool shadows) { (void)reflections, (void)shadows; }
+  struct DenoiseRun {
+    int32_t light = 16;       // how many pixels of each 4 x 4 trace the light from around
+    int32_t reflections = 0;  // and the road's reflections, 0 for none
+    bool shadows = false;     // how open each place is too, for --rt_ambient_shadows
+  };
+  virtual void Denoise(const DenoiseRun& run) { (void)run; }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

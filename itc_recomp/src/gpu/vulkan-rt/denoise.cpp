@@ -27,7 +27,7 @@ struct Backend::Denoiser {
   VkPipelineLayout layout = VK_NULL_HANDLE;
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSet sets[2] = {};  // by turns too
-  VkPipeline steps[4] = {};
+  VkPipeline steps[5] = {};
   VkSampler sampler = VK_NULL_HANDLE;
   uint32_t turn = 0;
   bool failed = false;
@@ -59,7 +59,7 @@ bool Backend::MakeDenoiser() {
   alloc.descriptorSetCount = 2;
   alloc.pSetLayouts = set_layouts;
   const VkDescriptorSetLayout layouts[2] = {TraceSetLayout(), d.set_layout};
-  const VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT, 0, 8};
+  const VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT, 0, 12};
   VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   layout_info.setLayoutCount = 2;
   layout_info.pSetLayouts = layouts;
@@ -72,11 +72,12 @@ bool Backend::MakeDenoiser() {
   const struct {
     const uint32_t* code;
     size_t bytes;
-  } shaders[4] = {{k_rt_denoise_0, sizeof(k_rt_denoise_0)},
+  } shaders[5] = {{k_rt_denoise_0, sizeof(k_rt_denoise_0)},
                   {k_rt_denoise_1, sizeof(k_rt_denoise_1)},
                   {k_rt_denoise_2, sizeof(k_rt_denoise_2)},
-                  {k_rt_denoise_3, sizeof(k_rt_denoise_3)}};
-  for (uint32_t i = 0; i < 4; i++) {
+                  {k_rt_denoise_3, sizeof(k_rt_denoise_3)},
+                  {k_rt_denoise_4, sizeof(k_rt_denoise_4)}};
+  for (uint32_t i = 0; i < 5; i++) {
     VkShaderModuleCreateInfo module_info{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
     module_info.codeSize = shaders[i].bytes;
     module_info.pCode = shaders[i].code;
@@ -186,7 +187,7 @@ bool Backend::PrepareDenoiser(Extent2D size, bool* kept) {
   return true;
 }
 
-void Backend::Denoise(bool reflections, bool shadows) {
+void Backend::Denoise(const DenoiseRun& run) {
   Denoiser& d = *denoiser_;
   const VkCommandBuffer commands = this->commands();
   for (auto& pair : d.pairs) {
@@ -211,21 +212,30 @@ void Backend::Denoise(bool reflections, bool shadows) {
   d.turn = 1 - d.turn;
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, d.layout, 0, 2, sets, 0,
                               nullptr);
-  constexpr int32_t kTurns[4] = {1, 3, 1, 5};
-  for (uint32_t step = 0; step < 4; step++) {
+  auto dispatch = [&](int32_t turn, int32_t signal, int32_t part, uint32_t width, uint32_t height) {
+    const int32_t push[3] = {turn, signal, part};
+    vk::vkCmdPushConstants(commands, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), push);
+    vk::vkCmdDispatch(commands, (width + 7) / 8, (height + 7) / 8, 1);
+  };
+  const uint32_t width = d.size.width, height = d.size.height;
+  const int32_t parts[2] = {run.light, run.reflections};
+  const bool wanted[3] = {true, run.reflections > 0, run.shadows};
+  constexpr int32_t kTurns[5] = {1, 3, 1, 5, 1};
+  for (const uint32_t step : {0u, 4u, 1u, 2u, 3u}) {
     vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, d.steps[step]);
     const uint32_t cell = step == 1 ? kCell : 1;
     for (int32_t turn = 0; turn < kTurns[step]; turn++) {
-      // (The first step traces every signal's rays; each has layers of its own.)
-      const bool wanted[3] = {true, reflections && step, shadows && step};
-      for (int32_t signal = 0; signal < 3; signal++) {
+      // (Each signal has layers of its own. The first step has none, and the first signal's rays
+      // tell the third's.)
+      for (int32_t signal = 0; signal < (step == 0 ? 1 : step == 4 ? 2 : 3); signal++) {
         if (!wanted[signal]) {
           continue;
         }
-        const int32_t push[2] = {turn, signal};
-        vk::vkCmdPushConstants(commands, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), push);
-        vk::vkCmdDispatch(commands, (d.size.width + 8 * cell - 1) / (8 * cell),
-                          (d.size.height + 8 * cell - 1) / (8 * cell), 1);
+        if (step == 4 && parts[signal] < 16) {
+          dispatch(0, signal, parts[signal], (width + 3) / 4 * uint32_t(parts[signal]), (height + 3) / 4);
+        } else {
+          dispatch(turn, signal, 16, (width + cell - 1) / cell, (height + cell - 1) / cell);
+        }
       }
       barrier();
     }

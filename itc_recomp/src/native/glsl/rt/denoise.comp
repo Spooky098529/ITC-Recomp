@@ -7,7 +7,7 @@
 // Compiled by hand into native/generated_rt_denoise_comp.h, once a STEP, again after a change
 // to scene.glsl:
 //   glslc -O --target-env=vulkan1.3 -DSTEP=<n> -mfmt=c denoise.comp -o -
-// STEP 0: a camera ray a pixel and a few random rays from what it hits. 1: how much the light
+// STEP 0: a camera ray a pixel. 4, after it: a few random rays from what it hit. 1: how much the light
 // changed, smoothed (`turn` 0 to 2). 2: the last frames' light added. 3: the filter (`turn` 0
 // to 4). Only the vulkan-rt backend's.
 
@@ -17,7 +17,7 @@ layout(local_size_x = 8, local_size_y = 8) in;
 // `signal`: 0 the light from around and the bounced light, 1 what the road reflects (step 13),
 // 2 how open a place is (--rt_ambient_shadows, where that's not 100%): a
 // layer each of the images below.
-layout(push_constant) uniform Push { int turn, signal; };
+layout(push_constant) uniform Push { int turn, signal, part; };
 
 // What the camera's ray hit: its distance (a float's bits, 0 for nothing), its normal, 1 a car |
 // 2 traced from last frame's surface | 4 it reflects (the road) | the instance << 3, and the random numbers' seed.
@@ -90,7 +90,59 @@ bool same(uvec4 then, ivec2 pixel, vec3 position, vec3 normal, uint car) {
          abs(dot(there - position, normal)) < 0.03 + 0.004 * uintBitsToFloat(then.x);
 }
 
+// The last frame's pixel whose surface and random numbers one pixel of each cell takes again: what
+// differs then is the light, not the noise.
+bool again(uvec4 g, vec3 position, vec3 normal, out ivec2 there, out uvec4 then, out mat3 turned, out vec3 moved) {
+  if (number(14u).y <= 0.0) return false;
+  move_of(g, turned, moved);
+  vec3 was = turned * position + moved;
+  vec2 at;
+  if (!on_last(was, at) || !inside(ivec2(at))) return false;
+  there = ivec2(at);
+  then = imageLoad(g_last, there);
+  return (then.z & 2u) == 0u && same(then, there, was, turned * normal, g.z & 1u);
+}
+
 #if STEP == 0
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (!inside(pixel)) return;
+  vec3 eye = number(4u).xyz, direction = camera_ray(vec2(pixel) + 0.5);
+  float spread = length(camera_ray(vec2(pixel) + vec2(0.5, 1.5)) - direction);
+  Hit hit = trace(eye, direction, 0.01, 2000.0, 0xFFu, 0.0, spread);
+  uint frame = uint(number(14u).x);
+  ivec2 cell = pixel / kCell;
+  uint pick = hash(uint(cell.x) + hash(uint(cell.y) + hash(frame + 77u))) % uint(kCell * kCell);
+  bool picked = pixel - cell * kCell == ivec2(int(pick) % kCell, int(pick) / kCell);
+  for (int i = 0; i < 3; i++) {
+    if (picked) imageStore(change_a, ivec3(cell, i), vec4(0.0));
+    imageStore(raw_now, ivec3(pixel, i), vec4(0.0));  // (its last number 0: not traced)
+  }
+  if (!hit.there || (geometries[hit.geometry].flags & kSky) != 0u) {
+    imageStore(g_now, pixel, uvec4(0u));
+    return;
+  }
+  vec3 normal = hit.normal, face = normalize(hit.face);
+  if (dot(face, direction) > 0.0) face = -face;
+  if (dot(normal, face) < 0.0) normal = -normal;
+  uvec4 g = uvec4(floatBitsToUint(hit.distance), pack_normal(normal), (hit.car ? 1u : 0u) | (hit.instance << 3),
+                  hash(uint(pixel.x) + hash(uint(pixel.y) + hash(frame))));
+  if (!hit.car && road_reflects(face, hit.distance)) g.z |= 4u;
+  if (picked) {
+    ivec2 there;
+    uvec4 then;
+    mat3 turned;
+    vec3 moved;
+    if (again(g, eye + direction * hit.distance, normal, there, then, turned, moved)) {
+      g.w = then.w;
+      g.z |= 2u;
+    }
+  }
+  imageStore(g_now, pixel, g);
+}
+#endif
+
+#if STEP == 4
 vec3 rays_light(vec3 position, vec3 normal, float away, bool car, uint seed, out float open) {
   open = 1.0;
   if (lights[4].x <= 0.0 && lights[4].z <= 0.0) return vec3(0.0);
@@ -115,13 +167,6 @@ vec3 rays_light(vec3 position, vec3 normal, float away, bool car, uint seed, out
   return mix(light / float(rays), whole, far);
 }
 
-// Whether the road's pixel traces its reflection in this frame (--rt_reflection_resolution): so
-// many of each 4 x 4, by turns.
-bool reflection_turn(ivec2 pixel, uint frame) {
-  const int kOrder[16] = int[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
-  int place = kOrder[(pixel.y & 3) * 4 + (pixel.x & 3)];
-  return float((place + int(frame * 5u)) & 15) + 0.5 < lights[8].y * 16.0;
-}
 // What the road reflects, by random rays, and how far away it is on average.
 vec4 rays_reflection(vec3 position, vec3 normal, vec3 to_eye, uint seed) {
   vec3 seen = vec3(0.0);
@@ -140,85 +185,54 @@ vec4 rays_reflection(vec3 position, vec3 normal, vec3 to_eye, uint seed) {
   return hits > 0.0 ? vec4(seen / hits, hits / near) : vec4(0.0, 0.0, 0.0, 1000.0);
 }
 
+// The pixels that trace this signal's rays in this frame, `part` of each 4 x 4 by turns
+// (--rt_bounce_resolution, --rt_reflection_resolution), packed next to each other: spread out, they
+// would take as long as all of them (the GPU works on whole blocks of pixels).
 void main() {
   ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (part < 16) {
+    const int kPlaces[16] = int[](0, 10, 2, 8, 5, 15, 7, 13, 1, 11, 3, 9, 4, 14, 6, 12);
+    int place = kPlaces[(pixel.x % part - int(uint(number(14u).x) * 5u & 15u)) & 15];
+    pixel = ivec2(pixel.x / part, pixel.y) * 4 + ivec2(place & 3, place >> 2);
+  }
   if (!inside(pixel)) return;
-  vec3 eye = number(4u).xyz, direction = camera_ray(vec2(pixel) + 0.5);
-  float spread = length(camera_ray(vec2(pixel) + vec2(0.5, 1.5)) - direction);
-  Hit hit = trace(eye, direction, 0.01, 2000.0, 0xFFu, 0.0, spread);
-  uint frame = uint(number(14u).x);
-  uint seed = hash(uint(pixel.x) + hash(uint(pixel.y) + hash(frame)));
-  ivec2 cell = pixel / kCell;
-  uint pick = hash(uint(cell.x) + hash(uint(cell.y) + hash(frame + 77u))) % uint(kCell * kCell);
-  bool picked = pixel - cell * kCell == ivec2(int(pick) % kCell, int(pick) / kCell);
-  if (picked) {
-    imageStore(change_a, ivec3(cell, 0), vec4(0.0));
-    imageStore(change_a, ivec3(cell, 1), vec4(0.0));
-    imageStore(change_a, ivec3(cell, 2), vec4(0.0));
-  }
-  if (!hit.there || (geometries[hit.geometry].flags & kSky) != 0u) {
-    imageStore(g_now, pixel, uvec4(0u));
-    imageStore(raw_now, ivec3(pixel, 0), vec4(0.0));
-    imageStore(raw_now, ivec3(pixel, 1), vec4(0.0));
-    imageStore(raw_now, ivec3(pixel, 2), vec4(0.0));
-    return;
-  }
-  vec3 normal = hit.normal, face = normalize(hit.face);
-  if (dot(face, direction) > 0.0) face = -face;
-  if (dot(normal, face) < 0.0) normal = -normal;
-  vec3 position = eye + direction * hit.distance;
-  uvec4 g = uvec4(floatBitsToUint(hit.distance), pack_normal(normal), (hit.car ? 1u : 0u) | (hit.instance << 3), seed);
-  bool road = !hit.car && road_reflects(face, hit.distance);
-  if (road) g.z |= 4u;
-  vec3 from = position + face * 0.02, facing = normal;
-  // One pixel of each cell takes the last frame's surface and random numbers again: what
-  // differs then is the light, not the noise.
-  float before = -1.0, before_seen = -1.0, before_open = 0.0, open;
-  vec3 watcher = eye;
-  if (picked && number(14u).y > 0.0) {
+  uvec4 g = imageLoad(g_now, pixel);
+  if (!has(g)) return;
+  vec3 normal = unpack_normal(g.y), position = now_at(pixel, g), facing = normal, from = position + normal * 0.02;
+  vec3 watcher = number(4u).xyz;
+  float before = -1.0, before_open = 0.0, open;
+  if ((g.z & 2u) != 0u) {
+    ivec2 there;
+    uvec4 then;
     mat3 turned;
     vec3 moved;
-    move_of(g, turned, moved);
-    vec3 was = turned * position + moved;
-    vec2 at;
-    if (on_last(was, at) && inside(ivec2(at))) {
-      ivec2 there = ivec2(at);
-      uvec4 then = imageLoad(g_last, there);
-      if ((then.z & 2u) == 0u && same(then, there, was, turned * normal, g.z & 1u)) {
+    if (again(g, position, normal, there, then, turned, moved)) {
+      vec4 last = imageLoad(raw_last, ivec3(there, signal));
+      if (last.a > 0.0 && has(then)) {
         mat3 back = inverse(turned);
         facing = normalize(back * unpack_normal(then.y));
         from = back * (last_at(there, then) - moved) + facing * 0.02;
-        g.w = then.w;
-        g.z |= 2u;
-        before = brightness(imageLoad(raw_last, ivec3(there, 0)).rgb);
+        before = brightness(last.rgb);
         before_open = imageLoad(raw_last, ivec3(there, 2)).r;
         // (A reflection seen from the same place too, or it would differ by that.)
-        vec4 seen_then = imageLoad(raw_last, ivec3(there, 1));
-        if (road && (then.z & 4u) != 0u && seen_then.a > 0.0) {
-          before_seen = brightness(seen_then.rgb);
-          watcher = number(13u).xyz;
-        }
+        watcher = number(13u).xyz;
       }
     }
   }
-  vec3 light = rays_light(from, facing, hit.distance, hit.car, g.w, open);
-  if (before >= 0.0) {
-    float now = brightness(light);
-    imageStore(change_a, ivec3(cell, 0), vec4(now - before, max(now, before), 1.0, 0.0));
-    imageStore(change_a, ivec3(cell, 2), vec4(open - before_open, max(open, before_open), 1.0, 0.0));
+  vec4 light;
+  if (signal == 0) {
+    light = vec4(rays_light(from, facing, uintBitsToFloat(g.x), (g.z & 1u) != 0u, g.w, open), 1.0);
+    imageStore(raw_now, ivec3(pixel, 2), vec4(vec3(open), 1.0));
+  } else {
+    light = rays_reflection(from, facing, normalize(watcher - from), hash(g.w ^ 0x5bd1e995u));
   }
-  vec4 seen = vec4(0.0);  // (its last number 0: not traced)
-  if (road && (before_seen >= 0.0 || reflection_turn(pixel, frame))) {
-    seen = rays_reflection(from, facing, normalize(watcher - from), hash(g.w ^ 0x5bd1e995u));
-    if (before_seen >= 0.0) {
-      float now = brightness(seen.rgb);
-      imageStore(change_a, ivec3(cell, 1), vec4(now - before_seen, max(now, before_seen), 1.0, 0.0));
-    }
+  imageStore(raw_now, ivec3(pixel, signal), light);
+  if (before < 0.0) return;
+  float now = brightness(light.rgb);
+  imageStore(change_a, ivec3(pixel / kCell, signal), vec4(now - before, max(now, before), 1.0, 0.0));
+  if (signal == 0) {
+    imageStore(change_a, ivec3(pixel / kCell, 2), vec4(open - before_open, max(open, before_open), 1.0, 0.0));
   }
-  imageStore(g_now, pixel, g);
-  imageStore(raw_now, ivec3(pixel, 0), vec4(light, 1.0));
-  imageStore(raw_now, ivec3(pixel, 1), seen);
-  imageStore(raw_now, ivec3(pixel, 2), vec4(vec3(open), 1.0));
 }
 #endif
 
@@ -309,7 +323,7 @@ void main() {
   if (traced.a > 0.0) {
     // (The fewer pixels are traced a frame, the more each counts, so it doesn't lag.)
     kept = min(kept * (1.0 - changed), 63.0) + 1.0;
-    light = mix(light, raw, max(1.0 / kept, signal != 1 ? 0.04 : min(0.08 / lights[8].y, 0.4)));
+    light = mix(light, raw, max(1.0 / kept, signal != 1 ? min(0.04 / lights[8].w, 0.4) : min(0.08 / lights[8].y, 0.4)));
     moments.xy = mix(moments.xy, vec2(bright, bright * bright), max(1.0 / kept, 0.1));
   } else if (kept < 1.0 || changed > 0.0) {
     // Not traced in this frame, and what was there is gone: from the ones around that were.
@@ -322,10 +336,15 @@ void main() {
         if (!inside(p)) continue;
         vec4 one = imageLoad(raw_now, ivec3(p, signal));
         if (one.a <= 0.0) continue;
-        float b = brightness(one.rgb);
-        sum += one.rgb;
-        squares += vec2(b, b * b);
-        n += 1.0;
+        // (Another surface's only if there's none of this one's.)
+        uvec4 other = imageLoad(g_now, p);
+        vec3 normal = unpack_normal(g.y);
+        bool here_too = ((other.z ^ g.z) & 1u) == 0u && dot(unpack_normal(other.y), normal) > 0.85 &&
+                        abs(dot(now_at(p, other) - here, normal)) < 0.03 + 0.004 * uintBitsToFloat(g.x);
+        float b = brightness(one.rgb), w = here_too ? 1.0 : 0.001;
+        sum += one.rgb * w;
+        squares += vec2(b, b * b) * w;
+        n += w;
       }
     }
     if (n > 0.0) {

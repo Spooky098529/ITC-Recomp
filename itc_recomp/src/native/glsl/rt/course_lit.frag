@@ -54,23 +54,14 @@ layout(location = 0) out vec4 out_color;
 const float kGlassReach = 20000.0;  // the buildings' glass's reflections
 const float kNearCar = 14.0;  // soft shadows this near one
 
-// What rough asphalt gives back of a light toward the eye, beside what it scatters
-// (GGX): from low down it stretches toward the eye.
-float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
-  float nl = dot(normal, to_light), nv = max(dot(normal, to_eye), 0.02);
-  if (nl <= 0.0) return 0.0;
-  vec3 between = normalize(to_eye + to_light);
-  float nh = dot(normal, between), a2 = kRoadRough * kRoadRough, d = nh * nh * (a2 - 1.0) + 1.0;
-  float fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(to_eye, between), 0.0), 5.0);
-  float hidden = 0.5 / (nl * mix(nv, 1.0, kRoadRough) + nv * mix(nl, 1.0, kRoadRough));
-  return a2 / (d * d) * hidden * fresnel * nl;
-}
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
 // the rest (signs, buildings, cars, the sky) by rays spread as its roughness spreads them.
 vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
   uvec2 list = in_grid(grid, position);
+  float least = lamp_least(first, grid, list, position, normal, to_eye);
+  LampShare share = LampShare(vec3(0.0), 0.0, 0.0);
   for (uint n = list.x; n < list.y; n++) {
     uint i = of_grid(grid, n);
     vec3 to_lamp = lights[first + 2u * i].xyz - position;
@@ -79,8 +70,12 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
     float away = sqrt(distance2);
     vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) * road_lobe(normal, to_eye, to_lamp / away);
     if (max(color.r, max(color.g, color.b)) < 0.003) continue;
-    if (lit_by(position, to_lamp / away, 0.0, away - kLampShort, 0.0, 0xFFu)) light += color;
+    if (not_checked(color, least, share)) continue;
+    bool seen = lit_by(position, to_lamp / away, 0.0, away - kLampShort, 0.0, 0xFFu);
+    if (seen) light += color;
+    lamp_checked(color, seen ? 1.0 : 0.0, share);
   }
+  light += lamps_unchecked(share);
   for (uint i = 0u; i < car_lights(); i++) {
     CarLight l = car_light(i, position);
     vec3 color = l.color * road_lobe(normal, to_eye, l.direction);

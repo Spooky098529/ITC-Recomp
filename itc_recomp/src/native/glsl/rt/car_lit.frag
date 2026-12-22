@@ -934,6 +934,9 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
 #ifdef SPECULAR
   vec3 material_specular = specular_color() * view_factor * kLampHighlight;
 #endif
+  float least = lamp_least(lamps_first, 0u, uvec2(0u, lamp_count), position, normal, vec3(0.0));
+  LampShare share = LampShare(vec3(0.0), 0.0, 0.0);
+  vec3 rest_highlight = vec3(0.0);
   for (uint i = 0u; i < lamp_count; i++) {
     vec3 to_lamp = lights[lamps_first + 2u * i].xyz - position;
     float distance = length(to_lamp);
@@ -949,11 +952,21 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
     // Too weak to be seen: no ray.
     vec3 most = max(diffuse, highlight);
     if (max(most.r, max(most.g, most.b)) < 1.0 / 255.0) continue;
+    vec3 there = color * max(dot(normal, direction), 0.0);
+    if (least > 0.0 && max(there.r, max(there.g, there.b)) < least) {
+      share.rest += diffuse;
+      rest_highlight += highlight;
+      continue;
+    }
     // (From a little off the surface, so it doesn't shade itself.)
-    if (!lit_by(position + normal * 0.02, direction, 0.08, distance - kLampShort, width, 0xFFu)) continue;
+    bool seen = lit_by(position + normal * 0.02, direction, 0.08, distance - kLampShort, width, 0xFFu);
+    lamp_checked(there, seen ? 1.0 : 0.0, share);
+    if (!seen) continue;
     light.diffuse += diffuse;
     light.specular += highlight;
   }
+  light.diffuse += lamps_unchecked(share);
+  light.specular += rest_highlight * (share.seen / max(share.checked, 1e-6));
   return light;
 }
 
