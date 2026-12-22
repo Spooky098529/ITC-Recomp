@@ -27,6 +27,9 @@ ITC_FLAG_INT32(attract_view, -1, "ITC",
                "Testing: the attract race's view, as its camera button picks it: 0 the chase "
                "camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (-1: the "
                "game's, 4)");
+ITC_FLAG_INT32(attract_look_back, 0, "ITC",
+               "Testing, with --attract_view=0: hold the look-back button from this many logic "
+               "steps into the race (0: never)");
 ITC_FLAG_BOOL(log_camera_stick, false, "ITC",
               "With --delta_time, log the camera stick read fresh for view 1's look angle "
               "against the tick's input record (camera_modes/director.cpp)");
@@ -841,6 +844,10 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
     calls.set_mode(mode);
   }
   g_look_back = (buttons & 0x80) && d.view() == 0;
+  if (const int32_t from = ITC_FLAG(attract_look_back); from > 0) [[unlikely]] {
+    static int32_t steps = 0;
+    g_look_back = ++steps >= from && d.view() == 0;
+  }
   if (g_look_back) {
     d.set_view0_state(1);
   }

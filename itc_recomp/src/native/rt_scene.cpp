@@ -1780,12 +1780,21 @@ void RtScene::AddMotion(uint32_t cars_first) {
     camera_near_ = std::max(turned ? at_one : at_zero, 0.001f);
     camera_far_ = std::max(turned ? at_zero : at_one, camera_near_ + 1.0f);
   }
-  // (A cut: the camera farther than anything drives in a frame.)
-  float moved = 0.0f;
+  // (A cut: the camera farther than anything drives in a frame, or turned by more than 45
+  // degrees, as looking back does.)
+  float moved = 0.0f, facing = 0.0f, now = 0.0f, then = 0.0f;
+  for (int c = 0; c < 3; c++) {
+    const float a = row(3, c), b = motion_projection_[c * 4 + 3];
+    facing += a * b;
+    now += a * a;
+    then += b * b;
+  }
+  const bool turned_away = facing < 0.7f * std::sqrt(now * then);
   for (int i = 0; i < 3; i++) {
     moved += (eye[i] - motion_eye_[i]) * (eye[i] - motion_eye_[i]);
   }
-  motion_kept_ = motion_frame_ && motion_frame_ + 1 == frame_ && moved < 30.0f * 30.0f;
+  motion_kept_ = motion_frame_ && motion_frame_ + 1 == frame_ && moved < 30.0f * 30.0f &&
+                 !turned_away;
   auto add = [this](const float* from, size_t count) {
     lights_.insert(lights_.end(), from, from + count);
   };

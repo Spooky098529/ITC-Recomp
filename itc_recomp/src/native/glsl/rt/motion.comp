@@ -54,6 +54,8 @@ void main() {
     if (clip.w > 0.0) {
       vec2 then = vec2(clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5) * size;
       moved = (then - number(11u).xy) - (vec2(pixel) + 0.5 - number(10u).zw);
+    } else {
+      moved = 2.0 * size;  // behind the camera then: nothing of it to keep
     }
   }
   imageStore(motion, pixel, vec4(show != 0u ? abs(moved) / 32.0 : moved, 0.0, 0.0));
