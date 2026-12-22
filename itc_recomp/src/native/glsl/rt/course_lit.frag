@@ -56,7 +56,6 @@ const float kNearCar = 14.0;  // soft shadows this near one
 
 // What rough asphalt gives back of a light toward the eye, beside what it scatters
 // (GGX): from low down it stretches toward the eye.
-const float kRoadRough = 0.45;
 float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
   float nl = dot(normal, to_light), nv = max(dot(normal, to_eye), 0.02);
   if (nl <= 0.0) return 0.0;
@@ -68,7 +67,6 @@ float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
 }
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
 // the rest (signs, buildings, cars, the sky) by rays spread as its roughness spreads them.
-const float kRoadFar = 200.0;
 vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
@@ -92,24 +90,22 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
   float strength = (0.02 + 0.35 * pow(1.0 - max(dot(normal, to_eye), 0.0), 5.0)) *
                    (1.0 - smoothstep(0.6 * kRoadFar, kRoadFar, eye_distance));
   if (strength < 1.0 / 255.0) return light;
-  vec3 along = normalize(to_eye - normal * dot(to_eye, normal) + vec3(1e-5, 0.0, 0.0));
-  vec3 across = cross(normal, along);
-  vec3 seen = vec3(0.0), on_hits = vec3(0.0);
+  vec3 seen = vec3(0.0), facing;
+  if (lights[7].x > 0.0 && lights[7].z > 0.0 && denoised(gl_FragCoord.xy, position, normal, 2, seen, facing)) {
+    return light + seen * strength;
+  }
+  vec3 on_hits = vec3(0.0);
   float hits = 0.0;
   int rays = int(lights[6].z);
   for (int k = 0; k < rays; k++) {
-    // The little faces' tilts, GGX's without its farthest fifth, from none out; the light
-    // on what the first hits stands for the others'.
-    float u = 0.8 * float(k) / float(rays), turn = float(k) * 2.39996323;
-    vec3 tilted = normalize(normal + kRoadRough * sqrt(u / (1.0 - u)) * (cos(turn) * along + sin(turn) * across));
-    vec3 ray = 2.0 * dot(to_eye, tilted) * tilted - to_eye;
-    if (dot(ray, normal) <= 0.005) continue;
+    // From none out; the light on what the first hits stands for the others'.
+    vec3 ray;
+    if (!road_ray(normal, to_eye, vec2(float(k) / float(rays), float(k) * 0.38196601), ray)) continue;
     hits += 1.0;
-    Hit hit = trace(position, ray, 0.02, kGlassReach, 0xFFu, 0.0, 0.5 * kRoadRough);
+    Hit hit = trace(position, ray, 0.02, kSeenFar, 0xFFu, 0.0, 0.5 * kRoadRough);
     if (!hit.there) continue;
     if (k == 0 && max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
-      vec3 at = position + ray * hit.distance + hit.normal * 0.02;
-      on_hits = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
+      on_hits = light_on_seen(position + ray * hit.distance + hit.normal * 0.02, hit.normal);
     }
     seen += clamp(hit.color + hit.surface * on_hits, 0.0, 1.0);
   }

@@ -414,13 +414,13 @@ What's level and lit, the road mostly, reflects as rough, dry asphalt (`road_ref
 give back the light on what they hit (`ambient_on`, `bounce_light`, `scene.glsl`), on the course
 and the cars: the road lights the barriers, the walls and the ceiling.
 
-- **The light where a ray lands:** the lamps' and the cars', with one shadow ray, to the one that
-  lights it most, for all of them; the neon's with its own. A sign's isn't added: it lights things itself (step 8).
+- **The light where a ray lands:** the lamps' and the cars', each with its shadow (with
+  `--rt_cheap_bounce` one shadow ray, to the one that lights it most, for all of them); the neon's with its own. A sign's isn't added: it lights things itself (step 8).
 - **One bounce.** The rest is step 9's flat light on what's hit.
 - **In place of** the tunnels' soft light (`kTunnelBounce`), which `--rt_bounce=0` brings back.
 
 **Rays a pixel** (the first three 0 to 64): `--rt_around_rays` (1: sky and bounce on the course),
-`--rt_car_around_rays` (2), `--rt_reflection_rays` (6: the road's), `--rt_shadow_rays` (4, 1 to 64: a lamp's soft
+`--rt_car_around_rays` (2), `--rt_reflection_rays` (1: the road's), `--rt_shadow_rays` (4, 1 to 64: a lamp's soft
 shadow near cars). Without the denoiser (step 12) the same directions for every pixel, so few rays show as steps, not grain.
 
 - **Speed** at 1280x720, chase view: 8 fps with 12, 24, 12 and 4 rays; 15 to 16 with 6, 8, 6 and 4;
@@ -456,7 +456,26 @@ from Quake II RTX's code, which is GPL. `glsl/rt/denoise.comp`, `gpu/vulkan-rt/d
   race, about as before: the reflections and the lamps' shadows still trace their own rays.
   In motion, an attract race in the chase view: the user says it looks good. Not checked: tunnels,
   other views and courses.
-- **Not yet through it:** the lamps' shadows and the reflections.
+- **Not yet through it:** the lamps' shadows and the cars' and the glass's reflections. (The road's: step 13.)
+
+## Step 13: the road's reflections through the denoiser
+
+What the road reflects by rays (signs, buildings, cars, the sky) is the denoiser's second signal: a
+layer of its own in its images (`signal` in `denoise.comp`), `--rt_reflection_rays` random rays (now 1;
+without the denoiser 6 or more). The lamps' and the cars' lights' glints stay in the course's shader:
+no ray can hit them.
+
+- **Followed over time** by where the reflected thing seems to be, behind the road by 0.65 of its
+  distance (the road is rough), then by the road itself. At most some 12 frames are kept (`0.08`).
+- **The change's sample** takes the last frame's eye too, or a reflection would differ by the move.
+- **How strong and how broken up** by the asphalt's texture is added after, in the course's shader.
+- **Checked:** chase, tick 300, a still frame, no validation errors. Not checked: motion.
+
+**Full light by default, cheaper by choice** (the user's rule: a better GPU should get the better
+light; speed doesn't decide defaults for now). Where a bounce lands every lamp and car's light has
+its own shadow ray, and so has every lamp and sign on what the road reflects.
+`--rt_cheap_bounce` and `--rt_cheap_reflections` (off; check boxes in the launcher) take one shadow
+ray for all of them, the second without the signs' light.
 
 ## Later steps
 
@@ -545,6 +564,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| R (built) | The road's reflections through it; the cheaper light as settings | the user likes how it looks in motion |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

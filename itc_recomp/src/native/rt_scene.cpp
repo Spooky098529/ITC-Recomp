@@ -74,12 +74,18 @@ ITC_FLAG_INT32(rt_bounce, 100, "ITC",
                "With --rt_course_lamps: how strong the light is that the course and the cars throw "
                "on what's near them, in percent (0: none, and no rays for it)");
 ITC_FLAG_BOOL(rt_denoise, true, "ITC",
-              "The sky's and the bounced light from few random rays a pixel, cleaned up over time and "
+              "The sky's light, the bounced light and the road's reflections from few random rays a pixel, cleaned up over time and "
               "across the picture; off: the same rays for every pixel, which need more");
 ITC_FLAG_INT32(rt_around_rays, 1, "ITC",
                "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
 ITC_FLAG_INT32(rt_car_around_rays, 2, "ITC", "The same on the cars");
-ITC_FLAG_INT32(rt_reflection_rays, 6, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
+ITC_FLAG_INT32(rt_reflection_rays, 1, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
+ITC_FLAG_BOOL(rt_cheap_bounce, false, "ITC",
+              "Where a bounce lands, one shadow ray for all the lamps and cars' lights instead of one "
+              "for each: faster, less exact");
+ITC_FLAG_BOOL(rt_cheap_reflections, false, "ITC",
+              "What the road reflects lit with one shadow ray for all the lamps and without the signs' "
+              "light, instead of a ray for each: faster, less exact");
 ITC_FLAG_INT32(rt_shadow_rays, 4, "ITC",
                "Rays a pixel and lamp for the soft shadows on the course near cars (1 to 64; 1: hard)");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
@@ -1511,6 +1517,8 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
   lights_[25] = float(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
   lights_[26] = float(std::clamp(ITC_FLAG(rt_reflection_rays), 0, 64));
+  lights_[29] = ITC_FLAG(rt_cheap_reflections) ? 1.0f : 0.0f;
+  lights_[31] = ITC_FLAG(rt_cheap_bounce) ? 1.0f : 0.0f;
   lights_[17] = kRoadReflections * float(std::max(ITC_FLAG(rt_road_reflections), 0)) / 100.0f;
   for (size_t i = 0; i < 4; i++) {
     lights_[20 + i] = i < sky_images_.size() ? float(sky_images_[i]) : -1.0f;
@@ -1533,7 +1541,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   backend_.SetTraceTables(tables);
   backend_.SetTraceInstances(instances_.data(), uint32_t(instances_.size()));
   if (denoise && backend_.RaysReady()) {
-    backend_.Denoise();
+    backend_.Denoise(lights_[30] > 0.0f);
     denoised_ = frame_;
   }
   const auto now = std::chrono::steady_clock::now();
@@ -1554,9 +1562,10 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
 }
 
 bool RtScene::AddDenoiser(uint32_t first) {
+  const bool road = lights_[17] > 0.0f && lights_[26] > 0.0f;
   // (Only where the course is lit by the lamps: its shaders read the result.)
   if (!ITC_FLAG(rt_denoise) || !race_ || !course_lamps_ ||
-      (lights_[16] <= 0.0f && lights_[18] <= 0.0f)) {
+      (lights_[16] <= 0.0f && lights_[18] <= 0.0f && !road)) {
     return false;
   }
   const auto block = blocks_.find(camera_);
@@ -1575,6 +1584,7 @@ bool RtScene::AddDenoiser(uint32_t first) {
   const size_t moves = placed_parts_.size();
   const uint32_t numbers = uint32_t(lights_.size() / 4), moves_first = numbers + 16;
   lights_[28] = float(numbers);
+  lights_[30] = road ? 1.0f : 0.0f;
   auto add = [this](const float* from, size_t count) {
     lights_.insert(lights_.end(), from, from + count);
   };

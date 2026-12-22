@@ -43,7 +43,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // reflections, how strong the bounced light is, the soft shadows' rays a lamp. Slot 6: the
 // rays a pixel for the light from around on the course, on the cars, for the reflections. Slot 5: the sky's
 // four pictures' numbers, below 0 for none. Slot 7: the denoiser's numbers' first slot,
-// 0 without it: rt_scene.cpp's AddDenoiser.)
+// 0 without it: rt_scene.cpp's AddDenoiser; then 1 for what the road reflects lit the cheap way,
+// for the denoiser having the road's reflections too, for the bounced light the cheap way.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -670,10 +671,15 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   return hit;
 }
 
-// The lamps' and the cars' lights on what a bounce's ray hits: one shadow ray, to the one
+// The lamps' and the cars' lights on what a bounce's ray hits, each with its shadow. `cheap`
+// (--rt_cheap_bounce, --rt_cheap_reflections): one shadow ray, to the one
 // that lights it most, stands for all of them. The neon has its own: without them it shone
 // through its car onto the road beside it, and from there on the fences. (Not the signs'.)
-vec3 bounce_light(vec3 position, vec3 normal) {
+vec3 bounce_light(vec3 position, vec3 normal, bool cheap) {
+  if (!cheap) {
+    return lamps_on(position, normal, 1) + car_lights_on(position, normal, 0.0) +
+           neon_light(position, normal, 0xFEu, true);
+  }
   vec3 light = vec3(0.0), direction = vec3(0.0);
   float most = 0.0, away = 0.0;
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
@@ -723,7 +729,7 @@ vec3 ambient_ray(vec3 position, vec3 ray, vec3 sky, float spread) {
       // (A sign takes no light: it lights what's near by itself, signs_on.)
       if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) <= 0.0) return vec3(0.0);
       vec3 at = position + ray * hit.distance + hit.normal * 0.02;
-      return (min(hit.color, vec3(1.0)) + hit.surface * bounce_light(at, hit.normal)) * lights[4].z;
+      return (min(hit.color, vec3(1.0)) + hit.surface * bounce_light(at, hit.normal, lights[7].w > 0.0)) * lights[4].z;
     }
   }
   // (`trace` doesn't see the backs of things: this does.)
@@ -745,6 +751,38 @@ vec3 ambient_on(vec3 position, vec3 normal, float far, int rays) {
   return mix(light / float(rays), whole, far);
 }
 
+// The road's reflections, of what rays can hit: how rough it is, how far from the eye they show,
+// and what's road: level, and the course's.
+const float kRoadRough = 0.45, kRoadFar = 200.0, kSeenFar = 20000.0;
+bool road_reflects(vec3 face, float eye_distance) {
+  return lights[7].z > 0.0 && face.y > 0.85 && eye_distance < kRoadFar;
+}
+// A ray off one of the little faces its roughness is made of (GGX's without its farthest fifth),
+// by two numbers from 0 to 1. False: it goes into the road.
+bool road_ray(vec3 normal, vec3 to_eye, vec2 r, out vec3 ray) {
+  vec3 along = normalize(to_eye - normal * dot(to_eye, normal) + vec3(1e-5, 0.0, 0.0));
+  float u = 0.8 * r.x, turn = r.y * 6.28318531;
+  vec3 tilted = normalize(normal + kRoadRough * sqrt(u / (1.0 - u)) * (cos(turn) * along + sin(turn) * cross(normal, along)));
+  ray = 2.0 * dot(to_eye, tilted) * tilted - to_eye;
+  return dot(ray, normal) > 0.005;
+}
+// The light on what a reflection's ray hits: each lamp's and sign's with its shadow, or with
+// --rt_cheap_reflections the bounced light's way.
+vec3 light_on_seen(vec3 at, vec3 normal) {
+  if (lights[7].y > 0.0) return bounce_light(at, normal, true);
+  return lamps_on(at, normal, 1) + signs_on(at, normal, 0.0);
+}
+vec3 road_seen(vec3 position, vec3 ray, out float distance) {
+  Hit hit = trace(position, ray, 0.02, kSeenFar, 0xFFu, 0.0, 0.5 * kRoadRough);
+  distance = hit.distance;
+  if (!hit.there) return vec3(0.0);
+  vec3 color = hit.color;
+  if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
+    color += hit.surface * light_on_seen(position + ray * hit.distance + hit.normal * 0.02, hit.normal);
+  }
+  return clamp(color, 0.0, 1.0);
+}
+
 // The denoiser's (denoise.comp), its numbers from slot lights[7].x: 0 to 3 the camera's clip space
 // to the world, 4 its eye, 5 to 13 the last frame's camera's (the world to its clip space, back,
 // its eye), 14 the frame, whether the last one's light is there, the cars' first instance and
@@ -755,13 +793,14 @@ vec3 camera_ray(vec2 pixel) {
   vec4 p = mat4(lights[n], lights[n + 1u], lights[n + 2u], lights[n + 3u]) * vec4(at.x, -at.y, 0.5, 1.0);
   return normalize(p.xyz / p.w - lights[n + 4u].xyz);
 }
-// The same light at the pixel drawn: the denoiser's, from the pixels around `at` that show this
-// surface; with none (what the rays' scene lacks), or with no denoiser, by rays from here.
-vec3 ambient_here(vec2 at, vec3 position, vec3 normal, float far, int rays) {
-  if (lights[7].x <= 0.0) return ambient_on(position, normal, far, rays);
+// The denoiser's light at the pixel drawn, from the pixels around `at` that show this surface, and
+// their normal. `layer`: 0 the light from around, 2 the road's reflections. False with none (what
+// the rays' scene lacks).
+bool denoised(vec2 at, vec3 position, vec3 normal, int layer, out vec3 light_here, out vec3 facing) {
   uint n = uint(lights[7].x), picture = uint(lights[n + 14u].w);
   ivec2 size = ivec2(lights[n + 15u].xy), middle = ivec2(at);
-  vec3 sum = vec3(0.0), facing = vec3(0.0);
+  vec3 sum = vec3(0.0);
+  facing = light_here = vec3(0.0);
   float total = 0.0;
   const ivec2 kAround[5] = ivec2[](ivec2(0), ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
   for (int i = 0; i < 5; i++) {
@@ -773,13 +812,26 @@ vec3 ambient_here(vec2 at, vec3 position, vec3 normal, float far, int rays) {
     vec3 place = lights[n + 4u].xyz + camera_ray(vec2(p) + 0.5) * light.a;
     if (abs(dot(place - position, there)) > 0.06 + 0.01 * light.a) continue;
     float w = pow(max(dot(there, normal), 0.0), 4.0) * (i == 0 ? 1.0 : 0.05);
+    if (layer != 0) {
+      light = texelFetch(images[picture], ivec3(p, layer), 0);
+      if (light.a <= 0.0) continue;
+    }
     sum += light.rgb * w;
     facing += there * w;
     total += w;
     if (i == 0 && w > 0.5) break;
   }
-  if (total < 0.01) return ambient_on(position, normal, far, min(rays, 4));
+  if (total < 0.01) return false;
+  light_here = sum / total;
+  facing = normalize(facing);
+  return true;
+}
+// The light from around at the pixel drawn: the denoiser's, or by rays from here.
+vec3 ambient_here(vec2 at, vec3 position, vec3 normal, float far, int rays) {
+  if (lights[7].x <= 0.0) return ambient_on(position, normal, far, rays);
+  vec3 light, facing;
+  if (!denoised(at, position, normal, 0, light, facing)) return ambient_on(position, normal, far, min(rays, 4));
   // (Its normal is the shape's: what the pixel's own, from its bump map, changes.)
-  vec3 own = ambient_flat(normal), shape = ambient_flat(normalize(facing));
-  return sum / total * clamp(own / max(shape, vec3(1e-4)), vec3(0.5), vec3(2.0));
+  vec3 own = ambient_flat(normal), shape = ambient_flat(facing);
+  return light * clamp(own / max(shape, vec3(1e-4)), vec3(0.5), vec3(2.0));
 }

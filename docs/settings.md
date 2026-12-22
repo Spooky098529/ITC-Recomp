@@ -175,7 +175,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   nothing in races with it: `light_bloom`, `reflection_rate` and `shadow_resolution` (their
   values are kept). `car_reflections`, `hud_mirror` and `reflection_resolution` stay: the wing
   mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
-- **Ray tracing** (hidden with the other renderers): a "Denoiser" check box (`rt_denoise`),
+- **Ray tracing** (hidden with the other renderers): check boxes for the denoiser (`rt_denoise`) and the
+  cheaper light (`rt_cheap_bounce`, `rt_cheap_reflections`, off),
   a slider for each of the other `rt_` settings in `itc.toml`, and "Reset to defaults". They're listed in `launcher/settings.h`
   (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays

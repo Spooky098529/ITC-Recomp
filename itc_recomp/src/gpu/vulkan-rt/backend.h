@@ -127,7 +127,7 @@ class Backend final : public gpu::Backend {
   void SetRayConstants(const void* data, uint32_t bytes) override;
   bool PrepareDenoiser(Extent2D size, bool* kept) override;
   uint32_t DenoisedTexture() const override { return MaxTraceTextures() - 1; }
-  void Denoise() override;
+  void Denoise(bool reflections) override;
   std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;

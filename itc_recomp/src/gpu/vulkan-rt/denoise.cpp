@@ -1,5 +1,5 @@
-// The denoiser of the light from all around and the bounced light (docs/ray-tracing.md,
-// step 12): glsl/rt/denoise.comp's passes and their images. Before the frame's first pass.
+// The denoiser of the light from all around, the bounced light and the road's reflections
+// (docs/ray-tracing.md, steps 12 and 13): glsl/rt/denoise.comp's passes and their images. Before the frame's first pass.
 
 #include <iterator>
 
@@ -15,6 +15,7 @@ constexpr uint32_t kCell = 3;  // denoise.comp's
 }  // namespace
 
 struct Backend::Denoiser {
+  // (Two layers but for the first: the light's and the reflections'.)
   // The frame's and the last's, by turns: what the camera sees, the rays' light, the filtered
   // light, the brightness's moments.
   Image* pairs[4][2] = {};
@@ -58,7 +59,7 @@ bool Backend::MakeDenoiser() {
   alloc.descriptorSetCount = 2;
   alloc.pSetLayouts = set_layouts;
   const VkDescriptorSetLayout layouts[2] = {TraceSetLayout(), d.set_layout};
-  const VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT, 0, 4};
+  const VkPushConstantRange push{VK_SHADER_STAGE_COMPUTE_BIT, 0, 8};
   VkPipelineLayoutCreateInfo layout_info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
   layout_info.setLayoutCount = 2;
   layout_info.pSetLayouts = layouts;
@@ -117,15 +118,15 @@ bool Backend::SizeDenoiser(Extent2D size) {
     image = CreateImage(desc, nullptr);
     return image != nullptr;
   };
-  bool ok = make(d.result, Format::kR16G16B16A16Float, size.width, size.height, 2);
+  bool ok = make(d.result, Format::kR16G16B16A16Float, size.width, size.height, 3);
   for (uint32_t i = 0; i < 2; i++) {
     for (uint32_t k = 0; k < 4; k++) {
       ok = make(d.pairs[k][i], k ? Format::kR16G16B16A16Float : Format::kR32G32B32A32Uint,
-                size.width, size.height, 1) && ok;
+                size.width, size.height, k ? 2 : 1) && ok;
     }
     ok = make(d.change[i], Format::kR16G16B16A16Float, (size.width + kCell - 1) / kCell,
-              (size.height + kCell - 1) / kCell, 1) && ok;
-    ok = make(d.work[i], Format::kR16G16B16A16Float, size.width, size.height, 1) && ok;
+              (size.height + kCell - 1) / kCell, 2) && ok;
+    ok = make(d.work[i], Format::kR16G16B16A16Float, size.width, size.height, 2) && ok;
   }
   if (!ok) {
     return false;
@@ -185,7 +186,7 @@ bool Backend::PrepareDenoiser(Extent2D size, bool* kept) {
   return true;
 }
 
-void Backend::Denoise() {
+void Backend::Denoise(bool reflections) {
   Denoiser& d = *denoiser_;
   const VkCommandBuffer commands = this->commands();
   for (auto& pair : d.pairs) {
@@ -215,9 +216,13 @@ void Backend::Denoise() {
     vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, d.steps[step]);
     const uint32_t cell = step == 1 ? kCell : 1;
     for (int32_t turn = 0; turn < kTurns[step]; turn++) {
-      vk::vkCmdPushConstants(commands, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(turn), &turn);
-      vk::vkCmdDispatch(commands, (d.size.width + 8 * cell - 1) / (8 * cell),
-                        (d.size.height + 8 * cell - 1) / (8 * cell), 1);
+      // (The first step traces both signals' rays; each has layers of its own.)
+      for (int32_t signal = 0; signal < (reflections && step ? 2 : 1); signal++) {
+        const int32_t push[2] = {turn, signal};
+        vk::vkCmdPushConstants(commands, d.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(push), push);
+        vk::vkCmdDispatch(commands, (d.size.width + 8 * cell - 1) / (8 * cell),
+                          (d.size.height + 8 * cell - 1) / (8 * cell), 1);
+      }
       barrier();
     }
   }

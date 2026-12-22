@@ -148,15 +148,28 @@ struct SliderSpec {
   const char* tip;
 };
 inline constexpr char kDenoiserTip[] =
-    "Cleans up the sky's and the bounced light, so a ray or two a pixel do.";
+    "Cleans up the sky's light, the bounced light and the road's reflections, so a ray or two a "
+    "pixel do.";
+// The faster, less exact ways: off unless asked for.
+struct CheckSpec {
+  const char* key;
+  const char* label;
+  const char* tip;
+};
+inline constexpr CheckSpec kRayCheapChecks[] = {
+    {"rt_cheap_bounce", "Cheaper bounced light",
+     "One shadow ray for all the lamps where a bounce lands, instead of one for each."},
+    {"rt_cheap_reflections", "Cheaper light in road reflections",
+     "The same for what the road reflects, and without the light the signs throw on it."},
+};
 inline constexpr SliderSpec kRayCountSliders[] = {
-    {"rt_around_rays", "Sky and bounced light, road", 1, 0, 32, 1, "",
+    {"rt_around_rays", "Sky and bounced light, road", 1, 0, 64, 1, "",
      "Rays a pixel on the road and the buildings. 0: a flat light. Without the denoiser: 6 or more."},
-    {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 32, 1, "",
+    {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 64, 1, "",
      "Rays a pixel on the cars. 0: a flat light. Without the denoiser: 8 or more."},
-    {"rt_reflection_rays", "Road reflections", 6, 0, 32, 1, "",
-     "Rays a pixel. 0: only the lamps' and the cars' lights are reflected."},
-    {"rt_shadow_rays", "Soft shadows", 4, 1, 16, 1, "",
+    {"rt_reflection_rays", "Road reflections", 1, 0, 64, 1, "",
+     "Rays a pixel. 0: only the lamps' and the cars' lights are reflected. Without the denoiser: 6 or more."},
+    {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, "",
      "Rays a pixel for each lamp, near cars. 1: hard edges."},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",
      "Past it the cars reflect the game's own picture."},

@@ -146,7 +146,8 @@ class Backend {
   }
   virtual uint32_t DenoisedTexture() const { return 0; }  // its result's number in the textures
   // After SetTraceInstances, outside a pass, with RaysReady.
-  virtual void Denoise() {}
+  // (`reflections`: the road's too.)
+  virtual void Denoise(bool reflections) { (void)reflections; }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

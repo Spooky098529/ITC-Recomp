@@ -281,6 +281,12 @@ class Window : public QWidget {
     for (const SliderSpec& spec : kRayCountSliders) {
       AddSlider(form, spec);
     }
+    for (const CheckSpec& spec : kRayCheapChecks) {
+      QCheckBox* box = Check(spec.key, spec.label, false);
+      box->setToolTip(spec.tip);
+      form->addRow("", box);
+      slider_resets_.push_back([box] { box->setChecked(false); });
+    }
     layout->addWidget(rays);
     auto* light = new QGroupBox("Light");
     form = new QFormLayout(light);
