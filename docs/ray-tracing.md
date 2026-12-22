@@ -517,6 +517,13 @@ where the user saw it slowest.
   all the frame took 56.1 ms, but this change gained nothing measurable: which of them cost it isn't known.
 - **Where the rest of the bounced light's time goes** isn't known either: no bounces took 44.4 ms.
 
+**Tunnels** were measured with `--rt_cost_test --log_gpu_frame_time` (in races, one effect turned down
+or off at a time, 4 seconds each, logged as "rt cost test: ..."), at 1280x720 with FSR's quality
+setting, staying in one tunnel: everything 51 to 56 ms a frame; 5 lamps checked for shadows 30; no
+sky or bounce rays 33; no bounced light 37; one shadow ray a lamp 46; no road reflections 54; no signs
+54. So the lamps' shadow rays are most of it, and `--rt_lamp_limit` is the way to a faster tunnel (off
+by default; how it looks there at 5 or 10 hasn't been judged).
+
 ## Step 16: the cars reflect the scenery
 
 **`--rt_reflect_scenery`** (off; "Cars reflect scenery" in the launcher): the cars' paint and windows

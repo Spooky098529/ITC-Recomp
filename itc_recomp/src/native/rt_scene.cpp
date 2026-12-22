@@ -3,6 +3,7 @@
 #include "native/rt_scene.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <iterator>
@@ -58,6 +59,10 @@ ITC_FLAG_INT32(rt_lamp_brightness, 100, "ITC",
 ITC_FLAG_BOOL(rt_course_lamps, true, "ITC",
               "With --renderer=vulkan-rt: the street lamps light the course in a race, traced, in "
               "place of the light in its vertices' color (needs --rt_car_lights)");
+ITC_FLAG_BOOL(rt_cost_test, false, "ITC",
+              "Debugging, with --renderer=vulkan-rt: in races, turn one ray traced effect down or off "
+              "at a time, 4 seconds each, over and over, and log each change (with "
+              "--log_gpu_frame_time: what each costs where the player is)");
 ITC_FLAG_BOOL(rt_signs, true, "ITC",
               "With --rt_course_lamps: the course's signs and billboards shown as bright as their "
               "pictures are, and lighting the course and the cars, traced");
@@ -1267,7 +1272,40 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
   backend_.SetRayConstants(&constants, sizeof(constants));
 }
 
+// --rt_cost_test. (Each setting is read again every frame, so changing the flags is enough.)
+static void StepCostTest() {
+  using Clock = std::chrono::steady_clock;
+  static const struct Settings {
+    int32_t shadow_rays = ITC_FLAG(rt_shadow_rays), lamp_limit = ITC_FLAG(rt_lamp_limit),
+            bounces = ITC_FLAG(rt_bounces), around = ITC_FLAG(rt_around_rays),
+            car_around = ITC_FLAG(rt_car_around_rays), road = ITC_FLAG(rt_reflection_resolution);
+    bool signs = ITC_FLAG(rt_signs);
+  } set;
+  static const char* const kSteps[] = {"everything",      "1 shadow ray a lamp", "5 lamps checked",
+                                       "no bounced light", "no around rays",     "no road reflections",
+                                       "no signs"};
+  static const Clock::time_point start = Clock::now();
+  static int last = -1;
+  const int step = int(std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - start).count() / 4 %
+                       int64_t(std::size(kSteps)));
+  if (step == last) {
+    return;
+  }
+  last = step;
+  ITC_FLAG(rt_shadow_rays) = step == 1 ? 1 : set.shadow_rays;
+  ITC_FLAG(rt_lamp_limit) = step == 2 ? 5 : set.lamp_limit;
+  ITC_FLAG(rt_bounces) = step == 3 ? 0 : set.bounces;
+  ITC_FLAG(rt_around_rays) = step == 4 ? 0 : set.around;
+  ITC_FLAG(rt_car_around_rays) = step == 4 ? 0 : set.car_around;
+  ITC_FLAG(rt_reflection_resolution) = step == 5 ? 0 : set.road;
+  ITC_FLAG(rt_signs) = step == 6 ? false : set.signs;
+  ITC_LOG_INFO("rt cost test: {}", kSteps[step]);
+}
+
 void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
+  if (ITC_FLAG(rt_cost_test) && race_) [[unlikely]] {
+    StepCostTest();
+  }
   BeginBuild(packet);
   for (auto& [id, mesh] : meshes_) {
     if (mesh.wanted) {
