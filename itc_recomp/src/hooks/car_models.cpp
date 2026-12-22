@@ -320,12 +320,11 @@ uint32_t CarModelsVinylCompressAt(lifted::Regs& ctx, uint32_t width,
   std::optional<uint32_t> r3;
   // Resource::Release from its frame, with the original's return addresses.
   guest_call::InFrame(ctx, cm::kVinylCompressFrameBytes, 0x820ED1C0, [&](uint32_t) {
-    const cm::VinylCalls calls{TextureCompressionGuestCall(ctx),
-                               [&ctx](uint32_t surface, int which) {
-                                 ctx.r3.u64 = surface;
-                                 ctx.lr = which == 0 ? 0x820ED1C0 : 0x820ED1C8;
-                                 lifted::Enter(ctx, game::Resource::Release);
-                               }};
+    const cm::VinylCalls calls{[&ctx](uint32_t surface, int which) {
+      ctx.r3.u64 = surface;
+      ctx.lr = which == 0 ? 0x820ED1C0 : 0x820ED1C8;
+      lifted::Enter(ctx, game::Resource::Release);
+    }};
     r3 = cm::VinylCompress(width, height, header_in, data_in, stack, calls);
   });
   ctx.lr = lr;

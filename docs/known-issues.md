@@ -108,7 +108,9 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      car without decals sent all 4 MB. Since 2026-12-22 a blank sheet is 16x16
      (`MakeSheet`, `src/car_models/car_model.cpp`), as traffic's, and one with
      only a carbon bonnet is compressed once that's painted
-     (`CarModelsFileLoaded`, `src/hooks/car_models.cpp`). Not measured there yet.
+     (`CarModelsFileLoaded`, `src/hooks/car_models.cpp`). Compressing uses
+     stb_dxt (`src/car_models/sheet_compress.cpp`): 4 ms a sheet on the
+     development PC, not 98. Not measured there yet.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
@@ -213,12 +215,12 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
   `raster.cpp`), written step for step as the original's PPC code: every pixel
   reads four big-endian texels through guest addresses and rounds as the PPC
-  did; then the sheet is compressed (`Vinyl::Compress`). Plain C++ on host
-  pointers, checked to give the same image, should be much faster. Left for now:
-  in a 60 s drive on the XP test PC (2026-12-22) the 48 loads with ids 163 to 889
-  (decals, and wheel parts) took 39 ms together in their callbacks, 3 ms at
-  most, and on the loader thread, not the game's. Not measured: the garage and
-  cars covered in decals, where it could matter.
+  did. Plain C++ on host pointers, checked to give the same image, should be
+  much faster. Left for now: a sticker took 0.1 ms on the development PC
+  (2026-12-22). What was slow was compressing the sheet after the last decal:
+  those loads took 1.2 to 1.5 s on the XP test PC's loader thread, before
+  stb_dxt replaced the game's encoder. Not measured: painting in the garage and
+  on cars covered in decals.
 
 ## Rendering
 

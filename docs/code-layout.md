@@ -244,6 +244,9 @@ Defined in `.gitmodules` and built by `cmake/thirdparty.cmake` and
 | `FFmpeg` | Built with only what we need: the `xma2` decoder for sounds, and the movies' decoding. |
 | `xxHash` | `base::Hash64`. |
 
+`thirdparty/stb/stb_dxt.h` (v1.13, public domain or MIT) is a plain file, not a
+submodule: it compresses the cars' vinyl sheets (`src/car_models/sheet_compress.cpp`).
+
 After cloning, run `git submodule update --init`. SPIRV-Cross isn't a
 submodule: `tools/build_spirv_cross.sh` builds it when the HLSL shaders are
 regenerated ([shaders.md](shaders.md)).

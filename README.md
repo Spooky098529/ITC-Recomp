@@ -114,7 +114,7 @@ you saw, and attach the newest file from the `logs` folder.
 You need clang, lld, CMake (3.25 or newer), Ninja, Python 3 and the Vulkan
 SDK, and on Linux the development packages SDL needs (X11, Wayland, ALSA,
 PulseAudio, PipeWire). The third-party libraries (SDL, FFmpeg, xxHash, simde,
-Vulkan-Headers) are submodules in `itc_recomp/thirdparty/`.
+Vulkan-Headers) are submodules in `itc_recomp/thirdparty/`; stb_dxt is a file there.
 
 ```sh
 git clone --recursive https://github.com/Spooky098529/ITC-Recomp.git

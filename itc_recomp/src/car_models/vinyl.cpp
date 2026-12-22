@@ -4,13 +4,13 @@
 #include "car_models/vinyl.h"
 
 #include "base/log.h"
+#include "car_models/sheet_compress.h"
 #include "graphics/resources.h"
 #include "guest.h"
 #include "memory/heap.h"
 #include "models/xpr.h"
 #include "native/buffers.h"
 #include "schema/car_models.h"
-#include "texture_compression/compress_surface.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -119,25 +119,9 @@ std::optional<uint32_t> VinylCompress(uint32_t width, uint32_t height,
   const uint32_t sheet =
       graphics::GetSurfaceLevel(CarModelsAddressWord(header_in).value(), 0);  // r29
   graphics::LockSurfaceRect(sheet, f + 120, 0, 16);
-  for (uint32_t offset = 144; offset < 176; offset += 4) {
-    Store(f + offset, 0);
-  }
-  graphics::SurfaceDesc(made, f + 144);
-  for (uint32_t offset = 176; offset < 208; offset += 4) {
-    Store(f + offset, 0);
-  }
-  graphics::SurfaceDesc(sheet, f + 176);
-  // XGCompressSurface: its stack words, in the original's order.
-  Store(f + 100, 1);
-  Store(f + 92, 0);
-  Store(f + 84, kSheetFormat);
-  const texture_compression::CompressArguments arguments{
-      Load(f + 132),  Load(f + 128), Load(f + 168),
-      Load(f + 172),  kVinylFormat,        0,
-      Load(f + 124),  Load(f + 120),
-      double(guest::LoadFloat(kVinylAlphaReference))};
-  Require(texture_compression::CompressSurface(arguments, f, calls.compress).has_value(),
-          "XGCompressSurface");
+  // Ours: stb_dxt, not the game's XGCompressSurface (sheet_compress.h).
+  CompressSheet(guest::Pointer(Load(f + 124)), Load(f + 120), width, height,
+                guest::Pointer(Load(f + 132)), Load(f + 128));
   graphics::UnlockSurface(made);
   graphics::UnlockSurface(sheet);
   calls.release(made, 0);
