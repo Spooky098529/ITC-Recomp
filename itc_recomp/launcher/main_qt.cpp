@@ -294,6 +294,12 @@ class Window : public QWidget {
     for (const SliderSpec& spec : kRayLightSliders) {
       AddSlider(form, spec);
     }
+    for (const CheckSpec& spec : kRayLookChecks) {
+      QCheckBox* box = Check(spec.key, spec.label, false);
+      box->setToolTip(spec.tip);
+      form->addRow("", box);
+      slider_resets_.push_back([box] { box->setChecked(false); });
+    }
     layout->addWidget(light);
     auto* reset = new QPushButton("Reset to defaults");
     connect(reset, &QPushButton::clicked, this, [this] {

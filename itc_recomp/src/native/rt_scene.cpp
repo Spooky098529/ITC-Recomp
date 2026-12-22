@@ -25,6 +25,9 @@ ITC_FLAG_STRING(rt_debug, "", "ITC",
 ITC_FLAG_BOOL(rt_reflections, true, "ITC",
               "With --renderer=vulkan-rt: the cars' reflections traced (off: the game's picture of "
               "the surroundings, as the other renderers have it)");
+ITC_FLAG_BOOL(rt_reflect_scenery, false, "ITC",
+              "With --rt_reflections: the cars reflect the far buildings and the sky that are really "
+              "there too, not the game's picture past --rt_distance (the wing mirrors stay)");
 ITC_FLAG_INT32(rt_distance, 150, "ITC",
                "With --renderer=vulkan-rt: how far the reflections' rays go, in meters; past it "
                "the game's picture is reflected");
@@ -146,6 +149,9 @@ constexpr float kSignLeast = 0.5f, kSignMost = 600.0f;  // square meters: smalle
 // The grid of the lamps on the course (glsl/rt/scene.glsl's): squares a side, meters.
 constexpr int kLampSquares = 64;
 constexpr float kLampSquare = 32.0f;
+
+// --rt_reflect_scenery: far past the sky's dome, so nothing fades to the game's picture.
+constexpr float kSceneryReach = 100000.0f;
 
 constexpr uint8_t kCourseMask = 1;  // the instances' mask: the course, then 7 bits for the cars
 
@@ -1255,6 +1261,8 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
   }
   if (constants.distance > 0.0f && IsMirror(d)) {
     constants.mask |= 1u << 31;
+  } else if (constants.distance > 0.0f && ITC_FLAG(rt_reflect_scenery)) {
+    constants.distance = kSceneryReach;
   }
   backend_.SetRayConstants(&constants, sizeof(constants));
 }

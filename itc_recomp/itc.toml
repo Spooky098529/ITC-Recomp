@@ -199,6 +199,9 @@ rt_shadow_rays = 4
 # brightest first (1 to 30; 0: all). Fewer is faster, in tunnels most of all.
 rt_lamp_limit = 0
 rt_distance = 150
+# The cars' paint and windows reflect the real sky and far buildings, not the
+# game's own picture past rt_distance.
+rt_reflect_scenery = false
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false

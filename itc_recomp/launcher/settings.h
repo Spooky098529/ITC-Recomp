@@ -184,6 +184,11 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",
      "Past it the cars reflect the game's own picture."},
 };
+inline constexpr CheckSpec kRayLookChecks[] = {
+    {"rt_reflect_scenery", "Cars reflect scenery",
+     "The paint and the windows show the real sky and far buildings, not the game's own picture. "
+     "Car reflection distance then only counts for the wing mirrors."},
+};
 inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%", "0 also saves its rays."},
     {"rt_ambient", "Sky and city light", 100, 0, 300, 5, "%", ""},

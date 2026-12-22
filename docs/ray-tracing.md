@@ -370,7 +370,7 @@ lamps and signs, in place of the game's fixed picture of a street.
 
 **The sky** is in the rays' scene for it: one dome (`IsSky`: drawn without a depth test by a camera
 that turns but stays at 0), placed at the camera each frame. The cars' paint and the wing mirrors
-stop at `--rt_distance` and still use the game's pictures past it.
+stop at `--rt_distance` and still use the game's pictures past it (step 16 is the way around it).
 
 ## Step 9: the light from all around
 
@@ -517,6 +517,17 @@ where the user saw it slowest.
   all the frame took 56.1 ms, but this change gained nothing measurable: which of them cost it isn't known.
 - **Where the rest of the bounced light's time goes** isn't known either: no bounces took 44.4 ms.
 
+## Step 16: the cars reflect the scenery
+
+**`--rt_reflect_scenery`** (off; "Cars reflect scenery" in the launcher): the cars' paint and windows
+reflect the far buildings and the sky that are really there, where the game's picture of the
+surroundings took over past `--rt_distance`. It's only a longer reach for the cars' rays
+(`kSceneryReach`, past the sky's dome), so the shaders are the same. The wing mirrors keep
+`--rt_distance` and the rear-view camera's picture past it. Off by default: it makes the cars
+visibly shinier, and the user likes the look without it. Checked in one still frame of the
+attract race (0 validation errors): the skyline shows on the boot lid and the bumper, the sky in the
+rear window. Not timed, and not looked at in motion.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -604,6 +615,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| U (built) | The cars reflect the far scenery and the sky (a setting, off) | built |
 | T (built) | The bounced light's resolution, a limit on the lamps checked | built |
 | S (built) | The bounce count, the ambient shadows' strength, the road's reflections' resolution | built |
 | R (built) | The road's reflections through it; the cheaper light as settings | the user likes how it looks in motion |
