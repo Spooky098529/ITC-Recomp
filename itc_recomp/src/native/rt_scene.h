@@ -215,6 +215,7 @@ class RtScene {
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
   float corner_[2] = {};  // the grid's
   uint32_t signs_lit_ = 0, walls_lit_ = 0;
+  std::vector<uint32_t> sky_images_;  // the frame's, in textures_
   std::vector<std::vector<uint32_t>> lamp_squares_;  // the grid's: the lamps that reach each
   // A neon shape's strips (flat on the road under the car, one a tube).
   struct Strip {

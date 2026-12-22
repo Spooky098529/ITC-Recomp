@@ -331,7 +331,7 @@ source in it together. In a race this renderer skips it and lights the course it
 - **Shadows:** a ray a lamp against the course and the cars, four within 14 m of a car. The
   pass of step 3 then only adds the headlights and the neon: it darkens nothing.
 - **In reflections** and the wing mirrors the course is lit the same way.
-- **Dark now:** what's above the lamps with no sign near, as nothing else lights it yet.
+- **Above the lamps**, with no sign near, only step 9's light reaches.
   `--rt_baked_light` (percent, 0) keeps some of the vertices' light.
 - **The game's bloom** is off with this renderer (`--rt_bloom`): it was made for the baked
   light and washed the lit road out.
@@ -363,9 +363,20 @@ lamps and signs, in place of the game's fixed picture of a street.
 that turns but stays at 0), placed at the camera each frame. The cars' paint and the wing mirrors
 stop at `--rt_distance` and still use the game's pictures past it.
 
+## Step 9: the light from all around
+
+On the course only (`ambient_on`, `scene.glsl`; `--rt_ambient`, percent, 100); the cars keep the game's.
+
+- **Its color:** the average of the sky dome's four pictures from above, a little warm city
+  light (`kCityColor`, by eye) from the sides and below. `kAmbientStrength` (0.5) is by eye too.
+- **Kept out** by what's within 6 m: 12 fixed rays a pixel, no noise, so corners, the undersides of
+  bridges and the road under cars stay darker. None past 200 m, nor in reflections: a flat 0.7.
+- **Speed:** at 1280x720 the chase view checked ran at 19 to 24 fps with it, the TV view at 25 to 30.
+  Under 30 the game itself runs slow.
+
 ## Later steps
 
-- **The light from all around** (the sky, the city), so nothing is pure black.
+- **Speed:** many rays a pixel now (lamps, signs, this).
 - Glowing shapes for the lamps in reflections were dropped (the user's call): the lamps'
   highlights take their place.
 
@@ -446,6 +457,7 @@ Each step ends with a build, an attract race and a commit.
 | K (built) | The wing mirrors' glass traced | the user likes how they look |
 | L (built) | The street lamps light the course, its baked light skipped | the user likes how it looks |
 | M (built) | The signs as lights, the buildings' glass and the sky in the rays' scene | the user likes how it looks |
+| N (built) | The light from the sky and the city | the user likes how it looks |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

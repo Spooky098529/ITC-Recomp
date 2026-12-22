@@ -39,7 +39,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
 // corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
-// grid's first slot.)
+// grid's first slot. Slot 4: how bright the light from all around is. Slot 5: the sky's
+// four pictures' numbers, below 0 for none.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -400,6 +401,42 @@ vec3 signs_on(vec3 position, vec3 normal, float width) {
   return light;
 }
 
+// The light from all around on the course: the sky's, by its pictures' average, from
+// above, and a little of the city's from the sides and below.
+vec3 sky_color() {
+  vec3 color = vec3(0.0);
+  for (int i = 0; i < 4; i++) {
+    if (lights[5][i] < 0.0) return vec3(0.25);
+    for (int k = 0; k < 4; k++) {
+      vec2 at = vec2((k & 1) != 0 ? 0.75 : 0.25, (k & 2) != 0 ? 0.75 : 0.25);
+      color += textureLod(images[nonuniformEXT(uint(lights[5][i]))], vec3(at, 0.0), 16.0).rgb;
+    }
+  }
+  return color / 16.0;
+}
+const vec3 kCityColor = vec3(1.0, 0.82, 0.6) * 0.09;
+vec3 from_around(vec3 sky, vec3 direction) {
+  return mix(kCityColor, sky, smoothstep(-0.2, 0.6, direction.y)) * lights[4].x;
+}
+// With what's near keeping it out (12 rays spread by the cosine, the same for every
+// pixel: no noise); `far` 1: too far away for that to be seen, no rays.
+const int kAmbientRays = 12;
+const float kAmbientReach = 6.0;
+vec3 ambient_on(vec3 position, vec3 normal, float far) {
+  if (lights[4].x <= 0.0) return vec3(0.0);
+  vec3 sky = sky_color(), whole = from_around(sky, normal) * 0.7;
+  if (far >= 1.0) return whole;
+  vec3 side = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0.0, 1.0, 0.0))
+                                            : cross(normal, vec3(1.0, 0.0, 0.0)));
+  vec3 up = cross(normal, side), light = vec3(0.0);
+  for (int i = 0; i < kAmbientRays; i++) {
+    float r2 = (float(i) + 0.5) / float(kAmbientRays), turn = float(i) * 2.39996323;
+    vec3 ray = sqrt(r2) * (cos(turn) * side + sin(turn) * up) + sqrt(1.0 - r2) * normal;
+    if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) light += from_around(sky, ray);
+  }
+  return mix(light / float(kAmbientRays), whole, far);
+}
+
 // What the lighting projector (a picture of the cars' neon seen from above) adds
 // to the course (course_lit_projected.frag).
 vec3 glow(uint first, int number, vec3 position, vec3 normal) {
@@ -620,6 +657,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
     hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
+    hit.color += hit.surface * ambient_on(position, hit.normal, 1.0);
     return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;

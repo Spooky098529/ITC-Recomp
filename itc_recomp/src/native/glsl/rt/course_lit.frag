@@ -103,7 +103,9 @@ void main() {
     }
     shade = v_color.rgb * baked;
     if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? 4 : 1) +
-                                       signs_on(v_world + face * 0.02, normal, 0.0);
+                                       signs_on(v_world + face * 0.02, normal, 0.0) +
+                                       ambient_on(v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
+                                                  smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world)));
   }
   vec3 color = course_color(variant, s, shade);
 #ifdef ENV

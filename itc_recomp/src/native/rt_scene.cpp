@@ -63,6 +63,9 @@ ITC_FLAG_BOOL(rt_windows, false, "ITC",
               "little to see on the highway)");
 ITC_FLAG_INT32(rt_sign_brightness, 100, "ITC",
                "With --rt_signs: how bright their light is, in percent");
+ITC_FLAG_INT32(rt_ambient, 100, "ITC",
+               "With --rt_course_lamps: how bright the light from all around (the sky, the city) is "
+               "on the course, in percent");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
                "With --rt_course_lamps: how much of the light in the course's vertices' color is "
                "kept, in percent");
@@ -88,6 +91,8 @@ constexpr float kLampStrength = 172.0f;
 // And on the course, whose lamps add up (30 or so reach a place): by eye.
 constexpr float kCourseLampStrength = 0.5f * kLampStrength;
 
+// The light from all around at 100%, by the sky's own color: by eye.
+constexpr float kAmbientStrength = 0.5f;
 // A sign's light at 100%, over what its picture's brightness on screen would give: by eye.
 constexpr float kSignStrength = 4.0f;
 // A wall's windows: in sections this wide at most, the ones this near the camera; their
@@ -1403,6 +1408,9 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
     for (auto sign = signs.first; sign != signs.second; ++sign) {
       signs_.push_back({&*sign, uint32_t(geometries_.size() / sizeof(Geometry))});
     }
+    if (mesh.sky) {
+      sky_images_.push_back(g.textures[0]);
+    }
     const size_t at = geometries_.size();
     geometries_.resize(at + sizeof(g));
     std::memcpy(geometries_.data() + at, &g, sizeof(g));
@@ -1415,7 +1423,8 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   geometries_.clear();
   // The first slots: where the tubes, the cars' lights, the mirror and the course's lamps are, and
   // how much of the course's own light is kept.
-  lights_.assign(16, 0.0f);
+  lights_.assign(24, 0.0f);
+  sky_images_.clear();
   signs_.clear();
   light_slots_.clear();
   textures_.clear();
@@ -1463,6 +1472,10 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddLamps();
   AddCourseLamps();
   AddSigns();
+  lights_[16] = kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
+  for (size_t i = 0; i < 4; i++) {
+    lights_[20 + i] = i < sky_images_.size() ? float(sky_images_[i]) : -1.0f;
+  }
   const uint32_t tubes_first = uint32_t(lights_.size() / 4);
   const uint32_t tubes = AddNeon(resolve);
   lights_[0] = float(tubes_first);
