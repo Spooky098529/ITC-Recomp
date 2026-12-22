@@ -195,12 +195,16 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      a late one up to four times. Now a pass takes one step to 19.2 ms and two
      past it, however late ([delta-time.md](delta-time.md)). Counted here in attract races capped at
      60 fps: 30 steps in 30 render-only passes, 54-57 before. On the XP test PC,
-     one drive before and one after (88 and 98 s of racing, not the same route or
-     traffic, and reflections at half size only in the first): updates where the
-     simulation took 3 ms or more over usual 46, then 11; its worst 14, then 8 ms;
-     slow frames 80, then 21 a minute; 57.5, then 59.4 fps on average. The
-     second drive took 5,968 steps in 5,702 passes. What's left of the slow
-     frames: textures loading, and the scenery draws above (23 updates in both). Replays recorded
+     one drive before and one after (88 and 98 s of racing, traffic and route not
+     controlled, reflections at half size only in the first): updates where the
+     simulation took 3 ms or more over usual 46, then 11 (this count includes the
+     race's start); its worst 14, then 8 ms; slow frames 80, then 21 a minute;
+     57.5, then 59.4 fps on average. The second drive took 5,968 steps in 5,702
+     passes. The biggest hitches didn't get fewer: past the race's first seconds,
+     4, then 6 frames over 40 ms (60, then 61 ms at most). Most of those load
+     meshes (5-11 ms in the frame) and textures (up to 10 ms). Scenery draws made
+     again are as before (23 updates in both).
+     Replays recorded
      before can drift from their race where frames were over 1/60 s: their
      steps are worked out from each entry's delta.
 - **To look at: painting a car's decals is slow code.** Each car's decals are
