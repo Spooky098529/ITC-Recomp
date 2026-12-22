@@ -109,7 +109,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      pointers (`BlendPlain`; the old code where a range isn't plain memory or
      the outputs overlap what's read): a car's blends went from about 0.65 ms
      to 0.03 in the 32-bit build here, 180 blends compared in a race with the
-     same bytes. On the XP PC (one drive before, one after): 0.3 ms or less a
+     same bytes. On the XP PC (one drive before, one after): at most 0.5 ms a
      pass, and `CarScene::Draw`'s own time in updates with a new car went from
      10.2 to 4.5 ms (5.5 with the parts timed apart since). The updates with a
      new car weren't shorter as a whole (24.5 and 23.9 ms): other parts were
