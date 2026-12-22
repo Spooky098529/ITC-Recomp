@@ -722,6 +722,10 @@ void Backend::ForgetState() {
     SetState(D3DRS_SRGBWRITEENABLE, FALSE);
     SetState(D3DRS_SEPARATEALPHABLENDENABLE,
              (caps_.PrimitiveMiscCaps & D3DPMISCCAPS_SEPARATEALPHABLEND) ? TRUE : FALSE);
+    for (uint32_t stage = 0; stage < 4; stage++) {
+      projected_[stage] = true;
+      SetProjected(stage, false);
+    }
     // The constants zeroed, on the device and in the shadows, so uploads
     // can be compared with the shadows (UploadConstants).
     std::memset(vertex_constants_, 0, sizeof(vertex_constants_));
@@ -1493,6 +1497,10 @@ void Backend::DestroyImage(Image* image) {
     color_image_ = color_image_ == o ? nullptr : color_image_;
     depth_image_ = depth_image_ == o ? nullptr : depth_image_;
   }
+  if (o == beam_mask_) {
+    beam_mask_ = nullptr;
+    beams_[1].Reset();
+  }
   if (o->shared) {
     LeaveShared(*o->shared);
   }
@@ -1966,6 +1974,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.name = found->name;
   std::copy(std::begin(found->stages), std::end(found->stages), std::begin(o.stages));
   o.alpha_test_slot = found->alpha_test_slot;
+  o.factors_as_one = found->factors_as_one;
   const DWORD* words = reinterpret_cast<const DWORD*>(found->tokens);
   HRESULT hr = S_OK;
   if (vertex) {
@@ -2227,6 +2236,14 @@ void Backend::UploadConstants(const ShaderObject* shader, int slot, const uint8_
       UploadRange(shader->stage, r.base, r.count, data + r.first * 16, bytes - r.first * 16);
     }
   }
+  if (shader->factors_as_one && slot == 3 && bytes >= 6 * 16) {
+    float factors[2];  // draws/course.h's kModTexAlpha
+    std::memcpy(factors, data + 5 * 16, sizeof(factors));
+    if (factors[0] != 1.0f || factors[1] != 1.0f) {
+      WarnOnce(std::format("{}: textures' factors {} and {} taken as 1", shader->name, factors[0],
+                           factors[1]));
+    }
+  }
   // The alpha test, a render state here (FlushDraw).
   if (shader->alpha_test_slot >= 0 && slot == 3 &&
       bytes >= uint32_t(shader->alpha_test_slot + 1) * 16) {
@@ -2349,6 +2366,9 @@ void Backend::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pix
       continue;
     }
     UploadConstants(p.vertex, i, o->bytes.data(), uint32_t(o->bytes.size()));
+    if (i == 2 && o->bytes.size() >= 74 * 16 && p.pixel && p.pixel->UsesBeam()) {
+      ReadBeam(reinterpret_cast<const float(*)[4]>(o->bytes.data()));
+    }
     UploadConstants(p.pixel, i, o->bytes.data(), uint32_t(o->bytes.size()));
   }
   stage_sets_[0] = reinterpret_cast<const TextureSetObject*>(vertex);
@@ -2538,6 +2558,133 @@ void Backend::BindIndexBuffer(Buffer* buffer, uint64_t offset, bool index_32bit)
 
 // The pixel stage's textures: each view's image (its swizzled copy) on the
 // stage of its binding, with its sampler's states.
+// The headlights' shape, from the light block (draws/course.h's lights: light 0's
+// falloff, cone and projection). The textures made for another are dropped.
+void Backend::ReadBeam(const float (*lights)[4]) {
+  BeamShape shape;
+  std::copy_n(lights[11], 3, shape.falloff);
+  shape.cone[0] = lights[27][1];
+  shape.cone[1] = lights[27][2];
+  // The projection's columns: x and y are the view's axes over the half extents.
+  for (int i = 0; i < 2; i++) {
+    const float length = std::hypot(lights[70][i], lights[71][i], lights[72][i]);
+    if (!(length > 0.0f)) {
+      return;  // no projection: the vertex shader's w is 0, and no light
+    }
+    // Rounded: the axes' lengths differ in the last digits from frame to frame.
+    shape.half_extent[i] = std::round(1000.0f / length) / 1000.0f;
+  }
+  if (shape != beam_shape_) {
+    beam_shape_ = shape;
+    beams_[0].Reset();
+    beams_[1].Reset();
+    reach_.Reset();
+    textures_dirty_ = true;
+  }
+}
+
+ComPtr<IDirect3DTexture9> Backend::MakeTexture(uint32_t width, uint32_t height,
+                                               const std::vector<uint32_t>& texels) {
+  ComPtr<IDirect3DTexture9> made;
+  D3DLOCKED_RECT to{};
+  if (FAILED(device_->CreateTexture(width, height, 1, 0, D3DFMT_X8R8G8B8, D3DPOOL_MANAGED, &made,
+                                    nullptr)) ||
+      FAILED(made->LockRect(0, &to, nullptr, 0))) {
+    WarnOnce("the headlights' textures couldn't be made: none on the course");
+    return nullptr;
+  }
+  for (uint32_t y = 0; y < height; y++) {
+    std::memcpy(static_cast<uint8_t*>(to.pBits) + size_t(y) * to.Pitch, &texels[size_t(y) * width],
+                width * 4);
+  }
+  made->UnlockRect(0);
+  return made;
+}
+
+namespace {
+uint32_t Gray(float value) {
+  return uint32_t(std::lround(std::clamp(value, 0.0f, 1.0f) * 255.0f)) * 0x010101u;
+}
+}  // namespace
+
+// The beam (dx9_ff_shaders/course.hlsl): sqrt(mask * cone * c) over the
+// projection. Its edge is black, for what is past it (the sampler clamps).
+void Backend::MakeBeam(int which, const ViewObject* mask) {
+  const ImageObject* image = mask ? mask->image : nullptr;
+  if (beams_[which] && (which == 0 || image == beam_mask_)) {
+    return;
+  }
+  constexpr uint32_t kSize = 256;
+  D3DLOCKED_RECT from{};
+  const bool read = image && image->texture && image->format == D3DFMT_A8R8G8B8 &&
+                    !image->target &&
+                    SUCCEEDED(image->texture->LockRect(0, &from, nullptr, D3DLOCK_READONLY));
+  if (which == 1 && !read) {
+    WarnOnce("the headlights' mask can't be read: the cone alone");
+  }
+  // The byte of the mask's x: the view's first component.
+  static constexpr int kByte[4] = {2, 1, 0, 3};
+  const int component = mask ? int(mask->desc.swizzle[0]) : 0;
+  const int byte = component < 4 ? kByte[component] : 2;
+  std::vector<uint32_t> texels(kSize * kSize);
+  for (uint32_t y = 1; y + 1 < kSize; y++) {
+    for (uint32_t x = 1; x + 1 < kSize; x++) {
+      const float u = (float(x) + 0.5f) / kSize, v = (float(y) + 0.5f) / kSize;
+      const float c = 1.0f / std::hypot(1.0f, (2.0f * u - 1.0f) * beam_shape_.half_extent[0],
+                                        (1.0f - 2.0f * v) * beam_shape_.half_extent[1]);
+      float light = std::clamp((c - beam_shape_.cone[0]) * beam_shape_.cone[1], 0.0f, 1.0f) * c;
+      if (read) {
+        const uint32_t row = uint32_t(v * float(image->desc.height));
+        const uint32_t column = uint32_t(u * float(image->desc.width));
+        light *= static_cast<const uint8_t*>(from.pBits)[row * from.Pitch + column * 4 + byte] /
+                 255.0f;
+      }
+      texels[y * kSize + x] = Gray(std::sqrt(light));
+    }
+  }
+  if (read) {
+    image->texture->UnlockRect(0);
+  }
+  beams_[which] = MakeTexture(kSize, kSize, texels);
+  if (which == 1) {
+    beam_mask_ = image;
+  }
+}
+
+// The reach: sqrt(h / w / 1.6 * falloff), w to 150 units across, h / (h + 4)
+// down. Black behind the light (w = 0) and at its far end.
+void Backend::MakeReach() {
+  if (reach_) {
+    return;
+  }
+  constexpr uint32_t kWidth = 512, kHeight = 64;
+  std::vector<uint32_t> texels(kWidth * kHeight);
+  for (uint32_t y = 0; y < kHeight; y++) {
+    const float v = (float(y) + 0.5f) / kHeight;
+    const float h = std::max(4.0f * v / (1.0f - v) - 4.0f * 0.5f / kHeight, 0.0f);
+    for (uint32_t x = 1; x < kWidth; x++) {
+      const float u = (float(x) + 0.5f) / kWidth, w = u * 150.0f;
+      const float* f = beam_shape_.falloff;
+      const float fade = std::clamp((1.0f - u) * 5.0f, 0.0f, 1.0f);
+      const float light =
+          std::min(h / w / 1.6f, 1.0f) / std::max(f[0] * w * w + f[1] * w + f[2], 1e-3f) * fade;
+      texels[y * kWidth + x] = Gray(std::sqrt(light));
+    }
+  }
+  reach_ = MakeTexture(kWidth, kHeight, texels);
+}
+
+// A stage's texture coordinates divided by their w (ps_1_1 has no
+// instruction for it).
+void Backend::SetProjected(uint32_t stage, bool projected) {
+  if (projected_[stage] != projected) {
+    projected_[stage] = projected;
+    device_->SetTextureStageState(
+        stage, D3DTSS_TEXTURETRANSFORMFLAGS,
+        projected ? DWORD(D3DTTFF_COUNT4) | D3DTTFF_PROJECTED : DWORD(D3DTTFF_DISABLE));
+  }
+}
+
 void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
                               const ShaderObject* shader) {
   if (vertex_stage) {
@@ -2551,6 +2698,18 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
   for (uint32_t stage = 0; stage < 4; stage++) {
     IDirect3DBaseTexture9* texture = nullptr;
     const uint32_t i = shader && shader->stages[stage] >= 0 ? shader->stages[stage] : ~0u;
+    SetProjected(stage, i == kBeam || i == kBeamMasked);
+    if (i >= kBeam && i <= kReach) {
+      if (i == kReach) {
+        MakeReach();
+        texture = reach_.Get();
+      } else {
+        MakeBeam(i - kBeam, i == kBeamMasked && count ? set->views[count - 1] : nullptr);
+        texture = beams_[i - kBeam].Get();
+      }
+      SetOwnSampler(stage, texture, true);
+      continue;
+    }
     if (i < count && set->views[i]) {
       ImageObject* image = set->views[i]->Bound();
       // An image drawn into now isn't sampled (undefined in D3D9).
@@ -3219,6 +3378,9 @@ void Backend::BeginOwnPass(IDirect3DSurface9* target, const Rect& area,
     bound_declaration_ = fullscreen_declaration_.Get();
   }
   SetState(D3DRS_ALPHATESTENABLE, FALSE);
+  for (uint32_t stage = 0; stage < 4; stage++) {
+    SetProjected(stage, false);
+  }
   SetStream(0, fullscreen_corners_.Get(), 0, 8);
   static constexpr float kWhole[4] = {0.0f, 0.0f, 1.0f, 1.0f};
   float own[8] = {-1.0f / float(std::max(area.width, 1u)), 1.0f / float(std::max(area.height, 1u))};

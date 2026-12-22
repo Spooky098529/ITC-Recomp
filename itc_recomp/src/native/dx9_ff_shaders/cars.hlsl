@@ -68,7 +68,7 @@ Output main(Input v) {
 #endif
 #endif
 #ifdef HAS_PntLightPos
-  diffuse += spot_lights(world, normal, b0_8, b0_16, b0_24, b0_32, b0_47);
+  diffuse += spot_lights(world, normal, b0_8, b0_16, b0_24, b0_32, b0_47, 0);
 #endif
   color.rgb *= (b0_40[0].rgb + b3_0[3].rgb + diffuse * b3_0[3].w) * 0.5;
 #endif

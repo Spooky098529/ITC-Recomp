@@ -13,13 +13,15 @@ float4 fixed_position(float4 clip) {
 
 float4x4 rows(float4 a, float4 b, float4 c, float4 d) { return float4x4(a, b, c, d); }
 
-// The four spot lights' light on a point, a component each worked out at once.
+// The light of spot lights 1-3 on a point (0, the player's headlights, is the
+// course's beam: course.hlsl); the cars take all four, from `first` 0.
 // A light is full inside its cone's cosine x and fades by (cosine - y) z
 // outside; it falls off by 1 / (a d^2 + b d + c).
 float3 spot_lights(float3 world, float3 normal, float4 position[4], float4 falloff[4],
-                   float4 direction[4], float4 cone[4], float4 color[4]) {
+                   float4 direction[4], float4 cone[4], float4 color[4],
+                   uniform int first) {
   float3 sum = 0;
-  for (int i = 0; i < 4; i++) {
+  for (int i = first; i < 4; i++) {
     float3 to_light = position[i].xyz - world;
     float distance2 = dot(to_light, to_light);
     float inverse = rsqrt(distance2);

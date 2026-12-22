@@ -11,12 +11,14 @@
 
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <iterator>
 #include <list>
 #include <map>
 #include <memory>
@@ -103,6 +105,11 @@ struct ImageObject {
   bool drawn = false;  // --log_slow_frames: a draw bound it
 };
 
+// ShaderObject::stages' values for the backend's own textures
+// (tools/ff_shaders.py's): the headlights' beam, with the game's mask (the draw's
+// last texture), and its reach.
+enum OwnStage : int8_t { kBeam = 0x40, kBeamMasked = 0x41, kReach = 0x42 };
+
 struct ViewObject {
   ImageObject* image = nullptr;
   ViewDesc desc;
@@ -148,6 +155,10 @@ struct ShaderObject {
   std::vector<ConstantRange> constants;
   int8_t stages[4] = {-1, -1, -1, -1};  // the texture binding each stage reads
   int8_t alpha_test_slot = -1;          // of block 3
+  bool factors_as_one = false;          // ff_bytecode.h's
+  bool UsesBeam() const {
+    return std::any_of(std::begin(stages), std::end(stages), [](int8_t s) { return s >= kBeam; });
+  }
   uint32_t textures = 0, samplers = 0;
   bool drawn = false;  // CountDraw's: a draw used it
   const char* name = nullptr;  // for logs
@@ -382,6 +393,12 @@ class Backend final : public gpu::Backend {
   bool FlushDraw();
   void ApplyTextureSet(const TextureSetObject* set, bool vertex_stage, const ShaderObject* shader);
   void UploadConstants(const ShaderObject* shader, int slot, const uint8_t* data, uint32_t bytes);
+  void ReadBeam(const float (*lights)[4]);
+  void MakeBeam(int which, const ViewObject* mask);
+  void MakeReach();
+  ComPtr<IDirect3DTexture9> MakeTexture(uint32_t width, uint32_t height,
+                                        const std::vector<uint32_t>& texels);
+  void SetProjected(uint32_t stage, bool projected);
   void UploadRange(ShaderStage stage, uint32_t base, uint32_t registers, const uint8_t* data,
                    uint32_t bytes);
   IDirect3DVertexBuffer9* Expanded(BufferObject& b, uint32_t offset, uint32_t stride,
@@ -527,6 +544,20 @@ class Backend final : public gpu::Backend {
   // The bound material's alpha test (gpu::CompareOp, 7: none).
   uint32_t alpha_function_ = 7;
   float alpha_reference_ = 0.0f;
+
+  // The player's headlights on the course (dx9_ff_shaders/course.hlsl): the
+  // beam without and with the game's mask, and its reach. Made again when the
+  // light's shape, or the mask, isn't what they were made for.
+  struct BeamShape {
+    float falloff[3];
+    float cone[2];          // the cosine it ends at, 1 / (its width in cosines)
+    float half_extent[2];   // the projection's, at distance 1
+    bool operator==(const BeamShape&) const = default;
+  };
+  BeamShape beam_shape_{};
+  ComPtr<IDirect3DTexture9> beams_[2], reach_;
+  const ImageObject* beam_mask_ = nullptr;
+  bool projected_[4] = {};
 
   // The backend's own.
   ComPtr<IDirect3DVertexShader9> fullscreen_vertex_;

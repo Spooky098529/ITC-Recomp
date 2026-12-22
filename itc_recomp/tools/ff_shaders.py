@@ -30,6 +30,9 @@ EXE_SOURCE = os.path.join(ITC, "tools", "ff_shader_compiler", "ff_shader_compile
 DLL = os.path.join(TOOLS, "d3dx9_31.dll")
 sys.path.insert(0, os.path.join(NATIVE, "glsl", "scene", "systems"))
 
+# Stages that read the backend's own textures (gpu/dx9_ff/backend.h's the same).
+BEAM, BEAM_MASKED, REACH = 0x40, 0x41, 0x42
+
 shaders = {}  # (profile, file, defines) -> name
 info = {}     # name -> (stages, alpha test slot)
 tables = {}   # table -> [(key, vertex, pixel)]
@@ -70,11 +73,25 @@ def course():
         # The lit kinds have no vertex alpha bit and don't weigh the detail by it.
         lights = (lit or "POINT_LIGHTS" in on) and "HAS_COLOR" in on
         common = on - {"ENV_CUBE", "POINT_LIGHTS"}
-        vertex = (common & {"TWO_TEXTURES", "VERTEX_ALPHA", "HAS_COLOR"}) | (
-            {"LIT"} if lights else set())
         two = "TWO_TEXTURES" in on
+        stages = [0, 1] if two else [0]
+        light = set()
+        if lights:
+            # The beam's two textures after the material's; with the headlights'
+            # mask in the kinds that bind it (their last texture).
+            n = len(stages)
+            light = {"LIT", "BEAM_UV TEXCOORD%d" % n, "REACH_UV TEXCOORD%d" % (n + 1)}
+            stages += [BEAM_MASKED if lit else BEAM, REACH]
+        vertex = (common & {"TWO_TEXTURES", "VERTEX_ALPHA", "HAS_COLOR"}) | light
+        pixel = (common - {"HAS_COLOR"}) | light
+        if lights:
+            pixel |= {"BEAM_SAMPLER s%d" % n, "REACH_SAMPLER s%d" % (n + 1)}
+            if {"SHADE_DETAIL", "SHADE_RESULT"} <= on:
+                pixel.add("NO_FACTORS")  # else past eight instructions
+            elif {"DETAIL_BLEND", "SHADE_DETAIL"} <= on:
+                pixel.add("NO_BASE_FACTOR")
         add("Course", key, shader(False, "course", vertex),
-            shader(True, "course", common - {"HAS_COLOR"}, [0, 1] if two else [0], 7))
+            shader(True, "course", pixel, stages, 7))
 
 
 def cars():
@@ -229,6 +246,7 @@ def main():
              "  uint32_t token_count;",
              "  int8_t stages[4];  // the draw's texture binding each D3D stage reads; -1 none",
              "  int8_t alpha_test_slot;  // of the material block (3); -1 none",
+             "  bool factors_as_one;     // the course's texture factors not applied",
              "};",
              "// A program's two shaders, by its variant (the course's: kind << 16 | variant).",
              "struct Program {", "  uint32_t key;", "  const char* vertex;", "  const char* pixel;",
@@ -242,9 +260,10 @@ def main():
     for key, name in shaders.items():
         stages, alpha = info[name]
         stages = (stages + [-1] * 4)[:4]
-        lines.append('    {"%s", %s, k_%s, %d, {%s}, %d},' %
+        lines.append('    {"%s", %s, k_%s, %d, {%s}, %d, %s},' %
                      (name, "true" if key[0][0] == "p" else "false", name, len(code[name]),
-                      ", ".join(map(str, stages)), alpha))
+                      ", ".join(map(str, stages)), alpha,
+                      "true" if {"NO_FACTORS", "NO_BASE_FACTOR"} & set(key[2]) else "false"))
     lines.append("};")
     for table, programs in tables.items():
         lines += ["", "inline constexpr Program k%s[] = {" % table]
