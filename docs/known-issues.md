@@ -91,11 +91,9 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   `--asset_cache` ([asset-cache.md](asset-cache.md), off by default) also
   spares it the unpacking.
   On the XP test PC (D3D9, 2026-12-22) races still hitch with the cache in
-  use: frames of 45-180 ms right after an area loads, the texture copies 2-5
-  ms of them. Since then the D3D9 shaders' constants no longer come from
-  regexes and new meshes are copied fewer times; `--log_slow_frames` now
-  times meshes and, on D3D9, buffers, shaders and the draw calls (the driver's
-  put-off work), to find the rest.
+  use: the driver puts off about 0.5 ms of work for each texture made, then
+  blocks a later call for all of them, 20-30 ms when an area brings 40-60
+  ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
 

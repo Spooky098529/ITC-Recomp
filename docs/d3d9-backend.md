@@ -460,8 +460,7 @@ shared by the programs using the same HLSL, and all are made at start with
 
 The hitches left were pieces of the course drawn in the frame they had loaded:
 up to 50 textures made in it (about 0.2 ms each) and first drawn with (about
-0.65 ms each, by a fit over the log's frames; probably the driver sending the
-managed texture), their meshes made, and an old piece's textures destroyed (up
+0.65 ms each, by a first fit over the log's frames; what it is, below), their meshes made, and an old piece's textures destroyed (up
 to 18 ms). With `--throttle_streaming` ("Throttle Streaming", off by default, Direct3D 9 only,
 `src/native/stream_ahead.h`) a piece that loads while the course is on screen
 is drawn once its meshes are made and its textures sent (`Scenery::Update`
@@ -481,8 +480,42 @@ On the XP test PC the first of these builds took frames over 40 ms from 39 to
 
 The throttling spreads the work more than it removes it: on that PC, whose
 normal frames are near 16.7 ms already, the long hitches became runs of
-slightly late frames. What the extra time in the lists' draws is (about 20 ms
-of a 66 ms frame) isn't known yet; `--log_slow_frames` now times each step of
-them, the steps over half a millisecond ("stalls"), and the draws with a new
-texture or mesh apart from the rest ("steps:" at the end of its lines; the
-frame meshes count as new ones every frame).
+slightly late frames.
+
+**The source of the hitch** (XP test PC, 2026-12-22, `--throttle_streaming`
+off): the driver's put-off work for each new texture. The time in the lists'
+draws that nothing explained (about 20 ms of a 66 ms frame) is a few single
+D3D9 calls a frame that block for up to 27 ms, while the frame's other 1,500
+draws take their usual time. Which call blocks varies (a draw, constants, a
+render state): whichever comes when the driver does the work.
+
+- The blocked time follows the textures *made* in the frame: about 0.47 ms
+  each (R2 0.90 over 98 frames), on top of about 0.2 ms in `CreateTexture`. A
+  piece of the course brings 40-60, so 20-30 ms. It follows their MB less
+  well (R2 0.65), and comes also in frames that draw with none of them yet.
+- It isn't the loader thread (R2 0.01), the buffers made (R2 0.03), our own
+  code around the calls, or the log (1-3 lines from the render thread in most
+  such frames).
+- The asset cache can't help: it readies the files' data, and the D3D9 objects
+  are made again each run. Nor can another thread: D3D9's multithreaded flag
+  is one lock around every call.
+
+Not known yet: whether making a texture costs that or filling it, so whether
+reusing textures (a set made at load) would avoid it.
+`tools/d3d9_texture_test.cpp` times both.
+
+`--log_slow_frames` times each step of the lists' draws, the steps over about
+half a millisecond ("stalls"), and the draws with a new texture or mesh apart
+from the rest ("steps:" at the end of its lines; the frame meshes count as new
+ones every frame).
+
+The texture test, built from `itc_recomp/` (it loads on XP; results in
+`texture_test.txt` beside it):
+
+```sh
+clang++ --target=i686-pc-windows-msvc -march=prescott -mfpmath=sse \
+  -DITC_WIN_X86=1 -Isrc -Xmicrosoft-windows-sys-root "$PWD/out/xwin-sdk-x86" \
+  -O2 -std=gnu++23 -fms-runtime-lib=static -D_CRT_SECURE_NO_WARNINGS \
+  tools/d3d9_texture_test.cpp src/base/xp_imports_win.cpp -o out/texture_test.exe \
+  -fuse-ld=lld -Xlinker /SUBSYSTEM:WINDOWS,5.01 -ld3d9 -luser32 -lwinmm -lgdi32 -ladvapi32
+```
