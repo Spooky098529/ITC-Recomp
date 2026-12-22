@@ -309,11 +309,38 @@ every car, traffic too, lights the course and the other cars, with traced shadow
 - **Checked** in still frames of an attract race in view 1 (`--attract_view=1`), 2026-12-22.
   Not checked: another car in the glass, the left mirror, motion.
 
+## Step 7: the street lamps on the course
+
+The course's light is in its vertices' color, an attribute beside its textures, every
+source in it together. In a race this renderer skips it and lights the course itself
+(`--rt_course_lamps`, on; needs `--rt_car_lights`, as the game's headlights go too).
+
+- **Shaders:** `course_lit.vert` and `course_lit.frag`, one for every kind of course
+  material (`generated_rt_course_lit.h`: 8 sets of textures, each with and without an alpha
+  test), in place of the game-shaped ones in the main view (`RtScene::RayCourse`). The
+  vertex color's alpha still counts. A material that reads no vertex color is drawn as before.
+- **Left as they were:** the sky and anything else not drawn with the camera's pass block,
+  light blended over the course, the minimap, and the other passes (the rear-view camera's
+  picture and the paint's reflection map still have the baked light).
+- **Lamps:** all the light files' (7,348 on the loaded course, one a place), the ones
+  near the camera in a grid of 64 x 64 squares of 32 m (`AddCourseLamps`, `lamps_on`), so a
+  pixel looks only at those within 150 m: 385 in the grid in the race checked. Without the grid it ran at 13-15 fps.
+- **How bright:** half of what they are on the cars (`kCourseLampStrength`, by eye), as 30 or
+  so add up. `--rt_lamp_brightness` is both's.
+- **Shadows:** a ray a lamp against the course and the cars, four within 14 m of a car. The
+  pass of step 3 then only adds the headlights and the neon: it darkens nothing.
+- **In reflections** and the wing mirrors the course is lit the same way.
+- **Dark now:** signs, billboards and what's above the lamps, as nothing else lights them yet.
+  `--rt_baked_light` (percent, 0) keeps some of the vertices' light.
+- **The game's bloom** is off with this renderer (`--rt_bloom`): it was made for the baked
+  light and washed the lit road out.
+
 ## Later steps
 
-- **Lighting the course by the lamps alone** would need them taken out of its baked
-  light; not known to be possible. Glowing shapes for the lamps in reflections were
-  dropped (the user's call): the lamps' highlights take their place.
+- **Signs and lit boards as lights:** found by their bright vertex color, kept bright, and
+  made lights for the cars and the course. Then the light from all around (the sky, the city).
+- Glowing shapes for the lamps in reflections were dropped (the user's call): the lamps'
+  highlights take their place.
 
 4. **Reflections on the road** and the course's own `ENV_CUBE` materials. The
    road isn't shiny in the game, so this changes its look: the user's call.
@@ -390,6 +417,7 @@ Each step ends with a build, an attract race and a commit.
 | J (done) | The neon as a traced light | it lights the road and the car |
 | I (done) | The cars' headlights, tail and brake lights traced | they light the road and the other cars |
 | K (built) | The wing mirrors' glass traced | the user likes how they look |
+| L (built) | The street lamps light the course, its baked light skipped | the user likes how it looks |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

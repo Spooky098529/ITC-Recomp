@@ -356,6 +356,10 @@ void CloseChunk();
 // dropped.
 void AddPlace(const Place& place);
 void ClearPlaces();
+// Whether the game's glow around lights is drawn at all (off with rays: vulkan-rt's
+// --rt_bloom); --light_bloom is the player's own switch.
+void SetWantBloom(bool want);
+bool WantBloom();
 // The cars' lights (car_scene_draw/car_lights.cpp), for a renderer that asked:
 // BeginCarLights drops the frame's so far.
 void SetWantCarLights(bool want);  // any thread

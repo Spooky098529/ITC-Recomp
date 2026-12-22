@@ -14,6 +14,7 @@
 #include "draws/course.h"
 #include "draws/sprites/sprites.h"
 #include "native/generated_rt_car_lit_frag.h"
+#include "native/generated_rt_course_lit.h"
 
 ITC_FLAG_STRING(rt_debug, "", "ITC",
                 "With --renderer=vulkan-rt, a debugging aid: what each pixel's camera ray hits in "
@@ -34,6 +35,9 @@ ITC_FLAG_BOOL(rt_lamps, true, "ITC",
 ITC_FLAG_BOOL(rt_lamp_shadows, true, "ITC",
               "With --renderer=vulkan-rt: the cars' shadows on the course cast by the street lamps, "
               "traced, in place of the game's ground shadows");
+ITC_FLAG_BOOL(rt_bloom, false, "ITC",
+              "With --renderer=vulkan-rt: the game's glow around lights (it was made for the baked "
+              "light; needs --light_bloom too)");
 ITC_FLAG_BOOL(rt_neon, true, "ITC",
               "With --renderer=vulkan-rt: the cars' neons are lights, traced, in place of the "
               "picture of them the game projects on the road");
@@ -47,7 +51,13 @@ ITC_FLAG_INT32(rt_brake_light_brightness, 100, "ITC",
 ITC_FLAG_INT32(rt_neon_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the neons are, in percent");
 ITC_FLAG_INT32(rt_lamp_brightness, 100, "ITC",
-               "With --renderer=vulkan-rt: how bright the street lamps are on the cars, in percent");
+               "With --renderer=vulkan-rt: how bright the street lamps are, in percent");
+ITC_FLAG_BOOL(rt_course_lamps, true, "ITC",
+              "With --renderer=vulkan-rt: the street lamps light the course in a race, traced, in "
+              "place of the light in its vertices' color (needs --rt_car_lights)");
+ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
+               "With --rt_course_lamps: how much of the light in the course's vertices' color is "
+               "kept, in percent");
 
 namespace native {
 
@@ -67,6 +77,12 @@ constexpr float kLampMerge = 4.0f;
 // At 100%, a lamp straight above from about 12.5 m (they hang 13 m up) lights as
 // much as its color.
 constexpr float kLampStrength = 172.0f;
+// And on the course, whose lamps add up (30 or so reach a place): by eye.
+constexpr float kCourseLampStrength = 0.5f * kLampStrength;
+
+// The grid of the lamps on the course (glsl/rt/scene.glsl's): squares a side, meters.
+constexpr int kLampSquares = 64;
+constexpr float kLampSquare = 32.0f;
 
 constexpr uint8_t kCourseMask = 1;  // the instances' mask: the course, then 7 bits for the cars
 
@@ -189,6 +205,7 @@ std::unique_ptr<RtScene> RtScene::Make(gpu::Backend& backend) {
     return nullptr;
   }
   draws::SetWantCarLights(ITC_FLAG(rt_car_lights));
+  draws::SetWantBloom(ITC_FLAG(rt_bloom));
   return std::unique_ptr<RtScene>(new RtScene(backend));
 }
 
@@ -221,6 +238,7 @@ void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, u
     FindStrips(mesh, vertices, bytes, indices, index_bytes, index_32bit);
   }
   if (!index_bytes && stride == light::kStride) {
+    lamps_changed_ = true;
     std::vector<Lamp>& lamps = lamps_[mesh];
     lamps.clear();
     for (uint32_t at = 0; at + stride <= bytes; at += stride) {
@@ -268,7 +286,7 @@ void RtScene::MeshDropped(uint32_t mesh) {
     meshes_.erase(it);
   }
   not_finite_.erase(mesh);
-  lamps_.erase(mesh);
+  lamps_changed_ |= lamps_.erase(mesh) != 0;
   strips_.erase(mesh);
 }
 
@@ -450,6 +468,7 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
   // The course: what the last frame's main view drew with the camera's own
   // block.
   const uint32_t camera = Camera();
+  camera_ = camera;
   for (const CourseDraw& d : course_draws_) {
     if (d.pass_block == camera) {
       AddRange(d.draw.mesh, true, d.draw);
@@ -611,6 +630,163 @@ void RtScene::AddLamps() {
   }
 }
 
+void RtScene::AddCourseLamps() {
+  course_lamps_ = 0;
+  if (!ITC_FLAG(rt_course_lamps) || !ITC_FLAG(rt_car_lights) || !race_) {
+    return;
+  }
+  if (lamps_changed_) {
+    lamps_changed_ = false;
+    all_lamps_.clear();
+    // One a place: the ones already taken, by the kLampMerge square they're in.
+    std::unordered_map<uint64_t, std::vector<uint32_t>> squares;
+    auto square = [](int32_t x, int32_t z) { return uint64_t(uint32_t(x)) << 32 | uint32_t(z); };
+    for (const auto& [mesh, lamps] : lamps_) {
+      for (const Lamp& lamp : lamps) {
+        const int32_t sx = int32_t(std::floor(lamp.position[0] / kLampMerge)),
+                      sz = int32_t(std::floor(lamp.position[2] / kLampMerge));
+        bool same = false;
+        for (int32_t n = 0; n < 9 && !same; n++) {
+          const auto near = squares.find(square(sx + n % 3 - 1, sz + n / 3 - 1));
+          same = near != squares.end() &&
+                 std::any_of(near->second.begin(), near->second.end(), [&](uint32_t other) {
+                   const float* o = all_lamps_[other].position;
+                   const float x = lamp.position[0] - o[0], y = lamp.position[1] - o[1],
+                               z = lamp.position[2] - o[2];
+                   return x * x + y * y + z * z < kLampMerge * kLampMerge;
+                 });
+        }
+        if (!same) {
+          squares[square(sx, sz)].push_back(uint32_t(all_lamps_.size()));
+          all_lamps_.push_back(lamp);
+        }
+      }
+    }
+  }
+  // The grid, the camera in its middle; the lamps that reach one of its squares.
+  const auto pass = blocks_.find(camera_);
+  if (pass == blocks_.end() || pass->second.size() < 4 * draws::course::pass::kSlots) {
+    return;
+  }
+  const float* eye = pass->second.data() + 4 * draws::course::pass::kEye;
+  constexpr float kHalf = kLampSquare * kLampSquares / 2;
+  const float corner[2] = {(std::floor(eye[0] / kLampSquare)) * kLampSquare - kHalf,
+                           (std::floor(eye[2] / kLampSquare)) * kLampSquare - kHalf};
+  const float brightness = kCourseLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f;
+  lamp_squares_.resize(kLampSquares * kLampSquares);
+  for (std::vector<uint32_t>& square : lamp_squares_) {
+    square.clear();
+  }
+  const uint32_t first = uint32_t(lights_.size() / 4);
+  for (const Lamp& lamp : all_lamps_) {
+    const float x = lamp.position[0] - corner[0], z = lamp.position[2] - corner[1];
+    auto squares = [](float from, float to) {
+      return std::pair(std::max(int(std::floor(from / kLampSquare)), 0),
+                       std::min(int(std::floor(to / kLampSquare)), kLampSquares - 1));
+    };
+    const auto [x0, x1] = squares(x - kLampReach, x + kLampReach);
+    const auto [z0, z1] = squares(z - kLampReach, z + kLampReach);
+    bool reaches = false;
+    for (int j = z0; j <= z1; j++) {
+      for (int i = x0; i <= x1; i++) {
+        const float dx = x - std::clamp(x, i * kLampSquare, (i + 1) * kLampSquare),
+                    dz = z - std::clamp(z, j * kLampSquare, (j + 1) * kLampSquare);
+        if (dx * dx + dz * dz < kLampReach * kLampReach) {
+          lamp_squares_[j * kLampSquares + i].push_back(course_lamps_);
+          reaches = true;
+        }
+      }
+    }
+    if (reaches) {
+      course_lamps_++;
+      lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], 0.0f,
+                                     lamp.color[0] * brightness, lamp.color[1] * brightness,
+                                     lamp.color[2] * brightness, 0.0f});
+    }
+  }
+  const uint32_t grid = uint32_t(lights_.size() / 4);
+  uint32_t place = 0;
+  for (const std::vector<uint32_t>& square : lamp_squares_) {
+    lights_.insert(lights_.end(), {float(place), float(square.size())});
+    place += uint32_t(square.size());
+  }
+  for (const std::vector<uint32_t>& square : lamp_squares_) {
+    lights_.insert(lights_.end(), square.begin(), square.end());
+  }
+  lights_.resize((lights_.size() + 3) / 4 * 4);
+  lamp_places_ = place;
+  lights_[6] = float(first);
+  lights_[7] = float(course_lamps_);
+  lights_[8] = float(std::max(ITC_FLAG(rt_baked_light), 0)) / 100.0f;
+  lights_[9] = corner[0];
+  lights_[10] = corner[1];
+  lights_[11] = float(grid);
+}
+
+bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
+                        uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel) {
+  namespace course = draws::course;
+  // Not what's drawn in a space of its own (the sky), nor light added over the course.
+  if (d.program != draws::Program::kCourse || !course_lamps_ || d.course.kind == course::Kind::kFog ||
+      d.blocks[0] != camera_ ||
+      (d.state.blend && d.state.dst_color == uint8_t(gpu::BlendFactor::kOne)) ||
+      !backend_.RaysReady()) {
+    return false;
+  }
+  const auto material = blocks_.find(d.blocks[3]);
+  constexpr uint32_t kTest = 4 * course::material::kAlphaTest;
+  const bool opaque = material != blocks_.end() && material->second.size() > kTest &&
+                      material->second[kTest] == 7.0f;
+  auto [it, added] = course_shaders_.try_emplace(
+      uint32_t(d.course.kind) << 17 | uint32_t(d.course.variant) << 1 | uint32_t(opaque), nullptr);
+  if (added) {
+    if (!course_vertex_) {
+      namespace v = course::vertex;
+      using gpu::Format;
+      gpu::ShaderDesc desc;
+      desc.stage = gpu::ShaderStage::kVertex;
+      desc.spirv = rt_course_lit::k_vert;
+      desc.spirv_words = std::size(rt_course_lit::k_vert);
+      desc.bindings = {{0, v::kBaseStride, false}, {1, v::kWordStride, false}};
+      desc.attributes = {{0, 0, Format::kR32G32B32A32Float, v::kPosition},
+                         {1, 0, Format::kR16G16B16A16Float, v::kNormal},
+                         {2, 0, Format::kR16G16B16A16Float, v::kTangent},
+                         {3, 0, Format::kR8G8B8A8Unorm, v::kColor},
+                         {4, 0, Format::kR16G16Float, v::kUv0},
+                         {5, 0, Format::kR16G16Float, v::kUv1},
+                         {7, 1, Format::kR32G32Uint, v::kLayers},
+                         {8, 1, Format::kR32G32B32A32Float, v::kOffsets01}};
+      course_vertex_ = backend_.CreateShader(desc);
+    }
+    const bool two = d.course.variant & course::variant::kTwoTextures,
+               bump = d.course.kind == course::Kind::kLitProjectedBump,
+               env = d.course.variant & course::variant::kEnvCube;
+    for (const rt_course_lit::Program& p : rt_course_lit::kPrograms) {
+      if (p.views == textures.size() && p.two == two && p.bump == bump && p.env == env &&
+          p.opaque == opaque) {
+        gpu::ShaderDesc desc;
+        desc.stage = gpu::ShaderStage::kPixel;
+        desc.spirv = p.spirv;
+        desc.spirv_words = p.words;
+        desc.textures = textures;
+        desc.samplers = samplers;
+        desc.traces_rays = true;
+        it->second = backend_.CreateShader(desc);
+      }
+    }
+    if (!it->second || !course_vertex_) {
+      ITC_LOG_ERROR("rt scene: the course program {} variant {:03X}'s ray shaders weren't made",
+                    course::KindName(d.course.kind), d.course.variant);
+    }
+  }
+  if (!it->second || !course_vertex_) {
+    return false;
+  }
+  vertex = course_vertex_;
+  pixel = it->second;
+  return true;
+}
+
 bool RtScene::IsMirror(const draws::Draw& d) const {
   return mirror_picture_ && d.program == draws::Program::kCars &&
          (d.variant & draws::cars::variant::kPixelMask) == 12 &&
@@ -714,6 +890,15 @@ gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::Ima
 }
 
 void RtScene::SetRayConstants(const draws::Draw& d) {
+  traced_draws_++;
+  if (d.program == draws::Program::kCourse) {
+    const struct {
+      uint32_t variant, cars_first, cars;
+      float baked;
+    } constants{d.course.variant, cars_first_, uint32_t(car_places_.size()), lights_[8]};
+    backend_.SetRayConstants(&constants, sizeof(constants));
+    return;
+  }
   struct {
     uint32_t mask;
     float distance;
@@ -733,7 +918,6 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
     constants.mask |= 1u << 31;
   }
   backend_.SetRayConstants(&constants, sizeof(constants));
-  traced_draws_++;
 }
 
 void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
@@ -940,7 +1124,9 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
 void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
   instances_.clear();
   geometries_.clear();
-  lights_.assign(8, 0.0f);  // the first slots: where the tubes, the cars' lights and the mirror are
+  // The first slots: where the tubes, the cars' lights, the mirror and the course's lamps are, and
+  // how much of the course's own light is kept.
+  lights_.assign(12, 0.0f);
   light_slots_.clear();
   textures_.clear();
   texture_numbers_.clear();
@@ -978,6 +1164,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
     }
   }
   AddLamps();
+  AddCourseLamps();
   const uint32_t tubes_first = uint32_t(lights_.size() / 4);
   const uint32_t tubes = AddNeon(resolve);
   lights_[0] = float(tubes_first);
@@ -1001,11 +1188,11 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
       lamps += car.lamp_count;
     }
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars; {} draws with rays and {} meshes' "
+                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars, {} lamps on the course ({} in its squares); {} draws with rays and {} meshes' "
                  "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, traced_draws_, remade_);
+                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, course_lamps_, lamp_places_, traced_draws_, remade_);
     remade_ = traced_draws_ = 0;
   }
 }
@@ -1082,7 +1269,8 @@ bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool d
   shadows_drawn_ = frame_;
   view.cars_first = int32_t(cars_first_);
   view.cars = int32_t(car_places_.size());
-  view.shadows = ITC_FLAG(rt_lamp_shadows);
+  // (With the course lit by the lamps the cars are in their rays' way already.)
+  view.shadows = ITC_FLAG(rt_lamp_shadows) && !course_lamps_;
   return backend_.DrawLampShadows(view, color, depth, samples, {0, 0, width, height});
 }
 

@@ -1237,10 +1237,13 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     desc.vertex = program->vertex;
     desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
     // Its reflection and the lamps traced, with a backend that traces rays.
-    gpu::Shader* const ray_pixel =
+    gpu::Shader* ray_pixel =
         rt_scene_ && pass.main_view && !depth_only
             ? rt_scene_->RayShader(d, program->textures, program->samplers)
             : nullptr;
+    if (rt_scene_ && pass.main_view && !depth_only) {
+      rt_scene_->RayCourse(d, program->textures, program->samplers, desc.vertex, ray_pixel);
+    }
     if (ray_pixel) {
       desc.pixel = ray_pixel;
     }

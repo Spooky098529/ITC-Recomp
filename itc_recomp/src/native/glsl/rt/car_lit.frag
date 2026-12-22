@@ -1042,6 +1042,7 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
   // another car the lamps (this car's nearest: it's near enough).
   vec3 at = position + normalize(reflection) * hit.distance + hit.normal * 0.02;
   vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
+  if (!hit.car && course_traced()) light += lamps_on(at, hit.normal, 1);
   for (uint i = 0u; hit.car && i < lamp_count; i++) {
     vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
     float strength = lamp_strength(to_lamp) * max(dot(hit.normal, normalize(to_lamp)), 0.0);
@@ -1068,6 +1069,7 @@ vec3 mirror_color(vec3 position, vec3 reflection, float width, float spread) {
   if (far < 1.0) {
     vec3 at = position + direction * hit.distance + hit.normal * 0.02;
     vec3 light = neon_light(at, hit.normal, 0xFEu, true) + car_lights_on(at, hit.normal, width);
+  if (!hit.car && course_traced()) light += lamps_on(at, hit.normal, 1);
     for (uint i = 0u; hit.car && i < lamp_count; i++) {
       vec3 to_lamp = lights[lamps_first + 2u * i].xyz - at;
       vec3 lamp = lights[lamps_first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *

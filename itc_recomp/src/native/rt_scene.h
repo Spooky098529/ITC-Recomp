@@ -66,6 +66,10 @@ class RtScene {
   // shader's textures and samplers, which it shares.
   gpu::Shader* RayShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
                          uint32_t samplers);
+  // --rt_course_lamps: the same for a course draw: the shaders that light it by the
+  // street lamps instead of its vertices' color. False for one drawn as it is.
+  bool RayCourse(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
+                 uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel);
   // Its constants, once its pipeline is bound.
   void SetRayConstants(const draws::Draw& draw);
   // A block's bytes without what the game projects on the course and rays do
@@ -115,6 +119,8 @@ class RtScene {
   void GroupCars();
   // --rt_lamps: each car's nearest street lamps in the frame's table.
   void AddLamps();
+  // --rt_course_lamps: every street lamp there is, for the course.
+  void AddCourseLamps();
   void Destroy(Mesh& mesh);
   void Make(Mesh& mesh, const MeshBuffers& buffers);
   void EndBuild(const draws::Packet& packet, const Find& find, const Resolve& resolve);
@@ -151,6 +157,10 @@ class RtScene {
   std::unordered_map<uint32_t, uint32_t> part_of_block_;  // object block -> in parts_
   std::unordered_map<uint32_t, gpu::Shader*> ray_shaders_;  // by the program's number << 1 | opaque
   uint32_t traced_draws_ = 0;
+  gpu::Shader* course_vertex_ = nullptr;
+  std::unordered_map<uint32_t, gpu::Shader*> course_shaders_;  // by kind, variant and opaque
+  uint32_t camera_ = 0;         // the last frame's Camera(): its number stays
+  uint32_t course_lamps_ = 0;   // in lights_: 0, the course keeps its vertices' light
   struct Lamp {
     float position[3], color[3];  // the color 0 to 1
   };
@@ -161,6 +171,10 @@ class RtScene {
   };
   std::vector<CarPlace> car_places_;
   std::vector<const Lamp*> taken_;
+  std::vector<Lamp> all_lamps_;  // the lamps of every file, one a place
+  bool lamps_changed_ = false;
+  std::vector<std::vector<uint32_t>> lamp_squares_;  // the grid's: the lamps that reach each
+  uint32_t lamp_places_ = 0;
   // A neon shape's strips (flat on the road under the car, one a tube).
   struct Strip {
     float a[3], b[3];       // its ends, the car's space

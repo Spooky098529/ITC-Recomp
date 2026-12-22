@@ -19,6 +19,7 @@
 #include "debug/tick_parts.h"
 
 #ifndef _WIN32
+#include <atomic>
 #include <dlfcn.h>
 #endif
 
@@ -384,7 +385,11 @@ void HandOver() {
 
 namespace {
 std::atomic<bool> g_want_car_lights{false};
+std::atomic<bool> g_want_bloom{true};
 }
+void SetWantBloom(bool want) { g_want_bloom.store(want, std::memory_order_relaxed); }
+bool WantBloom() { return g_want_bloom.load(std::memory_order_relaxed); }
+
 void SetWantCarLights(bool want) { g_want_car_lights = want; }
 bool WantCarLights() { return g_want_car_lights; }
 void BeginCarLights(uint32_t mirror_picture) {

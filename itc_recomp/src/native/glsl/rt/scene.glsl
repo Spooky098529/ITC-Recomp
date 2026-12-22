@@ -35,7 +35,10 @@ const uint kTx0 = 1u, kTx1 = 2u, kTx2 = 4u, kBaseColor = 8u, kBaseOver = 16u, kB
 layout(set = 0, binding = 0) uniform accelerationStructureEXT scene;
 layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geometries[]; };
 // (Slot 0: the neon tubes' first slot and count, then the cars' own lights'. Slot 1:
-// the rear-view camera's matrix's first slot, 0 for none, and its picture's number.)
+// the rear-view camera's matrix's first slot, 0 for none, and its picture's number;
+// then the street lamps that light the course's first slot and count, 0 when its light is
+// its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
+// corner's x and z, and its first slot.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -263,6 +266,41 @@ bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float wi
          gl_RayQueryCommittedIntersectionNoneEXT;
 }
 
+// The street lamps on the course (native/rt_scene.cpp's AddCourseLamps), two
+// slots each: the place, then the color. A grid of squares around the camera says which
+// reach each one: a square's first place in the list after the grid (four a slot) and how
+// many, two squares a slot. `parts` rays each: more than one, the lamp is this wide, level.
+const float kLampRadius = 0.35;
+const int kLampSquares = 64;       // rt_scene.cpp's
+const float kLampSquare = 32.0;
+bool course_traced() { return lights[1].w > 0.0; }
+vec3 lamps_on(vec3 position, vec3 normal, int parts) {
+  vec3 light = vec3(0.0);
+  ivec2 square = ivec2(floor((position.xz - lights[2].yz) / kLampSquare));
+  if (any(lessThan(square, ivec2(0))) || any(greaterThanEqual(square, ivec2(kLampSquares)))) return light;
+  uint first = uint(lights[1].z), grid = uint(lights[2].w), at = uint(square.y * kLampSquares + square.x);
+  vec4 pair = lights[grid + (at >> 1)];
+  uvec2 list = uvec2((at & 1u) != 0u ? pair.zw : pair.xy);
+  uint places = grid + uint(kLampSquares * kLampSquares) / 2u;
+  for (uint n = list.x; n < list.x + list.y; n++) {
+    uint i = uint(lights[places + (n >> 2)][n & 3u]);
+    vec3 to_lamp = lights[first + 2u * i].xyz - position;
+    if (dot(to_lamp, to_lamp) >= kLampReach2) continue;
+    vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
+                 max(dot(normal, normalize(to_lamp)), 0.0);
+    if (max(color.r, max(color.g, color.b)) < 0.002) continue;
+    float seen = 0.0;
+    for (int k = 0; k < parts; k++) {
+      float turn = (float(k) + 0.5) * 6.2831853 / float(parts);
+      vec3 to_part = to_lamp + (parts > 1 ? kLampRadius * vec3(cos(turn), 0.0, sin(turn)) : vec3(0.0));
+      float distance = length(to_part);
+      if (lit_by(position, to_part / distance, 0.0, distance - kLampShort, 0.0, 0xFFu)) seen += 1.0;
+    }
+    light += color * seen / float(parts);
+  }
+  return light;
+}
+
 // What the lighting projector (a picture of the cars' neon seen from above) adds
 // to the course (course_lit_projected.frag).
 vec3 glow(uint first, int number, vec3 position, vec3 normal) {
@@ -469,6 +507,15 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   }
   if ((g.flags & kGlowing) != 0u) {
     hit.added += glow(g.lights, int(g.offsets23.y), position, normal);
+  }
+  if (course_traced()) {
+    // Lit by lamps_on, by whoever asked: here only what takes no light, and
+    // the vertices' light that's kept.
+    if ((has & kColor) != 0u) shade = s.light * lights[2].x;
+    hit.added = vec3(0.0);
+    hit.color = course_color(has, s, shade);
+    hit.surface = course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
+    return hit;
   }
   hit.color = course_color(has, s, shade) + hit.added;
   hit.surface = course_color(has, s, vec3(1.0));

@@ -30,7 +30,7 @@ const float kNearCar = 14.0;  // no shadow is this far from its car
 // The light that isn't the lamps', beside a lamp's straight below it (1).
 const float kAround = 0.35;
 const int kAroundRays = 16, kLampRays = 4;
-const float kAroundReach = 3.0, kLampRadius = 0.35;
+const float kAroundReach = 3.0;
 
 void main() {
   vec2 at = (gl_FragCoord.xy - area.xy) / area.zw * 2.0 - 1.0;
