@@ -279,14 +279,17 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   space), up to 20 m; how bright is by eye (`kTailStrength`, `kBrakeStrength`).
 - **The game's headlights** are made black in the lights' blocks as they're uploaded
   (`WithoutProjections`), in every pass, so the mirror's picture has no headlight light.
-- **Where:** the course in the lamps' shadows' pass (all of it, not only near cars), the
+- **Where:** the course in its own shaders, with the neon (`course_lit.frag`; until step 7's
+  shaders took them over, and still with `--rt_course_lamps=false`, in the lamps' shadows'
+  pass before the first car's draw. In the cockpit view the game draws the car before the
+  course, 4 of some 740 course draws came before the pass, and the road had no headlights), the
   cars in `gather_car_lights` (not a car's own lights), and what's seen in reflections. The
-  road's bump maps don't show in it: it uses the mesh's normal.
+  road's bump maps show in it (not in that pass, which uses the mesh's normal).
 - `--rt_headlight_brightness`, `--rt_brake_light_brightness` (100; the second is the tail
   lights' too).
 - **Checked** in attract races, 2026-12-22: headlights and tail lights in still frames. No
   car was seen braking there, so the brake lights were checked by forcing them on. Not
-  checked: high beams, the mirror, the lights in the in-car views.
+  checked: high beams, the mirror. In the cockpit view: headlights on the road, one still frame.
 
 ## Step 6: the wing mirrors
 
@@ -335,7 +338,7 @@ source in it together. In a race this renderer skips it and lights the course it
   reaches 40 m. They also light softly all around without rays (`kTunnelBounce`, by eye), for
   the ceiling, which nothing else lit. The user drove one: "a bit better", not settled yet.
 - **Shadows:** a ray a lamp against the course and the cars, four within 14 m of a car. The
-  pass of step 3 then only adds the headlights and the neon: it darkens nothing.
+  pass of step 3 isn't drawn then.
 - **In reflections** and the wing mirrors the course is lit the same way.
 - **Above the lamps**, with no sign near, only step 9's light reaches.
   `--rt_baked_light` (percent, 0) keeps some of the vertices' light.

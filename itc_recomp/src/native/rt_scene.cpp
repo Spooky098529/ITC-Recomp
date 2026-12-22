@@ -1582,7 +1582,9 @@ const uint8_t* RtScene::WithoutProjections(const uint8_t* bytes, uint32_t size) 
 
 bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth,
                               uint32_t samples, uint32_t width, uint32_t height) {
-  if (next.program != draws::Program::kCars || shadows_drawn_ == frame_ ||
+  // (With the course lit by the lamps its shaders add the cars' lights and the neon
+  // themselves: in the cockpit view the car is drawn before the course.)
+  if (course_lamps_ || next.program != draws::Program::kCars || shadows_drawn_ == frame_ ||
       (!ITC_FLAG(rt_lamp_shadows) && neons_.empty() && !car_lights_) ||
       (car_places_.empty() && !car_lights_) || !backend_.RaysReady()) {
     return false;
@@ -1594,8 +1596,7 @@ bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool d
   shadows_drawn_ = frame_;
   view.cars_first = int32_t(cars_first_);
   view.cars = int32_t(car_places_.size());
-  // (With the course lit by the lamps the cars are in their rays' way already.)
-  view.shadows = ITC_FLAG(rt_lamp_shadows) && !course_lamps_;
+  view.shadows = ITC_FLAG(rt_lamp_shadows);
   return backend_.DrawLampShadows(view, color, depth, samples, {0, 0, width, height});
 }
 
