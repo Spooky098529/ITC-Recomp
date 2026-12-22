@@ -263,6 +263,7 @@ ITC_FLAG_BOOL(first_time_launch, false, "UI",
 ITC_FLAG_DECLARE(bool, delta_time);
 ITC_FLAG_DECLARE(int32_t, max_fps);
 ITC_FLAG_DECLARE(std::string, renderer);
+ITC_FLAG_DECLARE(bool, remix);
 ITC_FLAG_DECLARE(bool, hdr);
 ITC_FLAG_DECLARE(bool, motion_blur);
 ITC_FLAG_DECLARE(bool, car_reflections);
@@ -295,6 +296,9 @@ int main(int argc, char* argv[]) {
   }
   // What the renderer for DirectX 8 class GPUs doesn't draw
   // (docs/dx9-ff-backend.md), whatever itc.toml says.
+  if (ITC_FLAG(remix)) {
+    ITC_FLAG(renderer) = "dx9_ff";
+  }
   if (ITC_FLAG(renderer) == "dx9_ff") {
     ITC_FLAG(hdr) = ITC_FLAG(motion_blur) = false;
     ITC_FLAG(car_reflections) = ITC_FLAG(hud_mirror) = ITC_FLAG(light_shadows) = false;

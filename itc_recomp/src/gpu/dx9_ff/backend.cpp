@@ -21,6 +21,8 @@
 #include "native/frame_costs.h"
 
 // The Direct3D 9 backend's flags (gpu/d3d9/backend.cpp), for this one too.
+ITC_FLAG_STRING(remix_dump, "", "GPU",
+                "With --remix: write what's shown into this folder every 150 race frames (BMP)");
 ITC_FLAG_DECLARE(int32_t, d3d9_test_reset_every_s);
 ITC_FLAG_DECLARE(int32_t, d3d9_test_resize_every_s);
 ITC_FLAG_DECLARE(bool, d3d9_share_textures);
@@ -378,6 +380,18 @@ std::vector<ShaderConstant> ConstantsOf(const std::vector<uint8_t>& code) {
   return out;
 }
 
+// --remix: the light glows keep their vertex shader, whose places Remix captures; it
+// knows positions and colors by their usages, and ours are all TEXCOORD<location>.
+// (Not normals: Remix 1.6.1 writes invalid SPIR-V for those, on which RADV crashes.)
+std::pair<BYTE, BYTE> RemixUsage(Family family, uint32_t location) {
+  if (family == Family::kBillboards) {
+    return location == 0   ? std::pair{BYTE(D3DDECLUSAGE_POSITION), BYTE(0)}
+           : location == 1 ? std::pair{BYTE(D3DDECLUSAGE_COLOR), BYTE(0)}
+                           : std::pair{BYTE(D3DDECLUSAGE_TEXCOORD), BYTE(location - 2)};
+  }
+  return {BYTE(D3DDECLUSAGE_TEXCOORD), BYTE(location)};
+}
+
 // The TEXCOORD<n> inputs a vertex shader declares (dcl_texcoord<n> v<i>).
 std::vector<uint32_t> TexcoordInputs(const std::vector<uint8_t>& code) {
   std::vector<uint32_t> out;
@@ -394,6 +408,100 @@ std::vector<uint32_t> TexcoordInputs(const std::vector<uint8_t>& code) {
     }
   });
   return out;
+}
+
+Family FamilyOf(const char* name) {
+  auto in = [name](const auto& table, uint32_t first, uint32_t last) {
+    for (const native::dx9_ff::Program& p : table) {
+      if (p.key >= first && p.key <= last && std::strcmp(p.vertex, name) == 0) {
+        return true;
+      }
+    }
+    return false;
+  };
+  using namespace native::dx9_ff;
+  // (Not the course's last kind, the minimap's map.)
+  return in(kCourse, 0, (4u << 16) - 1) ? Family::kCourse
+         : in(kCars, 0, ~0u)            ? Family::kCars
+         : in(kSprites, 0, 1)           ? Family::kSprites
+         : in(kSprites, 2, 2)           ? Family::kBillboards
+         : in(kUi, 0, ~0u)              ? Family::kUi
+                                        : Family::kOther;
+}
+
+D3DMATRIX Multiply(const D3DMATRIX& a, const D3DMATRIX& b) {
+  D3DMATRIX out{};
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      for (int k = 0; k < 4; k++) {
+        out.m[r][c] += a.m[r][k] * b.m[k][c];
+      }
+    }
+  }
+  return out;
+}
+
+// Of a rotation and a move (a view matrix, row vectors).
+D3DMATRIX InverseRigid(const D3DMATRIX& a) {
+  D3DMATRIX out{};
+  for (int r = 0; r < 3; r++) {
+    for (int c = 0; c < 3; c++) {
+      out.m[r][c] = a.m[c][r];
+      out.m[3][r] -= a.m[3][c] * a.m[r][c];
+    }
+  }
+  out.m[3][3] = 1.0f;
+  return out;
+}
+
+// A perspective view-projection (row vectors) taken apart into its view, a
+// rotation and a move, and its projection; false if it isn't one.
+bool SplitCamera(const D3DMATRIX& vp, D3DMATRIX& view, D3DMATRIX& projection) {
+  // Each column's first three are a view axis, scaled; w's is the depth's.
+  float axis[3][4], scale[3];
+  const int columns[3] = {0, 1, 3};
+  for (int i = 0; i < 3; i++) {
+    for (int r = 0; r < 4; r++) {
+      axis[i][r] = vp.m[r][columns[i]];
+    }
+    scale[i] = std::hypot(axis[i][0], axis[i][1], axis[i][2]);
+    if (!(scale[i] > 1e-6f)) {
+      return false;
+    }
+    for (float& a : axis[i]) {
+      a /= scale[i];
+    }
+  }
+  const float* x = axis[0];
+  const float* y = axis[1];
+  float* z = axis[2];
+  const float handed = (x[1] * y[2] - x[2] * y[1]) * z[0] + (x[2] * y[0] - x[0] * y[2]) * z[1] +
+                       (x[0] * y[1] - x[1] * y[0]) * z[2];
+  const float side = handed < 0.0f ? -1.0f : 1.0f;  // right-handed: looks along -z
+  view = {};
+  projection = {};
+  for (int r = 0; r < 4; r++) {
+    z[r] *= side;
+    for (int i = 0; i < 3; i++) {
+      view.m[r][i] = axis[i][r];
+    }
+  }
+  view.m[3][3] = 1.0f;
+  projection.m[0][0] = scale[0];
+  projection.m[1][1] = scale[1];
+  projection.m[2][3] = scale[2] * side;
+  projection.m[2][2] = vp.m[0][2] * z[0] + vp.m[1][2] * z[1] + vp.m[2][2] * z[2];
+  projection.m[3][2] = vp.m[3][2] - projection.m[2][2] * z[3];
+  // The game's depth is reversed (1 near, 0 far); Remix is given 0 to 1.
+  const float a = projection.m[2][2] * side / scale[2], b = projection.m[3][2] / scale[2];
+  if (b > 0.0f) {
+    const float near_plane = b / (1.0f - a);
+    const float far_plane = std::min(a < 0.0f ? -b / a : 20000.0f, 20000.0f);
+    const float range = far_plane / (far_plane - near_plane);
+    projection.m[2][2] = range * scale[2] * side;
+    projection.m[3][2] = -near_plane * range * scale[2];
+  }
+  return true;
 }
 
 const native::dx9_ff::Shader* FindShader(const char* name) {
@@ -862,6 +970,30 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   bool shown_ok = false;
   ImageObject* source = shown ? &Object(shown) : nullptr;
   EnterScene();
+  redirected_ = false;
+  // --remix: a race's frame is in the back buffer already.
+  const bool drawn = remix_world_drawn_;
+  remix_world_drawn_ = false;
+  if (drawn && !remix_ui_begun_) {
+    EndRemixScene();
+  }
+  remix_ui_begun_ = false;
+  if (drawn && ++remix_frames_ % 300 == 1) {
+    ITC_LOG_INFO("DX9 FF: remix: frame {} in the back buffer; draws since the last such line: "
+                 "course {}, cars {}, sprites {}, light glows {}, UI {}",
+                 remix_frames_, remix_draws_[1], remix_draws_[2], remix_draws_[3], remix_draws_[4],
+                 remix_draws_[5]);
+    const D3DMATRIX world = InverseRigid(remix_view_);
+    ITC_LOG_INFO("DX9 FF: remix: the eye at {} {} {}, looking along {} {} {}; the headlights at "
+                 "{} {} {}; depth {} {}",
+                 world.m[3][0], world.m[3][1], world.m[3][2],
+                 world.m[2][0] * remix_projection_.m[2][3], world.m[2][1] * remix_projection_.m[2][3],
+                 world.m[2][2] * remix_projection_.m[2][3], remix_light_[0][0], remix_light_[0][1],
+                 remix_light_[0][2], remix_projection_.m[2][2], remix_projection_.m[3][2]);
+    ITC_LOG_INFO("DX9 FF: remix: {} meshes made, {} vertices (their index ranges: {})",
+                 remix_meshes_.size(), remix_mesh_vertices_, remix_range_vertices_);
+    std::fill(std::begin(remix_draws_), std::end(remix_draws_), 0u);
+  }
   // The back buffer black, then the frame fitted into it.
   if (bound_color_ != back_buffer_.Get()) {
     SetColorTarget(back_buffer_.Get());
@@ -871,14 +1003,20 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     bound_depth_ = nullptr;
   }
   SetState(D3DRS_SCISSORTESTENABLE, FALSE);
-  device_->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+  if (!drawn) {
+    device_->Clear(0, nullptr, D3DCLEAR_TARGET, D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+  }
   SetState(D3DRS_SCISSORTESTENABLE, TRUE);
-  if (source && source->texture && size.width && size.height) {
+  shown_ok = drawn;
+  if (!drawn && source && source->texture && size.width && size.height) {
     const Rect to = Fit(size, output_size_);
     shown_ok = DrawCopy(*source, {0, 0, size.width, size.height}, back_buffer_.Get(),
                         output_size_, to, true);
   }
   LeaveScene();
+  if (drawn && !ITC_FLAG(remix_dump).empty() && remix_frames_ % 150 == 0) {
+    DumpBackBuffer(ITC_FLAG(remix_dump) + "/frame" + std::to_string(remix_frames_) + ".bmp");
+  }
   HRESULT hr = device_->Present(nullptr, nullptr, nullptr, nullptr);
   if (hr == D3DERR_DEVICELOST || hr == D3DERR_DEVICENOTRESET) {
     ITC_LOG_INFO("DX9 FF: the device was lost: nothing drawn until it can be reset");
@@ -980,6 +1118,8 @@ void Backend::ResetDevice(const char* reason) {
     frame.submitted = false;
   }
   dummy_targets_.clear();
+  remix_depth_.Reset();
+  redirected_ = false;
   uint32_t released = 0;
   for (ImageObject* o : images_) {
     if (o->target) {
@@ -1730,6 +1870,11 @@ void Backend::DropUnusedBuffers() {
 }
 
 void Backend::DeleteBuffer(BufferObject* b) {
+  if (options_.remix) {
+    std::erase_if(remix_meshes_, [b](const auto& mesh) {
+      return std::get<0>(mesh.first) == b || std::get<3>(mesh.first) == b;
+    });
+  }
   if (b == vertex_buffer_) {
     vertex_buffer_ = nullptr;
   }
@@ -1931,6 +2076,7 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   }
   // (An index buffer's size is rounded up to whole words.)
   to.expanded.Reset();
+  to.uploads++;
   to.filled = to.filled || (region.dest_offset == 0 && region.size + 3 >= to.desc.size);
   // A vertex buffer filled whole: straight into its D3D9 buffer, not into our
   // copy first.
@@ -1972,10 +2118,28 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   ShaderObject& o = *object;
   o.stage = desc.stage;
   o.name = found->name;
+  o.family = vertex ? FamilyOf(found->name) : Family::kOther;
   std::copy(std::begin(found->stages), std::end(found->stages), std::begin(o.stages));
   o.alpha_test_slot = found->alpha_test_slot;
   o.factors_as_one = found->factors_as_one;
+  o.first_uv = found->first_uv;
+  o.all_attributes.assign(desc.attributes.begin(), desc.attributes.end());
   const DWORD* words = reinterpret_cast<const DWORD*>(found->tokens);
+  std::vector<uint32_t> relabeled;
+  if (options_.remix && vertex && o.family == Family::kBillboards) {
+    relabeled.assign(found->tokens, found->tokens + found->token_count);
+    // (dcl: the opcode alone, then the usage's token and the register's.)
+    for (size_t t = 1; t + 2 < relabeled.size(); t++) {
+      if ((relabeled[t] & 0xFFFF) == 0xFFFE) {
+        t += (relabeled[t] >> 16) & 0x7FFF;
+      } else if ((relabeled[t] & 0x8000FFFF) == 31) {
+        const auto [usage, index] = RemixUsage(o.family, (relabeled[t + 1] >> 16) & 0xF);
+        relabeled[t + 1] = 0x80000000u | uint32_t(index) << 16 | usage;
+        t += 2;
+      }
+    }
+    words = reinterpret_cast<const DWORD*>(relabeled.data());
+  }
   HRESULT hr = S_OK;
   if (vertex) {
     ComPtr<IDirect3DVertexShader9>& made = vertex_shaders_[found->name];
@@ -2097,8 +2261,10 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   // after them.
   std::vector<D3DVERTEXELEMENT9> elements;
   if (o.instanced) {
-    elements.push_back({0, WORD(o.strides[0]), D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT,
-                        D3DDECLUSAGE_TEXCOORD, 3});
+    const auto [usage, index] = options_.remix ? RemixUsage(o.vertex->family, 3)
+                                               : std::pair{BYTE(D3DDECLUSAGE_TEXCOORD), BYTE(3)};
+    elements.push_back({0, WORD(o.strides[0]), D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, usage,
+                        index});
   }
   for (const VertexAttribute& a : o.vertex->attributes) {
     BYTE type;
@@ -2111,13 +2277,47 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
                            int(type)));
       return nullptr;
     }
-    elements.push_back({WORD(a.binding), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT,
-                        D3DDECLUSAGE_TEXCOORD, BYTE(a.location)});
+    const auto [usage, index] =
+        options_.remix ? RemixUsage(o.vertex->family, a.location)
+                       : std::pair{BYTE(D3DDECLUSAGE_TEXCOORD), BYTE(a.location)};
+    elements.push_back({WORD(a.binding), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT, usage,
+                        index});
   }
   elements.push_back(D3DDECL_END());
   if (FAILED(device_->CreateVertexDeclaration(elements.data(), &o.declaration))) {
     ITC_LOG_ERROR("DX9 FF: a vertex declaration couldn't be made ({})", o.vertex->name);
     return nullptr;
+  }
+  const Family family = o.vertex->family;
+  if (options_.remix && (family == Family::kCourse || family == Family::kCars ||
+                         family == Family::kSprites)) {
+    const bool sprite = family == Family::kSprites;
+    elements.clear();
+    for (const VertexAttribute& a : o.vertex->all_attributes) {
+      BYTE type;
+      if (!DeclType(a.format, type)) {
+        continue;
+      }
+      if (a.location == 0) {
+        elements.push_back({WORD(a.binding), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT,
+                            D3DDECLUSAGE_POSITION, 0});
+      } else if (a.location == 1) {
+        elements.push_back({WORD(a.binding), WORD(a.offset), type, D3DDECLMETHOD_DEFAULT,
+                            BYTE(sprite ? D3DDECLUSAGE_COLOR : D3DDECLUSAGE_NORMAL), 0});
+      } else if (a.location == uint32_t(sprite ? 2 : 4 + o.vertex->first_uv)) {
+        // (Two components, for the texture matrix's move.)
+        elements.push_back({WORD(a.binding), WORD(a.offset),
+                            BYTE(type == D3DDECLTYPE_FLOAT4 ? D3DDECLTYPE_FLOAT2 : type),
+                            D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0});
+      }
+    }
+    std::sort(elements.begin(), elements.end(), [](const auto& x, const auto& y) {
+      return x.Stream != y.Stream ? x.Stream < y.Stream : x.Offset < y.Offset;
+    });
+    elements.push_back(D3DDECL_END());
+    if (FAILED(device_->CreateVertexDeclaration(elements.data(), &o.fixed_declaration))) {
+      ITC_LOG_ERROR("DX9 FF: remix: no fixed-function declaration for {}", o.vertex->name);
+    }
   }
   switch (Topology(desc.topology)) {
     case Topology::kPointList: o.primitive = D3DPT_POINTLIST; break;
@@ -2320,6 +2520,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
       bytes = uint32_t(std::min<uint64_t>(bytes, c.desc.size - offsets[i]));
     }
     UploadConstants(p.vertex, i, data, bytes);
+    NoteBlock(p, i, data, bytes);
     UploadConstants(p.pixel, i, data, bytes);
   }
   stage_sets_[0] = reinterpret_cast<const TextureSetObject*>(vertex);
@@ -2366,6 +2567,7 @@ void Backend::BindBlocks(Pipeline* pipeline, TextureSet* vertex, TextureSet* pix
       continue;
     }
     UploadConstants(p.vertex, i, o->bytes.data(), uint32_t(o->bytes.size()));
+    NoteBlock(p, i, o->bytes.data(), uint32_t(o->bytes.size()));
     if (i == 2 && o->bytes.size() >= 74 * 16 && p.pixel && p.pixel->UsesBeam()) {
       ReadBeam(reinterpret_cast<const float(*)[4]>(o->bytes.data()));
     }
@@ -2395,6 +2597,8 @@ IDirect3DSurface9* Backend::DummyTarget(const ImageObject& depth) {
 }
 
 void Backend::ApplyTargets() {
+  pipeline_dirty_ = pipeline_dirty_ || redirected_;
+  redirected_ = false;
   IDirect3DSurface9* color = back_buffer_.Get();
   IDirect3DSurface9* depth = nullptr;
   if (in_pass_) {
@@ -2426,7 +2630,228 @@ void Backend::ApplyTargets() {
 // half a pixel off D3D10's: clip x' = x * (W / w) + (2 (X - x0) + W) / w - 1
 // - 1 / w (times clip w), y alike with its sign flipped, for the wanted X, W
 // and the given x0, w.
+// A car's paint: its color with a texture's laid over by its alpha. The color
+// alone is given to Remix.
+static bool PaintOnly(const ShaderObject* pixel) {
+  return pixel && std::any_of(pixel->constants.begin(), pixel->constants.end(),
+                              [](const ConstantRange& r) { return r.block == 3 && r.first == 1; });
+}
+
+// --remix: a world draw without shaders: Remix reads its geometry and texture
+// straight from the device's state. One texture, times a color; no lighting.
+void Backend::BindFixedFunction(const PipelineObject& p) {
+  if (!white_) {
+    white_ = MakeTexture(4, 4, std::vector<uint32_t>(16, 0xFFFFFFFFu));
+  }
+  if (bound_vertex_shader_ || bound_pixel_shader_ || pipeline_dirty_) {
+    device_->SetVertexShader(nullptr);
+    device_->SetPixelShader(nullptr);
+    bound_vertex_shader_ = nullptr;
+    bound_pixel_shader_ = nullptr;
+  }
+  if (bound_declaration_ != p.fixed_declaration.Get()) {
+    device_->SetVertexDeclaration(p.fixed_declaration.Get());
+    bound_declaration_ = p.fixed_declaration.Get();
+  }
+  for (const auto& [state, value] : p.states) {
+    // The projection's depth is 0 near and 1 far (SplitCamera), the game's reversed.
+    DWORD given = value;
+    if (state == D3DRS_ZFUNC) {
+      given = value == D3DCMP_GREATER        ? D3DCMP_LESS
+              : value == D3DCMP_GREATEREQUAL ? D3DCMP_LESSEQUAL
+              : value == D3DCMP_LESS         ? D3DCMP_GREATER
+              : value == D3DCMP_LESSEQUAL    ? D3DCMP_GREATEREQUAL
+                                             : value;
+    }
+    SetState(state, given);
+  }
+  const Family family = p.vertex->family;
+  const DWORD by = family == Family::kSprites ? D3DTA_DIFFUSE : D3DTA_TFACTOR;
+  for (const auto& [state, value] : {std::pair{D3DTSS_COLOROP, DWORD(D3DTOP_MODULATE)},
+                                     std::pair{D3DTSS_COLORARG1, DWORD(D3DTA_TEXTURE)},
+                                     std::pair{D3DTSS_COLORARG2, by},
+                                     std::pair{D3DTSS_ALPHAOP, DWORD(D3DTOP_MODULATE)},
+                                     std::pair{D3DTSS_ALPHAARG1, DWORD(D3DTA_TEXTURE)},
+                                     std::pair{D3DTSS_ALPHAARG2, by},
+                                     std::pair{D3DTSS_TEXCOORDINDEX, DWORD(0)},
+                                     std::pair{D3DTSS_TEXTURETRANSFORMFLAGS,
+                                               DWORD(D3DTTFF_COUNT2)}}) {
+    device_->SetTextureStageState(0, state, value);
+  }
+  D3DMATRIX move = {{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}};
+  float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
+  if (family != Family::kSprites) {
+    const float* offset = remix_offset_[std::min<int>(p.vertex->first_uv, 1)];
+    move.m[2][0] = offset[0];
+    move.m[2][1] = offset[1];
+  }
+  if (family == Family::kCars) {
+    std::copy_n(remix_color_[PaintOnly(p.pixel) ? 1 : 0], 4, color);
+  }
+  device_->SetTransform(D3DTS_TEXTURE0, &move);
+  for (float& c : color) {
+    c = std::clamp(c, 0.0f, 1.0f);
+  }
+  SetState(D3DRS_TEXTUREFACTOR, ToColor(color));
+  pipeline_dirty_ = false;
+}
+
+// --remix: the camera, the object's matrix and the headlights, out of the
+// blocks as they're bound (draws/course.h, draws/cars/car.h).
+void Backend::NoteBlock(const PipelineObject& p, int slot, const uint8_t* data, uint32_t bytes) {
+  if (!options_.remix || !p.vertex) {
+    return;
+  }
+  const Family family = p.vertex->family;
+  if (slot == 0 && family == Family::kCourse && bytes >= 64) {
+    D3DMATRIX view_projection;
+    std::memcpy(&view_projection, data, 64);
+    if (!SplitCamera(view_projection, remix_view_, remix_projection_)) {
+      return;  // (a pass block not filled yet)
+    }
+    if (!remix_camera_) {
+      for (const auto& [name, m] : {std::pair{"view", &remix_view_},
+                                    std::pair{"projection", &remix_projection_}}) {
+        for (int r = 0; r < 4; r++) {
+          ITC_LOG_INFO("DX9 FF: remix: {} row {}: {} {} {} {}", name, r, m->m[r][0], m->m[r][1],
+                       m->m[r][2], m->m[r][3]);
+        }
+      }
+    }
+    remix_camera_ = true;
+  } else if (slot == 0 && (family == Family::kSprites || family == Family::kBillboards) &&
+             bytes >= 64) {
+    if (family == Family::kBillboards && remix_camera_) {
+      // Remix takes the shader's places back through the matrices it's given.
+      const D3DMATRIX given = Multiply(remix_view_, remix_projection_);
+      UploadConstants(p.vertex, 0, reinterpret_cast<const uint8_t*>(&given), 64);
+    }
+  } else if (slot == 1 && family == Family::kCars && bytes >= 8 * 16) {
+    std::memcpy(&remix_world_, data + 64, 64);
+  } else if (slot == 3 && (family == Family::kCourse || family == Family::kCars) &&
+             bytes >= 9 * 16) {
+    std::memcpy(remix_offset_, data + (family == Family::kCars ? 7 : 8) * 16, 16);
+    std::memcpy(remix_color_, data, 32);  // kMatColorVS, kBaseColor
+  } else if (slot == 2 && family == Family::kCourse && bytes >= 43 * 16) {
+    int i = 0;
+    for (const int from : {3, 11, 19, 42}) {
+      std::memcpy(remix_light_[i++], data + from * 16, 16);
+    }
+  }
+}
+
+// --remix: whether the draw goes into the back buffer; its targets, matrices and
+// light are set if so. The 3D view is the pass as large as the screen's picture.
+bool Backend::Redirect(const PipelineObject& p) {
+  const Family family = p.vertex->family;
+  const bool world = family != Family::kOther && family != Family::kUi && remix_camera_;
+  if (!in_pass_ || !color_image_ || color_image_->desc.width < 1280 ||
+      color_image_->desc.width * 9 != color_image_->desc.height * 16 ||
+      !(world || (family == Family::kUi && remix_world_drawn_)) ||
+      // A frame starts with the course: a menu's car alone stays as it is.
+      (!remix_world_drawn_ && family != Family::kCourse)) {
+    if (redirected_) {
+      ApplyTargets();
+    }
+    return false;
+  }
+  if (!redirected_) {
+    if (!remix_depth_ &&
+        FAILED(device_->CreateDepthStencilSurface(output_size_.width, output_size_.height,
+                                                  D3DFMT_D24S8, D3DMULTISAMPLE_NONE, 0, FALSE,
+                                                  &remix_depth_, nullptr))) {
+      WarnOnce("remix: no depth surface for the back buffer");
+      return false;
+    }
+    if (bound_color_ != back_buffer_.Get()) {
+      SetColorTarget(back_buffer_.Get());
+    }
+    if (bound_depth_ != remix_depth_.Get()) {
+      device_->SetDepthStencilSurface(remix_depth_.Get());
+      bound_depth_ = remix_depth_.Get();
+    }
+    redirected_ = pipeline_dirty_ = textures_dirty_ = true;
+    ApplyViewportAndScissor();
+  }
+  if (!remix_world_drawn_) {
+    remix_world_drawn_ = true;
+    device_->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL,
+                   D3DCOLOR_ARGB(255, 0, 0, 0), 1.0f, 0);
+    // The headlights, a spot light: the game's direction points at the light.
+    D3DLIGHT9 light{};
+    light.Type = D3DLIGHT_SPOT;
+    light.Diffuse = {remix_light_[3][0], remix_light_[3][1], remix_light_[3][2], 1.0f};
+    light.Position = {remix_light_[0][0], remix_light_[0][1], remix_light_[0][2]};
+    light.Direction = {-remix_light_[2][0], -remix_light_[2][1], -remix_light_[2][2]};
+    light.Range = 150.0f;
+    light.Falloff = 1.0f;
+    light.Attenuation0 = remix_light_[1][2];
+    light.Attenuation1 = remix_light_[1][1];
+    light.Attenuation2 = remix_light_[1][0];
+    light.Theta = 0.35f;
+    light.Phi = 1.2f;
+    device_->SetLight(0, &light);
+    device_->LightEnable(0, light.Diffuse.r > 0.0f);
+  }
+  if (family == Family::kUi && !remix_ui_begun_) {
+    EndRemixScene();
+  }
+  remix_draws_[int(family)]++;
+  SetRemixTransforms(family);
+  SetState(D3DRS_LIGHTING, world);
+  return true;
+}
+
+// Remix ray traces what's drawn so far, and rasterizes what comes after, at the
+// first orthographic draw without a vertex shader or depth writes: a triangle of
+// no size.
+void Backend::EndRemixScene() {
+  remix_ui_begun_ = true;
+  SetRemixTransforms(Family::kUi);
+  SetState(D3DRS_LIGHTING, FALSE);
+  SetState(D3DRS_ZWRITEENABLE, FALSE);
+  SetState(D3DRS_ZENABLE, D3DZB_FALSE);
+  SetState(D3DRS_ALPHATESTENABLE, FALSE);
+  SetState(D3DRS_COLORWRITEENABLE, 0xF);
+  device_->SetVertexShader(nullptr);
+  device_->SetPixelShader(nullptr);
+  device_->SetFVF(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+  struct Vertex {
+    float x, y, z;
+    DWORD color;
+  };
+  const Vertex none[3] = {};
+  device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, none, sizeof(Vertex));
+  // (DrawPrimitiveUP leaves stream 0 unset.)
+  bound_streams_[0] = {reinterpret_cast<IDirect3DVertexBuffer9*>(~uintptr_t(0)), 0, 0};
+  bound_vertex_shader_ = nullptr;
+  bound_pixel_shader_ = nullptr;
+  bound_declaration_ = nullptr;
+  pipeline_dirty_ = streams_dirty_ = textures_dirty_ = true;
+}
+
+void Backend::SetRemixTransforms(Family family) {
+  static constexpr D3DMATRIX kIdentity = {{{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}}};
+  const bool ui = family == Family::kUi;
+  // (The UI's: an orthographic projection, what Remix knows a UI by.)
+  device_->SetTransform(D3DTS_WORLD, family == Family::kCars ? &remix_world_ : &kIdentity);
+  device_->SetTransform(D3DTS_VIEW, ui ? &kIdentity : &remix_view_);
+  device_->SetTransform(D3DTS_PROJECTION, ui ? &kIdentity : &remix_projection_);
+}
+
 void Backend::ApplyViewportAndScissor() {
+  if (redirected_) {
+    // All of the back buffer, and no half pixel: Remix takes the vertices'
+    // places back out of the shader's.
+    SetDeviceViewport({0, 0, output_size_.width, output_size_.height, 0.0f, 1.0f});
+    SetDeviceScissor({0, 0, LONG(output_size_.width), LONG(output_size_.height)});
+    const float fix[4] = {1.0f, 1.0f, 0.0f, 0.0f};
+    if (std::memcmp(fix, position_fix_, sizeof(fix)) != 0) {
+      std::memcpy(position_fix_, fix, sizeof(fix));
+      device_->SetVertexShaderConstantF(kPositionFix, position_fix_, 1);
+    }
+    return;
+  }
   const Viewport& d = wanted_viewport_;
   const float limit_x = target_size_.width ? float(target_size_.width) : d.x + d.width;
   const float limit_y = target_size_.height ? float(target_size_.height) : d.y + d.height;
@@ -2698,6 +3123,17 @@ void Backend::ApplyTextureSet(const TextureSetObject* set, bool vertex_stage,
   for (uint32_t stage = 0; stage < 4; stage++) {
     IDirect3DBaseTexture9* texture = nullptr;
     const uint32_t i = shader && shader->stages[stage] >= 0 ? shader->stages[stage] : ~0u;
+    if (redirected_ && stage == 0 && pipeline_->fixed_declaration &&
+        (i == ~0u || PaintOnly(shader))) {
+      SetOwnSampler(0, white_.Get(), true);
+      continue;
+    }
+    if (redirected_ && stage > 0) {
+      // Remix takes the first texture as the surface's color.
+      SetProjected(stage, false);
+      SetTexture(stage, nullptr);
+      continue;
+    }
     SetProjected(stage, i == kBeam || i == kBeamMasked);
     if (i >= kBeam && i <= kReach) {
       if (i == kReach) {
@@ -2747,8 +3183,19 @@ bool Backend::FlushDraw() {
   if (!p) {
     return false;
   }
+  if (options_.remix) {
+    Redirect(*p);
+    if (redirected_ && p->vertex->family == Family::kBillboards) {
+      // The light glows, left out: some 200 draws that change every frame, each a new
+      // mesh to Remix, which runs out of its buffer slots and drops what comes after.
+      return false;
+    }
+  }
   const bool timed = debug::SlowFrames_On();
-  if (pipeline_dirty_) {
+  const bool fixed = redirected_ && p->fixed_declaration;
+  if (fixed) {
+    BindFixedFunction(*p);
+  } else if (pipeline_dirty_) {
     const uint64_t start = timed ? __rdtsc() : 0;
     IDirect3DVertexShader9* vs = p->vertex->vertex.Get();
     if (bound_vertex_shader_ != vs) {
@@ -2776,7 +3223,7 @@ bool Backend::FlushDraw() {
       c.worst_bind_ticks = std::max(c.worst_bind_ticks, ticks);
     }
   }
-  if (!p->pixel) {
+  if (!p->pixel && !fixed) {
     SetState(D3DRS_COLORWRITEENABLE, 0);
   }
   // The blend factor (its color the constant's alpha where a color factor
@@ -2795,8 +3242,10 @@ bool Backend::FlushDraw() {
   }
   // D3D9's bias is in depth units (D3D11's in the format's least step:
   // 1/2^24 for D24).
-  SetState(D3DRS_DEPTHBIAS, FloatBits(bias_constant_ / 16777216.0f));
-  SetState(D3DRS_SLOPESCALEDEPTHBIAS, FloatBits(bias_slope_));
+  // (Reversed with the depth of --remix's fixed-function draws, BindFixedFunction.)
+  const float side = redirected_ && pipeline_ && pipeline_->fixed_declaration ? -1.0f : 1.0f;
+  SetState(D3DRS_DEPTHBIAS, FloatBits(side * bias_constant_ / 16777216.0f));
+  SetState(D3DRS_SLOPESCALEDEPTHBIAS, FloatBits(side * bias_slope_));
   // The alpha test: passed where alpha compares so with the reference.
   const bool test = p->pixel && p->pixel->alpha_test_slot >= 0 && alpha_function_ != 7;
   SetState(D3DRS_ALPHATESTENABLE, test ? TRUE : FALSE);
@@ -2872,6 +3321,156 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   SetStream(0, expanded, 0, pipeline_->strides[0] + 8);
   device_->DrawPrimitive(D3DPT_TRIANGLELIST, first_instance * 6, instances * 2);
   streams_dirty_ = true;
+}
+
+namespace {
+float HalfToFloat(uint16_t h) {
+  const uint32_t exponent = (h >> 10) & 31, mantissa = h & 1023;
+  const float value = exponent == 0 ? std::ldexp(float(mantissa), -24)
+                                    : std::ldexp(float(mantissa | 1024), int(exponent) - 25);
+  return h & 0x8000 ? -value : value;
+}
+}  // namespace
+
+const Backend::RemixMesh* Backend::RemixMeshOf(UINT start, UINT count, int32_t base_vertex) {
+  const ShaderObject& shader = *pipeline_->vertex;
+  const uint32_t stride = pipeline_->strides[0];
+  BufferObject& vertices = *vertex_buffer_;
+  BufferObject& indices = *index_buffer_;
+  const RemixMeshKey key{&vertices, vertices.uploads, vertex_offsets_[0], &indices,
+                         indices.uploads, start, count, base_vertex, &shader};
+  if (auto it = remix_meshes_.find(key); it != remix_meshes_.end()) {
+    return it->second.vertices ? &it->second : nullptr;
+  }
+  RemixMesh& mesh = remix_meshes_[key];  // (empty if it fails: not tried again)
+  if (!remix_mesh_declaration_) {
+    const D3DVERTEXELEMENT9 elements[] = {
+        {0, 0, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0},
+        {0, 12, D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_NORMAL, 0},
+        {0, 24, D3DDECLTYPE_FLOAT2, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0},
+        D3DDECL_END()};
+    device_->CreateVertexDeclaration(elements, &remix_mesh_declaration_);
+  }
+  const VertexAttribute* position = nullptr;
+  const VertexAttribute* normal = nullptr;
+  const VertexAttribute* uv = nullptr;
+  for (const VertexAttribute& a : shader.all_attributes) {
+    if (a.binding == 0) {
+      position = a.location == 0 ? &a : position;
+      normal = a.location == 1 ? &a : normal;
+      uv = a.location == uint32_t(4 + shader.first_uv) ? &a : uv;
+    }
+  }
+  IDirect3DVertexBuffer9* from_vertices = VertexBufferOf(vertices);
+  IDirect3DIndexBuffer9* from_indices = IndexBufferOf(indices, index_32bit_);
+  void* in_indices = nullptr;
+  uint8_t* in_vertices = nullptr;
+  if (!position || !from_vertices || !from_indices ||
+      FAILED(from_indices->Lock(0, 0, &in_indices, D3DLOCK_READONLY))) {
+    return nullptr;
+  }
+  std::vector<uint32_t> from(count);
+  for (UINT i = 0; i < count; i++) {
+    from[i] = uint32_t(base_vertex) + (index_32bit_
+                                           ? static_cast<const uint32_t*>(in_indices)[start + i]
+                                           : static_cast<const uint16_t*>(in_indices)[start + i]);
+  }
+  from_indices->Unlock();
+  const uint64_t limit = (vertices.desc.size - vertex_offsets_[0]) / stride;
+  std::vector<uint32_t> used = from;
+  std::sort(used.begin(), used.end());
+  used.erase(std::unique(used.begin(), used.end()), used.end());
+  if (used.empty() || used.back() >= limit ||
+      FAILED(from_vertices->Lock(0, 0, reinterpret_cast<void**>(&in_vertices), D3DLOCK_READONLY))) {
+    return nullptr;
+  }
+  std::vector<std::array<float, 8>> out(used.size());
+  auto read = [&](const VertexAttribute* a, const uint8_t* vertex, float* to, int components) {
+    const uint8_t* at = vertex + a->offset;
+    const bool half = a->format == Format::kR16G16Float || a->format == Format::kR16G16B16A16Float;
+    for (int c = 0; c < components; c++) {
+      if (half) {
+        uint16_t h;
+        std::memcpy(&h, at + c * 2, 2);
+        to[c] = HalfToFloat(h);
+      } else {
+        std::memcpy(&to[c], at + c * 4, 4);
+      }
+    }
+  };
+  for (size_t i = 0; i < used.size(); i++) {
+    const uint8_t* vertex = in_vertices + vertex_offsets_[0] + size_t(used[i]) * stride;
+    read(position, vertex, &out[i][0], 3);
+    if (normal) {
+      read(normal, vertex, &out[i][3], 3);
+    }
+    if (uv) {
+      read(uv, vertex, &out[i][6], 2);
+    }
+  }
+  from_vertices->Unlock();
+  remix_mesh_vertices_ += used.size();
+  remix_range_vertices_ += used.back() - used.front() + 1;
+  std::vector<uint32_t> to(count);
+  for (UINT i = 0; i < count; i++) {
+    to[i] = uint32_t(std::lower_bound(used.begin(), used.end(), from[i]) - used.begin());
+  }
+  if (!normal) {
+    // The triangles', summed at each vertex.
+    const bool strip = pipeline_->primitive == D3DPT_TRIANGLESTRIP;
+    for (UINT i = 0; i + 2 < count; i += strip ? 1 : 3) {
+      auto& a = out[to[i]];
+      auto& b = out[to[i + 1]];
+      auto& c = out[to[i + 2]];
+      const float side = strip && (i & 1) ? -1.0f : 1.0f;
+      const float u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+      const float v[3] = {c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+      const float n[3] = {(u[1] * v[2] - u[2] * v[1]) * side, (u[2] * v[0] - u[0] * v[2]) * side,
+                          (u[0] * v[1] - u[1] * v[0]) * side};
+      for (int k = 0; k < 3; k++) {
+        a[3 + k] += n[k];
+        b[3 + k] += n[k];
+        c[3 + k] += n[k];
+      }
+    }
+  }
+  for (auto& vertex : out) {
+    const float length = std::hypot(vertex[3], vertex[4], vertex[5]);
+    if (length > 0.0f) {
+      for (int k = 3; k < 6; k++) {
+        vertex[k] /= length;
+      }
+    } else {
+      vertex[4] = 1.0f;
+    }
+  }
+  const bool wide = used.size() > 0xFFFF;
+  void* p = nullptr;
+  ComPtr<IDirect3DVertexBuffer9> made;
+  if (FAILED(device_->CreateVertexBuffer(UINT(out.size() * 32), D3DUSAGE_WRITEONLY, 0,
+                                         D3DPOOL_MANAGED, &made, nullptr)) ||
+      FAILED(made->Lock(0, 0, &p, 0))) {
+    return nullptr;
+  }
+  std::memcpy(p, out.data(), out.size() * 32);
+  made->Unlock();
+  if (FAILED(device_->CreateIndexBuffer(count * (wide ? 4 : 2), D3DUSAGE_WRITEONLY,
+                                        wide ? D3DFMT_INDEX32 : D3DFMT_INDEX16, D3DPOOL_MANAGED,
+                                        &mesh.indices, nullptr)) ||
+      FAILED(mesh.indices->Lock(0, 0, &p, 0))) {
+    return nullptr;
+  }
+  for (UINT i = 0; i < count; i++) {
+    if (wide) {
+      static_cast<uint32_t*>(p)[i] = to[i];
+    } else {
+      static_cast<uint16_t*>(p)[i] = uint16_t(to[i]);
+    }
+  }
+  mesh.indices->Unlock();
+  mesh.vertices = made;
+  mesh.vertex_count = UINT(out.size());
+  return &mesh;
 }
 
 // The instances at `offset` of a buffer, each repeated for its quad's six
@@ -2963,6 +3562,20 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
                                   pipeline_->strides[0]) -
                           base_vertex;
     vertices = UINT(std::max<int64_t>(count, 1));
+  }
+  if (redirected_ && pipeline_->fixed_declaration && pipeline_->vertex->family != Family::kSprites) {
+    if (const RemixMesh* mesh = RemixMeshOf(start, indices, base_vertex)) {
+      if (bound_declaration_ != remix_mesh_declaration_.Get()) {
+        device_->SetVertexDeclaration(remix_mesh_declaration_.Get());
+        bound_declaration_ = remix_mesh_declaration_.Get();
+      }
+      SetStream(0, mesh->vertices.Get(), 0, 32);
+      SetIndexBuffer(mesh->indices.Get());
+      device_->DrawIndexedPrimitive(pipeline_->primitive, 0, 0, mesh->vertex_count, 0, primitives);
+      counts_.draws++;
+      streams_dirty_ = pipeline_dirty_ = true;
+    }
+    return;
   }
   counts_.draws++;
   const uint64_t began = debug::SlowFrames_On() ? __rdtsc() : 0;
@@ -3119,6 +3732,38 @@ void Backend::ResolveImage(Image* source, Image* dest, uint32_t width, uint32_t 
 void Backend::CopyBufferToImage(Buffer* buffer, Image* image, const ImageUpload* regions,
                                 uint32_t count) {
   UploadImage(buffer, image, regions, count);
+}
+
+// --remix_dump: the back buffer as it's about to be shown, as a 32-bit BMP.
+void Backend::DumpBackBuffer(const std::string& path) {
+  D3DSURFACE_DESC desc{};
+  ComPtr<IDirect3DSurface9> staging;
+  D3DLOCKED_RECT locked{};
+  back_buffer_->GetDesc(&desc);
+  if (FAILED(device_->CreateOffscreenPlainSurface(desc.Width, desc.Height, desc.Format,
+                                                  D3DPOOL_SYSTEMMEM, &staging, nullptr)) ||
+      FAILED(device_->GetRenderTargetData(back_buffer_.Get(), staging.Get())) ||
+      FAILED(staging->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+    WarnOnce("remix_dump: the back buffer couldn't be read");
+    return;
+  }
+  BITMAPFILEHEADER file{};
+  BITMAPINFOHEADER info{};
+  info.biSize = sizeof(info);
+  info.biWidth = LONG(desc.Width);
+  info.biHeight = -LONG(desc.Height);
+  info.biPlanes = 1;
+  info.biBitCount = 32;
+  file.bfType = 0x4D42;
+  file.bfOffBits = sizeof(file) + sizeof(info);
+  file.bfSize = file.bfOffBits + desc.Width * desc.Height * 4;
+  std::ofstream out(path, std::ios::binary);
+  out.write(reinterpret_cast<const char*>(&file), sizeof(file));
+  out.write(reinterpret_cast<const char*>(&info), sizeof(info));
+  for (UINT y = 0; y < desc.Height; y++) {
+    out.write(static_cast<const char*>(locked.pBits) + size_t(y) * locked.Pitch, desc.Width * 4);
+  }
+  staging->UnlockRect();
 }
 
 // Read back at once (GetRenderTargetData waits for the GPU): the frame dump.

@@ -133,6 +133,11 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
+ITC_FLAG_BOOL(remix, false, "ITC",
+              "Hand the race's picture to NVIDIA RTX Remix (its d3d9.dll beside the executable): "
+              "--renderer=dx9_ff with the matrices and headlights given to Direct3D 9 and the "
+              "3D view drawn straight into the back buffer (Windows only, an experiment; "
+              "docs/remix.md)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
                 "The graphics API: vulkan, d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
                 "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md) or "
@@ -468,6 +473,7 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   } else if (api == "dx9_ff") {
     gpu::dx9_ff::Backend::Options options;
+    options.remix = ITC_FLAG(remix);
     options.frames_in_flight = kFramesInFlight;
     options.vsync = ITC_FLAG(vsync);
     scene_programs::SetFfShaders(true);

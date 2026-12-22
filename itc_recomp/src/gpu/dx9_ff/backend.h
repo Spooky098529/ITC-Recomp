@@ -24,6 +24,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -137,7 +138,11 @@ struct BufferObject {
   ComPtr<IDirect3DIndexBuffer9> indices16, indices32;
   ComPtr<IDirect3DVertexBuffer9> expanded;  // Backend::Expanded
   uint32_t expanded_offset = 0, expanded_count = 0;
+  uint64_t uploads = 0;  // counted for Backend::RemixMeshOf
 };
+
+// What a vertex shader draws, for --remix.
+enum class Family : uint8_t { kOther, kCourse, kCars, kSprites, kBillboards, kUi };
 
 // Part of a constant block (b0-b3) a shader reads: `count` slots from `first`, at
 // the constants from `base`.
@@ -155,6 +160,9 @@ struct ShaderObject {
   std::vector<ConstantRange> constants;
   int8_t stages[4] = {-1, -1, -1, -1};  // the texture binding each stage reads
   int8_t alpha_test_slot = -1;          // of block 3
+  Family family = Family::kOther;
+  int8_t first_uv = 0;                  // ff_bytecode.h's
+  std::vector<VertexAttribute> all_attributes;  // as given, for --remix
   bool factors_as_one = false;          // ff_bytecode.h's
   bool UsesBeam() const {
     return std::any_of(std::begin(stages), std::end(stages), [](int8_t s) { return s >= kBeam; });
@@ -169,6 +177,9 @@ struct PipelineObject {
   ShaderObject* vertex = nullptr;
   ShaderObject* pixel = nullptr;  // null: depth only
   ComPtr<IDirect3DVertexDeclaration9> declaration;
+  // --remix: the draw in fixed function (Backend::BindFixedFunction), its elements by
+  // their usages. Null: drawn with its shaders.
+  ComPtr<IDirect3DVertexDeclaration9> fixed_declaration;
   D3DPRIMITIVETYPE primitive = D3DPT_TRIANGLELIST;
   bool culls_all = false;
   // Instanced (a per-instance binding): drawn from Expanded.
@@ -199,6 +210,7 @@ class Backend final : public gpu::Backend {
   struct Options {
     uint32_t frames_in_flight = 2;
     bool vsync = false;
+    bool remix = false;  // for RTX Remix (docs/remix.md)
   };
   explicit Backend(const Options& options);
   ~Backend() override;
@@ -544,6 +556,38 @@ class Backend final : public gpu::Backend {
   // The bound material's alpha test (gpu::CompareOp, 7: none).
   uint32_t alpha_function_ = 7;
   float alpha_reference_ = 0.0f;
+
+  // --remix (docs/remix.md). The 3D view's draws, and the UI's after them, go
+  // into the back buffer with this depth, not into the pass's targets.
+  void NoteBlock(const PipelineObject& p, int slot, const uint8_t* data, uint32_t bytes);
+  bool Redirect(const PipelineObject& p);
+  void SetRemixTransforms(Family family);
+  void EndRemixScene();
+  void DumpBackBuffer(const std::string& path);
+  void BindFixedFunction(const PipelineObject& p);
+  ComPtr<IDirect3DTexture9> white_;
+  // An indexed world draw's own mesh: only its vertices, as position, normal and
+  // texture coordinates. (Remix goes through all from a draw's least index to its
+  // greatest, and the course's draws share large buffers.) Made once.
+  struct RemixMesh {
+    ComPtr<IDirect3DVertexBuffer9> vertices;
+    ComPtr<IDirect3DIndexBuffer9> indices;
+    UINT vertex_count = 0;
+  };
+  // The buffers, their uploads' counts, and the draw's numbers.
+  using RemixMeshKey = std::tuple<const BufferObject*, uint64_t, uint64_t, const BufferObject*,
+                                  uint64_t, UINT, UINT, int32_t, const ShaderObject*>;
+  const RemixMesh* RemixMeshOf(UINT start, UINT count, int32_t base_vertex);
+  std::map<RemixMeshKey, RemixMesh> remix_meshes_;
+  ComPtr<IDirect3DVertexDeclaration9> remix_mesh_declaration_;
+  uint64_t remix_mesh_vertices_ = 0, remix_range_vertices_ = 0;
+  // The bound material's: texture offsets, color, and a car's paint.
+  float remix_offset_[2][2]{}, remix_color_[2][4]{};
+  ComPtr<IDirect3DSurface9> remix_depth_;
+  D3DMATRIX remix_view_{}, remix_projection_{}, remix_world_{};
+  float remix_light_[4][4]{};  // the headlights: position, falloff, direction, color
+  bool remix_camera_ = false, remix_world_drawn_ = false, remix_ui_begun_ = false, redirected_ = false;
+  uint32_t remix_frames_ = 0, remix_draws_[6] = {};
 
   // The player's headlights on the course (dx9_ff_shaders/course.hlsl): the
   // beam without and with the game's mask, and its reach. Made again when the

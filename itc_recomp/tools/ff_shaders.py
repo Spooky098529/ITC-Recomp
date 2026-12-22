@@ -247,6 +247,7 @@ def main():
              "  int8_t stages[4];  // the draw's texture binding each D3D stage reads; -1 none",
              "  int8_t alpha_test_slot;  // of the material block (3); -1 none",
              "  bool factors_as_one;     // the course's texture factors not applied",
+             "  int8_t first_uv;         // a car's vertex shader: the uv set stage 0 reads",
              "};",
              "// A program's two shaders, by its variant (the course's: kind << 16 | variant).",
              "struct Program {", "  uint32_t key;", "  const char* vertex;", "  const char* pixel;",
@@ -260,10 +261,11 @@ def main():
     for key, name in shaders.items():
         stages, alpha = info[name]
         stages = (stages + [-1] * 4)[:4]
-        lines.append('    {"%s", %s, k_%s, %d, {%s}, %d, %s},' %
+        lines.append('    {"%s", %s, k_%s, %d, {%s}, %d, %s, %d},' %
                      (name, "true" if key[0][0] == "p" else "false", name, len(code[name]),
                       ", ".join(map(str, stages)), alpha,
-                      "true" if {"NO_FACTORS", "NO_BASE_FACTOR"} & set(key[2]) else "false"))
+                      "true" if {"NO_FACTORS", "NO_BASE_FACTOR"} & set(key[2]) else "false",
+                      next((int(d[-1]) for d in key[2] if d.startswith("STAGE0_UV uv")), 0)))
     lines.append("};")
     for table, programs in tables.items():
         lines += ["", "inline constexpr Program k%s[] = {" % table]
