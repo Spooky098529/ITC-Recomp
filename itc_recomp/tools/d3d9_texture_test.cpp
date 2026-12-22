@@ -1,10 +1,10 @@
-// What 50 textures arriving in one frame cost on a Direct3D 9 driver, made
-// new or into textures used before (docs/d3d9-backend.md, "Hitches while the
-// course loads"). A scene of 1,000 draws at 60 fps; every 16 frames 50
-// textures arrive one of several ways and are drawn. Counted: that frame's
-// work and the four frames' after it, over a normal frame's, so what the
-// driver puts off is in it. About 45 s; writes texture_test.txt beside itself.
-// Built by hand for XP: the flags are in docs/d3d9-backend.md.
+// What 50 textures arriving at once cost on a Direct3D 9 driver, made new or
+// into textures used before, by several kinds and ways of filling
+// (docs/d3d9-backend.md, "Hitches while the course loads"). A scene of 1,000
+// draws at 60 fps; every 25 frames 50 textures arrive and are drawn. Counted:
+// that frame's work and the 11 frames' after it, over a normal frame's, so
+// what the driver puts off is in it. About a minute; writes texture_test.txt
+// beside itself. Built by hand for XP: the command is in docs/d3d9-backend.md.
 
 #define NOMINMAX
 #include <windows.h>
@@ -18,25 +18,39 @@
 
 namespace {
 
-constexpr int kArrive = 50, kDraws = 1000, kScene = 100, kFrames = 16, kCounted = 5, kEvents = 20;
+constexpr int kArrive = 50, kDraws = 1000, kScene = 100, kFrames = 22, kCounted = 12, kEvents = 10;
 constexpr int kPool = 3 * kArrive;
 
+constexpr int kAtlasSide = 2048, kCell = 256;
+
 enum Way {
-  kNothing,         // a control: only noise
-  kMakeManaged,     // what the game does now
-  kMakeUnfilled,    // made and drawn, no data
-  kRefillManaged,   // reuse
-  kMakeDefault,     // made in video memory, sent from a kept system memory copy
-  kRefillDefault,   // reuse
+  kNothing,          // a control: only noise
+  kMakeManaged,      // what the game does now
+  kRefillManaged,    // reuse
+  kRefillUndrawn,    // no draw uses them for as long as is counted
+  kRefillTopOnly,    // the first level alone
+  kRefillDynamic,    // dynamic textures, discarded
+  kRefillVideo,      // UpdateTexture from system memory
+  kRefillSurfaces,   // the same, an UpdateSurface a level
+  kAtlasManaged,     // 50 cells of one big texture
+  kAtlasVideo,       // the same through one UpdateTexture
+  kTenAFrame,        // kRefillManaged over 5 frames
+  kFiveAFrame,       // over 10
   kWays
 };
 const char* const kNames[kWays] = {
     "nothing (control)",
-    "NEW managed textures (the game now)",
-    "NEW managed textures, not filled",
-    "REUSED managed textures, refilled",
-    "NEW video memory textures + UpdateTexture",
-    "REUSED video memory textures + UpdateTexture",
+    "NEW managed (the game now)",
+    "REUSED managed",
+    "REUSED managed, not drawn",
+    "REUSED managed, top level only",
+    "REUSED dynamic",
+    "REUSED video memory, UpdateTexture",
+    "REUSED video memory, UpdateSurface",
+    "ONE BIG managed texture, 50 parts",
+    "ONE BIG video texture, 50 parts",
+    "REUSED managed, 10 a frame",
+    "REUSED managed, 5 a frame",
 };
 
 struct Size {
@@ -57,33 +71,52 @@ double Now() {
   return double(t.QuadPart) * g_ms;
 }
 
-IDirect3DTexture9* Make(int i, D3DPOOL pool) {
+IDirect3DTexture9* Make(int i, D3DPOOL pool, DWORD usage = 0) {
   IDirect3DTexture9* t = nullptr;
   const Size& s = SizeOf(i);
-  g_device->CreateTexture(s.side, s.side, 0, 0, s.format, pool, &t, nullptr);
+  g_device->CreateTexture(s.side, s.side, 0, usage, s.format, pool, &t, nullptr);
   return t;
 }
 
 unsigned g_seed = 1;
-void Fill(IDirect3DTexture9* t, int i) {
+int g_failed[kWays];
+void FillLevel(IDirect3DTexture9* t, DWORD level, UINT blocks, UINT block, const RECT* rect,
+               DWORD flags, int way) {
+  D3DLOCKED_RECT r;
+  if (FAILED(t->LockRect(level, &r, rect, flags))) {
+    g_failed[way]++;
+    return;
+  }
+  for (UINT y = 0; y < blocks; y++) {
+    unsigned* p = reinterpret_cast<unsigned*>(static_cast<char*>(r.pBits) + y * r.Pitch);
+    for (UINT x = 0; x < blocks * block / 4; x++) {
+      p[x] = g_seed = g_seed * 1664525 + 1013904223;
+    }
+  }
+  t->UnlockRect(level);
+}
+void Fill(IDirect3DTexture9* t, int i, int way = 0, bool dynamic = false, bool top_only = false) {
   if (!t) {
+    g_failed[way]++;
     return;
   }
   const Size& s = SizeOf(i);
-  const UINT block = s.format == D3DFMT_DXT1 ? 8 : 16;
-  for (DWORD level = 0; level < t->GetLevelCount(); level++) {
-    const UINT blocks = std::max((s.side >> level) / 4, 1u);
-    D3DLOCKED_RECT r;
-    if (FAILED(t->LockRect(level, &r, nullptr, 0))) {
-      continue;
-    }
-    for (UINT y = 0; y < blocks; y++) {
-      unsigned* p = reinterpret_cast<unsigned*>(static_cast<char*>(r.pBits) + y * r.Pitch);
-      for (UINT x = 0; x < blocks * block / 4; x++) {
-        p[x] = g_seed = g_seed * 1664525 + 1013904223;
-      }
-    }
-    t->UnlockRect(level);
+  const DWORD levels = top_only ? 1 : t->GetLevelCount();
+  for (DWORD level = 0; level < levels; level++) {
+    FillLevel(t, level, std::max((s.side >> level) / 4, 1u), s.format == D3DFMT_DXT1 ? 8 : 16,
+              nullptr, dynamic && level == 0 ? D3DLOCK_DISCARD : 0, way);
+  }
+}
+// A 256x256 cell of a big DXT1 texture, its levels down to a block.
+void FillCell(IDirect3DTexture9* t, int cell, int way) {
+  if (!t) {
+    g_failed[way]++;
+    return;
+  }
+  const int x = cell % (kAtlasSide / kCell) * kCell, y = cell / (kAtlasSide / kCell) * kCell;
+  for (DWORD level = 0; kCell >> level >= 4; level++) {
+    const RECT rect = {x >> level, y >> level, (x + kCell) >> level, (y + kCell) >> level};
+    FillLevel(t, level, UINT(kCell >> level) / 4, 8, &rect, 0, way);
   }
 }
 
@@ -121,7 +154,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   c.hInstance = instance;
   c.lpszClassName = "texture_test";
   RegisterClassA(&c);
-  HWND window = CreateWindowA("texture_test", "Texture test: about 45 seconds, leave it in front",
+  HWND window = CreateWindowA("texture_test", "Texture test: about a minute, leave it in front",
                               WS_OVERLAPPED | WS_CAPTION | WS_VISIBLE, 50, 50, 820, 560, nullptr,
                               nullptr, instance, nullptr);
   IDirect3D9* d3d = Direct3DCreate9(D3D_SDK_VERSION);
@@ -142,7 +175,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
   g_device->SetRenderState(D3DRS_LIGHTING, FALSE);
   g_device->SetSamplerState(0, D3DSAMP_MIPFILTER, D3DTEXF_LINEAR);
 
-  IDirect3DTexture9 *scene[kScene], *managed[kPool], *video[kPool], *system[kPool];
+  IDirect3DTexture9 *scene[kScene], *managed[kPool], *video[kPool], *system[kPool],
+      *dynamic[kPool], *atlas[3], *atlas_system[3], *atlas_video[3];
   for (int i = 0; i < kScene; i++) {
     Fill(scene[i] = Make(i, D3DPOOL_MANAGED), i);
   }
@@ -153,16 +187,36 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     if (video[i] && system[i]) {
       g_device->UpdateTexture(system[i], video[i]);
     }
+    Fill(dynamic[i] = Make(i, D3DPOOL_DEFAULT, D3DUSAGE_DYNAMIC), i, 0, true);
   }
+  for (int i = 0; i < 3; i++) {
+    atlas[i] = atlas_system[i] = atlas_video[i] = nullptr;
+    g_device->CreateTexture(kAtlasSide, kAtlasSide, 7, 0, D3DFMT_DXT1, D3DPOOL_MANAGED, &atlas[i],
+                            nullptr);
+    g_device->CreateTexture(kAtlasSide, kAtlasSide, 7, 0, D3DFMT_DXT1, D3DPOOL_SYSTEMMEM,
+                            &atlas_system[i], nullptr);
+    g_device->CreateTexture(kAtlasSide, kAtlasSide, 7, 0, D3DFMT_DXT1, D3DPOOL_DEFAULT,
+                            &atlas_video[i], nullptr);
+    for (int cell = 0; cell < 64; cell++) {
+      FillCell(atlas[i], cell, 0);
+      FillCell(atlas_system[i], cell, 0);
+    }
+    if (atlas_system[i] && atlas_video[i]) {
+      g_device->UpdateTexture(atlas_system[i], atlas_video[i]);
+    }
+  }
+  g_failed[0] = 0;
 
   struct Result {
-    std::vector<double> calls, first, total, release;
+    std::vector<double> calls, peak, total, release;
   } results[kWays];
   std::vector<double> normal, busy;
   IDirect3DTexture9* arrived[kArrive] = {};
-  int next = 0, failed = 0;
+  int next = 0;
   bool made = false, quit = false;
-  auto frame = [&](int way) {  // its work in ms; way < 0: a normal one
+  double last_calls = 0;
+  // Its work in ms; way < 0: a normal one. Textures [from, to) arrive.
+  auto frame = [&](int way, int from = 0, int to = kArrive) {
     MSG m;
     while (PeekMessageA(&m, nullptr, 0, 0, PM_REMOVE)) {
       TranslateMessage(&m);
@@ -174,38 +228,62 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     g_device->Clear(0, nullptr, D3DCLEAR_TARGET, 0xFF203040, 1.0f, 0);
     g_device->BeginScene();
     if (way > kNothing) {
-      for (int i = 0; i < kArrive; i++) {
+      const int big = next / kArrive;
+      for (int i = from; i < to; i++) {
         const int at = next + i;
         IDirect3DTexture9* t = nullptr;
         switch (way) {
-          case kMakeManaged: Fill(t = Make(at, D3DPOOL_MANAGED), at); break;
-          case kMakeUnfilled: t = Make(at, D3DPOOL_MANAGED); break;
-          case kRefillManaged: Fill(t = managed[at], at); break;
-          case kMakeDefault:
-          case kRefillDefault:
-            Fill(system[at], at);
-            t = way == kMakeDefault ? Make(at, D3DPOOL_DEFAULT) : video[at];
-            if (t && FAILED(g_device->UpdateTexture(system[at], t))) {
-              failed++;
+          case kMakeManaged: Fill(t = Make(at, D3DPOOL_MANAGED), at, way); break;
+          case kRefillManaged:
+          case kTenAFrame:
+          case kFiveAFrame: Fill(t = managed[at], at, way); break;
+          case kRefillUndrawn: Fill(managed[at], at, way); break;
+          case kRefillTopOnly: Fill(t = managed[at], at, way, false, true); break;
+          case kRefillDynamic: Fill(t = dynamic[at], at, way, true); break;
+          case kRefillVideo:
+          case kRefillSurfaces:
+            Fill(system[at], at, way);
+            t = video[at];
+            if (!t || !system[at]) {
+              g_failed[way]++;
+            } else if (way == kRefillVideo) {
+              g_failed[way] += FAILED(g_device->UpdateTexture(system[at], t));
+            } else {
+              for (DWORD level = 0; level < t->GetLevelCount(); level++) {
+                IDirect3DSurface9 *source = nullptr, *dest = nullptr;
+                system[at]->GetSurfaceLevel(level, &source);
+                t->GetSurfaceLevel(level, &dest);
+                g_failed[way] += FAILED(g_device->UpdateSurface(source, nullptr, dest, nullptr));
+                source->Release();
+                dest->Release();
+              }
+            }
+            break;
+          case kAtlasManaged: FillCell(t = atlas[big], i, way); break;
+          case kAtlasVideo:
+            FillCell(atlas_system[big], i, way);
+            t = atlas_video[big];
+            if (i == to - 1 && t && atlas_system[big]) {
+              g_failed[way] += FAILED(g_device->UpdateTexture(atlas_system[big], t));
             }
             break;
         }
-        failed += t == nullptr;
         arrived[i] = t;
       }
-      made = way == kMakeManaged || way == kMakeUnfilled || way == kMakeDefault;
-      next = (next + kArrive) % kPool;
+      made = way == kMakeManaged;
+      if (to == kArrive) {
+        next = (next + kArrive) % kPool;
+      }
       calls = Now() - start;
     }
     for (int n = 0; n < kDraws; n++) {
-      Draw(arrived[0] && n % 20 == 0 ? arrived[n / 20 % kArrive] : scene[n % kScene], n);
+      IDirect3DTexture9* const t = n % 20 == 0 ? arrived[n / 20 % kArrive] : nullptr;
+      Draw(t ? t : scene[n % kScene], n);
     }
     g_device->EndScene();
     g_device->Present(nullptr, nullptr, nullptr, nullptr);
     const double work = Now() - start;
-    if (way > kNothing) {
-      results[way].calls.push_back(calls);
-    }
+    last_calls = calls;
     while (Now() - start < 16.6) {
       Sleep(1);
     }
@@ -221,18 +299,22 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     for (int w = 0; w < kWays && !quit; w++) {
       const int way = (w + e) % kWays;
       std::vector<double> after;
-      double first = 0, total = 0;
+      double peak = 0, total = 0, calls = 0;
+      const int step = way == kTenAFrame ? 10 : way == kFiveAFrame ? 5 : kArrive;
       for (int i = 0; i < kFrames; i++) {
-        const double ms = frame(i == 0 ? way : -1);
+        const bool now = i * step < kArrive;
+        const double ms = frame(now ? way : -1, i * step, (i + 1) * step);
+        calls += last_calls;
         if (i < kCounted) {
           total += ms;
-          first = i == 0 ? ms : first;
+          peak = std::max(peak, ms);
         } else {
           after.push_back(ms);
         }
       }
       const double base = Median(after);
-      results[way].first.push_back(first - base);
+      results[way].calls.push_back(calls);
+      results[way].peak.push_back(peak - base);
       results[way].total.push_back(total - kCounted * base);
       normal.push_back(base);
       // The arrived let go, timed with the frame after (not in the counts).
@@ -266,21 +348,21 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     MessageBoxA(window, "Couldn't write texture_test.txt", "Texture test", MB_OK);
     return 1;
   }
-  fprintf(out, "%s, driver %u.%u.%u.%u\n%d textures at once; a normal frame's work %.2f ms; "
-          "failed calls %d%s\n\n",
+  fprintf(out, "%s, driver %u.%u.%u.%u\n%d textures at once; a normal frame's work %.2f ms"
+          "%s\n\n",
           id.Description, HIWORD(id.DriverVersion.HighPart), LOWORD(id.DriverVersion.HighPart),
           HIWORD(id.DriverVersion.LowPart), LOWORD(id.DriverVersion.LowPart), kArrive,
-          Median(normal), failed, quit ? "; STOPPED EARLY" : "");
-  fprintf(out, "ms over a normal frame, median (worst)\n%-46s %18s %18s %18s %10s\n", "",
-          "their own calls", "that frame", "with 4 after", "release");
+          Median(normal), quit ? "; STOPPED EARLY" : "");
+  fprintf(out, "ms over a normal frame, median (worst)\n%-36s %18s %18s %18s %10s %6s\n", "",
+          "their own calls", "slowest frame", "all 12 frames", "release", "failed");
   for (int w = 0; w < kWays; w++) {
     const Result& r = results[w];
     auto worst = [](const std::vector<double>& v) {
       return v.empty() ? 0.0 : *std::max_element(v.begin(), v.end());
     };
-    fprintf(out, "%-46s %8.2f (%7.2f) %8.2f (%7.2f) %8.2f (%7.2f) %10.2f\n", kNames[w],
-            Median(r.calls), worst(r.calls), Median(r.first), worst(r.first), Median(r.total),
-            worst(r.total), Median(r.release));
+    fprintf(out, "%-36s %8.2f (%7.2f) %8.2f (%7.2f) %8.2f (%7.2f) %10.2f %6d\n", kNames[w],
+            Median(r.calls), worst(r.calls), Median(r.peak), worst(r.peak), Median(r.total),
+            worst(r.total), Median(r.release), g_failed[w]);
   }
   fclose(out);
   MessageBoxA(window, "Done: the results are in texture_test.txt", "Texture test", MB_OK);
