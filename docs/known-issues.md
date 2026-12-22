@@ -96,18 +96,35 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
-- **Long game updates while things stream in.** On the XP test PC (2026-12-22, one
-  104 s drive) 104 of the main thread's updates ran long, up to 30 ms after the
-  race's start against a usual 13-16. `--log_slow_frames`' parts, with what's
-  inside them timed here under Wine:
-  - A new car's first draw (`CarScene::Draw` 10 ms, usually 1.5). Of what was
-    split up here, reshaping the wheels (`second_set/morph.cpp`, `Blend6` and
-    `Blend7`: 20 blends a car) is the largest part: PPC-shaped code that loads
-    each word through guest addresses and switches flush-to-zero per vertex.
-  - `Scenery::Draw` (7-15 ms, usually 2.5; the largest excess in 41 of them):
-    every kept scenery draw is dropped when any model is built or released
-    (`PatchKept`), so 30-65 shapes are made again in one update.
-  Their shares on the XP PC are inferred, not measured yet.
+- **Long game updates while things stream in: two causes.** On the XP test PC
+  (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
+  30 ms after the race's start against a usual 13-16. What's inside them was
+  timed here under Wine, so each cause's share on the XP PC is inferred, not
+  measured yet (`--log_slow_frames` names both parts now).
+  1. **Reshaping a new car's wheels** ("reshaping the wheels"). A new car's
+     first draw takes `CarScene::Draw` 10 ms, usually 1.5. The largest part
+     found is `Blend6` and `Blend7` (`src/second_set/morph.cpp`), about 20
+     blends a car: PPC-shaped code that loads each word through guest addresses
+     and switches flush-to-zero per vertex. Being rewritten on host pointers.
+  2. **Every kept scenery draw dropped at once** ("scenery draws made again").
+     `Scenery::Draw` takes 7-15 ms, usually 2.5; it had the largest excess in 41
+     of the long updates. `PatchKept` (`src/scenery_lists/model_draws.cpp`)
+     empties the whole list when any model is built or released
+     (`scenery_batches::Generation`), about every 2 s in a race, so 30-65 shapes
+     are made again in one update. Not started. The plan:
+     - Drop only the changed model's draws (`KeptShape::model`; the model is
+       known where the generation is counted up).
+     - All are dropped today because a model's textures can go with it while
+       another model's kept draw still names one (a draw holds the game
+       texture's address, which can be reused). First check whether scenery
+       models share textures so; if they do, also drop the draws using a freed
+       texture.
+     - Texture fingerprints don't replace that: only D3D9 keeps the table, and
+       not every texture has one. Nor do mesh fingerprints name a model: two
+       loaded copies of one model have the same.
+     - Check with `--course_kept_draws_check` over attract races.
+     The cars' kept draws are dropped the same way (`models::LoadSerial`), but
+     making them again is cheap (0.1 ms here).
 - **To look at: painting a car's decals is slow code.** Each car's decals are
   painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
   `raster.cpp`), written step for step as the original's PPC code: every pixel
