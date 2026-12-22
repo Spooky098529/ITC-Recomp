@@ -112,6 +112,15 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   errors and no unsupported textures. Next: check an older build there
   (before 2026-12-20's less-cpu-2 work) to see whether it's new, then log
   those signs' textures (format, size, upload) on that PC.
+- **To fix: D3D9's list of unused textures grows (a tiny leak).** `unused_`
+  (`src/gpu/d3d9/backend.cpp`) gets an entry (about 32 bytes) each time the last
+  image using a shared texture goes, and `DropUnusedTextures` only takes entries
+  out while over `--d3d9_unused_textures_mb`. Below it, the entries of textures
+  used again since stay: kilobytes over a long session. Taking a texture's entry
+  out when it's used again (`MakeSharedImage`) would do. The textures themselves
+  are bounded: over two attract races they went from 112 to 141 MB (109 without
+  sharing), and stayed at 110-119 with a limit of 16 MB. Long sessions and many
+  visits to the garage haven't been measured.
 - Other renderer limits: [renderer.md](renderer.md), [textures.md](textures.md).
 
 ## Tools
