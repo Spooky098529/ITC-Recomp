@@ -17,6 +17,11 @@
 #include <locale>
 #include <string>
 
+// FSR calls abs() on floats, which in Microsoft's library is the float one. Elsewhere the plain
+// name can be C's, for whole numbers: its Lanczos table was 1 all the way from 0 to 1, and each
+// frame blurred the last one a little (a still picture went soft).
+using std::abs;
+
 #define vkCreateBuffer itc_fsr_vkCreateBuffer
 #define vkEnumerateDeviceExtensionProperties itc_fsr_vkEnumerateDeviceExtensionProperties
 #define vkGetDeviceProcAddr itc_fsr_vkGetDeviceProcAddr

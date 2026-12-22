@@ -564,6 +564,8 @@ FSR failing, a smaller view is stretched. No game code knows of it.
   all another upscaler would need. `fsr/compat.h` and `fsr/glue.cpp` stand in for what the SDK's Windows
   build gives it, and get round two crashes: it calls functions of extensions we don't turn on (we
   report one extension), and one of its structures asks for more alignment than its memory has.
+  `compat.h` also gives it the float `abs()` it means: with C's, for whole numbers, its Lanczos table was
+  wrong, each frame blurred the last one a little, and any still view went soft.
 - **Cuts:** FSR starts afresh when the camera jumps 30 m or turns by more than 45 degrees in a frame
   (looking back did the second, and the forward view smeared into it), and what was behind the camera a
   frame ago has no history. `--attract_look_back=<step>` holds the look-back in attract races to check it.
