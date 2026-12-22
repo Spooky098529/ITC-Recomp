@@ -1,0 +1,315 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The denoiser of the light from all around and the bounced light (docs/ray-tracing.md, step
+// 12): A-SVGF, written from the papers (Schied et al., "Spatiotemporal Variance-Guided
+// Filtering", 2017, and "Gradient Estimation for Real-Time Adaptive Temporal Filtering",
+// 2018). Before the frame's draws, which read its result (scene.glsl's ambient_here).
+// Compiled by hand into native/generated_rt_denoise_comp.h, once a STEP, again after a change
+// to scene.glsl:
+//   glslc -O --target-env=vulkan1.3 -DSTEP=<n> -mfmt=c denoise.comp -o -
+// STEP 0: a camera ray a pixel and a few random rays from what it hits. 1: how much the light
+// changed, smoothed (`turn` 0 to 2). 2: the last frames' light added. 3: the filter (`turn` 0
+// to 4). Only the vulkan-rt backend's.
+
+#include "scene.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Push { int turn; };
+
+// What the camera's ray hit: its distance (a float's bits, 0 for nothing), its normal, 1 a car |
+// 2 traced from last frame's surface | the instance << 2, and the random numbers' seed.
+layout(set = 1, binding = 0, rgba32ui) uniform uimage2D g_now;
+layout(set = 1, binding = 1, rgba32ui) uniform readonly uimage2D g_last;
+layout(set = 1, binding = 2, rgba16f) uniform image2D raw_now;  // the rays' light
+layout(set = 1, binding = 3, rgba16f) uniform readonly image2D raw_last;
+layout(set = 1, binding = 4, rgba16f) uniform image2D change_a;  // a pixel 3 x 3: x the change, y of how much, z 1
+layout(set = 1, binding = 5, rgba16f) uniform image2D change_b;
+layout(set = 1, binding = 6, rgba16f) uniform image2D light_now;  // the filter's first turn's
+layout(set = 1, binding = 7, rgba16f) uniform readonly image2D light_last;
+layout(set = 1, binding = 8, rgba16f) uniform image2D moments_now;  // the brightness's, z frames kept
+layout(set = 1, binding = 9, rgba16f) uniform readonly image2D moments_last;
+layout(set = 1, binding = 10, rgba16f) uniform image2D work_a;  // the light, and its variance
+layout(set = 1, binding = 11, rgba16f) uniform image2D work_b;
+layout(set = 1, binding = 12, rgba16f) uniform writeonly image2DArray result;  // the light and its distance; the normal
+
+const int kCell = 3;
+uint numbers() { return uint(lights[7].x); }
+vec4 number(uint i) { return lights[numbers() + i]; }
+ivec2 size() { return ivec2(number(15u).xy); }
+bool inside(ivec2 p) { return all(greaterThanEqual(p, ivec2(0))) && all(lessThan(p, size())); }
+float brightness(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+uint pack_normal(vec3 n) {
+  n /= abs(n.x) + abs(n.y) + abs(n.z);
+  vec2 o = n.z >= 0.0 ? n.xy : (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+  return packSnorm2x16(o);
+}
+vec3 unpack_normal(uint w) {
+  vec2 o = unpackSnorm2x16(w);
+  vec3 n = vec3(o, 1.0 - abs(o.x) - abs(o.y));
+  if (n.z < 0.0) n.xy = (1.0 - abs(n.yx)) * vec2(n.x >= 0.0 ? 1.0 : -1.0, n.y >= 0.0 ? 1.0 : -1.0);
+  return normalize(n);
+}
+
+// The last camera's, `camera_ray` (scene.glsl) being this one's.
+vec3 last_ray(ivec2 pixel) {
+  vec2 at = (vec2(pixel) + 0.5) / vec2(size()) * 2.0 - 1.0;
+  vec4 p = mat4(number(9u), number(10u), number(11u), number(12u)) * vec4(at.x, -at.y, 0.5, 1.0);
+  return normalize(p.xyz / p.w - number(13u).xyz);
+}
+vec3 now_at(ivec2 p, uvec4 g) { return number(4u).xyz + camera_ray(vec2(p) + 0.5) * uintBitsToFloat(g.x); }
+vec3 last_at(ivec2 p, uvec4 g) { return number(13u).xyz + last_ray(p) * uintBitsToFloat(g.x); }
+
+// An instance's move since the last frame, from its place now to the one then.
+void move_of(uvec4 g, out mat3 turned, out vec3 moved) {
+  turned = mat3(1.0);
+  moved = vec3(0.0);
+  uint first = uint(number(14u).z), count = uint(number(15u).w), i = g.z >> 2;
+  if ((g.z & 1u) == 0u || i < first || i - first >= count) return;
+  uint at = uint(number(15u).z) + 3u * (i - first);
+  turned = transpose(mat3(lights[at].xyz, lights[at + 1u].xyz, lights[at + 2u].xyz));
+  moved = vec3(lights[at].w, lights[at + 1u].w, lights[at + 2u].w);
+}
+// Where a place was on the last frame's screen, in pixels.
+bool on_last(vec3 position, out vec2 pixel) {
+  vec4 p = mat4(number(5u), number(6u), number(7u), number(8u)) * vec4(position, 1.0);
+  if (p.w <= 0.01) return false;
+  vec2 at = p.xy / p.w;
+  pixel = (vec2(at.x, -at.y) * 0.5 + 0.5) * vec2(size());
+  return true;
+}
+// Whether the last frame's pixel shows this same surface.
+bool same(uvec4 then, ivec2 pixel, vec3 position, vec3 normal, uint car) {
+  if (then.x == 0u || (then.z & 1u) != car) return false;
+  vec3 there = last_at(pixel, then);
+  return dot(unpack_normal(then.y), normal) > 0.85 &&
+         abs(dot(there - position, normal)) < 0.03 + 0.004 * uintBitsToFloat(then.x);
+}
+
+#if STEP == 0
+uint hash(uint v) {
+  v = v * 747796405u + 2891336453u;
+  v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+  return (v >> 22u) ^ v;
+}
+float unit(uint v) { return float(v >> 8u) / 16777216.0; }
+
+vec3 rays_light(vec3 position, vec3 normal, float away, bool car, uint seed) {
+  float far = car ? smoothstep(60.0, 120.0, away) : smoothstep(100.0, 200.0, away);
+  vec3 whole = ambient_flat(normal);
+  int rays = int(car ? lights[6].y : lights[6].x);
+  if (far >= 1.0 || rays <= 0) return whole;
+  vec3 sky = sky_color(), light = vec3(0.0), side, up;
+  across(normal, side, up);
+  uint second = hash(seed);
+  vec2 start = vec2(unit(seed), unit(second));
+  for (int i = 0; i < rays; i++) {
+    vec2 r = fract(start + float(i) * vec2(0.7548776662, 0.5698402910));
+    float turned = r.y * 6.28318531;
+    vec3 ray = sqrt(r.x) * (cos(turned) * side + sin(turned) * up) + sqrt(1.0 - r.x) * normal;
+    vec3 one = ambient_ray(position, ray, sky, 0.3);
+    light += one * min(1.0, 4.0 / max(brightness(one), 1e-3));  // (no lone bright dots)
+  }
+  return mix(light / float(rays), whole, far);
+}
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (!inside(pixel)) return;
+  vec3 eye = number(4u).xyz, direction = camera_ray(vec2(pixel) + 0.5);
+  float spread = length(camera_ray(vec2(pixel) + vec2(0.5, 1.5)) - direction);
+  Hit hit = trace(eye, direction, 0.01, 2000.0, 0xFFu, 0.0, spread);
+  uint frame = uint(number(14u).x);
+  uint seed = hash(uint(pixel.x) + hash(uint(pixel.y) + hash(frame)));
+  ivec2 cell = pixel / kCell;
+  uint pick = hash(uint(cell.x) + hash(uint(cell.y) + hash(frame + 77u))) % uint(kCell * kCell);
+  bool picked = pixel - cell * kCell == ivec2(int(pick) % kCell, int(pick) / kCell);
+  if (picked) imageStore(change_a, cell, vec4(0.0));
+  if (!hit.there || (geometries[hit.geometry].flags & kSky) != 0u) {
+    imageStore(g_now, pixel, uvec4(0u));
+    imageStore(raw_now, pixel, vec4(0.0));
+    return;
+  }
+  vec3 normal = hit.normal, face = normalize(hit.face);
+  if (dot(face, direction) > 0.0) face = -face;
+  if (dot(normal, face) < 0.0) normal = -normal;
+  vec3 position = eye + direction * hit.distance;
+  uvec4 g = uvec4(floatBitsToUint(hit.distance), pack_normal(normal), (hit.car ? 1u : 0u) | (hit.instance << 2), seed);
+  vec3 from = position + face * 0.02, facing = normal;
+  // One pixel of each cell takes the last frame's surface and random numbers again: what
+  // differs then is the light, not the noise.
+  float before = -1.0;
+  if (picked && number(14u).y > 0.0) {
+    mat3 turned;
+    vec3 moved;
+    move_of(g, turned, moved);
+    vec3 was = turned * position + moved;
+    vec2 at;
+    if (on_last(was, at) && inside(ivec2(at))) {
+      ivec2 there = ivec2(at);
+      uvec4 then = imageLoad(g_last, there);
+      if ((then.z & 2u) == 0u && same(then, there, was, turned * normal, g.z & 1u)) {
+        mat3 back = inverse(turned);
+        facing = normalize(back * unpack_normal(then.y));
+        from = back * (last_at(there, then) - moved) + facing * 0.02;
+        g.w = then.w;
+        g.z |= 2u;
+        before = brightness(imageLoad(raw_last, there).rgb);
+      }
+    }
+  }
+  vec3 light = rays_light(from, facing, hit.distance, hit.car, g.w);
+  if (before >= 0.0) {
+    float now = brightness(light);
+    imageStore(change_a, cell, vec4(now - before, max(now, before), 1.0, 0.0));
+  }
+  imageStore(g_now, pixel, g);
+  imageStore(raw_now, pixel, vec4(light, 1.0));
+}
+#endif
+
+#if STEP == 1
+vec4 change(ivec2 p) { return (turn & 1) == 0 ? imageLoad(change_a, p) : imageLoad(change_b, p); }
+void main() {
+  ivec2 cell = ivec2(gl_GlobalInvocationID.xy), cells = (size() + kCell - 1) / kCell;
+  if (any(greaterThanEqual(cell, cells))) return;
+  const float kWeights[3] = float[](0.375, 0.25, 0.0625);
+  vec3 sum = vec3(0.0);
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      ivec2 p = cell + ivec2(x, y) * (1 << turn);
+      if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, cells))) continue;
+      sum += change(p).xyz * kWeights[abs(x)] * kWeights[abs(y)];
+    }
+  }
+  if ((turn & 1) == 0) imageStore(change_b, cell, vec4(sum, 0.0));
+  else imageStore(change_a, cell, vec4(sum, 0.0));
+}
+#endif
+
+#if STEP == 2
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (!inside(pixel)) return;
+  uvec4 g = imageLoad(g_now, pixel);
+  if (g.x == 0u) {
+    imageStore(work_a, pixel, vec4(0.0));
+    imageStore(moments_now, pixel, vec4(0.0));
+    return;
+  }
+  vec3 raw = imageLoad(raw_now, pixel).rgb;
+  float bright = brightness(raw);
+  vec3 light = vec3(0.0);
+  vec3 moments = vec3(0.0);
+  float weight = 0.0;
+  if (number(14u).y > 0.0) {
+    mat3 turned;
+    vec3 moved;
+    move_of(g, turned, moved);
+    vec3 was = turned * now_at(pixel, g) + moved, normal = turned * unpack_normal(g.y);
+    vec2 at;
+    if (on_last(was, at)) {
+      at -= 0.5;
+      ivec2 corner = ivec2(floor(at));
+      vec2 part = at - vec2(corner);
+      for (int i = 0; i < 4; i++) {
+        ivec2 o = ivec2(i & 1, i >> 1), p = corner + o;
+        if (!inside(p) || !same(imageLoad(g_last, p), p, was, normal, g.z & 1u)) continue;
+        float w = (o.x == 1 ? part.x : 1.0 - part.x) * (o.y == 1 ? part.y : 1.0 - part.y);
+        light += imageLoad(light_last, p).rgb * w;
+        moments += imageLoad(moments_last, p).xyz * w;
+        weight += w;
+      }
+    }
+  }
+  float kept = 0.0;
+  if (weight > 0.01) {
+    light /= weight;
+    moments /= weight;
+    kept = moments.z;
+  }
+  vec3 c = imageLoad(change_b, pixel / kCell).xyz;  // (the third turn's)
+  float changed = c.y > 1e-5 ? clamp(abs(c.x) / c.y * 1.5 - 0.05, 0.0, 1.0) : 0.0;
+  kept = min(kept * (1.0 - changed), 63.0) + 1.0;
+  light = mix(light, raw, max(1.0 / kept, 0.04));
+  moments.xy = mix(moments.xy, vec2(bright, bright * bright), max(1.0 / kept, 0.1));
+  float variance = max(moments.y - moments.x * moments.x, 0.0);
+  if (kept < 4.0) {
+    // Too few frames to tell: the pixels around on the same surface.
+    vec3 here = now_at(pixel, g), normal = unpack_normal(g.y);
+    vec2 sum = vec2(0.0);
+    float n = 0.0;
+    for (int y = -2; y <= 2; y++) {
+      for (int x = -2; x <= 2; x++) {
+        ivec2 p = pixel + ivec2(x, y);
+        if (!inside(p)) continue;
+        uvec4 other = imageLoad(g_now, p);
+        if (other.x == 0u || dot(unpack_normal(other.y), normal) < 0.85 ||
+            abs(dot(now_at(p, other) - here, normal)) > 0.03 + 0.004 * uintBitsToFloat(g.x)) continue;
+        float b = brightness(imageLoad(raw_now, p).rgb);
+        sum += vec2(b, b * b);
+        n += 1.0;
+      }
+    }
+    sum /= max(n, 1.0);
+    variance = max(variance, max(sum.y - sum.x * sum.x, 0.0)) * 4.0 / kept;
+  }
+  imageStore(work_a, pixel, vec4(light, variance));
+  imageStore(moments_now, pixel, vec4(moments.xy, kept, 0.0));
+}
+#endif
+
+#if STEP == 3
+vec4 from_turn(ivec2 p) { return (turn & 1) == 0 ? imageLoad(work_a, p) : imageLoad(work_b, p); }
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (!inside(pixel)) return;
+  uvec4 g = imageLoad(g_now, pixel);
+  vec4 middle = from_turn(pixel);
+  vec3 normal = unpack_normal(g.y);
+  if (g.x != 0u) {
+    float around = 0.0, whole = 0.0;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        ivec2 p = pixel + ivec2(x, y);
+        if (!inside(p)) continue;
+        float w = (x == 0 ? 0.5 : 0.25) * (y == 0 ? 0.5 : 0.25);
+        around += from_turn(p).a * w;
+        whole += w;
+      }
+    }
+    float loose = 1.0 / (4.0 * sqrt(max(around / whole, 0.0)) + 1e-3);
+    float bright = brightness(middle.rgb), distance = uintBitsToFloat(g.x);
+    vec3 here = now_at(pixel, g);
+    float flatness = 1.0 / (0.02 + 0.003 * distance);
+    const float kWeights[3] = float[](1.0, 2.0 / 3.0, 1.0 / 6.0);
+    vec4 sum = middle;
+    float total = 1.0;
+    for (int y = -2; y <= 2; y++) {
+      for (int x = -2; x <= 2; x++) {
+        ivec2 p = pixel + ivec2(x, y) * (1 << turn);
+        if ((x == 0 && y == 0) || !inside(p)) continue;
+        uvec4 other = imageLoad(g_now, p);
+        if (other.x == 0u || ((other.z ^ g.z) & 1u) != 0u) continue;
+        vec4 one = from_turn(p);
+        float w = kWeights[abs(x)] * kWeights[abs(y)] *
+                  pow(max(dot(normal, unpack_normal(other.y)), 0.0), 64.0) *
+                  exp(-abs(dot(now_at(p, other) - here, normal)) * flatness -
+                      abs(brightness(one.rgb) - bright) * loose);
+        sum += vec4(one.rgb * w, one.a * w * w);
+        total += w;
+      }
+    }
+    middle = vec4(sum.rgb / total, sum.a / (total * total));
+  }
+  if (turn == 0) imageStore(light_now, pixel, middle);
+  if (turn == 4) {
+    imageStore(result, ivec3(pixel, 0), vec4(middle.rgb, uintBitsToFloat(g.x)));
+    imageStore(result, ivec3(pixel, 1), vec4(normal, 0.0));
+  } else if ((turn & 1) == 0) {
+    imageStore(work_b, pixel, middle);
+  } else {
+    imageStore(work_a, pixel, middle);
+  }
+}
+#endif

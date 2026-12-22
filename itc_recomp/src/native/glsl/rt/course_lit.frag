@@ -166,7 +166,7 @@ void main() {
     shade = v_color.rgb * baked;
     if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? int(lights[4].w) : 1) +
                                        signs_on(v_world + face * 0.02, normal, 0.0) +
-                                       ambient_on(v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
+                                       ambient_here(gl_FragCoord.xy, v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
                                                   smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world)),
                                                   int(lights[6].x)) +
                                        car_lights_on(v_world + face * 0.02, normal, 0.0);

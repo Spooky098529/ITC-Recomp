@@ -170,6 +170,10 @@ reflection_resolution = "default"
 
 # Ray tracing (renderer = "vulkan-rt" only). light_bloom, shadow_resolution
 # and reflection_rate do nothing in races with it.
+# rt_denoise: the sky's and the bounced light cleaned up over time and across
+# the picture, so a ray or two a pixel do. Without it set rt_around_rays to 6
+# and rt_car_around_rays to 8 or more.
+rt_denoise = true
 # Rays a pixel: more is smoother and slower (0 to 64; the last 1 to 64).
 #   rt_around_rays      the sky's and the bounced light on the road and the
 #                       buildings (0: a flat light)
@@ -177,8 +181,8 @@ reflection_resolution = "default"
 #   rt_reflection_rays  the road's reflections
 #   rt_shadow_rays      the lamps' soft shadows near cars, for each lamp
 # rt_distance: how far the cars' reflections are traced, in meters.
-rt_around_rays = 6
-rt_car_around_rays = 8
+rt_around_rays = 1
+rt_car_around_rays = 2
 rt_reflection_rays = 6
 rt_shadow_rays = 4
 rt_distance = 150

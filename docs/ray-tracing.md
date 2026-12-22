@@ -415,15 +415,15 @@ give back the light on what they hit (`ambient_on`, `bounce_light`, `scene.glsl`
 and the cars: the road lights the barriers, the walls and the ceiling.
 
 - **The light where a ray lands:** the lamps' and the cars', with one shadow ray, to the one that
-  lights it most, for all of them; the neon's without. A sign's isn't added: it lights things itself (step 8).
+  lights it most, for all of them; the neon's with its own. A sign's isn't added: it lights things itself (step 8).
 - **One bounce.** The rest is step 9's flat light on what's hit.
 - **In place of** the tunnels' soft light (`kTunnelBounce`), which `--rt_bounce=0` brings back.
 
-**Rays a pixel** (the first three 0 to 64): `--rt_around_rays` (6: sky and bounce on the course),
-`--rt_car_around_rays` (8), `--rt_reflection_rays` (6: the road's), `--rt_shadow_rays` (4, 1 to 64: a lamp's soft
-shadow near cars). The same directions for every pixel, so few rays show as steps, not grain.
+**Rays a pixel** (the first three 0 to 64): `--rt_around_rays` (1: sky and bounce on the course),
+`--rt_car_around_rays` (2), `--rt_reflection_rays` (6: the road's), `--rt_shadow_rays` (4, 1 to 64: a lamp's soft
+shadow near cars). Without the denoiser (step 12) the same directions for every pixel, so few rays show as steps, not grain.
 
-- **Speed** at 1280x720, chase view: 8 fps with 12, 24, 12 and 4 rays; 15 to 16 with the defaults;
+- **Speed** at 1280x720, chase view: 8 fps with 12, 24, 12 and 4 rays; 15 to 16 with 6, 8, 6 and 4;
   21 to 27 with 2, 2, 1 and 1.
 - **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: tunnels, motion.
 
@@ -431,9 +431,31 @@ shadow near cars). The same directions for every pixel, so few rays show as step
 with this renderer ([settings.md](settings.md), "The settings window"). Linux's window only: the
 Windows one gets them with the Windows build.
 
-**A denoiser** is planned (the user's choice), so few random rays do. NVIDIA's NRD is out: its
-license forbids use that would put it under an open source license. AMD's Ray Regeneration needs
-Direct3D 12 and, officially, RDNA 4. So one of our own.
+## Step 12: the denoiser
+
+`--rt_denoise` (on; a check box in the launcher): the sky's and the bounced light from a few random
+rays a pixel, cleaned up. Ours: A-SVGF, written from the papers (Schied et al., 2017 and 2018), not
+from Quake II RTX's code, which is GPL. `glsl/rt/denoise.comp`, `gpu/vulkan-rt/denoise.cpp`,
+`RtScene::AddDenoiser`; before the frame's first pass, in a race whose course the lamps light.
+
+1. **Rays:** one from the camera a pixel, then `--rt_around_rays` or `--rt_car_around_rays` random ones
+   from what it hits. One pixel in 3 x 3 repeats the last frame's surface and random numbers: what
+   differs is the light, not noise.
+2. **Change:** those differences, smoothed (3 turns).
+3. **Over time:** the last frames' light, followed by the camera's and each car part's move, dropped
+   where the light changed or the surface isn't the same.
+4. **Filter:** 5 turns of a widening one that stops at edges, looser where it's noisier.
+
+- **Read by** `ambient_here` (`scene.glsl`) in the course's and the cars' shaders. Where no pixel around
+  shows the surface drawn, up to 4 fixed rays from there.
+- **Cars' parts** are matched with the last frame's by mesh and block, else the nearest.
+- **Defaults** with it: 1 ray on the course, 2 on the cars. Without it 6 and 8 or more.
+- **The neon in the bounced light** now has shadows: it shone through its car onto the road, and from
+  there on the fences (the user saw it; no still frame caught it).
+- **Checked:** chase, tick 300, still frames, no validation errors. 14 to 18 fps there in most of the
+  race, about as before: the reflections and the lamps' shadows still trace their own rays.
+  Not checked: motion (smearing, lag), tunnels, other views and courses.
+- **Not yet through it:** the lamps' shadows and the reflections.
 
 ## Later steps
 
@@ -521,6 +543,7 @@ Each step ends with a build, an attract race and a commit.
 | N (built) | The light from the sky and the city | the user likes how it looks |
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
+| Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

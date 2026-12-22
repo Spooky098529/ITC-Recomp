@@ -274,6 +274,10 @@ class Window : public QWidget {
     auto* layout = new QVBoxLayout(page);
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
     auto* form = new QFormLayout(rays);
+    QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
+    denoiser->setToolTip(kDenoiserTip);
+    form->addRow("", denoiser);
+    slider_resets_.push_back([denoiser] { denoiser->setChecked(true); });
     for (const SliderSpec& spec : kRayCountSliders) {
       AddSlider(form, spec);
     }

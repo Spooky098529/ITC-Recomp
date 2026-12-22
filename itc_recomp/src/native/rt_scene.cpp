@@ -73,9 +73,12 @@ ITC_FLAG_INT32(rt_road_reflections, 100, "ITC",
 ITC_FLAG_INT32(rt_bounce, 100, "ITC",
                "With --rt_course_lamps: how strong the light is that the course and the cars throw "
                "on what's near them, in percent (0: none, and no rays for it)");
-ITC_FLAG_INT32(rt_around_rays, 6, "ITC",
+ITC_FLAG_BOOL(rt_denoise, true, "ITC",
+              "The sky's and the bounced light from few random rays a pixel, cleaned up over time and "
+              "across the picture; off: the same rays for every pixel, which need more");
+ITC_FLAG_INT32(rt_around_rays, 1, "ITC",
                "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
-ITC_FLAG_INT32(rt_car_around_rays, 8, "ITC", "The same on the cars");
+ITC_FLAG_INT32(rt_car_around_rays, 2, "ITC", "The same on the cars");
 ITC_FLAG_INT32(rt_reflection_rays, 6, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
 ITC_FLAG_INT32(rt_shadow_rays, 4, "ITC",
                "Rays a pixel and lamp for the soft shadows on the course near cars (1 to 64; 1: hard)");
@@ -575,7 +578,7 @@ void RtScene::BeginBuild(const draws::Packet& packet) {
         continue;
       }
       AddRange(d.mesh, false, d);
-      Instance part{d.mesh, d.blocks[0], {}, 0};
+      Instance part{d.mesh, d.blocks[0], d.blocks[1], {}, 0};
       std::memcpy(part.world.data(), object->second.data() + 4 * draws::cars::object::kWorld,
                   sizeof(part.world));
       // (A part's draws follow each other.)
@@ -1450,7 +1453,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   geometries_.clear();
   // The first slots: where the tubes, the cars' lights, the mirror and the course's lamps are, and
   // how much of the course's own light is kept.
-  lights_.assign(28, 0.0f);
+  lights_.assign(32, 0.0f);
   sky_images_.clear();
   signs_.clear();
   light_slots_.clear();
@@ -1491,9 +1494,12 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
       place(id, mesh, nullptr, 0, kCourseMask);
     }
   }
+  const uint32_t cars_first = uint32_t(instances_.size());
+  placed_parts_.clear();
   for (const Instance& part : parts_) {
     if (const auto it = meshes_.find(part.mesh); it != meshes_.end()) {
       place(part.mesh, it->second, part.world.data(), part.scene_block, part.mask);
+      placed_parts_.resize(instances_.size() - cars_first, &part);
     }
   }
   AddLamps();
@@ -1515,6 +1521,8 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[1] = float(tubes);
   AddCarLights(packet);
   AddMirror(packet, resolve);
+  parts_unknown_ = 0;
+  const bool denoise = AddDenoiser(cars_first);
   gpu::TraceTables tables;
   tables.geometries = geometries_.data();
   tables.geometry_bytes = geometries_.size();
@@ -1524,6 +1532,10 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   tables.texture_count = uint32_t(textures_.size());
   backend_.SetTraceTables(tables);
   backend_.SetTraceInstances(instances_.data(), uint32_t(instances_.size()));
+  if (denoise && backend_.RaysReady()) {
+    backend_.Denoise();
+    denoised_ = frame_;
+  }
   const auto now = std::chrono::steady_clock::now();
   if (now - last_log_ >= std::chrono::seconds(5)) {
     last_log_ = now;
@@ -1532,13 +1544,92 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
       lamps += car.lamp_count;
     }
     ITC_LOG_INFO("rt scene: {} course shapes and {} car parts; {}; {} geometries, {} textures ({} "
-                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars, {} lamps and {} signs ({} of them walls' windows) on the course; {} draws with rays and {} meshes' "
+                 "not had), {} sets of lights, {} cars with {} lamps, {} neon tubes, {} lights of cars, {} lamps and {} signs ({} of them walls' windows) on the course; the denoiser {} ({} car parts new); {} draws with rays and {} meshes' "
                  "triangles changed since the last line",
                  course, instances_.size() - course, backend_.DescribeTrace(),
                  geometries_.size() / sizeof(Geometry), textures_.size(), missing_textures_,
-                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, course_lamps_, signs_lit_, walls_lit_, traced_draws_, remade_);
+                 light_slots_.size(), car_places_.size(), lamps, tubes, car_lights_, course_lamps_, signs_lit_, walls_lit_, denoise ? "on" : "off", parts_unknown_, traced_draws_, remade_);
     remade_ = traced_draws_ = 0;
   }
+}
+
+bool RtScene::AddDenoiser(uint32_t first) {
+  // (Only where the course is lit by the lamps: its shaders read the result.)
+  if (!ITC_FLAG(rt_denoise) || !race_ || !course_lamps_ ||
+      (lights_[16] <= 0.0f && lights_[18] <= 0.0f)) {
+    return false;
+  }
+  const auto block = blocks_.find(camera_);
+  float to_world[16];
+  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots ||
+      !Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, to_world)) {
+    return false;
+  }
+  const float* projection = block->second.data() + 4 * draws::course::pass::kViewProjection;
+  const float* eye = block->second.data() + 4 * draws::course::pass::kEye;
+  bool kept = false;
+  if (!backend_.PrepareDenoiser(main_size_, &kept)) {
+    return false;
+  }
+  kept = kept && denoised_ && denoised_ + 1 == frame_;
+  const size_t moves = placed_parts_.size();
+  const uint32_t numbers = uint32_t(lights_.size() / 4), moves_first = numbers + 16;
+  lights_[28] = float(numbers);
+  auto add = [this](const float* from, size_t count) {
+    lights_.insert(lights_.end(), from, from + count);
+  };
+  add(to_world, 16);
+  add(eye, 4);
+  add(last_projection_, 16);
+  add(last_to_world_, 16);
+  add(last_eye_, 4);
+  const float last[8] = {float(frame_ & 0xFFFF), kept ? 1.0f : 0.0f, float(first),
+                         float(backend_.DenoisedTexture()), float(main_size_.width),
+                         float(main_size_.height), float(moves_first), float(moves)};
+  add(last, 8);
+  // Each part's move from its place now to the last frame's: the same mesh with the same
+  // block then, else the nearest of its mesh.
+  for (const Instance* part : placed_parts_) {
+    const Instance* then = nullptr;
+    float nearest = 10.0f * 10.0f;  // no car goes farther in a frame
+    for (const Instance& other : last_parts_) {
+      if (other.mesh != part->mesh) {
+        continue;
+      }
+      float distance = 0.0f;
+      for (int i = 12; i < 15; i++) {
+        distance += (other.world[i] - part->world[i]) * (other.world[i] - part->world[i]);
+      }
+      if (distance < 10.0f * 10.0f && other.object_block == part->object_block) {
+        then = &other;
+        break;
+      }
+      if (distance < nearest) {
+        nearest = distance;
+        then = &other;
+      }
+    }
+    float back[16];
+    float move[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    if (then && Invert(part->world.data(), back)) {
+      for (int r = 0; r < 3; r++) {
+        for (int c = 0; c < 4; c++) {
+          move[r * 4 + c] = 0.0f;
+          for (int k = 0; k < 4; k++) {
+            move[r * 4 + c] += then->world[k * 4 + r] * back[c * 4 + k];
+          }
+        }
+      }
+    } else {
+      parts_unknown_++;
+    }
+    add(move, 12);
+  }
+  std::memcpy(last_projection_, projection, sizeof(last_projection_));
+  std::memcpy(last_to_world_, to_world, sizeof(last_to_world_));
+  std::memcpy(last_eye_, eye, sizeof(last_eye_));
+  last_parts_ = parts_;
+  return true;
 }
 
 bool RtScene::CameraView(gpu::TraceView& view) const {

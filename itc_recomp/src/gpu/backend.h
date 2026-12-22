@@ -138,6 +138,15 @@ class Backend {
     (void)area;
     return false;
   }
+  // The denoiser of the light from around (glsl/rt/denoise.comp), for a main view that size.
+  // Before SetTraceTables: false for none; `kept`, whether the last Denoise's light is still there.
+  virtual bool PrepareDenoiser(Extent2D size, bool* kept) {
+    (void)size, (void)kept;
+    return false;
+  }
+  virtual uint32_t DenoisedTexture() const { return 0; }  // its result's number in the textures
+  // After SetTraceInstances, outside a pass, with RaysReady.
+  virtual void Denoise() {}
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

@@ -147,11 +147,13 @@ struct SliderSpec {
   const char* unit;  // after the number
   const char* tip;
 };
+inline constexpr char kDenoiserTip[] =
+    "Cleans up the sky's and the bounced light, so a ray or two a pixel do.";
 inline constexpr SliderSpec kRayCountSliders[] = {
-    {"rt_around_rays", "Sky and bounced light, road", 6, 0, 32, 1, "",
-     "Rays a pixel on the road and the buildings. 0: a flat light."},
-    {"rt_car_around_rays", "Sky and bounced light, cars", 8, 0, 32, 1, "",
-     "Rays a pixel on the cars. 0: a flat light."},
+    {"rt_around_rays", "Sky and bounced light, road", 1, 0, 32, 1, "",
+     "Rays a pixel on the road and the buildings. 0: a flat light. Without the denoiser: 6 or more."},
+    {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 32, 1, "",
+     "Rays a pixel on the cars. 0: a flat light. Without the denoiser: 8 or more."},
     {"rt_reflection_rays", "Road reflections", 6, 0, 32, 1, "",
      "Rays a pixel. 0: only the lamps' and the cars' lights are reflected."},
     {"rt_shadow_rays", "Soft shadows", 4, 1, 16, 1, "",

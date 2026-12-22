@@ -61,6 +61,8 @@ class RtScene {
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in another view that size: the rear-view camera's block kept.
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
+  // The main view's size, as it's drawn: the next frame's denoiser's.
+  void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
   // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
@@ -123,6 +125,7 @@ class RtScene {
   struct Instance {
     uint32_t mesh;
     uint32_t scene_block;  // its car's lights
+    uint32_t object_block; // its own
     std::array<float, 16> world;
     uint8_t mask = 0;      // its car's bit (GroupCars)
     uint32_t car = 0;      // in car_places_
@@ -240,6 +243,16 @@ class RtScene {
   uint32_t mirror_picture_ = 0;  // its texture
   uint32_t mirror_pass_ = 0;     // its course draws' block 0
   void AddMirror(const draws::Packet& packet, const Resolve& resolve);
+  // --rt_denoise: the denoiser's numbers put in lights_ (glsl/rt/scene.glsl), the cars' parts
+  // from `first` on in instances_. Whether it's to run.
+  bool AddDenoiser(uint32_t first);
+  gpu::Extent2D main_size_{};
+  // The last frame it ran: its number, camera and the parts' places then.
+  uint64_t denoised_ = 0;
+  float last_projection_[16] = {}, last_to_world_[16] = {}, last_eye_[4] = {};
+  std::vector<Instance> last_parts_;
+  std::vector<const Instance*> placed_parts_;  // instances_' from the cars' first on
+  uint32_t parts_unknown_ = 0;  // with no place in the last frame
   bool race_ = false;           // the packet's cars' lights are known
   uint32_t car_lights_ = 0;     // the frame's, in lights_
   int beam_picture_ = -1;       // the course's lights' mask, in textures_

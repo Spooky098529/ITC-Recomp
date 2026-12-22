@@ -213,12 +213,13 @@ bool Backend::CreateTrace(uint32_t scratch_alignment) {
   t.scratch_alignment = std::max(scratch_alignment, 1u);
   t.slots.resize(frames_.size());
   // The scene, the geometries, the lights, the textures (glsl/rt/scene.glsl).
+  constexpr VkShaderStageFlags kStages = VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT;
   const VkDescriptorSetLayoutBinding bindings[4] = {
-      {0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {0, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1, kStages, nullptr},
+      {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, kStages, nullptr},
+      {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, kStages, nullptr},
       {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, MaxTraceTextures(),
-       VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+       kStages, nullptr}};
   // (Update after bind for its higher limits on the number of textures.)
   const VkDescriptorBindingFlags binding_flags[4] = {
       0, 0, 0,
@@ -301,7 +302,7 @@ void Backend::SetTraceTables(const TraceTables& tables) {
   }
   std::vector<VkDescriptorImageInfo>& images = t.images;
   images.clear();
-  for (uint32_t i = 0; i < std::min(tables.texture_count, MaxTraceTextures()); i++) {
+  for (uint32_t i = 0; i < std::min(tables.texture_count, DenoisedTexture()); i++) {
     images.push_back({Handle(tables.textures[i].sampler), Handle(tables.textures[i].view),
                       VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL});
   }
@@ -596,7 +597,8 @@ void Backend::SetTraceInstances(const TraceInstance* instances, uint32_t count) 
   range.primitiveCount = used;
   const VkAccelerationStructureBuildRangeInfoKHR* ranges = &range;
   vk::vkCmdBuildAccelerationStructuresKHR(commands, 1, &build, &ranges);
-  StructureBarrier(commands, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+  StructureBarrier(commands,
+                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                    VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR);
   slot.ready = slot.tables_ready;
 }

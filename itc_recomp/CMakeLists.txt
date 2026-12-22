@@ -1101,7 +1101,7 @@ if(NOT ITC_WIN_X86)
     list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp
         # Its copy with ray tracing (docs/ray-tracing.md).
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
-        src/gpu/vulkan-rt/trace.cpp)
+        src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp)
 endif()
 if(WIN32 AND NOT ITC_WIN_X86)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the

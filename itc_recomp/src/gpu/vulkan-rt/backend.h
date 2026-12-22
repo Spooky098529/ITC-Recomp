@@ -125,6 +125,9 @@ class Backend final : public gpu::Backend {
                        const Rect& area) override;
   bool RaysReady() const override;
   void SetRayConstants(const void* data, uint32_t bytes) override;
+  bool PrepareDenoiser(Extent2D size, bool* kept) override;
+  uint32_t DenoisedTexture() const override { return MaxTraceTextures() - 1; }
+  void Denoise() override;
   std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
@@ -226,6 +229,10 @@ class Backend final : public gpu::Backend {
   bool CreateDevice();
   struct Trace;
   Trace* trace_ = nullptr;
+  struct Denoiser;  // denoise.cpp
+  Denoiser* denoiser_ = nullptr;
+  bool MakeDenoiser();
+  bool SizeDenoiser(Extent2D size);
   bool CreateTrace(uint32_t scratch_alignment);
   VkDescriptorSetLayout TraceSetLayout() const;
   VkDescriptorSet TraceSet() const;  // the frame's

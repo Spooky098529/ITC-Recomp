@@ -1229,6 +1229,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       continue;
     }
     if (rt_scene_ && pass.main_view) {
+      rt_scene_->MainView(pass.width, pass.height);
       rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
                                  pass.height);
     }
