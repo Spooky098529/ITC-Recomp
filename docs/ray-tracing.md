@@ -561,7 +561,7 @@ FSR failing) the smaller view is stretched. No game code knows of it.
   (looking back did the second, and the forward view smeared into it), and what was behind the camera a
   frame ago has no history. `--attract_look_back=<step>` holds the look-back in attract races to check it.
 - **No sharper textures:** AMD advises picking sharper texture levels. Here that made moire on the
-  course's mesh walls, so it isn't done.
+  course's mesh walls (faintly at half a level), so it isn't done.
 
 Checked in stills of the attract race at 1280x720 and 2560x1440 (no validation layer installed there, so our Vulkan use is unchecked). At 720p (from
 848x477) small text is rough; at 1440p (from 1712x963) it's clear. Not done: the mask for
