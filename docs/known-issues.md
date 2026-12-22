@@ -112,7 +112,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
      more in 28 updates, 11 at most.
   5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
-     14 ms at most, also with nothing loading. Cause unknown.
+     14 ms at most, also with nothing loading. Very likely extra simulation steps.
   6. **`CarScene::Update`** (`sub_820C9608`): next to nothing usually, 3-9.5 ms in
      9 updates. Probably cars being set up or torn down; not looked into.
   7. **The rest of a new car's first draw**: `CarScene::Draw` 4.5 ms against
@@ -188,7 +188,19 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   3. **The race simulation itself** (found in the second drive): with nothing
      loading, its handler (`sub_82174BC0`) takes up to 14 ms in some updates,
      usually 3.6, several in a row, and the simulation's step in render-only
-     passes 5-9 ms, usually 3. Not looked into: what in it takes the time.
+     passes 5-9 ms, usually 3. Very likely cause (2026-12-22): it runs more
+     steps, not slower ones. `SimStep_Count` (`src/frame_pacing/sim_step.cpp`)
+     splits a pass into steps of at most 1/60 s with 0.1% to spare, so a pass
+     0.02 ms over 16.67 runs two, and a late one up to four (the 1/15 s limit);
+     the longer update can then make the next pass late too. That PC's times fit
+     (many near twice the usual, the worst three near four times), but its log
+     has no step counts. Counted here (`--log_sim_steps`) in attract races at
+     `--max_fps=60`: 54-57 steps in 30-31 render-only passes, their mean delta
+     16.71 ms, so most run twice even at a steady 60 fps. Idea: more to spare
+     (10-15%), so a frame slightly over takes one step. Not started; the physics
+     must be checked at the longer step, and replays (`src/replays/`) work out
+     their steps from each entry's delta, so ones recorded before would play
+     differently.
 - **To look at: painting a car's decals is slow code.** Each car's decals are
   painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
   `raster.cpp`), written step for step as the original's PPC code: every pixel
