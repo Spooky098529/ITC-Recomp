@@ -66,6 +66,8 @@ ITC_FLAG_INT32(rt_sign_brightness, 100, "ITC",
 ITC_FLAG_INT32(rt_ambient, 100, "ITC",
                "With --rt_course_lamps: how bright the light from all around (the sky, the city) is "
                "on the course, in percent");
+ITC_FLAG_INT32(rt_tunnel_brightness, 100, "ITC",
+               "With --renderer=vulkan-rt: how bright the tunnels' lamps are, in percent");
 ITC_FLAG_INT32(rt_baked_light, 0, "ITC",
                "With --rt_course_lamps: how much of the light in the course's vertices' color is "
                "kept, in percent");
@@ -90,6 +92,9 @@ constexpr float kLampMerge = 4.0f;
 constexpr float kLampStrength = 172.0f;
 // And on the course, whose lamps add up (30 or so reach a place): by eye.
 constexpr float kCourseLampStrength = 0.5f * kLampStrength;
+// A tunnel's lamps, in rows 6 m apart and lower: each this much of a street lamp (as strong
+// as one, they lit the road some 6 times as much as a street's), and no farther than this.
+constexpr float kTunnelStrength = 0.2f, kTunnelReach = 40.0f;
 
 // The light from all around at 100%, by the sky's own color: by eye.
 constexpr float kAmbientStrength = 0.5f;
@@ -271,6 +276,13 @@ void RtScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, u
       std::memcpy(lamp.color, vertices + at + light::kColor, sizeof(lamp.color));
       for (float& c : lamp.color) {
         c /= 255.0f;
+      }
+      // (The game draws no glow for a tunnel's: their size is 0.)
+      float size;
+      std::memcpy(&size, vertices + at + light::kSize, sizeof(size));
+      lamp.tunnel = size == 0.0f;
+      for (float& c : lamp.color) {
+        c *= lamp.tunnel ? kTunnelStrength * float(std::max(ITC_FLAG(rt_tunnel_brightness), 0)) / 100.0f : 1.0f;
       }
     }
     return;
@@ -637,7 +649,7 @@ void RtScene::AddLamps() {
         const float x = lamp.position[0] - car.at[0], y = lamp.position[1] - car.at[1],
                     z = lamp.position[2] - car.at[2];
         const float distance2 = x * x + y * y + z * z;
-        if (y > 0.0f && distance2 < kLampReach * kLampReach) {
+        if (y > 0.0f && distance2 < lamp.reach() * lamp.reach()) {
           near.emplace_back(distance2, &lamp);
         }
       }
@@ -670,6 +682,8 @@ void RtScene::AddLamps() {
                                    float(car.lamp_count), 0.0f, 0.0f});
   }
 }
+
+float RtScene::Lamp::reach() const { return tunnel ? kTunnelReach : kLampReach; }
 
 void RtScene::AddCourseLamps() {
   course_lamps_ = 0;
@@ -723,8 +737,8 @@ void RtScene::AddCourseLamps() {
     if (std::min(x, z) < -kLampReach || std::max(x, z) > 2 * kHalf + kLampReach) {
       continue;
     }
-    reaches.push_back({lamp.position[0], lamp.position[2], kLampReach});
-    lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], 0.0f,
+    reaches.push_back({lamp.position[0], lamp.position[2], lamp.reach()});
+    lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], lamp.tunnel ? 1.0f : 0.0f,
                                    lamp.color[0] * brightness, lamp.color[1] * brightness,
                                    lamp.color[2] * brightness, 0.0f});
   }

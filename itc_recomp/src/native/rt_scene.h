@@ -191,6 +191,8 @@ class RtScene {
   uint32_t course_lamps_ = 0;   // in lights_: 0, the course keeps its vertices' light
   struct Lamp {
     float position[3], color[3];  // the color 0 to 1
+    bool tunnel = false;          // one of a tunnel's rows: weaker, a shorter reach
+    float reach() const;
   };
   std::unordered_map<uint32_t, std::vector<Lamp>> lamps_;  // by the light file's mesh
   struct CarPlace {

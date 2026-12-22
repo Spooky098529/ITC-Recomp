@@ -328,6 +328,12 @@ source in it together. In a race this renderer skips it and lights the course it
   pixel looks only at those within 150 m: 385 in the grid in the race checked. Without the grid it ran at 13-15 fps.
 - **How bright:** half of what they are on the cars (`kCourseLampStrength`, by eye), as 30 or
   so add up. `--rt_lamp_brightness` is both's.
+- **Tunnels:** 2,978 of the lamps are in rows 6 m apart. The game draws no glow for them, so
+  their size in the light files is 0, which is how `MeshMade` tells them. As strong as street
+  lamps they lit the road some 6 times as much (computed from the files) and it was white. Each
+  is a fifth of one (`kTunnelStrength`, on the cars too; `--rt_tunnel_brightness`, percent) and
+  reaches 40 m. They also light softly all around without rays (`kTunnelBounce`, by eye), for
+  the ceiling, which nothing else lit. The user drove one: "a bit better", not settled yet.
 - **Shadows:** a ray a lamp against the course and the cars, four within 14 m of a car. The
   pass of step 3 then only adds the headlights and the neon: it darkens nothing.
 - **In reflections** and the wing mirrors the course is lit the same way.

@@ -269,10 +269,12 @@ bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float wi
 }
 
 // The street lamps on the course (native/rt_scene.cpp's AddCourseLamps), two
-// slots each: the place, then the color. A grid of squares around the camera says which
+// slots each: the place and 1 for a tunnel's, then the color. A grid of squares around the camera says which
 // reach each one: a square's first place in the list after the grid (four a slot) and how
 // many, two squares a slot. `parts` rays each: more than one, the lamp is this wide, level.
 const float kLampRadius = 0.35;
+const float kTunnelReach2 = 40.0 * 40.0;  // rt_scene.cpp's kTunnelReach
+const float kTunnelBounce = 0.15;         // by eye
 const int kLampSquares = 64;       // rt_scene.cpp's
 const float kLampSquare = 32.0;
 bool course_traced() { return lights[1].w > 0.0; }
@@ -295,7 +297,16 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
   for (uint n = list.x; n < list.y; n++) {
     uint i = of_grid(grid, n);
     vec3 to_lamp = lights[first + 2u * i].xyz - position;
-    if (dot(to_lamp, to_lamp) >= kLampReach2) continue;
+    float distance2 = dot(to_lamp, to_lamp);
+    bool tunnel = lights[first + 2u * i].w > 0.0;
+    if (distance2 >= (tunnel ? kTunnelReach2 : kLampReach2)) continue;
+    if (tunnel) {
+      // What the walls and the road throw back, the ceiling's only light: no rays, and
+      // none on what faces away (the road over the tunnel).
+      float left = 1.0 - distance2 / kTunnelReach2;
+      light += lights[first + 2u * i + 1u].rgb * kTunnelBounce * left * left / (distance2 + kLampNear2) *
+               smoothstep(-0.5, 0.0, dot(normal, to_lamp) * inversesqrt(max(distance2, 1e-4)));
+    }
     vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) *
                  max(dot(normal, normalize(to_lamp)), 0.0);
     if (max(color.r, max(color.g, color.b)) < 0.002) continue;
