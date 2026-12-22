@@ -31,6 +31,9 @@ ITC_FLAG_INT32(rt_distance, 150, "ITC",
 ITC_FLAG_BOOL(rt_lamps, true, "ITC",
               "With --renderer=vulkan-rt: the street lamps light the cars, each with a ray for its "
               "shadow");
+ITC_FLAG_BOOL(rt_lamp_shadows, true, "ITC",
+              "With --renderer=vulkan-rt: the cars' shadows on the course cast by the street lamps, "
+              "traced, in place of the game's ground shadows");
 ITC_FLAG_INT32(rt_lamp_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the street lamps are on the cars, in percent");
 
@@ -65,8 +68,9 @@ struct Geometry {
   float offsets01[4], offsets23[4];
 };
 static_assert(sizeof(Geometry) == 160);
-constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8;  // flags
+constexpr uint32_t kCar = 1, kIndex32 = 2, kIndicesOdd = 4, kMasked = 8, kGlowing = 16;  // flags
 constexpr uint32_t kMaskStage = 11;  // the lights' mask, plmask00 (course.h, TexturesOf)
+constexpr uint32_t kGlowStage = 10;  // the lighting projector's image (the neon), prjtx1
 constexpr uint32_t kPointLit = 1u << 16;  // a course variant's, beside course.h's
 // What a car program's surface is made of (variant).
 constexpr uint32_t kTx0 = 1, kTx1 = 2, kTx2 = 4, kBaseColor = 8, kBaseOver = 16, kBaseAlpha = 32,
@@ -389,7 +393,7 @@ void RtScene::GroupCars() {
 }
 
 void RtScene::AddLamps() {
-  if (!ITC_FLAG(rt_lamps)) {
+  if (!ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_lamp_shadows)) {
     return;
   }
   const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f;
@@ -428,6 +432,11 @@ void RtScene::AddLamps() {
         break;
       }
     }
+  }
+  cars_first_ = uint32_t(lights_.size() / 4);
+  for (const CarPlace& car : car_places_) {
+    lights_.insert(lights_.end(), {car.at[0], car.at[1], car.at[2], 0.0f, float(car.lamps_first),
+                                   float(car.lamp_count), 0.0f, 0.0f});
   }
 }
 
@@ -474,8 +483,10 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
   if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
     const Instance& instance = parts_[part->second];
     constants.mask &= ~uint32_t(instance.mask);
-    constants.lamps_first = car_places_[instance.car].lamps_first;
-    constants.lamp_count = car_places_[instance.car].lamp_count;
+    if (ITC_FLAG(rt_lamps)) {
+      constants.lamps_first = car_places_[instance.car].lamps_first;
+      constants.lamp_count = car_places_[instance.car].lamp_count;
+    }
   }
   backend_.SetRayConstants(&constants, sizeof(constants));
   traced_draws_++;
@@ -541,6 +552,15 @@ uint32_t RtScene::AddLights(uint32_t id, bool car) {
       } else {
         lights_.resize(lights_.size() + 16 * 4);
       }
+      // The lighting projector (the second): its space, and ProjectionPos.
+      using draws::course::lights::kProjectionPos, draws::course::lights::kTextureProjection;
+      if (block != blocks_.end() && block->second.size() >= (kProjectionPos + 2) * 4) {
+        const float* at = block->second.data();
+        lights_.insert(lights_.end(), at + (kTextureProjection + 4) * 4, at + (kTextureProjection + 8) * 4);
+        lights_.insert(lights_.end(), at + (kProjectionPos + 1) * 4, at + (kProjectionPos + 2) * 4);
+      } else {
+        lights_.resize(lights_.size() + 5 * 4);
+      }
     }
   }
   return slot->second;
@@ -594,7 +614,8 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
         std::memcpy(to, m.data() + n * 4, 16);
       }
     };
-    uint32_t bindings[2] = {0, UINT32_MAX}, stages[2] = {0, 1}, mask_binding = UINT32_MAX;
+    uint32_t bindings[2] = {0, UINT32_MAX}, stages[2] = {0, 1}, mask_binding = UINT32_MAX,
+             glow_binding = UINT32_MAX;
     if (mesh.course) {
       namespace material_slots = draws::course::material;
       slot(material_slots::kMatColorVS, g.vertex_color);
@@ -618,6 +639,8 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
         for (uint32_t i = 0; i < t.count; i++) {
           if (t.stages[i] == kMaskStage) {
             mask_binding = i;
+          } else if (t.stages[i] == kGlowStage) {
+            glow_binding = i;
           }
         }
       }
@@ -654,6 +677,12 @@ uint32_t RtScene::AddGeometries(const Mesh& mesh, bool both_sides, const MeshBuf
       if (const auto mask = AddTexture(d.textures[mask_binding], kMaskStage, resolve)) {
         g.flags |= kMasked;
         g.offsets23[0] = float(*mask);
+      }
+    }
+    if (glow_binding != UINT32_MAX) {
+      if (const auto glow = AddTexture(d.textures[glow_binding], kGlowStage, resolve)) {
+        g.flags |= kGlowing;
+        g.offsets23[1] = float(*glow);
       }
     }
     const size_t at = geometries_.size();
@@ -729,20 +758,52 @@ void RtScene::EndBuild(const Find& find, const Resolve& resolve) {
   }
 }
 
-void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
+bool RtScene::CameraView(gpu::TraceView& view) const {
   const auto block = blocks_.find(Camera());
-  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots) {
-    return;  // no course in the main view
+  if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots ||
+      !Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, view.to_world)) {
+    return false;
   }
+  std::memcpy(view.eye, block->second.data() + 4 * draws::course::pass::kEye, sizeof(view.eye));
+  return true;
+}
+
+void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
   gpu::TraceView view;
   view.mode = debug_;
   view.shaded = debug_shaded_;
-  if (!Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, view.to_world)) {
+  if (!CameraView(view)) {
     return;
   }
-  std::memcpy(view.eye, block->second.data() + 4 * draws::course::pass::kEye, sizeof(view.eye));
   backend_.Use(target, gpu::Usage::kColorTarget);
   backend_.DrawTraceView(target, area, view);
+}
+
+const uint8_t* RtScene::WithoutGroundShadows(const uint8_t* bytes, uint32_t size) {
+  namespace lights = draws::course::lights;
+  if (!ITC_FLAG(rt_lamp_shadows) || size != lights::kSlots * 16) {
+    return nullptr;
+  }
+  // The darkening projector's direction: nothing faces it when it's 0.
+  patched_.assign(bytes, bytes + size);
+  std::memset(patched_.data() + lights::kProjectionPos * 16, 0, 12);
+  return patched_.data();
+}
+
+bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth,
+                              uint32_t samples, uint32_t width, uint32_t height) {
+  if (next.program != draws::Program::kCars || shadows_drawn_ == frame_ ||
+      !ITC_FLAG(rt_lamp_shadows) || car_places_.empty() || !backend_.RaysReady()) {
+    return false;
+  }
+  gpu::TraceView view;
+  if (!CameraView(view)) {
+    return false;
+  }
+  shadows_drawn_ = frame_;
+  view.cars_first = int32_t(cars_first_);
+  view.cars = int32_t(car_places_.size());
+  return backend_.DrawLampShadows(view, color, depth, samples, {0, 0, width, height});
 }
 
 }  // namespace native

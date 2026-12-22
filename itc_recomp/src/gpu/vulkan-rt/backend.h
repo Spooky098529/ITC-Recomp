@@ -121,6 +121,8 @@ class Backend final : public gpu::Backend {
   uint32_t MaxTraceTextures() const override { return 4096; }
   void SetTraceTables(const TraceTables& tables) override;
   bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) override;
+  bool DrawLampShadows(const TraceView& view, Format color, bool depth, uint32_t samples,
+                       const Rect& area) override;
   bool RaysReady() const override;
   void SetRayConstants(const void* data, uint32_t bytes) override;
   std::string DescribeTrace() const override;
@@ -247,8 +249,11 @@ class Backend final : public gpu::Backend {
                                   VkPipelineLayout layout, bool blend_constants);
   // A pipeline drawing the resolve's viewport-covering triangle with
   // `pixel` into one color target, no blending.
+  bool MakeViewLayout();
+  void DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second);
   VkPipeline MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
-                                    VkFormat format, VkSampleCountFlagBits samples);
+                                    VkFormat format, VkSampleCountFlagBits samples,
+                                    VkFormat depth = VK_FORMAT_UNDEFINED, bool multiply = false);
   // One of this frame's sets for the resolve and movie passes.
   VkDescriptorSet PassSet(VkDescriptorSetLayout layout);
   // The frame's upload commands, begun if they aren't.

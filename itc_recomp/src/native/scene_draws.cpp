@@ -460,6 +460,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
     if (rt_scene_) {
       rt_scene_->Block(u.block, bytes, u.size);
+      if (const uint8_t* patched = rt_scene_->WithoutGroundShadows(bytes, u.size)) {
+        bytes = patched;
+      }
     }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
@@ -1218,6 +1221,10 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
                      mesh && mesh->vertex_split ? 2 : 1);
       }
       continue;
+    }
+    if (rt_scene_ && pass.main_view) {
+      rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
+                                 pass.height);
     }
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes

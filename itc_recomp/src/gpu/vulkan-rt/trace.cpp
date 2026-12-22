@@ -6,12 +6,14 @@
 #include <cstring>
 #include <format>
 #include <map>
+#include <tuple>
 #include <vector>
 
 #include "base/log.h"
 #include "gpu/vulkan-rt/backend.h"
 #include "gpu/vulkan-rt/types.h"
 #include "native/generated_rt_debug_frag.h"
+#include "native/generated_rt_lamp_shadows_frag.h"
 #include "native/gpu_memory.h"
 
 namespace gpu {
@@ -75,7 +77,9 @@ struct Backend::Trace {
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
   VkPipelineLayout layout = VK_NULL_HANDLE;
-  VkShaderModule debug_pixel = VK_NULL_HANDLE;
+  VkShaderModule debug_pixel = VK_NULL_HANDLE, shadows_pixel = VK_NULL_HANDLE;
+  // DrawLampShadows', by the color format, whether there's depth, the samples.
+  std::map<std::tuple<VkFormat, bool, VkSampleCountFlagBits>, VkPipeline> shadows_pipelines;
   std::map<std::pair<VkFormat, VkSampleCountFlagBits>, VkPipeline> debug_pipelines;
   uint32_t scratch_alignment = 256;
   uint32_t built = 0, instances = 0;
@@ -616,27 +620,93 @@ std::string Backend::DescribeTrace() const {
                      t.chunks.size());
 }
 
+// The camera views' (the debug view, the lamps' shadows) layout and shaders.
+bool Backend::MakeViewLayout() {
+  Trace& t = *trace_;
+  if (t.layout) {
+    return true;
+  }
+  VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 112};
+  VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
+  info.setLayoutCount = 1;
+  info.pSetLayouts = &t.set_layout;
+  info.pushConstantRangeCount = 1;
+  info.pPushConstantRanges = &push;
+  auto shader = [&](const uint32_t* code, size_t bytes, VkShaderModule& to) {
+    VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
+    module.codeSize = bytes;
+    module.pCode = code;
+    return to || vk::vkCreateShaderModule(device_, &module, nullptr, &to) == VK_SUCCESS;
+  };
+  if (!shader(k_rt_debug_frag, sizeof(k_rt_debug_frag), t.debug_pixel) ||
+      !shader(k_rt_lamp_shadows_frag, sizeof(k_rt_lamp_shadows_frag), t.shadows_pixel) ||
+      vk::vkCreatePipelineLayout(device_, &info, nullptr, &t.layout) != VK_SUCCESS) {
+    t.layout = VK_NULL_HANDLE;
+    return false;
+  }
+  return true;
+}
+
+// The full-screen triangle, its pipeline and set bound: a camera's constants
+// and two numbers of the shader's.
+void Backend::DrawView(const Rect& area, const TraceView& view, int32_t first, int32_t second) {
+  struct {
+    float to_world[16], eye[4], area[4];
+    int32_t numbers[4];
+  } constants{};
+  static_assert(sizeof(constants) == 112);
+  std::memcpy(constants.to_world, view.to_world, sizeof(constants.to_world));
+  std::memcpy(constants.eye, view.eye, sizeof(view.eye));
+  constants.area[0] = float(area.x);
+  constants.area[1] = float(area.y);
+  constants.area[2] = float(area.width);
+  constants.area[3] = float(area.height);
+  constants.numbers[0] = first;
+  constants.numbers[1] = second;
+  const VkCommandBuffer commands = this->commands();
+  vk::vkCmdPushConstants(commands, trace_->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0,
+                         sizeof(constants), &constants);
+  vk::vkCmdDraw(commands, 3, 1, 0, 0);
+}
+
+bool Backend::DrawLampShadows(const TraceView& view, Format color, bool depth, uint32_t samples,
+                              const Rect& area) {
+  Trace& t = *trace_;
+  const Trace::Slot& slot = t.slots[frame_index_];
+  if (!slot.ready || !MakeViewLayout()) {
+    return false;
+  }
+  const VkFormat format = vk_types::Format(color);
+  const auto count = VkSampleCountFlagBits(samples);
+  auto [it, added] = t.shadows_pipelines.try_emplace({format, depth, count}, VK_NULL_HANDLE);
+  if (added) {
+    it->second = MakeFullscreenPipeline(
+        t.shadows_pixel, t.layout, format, count,
+        depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED, true);
+    if (!it->second) {
+      ITC_LOG_ERROR("native renderer: ray tracing: the lamps' shadows' pipeline couldn't be made");
+    }
+  }
+  if (!it->second) {
+    return false;
+  }
+  const VkCommandBuffer commands = this->commands();
+  vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second);
+  vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, t.layout, 0, 1, &slot.set,
+                              0, nullptr);
+  DrawView(area, view, view.cars_first, view.cars);
+  ForgetOwnPass();
+  return true;
+}
+
 bool Backend::DrawTraceView(Image* target_image, const Rect& area, const TraceView& view) {
   Trace& t = *trace_;
   const Trace::Slot& slot = t.slots[frame_index_];
   if (!slot.ready) {
     return false;
   }
-  if (!t.layout) {
-    VkPushConstantRange push{VK_SHADER_STAGE_FRAGMENT_BIT, 0, 112};
-    VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
-    info.setLayoutCount = 1;
-    info.pSetLayouts = &t.set_layout;
-    info.pushConstantRangeCount = 1;
-    info.pPushConstantRanges = &push;
-    VkShaderModuleCreateInfo module{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
-    module.codeSize = sizeof(k_rt_debug_frag);
-    module.pCode = k_rt_debug_frag;
-    if (vk::vkCreateShaderModule(device_, &module, nullptr, &t.debug_pixel) != VK_SUCCESS ||
-        vk::vkCreatePipelineLayout(device_, &info, nullptr, &t.layout) != VK_SUCCESS) {
-      t.layout = VK_NULL_HANDLE;
-      return false;
-    }
+  if (!MakeViewLayout()) {
+    return false;
   }
   ImageObject& target = Object(target_image);
   const VkSampleCountFlagBits samples = VkSampleCountFlagBits(target.desc.samples);
@@ -659,22 +729,7 @@ bool Backend::DrawTraceView(Image* target_image, const Rect& area, const TraceVi
   vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, it->second);
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, t.layout, 0, 1, &slot.set,
                               0, nullptr);
-  struct {
-    float to_world[16], eye[4], area[4];
-    int32_t mode[4];
-  } constants{};
-  static_assert(sizeof(constants) == 112);
-  std::memcpy(constants.to_world, view.to_world, sizeof(constants.to_world));
-  std::memcpy(constants.eye, view.eye, sizeof(view.eye));
-  constants.area[0] = float(area.x);
-  constants.area[1] = float(area.y);
-  constants.area[2] = float(area.width);
-  constants.area[3] = float(area.height);
-  constants.mode[0] = view.mode;
-  constants.mode[1] = view.shaded ? 1 : 0;
-  vk::vkCmdPushConstants(commands, t.layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants),
-                         &constants);
-  vk::vkCmdDraw(commands, 3, 1, 0, 0);
+  DrawView(area, view, view.mode, view.shaded ? 1 : 0);
   EndPass();
   ForgetOwnPass();
   return true;

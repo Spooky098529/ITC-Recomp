@@ -2394,7 +2394,8 @@ VkDescriptorSet Backend::PassSet(VkDescriptorSetLayout layout) {
 }
 
 VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
-                                           VkFormat format, VkSampleCountFlagBits samples) {
+                                           VkFormat format, VkSampleCountFlagBits samples,
+                                           VkFormat depth, bool multiply) {
   VkPipelineShaderStageCreateInfo stages[2] = {};
   for (VkPipelineShaderStageCreateInfo& stage : stages) {
     stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -2422,17 +2423,31 @@ VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayou
   multisample_state.rasterizationSamples = samples;
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = 0xF;
+  if (multiply) {  // the target's color by the shader's alpha, then its color added
+    attachment.colorWriteMask = 0x7;
+    attachment.blendEnable = VK_TRUE;
+    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
+    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    attachment.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+  }
+  VkPipelineDepthStencilStateCreateInfo depth_state{
+      VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};  // no test, no writes
   VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
   blend.attachmentCount = 1;
   blend.pAttachments = &attachment;
-  VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+  // (The last two for the passes drawn amid others' draws, which set them once.)
+  VkDynamicState dynamic_states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+                                     VK_DYNAMIC_STATE_DEPTH_BIAS, VK_DYNAMIC_STATE_BLEND_CONSTANTS};
   VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
-  dynamic.dynamicStateCount = 2;
+  dynamic.dynamicStateCount = multiply ? 4 : 2;
   dynamic.pDynamicStates = dynamic_states;
   VkPipelineRenderingCreateInfo rendering{VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
   rendering.colorAttachmentCount = 1;
   rendering.pColorAttachmentFormats = &format;
+  rendering.depthAttachmentFormat = depth;
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+  info.pDepthStencilState = &depth_state;
   info.pNext = &rendering;
   info.stageCount = 2;
   info.pStages = stages;

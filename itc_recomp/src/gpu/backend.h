@@ -126,6 +126,18 @@ class Backend {
     (void)view;
     return false;
   }
+  // The cars' shadows from the street lamps (glsl/rt/lamp_shadows.frag) over the
+  // open pass, whose color target has these; its state is to be set again
+  // after. False if they weren't drawn.
+  virtual bool DrawLampShadows(const TraceView& view, Format color, bool depth, uint32_t samples,
+                               const Rect& area) {
+    (void)view;
+    (void)color;
+    (void)depth;
+    (void)samples;
+    (void)area;
+    return false;
+  }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

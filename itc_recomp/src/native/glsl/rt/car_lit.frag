@@ -925,8 +925,6 @@ Light gather_light(vec3 position, vec3 normal, vec3 reflection, float shadow, fl
 
 // The street lamps near the car (native/rt_scene.cpp's AddLamps): each shines
 // downward, less with the distance squared, on what its ray isn't kept from.
-const float kLampReach2 = 60.0 * 60.0;  // rt_scene.cpp's kLampReach
-const float kLampNear2 = 4.0 * 4.0;     // no brighter than from about here
 const float kLampHighlight = 2.5;       // the game's own ratio (its unused lamp colors)
 Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
   Light light = Light(vec3(0.0), vec3(0.0));
@@ -936,12 +934,9 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
 #endif
   for (uint i = 0u; i < lamp_count; i++) {
     vec3 to_lamp = lights[lamps_first + 2u * i].xyz - position;
-    float distance2 = dot(to_lamp, to_lamp);
-    float distance = sqrt(distance2);
+    float distance = length(to_lamp);
     vec3 direction = to_lamp / distance;
-    float left = clamp(1.0 - distance2 / kLampReach2, 0.0, 1.0);
-    float strength = left * left / (distance2 + kLampNear2) * smoothstep(0.05, 0.35, direction.y);
-    vec3 color = lights[lamps_first + 2u * i + 1u].rgb * strength;
+    vec3 color = lights[lamps_first + 2u * i + 1u].rgb * lamp_strength(to_lamp);
     vec3 diffuse = color * MatAmbientDiffuse.w * light_facing(dot(normal, direction));
     vec3 highlight = vec3(0.0);
 #ifdef SPECULAR
@@ -952,7 +947,8 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
     // Too weak to be seen: no ray.
     vec3 most = max(diffuse, highlight);
     if (max(most.r, max(most.g, most.b)) < 1.0 / 255.0) continue;
-    if (!lit_by(position + normal * 0.02, direction, distance, width)) continue;
+    // (From a little off the surface, so it doesn't shade itself.)
+    if (!lit_by(position + normal * 0.02, direction, 0.08, distance - kLampShort, width, 0xFFu)) continue;
     light.diffuse += diffuse;
     light.specular += highlight;
   }

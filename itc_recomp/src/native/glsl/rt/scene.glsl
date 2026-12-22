@@ -21,9 +21,10 @@ struct Geometry {
   uint textures[2];  // in `images`
   vec4 vertex_color, base_color, ambient_diffuse, texture_alpha;
   vec4 alpha_test;   // x the function, y the reference, z 1: a course material drawn alone
-  vec4 offsets01, offsets23;  // (kMasked: offsets23.x the lights' mask, in `images`)
+  vec4 offsets01, offsets23;  // (kMasked: offsets23.x the lights' mask, in `images`;
+                              // kGlowing: offsets23.y the cars' neon and lamps' image)
 };
-const uint kCar = 1u, kIndex32 = 2u, kIndicesOdd = 4u, kMasked = 8u;  // Geometry::flags
+const uint kCar = 1u, kIndex32 = 2u, kIndicesOdd = 4u, kMasked = 8u, kGlowing = 16u;  // Geometry::flags
 // A course variant's bits (draws/course.h).
 const uint kTwoTextures = 1u, kDetailBlend = 2u, kShadeBase = 4u, kShadeDetail = 8u,
            kShadeResult = 16u, kVertexAlpha = 32u, kColor = 64u, kPointLit = 1u << 16;
@@ -46,6 +47,7 @@ struct Surface {
   vec3 light;      // what the course's vertices hold, or the car's vertex color
   vec4 detail;     // the course's second texture, its alpha the coverage
   vec3 normal;     // the mesh's space
+  vec3 face;       // the triangle's own, the world's
 };
 
 vec2 half2(uint w) { return unpackHalf2x16(w); }
@@ -117,8 +119,9 @@ Surface surface(Geometry g, uint primitive, vec2 at, mat4x3 to_world, float widt
     offsets01 = f4(words, o + 2u);
   }
   color *= g.vertex_color;
-  float area = length(cross(mat3(to_world) * (position[1] - position[0]),
-                            mat3(to_world) * (position[2] - position[0])));
+  vec3 face = cross(mat3(to_world) * (position[1] - position[0]),
+                    mat3(to_world) * (position[2] - position[0]));
+  float area = length(face);
   vec2 place[3];
   vec2 edge1[3], edge2[3];
   for (int s = 0; s < 3; s++) {
@@ -132,6 +135,7 @@ Surface surface(Geometry g, uint primitive, vec2 at, mat4x3 to_world, float widt
 
   Surface o;
   o.normal = normal;
+  o.face = face / max(area, 1e-20);
   o.light = color.rgb;
   o.detail = vec4(0.0);
   if (!car) {
@@ -191,7 +195,8 @@ bool alpha_passes(Geometry g, float alpha) {
 // The pass's lights in the game's order (draws/course.h's lights: pixel c5
 // on): directions 0, point positions 3, falloffs 11, spot directions 19,
 // cones 27, ambient 35, directional colors 36, point colors 42; for the
-// course, then the point lights' mask spaces, 58, a matrix each. `mask`: the
+// course, then the point lights' mask spaces, 58, a matrix each, the lighting
+// projector's space, 74, and its direction and height, 78. `mask`: the
 // mask's number in `images`, -1 none.
 float light_mask(uint first, int light, int mask, vec3 position) {
   if (mask < 0) return 1.0;
@@ -223,15 +228,25 @@ vec3 point_lights(uint first, vec3 position, vec3 normal, int count, bool switch
   return light;
 }
 
-// Whether a lamp `distance` away along `direction` lights a point: nothing in
-// between, seen from either side, but what's right at the point (the surface
-// itself) and at the lamp (its housing).
-bool lit_by(vec3 origin, vec3 direction, float distance, float width) {
-  const float kFrom = 0.08, kShort = 1.5;
-  if (distance <= kFrom + kShort) return true;
+// How strongly a street lamp lights what's `to_lamp` from it, before its color
+// (which has its brightness) and the surface's angle: downward only, less with
+// the distance squared.
+const float kLampReach2 = 60.0 * 60.0;  // rt_scene.cpp's kLampReach
+const float kLampNear2 = 4.0 * 4.0;     // no brighter than from about here
+const float kLampShort = 1.5;           // a ray to a lamp ends before its housing
+float lamp_strength(vec3 to_lamp) {
+  float distance2 = dot(to_lamp, to_lamp);
+  float left = clamp(1.0 - distance2 / kLampReach2, 0.0, 1.0);
+  return left * left / (distance2 + kLampNear2) *
+         smoothstep(0.05, 0.35, to_lamp.y * inversesqrt(distance2));
+}
+
+// Whether nothing `mask` names is in the way along a ray, seen from either side.
+bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float width, uint mask) {
+  if (farthest <= nearest) return true;
   rayQueryEXT query;
-  rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT, 0xFFu, origin, kFrom,
-                        direction, distance - kShort);
+  rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT, mask, origin, nearest,
+                        direction, farthest);
   for (int i = 0; i < kMaxCandidates && rayQueryProceedEXT(query); i++) {
     if (rayQueryGetIntersectionTypeEXT(query, false) !=
         gl_RayQueryCandidateIntersectionTriangleEXT) continue;
@@ -246,11 +261,38 @@ bool lit_by(vec3 origin, vec3 direction, float distance, float width) {
          gl_RayQueryCommittedIntersectionNoneEXT;
 }
 
+// What the lighting projector (a picture of the cars' neon seen from above) adds
+// to the course (course_lit_projected.frag).
+vec3 glow(uint first, int number, vec3 position, vec3 normal) {
+  vec4 p = mat4(lights[first + 74u], lights[first + 75u], lights[first + 76u], lights[first + 77u]) *
+           vec4(position, 1.0);
+  vec4 from = lights[first + 78u];
+  float reach = dot(normal, from.xyz) * (1.0 - clamp(abs(from.w - position.y) / 3.0, 0.0, 1.0));
+  vec2 t = p.xy / p.w * 0.5 + 0.5;
+  if (!(reach > 0.0) || p.z / p.w >= 1.0 || p.z <= 0.0 || any(lessThanEqual(t, vec2(0.0))) ||
+      any(greaterThanEqual(t, vec2(1.0)))) return vec3(0.0);
+  return textureLod(images[nonuniformEXT(number)], vec3(t.x, 1.0 - t.y, 0.0), 0.0).rgb * reach * 3.0;
+}
+
+// A course surface's color with a shade on it (course_*.frag).
+vec3 course_color(uint has, Surface s, vec3 shade) {
+  vec3 color = s.color;
+  if ((has & kShadeBase) != 0u) color *= shade;
+  if ((has & kTwoTextures) != 0u) {
+    vec3 detail = (has & kShadeDetail) != 0u ? s.detail.rgb * shade : s.detail.rgb;
+    color = (has & kDetailBlend) != 0u ? mix(color, detail, s.detail.a) : color + detail * s.detail.a;
+  }
+  if ((has & kShadeResult) != 0u) color *= shade;
+  return color;
+}
+
 struct Hit {
   bool there;
   float distance;
   vec3 color;     // linear with the frame's own, not clamped
+  vec3 added;     // what of it the cars' own lights add to the course
   uint geometry;  // in `geometries`
+  vec3 face;      // the triangle's own normal
   bool car;
 };
 
@@ -258,7 +300,7 @@ struct Hit {
 // unit of distance (a pixel's angle), `width` its width at the start.
 Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask, float width,
           float spread) {
-  Hit hit = Hit(false, farthest, vec3(0.0), 0u, false);
+  Hit hit = Hit(false, farthest, vec3(0.0), vec3(0.0), 0u, vec3(0.0), false);
   rayQueryEXT query;
   rayQueryInitializeEXT(query, scene, gl_RayFlagsCullBackFacingTrianglesEXT, mask, origin, nearest, direction,
                         farthest);
@@ -285,6 +327,7 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   Surface s = surface(g, rayQueryGetIntersectionPrimitiveIndexEXT(query, true),
                       rayQueryGetIntersectionBarycentricsEXT(query, true), to_world,
                       width + spread * hit.distance);
+  hit.face = s.face;
   vec3 position = origin + direction * hit.distance;
   vec3 normal = mat3(to_world) * s.normal;
   float size = dot(normal, normal);
@@ -310,16 +353,13 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   }
   vec3 shade = (has & kColor) != 0u ? s.light : vec3(1.0);
   if ((has & (kPointLit | kColor)) == (kPointLit | kColor)) {
-    shade += point_lights(g.lights, position, normal, 4, true, false,
-                          (g.flags & kMasked) != 0u ? int(g.offsets23.x) : -1);
+    vec3 lit = point_lights(g.lights, position, normal, 4, true, false,
+                            (g.flags & kMasked) != 0u ? int(g.offsets23.x) : -1);
+    hit.added = course_color(has, s, shade + lit) - course_color(has, s, shade);
   }
-  vec3 color = s.color;
-  if ((has & kShadeBase) != 0u) color *= shade;
-  if ((has & kTwoTextures) != 0u) {
-    vec3 detail = (has & kShadeDetail) != 0u ? s.detail.rgb * shade : s.detail.rgb;
-    color = (has & kDetailBlend) != 0u ? mix(color, detail, s.detail.a) : color + detail * s.detail.a;
+  if ((g.flags & kGlowing) != 0u) {
+    hit.added += glow(g.lights, int(g.offsets23.y), position, normal);
   }
-  if ((has & kShadeResult) != 0u) color *= shade;
-  hit.color = color;
+  hit.color = course_color(has, s, shade) + hit.added;
   return hit;
 }

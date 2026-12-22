@@ -61,6 +61,14 @@ class RtScene {
                          uint32_t samplers);
   // Its constants, once its pipeline is bound.
   void SetRayConstants(const draws::Draw& draw);
+  // --rt_lamp_shadows: whether the cars' shadows from the lamps replace the
+  // game's ground shadows, and a block's bytes with those off: the course's
+  // lights' (DrawLampShadows draws the others). Null for any other block.
+  const uint8_t* WithoutGroundShadows(const uint8_t* bytes, uint32_t size);
+  // In the main view's pass, before a draw: the shadows, once a frame, before
+  // the first car. True if drawn: the pass's bindings are to be set again.
+  bool DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth, uint32_t samples,
+                       uint32_t width, uint32_t height);
   // --rt_debug: the view over the finished frame; whether it's wanted.
   bool DebugWanted() const { return debug_ != 0; }
   void DrawDebug(gpu::Image* target, const gpu::Rect& area);
@@ -114,6 +122,8 @@ class RtScene {
   // The block 0 most of the frame's course draws in the main view took: the
   // camera's (others are models drawn in a space of their own).
   uint32_t Camera() const;
+  // Its clip space to the world, and its eye; false with no course in view.
+  bool CameraView(gpu::TraceView& view) const;
 
   gpu::Backend& backend_;
   int debug_ = 0;
@@ -141,6 +151,9 @@ class RtScene {
     uint32_t lamps_first = 0, lamp_count = 0;  // in lights_ (AddLamps)
   };
   std::vector<CarPlace> car_places_;
+  uint32_t cars_first_ = 0;  // the cars' own slots in lights_
+  uint64_t shadows_drawn_ = 0;  // the frame they last were
+  std::vector<uint8_t> patched_;
   std::vector<gpu::TraceInstance> instances_;
   // The frame's tables (gpu::TraceTables).
   std::vector<uint8_t> geometries_;
