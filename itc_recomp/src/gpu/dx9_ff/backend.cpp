@@ -24,6 +24,8 @@
 ITC_FLAG_STRING(remix_skip, "", "GPU",
                 "With --remix: kinds of draws left out, to find what's in the way (course, cars, "
                 "sprites)");
+ITC_FLAG_INT32(remix_from, 0, "GPU", "With --remix: the first of a frame's mesh draws kept");
+ITC_FLAG_INT32(remix_to, 1000000, "GPU", "With --remix: the last of a frame's mesh draws kept");
 ITC_FLAG_STRING(remix_dump, "", "GPU",
                 "With --remix: write what's shown into this folder every 150 race frames (BMP)");
 ITC_FLAG_DECLARE(int32_t, d3d9_test_reset_every_s);
@@ -981,6 +983,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     EndRemixScene();
   }
   remix_ui_begun_ = false;
+  remix_draw_ = 0;
   if (drawn && ++remix_frames_ % 300 == 1) {
     ITC_LOG_INFO("DX9 FF: remix: frame {} in the back buffer; draws since the last such line: "
                  "course {}, cars {}, sprites {}, light glows {}, UI {}",
@@ -1021,6 +1024,19 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     DumpBackBuffer(ITC_FLAG(remix_dump) + "/frame" + std::to_string(remix_frames_) + ".bmp");
   }
   HRESULT hr = device_->Present(nullptr, nullptr, nullptr, nullptr);
+  if (options_.remix) {
+    // Remix shows and ray traces nothing while the window has no area, and doesn't say so.
+    RECT client{};
+    GetClientRect(present_.hDeviceWindow, &client);
+    const std::string state = std::format(
+        "{}x{}{}{}, Present {:08X}", client.right, client.bottom,
+        IsIconic(present_.hDeviceWindow) ? ", minimized" : "",
+        IsWindowVisible(present_.hDeviceWindow) ? "" : ", hidden", uint32_t(hr));
+    if (state != remix_window_) {
+      ITC_LOG_INFO("DX9 FF: remix: the window: {}", state);
+      remix_window_ = state;
+    }
+  }
   if (hr == D3DERR_DEVICELOST || hr == D3DERR_DEVICENOTRESET) {
     ITC_LOG_INFO("DX9 FF: the device was lost: nothing drawn until it can be reset");
     device_lost_ = true;
@@ -3193,6 +3209,11 @@ bool Backend::FlushDraw() {
       // mesh to Remix, which runs out of its buffer slots and drops what comes after.
       return false;
     }
+    if (redirected_ && p->vertex->family == Family::kCourse && !p->desc.z_enable) {
+      // The sky, drawn first without a depth test: a shell around the camera. Given
+      // to Remix, rays miss what's drawn after it, and light from outside is shut out.
+      return false;
+    }
     if (redirected_ && !ITC_FLAG(remix_skip).empty()) {
       static const std::string skip = ITC_FLAG(remix_skip);
       const Family f = p->vertex->family;
@@ -3351,10 +3372,11 @@ void Backend::LogRemixDraw(const RemixMesh& mesh, UINT primitives) {
   if (base && SUCCEEDED(base.As(&texture))) {
     texture->GetLevelDesc(0, &desc);
   }
-  ITC_LOG_INFO("DX9 FF: remix draw: {} topology {} blend {} {}/{} alpha test {} func {} ref {} z {} "
+  ITC_LOG_INFO("DX9 FF: remix draw: {} {} at {} {} {} size {} topology {} blend {} {}/{} alpha test {} func {} ref {} z {} "
                "write {} func {} cull {} mask {:X} factor {:08X} texture {:08X} {}x{} levels {} "
                "usage {:X} pool {} vertices {} primitives {}",
-               pipeline_->vertex->name, int(pipeline_->primitive), state(D3DRS_ALPHABLENDENABLE),
+               remix_draw_, pipeline_->vertex->name, mesh.center[0], mesh.center[1], mesh.center[2],
+               mesh.radius, int(pipeline_->primitive), state(D3DRS_ALPHABLENDENABLE),
                state(D3DRS_SRCBLEND), state(D3DRS_DESTBLEND), state(D3DRS_ALPHATESTENABLE),
                state(D3DRS_ALPHAFUNC), state(D3DRS_ALPHAREF), state(D3DRS_ZENABLE),
                state(D3DRS_ZWRITEENABLE), state(D3DRS_ZFUNC), state(D3DRS_CULLMODE),
@@ -3508,6 +3530,16 @@ const Backend::RemixMesh* Backend::RemixMeshOf(UINT start, UINT count, int32_t b
     }
   }
   mesh.indices->Unlock();
+  float low[3], high[3];
+  for (int k = 0; k < 3; k++) {
+    low[k] = high[k] = out[0][k];
+    for (const auto& vertex : out) {
+      low[k] = std::min(low[k], vertex[k]);
+      high[k] = std::max(high[k], vertex[k]);
+    }
+    mesh.center[k] = (low[k] + high[k]) / 2;
+  }
+  mesh.radius = std::hypot(high[0] - low[0], high[1] - low[1], high[2] - low[2]) / 2;
   mesh.vertices = made;
   mesh.vertex_count = UINT(out.size());
   return &mesh;
@@ -3604,7 +3636,10 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     vertices = UINT(std::max<int64_t>(count, 1));
   }
   if (redirected_ && pipeline_->fixed_declaration && pipeline_->vertex->family != Family::kSprites) {
-    if (const RemixMesh* mesh = RemixMeshOf(start, indices, base_vertex)) {
+    const RemixMesh* mesh = RemixMeshOf(start, indices, base_vertex);
+    remix_draw_++;
+    if (mesh && remix_draw_ >= uint32_t(ITC_FLAG(remix_from)) &&
+        remix_draw_ <= uint32_t(ITC_FLAG(remix_to))) {
       if (bound_declaration_ != remix_mesh_declaration_.Get()) {
         device_->SetVertexDeclaration(remix_mesh_declaration_.Get());
         bound_declaration_ = remix_mesh_declaration_.Get();
@@ -3613,7 +3648,7 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
       SetIndexBuffer(mesh->indices.Get());
       device_->DrawIndexedPrimitive(pipeline_->primitive, 0, 0, mesh->vertex_count, 0, primitives);
       counts_.draws++;
-      if (!ITC_FLAG(remix_dump).empty() && remix_frames_ == 600) {
+      if (!ITC_FLAG(remix_dump).empty() && remix_frames_ == 599) {
         LogRemixDraw(*mesh, primitives);
       }
       streams_dirty_ = pipeline_dirty_ = true;

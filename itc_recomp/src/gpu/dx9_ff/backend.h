@@ -573,12 +573,14 @@ class Backend final : public gpu::Backend {
     ComPtr<IDirect3DVertexBuffer9> vertices;
     ComPtr<IDirect3DIndexBuffer9> indices;
     UINT vertex_count = 0;
+    float center[3]{}, radius = 0.0f;  // as its positions are
   };
   // The buffers, their uploads' counts, and the draw's numbers.
   using RemixMeshKey = std::tuple<const BufferObject*, uint64_t, uint64_t, const BufferObject*,
                                   uint64_t, UINT, UINT, int32_t, const ShaderObject*>;
   const RemixMesh* RemixMeshOf(UINT start, UINT count, int32_t base_vertex);
   void LogRemixDraw(const RemixMesh& mesh, UINT primitives);
+  uint32_t remix_draw_ = 0;  // the frame's mesh draws so far
   std::map<RemixMeshKey, RemixMesh> remix_meshes_;
   ComPtr<IDirect3DVertexDeclaration9> remix_mesh_declaration_;
   uint64_t remix_mesh_vertices_ = 0, remix_range_vertices_ = 0;
@@ -588,6 +590,7 @@ class Backend final : public gpu::Backend {
   D3DMATRIX remix_view_{}, remix_projection_{}, remix_world_{};
   float remix_light_[4][4]{};  // the headlights: position, falloff, direction, color
   bool remix_camera_ = false, remix_world_drawn_ = false, remix_ui_begun_ = false, redirected_ = false;
+  std::string remix_window_;  // its state, as last logged
   uint32_t remix_frames_ = 0, remix_draws_[6] = {};
 
   // The player's headlights on the course (dx9_ff_shaders/course.hlsl): the
