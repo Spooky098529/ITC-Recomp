@@ -92,7 +92,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   spares it the unpacking.
   On the XP test PC (D3D9, 2026-12-22) sharing textures with the same contents
   halved the long frames in races; those left are mostly rival cars' meshes
-  (up to 25 ms in a frame) and areas seen for the first time
+  (up to 15 ms in a frame) and areas seen for the first time
   ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.

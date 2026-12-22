@@ -549,8 +549,17 @@ first 5 s of the race left out, `--throttle_streaming` off):
 | Time past 16.7 ms, frames that loaded something, a minute | 1.06 s | 0.70 s |
 
 Most long frames left are rival cars loading: 50-84 meshes in one frame. The
-longest: 4.2 MB of meshes (14.7 ms, and 9.8 ms making their buffers) and a
-1024x1024 uncompressed texture that isn't from an XPR (9.4 ms with two others).
+longest: 4.2 MB of meshes (14.7 ms, most of the 9.8 ms making buffers within
+it) and a 1024x1024 uncompressed texture that isn't from an XPR (9.4 ms with two
+others). On average (11 such frames): 2.0 MB, 7.6 ms, and 6 ms more than usual
+drawing the lists; 34 ms drawn in all.
+
+Car meshes repeat too: in that drive (its first 5 s left out) 189 assets were
+unpacked, 54 of them different, the cars' over and over (one car's body and parts
+18 times), and in an attract race 176 of the 367 car meshes made (12 of 32 MB) had
+been made before. The course's repeat little by size (3 of 151 MB). The last 48
+of a car vertex's 160 bytes are always 0 (`draws/cars/car.h`: layers, offsets,
+part).
 
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart
