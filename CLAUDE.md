@@ -21,6 +21,7 @@ anything, and keep it up to date as you learn things.
 | `docs/draws.md` | How the game hands draws over (`src/draws/`), each system: course (always merged), cars, shadows, post, sprites, UI |
 | `docs/textures.md` | The texture cache, formats, uploads, XPR textures, layer arrays, filtering |
 | `docs/asset-cache.md` | The archives' assets unpacked and their textures converted ahead of time (`--asset_cache`) |
+| `docs/compression.md` | Where stb_dxt compresses textures, and a survey of what else could use it |
 | `docs/shaders.md` | The live GLSL, the generated headers that are the working shaders, how to fix one |
 | `docs/d3d9-shaders.md` | The shader model 3 HLSL set for a possible Direct3D 9 backend (`d3d9-experimental`), its conventions, `check_sm3_shaders.py` |
 | `docs/d3d11-backend.md` | The Direct3D 11 backend (Windows 7, Fermi, feature levels) |
