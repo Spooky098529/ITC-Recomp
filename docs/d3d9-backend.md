@@ -461,29 +461,20 @@ shared by the programs using the same HLSL, and all are made at start with
 The hitches left were pieces of the course drawn in the frame they had loaded:
 up to 50 textures made in it (about 0.2 ms each) and first drawn with (about
 0.65 ms each, by a first fit over the log's frames; what it is, below), their meshes made, and an old piece's textures destroyed (up
-to 18 ms). With `--throttle_streaming` ("Throttle Streaming", off by default, Direct3D 9 only,
-`src/native/stream_ahead.h`) a piece that loads while the course is on screen
-is drawn once its meshes are made and its textures sent (`Scenery::Update`
-asks `PieceReady`), at most 20 updates later for the
-textures, and without waiting for them within 250 units:
+to 18 ms). Textures and buffers are sent to the GPU when they're made
+(`PreLoad`; `Backend::SendImage`, `VertexBufferOf`).
 
-- textures made ahead for 4 ms a frame at most (`ProcessXprs`), each sent with
-  `PreLoad` (`Backend::SendImage`);
-- the pieces' meshes handed over 1 MB a packet (`course_meshes::FlushPending`);
-- retired textures destroyed for 1 ms a frame.
+**Tried and removed (2026-12-22): "Throttle Streaming"** (`--throttle_streaming`,
+off by default). It spread what loads in a race over several frames: a piece of
+the course drawn only once its meshes were made and its textures sent, a car's
+meshes 512 KB a packet, old textures destroyed for 1 ms a frame. On the XP test
+PC the first build took frames over 40 ms from 39 to 20 in 85 s of driving, but
+it spread the work more than it removed it: normal frames are near 16.7 ms there
+already, so the long hitches became runs of slightly late frames, and scenery
+and cars showed up late or in parts. Sharing textures (below) then removed most
+of the work it spread. The code is in the history (`8c876397`, `e85521b4`).
 
-`--log_slow_frames` logs how long each piece waited. A car that loads in a race
-(about 50 meshes, 2 MB) has its parts' meshes made 512 KB a packet, each part
-drawn once it has its own (`TakeCarMesh`), but not in a race's first 3 seconds.
-On the XP test PC the first of these builds took frames over 40 ms from 39 to
-20 in 85 s of driving, before the cars' part.
-
-The throttling spreads the work more than it removes it: on that PC, whose
-normal frames are near 16.7 ms already, the long hitches became runs of
-slightly late frames.
-
-**The source of the hitch** (XP test PC, 2026-12-22, `--throttle_streaming`
-off): the driver's put-off work for each new texture. The time in the lists'
+**The source of the hitch** (XP test PC, 2026-12-22, without throttling): the driver's put-off work for each new texture. The time in the lists'
 draws that nothing explained (about 20 ms of a 66 ms frame) is a few single
 D3D9 calls a frame that block for up to 27 ms, while the frame's other 1,500
 draws take their usual time. Which call blocks varies (a draw, constants, a
@@ -538,7 +529,7 @@ Driving in an attract race (its start left out): 497 textures made without it,
 still makes its own.
 
 On the XP test PC (2026-12-22, a drive each on the same stretch, 60 fps, the
-first 5 s of the race left out, `--throttle_streaming` off):
+first 5 s of the race left out):
 
 | | Before | With it |
 |---|---|---|

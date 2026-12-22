@@ -189,12 +189,6 @@ xbox_gamma = "off"
 # can be deleted.
 asset_cache = false
 
-# Throttle streaming (Direct3D 9 only): what loads while you drive is made
-# ready over several frames instead of all in one, for fewer hitches on
-# slower PCs. New scenery shows up a moment later, and a rival's car that just
-# loaded can appear in parts for an instant.
-throttle_streaming = false
-
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"

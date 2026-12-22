@@ -97,9 +97,6 @@ struct PartGroup {
 // looked up once for each.
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
                uint32_t serial);
-// The last PartReady was false only because the part's mesh is made in a
-// later packet (native/stream_ahead.h, TakeCarMesh): not drawn until then.
-bool PartWaits();
 // A group of a part PartReady took: the list whose marker stands in for its
 // entry. `object` ObjectValues' 36 floats, `lights` SceneLightsValues' 252.
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
