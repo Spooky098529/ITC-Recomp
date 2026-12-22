@@ -208,6 +208,16 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   errors and no unsupported textures. Next: check an older build there
   (before 2026-12-20's less-cpu-2 work) to see whether it's new, then log
   those signs' textures (format, size, upload) on that PC.
+- **To fix: Direct3D 9 on DXVK with MSAA draws only the sky and lights** (no
+  course, no cars; DXVK 3.2 under Wine, 2026-12-22, with the default
+  `--msaa=game`). The log fills with "a 1280x720 target for a depth-only pass
+  couldn't be made". `--msaa=off` draws right; so do wined3d and the XP test PC's
+  driver. Since MSAA came to Direct3D 9 (`30e737fd`); not the asset cache or the
+  shared textures and meshes (the same with each off). `DummyTarget`
+  (`src/gpu/d3d9/backend.cpp`) makes that target in the NULL format when
+  `CheckDeviceMultiSampleType` allows it multisampled, so DXVK probably says yes
+  and then refuses to make it (its answers weren't logged). Fix: when making it
+  fails, make it in X8R8G8B8 instead, then check a frame on DXVK and wined3d.
 - **To fix: D3D9's list of unused textures grows (a tiny leak).** `unused_`
   (`src/gpu/d3d9/backend.cpp`) gets an entry (about 32 bytes) each time the last
   image using a shared texture goes, and `DropUnusedTextures` only takes entries
