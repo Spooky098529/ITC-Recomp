@@ -81,6 +81,16 @@ class Backend {
   // Windows 10 and later); empty where the driver can't say.
   virtual std::string DescribeMemoryBudget() { return {}; }
 
+  // Ray tracing (docs/ray-tracing.md): whether this backend traces rays, and
+  // the memory a bottom level structure of `count` geometries would take
+  // (asked of the driver; nothing is made). Nothing on the others.
+  virtual bool TracesRays() const { return false; }
+  virtual TraceSizes SizeTriangles(const TraceTriangles* geometries, uint32_t count) const {
+    (void)geometries;
+    (void)count;
+    return {};
+  }
+
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;
 

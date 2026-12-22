@@ -487,6 +487,8 @@ ships `off`):
 - `--log_thread_cpu`: each busy thread's CPU use every 2 s.
 - `--log_bind_repeats` (Vulkan): draws that repeat the previous draw's
   bindings, and the driver's time in each kind of call.
+- `--log_rt_scene` (`vulkan-rt`): every 5 s, what rays would see and what the
+  cars reflect ([ray-tracing.md](ray-tracing.md)).
 - `--log_samplers`: each distinct sampler our draws use, once.
 - `--log_uploads`: what the game thread sends the GPU through `draws::`.
 

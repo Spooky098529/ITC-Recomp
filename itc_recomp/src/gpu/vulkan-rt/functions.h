@@ -12,17 +12,12 @@
 #include <vulkan/vulkan.h>
 
 // Functions by the level they're loaded at.
-// Windows: the instance's extensions are looked through for
-// VK_KHR_get_surface_capabilities2 (exclusive fullscreen).
-#ifdef _WIN32
-#define ITC_VKRT_WIN32_GLOBAL_FUNCTIONS(X) X(vkEnumerateInstanceExtensionProperties)
-#else
-#define ITC_VKRT_WIN32_GLOBAL_FUNCTIONS(X)
-#endif
+// (The instance's extensions are looked through for VK_EXT_debug_utils and,
+// on Windows, VK_KHR_get_surface_capabilities2: exclusive fullscreen.)
 #define ITC_VKRT_GLOBAL_FUNCTIONS(X) \
   X(vkCreateInstance)                 \
   X(vkEnumerateInstanceVersion)       \
-  ITC_VKRT_WIN32_GLOBAL_FUNCTIONS(X)
+  X(vkEnumerateInstanceExtensionProperties)
 
 #define ITC_VKRT_INSTANCE_FUNCTIONS(X)        \
   X(vkDestroyInstance)                         \
@@ -121,7 +116,8 @@
   X(vkCreateComputePipelines)          \
   X(vkDestroyShaderModule)             \
   X(vkCmdDispatch)                     \
-  X(vkCmdUpdateBuffer)
+  X(vkCmdUpdateBuffer)                 \
+  X(vkGetAccelerationStructureBuildSizesKHR)
 
 namespace gpu::vulkan_rt::vk {
 

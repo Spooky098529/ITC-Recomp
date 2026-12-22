@@ -876,6 +876,7 @@ set(ITC_SOURCES
     src/draws/course_frame.cpp
     src/draws/course_draws.cpp
     src/native/scene_draws.cpp
+    src/native/rt_checks.cpp
     src/native/scene_programs.cpp
     src/native/shaders.cpp
     src/native/model_pages.cpp

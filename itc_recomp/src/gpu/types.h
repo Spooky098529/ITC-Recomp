@@ -211,6 +211,20 @@ struct BufferDesc {
   uint64_t contents = 0;
 };
 
+// Triangles for rays to hit (a backend that TracesRays; docs/ray-tracing.md):
+// indexed triangle lists of one mesh, its positions the first three floats of
+// each vertex.
+struct TraceTriangles {
+  uint32_t vertex_stride = 0, vertices = 0;
+  bool index_32bit = true;
+  bool opaque = true;
+  uint32_t triangles = 0;
+};
+// What a structure over some triangles takes, in bytes.
+struct TraceSizes {
+  uint64_t structure = 0, scratch = 0;
+};
+
 // An upload's region: from a staging buffer into an image (rows of
 // `row_texels`, `rows` of them a layer; texels, or 4x4 blocks' texels for a
 // compressed format) or into a buffer.

@@ -22,6 +22,7 @@
 #include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
+#include "native/rt_checks.h"
 #include "render/state.h"
 #include "native/scene_programs.h"
 #include "native/texture_layers.h"
@@ -108,6 +109,10 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
   return m;
 }
 }  // namespace
+
+SceneDraws::SceneDraws(gpu::Backend& backend)
+    : backend_(backend), rt_checks_(RtChecks::Make(backend)) {}
+SceneDraws::~SceneDraws() = default;
 
 void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
                                    std::function<void()> end_pass,
@@ -430,6 +435,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   frame_++;
   LogFrameMeshes();
+  if (rt_checks_) {
+    rt_checks_->EndFrame();
+  }
   for (size_t i = 0; i < staging_.size();) {
     if (staging_[i].frame + kStagingFrames < frame_) {
       backend_.DestroyBuffer(staging_[i].buffer);
@@ -446,6 +454,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+    if (rt_checks_) [[unlikely]] {
+      rt_checks_->Block(u.block, bytes, u.size);
+    }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
       gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
@@ -733,6 +744,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       }
     }
     meshes_.erase(it);
+    if (rt_checks_) {
+      rt_checks_->DropMesh(mesh);
+    }
   }
 }
 
@@ -1267,6 +1281,14 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
+    if (rt_checks_ && indexed) [[unlikely]] {
+      rt_checks_->Draw({&d, d.mesh, meshes_.contains(d.mesh), mesh->stride,
+                        mesh->vertex_split ? mesh->vertex_split / mesh->stride
+                                           : uint32_t(backend_.MemorySize(mesh->vertices) /
+                                                      std::max(mesh->stride, 1u)),
+                        index_mesh->index_32bit, pass.color_format, pass.width, pass.height,
+                        pass.samples, pass.main_view, depth_only});
+    }
     drawn++;
     textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }

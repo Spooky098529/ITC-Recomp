@@ -275,10 +275,23 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   if (!get_instance_proc_addr || !vk::LoadGlobal(get_instance_proc_addr)) {
     return std::format("no Vulkan loader: {}", SDL_GetError());
   }
-#ifdef _WIN32
   Uint32 sdl_extension_count = 0;
   const char* const* sdl_extensions = SDL_Vulkan_GetInstanceExtensions(&sdl_extension_count);
   std::vector<const char*> extension_list(sdl_extensions, sdl_extensions + sdl_extension_count);
+  if (options_.validation) {
+    uint32_t count = 0;
+    vk::vkEnumerateInstanceExtensionProperties(nullptr, &count, nullptr);
+    std::vector<VkExtensionProperties> available(count);
+    vk::vkEnumerateInstanceExtensionProperties(nullptr, &count, available.data());
+    available.resize(count);
+    for (const VkExtensionProperties& extension : available) {
+      if (std::strcmp(extension.extensionName, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0) {
+        debug_utils_ = true;
+        extension_list.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+      }
+    }
+  }
+#ifdef _WIN32
   // VK_EXT_full_screen_exclusive (the device's) needs it.
   if (options_.exclusive_fullscreen) {
     uint32_t count = 0;
@@ -294,12 +307,9 @@ std::string Backend::AttachWindow(SDL_Window* window) {
       }
     }
   }
+#endif
   const Uint32 extension_count = Uint32(extension_list.size());
   const char* const* extensions = extension_list.data();
-#else
-  Uint32 extension_count = 0;
-  const char* const* extensions = SDL_Vulkan_GetInstanceExtensions(&extension_count);
-#endif
   uint32_t api_version = VK_API_VERSION_1_1;
   vk::vkEnumerateInstanceVersion(&api_version);
   VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
@@ -326,10 +336,43 @@ std::string Backend::AttachWindow(SDL_Window* window) {
   if (!vk::LoadInstance(instance_)) {
     return "missing instance functions";
   }
+  if (debug_utils_) {
+    LogValidationMessages();
+  }
   if (!SDL_Vulkan_CreateSurface(window, instance_, nullptr, &surface_)) {
     return std::format("SDL_Vulkan_CreateSurface: {}", SDL_GetError());
   }
   return {};
+}
+
+namespace {
+VKAPI_ATTR VkBool32 VKAPI_CALL OnValidationMessage(
+    VkDebugUtilsMessageSeverityFlagBitsEXT severity, VkDebugUtilsMessageTypeFlagsEXT,
+    const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
+  if (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) {
+    ITC_LOG_ERROR("Vulkan validation: {}", data->pMessage);
+  } else {
+    ITC_LOG_WARN("Vulkan validation: {}", data->pMessage);
+  }
+  return VK_FALSE;
+}
+}  // namespace
+
+void Backend::LogValidationMessages() {
+  auto get_instance_proc_addr =
+      reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+  auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
+      get_instance_proc_addr(instance_, "vkCreateDebugUtilsMessengerEXT"));
+  VkDebugUtilsMessengerCreateInfoEXT info{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
+  info.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+                         VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
+  info.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+                     VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT;
+  info.pfnUserCallback = OnValidationMessage;
+  if (!create || create(instance_, &info, nullptr, &messenger_) != VK_SUCCESS) {
+    messenger_ = VK_NULL_HANDLE;
+    ITC_LOG_WARN("native renderer: the validation layer's messages can't be logged");
+  }
 }
 
 bool Backend::Init() {
@@ -396,6 +439,40 @@ bool Backend::CreateDevice() {
   VkPhysicalDeviceVulkan13Features supported13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   VkPhysicalDeviceVulkan12Features supported12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
   supported13.pNext = &supported12;
+  VkPhysicalDeviceAccelerationStructureFeaturesKHR supported_structures{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
+  VkPhysicalDeviceRayQueryFeaturesKHR supported_queries{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+  supported_structures.pNext = &supported_queries;
+  // (Asked only where the device has the extensions, checked below.)
+  uint32_t device_extension_count = 0;
+  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
+                                           nullptr);
+  std::vector<VkExtensionProperties> device_extensions(device_extension_count);
+  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
+                                           device_extensions.data());
+  device_extensions.resize(device_extension_count);
+  // What ray tracing needs and the device lacks, all named at once.
+  std::string missing;
+  auto need = [&missing](bool has, const char* name) {
+    if (!has) {
+      missing += missing.empty() ? name : std::string(", ") + name;
+    }
+  };
+  constexpr const char* kRayExtensions[] = {VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME,
+                                            VK_KHR_RAY_QUERY_EXTENSION_NAME,
+                                            VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME};
+  for (const char* name : kRayExtensions) {
+    need(std::any_of(device_extensions.begin(), device_extensions.end(),
+                     [name](const VkExtensionProperties& e) {
+                       return std::strcmp(e.extensionName, name) == 0;
+                     }),
+         name);
+  }
+  const bool ray_extensions = missing.empty();
+  if (ray_extensions) {
+    supported12.pNext = &supported_structures;
+  }
   VkPhysicalDeviceFeatures2 supported{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
   supported.pNext = &supported13;
   vk::vkGetPhysicalDeviceFeatures2(physical_device_, &supported);
@@ -403,11 +480,41 @@ bool Backend::CreateDevice() {
     ITC_LOG_ERROR("native renderer: needs dynamic rendering");
     return false;
   }
+  if (ray_extensions) {
+    need(supported_structures.accelerationStructure, "accelerationStructure");
+    need(supported_queries.rayQuery, "rayQuery");
+  }
+  need(supported12.bufferDeviceAddress, "bufferDeviceAddress");
+  need(supported12.runtimeDescriptorArray, "runtimeDescriptorArray");
+  need(supported12.descriptorBindingPartiallyBound, "descriptorBindingPartiallyBound");
+  need(supported12.descriptorBindingSampledImageUpdateAfterBind,
+       "descriptorBindingSampledImageUpdateAfterBind");
+  need(supported12.shaderSampledImageArrayNonUniformIndexing,
+       "shaderSampledImageArrayNonUniformIndexing");
+  if (!missing.empty()) {
+    ITC_LOG_ERROR("native renderer: {} can't run --renderer=vulkan-rt: it lacks {}. Set "
+                  "renderer = \"vulkan\" in itc.toml",
+                  properties.deviceName, missing);
+    return false;
+  }
   VkPhysicalDeviceVulkan13Features enabled13{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   enabled13.dynamicRendering = VK_TRUE;
   enabled13.shaderDemoteToHelperInvocation = supported13.shaderDemoteToHelperInvocation;
   VkPhysicalDeviceVulkan12Features enabled12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
   enabled12.samplerMirrorClampToEdge = supported12.samplerMirrorClampToEdge;
+  enabled12.bufferDeviceAddress = VK_TRUE;
+  enabled12.runtimeDescriptorArray = VK_TRUE;
+  enabled12.descriptorBindingPartiallyBound = VK_TRUE;
+  enabled12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+  enabled12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+  VkPhysicalDeviceAccelerationStructureFeaturesKHR enabled_structures{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR};
+  enabled_structures.accelerationStructure = VK_TRUE;
+  VkPhysicalDeviceRayQueryFeaturesKHR enabled_queries{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR};
+  enabled_queries.rayQuery = VK_TRUE;
+  enabled_structures.pNext = &enabled_queries;
+  enabled12.pNext = &enabled_structures;
   enabled13.pNext = &enabled12;
   VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
   enabled.pNext = &enabled13;
@@ -425,13 +532,6 @@ bool Backend::CreateDevice() {
   queue_info.pQueuePriorities = &priority;
   // VK_EXT_memory_budget, where the device has it: the driver's count of
   // our memory and its budget, for the log (DescribeMemoryBudget).
-  uint32_t device_extension_count = 0;
-  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
-                                           nullptr);
-  std::vector<VkExtensionProperties> device_extensions(device_extension_count);
-  vk::vkEnumerateDeviceExtensionProperties(physical_device_, nullptr, &device_extension_count,
-                                           device_extensions.data());
-  device_extensions.resize(device_extension_count);
   for (const VkExtensionProperties& extension : device_extensions) {
     if (std::strcmp(extension.extensionName, VK_EXT_MEMORY_BUDGET_EXTENSION_NAME) == 0) {
       memory_budget_ = true;
@@ -453,25 +553,22 @@ bool Backend::CreateDevice() {
             : nullptr;
     memory_budget_ = get_memory_properties2_ != nullptr;
   }
-  const char* extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME,
-                              VK_EXT_MEMORY_BUDGET_EXTENSION_NAME};
+  std::vector<const char*> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+  extensions.insert(extensions.end(), std::begin(kRayExtensions), std::end(kRayExtensions));
+  if (memory_budget_) {
+    extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
+  }
+#ifdef _WIN32
+  if (full_screen_exclusive_) {
+    extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
+  }
+#endif
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   info.pNext = &enabled;
   info.queueCreateInfoCount = 1;
   info.pQueueCreateInfos = &queue_info;
-  info.enabledExtensionCount = memory_budget_ ? 2 : 1;
-  info.ppEnabledExtensionNames = extensions;
-#ifdef _WIN32
-  // With exclusive fullscreen, its extension after those.
-  const char* win32_extensions[3] = {};
-  if (full_screen_exclusive_) {
-    const uint32_t count = info.enabledExtensionCount;
-    std::copy_n(extensions, count, win32_extensions);
-    win32_extensions[count] = VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME;
-    info.enabledExtensionCount = count + 1;
-    info.ppEnabledExtensionNames = win32_extensions;
-  }
-#endif
+  info.enabledExtensionCount = uint32_t(extensions.size());
+  info.ppEnabledExtensionNames = extensions.data();
   if (VkResult result = vk::vkCreateDevice(physical_device_, &info, nullptr, &device_);
       result != VK_SUCCESS) {
     ITC_LOG_ERROR("native renderer: vkCreateDevice: {}", int(result));
@@ -526,6 +623,18 @@ bool Backend::CreateDevice() {
   ITC_LOG_INFO("Vulkan: sampler anisotropy {}, up to {}x",
                context_.sampler_anisotropy ? "supported" : "not supported",
                context_.max_sampler_anisotropy);
+
+  VkPhysicalDeviceAccelerationStructurePropertiesKHR structures{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR};
+  VkPhysicalDeviceProperties2 properties2{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+  properties2.pNext = &structures;
+  vk::vkGetPhysicalDeviceProperties2(physical_device_, &properties2);
+  ITC_LOG_INFO("native renderer: ray tracing: up to {} geometries and {} triangles a structure, "
+               "{} instances, scratch alignment {}; {} memory allocations at most",
+               structures.maxGeometryCount, structures.maxPrimitiveCount,
+               structures.maxInstanceCount,
+               structures.minAccelerationStructureScratchOffsetAlignment,
+               properties.limits.maxMemoryAllocationCount);
 
   if (gpu::LogGpuFrameTime()) {
     uint32_t family_count = 0;
@@ -1103,6 +1212,38 @@ bool Backend::RunNow(Record record) {
   vk::vkDestroyFence(device_, fence, nullptr);
   vk::vkDestroyCommandPool(device_, pool, nullptr);
   return true;
+}
+
+TraceSizes Backend::SizeTriangles(const TraceTriangles* geometries, uint32_t count) const {
+  std::vector<VkAccelerationStructureGeometryKHR> list(count);
+  std::vector<uint32_t> triangles(count);
+  for (uint32_t i = 0; i < count; i++) {
+    const TraceTriangles& from = geometries[i];
+    VkAccelerationStructureGeometryKHR& g = list[i];
+    g = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
+    g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+    g.flags = from.opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
+    VkAccelerationStructureGeometryTrianglesDataKHR& t = g.geometry.triangles;
+    t = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR};
+    t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+    t.vertexStride = from.vertex_stride;
+    t.maxVertex = from.vertices ? from.vertices - 1 : 0;
+    t.indexType = from.index_32bit ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
+    triangles[i] = from.triangles;
+  }
+  VkAccelerationStructureBuildGeometryInfoKHR info{
+      VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR};
+  info.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
+  info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
+               VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
+  info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
+  info.geometryCount = count;
+  info.pGeometries = list.data();
+  VkAccelerationStructureBuildSizesInfoKHR sizes{
+      VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
+  vk::vkGetAccelerationStructureBuildSizesKHR(
+      device_, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, triangles.data(), &sizes);
+  return {sizes.accelerationStructureSize, sizes.buildScratchSize};
 }
 
 Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {

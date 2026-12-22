@@ -108,6 +108,8 @@ class Backend final : public gpu::Backend {
   uint32_t MaxImageSize() const override { return max_image_size_; }
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
+  bool TracesRays() const override { return true; }
+  TraceSizes SizeTriangles(const TraceTriangles* geometries, uint32_t count) const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -206,6 +208,11 @@ class Backend final : public gpu::Backend {
   // The frame's command buffer, open between BeginFrame and EndFrame.
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
+  // --native_renderer_validation: the layer's messages into our log
+  // (VK_EXT_debug_utils, where the instance has it).
+  void LogValidationMessages();
+  VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
+  bool debug_utils_ = false;
   // The resolve's and movie's shaders, layouts and samplers.
   bool CreatePassResources();
   // Saved at most every 10 s, when the pipelines made so far grew.

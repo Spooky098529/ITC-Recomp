@@ -1,7 +1,8 @@
 # Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
 
-**Status: step A done 2026-12-22** (the copy, no ray tracing in it). The plan was
-written from reading the code. What isn't known yet is under "To check first".
+**Status: steps A and B done 2026-12-22**: the copy runs, its device has ray
+tracing turned on, and the scene has been measured. No structure has been built
+and no ray traced yet.
 
 ## The aim
 
@@ -30,7 +31,7 @@ The device also needs, on top of what the Vulkan backend asks for:
 `VK_KHR_deferred_host_operations`, and from Vulkan 1.2 `bufferDeviceAddress`
 and descriptor indexing (runtime arrays, partially bound, updated after bind,
 non-uniform indexing). Without them the log says what's missing and the
-renderer stops. It doesn't fall back to another renderer by itself: the player
+renderer stops: the window stays open with nothing drawn. It doesn't fall back to another renderer by itself: the player
 sets `renderer = "vulkan"`.
 
 **Ray queries, not ray tracing pipelines.** A ray query runs inside an ordinary
@@ -65,17 +66,16 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
   48 bytes, `car.h` 160 bytes). Indices may be 16-bit (`--scene_16bit_indices`).
 - **Course triangles** come from the index region that holds every material's
   triangles, not the merged groups' regions, or they'd be there twice.
-- **Which shapes.** At first, the ones this frame's packet draws in any color
-  pass. That's already right for visibility and level of detail, but leaves out
-  what's behind the camera when no pass draws it. If reflections pop, take every
-  loaded area's shapes instead.
+- **Which shapes.** Every course shape drawn once and still loaded: about 60, 60
+  MB at most. The ones drawn in a frame are half to nearly all of those, so
+  taking only them would save little and leave out what's behind the camera.
 - **When.** New BLASes are built in `BeginPacket` after the uploads, a set
   amount a frame, so an area streaming in doesn't cause a hitch; then the TLAS,
   before the first pass opens.
 - **Freed** with their mesh, after the frames in flight.
 - **Memory.** Structures are placed in a few large buffers, not one allocation
-  each. The backend now makes one allocation a buffer, and drivers limit how
-  many there may be.
+  each. The backend now makes one allocation a buffer, and some drivers limit how
+  many there may be (RADV here doesn't).
 
 ## What a hit looks like
 
@@ -113,7 +113,8 @@ every pixel.
 For the materials with `ENV_SPHERE` or `ENV_CUBE`:
 
 1. Trace a ray from the pixel along that direction, up to a set distance.
-2. On a hit, use the hit's color in place of the picture's.
+2. On a hit, use the hit's color, clamped to 0-1 as the picture is, in place of
+   the picture's.
 3. On a miss, use the picture as now. It has the sky, the far buildings and the
    lights' glows. Near the distance limit, blend the two.
 4. The strength, Fresnel, masks and alpha stay as they are.
@@ -149,17 +150,59 @@ and their generators aren't run ([shaders.md](shaders.md)).
 5. **Bounced light.** Only if still wanted. It's noisy and needs a denoiser,
    which is a large piece of work.
 
-## To check first
+## What was checked (step B)
 
-- Which programs the race's car paint uses, `ENV_SPHERE` or `ENV_CUBE`, and what
-  each one's environment texture is. A material can name one of its own, and
-  that one shouldn't be replaced. Log it.
-- The brightness range of pass 4's picture against the main view's, so hits and
-  misses match. Its target has a format of its own (`cameras/cameras.cpp`,
-  type 4).
-- How many shapes, triangles and structures a race has, and their memory.
-- Whether the other passes that draw cars (the mirror, the garage and menus)
-  should trace too. Races' main view first; the rest keep the picture.
+Logged with `--log_rt_scene` (`native/rt_checks.*`, only with this renderer) in
+one 40 s attract race, 2026-12-22, at 1280x720. It only counts and asks the
+driver for sizes: nothing is built or traced. The menus and garage weren't
+looked at.
+
+**What the cars reflect.** Every car material that reflects takes pass 4's
+picture (256x256); none named a texture of its own. By program, draws a frame in
+the main view:
+
+| Program | Kind | Draws | Strength (`MatParam.y`) |
+|---|---|---|---|
+| `car_ps_17` | sphere | 18-22 | 0.15-0.5 |
+| `car_ps_27` | sphere | 8 | 1.2 |
+| `car_ps_29` | sphere | 12-21 | 0.15-0.9 |
+| `car_ps_30` | sphere | 4-6 | 0.25-7 |
+| `car_ps_18` | cube | 1-2 | 0.58-1 |
+
+- `car_ps_18` asks for a cube, and in races pass 4 draws one flat picture
+  (`CameraPasses::Mode(1)` 0; cube faces only in mode 1). A flat picture can't be
+  bound as a cube, so every renderer gives it black: these parts reflect nothing
+  in races. Rays would give them a reflection the game doesn't show: the user's
+  call at step E.
+- The course's own `ENV_CUBE` materials (24-30 draws) read a fixed DXT1 cube, not
+  pass 4's.
+
+**Brightness.** Pass 4's picture is 10-bit, 0 to 1, resolved with no exponent
+bias, and the course's shaders have no factor for it, so it's on the main view's
+scale with everything above 1 cut off. A hit's color has to be clamped to 0-1
+before the strength, or a bright sign would be far brighter by ray (strengths go
+up to 7).
+
+**No cars in pass 4.** Cars are drawn only in the main view and one 1024x1024
+shadow pass, so today's reflections never show another car. With rays they will.
+
+**Sizes** (structures before compacting, as the driver gives them):
+
+| | Meshes | Geometries | Not opaque | Triangles | Structures |
+|---|---|---|---|---|---|
+| Course, main view's in a frame | 25-57 | 256-459 | 91-165 | 218,000-359,000 | 35-57 MB |
+| Course, all drawn and still loaded | 60-62 | 404-466 | 138-170 | 327,000-376,000 | 52-60 MB |
+| Car parts, main view's in a frame | 45-70 | 71-102 | 18-33 | 44,000-57,000 | 7-9 MB |
+| Car parts, all drawn and still loaded | 73-127 | 105-172 | 36-69 | 57,000-81,000 | 9-13 MB |
+
+The largest shape has 43,039 triangles and needs 5.3 MB of scratch. "Not opaque"
+is an alpha test or a blend. Geometries are the draws' (merged groups), fewer
+than one a material.
+
+**Skinned car shapes:** none in the race's main view, so they can wait.
+
+**Other passes that draw cars:** the mirror wasn't on in this race. The main view
+alone at first, as planned.
 
 ## Order of work
 
@@ -167,8 +210,8 @@ Each step ends with a build, an attract race and a commit.
 
 | | What | Done when |
 |---|---|---|
-| A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth 0.6% of the shown pixels off by more than 1/255, cause not looked for; Vulkan's own 4 runs were identical) |
-| B | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
+| A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth, and one of step B's, 0.6% of the shown pixels off by more than 1/255, both by the same amount, cause not looked for; Vulkan's own 4 runs were identical) |
+| B (done) | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
 | C | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D | The geometry table and hit shading | the same view in color looks like the course and cars |
 | E | The cars' reflections | the user likes how they look, and the GPU's time is measured |
@@ -177,8 +220,10 @@ Each step ends with a build, an attract race and a commit.
 C and D come before E on purpose: a wrong scene is easy to see in a full-screen
 view and hard to see in a car door.
 
-**Against GPU hangs:** run B to E with `--native_renderer_validation`, first in
-short runs; no unbounded loops in the shaders; every ray has a finite length and
+**Against GPU hangs:** run C to E with `--native_renderer_validation`, first in
+short runs (it needs the `VK_LAYER_KHRONOS_validation` layer installed; the log
+says "validation layer not installed" without it. Its messages go into our log as
+"Vulkan validation: ...", not tried with the layer yet); no unbounded loops in the shaders; every ray has a finite length and
 start point; vertices that aren't finite are left out of a BLAS. A lost device is
 logged with the last step the GPU finished.
 

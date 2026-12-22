@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -24,11 +25,13 @@
 namespace native {
 
 class LayerArrays;
+class RtChecks;
 class TextureCache;
 
 class SceneDraws {
  public:
-  explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
+  explicit SceneDraws(gpu::Backend& backend);
+  ~SceneDraws();
   // Where draws' textures come from (Passes' texture cache and the merged
   // objects' arrays), and how to end the pass open before an array's copies.
   // `placeholders`: the replay's white 1x1 views (2D array, 3D, cube), read
@@ -147,6 +150,9 @@ class SceneDraws {
   uint32_t ClassObject(uint32_t id);
 
   gpu::Backend& backend_;
+  // --log_rt_scene: what rays would see (rt_checks.h); null without it, or
+  // with a backend that traces none.
+  std::unique_ptr<RtChecks> rt_checks_;
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;
   std::unordered_map<uint32_t, Mesh> meshes_;
