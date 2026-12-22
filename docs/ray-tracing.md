@@ -531,7 +531,7 @@ rear window. Not timed, and not looked at in motion.
 ## Step 17: upscaling (FSR 3.1)
 
 **`--upscaler=fsr`** (off) and **`--upscaler_quality`** (native 100%, quality 67%, balanced 59%,
-performance 50% of each side): the races' 3D view is drawn smaller and AMD's FSR 3.1.4 makes it the
+performance 50%, ultra_performance 33% of each side): the races' 3D view is drawn smaller and AMD's FSR 3.1.4 makes it the
 frame's size. The HUD and menus are always drawn at full size. In races only: elsewhere (no race, or
 FSR failing) the smaller view is stretched. No game code knows of it.
 

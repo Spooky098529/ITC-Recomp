@@ -50,7 +50,7 @@ ITC_FLAG_STRING(upscaler, "off", "ITC",
                 "fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
 ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
                 "With --upscaler: the size the 3D view is drawn at: native (all of it, smoother "
-                "edges alone), quality (67% of each side), balanced (59%), performance (50%)");
+                "edges alone), quality (67% of each side), balanced (59%), performance (50%), ultra_performance (33%)");
 ITC_FLAG_BOOL(upscaler_debug, false, "ITC",
               "With --upscaler: show how far each pixel moved since the last frame, red across and "
               "green up and down");
@@ -993,9 +993,11 @@ void Passes::State::SetUpUpscaler() {
     ratio = 1.7f;
   } else if (quality == "performance") {
     ratio = 2.0f;
+  } else if (quality == "ultra_performance") {
+    ratio = 3.0f;
   } else if (quality != "quality") {
-    ITC_LOG_WARN("native renderer: --upscaler_quality={}: not native, quality, balanced or "
-                 "performance; quality", quality);
+    ITC_LOG_WARN("native renderer: --upscaler_quality={}: not native, quality, balanced, "
+                 "performance or ultra_performance; quality", quality);
   }
   // (A whole number of 16 x 9 pixels, so both sides are whole and the rays' camera and the
   // draws' agree.)

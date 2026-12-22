@@ -206,8 +206,8 @@ rt_reflect_scenery = false
 # which is much faster and a little softer. The HUD and menus stay full size.
 #   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)
 #   upscaler_quality  each side's share of the window's: "native" (100%, for
-#                     smoother edges only), "quality" (67%), "balanced" (59%)
-#                     or "performance" (50%)
+#                     smoother edges only), "quality" (67%), "balanced" (59%),
+#                     "performance" (50%) or "ultra_performance" (33%)
 upscaler = "off"
 upscaler_quality = "quality"
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,

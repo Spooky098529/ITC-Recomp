@@ -190,6 +190,7 @@ inline constexpr ChoiceSpec kUpscalerChoices[] = {{"off", "Off"}, {"fsr", "AMD F
 inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
     {"native", "Native (100%, smoother edges only)"}, {"quality", "Quality (67%)"},
     {"balanced", "Balanced (59%)"}, {"performance", "Performance (50%)"},
+    {"ultra_performance", "Ultra performance (33%)"},
 };
 inline constexpr char kUpscalerTip[] =
     "Draws the 3D view in races smaller and upscales it: much faster, a little softer. "
