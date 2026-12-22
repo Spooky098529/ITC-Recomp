@@ -114,7 +114,7 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
 
   On the main thread (details in the next entry):
   4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
-     more in 28 updates, 11 at most.
+     more in 28 updates, 11 at most. Fixed since (the next entry).
   5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
      14 ms at most, also with nothing loading. Frames slightly over 1/60 s ran the
      simulation twice; since 2026-12-22 one step to 19.2 ms and two at most past
@@ -170,25 +170,14 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      10.2 to 4.5 ms (5.5 with the parts timed apart since). The updates with a
      new car weren't shorter as a whole (24.5 and 23.9 ms): other parts were
      longer in the second drive.
-  2. **Every kept scenery draw dropped at once** ("scenery draws made again").
-     `Scenery::Draw` takes 7-15 ms, usually 2.5; it had the largest excess in 41
-     of the long updates. `PatchKept` (`src/scenery_lists/model_draws.cpp`)
-     empties the whole list when any model is built or released
-     (`scenery_batches::Generation`), about every 2 s in a race, so 30-65 shapes
-     are made again in one update. Measured there since: about 3 ms more an
-     update, 11 at most, in 55 of the 203 long updates of a 91 s drive, and up to
-     2 ms to empty the list. Not started. The plan:
-     - Drop only the changed model's draws (`KeptShape::model`; the model is
-       known where the generation is counted up).
-     - All are dropped today because a model's textures can go with it while
-       another model's kept draw still names one (a draw holds the game
-       texture's address, which can be reused). First check whether scenery
-       models share textures so; if they do, also drop the draws using a freed
-       texture.
-     - Texture fingerprints don't replace that: only D3D9 keeps the table, and
-       not every texture has one. Nor do mesh fingerprints name a model: two
-       loaded copies of one model have the same.
-     - Check with `--course_kept_draws_check` over attract races.
+  2. **Every kept scenery draw dropped at once** ("scenery draws made again";
+     fixed 2026-12-22, not yet measured on that PC). Any model built or released,
+     about every 2 s in a race, dropped them all, so about 48 shapes were made
+     again in one update: 3-5 ms, in 47 of the 94 long updates of a 150 s drive.
+     An area's model there has one shape. Now only the changed model's draws go
+     ([draws.md](draws.md), "Kept draws"): its textures are its own or the course
+     set's, which stay as long as the course. Six attract races with
+     `--course_kept_draws_check` had no mismatch.
      The cars' kept draws are dropped the same way (`models::LoadSerial`), but
      making them again is cheap (0.1 ms here).
   3. **The race simulation itself** (found in the second drive; changed

@@ -1697,7 +1697,8 @@ struct KeptShape {
   std::vector<KeptMaterial> materials[2];
 };
 std::unordered_map<uint64_t, KeptShape, base::IntHash> g_kept;
-uint32_t g_kept_generation = UINT32_MAX;  // scenery_batches::Generation's when made
+uint32_t g_kept_generation = UINT32_MAX;  // scenery_batches::Generation's last seen
+uint32_t g_kept_textures_generation = UINT32_MAX;  // SharedTexturesGeneration's
 
 uint64_t KeptKey(uint32_t at, uint32_t pair_offset, uint32_t c76) {
   return uint64_t(at) << 32 | uint64_t(pair_offset & 0xFF) << 24 | (c76 & 0xFFFFFF);
@@ -1721,18 +1722,24 @@ KeptStats g_kept_stats;
 // longer good: made again by the caller).
 KeptShape* PatchKept(uint64_t key, uint32_t model, const scenery_batches::Shape* joined,
                      uint32_t c76_from) {
-  // Any model built or released (the course's areas streaming in and out,
-  // about every 2 s in a race): every kept draw made again. The provider's
-  // answers can change then (an area's textures given back with its
-  // model); between such changes only what's patched below changed in the
-  // attract races measured.
+  // A draw's textures are the course set's, shared by its models, or its
+  // model's own, which come and go with the model (AreaModel::Parse and
+  // Reset). So when a model is built or released (the course's areas
+  // streaming in and out, about every 2 s in a race) only its draws go, by
+  // its plan's flag, and when the set's textures are, all of them.
+  if (const uint32_t textures = scenery_batches::SharedTexturesGeneration();
+      textures != g_kept_textures_generation) [[unlikely]] {
+    g_kept_stats.dropped += g_kept.size();
+    g_kept.clear();
+    g_kept_textures_generation = textures;
+  }
   if (const uint32_t generation = scenery_batches::Generation();
       generation != g_kept_generation) [[unlikely]] {
     const debug::tick_parts::Scope part("kept scenery draws dropped");
-    g_kept_stats.dropped += g_kept.size();
-    g_kept.clear();
+    g_kept_stats.dropped += std::erase_if(g_kept, [](const auto& e) {
+      return e.second.plan->dropped->load(std::memory_order_acquire);
+    });
     g_kept_generation = generation;
-    return nullptr;
   }
   auto it = g_kept.find(key);
   if (it == g_kept.end()) {
@@ -1821,7 +1828,8 @@ void Keep(uint64_t key, uint32_t model, uint32_t at, const scenery_batches::Shap
           std::vector<draws::Draw>* made, std::vector<KeptMaterial>* materials,
           const KeptCapture* captures) {
   if (!plan || !captures[0].keepable || !captures[1].keepable ||
-      scenery_batches::Generation() != g_kept_generation) {
+      scenery_batches::Generation() != g_kept_generation ||
+      scenery_batches::SharedTexturesGeneration() != g_kept_textures_generation) {
     return;
   }
   KeptShape k;
@@ -1870,11 +1878,6 @@ void Keep(uint64_t key, uint32_t model, uint32_t at, const scenery_batches::Shap
     if (k.draws[g].size() != k.materials[g].size()) {
       return;
     }
-  }
-  if (g_kept.size() > 50000) {
-    std::erase_if(g_kept, [](const auto& e) {
-      return e.second.plan->dropped->load(std::memory_order_acquire);
-    });
   }
   g_kept_stats.made++;
   g_kept.insert_or_assign(key, std::move(k));

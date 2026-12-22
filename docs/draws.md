@@ -268,10 +268,13 @@ Each draw's material block bytes are kept with it and sent through
 `course_draws::SendMaterial` when they differ from what the block was
 last sent, as `Make` sends them. Records, c13, c76, the pixel words,
 blends, shaders, sampler states and meshes never changed between loads.
-The kept draws are dropped when any model is built or released
-(`scenery_batches::Generation`, about every 2 s in a race as the areas
-stream; a provider's answers can change then, as an area's textures are
-given back), when their plan is dropped (`Plan::dropped`), when a
+A kept draw's textures are the course set's (`CourseSet`'s XPR, provider
+slots 0 and 1), shared by its models, or its own area model's (the next
+slot), loaded and released with that model. So a kept draw is dropped when
+its model is built or released (`Plan::dropped`, looked for when
+`scenery_batches::Generation` moves, about every 2 s in a race as the areas
+stream), when the set's textures are loaded or released
+(`SharedTexturesGeneration`: all of them), when a
 segment's groups are made again (`Groups::generation`), or when the
 model's words they were made from (vtable, +24, +48, +320, +432, +436)
 differ. About 98% of course shapes in a race are drawn from kept draws.
