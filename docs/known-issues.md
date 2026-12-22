@@ -104,8 +104,12 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   1. **Reshaping a new car's wheels** ("reshaping the wheels"). A new car's
      first draw takes `CarScene::Draw` 10 ms, usually 1.5. The largest part
      found is `Blend6` and `Blend7` (`src/second_set/morph.cpp`), about 20
-     blends a car: PPC-shaped code that loads each word through guest addresses
-     and switches flush-to-zero per vertex. Being rewritten on host pointers.
+     blends a car: PPC-shaped code that loaded each word through guest addresses
+     and switched flush-to-zero per vertex. Since 2026-12-22 they run on host
+     pointers (`BlendPlain`; the old code where a range isn't plain memory or
+     the outputs overlap what's read): a car's blends went from about 0.65 ms
+     to 0.03 in the 32-bit build here, 180 blends compared in a race with the
+     same bytes. Not measured on the XP PC yet.
   2. **Every kept scenery draw dropped at once** ("scenery draws made again").
      `Scenery::Draw` takes 7-15 ms, usually 2.5; it had the largest excess in 41
      of the long updates. `PatchKept` (`src/scenery_lists/model_draws.cpp`)

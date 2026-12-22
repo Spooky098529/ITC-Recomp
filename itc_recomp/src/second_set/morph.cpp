@@ -1,5 +1,6 @@
 // The morph and the tire's table helpers (see morph.h), load for load and
-// store for store as the recompiled functions.
+// store for store as the recompiled functions, but for the blends, done on
+// host pointers where the memory allows (BlendPlain).
 
 #include "second_set/morph.h"
 
@@ -61,6 +62,169 @@ simde__m128 WeightVector(uint32_t weight, uint32_t zero) {
   return VectorOf(weight, weight, weight, zero);
 }
 
+// --- The blends on host pointers ---
+
+constexpr uint32_t kMostTargets = 8;  // the record's room for them
+
+// Four big-endian floats, in memory order (word 0 the low lane), and back.
+#if defined(__SSE2__) && !defined(__SSSE3__)
+// guest::SwapVector's steps, with the compiler kept from seeing a byte swap in
+// them: it made 12 instructions (unpacks and a pack) of these 7.
+__m128i SwapFloats(__m128i v) {
+  __m128i high = _mm_srli_epi16(v, 8);
+  __asm__("" : "+x"(high));
+  v = _mm_or_si128(_mm_slli_epi16(v, 8), high);
+  v = _mm_shufflelo_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
+  return _mm_shufflehi_epi16(v, _MM_SHUFFLE(2, 3, 0, 1));
+}
+#elif defined(__SSE2__)
+simde__m128i SwapFloats(simde__m128i v) { return guest::SwapVector(v); }
+#else
+simde__m128i SwapFloats(simde__m128i v) {
+  return simde_mm_shuffle_epi8(
+      v, simde_mm_setr_epi8(3, 2, 1, 0, 7, 6, 5, 4, 11, 10, 9, 8, 15, 14, 13, 12));
+}
+#endif
+simde__m128 LoadFloats(const uint8_t* p) {
+  return simde_mm_castsi128_ps(
+      SwapFloats(simde_mm_load_si128(reinterpret_cast<const simde__m128i*>(p))));
+}
+void StoreFloats(uint8_t* p, simde__m128 v) {
+  simde_mm_store_si128(reinterpret_cast<simde__m128i*>(p), SwapFloats(simde_mm_castps_si128(v)));
+}
+
+bool Overlap(const uint8_t* a, const uint8_t* b, uint32_t bytes) {
+  const auto x = reinterpret_cast<uintptr_t>(a), y = reinterpret_cast<uintptr_t>(b);
+  return (x > y ? x - y : y - x) < bytes;
+}
+
+// One stream's blend: host pointers, each `bytes` long.
+struct Stream {
+  uint32_t out_address;
+  uint8_t* out;
+  const uint8_t* base;
+  const uint8_t* targets[kMostTargets];
+  bool base_only;  // every target is the base itself
+};
+
+// The stream at these addresses (the targets' at `targets`, a word each), or
+// false where the blend must go vertex by vertex through the addresses: one
+// not plain memory or not 16-byte aligned (lvx and stvx drop an address's low
+// bits; the host's aligned loads need the pointer's clear too), or the output
+// over what's read.
+bool FindStream(uint32_t out, uint32_t base, uint32_t targets, uint32_t count, uint32_t bytes,
+                Stream& s) {
+  s.out_address = out;
+  s.out = guest::PlainRange(out, bytes);
+  s.base = guest::PlainRange(base, bytes);
+  if (!s.out || !s.base || Overlap(s.out, s.base, bytes)) {
+    return false;
+  }
+  uintptr_t low_bits = out | base | uintptr_t(s.out) | uintptr_t(s.base);
+  s.base_only = true;
+  for (uint32_t i = 0; i < count; i++) {
+    const uint32_t target = Load(targets + 4 * i);
+    s.targets[i] = guest::PlainRange(target, bytes);
+    if (!s.targets[i] || Overlap(s.out, s.targets[i], bytes)) {
+      return false;
+    }
+    low_bits |= target | uintptr_t(s.targets[i]);
+    s.base_only &= s.targets[i] == s.base;
+  }
+  return (low_bits & 0xF) == 0;
+}
+
+// The output = the base + each target's (target - base) x its weight, in the
+// targets' order: the originals' pass a target over the output, done a vertex
+// at a time (a float stored and loaded again is the same float). Flush-to-zero
+// must be on.
+void BlendStream(const Stream& s, const simde__m128* weights, uint32_t count, uint32_t bytes) {
+  if (s.base_only) {
+    // Nothing moves, but the additions stay: they turn a -0.0 or a denormal
+    // into 0.0.
+    for (uint32_t at = 0; at < bytes; at += 16) {
+      const simde__m128 b = LoadFloats(s.base + at);
+      const simde__m128 d = simde_mm_sub_ps(b, b);
+      simde__m128 o = b;
+      for (uint32_t i = 0; i < count; i++) {
+        o = simde_mm_add_ps(simde_mm_mul_ps(d, weights[i]), o);
+      }
+      StoreFloats(s.out + at, o);
+    }
+    return;
+  }
+  for (uint32_t at = 0; at < bytes; at += 16) {
+    const simde__m128 b = LoadFloats(s.base + at);
+    simde__m128 o = b;
+    for (uint32_t i = 0; i < count; i++) {
+      const simde__m128 d = simde_mm_sub_ps(LoadFloats(s.targets[i] + at), b);
+      o = simde_mm_add_ps(simde_mm_mul_ps(d, weights[i]), o);
+    }
+    StoreFloats(s.out + at, o);
+  }
+}
+
+// Blend6's work (`two` false) or Blend7's on host pointers. False, with
+// nothing done, where it can't be: no target or vertex, or a stream
+// FindStream refuses.
+bool BlendPlain(const schema::Morph& m, bool two) {
+  const uint32_t count = m.count();
+  const uint32_t vertices = m.vertices();
+  if (count == 0 || count > kMostTargets || vertices == 0 || vertices >= 0x10000000u ||
+      !native::Buffers_NativeMemcpy()) {
+    return false;
+  }
+  const uint32_t bytes = vertices << 4;
+  Stream streams[2];
+  if (!FindStream(m.out1().address, m.base_stream(), m.targets_address(), count, bytes,
+                  streams[0])) {
+    return false;
+  }
+  if (two) {
+    if (!FindStream(m.out2().address, m.base_stream2(), m.target_seconds_address(), count, bytes,
+                    streams[1])) {
+      return false;
+    }
+    // Each stream is blended whole, so neither output may be over the other
+    // stream.
+    for (int k = 0; k < 2; k++) {
+      const Stream& other = streams[1 - k];
+      if (Overlap(streams[k].out, other.out, bytes) || Overlap(streams[k].out, other.base, bytes)) {
+        return false;
+      }
+      for (uint32_t i = 0; i < count; i++) {
+        if (Overlap(streams[k].out, other.targets[i], bytes)) {
+          return false;
+        }
+      }
+    }
+  }
+  // Read before flush-to-zero is on, as the originals' lfs. In memory order,
+  // the fourth word's 0.0 in the top lane.
+  simde__m128 weights[kMostTargets];
+  const int32_t zero = int32_t(Bits(Lfs(0x82000A34)));
+  for (uint32_t i = 0; i < count; i++) {
+    const int32_t w = int32_t(Bits(Lfs(m.weights_address() + 4 * i)));
+    weights[i] = simde_mm_castsi128_ps(simde_mm_setr_epi32(w, w, w, zero));
+  }
+  {
+    FlushToZero ftz;
+    for (int k = 0; k < (two ? 2 : 1); k++) {
+      BlendStream(streams[k], weights, count, bytes);
+    }
+  }
+  // The originals' memcpys of the bases left out (the blend writes every
+  // byte), but not their records for the texture cache: the outputs can be in
+  // the physical memory.
+  for (int k = 0; k < (two ? 2 : 1); k++) {
+    if (!memory::IsHandle(streams[k].out_address)) {
+      native::Buffers_NoteWrite(streams[k].out_address, bytes,
+                                !two ? 0x8258B5A8 : k == 0 ? 0x8258B6A4 : 0x8258B6B4);
+    }
+  }
+  return true;
+}
+
 }  // namespace
 
 BlendResult Blend6(uint32_t morph, uint32_t stack) {
@@ -70,6 +234,9 @@ BlendResult Blend6(uint32_t morph, uint32_t stack) {
   // address.
   const uint32_t weight_slot = stack - 128 + 80;
   const schema::Morph m(morph);
+  if (BlendPlain(m, false)) {
+    return {weight_slot, Flush::kOn};
+  }
   const uint32_t bytes = m.vertices() << 4;
   const uint32_t out = m.out1().address;
   Copy(out, m.base_stream(), bytes, 0x8258B5A8);
@@ -113,6 +280,12 @@ BlendResult Blend7(uint32_t morph, uint32_t stack) {
   // value now, the sizes' stores dropped.
   (void)stack;
   const schema::Morph m(morph);
+  if (BlendPlain(m, true)) {
+    const uint32_t last = 4 * (m.count() - 1);
+    return {uint64_t(Load(m.target_seconds_address() + last)) -
+                uint64_t(Load(m.targets_address() + last)),
+            Flush::kOn};
+  }
   const uint32_t bytes = m.vertices() << 4;
   Copy(m.out1().address, m.base_stream(), bytes, 0x8258B6A4);
   const uint32_t out2 = m.out2().address;
