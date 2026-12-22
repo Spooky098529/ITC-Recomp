@@ -134,7 +134,7 @@ inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
 // Linux's list: ray tracing isn't built for Windows yet (docs/ray-tracing.md).
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
-    {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan with ray tracing"},
+    {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan RT"},
 };
 inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
 

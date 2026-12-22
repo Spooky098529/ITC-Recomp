@@ -171,7 +171,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
   The settings read only at start-up (`texture_quality` and the two
   resolutions) have no note in the window.
-  In Linux's window `renderer` is Vulkan or Vulkan with ray tracing. The second hides what does
+  In Linux's window `renderer` is Vulkan or Vulkan RT. The second hides what does
   nothing in races with it: `light_bloom`, `reflection_rate` and `shadow_resolution` (their
   values are kept). `car_reflections`, `hud_mirror` and `reflection_resolution` stay: the wing
   mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
