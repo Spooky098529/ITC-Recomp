@@ -26,6 +26,7 @@ namespace native {
 
 class LayerArrays;
 class RtChecks;
+class RtScene;
 class TextureCache;
 
 class SceneDraws {
@@ -44,6 +45,7 @@ class SceneDraws {
   // At the replay's start, outside a pass: the frame's packet (null: none).
   void BeginPacket(const draws::Packet* packet);
   const draws::Packet* packet() const { return packet_; }
+  RtScene* rt_scene() const { return rt_scene_.get(); }
   // The pass a list is drawn in: its target's format and samples, whether
   // it has depth, whether it's the main view.
   struct PassInfo {
@@ -153,6 +155,8 @@ class SceneDraws {
   // --log_rt_scene: what rays would see (rt_checks.h); null without it, or
   // with a backend that traces none.
   std::unique_ptr<RtChecks> rt_checks_;
+  // What rays see (rt_scene.h); null with a backend that traces none.
+  std::unique_ptr<RtScene> rt_scene_;
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;
   std::unordered_map<uint32_t, Mesh> meshes_;

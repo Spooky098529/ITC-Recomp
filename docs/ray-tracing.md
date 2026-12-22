@@ -1,8 +1,8 @@
 # Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
 
-**Status: steps A and B done 2026-12-22**: the copy runs, its device has ray
-tracing turned on, and the scene has been measured. No structure has been built
-and no ray traced yet.
+**Status: steps A to C done 2026-12-22**: the copy runs, the course and the cars'
+rigid parts are in a scene on the GPU, and `--rt_debug` shows that scene over the
+frame. No effect of the game's uses rays yet.
 
 ## The aim
 
@@ -55,7 +55,7 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
 
 | What | BLAS | Each frame |
 |---|---|---|
-| Course shapes | one a shape copy, made once after its mesh is uploaded, compacted; one geometry for each material | in the TLAS as they are (world coordinates, identity matrix) |
+| Course shapes | one a shape copy, made from the triangles the main view draws of it (not compacted yet); one geometry for each range drawn | in the TLAS as they are (world coordinates, identity matrix) |
 | Car parts (rigid) | one a part mesh, made once, shared by its draws | the part's world matrix (`car.h`, block 1, `kWorld`) |
 | Skinned car shapes | their vertices are a new frame mesh each frame | left out at first; then one built each frame |
 | Sky, sprites, UI, minimap | none | none |
@@ -64,8 +64,9 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
   (`SceneDraws::BeginPacket`). The copy adds the usages a BLAS build needs. The
   positions are the first three floats of the vertex in both layouts (`course.h`
   48 bytes, `car.h` 160 bytes). Indices may be 16-bit (`--scene_16bit_indices`).
-- **Course triangles** come from the index region that holds every material's
-  triangles, not the merged groups' regions, or they'd be there twice.
+- **Course triangles** are the index ranges the main view's draws use, taken from
+  the frame before. Blended materials and fog are left out. A shape's structure is
+  made once its ranges have stayed the same for 3 frames, and again if they change.
 - **Which shapes.** Every course shape drawn once and still loaded: about 60, 60
   MB at most. The ones drawn in a frame are half to nearly all of those, so
   taking only them would save little and leave out what's behind the camera.
@@ -76,6 +77,14 @@ A **bottom level** structure (BLAS) holds a mesh's triangles. The **top level**
 - **Memory.** Structures are placed in a few large buffers, not one allocation
   each. The backend now makes one allocation a buffer, and some drivers limit how
   many there may be (RADV here doesn't).
+
+**The code (step C).** `native/rt_scene.*` keeps what's in the scene, from the
+draws; `gpu/vulkan-rt/trace.cpp` builds the structures (at most about 150,000
+triangles a frame, in 32 MB buffers) and draws the debug view. `--rt_debug=full`,
+`split` (the right half) or `mix` (every other pixel) shows what each pixel's
+camera ray hits: a color a car part, a paler one a course range, dark purple for
+nothing. Cut-outs are solid in it. In a race: 54-56 course shapes and 37-55 car
+parts, 62-67 MB of structures.
 
 ## What a hit looks like
 
@@ -212,7 +221,7 @@ Each step ends with a build, an attract race and a commit.
 |---|---|---|
 | A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth, and one of step B's, 0.6% of the shown pixels off by more than 1/255, both by the same amount, cause not looked for; Vulkan's own 4 runs were identical) |
 | B (done) | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
-| C | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
+| C (done) | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D | The geometry table and hit shading | the same view in color looks like the course and cars |
 | E | The cars' reflections | the user likes how they look, and the GPU's time is measured |
 | F | Windows, settings, `itc.toml`, these docs | the Windows build runs it |
@@ -220,12 +229,10 @@ Each step ends with a build, an attract race and a commit.
 C and D come before E on purpose: a wrong scene is easy to see in a full-screen
 view and hard to see in a car door.
 
-**Against GPU hangs:** run C to E with `--native_renderer_validation`, first in
-short runs (it needs the `VK_LAYER_KHRONOS_validation` layer installed; the log
+**Validation:** `--native_renderer_validation` checks our Vulkan calls (it needs the `VK_LAYER_KHRONOS_validation` layer installed; the log
 says "validation layer not installed" without it. Its messages go into our log as
-"Vulkan validation: ...", not tried with the layer yet); no unbounded loops in the shaders; every ray has a finite length and
-start point; vertices that aren't finite are left out of a BLAS. A lost device is
-logged with the last step the GPU finished.
+"Vulkan validation: ...", not tried with the layer yet). The shaders' loops are bounded, every ray has a
+finite length, and a mesh with a position that isn't finite is left out.
 
 **Measuring:** `--log_gpu_frame_time`, uncapped, alternating runs against
 `renderer = "vulkan"` ([testing.md](testing.md)). No targets are set before E's

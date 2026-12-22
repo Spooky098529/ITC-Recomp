@@ -19,6 +19,7 @@
 #include "draw_registers.h"
 #include "draws/draws.h"
 #include "draws/draw_order.h"
+#include "native/rt_scene.h"
 #include "native/scene_draws.h"
 #include "native/scene_programs.h"
 #include "native/surface_classes.h"
@@ -1386,6 +1387,12 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
                              s.Held(s.frame_resolves[show_resolve]) &&
                              !s.frame_resolves[show_resolve].depth;
   Target* const front = s.front;
+  if (RtScene* rays = s.scene->rt_scene(); rays && rays->DebugWanted() && front) [[unlikely]] {
+    s.RestoreContents(*front);
+    const gpu::Extent2D size = s.Scaled(s.front_extent);
+    rays->DrawDebug(front->image, {0, 0, std::min(size.width, front->extent.width),
+                                   std::min(size.height, front->extent.height)});
+  }
   if (!show_resolved && front && front->samples == 1 && !s.gamma_values && !dump) {
     // The frame's target shown as it is (the backend fits it into the
     // window): nothing needs a copy of it.

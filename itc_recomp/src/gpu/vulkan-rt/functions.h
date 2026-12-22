@@ -117,7 +117,12 @@
   X(vkDestroyShaderModule)             \
   X(vkCmdDispatch)                     \
   X(vkCmdUpdateBuffer)                 \
-  X(vkGetAccelerationStructureBuildSizesKHR)
+  X(vkGetAccelerationStructureBuildSizesKHR) \
+  X(vkGetBufferDeviceAddress)          \
+  X(vkCreateAccelerationStructureKHR)  \
+  X(vkDestroyAccelerationStructureKHR) \
+  X(vkGetAccelerationStructureDeviceAddressKHR) \
+  X(vkCmdBuildAccelerationStructuresKHR)
 
 namespace gpu::vulkan_rt::vk {
 

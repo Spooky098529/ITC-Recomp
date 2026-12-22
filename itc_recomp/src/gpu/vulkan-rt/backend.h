@@ -109,7 +109,14 @@ class Backend final : public gpu::Backend {
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
   bool TracesRays() const override { return true; }
+  // Rays (trace.cpp).
   TraceSizes SizeTriangles(const TraceTriangles* geometries, uint32_t count) const override;
+  TraceMesh* CreateTraceMesh(const TraceTriangles* geometries, uint32_t count) override;
+  void DestroyTraceMesh(TraceMesh* mesh) override;
+  bool TraceMeshReady(const TraceMesh* mesh) const override;
+  void SetTraceInstances(const TraceInstance* instances, uint32_t count) override;
+  bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) override;
+  std::string DescribeTrace() const override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -208,6 +215,13 @@ class Backend final : public gpu::Backend {
   // The frame's command buffer, open between BeginFrame and EndFrame.
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
+  struct Trace;
+  Trace* trace_ = nullptr;
+  bool CreateTrace(uint32_t scratch_alignment);
+  // A frame begun: no rays until its SetTraceInstances.
+  void ForgetTraceFrame();
+  // After a pass of our own: what the draws before it had bound is gone.
+  void ForgetOwnPass();
   // --native_renderer_validation: the layer's messages into our log
   // (VK_EXT_debug_utils, where the instance has it).
   void LogValidationMessages();

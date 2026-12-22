@@ -91,6 +91,35 @@ class Backend {
     return {};
   }
 
+  // A mesh for rays: its structure is built in a later SetTraceInstances (its
+  // buffers uploaded by then), from buffers that stay until it's built.
+  virtual TraceMesh* CreateTraceMesh(const TraceTriangles* geometries, uint32_t count) {
+    (void)geometries;
+    (void)count;
+    return nullptr;
+  }
+  // After the frames in flight are done with it.
+  virtual void DestroyTraceMesh(TraceMesh* mesh) { (void)mesh; }
+  virtual bool TraceMeshReady(const TraceMesh* mesh) const {
+    (void)mesh;
+    return false;
+  }
+  // Once a frame, before its first pass: what the frame's rays see (meshes
+  // not built yet are left out).
+  virtual void SetTraceInstances(const TraceInstance* instances, uint32_t count) {
+    (void)instances;
+    (void)count;
+  }
+  // The rays' scene seen from a camera, over `area` of `target` (a color
+  // target). False if there's none this frame.
+  virtual bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) {
+    (void)target;
+    (void)area;
+    (void)view;
+    return false;
+  }
+  virtual std::string DescribeTrace() const { return {}; }
+
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;
 

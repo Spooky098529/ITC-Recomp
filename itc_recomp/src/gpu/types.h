@@ -211,6 +211,7 @@ struct BufferDesc {
   uint64_t contents = 0;
 };
 
+struct Buffer;
 // Triangles for rays to hit (a backend that TracesRays; docs/ray-tracing.md):
 // indexed triangle lists of one mesh, its positions the first three floats of
 // each vertex.
@@ -219,6 +220,25 @@ struct TraceTriangles {
   bool index_32bit = true;
   bool opaque = true;
   uint32_t triangles = 0;
+  // Where they are (not needed to ask their size).
+  Buffer* vertex_buffer = nullptr;
+  Buffer* index_buffer = nullptr;
+  uint32_t first_index = 0, first_vertex = 0;
+};
+// A traced mesh placed in the frame: `transform` its rows (3 x 4, to the
+// world), `custom` a number of the caller's (24 bits) and the rays it's seen by.
+struct TraceMesh;
+struct TraceInstance {
+  TraceMesh* mesh = nullptr;
+  float transform[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+  uint32_t custom = 0;
+  uint8_t mask = 0xFF;
+};
+// The camera of a debug view of the rays' scene.
+struct TraceView {
+  float to_world[16] = {};  // clip space (y up) to the world, columns
+  float eye[4] = {};
+  int32_t mode = 1;  // 1 the whole frame, 2 its right half, 3 every other pixel
 };
 // What a structure over some triangles takes, in bytes.
 struct TraceSizes {

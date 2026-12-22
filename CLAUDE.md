@@ -27,7 +27,7 @@ anything, and keep it up to date as you learn things.
 | `docs/d3d9-shaders.md` | The shader model 3 HLSL set for a possible Direct3D 9 backend (`d3d9-experimental`), its conventions, `check_sm3_shaders.py` |
 | `docs/d3d11-backend.md` | The Direct3D 11 backend (Windows 7, Fermi, feature levels) |
 | `docs/d3d9-backend.md` | The experimental Direct3D 9 backend (`--renderer=d3d9`, SM3 GPUs): how it copes without arrays and constant buffers, the position fix, testing under Wine, device reset, MSAA |
-| `docs/ray-tracing.md` | Plan, begun (the copy runs, the scene is measured, no rays yet): a ray tracing renderer (`--renderer=vulkan-rt`), a copy of the Vulkan backend with ray-traced reflections on the cars |
+| `docs/ray-tracing.md` | Plan, begun (the copy runs, the rays' scene is built and shown by `--rt_debug`, no effect uses it yet): a ray tracing renderer (`--renderer=vulkan-rt`), a copy of the Vulkan backend with ray-traced reflections on the cars |
 | `docs/windows.md` | Windows builds (normal and compat), cross-compiling, Wine, the Windows 7 test PC runner, CI and releases |
 | `docs/arm-port.md` | The ARM Linux build |
 | `docs/old-hardware.md` | What GPUs are supported, below Vulkan 1.3, why not OpenGL, Direct3D 9 (assessed, not worth it) |

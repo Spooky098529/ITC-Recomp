@@ -635,6 +635,10 @@ bool Backend::CreateDevice() {
                structures.maxInstanceCount,
                structures.minAccelerationStructureScratchOffsetAlignment,
                properties.limits.maxMemoryAllocationCount);
+  if (!CreateTrace(structures.minAccelerationStructureScratchOffsetAlignment)) {
+    ITC_LOG_ERROR("native renderer: ray tracing's descriptors couldn't be made");
+    return false;
+  }
 
   if (gpu::LogGpuFrameTime()) {
     uint32_t family_count = 0;
@@ -846,6 +850,7 @@ uint32_t Backend::BeginFrame() {
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
   }
   blocks_.BeginFrame();
+  ForgetTraceFrame();
   if (!uploading_) {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);
@@ -1055,11 +1060,13 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
       // The buffers' ranges are read by the frame's vertex input and shaders.
       VkMemoryBarrier barrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
       barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-      barrier.dstAccessMask = VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+      barrier.dstAccessMask = VK_ACCESS_INDEX_READ_BIT | VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT |
+                              VK_ACCESS_SHADER_READ_BIT;
       vk::vkCmdPipelineBarrier(frame.uploads, VK_PIPELINE_STAGE_TRANSFER_BIT,
                                VK_PIPELINE_STAGE_VERTEX_INPUT_BIT |
                                    VK_PIPELINE_STAGE_VERTEX_SHADER_BIT |
-                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                   VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT |
+                                   VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
                                0, 1, &barrier, 0, nullptr, 0, nullptr);
     }
     vk::vkEndCommandBuffer(frame.uploads);
@@ -1212,38 +1219,6 @@ bool Backend::RunNow(Record record) {
   vk::vkDestroyFence(device_, fence, nullptr);
   vk::vkDestroyCommandPool(device_, pool, nullptr);
   return true;
-}
-
-TraceSizes Backend::SizeTriangles(const TraceTriangles* geometries, uint32_t count) const {
-  std::vector<VkAccelerationStructureGeometryKHR> list(count);
-  std::vector<uint32_t> triangles(count);
-  for (uint32_t i = 0; i < count; i++) {
-    const TraceTriangles& from = geometries[i];
-    VkAccelerationStructureGeometryKHR& g = list[i];
-    g = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR};
-    g.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-    g.flags = from.opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
-    VkAccelerationStructureGeometryTrianglesDataKHR& t = g.geometry.triangles;
-    t = {VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR};
-    t.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
-    t.vertexStride = from.vertex_stride;
-    t.maxVertex = from.vertices ? from.vertices - 1 : 0;
-    t.indexType = from.index_32bit ? VK_INDEX_TYPE_UINT32 : VK_INDEX_TYPE_UINT16;
-    triangles[i] = from.triangles;
-  }
-  VkAccelerationStructureBuildGeometryInfoKHR info{
-      VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR};
-  info.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
-  info.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR |
-               VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR;
-  info.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
-  info.geometryCount = count;
-  info.pGeometries = list.data();
-  VkAccelerationStructureBuildSizesInfoKHR sizes{
-      VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR};
-  vk::vkGetAccelerationStructureBuildSizesKHR(
-      device_, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &info, triangles.data(), &sizes);
-  return {sizes.accelerationStructureSize, sizes.buildScratchSize};
 }
 
 Image* Backend::CreateImage(const ImageDesc& desc, const void* initial) {
@@ -1410,12 +1385,22 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
                ((desc.usage & kBufferCopySource) ? VK_BUFFER_USAGE_TRANSFER_SRC_BIT : 0) |
                ((desc.usage & kBufferCopyDest) ? VK_BUFFER_USAGE_TRANSFER_DST_BIT : 0);
   info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+  // The meshes' own buffers, read by the structures' builds (trace.cpp) by
+  // their addresses.
+  const bool traced = !desc.host_visible && (desc.usage & (kBufferVertex | kBufferIndex));
+  if (traced) {
+    info.usage |= VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT |
+                  VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
+  }
   if (vk::vkCreateBuffer(device_, &info, nullptr, &o.buffer) != VK_SUCCESS) {
     return nullptr;
   }
   VkMemoryRequirements requirements;
   vk::vkGetBufferMemoryRequirements(device_, o.buffer, &requirements);
   VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
+  VkMemoryAllocateFlagsInfo flags{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO};
+  flags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+  alloc.pNext = traced ? &flags : nullptr;
   alloc.allocationSize = requirements.size;
   alloc.memoryTypeIndex = FindMemoryType(
       memory_properties_, requirements.memoryTypeBits,
@@ -2567,6 +2552,11 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
   bound_pipeline_ = nullptr;
   ForgetBindings();
   return true;
+}
+
+void Backend::ForgetOwnPass() {
+  bound_pipeline_ = nullptr;
+  ForgetBindings();
 }
 
 // The gamma pass (gamma.comp).

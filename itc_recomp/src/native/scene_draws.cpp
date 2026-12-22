@@ -23,6 +23,7 @@
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
 #include "native/rt_checks.h"
+#include "native/rt_scene.h"
 #include "render/state.h"
 #include "native/scene_programs.h"
 #include "native/texture_layers.h"
@@ -111,7 +112,7 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
 }  // namespace
 
 SceneDraws::SceneDraws(gpu::Backend& backend)
-    : backend_(backend), rt_checks_(RtChecks::Make(backend)) {}
+    : backend_(backend), rt_checks_(RtChecks::Make(backend)), rt_scene_(RtScene::Make(backend)) {}
 SceneDraws::~SceneDraws() = default;
 
 void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
@@ -457,6 +458,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     if (rt_checks_) [[unlikely]] {
       rt_checks_->Block(u.block, bytes, u.size);
     }
+    if (rt_scene_) {
+      rt_scene_->Block(u.block, bytes, u.size);
+    }
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
       gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
@@ -506,6 +510,11 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     return buffer;
   };
   for (const draws::MeshData& m : packet->meshes) {
+    if (rt_scene_) {
+      rt_scene_->MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
+                                            : packet->bytes.data() + m.vertices_at,
+                          m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride);
+    }
     Mesh mesh;
     mesh.stride = m.vertex_stride;
     mesh.vertex_split = m.vertex_split;
@@ -629,6 +638,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   std::vector<std::vector<uint8_t>> narrowed;  // moving keeps each one's bytes in place
   std::unordered_map<gpu::Buffer*, std::vector<Update>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
+    if (rt_scene_ && u.indices) {
+      rt_scene_->MeshChanged(u.mesh);
+    }
     Update up{u.offset, u.size, packet->bytes.data() + u.bytes_at};
     auto it = meshes_.find(u.mesh);
     if (u.indices && it != meshes_.end() && !it->second.index_32bit) {
@@ -747,6 +759,22 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     if (rt_checks_) {
       rt_checks_->DropMesh(mesh);
     }
+    if (rt_scene_) {
+      rt_scene_->MeshDropped(mesh);
+    }
+  }
+  if (rt_scene_) {
+    rt_scene_->Build(*packet, [this](uint32_t id) {
+      RtScene::MeshBuffers b;
+      if (auto it = meshes_.find(id); it != meshes_.end() && it->second.stride) {
+        const Mesh& m = it->second;
+        b = {m.vertices, m.indices, m.stride,
+             uint32_t((m.vertex_split ? m.vertex_split : backend_.MemorySize(m.vertices)) /
+                      m.stride),
+             m.index_32bit};
+      }
+      return b;
+    });
   }
 }
 
@@ -1281,6 +1309,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
+    if (rt_scene_ && pass.main_view) {
+      rt_scene_->CourseDrawn(d);
+    }
     if (rt_checks_ && indexed) [[unlikely]] {
       rt_checks_->Draw({&d, d.mesh, meshes_.contains(d.mesh), mesh->stride,
                         mesh->vertex_split ? mesh->vertex_split / mesh->stride
