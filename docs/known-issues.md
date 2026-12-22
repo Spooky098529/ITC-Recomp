@@ -83,19 +83,41 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   new build compiles them all again ([windows.md](windows.md)).
 - Write the runner's logs to the PC's own disk, not over the share: log
   writes over the share stalled the main thread for 100-150 ms.
-- **Texture streaming hitches.** XPR textures for an area of the course
-  arrive in batches. They're preloaded at most `--xpr_preload_kb_per_frame`
-  (default 1024) a frame, but a batch can still cost a frame of 30-60 ms on
-  slow machines ([textures.md](textures.md)). Since 2026-12-21 the loading
-  thread untiles and byte swaps them; not yet measured on a slow machine.
-  `--asset_cache` ([asset-cache.md](asset-cache.md), off by default) also
-  spares it the unpacking.
-  On the XP test PC (D3D9, 2026-12-22) sharing textures with the same contents
-  halved the long frames in races; those left are mostly rival cars' meshes
-  (up to 15 ms in a frame) and areas seen for the first time
-  ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
-  Not measured either: the loader thread's unpacking taking CPU time from
-  the frame, and D3D11's submit thread and driver.
+- **What still makes races hitch on slow PCs.** From the XP test PC's log of
+  2026-12-22 (D3D9, 60 fps, asset cache on, textures and car meshes shared; one
+  91 s drive): 12 frames drawn in over 30 ms after the first 5 s, the longest
+  49 ms. Usual frames are drawn in 17-19 ms there, so there's no room to spare:
+  a few ms more is a late frame.
+
+  On the render thread (the longest frames):
+  1. **A piece of the course seen for the first time.** Its textures aren't on
+     the GPU yet, so nothing can be shared: 43 made in one frame of 49 ms (8.6 ms
+     to make them, then D3D9 calls that block for 17 ms while the driver does its
+     put-off work). [d3d9-backend.md](d3d9-backend.md), "The source of the hitch".
+     Idea: make them ahead, before the race or while a frame has time left.
+  2. **A rival's or traffic car loading.** 32-68 meshes in one frame, 8-13 ms,
+     about half of it making buffers (48 ms drawn in the worst).
+  3. **Cars' uncompressed textures**, part of 2: about three a car (up to
+     4.3 MB) that aren't from XPRs, so the asset cache doesn't convert them:
+     2-9 ms. Idea: cache them converted.
+
+  On the main thread (details in the next entry):
+  4. **Every kept scenery draw made again** when any model loads or goes: 3 ms or
+     more in 28 updates, 11 at most.
+  5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
+     14 ms at most, also with nothing loading. Cause unknown.
+  6. **`CarScene::Update`** (`sub_820C9608`): next to nothing usually, 3-9.5 ms in
+     9 updates. Probably cars being set up or torn down; not looked into.
+  7. **The rest of a new car's first draw**: `CarScene::Draw` 4.5 ms against
+     1.5-3, after the wheels were fixed. Not split up on that PC.
+
+  At the race's start only: the HUD's set-up in one update (21 ms:
+  `sub_8215E6C0`, `sub_8216D450`), shadow meshes (10.6 ms), and the course's first
+  textures and meshes (64 ms drawn).
+
+  Not measured: the loader thread taking CPU time from the other two, long
+  sessions, the garage, and Direct3D 11 and Vulkan on slow PCs. Without the
+  asset cache the loader thread also unpacks and converts everything.
 - **Long game updates: three causes.** On the XP test PC
   (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
   30 ms after the race's start against a usual 13-16. What's inside them was
