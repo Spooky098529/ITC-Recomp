@@ -131,6 +131,7 @@ struct ShaderObject {
   std::vector<VertexAttribute> attributes;
   ConstantLayout constants;
   uint32_t textures = 0, samplers = 0;
+  bool drawn = false;  // CountDraw's: a draw used it
   // A vertex shader fed the vertex's index (vs_3_0 has no vertex id): the
   // TEXCOORD it's read from (the billboards' TEXCOORD3), -1 none.
   int32_t vertex_id_semantic = -1;
@@ -325,6 +326,7 @@ class Backend final : public gpu::Backend {
   // from rows of `row_pitch` bytes into rows of `out_pitch`.
   void ConvertTexels(const ImageObject& o, const uint8_t* in, uint32_t row_pitch, uint32_t width,
                      uint32_t height, uint8_t* out, uint32_t out_pitch);
+  void CountDraw(uint64_t ticks);
   // A level (of a layer: a cube's face) written from the renderer's texels.
   void WriteLevel(ImageObject& o, uint32_t level, uint32_t layer, const uint8_t* texels,
                   uint32_t row_pitch, uint32_t layer_pitch, uint32_t x, uint32_t y,
@@ -364,7 +366,7 @@ class Backend final : public gpu::Backend {
   static bool KeepsOwnCopy(const BufferObject& b);
   void DropOwnCopy(BufferObject& b);
   bool FillFrom(BufferObject& b, void* out);
-  IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b);
+  IDirect3DVertexBuffer9* VertexBufferOf(BufferObject& b, const uint8_t* bytes = nullptr);
   IDirect3DIndexBuffer9* IndexBufferOf(BufferObject& b, bool index_32bit);
   void RefreshSwizzles(TextureSet* vertex, TextureSet* pixel);
   void RefreshSwizzle(ViewObject& view);

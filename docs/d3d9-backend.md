@@ -83,8 +83,9 @@ compiled and kept in `cache/d3d9_shaders/<hash>.bin`. Details in
   to 53 MB and indices from 11 to 5 MB, and system memory about 36 MB
   (2026-12-21).
 - **Constant buffers**: none. Each SM3 shader declares its blocks (b0-b3) as
-  float4 arrays at fixed `c` registers; `CreateShader` finds them in the HLSL
-  by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,
+  float4 arrays at fixed `c` registers; `CreateShader` finds them in the
+  bytecode's constant table (CTAB; until 2026-12-22 by regexes over the HLSL,
+  on the render thread) by array name (`BlockOfName`: `pass_slots`, `car_object`, `light_slots`,
   `material_slots` and the like) and `UploadConstants` copies each block into
   a shadow and then `SetVertex/PixelShaderConstantF`. `texture_sizes[]` (post,
   UI) is filled from the bound textures' sizes (SM3 can't query them).

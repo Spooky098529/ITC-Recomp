@@ -36,6 +36,25 @@ struct FrameCosts {
   uint32_t compiles = 0;
   int64_t pipeline_ns = 0;
   uint32_t pipelines = 0;
+  // The scene's meshes made and updated, copied to their buffers
+  // (SceneDraws::BeginPacket), D3D9's buffers made at their first draw apart.
+  int64_t mesh_ns = 0;
+  uint32_t mesh_pieces = 0;
+  uint64_t mesh_bytes = 0;
+  // Direct3D 9 only: of shader_ns, reading the constants' places from the HLSL.
+  int64_t shader_parse_ns = 0;
+  int64_t buffer_ns = 0;  // vertex and index buffers made and filled at their first draw
+  uint32_t buffers = 0;
+  uint64_t buffer_bytes = 0;
+  // Direct3D 9 with --log_slow_frames: the draw calls (Draw(Indexed)Primitive),
+  // where the driver does the work it put off (shaders translated, managed
+  // textures and buffers sent), in time stamp counter ticks: the clock is too
+  // slow on Windows XP to read around every draw.
+  uint64_t draw_ticks = 0;
+  uint32_t draws = 0;
+  uint64_t new_shader_ticks = 0;  // of them, the first with a vertex or pixel shader
+  uint32_t new_shader_draws = 0;
+  uint64_t worst_draw_ticks = 0;  // of the others
 };
 
 inline FrameCosts g_frame_costs;

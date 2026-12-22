@@ -17,6 +17,7 @@
 #include "draws/shadows/contract.h"
 #include "guest.h"
 #include "render/sampler_constants.h"
+#include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
 #include "render/state.h"
@@ -359,10 +360,22 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   // doesn't order copies among themselves. A mesh made in this packet takes
   // the packet's updates before its upload; updates to one buffer that
   // overlap are merged into one copy, applied in order (later bytes win).
+  ScopedCost mesh_cost(g_frame_costs.mesh_ns);
   struct Piece {
     gpu::Buffer* buffer;
     uint64_t offset;
-    std::vector<uint8_t> bytes;
+    uint64_t size;
+    // Copied to the staging buffer from the packet (or `own`), so a mesh's
+    // bytes are copied once: 32-bit indices narrowed there with `narrow`.
+    const uint8_t* source;
+    bool narrow = false;
+    std::vector<uint8_t> own;
+    // The packet's updates to a mesh made in it, over it in the staging buffer.
+    struct Patch {
+      uint64_t offset, size;
+      const uint8_t* bytes;
+    };
+    std::vector<Patch> patches;
   };
   std::vector<Piece> pieces;
   std::unordered_map<uint64_t, size_t> made;  // mesh << 1 | indices -> its piece
@@ -397,18 +410,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     const uint8_t* bytes = packet->bytes.data();
     if (mesh.vertices) {
       made[uint64_t(m.mesh) << 1] = pieces.size();
-      pieces.push_back({mesh.vertices, 0,
-                        {bytes + m.vertices_at, bytes + m.vertices_at + m.vertex_bytes}});
+      pieces.push_back({mesh.vertices, 0, m.vertex_bytes, bytes + m.vertices_at});
     }
-    if (mesh.indices && mesh.index_32bit) {
+    if (mesh.indices) {
       made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
-      pieces.push_back({mesh.indices, 0,
-                        {bytes + m.indices_at, bytes + m.indices_at + m.index_bytes}});
-    } else if (mesh.indices) {
-      made[uint64_t(m.mesh) << 1 | 1] = pieces.size();
-      Piece piece{mesh.indices, 0, std::vector<uint8_t>(index_bytes)};
-      NarrowIndices(bytes + m.indices_at, m.index_bytes, piece.bytes.data());
-      pieces.push_back(std::move(piece));
+      pieces.push_back(
+          {mesh.indices, 0, index_bytes, bytes + m.indices_at, !mesh.index_32bit});
     }
     meshes_[m.mesh] = mesh;
   }
@@ -471,7 +478,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       } else {
         gpu_memory::Allocated(gpu_memory::Kind::kFrameMeshes, backend_.MemorySize(buffer));
         frame_mesh_buffer_ = buffer;
-        pieces.push_back({buffer, 0, std::move(own)});
+        Piece piece{buffer, 0, own.size(), own.data()};
+        piece.own = std::move(own);  // (its bytes stay where they are)
+        pieces.push_back(std::move(piece));
         staging_.push_back({buffer, frame_});
       }
     }
@@ -510,9 +519,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       up = {u.offset / 2, u.size / 2, to.data()};
     }
     if (auto m = made.find(uint64_t(u.mesh) << 1 | uint64_t(u.indices)); m != made.end()) {
-      std::vector<uint8_t>& to = pieces[m->second].bytes;
-      if (up.offset + up.size <= to.size()) {
-        std::memcpy(to.data() + up.offset, up.bytes, up.size);
+      Piece& to = pieces[m->second];
+      if (up.offset + up.size <= to.size) {
+        to.patches.push_back({up.offset, up.size, up.bytes});
       }
       continue;
     }
@@ -543,10 +552,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
         end = std::max<uint64_t>(end, by_start[j]->offset + by_start[j]->size);
         j++;
       }
-      Piece piece{buffer, start, std::vector<uint8_t>(end - start)};
+      Piece piece{buffer, start, end - start, nullptr};
+      piece.own.resize(end - start);
+      piece.source = piece.own.data();
       for (const Update& u : list) {  // the packet's order
         if (u.offset >= start && u.offset + u.size <= end) {
-          std::memcpy(piece.bytes.data() + (u.offset - start), u.bytes, u.size);
+          std::memcpy(piece.own.data() + (u.offset - start), u.bytes, u.size);
         }
       }
       pieces.push_back(std::move(piece));
@@ -556,7 +567,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (!pieces.empty()) {
     uint64_t total = 0;
     for (const Piece& p : pieces) {
-      total += (p.bytes.size() + 15) & ~uint64_t(15);
+      total += (p.size + 15) & ~uint64_t(15);
     }
     gpu::Buffer* staging = backend_.CreateBuffer({total, gpu::kBufferCopySource, true});
     frame_mesh_counts_.buffers_made++;
@@ -564,9 +575,18 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       uint8_t* to = backend_.Mapped(staging);
       uint64_t at = 0;
       for (const Piece& p : pieces) {
-        std::memcpy(to + at, p.bytes.data(), p.bytes.size());
-        backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.bytes.size()});
-        at += (p.bytes.size() + 15) & ~uint64_t(15);
+        if (p.narrow) {
+          NarrowIndices(p.source, uint32_t(p.size * 2), to + at);
+        } else {
+          std::memcpy(to + at, p.source, p.size);
+        }
+        for (const Piece::Patch& patch : p.patches) {
+          std::memcpy(to + at + patch.offset, patch.bytes, patch.size);
+        }
+        backend_.UploadBuffer(staging, p.buffer, {at, p.offset, p.size});
+        g_frame_costs.mesh_pieces++;
+        g_frame_costs.mesh_bytes += p.size;
+        at += (p.size + 15) & ~uint64_t(15);
       }
       staging_.push_back({staging, frame_});
     } else {

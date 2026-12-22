@@ -9,14 +9,15 @@
 #include <cstring>
 #include <format>
 #include <fstream>
-#include <regex>
 #include <thread>
 
 #include <d3dcompiler.h>
+#include <intrin.h>
 
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
+#include "debug/slow_frames.h"
 #include "native/d3d9_shaders/sm3_blit_frag.h"
 #include "native/d3d9_shaders/sm3_bytecode.h"
 #include "native/d3d9_shaders/sm3_gamma_frag.h"
@@ -25,6 +26,7 @@
 #include "native/d3d9_shaders/sm3_resolve_frag.h"
 #include "native/d3d9_shaders/sm3_resolve_vert.h"
 #include "native/d3d9_shaders/sm3_swizzle_frag.h"
+#include "native/frame_costs.h"
 
 // Test aids for the device reset (docs/d3d9-backend.md, "Device lost and
 // reset"): the window can't be resized or the device lost by hand in a test.
@@ -310,7 +312,7 @@ bool DeclType(Format format, BYTE& type) {
 
 // A shader constant array's block, by its name in the SM3 HLSL (SPIRV-Cross's
 // "_<n>_" prefix left off): docs/d3d9-shaders.md's layouts. -1: none known.
-int BlockOfName(const std::string& name) {
+int BlockOfName(std::string_view name) {
   static const std::pair<const char*, int> kNames[] = {
       {"pass_slots", 0},          {"pass_block_slots", 0}, {"scene_pass", 0},
       {"car_scene", 0},           {"screen_slots", 0},     {"frame_offset", 0},
@@ -326,6 +328,84 @@ int BlockOfName(const std::string& name) {
     }
   }
   return -1;
+}
+
+// Shader model 3 bytecode: a version token, then instructions; comments
+// (0xFFFE, their length in tokens above it) can come before them, one of them
+// the constant table (CTAB), which names the registers the shader reads.
+template <typename Visit>  // visit(opcode, its tokens, their count)
+void ForEachInstruction(const std::vector<uint8_t>& code, const Visit& visit) {
+  const size_t count = code.size() / 4;
+  auto token = [&](size_t i) {
+    uint32_t v;
+    std::memcpy(&v, code.data() + 4 * i, 4);
+    return v;
+  };
+  for (size_t at = 1; at < count;) {
+    const uint32_t t = token(at), opcode = t & 0xFFFF;
+    if (opcode == 0xFFFF) {
+      return;  // the end
+    }
+    const size_t length = opcode == 0xFFFE ? (t >> 16) & 0x7FFF : (t >> 24) & 0xF;
+    if (at + 1 + length > count) {
+      return;
+    }
+    visit(opcode, code.data() + 4 * (at + 1), length);
+    at += 1 + length;
+  }
+}
+
+struct ShaderConstant {
+  std::string_view name;  // in the code
+  int32_t base;           // its first c register
+  uint32_t count;
+};
+std::vector<ShaderConstant> ConstantsOf(const std::vector<uint8_t>& code) {
+  std::vector<ShaderConstant> out;
+  ForEachInstruction(code, [&](uint32_t opcode, const uint8_t* tokens, size_t length) {
+    if (opcode != 0xFFFE || length < 8 || std::memcmp(tokens, "CTAB", 4) != 0) {
+      return;
+    }
+    // D3DXSHADER_CONSTANTTABLE, then a D3DXSHADER_CONSTANTINFO each; offsets
+    // from the table's start.
+    const uint8_t* table = tokens + 4;
+    const size_t bytes = 4 * (length - 1);
+    auto u32 = [&](size_t at) {
+      uint32_t v;
+      std::memcpy(&v, table + at, 4);
+      return v;
+    };
+    const uint32_t constants = u32(12), infos = u32(16);
+    for (uint32_t i = 0; i < constants && infos + 20 * (size_t(i) + 1) <= bytes; i++) {
+      const size_t info = infos + 20 * size_t(i);
+      const uint32_t name = u32(info), registers = u32(info + 4);
+      if ((registers & 0xFFFF) != 2 || name >= bytes) {
+        continue;  // not float registers (D3DXRS_FLOAT4)
+      }
+      const char* text = reinterpret_cast<const char*>(table) + name;
+      out.push_back({std::string_view(text, strnlen(text, bytes - name)),
+                     int32_t(registers >> 16), u32(info + 8) & 0xFFFF});
+    }
+  });
+  return out;
+}
+
+// The TEXCOORD<n> inputs a vertex shader declares (dcl_texcoord<n> v<i>).
+std::vector<uint32_t> TexcoordInputs(const std::vector<uint8_t>& code) {
+  std::vector<uint32_t> out;
+  ForEachInstruction(code, [&](uint32_t opcode, const uint8_t* tokens, size_t length) {
+    if (opcode != 31 || length != 2) {
+      return;
+    }
+    uint32_t declared, reg;
+    std::memcpy(&declared, tokens, 4);
+    std::memcpy(&reg, tokens + 4, 4);
+    const uint32_t file = ((reg >> 28) & 7) | ((reg >> 8) & 0x18);
+    if (file == 1 && (declared & 0x1F) == 5) {  // an input, D3DDECLUSAGE_TEXCOORD
+      out.push_back((declared >> 16) & 0xF);
+    }
+  });
+  return out;
 }
 
 // The SM3 HLSL's first line, for logs.
@@ -1756,8 +1836,11 @@ bool Backend::FillFrom(BufferObject& b, void* out) {
   return false;
 }
 
-IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
+IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b, const uint8_t* bytes) {
   if (!b.vertices) {
+    native::ScopedCost cost(native::g_frame_costs.buffer_ns);
+    native::g_frame_costs.buffers++;
+    native::g_frame_costs.buffer_bytes += b.desc.size;
     const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
     if (FAILED(device_->CreateVertexBuffer(UINT(b.desc.size), usage, 0, D3DPOOL_MANAGED,
                                            &b.vertices, nullptr))) {
@@ -1768,7 +1851,11 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
     memory_.vertex_bytes += b.desc.size;
     void* p = nullptr;
     if (SUCCEEDED(b.vertices->Lock(0, 0, &p, 0))) {
-      FillFrom(b, p);
+      if (bytes) {
+        std::memcpy(p, bytes, b.desc.size);
+      } else {
+        FillFrom(b, p);
+      }
       b.vertices->Unlock();
     }
     DropOwnCopy(b);
@@ -1779,6 +1866,9 @@ IDirect3DVertexBuffer9* Backend::VertexBufferOf(BufferObject& b) {
 IDirect3DIndexBuffer9* Backend::IndexBufferOf(BufferObject& b, bool index_32bit) {
   ComPtr<IDirect3DIndexBuffer9>& held = index_32bit ? b.indices32 : b.indices16;
   if (!held) {
+    native::ScopedCost cost(native::g_frame_costs.buffer_ns);
+    native::g_frame_costs.buffers++;
+    native::g_frame_costs.buffer_bytes += b.desc.size;
     const DWORD usage = KeepsOwnCopy(b) ? D3DUSAGE_WRITEONLY : 0;
     if (FAILED(device_->CreateIndexBuffer(UINT(b.desc.size), usage,
                                           index_32bit ? D3DFMT_INDEX32 : D3DFMT_INDEX16,
@@ -1827,6 +1917,12 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   if (region.dest_offset + region.size > to.desc.size) {
     return;
   }
+  // A vertex buffer filled whole: straight into its D3D9 buffer, not into our
+  // copy first.
+  if (to.desc.usage == (kBufferVertex | kBufferCopyDest) && !to.vertices && !KeepsOwnCopy(to) &&
+      region.dest_offset == 0 && region.size == to.desc.size && VertexBufferOf(to, from)) {
+    return;
+  }
   // Ours if it has them still, and its D3D9 buffers.
   if (to.memory) {
     std::memcpy(to.memory.get() + region.dest_offset, from, region.size);
@@ -1854,6 +1950,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   if (!desc.defines.empty()) {
     WarnOnce("a shader with defines (the SM3 set has none): left out");
   }
+  native::ScopedCost cost(native::g_frame_costs.shader_ns);
+  native::g_frame_costs.shaders++;
   const bool vertex = desc.stage == ShaderStage::kVertex;
   std::vector<uint8_t> code = Compile(desc.hlsl, vertex ? "vs_3_0" : "ps_3_0");
   if (code.empty()) {
@@ -1875,39 +1973,42 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.attributes = desc.attributes;
   o.textures = uint32_t(desc.textures.size());
   o.samplers = desc.samplers;
-  // The constant arrays: float4 <name>[n] : register(c<k>).
-  static const std::regex kConstant(
-      R"(float4\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?\s*:\s*register\(\s*c(\d+)\s*\))");
-  const std::string hlsl = desc.hlsl;
-  for (auto it = std::sregex_iterator(hlsl.begin(), hlsl.end(), kConstant);
-       it != std::sregex_iterator(); ++it) {
-    std::string name = (*it)[1].str();
-    const uint32_t count = (*it)[2].matched ? uint32_t(std::stoul((*it)[2].str())) : 1;
-    const int32_t base = int32_t(std::stoul((*it)[3].str()));
+  native::ScopedCost parse_cost(native::g_frame_costs.shader_parse_ns);
+  // Where its constant arrays are, and a vertex shader's vertex index input,
+  // from the bytecode.
+  for (const ShaderConstant& constant : ConstantsOf(code)) {
+    std::string_view name = constant.name;
     // SPIRV-Cross's "_<id>_" prefix.
-    static const std::regex kPrefix(R"(^_\d+_)");
-    name = std::regex_replace(name, kPrefix, "");
+    if (const size_t digits = name.find_first_not_of("0123456789", 1);
+        name.starts_with('_') && digits != std::string_view::npos && digits > 1 &&
+        name[digits] == '_') {
+      name.remove_prefix(digits + 1);
+    }
     if (name == "dx9_position_fix" || name == "dx9_shadow_taps") {
       continue;  // the backend's own (vertex c255, pixel c223)
     }
     if (name == "texture_sizes") {
-      o.constants.texture_sizes = base;
-      o.constants.texture_size_count = count;
+      o.constants.texture_sizes = constant.base;
+      o.constants.texture_size_count = constant.count;
       continue;
     }
     const int block = BlockOfName(name);
     if (block < 0) {
       ITC_LOG_ERROR("D3D9: a shader's constants '{}' (c{}) belong to no known block ({})", name,
-                    base, FirstLine(desc.hlsl));
+                    constant.base, FirstLine(desc.hlsl));
       continue;
     }
-    o.constants.base[block] = base;
-    o.constants.count[block] = count;
+    o.constants.base[block] = constant.base;
+    o.constants.count[block] = constant.count;
   }
-  static const std::regex kVertexId(R"(float\s+vertex_id\s*:\s*TEXCOORD(\d+))");
-  std::smatch match;
-  if (vertex && std::regex_search(hlsl, match, kVertexId)) {
-    o.vertex_id_semantic = int32_t(std::stoul(match[1].str()));
+  if (vertex) {
+    // The TEXCOORD input none of its attributes feeds.
+    for (const uint32_t semantic : TexcoordInputs(code)) {
+      if (std::none_of(o.attributes.begin(), o.attributes.end(),
+                       [&](const VertexAttribute& a) { return a.location == semantic; })) {
+        o.vertex_id_semantic = int32_t(semantic);
+      }
+    }
   }
   shaders_.push_back(std::move(object));
   return reinterpret_cast<Shader*>(shaders_.back().get());
@@ -2582,6 +2683,25 @@ void Backend::Draw(uint32_t vertices, uint32_t instances, uint32_t first_vertex,
   streams_dirty_ = true;
 }
 
+// --log_slow_frames: a draw call's time (frame_costs.h).
+void Backend::CountDraw(uint64_t ticks) {
+  native::FrameCosts& c = native::g_frame_costs;
+  c.draws++;
+  c.draw_ticks += ticks;
+  bool first = false;
+  for (ShaderObject* shader : {pipeline_->vertex, pipeline_->pixel}) {
+    if (shader && !shader->drawn) {
+      shader->drawn = first = true;
+    }
+  }
+  if (first) {
+    c.new_shader_draws++;
+    c.new_shader_ticks += ticks;
+  } else {
+    c.worst_draw_ticks = std::max(c.worst_draw_ticks, ticks);
+  }
+}
+
 void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_index,
                           int32_t base_vertex, uint32_t first_instance) {
   if (!pipeline_ || pipeline_->culls_all || !index_buffer_ || !FlushDraw()) {
@@ -2610,7 +2730,11 @@ void Backend::DrawIndexed(uint32_t indices, uint32_t instances, uint32_t first_i
     vertices = UINT(std::max<int64_t>(count, 1));
   }
   counts_.draws++;
+  const uint64_t began = debug::SlowFrames_On() ? __rdtsc() : 0;
   device_->DrawIndexedPrimitive(pipeline_->primitive, base_vertex, 0, vertices, start, primitives);
+  if (began) {
+    CountDraw(__rdtsc() - began);
+  }
 }
 
 // Clears and copies in the frame (outside passes).
