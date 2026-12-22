@@ -113,6 +113,13 @@ class Backend {
 
   // A shader (null if it can't be made), kept for the backend's life.
   virtual Shader* CreateShader(const ShaderDesc& desc) = 0;
+  // Called in a frame, outside passes: the driver's put-off work for the two
+  // shaders done now, by a draw of nothing with them (Direct3D 9; the others
+  // do theirs with the pipeline).
+  virtual void WarmShaders(Shader* vertex, Shader* pixel) {
+    (void)vertex;
+    (void)pixel;
+  }
   // The pipeline for `desc`, made the first time (`made` set then) and
   // kept; null if it can't be made.
   virtual Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) = 0;

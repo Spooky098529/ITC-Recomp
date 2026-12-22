@@ -30,6 +30,10 @@ bool AssetCache_Read(uint32_t id, uint32_t offset, uint8_t* out, uint32_t bytes)
 // made (the archives are there).
 bool AssetCache_Missing();
 
+// --asset_cache: the renderer makes its shaders at start too
+// (SceneDraws::MakeAllPrograms).
+bool AssetCache_On();
+
 // Makes the cache from the archives under the game data root, on several
 // threads: in place of a finished one, or going on with one that was stopped
 // (or whose process was ended). `progress` counts the bytes gone through of

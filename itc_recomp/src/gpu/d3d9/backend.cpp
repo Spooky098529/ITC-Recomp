@@ -1962,8 +1962,16 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   o.stage = desc.stage;
   o.name = desc.hlsl;
   const DWORD* words = reinterpret_cast<const DWORD*>(code.data());
-  HRESULT hr = vertex ? device_->CreateVertexShader(words, &o.vertex)
-                      : device_->CreatePixelShader(words, &o.pixel);
+  HRESULT hr = S_OK;
+  if (vertex) {
+    ComPtr<IDirect3DVertexShader9>& made = vertex_shaders_[desc.hlsl];
+    hr = made ? S_OK : device_->CreateVertexShader(words, &made);
+    o.vertex = made;
+  } else {
+    ComPtr<IDirect3DPixelShader9>& made = pixel_shaders_[desc.hlsl];
+    hr = made ? S_OK : device_->CreatePixelShader(words, &made);
+    o.pixel = made;
+  }
   if (FAILED(hr)) {
     ITC_LOG_ERROR("D3D9: a compiled shader couldn't be made: {:08X} ({})", uint32_t(hr),
                   FirstLine(desc.hlsl));
@@ -2014,6 +2022,45 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   return reinterpret_cast<Shader*>(shaders_.back().get());
 }
 
+void Backend::WarmShaders(Shader* vertex, Shader* pixel) {
+  PipelineDesc desc;
+  std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+  desc.vertex = vertex;
+  desc.pixel = pixel;
+  desc.topology = uint32_t(Topology::kTriangleList);
+  desc.src_color = desc.src_alpha = uint32_t(BlendFactor::kOne);
+  desc.write_mask = 0xF;
+  desc.color_format = uint32_t(Format::kR8G8B8A8Unorm);
+  desc.samples = 1;
+  Pipeline* pipeline = GetPipeline(desc);
+  if (!pipeline || device_lost_) {
+    return;
+  }
+  const PipelineObject& p = Object(pipeline);
+  EnterScene();
+  ApplyTargets();
+  device_->SetVertexShader(p.vertex->vertex.Get());
+  device_->SetPixelShader(p.pixel->pixel.Get());
+  device_->SetVertexDeclaration(p.declaration.Get());
+  bound_vertex_shader_ = p.vertex->vertex.Get();
+  bound_pixel_shader_ = p.pixel->pixel.Get();
+  bound_declaration_ = p.declaration.Get();
+  for (const auto& [state, value] : p.states) {
+    SetState(state, value);
+  }
+  if (!p.instanced) {  // (its vertices are in two streams; the shaders are set)
+    // Three vertices of zeros: a triangle with no area.
+    static constexpr uint8_t kZeros[3 * 256] = {};
+    const UINT stride = p.strides[0];
+    if (stride && stride <= 256) {
+      device_->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 1, kZeros, stride);
+    }
+  }
+  // It leaves stream 0 unset.
+  bound_streams_[0] = {reinterpret_cast<IDirect3DVertexBuffer9*>(~uintptr_t(0)), 0, 0};
+  pipeline_dirty_ = streams_dirty_ = textures_dirty_ = true;
+}
+
 Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   auto [it, added] = pipelines_.try_emplace(desc);
   if (!added) {
@@ -2022,6 +2069,8 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& desc, bool* made) {
   if (made) {
     *made = true;
   }
+  native::ScopedCost cost(native::g_frame_costs.pipeline_ns);
+  native::g_frame_costs.pipelines++;
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
   o.desc = desc;
@@ -2560,7 +2609,9 @@ bool Backend::FlushDraw() {
   if (!p) {
     return false;
   }
+  const bool timed = debug::SlowFrames_On();
   if (pipeline_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     IDirect3DVertexShader9* vs = p->vertex->vertex.Get();
     if (bound_vertex_shader_ != vs) {
       device_->SetVertexShader(vs);
@@ -2581,6 +2632,12 @@ bool Backend::FlushDraw() {
       SetState(state, value);
     }
     pipeline_dirty_ = false;
+    if (timed) {
+      native::FrameCosts& c = native::g_frame_costs;
+      const uint64_t ticks = __rdtsc() - start;
+      c.bind_ticks += ticks;
+      c.worst_bind_ticks = std::max(c.worst_bind_ticks, ticks);
+    }
   }
   if (!p->pixel && !p->id_pixel) {
     SetState(D3DRS_COLORWRITEENABLE, 0);
@@ -2621,9 +2678,13 @@ bool Backend::FlushDraw() {
     streams_dirty_ = false;
   }
   if (textures_dirty_) {
+    const uint64_t start = timed ? __rdtsc() : 0;
     ApplyTextureSet(stage_sets_[0], true, p->vertex);
     ApplyTextureSet(stage_sets_[1], false, p->pixel);
     textures_dirty_ = false;
+    if (timed) {
+      native::g_frame_costs.texture_set_ticks += __rdtsc() - start;
+    }
   }
   return true;
 }
@@ -3042,6 +3103,8 @@ void Backend::RefreshSwizzles(TextureSet* vertex, TextureSet* pixel) {
 }
 
 void Backend::RefreshSwizzle(ViewObject& v) {
+  native::ScopedCost cost(native::g_frame_costs.swizzle_ns);
+  native::g_frame_costs.swizzles++;
   ImageObject& from = *v.image;
   ImageObject& to = *v.copy;
   float constants[8] = {};

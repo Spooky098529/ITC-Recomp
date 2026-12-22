@@ -447,3 +447,13 @@ view, 4x reflections) against Vulkan at the same setting, mean difference
 0.00026, the same as with MSAA off on both; `--msaa=4x --hdr=false` with
 `--d3d9_test_reset_every_s=5`, 7 resets; no errors, 30 fps. The menus' tiled
 targets (4x) weren't reached by the attract race.
+
+## Hitches while the course loads
+
+`--log_slow_frames` ends its "slow frame" and "streaming frame" lines with
+this backend's own costs: buffers made, the draw calls, shaders and states
+set, textures set, swizzled copies, and the lists' textures found and draws
+made. On the XP test PC (2026-12-22) making a shader took about 10 ms in the
+driver, and the first draw with one under 1 ms; the device's shaders are
+shared by the programs using the same HLSL, and all are made at start with
+`--asset_cache` (`docs/asset-cache.md`).

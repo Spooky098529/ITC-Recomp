@@ -55,6 +55,15 @@ struct FrameCosts {
   uint64_t new_shader_ticks = 0;  // of them, the first with a vertex or pixel shader
   uint32_t new_shader_draws = 0;
   uint64_t worst_draw_ticks = 0;  // of the others
+  uint64_t bind_ticks = 0;        // the pipelines' shaders, layouts and states set
+  uint64_t worst_bind_ticks = 0;
+  uint64_t texture_set_ticks = 0;  // textures and samplers set
+  int64_t swizzle_ns = 0;  // swizzled views' copies drawn
+  uint32_t swizzles = 0;
+  // The scene's lists: their draws' programs and textures found or loaded,
+  // and their draws made (SceneDraws), all backends.
+  int64_t resolve_ns = 0;
+  int64_t lists_ns = 0;
 };
 
 inline FrameCosts g_frame_costs;

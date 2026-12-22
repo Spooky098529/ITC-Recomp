@@ -255,6 +255,8 @@ bool AssetCache_Open() {
   return true;
 }
 
+bool AssetCache_On() { return ITC_FLAG(asset_cache); }
+
 bool AssetCache_Missing() {
   return ITC_FLAG(asset_cache) && Usable() && !AssetCache_Open() && FindArchive(kArchives[0]) &&
          FindArchive(kArchives[1]);

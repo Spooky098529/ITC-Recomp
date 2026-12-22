@@ -17,6 +17,7 @@
 #include "draws/shadows/contract.h"
 #include "guest.h"
 #include "render/sampler_constants.h"
+#include "archive/asset_cache.h"
 #include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
@@ -314,7 +315,45 @@ void SceneDraws::LogFrameMeshes() {
   c.last_log = now;
 }
 
+void SceneDraws::MakeAllPrograms() {
+  const auto start = std::chrono::steady_clock::now();
+  size_t count = 0;
+  auto make = [&](const draws::Draw& draw) {
+    if (const Program* p = GetProgram(draw)) {
+      backend_.WarmShaders(p->vertex, p->pixel);
+      count++;
+    }
+  };
+  draws::Draw draw{};
+  draw.program = draws::Program::kCourse;
+  for (const draws::course::Program& program : scene_programs::CoursePrograms()) {
+    draw.course = program;
+    make(draw);
+  }
+  scene_programs::FamilyProgram f;
+  for (const draws::Program family :
+       {draws::Program::kCars, draws::Program::kShadows, draws::Program::kSprites,
+        draws::Program::kUi, draws::Program::kPost}) {
+    draw.program = family;
+    for (uint32_t v = 0; v < scene_programs::kVariantLimit; v++) {
+      if (scene_programs::DescribeFamily(family, v, f)) {
+        draw.variant = v;
+        make(draw);
+      }
+    }
+  }
+  ITC_LOG_INFO("native renderer: {} programs made ahead in {:.0f} ms", count,
+               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
+                   .count());
+}
+
 void SceneDraws::BeginPacket(const draws::Packet* packet) {
+  if (!all_programs_made_) {
+    all_programs_made_ = true;
+    if (archive::AssetCache_On()) {
+      MakeAllPrograms();
+    }
+  }
   if (packet_ && !drawn_.empty() && (frame_ % 300) == 0) {
     // How the last packet's lists went (a debugging aid for step 3).
     size_t drawn = 0;
@@ -958,6 +997,7 @@ void SceneDraws::PrepareList(uint32_t list) {
   if (!packet_ || list >= packet_->lists.size()) {
     return;
   }
+  ScopedCost resolve_cost(g_frame_costs.resolve_ns);
   const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
   prepared_list_ = list;
   prepared_frame_ = frame_;
@@ -1013,6 +1053,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   uint32_t drawn = 0, texture_skipped = 0, textures_bound = 0;
   // The depth bias set (Passes set the pass's before the list).
   float bias_constant = pass.bias_constant, bias_slope = pass.bias_slope;
+  ScopedCost lists_cost(g_frame_costs.lists_ns);
   const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
   for (size_t n = 0; n < list_draws.size(); n++) {
     const draws::Draw& d = list_draws[n];

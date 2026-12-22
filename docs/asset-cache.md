@@ -29,6 +29,11 @@ The window (`src/app/progress_window.h`) is drawn by `itc` itself:
   loaded only for this, so `itc` runs without Qt. Without either the cache
   isn't made, and a message box says so.
 
+With `--asset_cache` on the renderer also makes every shader program at its
+first frame (`SceneDraws::MakeAllPrograms`), and Direct3D 9 draws nothing once
+with each (`Backend::WarmShaders`), so none is made in a race: on the XP test
+PC making 10 shaders took 103 ms of one frame.
+
 `itc --build_asset_cache=true` (add `--game_data_root` as for playing) makes
 it with no window and exits; a finished one is made anew. Making it takes
 7-14 s on a fast PC with an SSD, and the cache about 5.7 GB. Turning the

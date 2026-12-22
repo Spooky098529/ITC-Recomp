@@ -217,6 +217,7 @@ class Backend final : public gpu::Backend {
                    uint32_t count) override;
   void UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& region) override;
   Shader* CreateShader(const ShaderDesc& desc) override;
+  void WarmShaders(Shader* vertex, Shader* pixel) override;
   Pipeline* GetPipeline(const PipelineDesc& desc, bool* made = nullptr) override;
   TextureSet* MakeTextureSet(Shader* shader, ShaderStage stage, View* const* views,
                              uint32_t view_count, Sampler* const* samplers, uint32_t sampler_count,
@@ -446,6 +447,10 @@ class Backend final : public gpu::Backend {
   std::unordered_map<std::string, std::unique_ptr<char>> resource_layouts_;
   std::vector<std::unique_ptr<SamplerObject>> samplers_;
   std::vector<std::unique_ptr<ShaderObject>> shaders_;
+  // The device's shaders by their HLSL (the programs share many): a slow
+  // PC's driver takes about 10 ms to make one.
+  std::unordered_map<const char*, ComPtr<IDirect3DVertexShader9>> vertex_shaders_;
+  std::unordered_map<const char*, ComPtr<IDirect3DPixelShader9>> pixel_shaders_;
 
   // What's bound.
   PipelineObject* pipeline_ = nullptr;
