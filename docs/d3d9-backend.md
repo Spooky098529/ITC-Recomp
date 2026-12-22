@@ -561,6 +561,31 @@ been made before. The course's repeat little by size (3 of 151 MB). The last 48
 of a car vertex's 160 bytes are always 0 (`draws/cars/car.h`: layers, offsets,
 part).
 
+### Meshes by their contents
+
+Car meshes with the same hash (`BufferDesc::contents`, from the asset cache:
+[asset-cache.md](asset-cache.md), "Converted car meshes"), size and usage are one
+buffer (`shared_buffers_`): a car that comes back makes and sends nothing. One
+nothing uses is kept, up to `--d3d9_unused_meshes_mb` (32), the longest unused
+going first, two a frame. `--d3d9_share_meshes=false` turns it off.
+
+The wheels aren't in the cache; theirs is a hash of what they're made from, taken
+as the game thread converts them (`PartMeshFor`), so a returning car's fitted
+wheels are shared too. They're most of what repeats within a race.
+
+In 100 s of attract races under wined3d: 648 buffers shared, 1,032 filled
+(course included); without it 1,497 filled. Later cars made about half the
+buffers (30 of 54 in one frame). Not measured on the XP test PC.
+
+Possible speedup, not done: the wheels blended in the vertex shader. The game
+fits them to each car on the CPU (`Morph::SetUp`, `Morph::Blend`,
+`second_set/morph.cpp`): the base shape plus up to 7 weighted differences to
+other shapes (the tires have 5), once at set-up for most, at each draw for some.
+So it isn't a plain scale, but the base and those shapes could be sent once as
+vertex streams with the weights as constants, and no wheel sent again. It has
+to fit in shader model 3's 16 vertex inputs; whether the tires need all 5 at a
+time isn't known.
+
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart
 from the rest ("steps:" at the end of its lines; the frame meshes count as new

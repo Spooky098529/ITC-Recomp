@@ -182,6 +182,9 @@ void SceneDraws::CheckMeshUpdates(const draws::Packet& packet) {
   namespace V = draws::course::vertex;
   const uint8_t* bytes = packet.bytes.data();
   for (const draws::MeshData& m : packet.meshes) {
+    if (m.is_held) {
+      continue;  // never updated
+    }
     MeshCopy& c = mesh_copies_[m.mesh];
     c.stride = m.vertex_stride;
     c.split = m.vertex_split;
@@ -479,11 +482,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   };
   std::vector<Piece> pieces;
   std::unordered_map<uint64_t, size_t> made;  // mesh << 1 | indices -> its piece
-  auto make_buffer = [&](uint32_t size, uint32_t usage) -> gpu::Buffer* {
+  auto make_buffer = [&](uint32_t size, uint32_t usage,
+                         uint64_t contents = 0) -> gpu::Buffer* {
     if (!size) {
       return nullptr;
     }
-    gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false});
+    gpu::Buffer* buffer = backend_.CreateBuffer({size, usage | gpu::kBufferCopyDest, false, contents});
     frame_mesh_counts_.buffers_made++;
     if (!buffer) {
       ITC_LOG_ERROR("native renderer: a scene mesh's buffer ({} bytes) wasn't made", size);
@@ -494,18 +498,34 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     Mesh mesh;
     mesh.stride = m.vertex_stride;
     mesh.vertex_split = m.vertex_split;
-    mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex);
+    mesh.vertices = make_buffer(m.vertex_bytes, gpu::kBufferVertex, m.contents);
     // 16-bit where its vertex numbers fit (FitsSixteenBits): half the bytes.
-    mesh.index_32bit = !FitsSixteenBits(m, packet->bytes.data() + m.indices_at);
-    const uint32_t index_bytes = mesh.index_32bit ? m.index_bytes : m.index_bytes / 2;
+    mesh.index_32bit = m.is_held ? m.held.index_32bit
+                                 : !FitsSixteenBits(m, packet->bytes.data() + m.indices_at);
+    const uint32_t index_bytes = m.is_held || mesh.index_32bit ? m.index_bytes : m.index_bytes / 2;
     // (A 16-bit buffer rounded up to whole words, as 32-bit ones are.)
-    mesh.indices = make_buffer((index_bytes + 3) & ~3u, gpu::kBufferIndex);
+    mesh.indices = make_buffer((index_bytes + 3) & ~3u, gpu::kBufferIndex, m.contents);
     // --log_memory_use: freed where the mesh is dropped (below).
     if (mesh.vertices) {
       gpu_memory::Allocated(gpu_memory::Kind::kMeshVertices, backend_.MemorySize(mesh.vertices));
     }
     if (mesh.indices) {
       gpu_memory::Allocated(gpu_memory::Kind::kMeshIndices, backend_.MemorySize(mesh.indices));
+    }
+    if (m.contents) {
+      // Never updated; nothing to send for what the backend has already.
+      const uint8_t* const bytes = packet->bytes.data();
+      if (mesh.vertices && !backend_.HasContents(mesh.vertices)) {
+        pieces.push_back({mesh.vertices, 0, m.vertex_bytes,
+                          m.is_held ? m.held.vertices.data() : bytes + m.vertices_at});
+      }
+      if (mesh.indices && !backend_.HasContents(mesh.indices)) {
+        pieces.push_back({mesh.indices, 0, index_bytes,
+                          m.is_held ? m.held.indices.data() : bytes + m.indices_at,
+                          !m.is_held && !mesh.index_32bit});
+      }
+      meshes_[m.mesh] = mesh;
+      continue;
     }
     const uint8_t* bytes = packet->bytes.data();
     if (mesh.vertices) {

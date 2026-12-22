@@ -32,6 +32,7 @@
 #include <deque>
 #include <filesystem>
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -135,6 +136,11 @@ struct BufferObject {
   // a later D3D9 buffer is filled from an earlier one).
   std::unique_ptr<uint8_t[]> memory;
   uint32_t ranges[4] = {};  // DescribeConstants
+  // BufferDesc::contents (--d3d9_share_meshes): the one buffer with them, how
+  // many use it, and whether all of it was uploaded. With no users it's kept,
+  // up to --d3d9_unused_meshes_mb of them, the longest unused going first.
+  uint32_t users = 0;
+  bool filled = false;
   ComPtr<IDirect3DVertexBuffer9> vertices;
   ComPtr<IDirect3DIndexBuffer9> indices16, indices32;
 };
@@ -235,6 +241,10 @@ class Backend final : public gpu::Backend {
   void Use(Image*, Usage) override {}
   Buffer* CreateBuffer(const BufferDesc& desc) override;
   void DestroyBuffer(Buffer* buffer) override;
+  bool HasContents(const Buffer* buffer) const override {
+    const BufferObject& b = *reinterpret_cast<const BufferObject*>(buffer);
+    return b.users && b.filled;
+  }
   uint8_t* Mapped(Buffer* buffer) override;
   uint64_t MemorySize(const Buffer* buffer) const override {
     return reinterpret_cast<const BufferObject*>(buffer)->desc.size;
@@ -467,6 +477,15 @@ class Backend final : public gpu::Backend {
   std::map<ContentsKey, SharedTexture> shared_;
   std::deque<std::pair<uint64_t, ContentsKey>> unused_;  // by unused_since; some used again
   uint64_t unused_bytes_ = 0, unused_count_ = 0;
+  // The buffers with contents, by them and their size and usage; those nothing
+  // uses, the longest unused first.
+  using BufferKey = std::array<uint64_t, 3>;
+  static BufferKey KeyOf(const BufferDesc& d) { return {d.contents, d.size, d.usage}; }
+  std::map<BufferKey, BufferObject*> shared_buffers_;
+  std::list<BufferObject*> unused_buffers_;
+  uint64_t unused_buffer_bytes_ = 0;
+  void DeleteBuffer(BufferObject* b);
+  void DropUnusedBuffers();
   // The debug flags' clocks (seconds counted by frames' steady clock).
   double next_test_reset_ = 0.0, next_test_resize_ = 0.0;
   bool test_resized_ = false;  // the back buffer at 960x540 (--d3d9_test_resize_every_s)

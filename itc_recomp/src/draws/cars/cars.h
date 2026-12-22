@@ -61,10 +61,18 @@ struct SegmentStreams {
   uint32_t words_at = 0;     // the words' offset in a stream 0 vertex (kNoWords: none)
   uint32_t vertex_count = 0;
 };
+// How many streams a shape with these stream types (its descriptors' +4) binds
+// (scenery_lists' PartShape::streams), and its vertices in car.h's layout at
+// `out` going by the types alone, with no declaration (cached_meshes.cpp, as
+// the asset cache is made: no game running); false for types it doesn't know.
+uint32_t StreamCount(const uint32_t types[3]);
+bool ConvertByTypes(const uint32_t types[3], const SegmentStreams& streams, uint8_t* out);
 // The segment as a mesh of ours (its vertices in car.h's layout, `indices`
 // its groups' indices one after another); 0 when its declaration has an
 // element the layout doesn't take (its runs stay with the replay).
-uint32_t MakeSegmentMesh(const SegmentStreams& streams, std::span<const uint32_t> indices);
+// `contents`: a hash of what it's made from (gpu::BufferDesc::contents).
+uint32_t MakeSegmentMesh(const SegmentStreams& streams, std::span<const uint32_t> indices,
+                         uint64_t contents = 0);
 // A mesh MakeSegmentMesh made, no longer drawn (its plan freed).
 void DestroySegmentMesh(uint32_t mesh);
 

@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <initializer_list>
 #include <span>
+#include <memory>
 #include <vector>
 
 #include "draws/course.h"
@@ -189,6 +190,16 @@ struct BlockUpdate {
   bool changes;             // a block that's updated again (else set once)
 };
 
+// A mesh's bytes kept by someone else, never changed: the indices as they go
+// to the GPU (16-bit or 32-bit, FitsSixteenBits' rule). `contents` names them
+// (a hash, gpu::BufferDesc::contents), 0 for no name.
+struct HeldMesh {
+  std::shared_ptr<const std::vector<uint8_t>> keep;
+  std::span<const uint8_t> vertices, indices;
+  bool index_32bit = false;
+  uint64_t contents = 0;
+};
+
 struct MeshData {
   uint32_t mesh;
   uint32_t vertex_stride;
@@ -198,6 +209,12 @@ struct MeshData {
   // from this byte on, binding 0's (vertex_stride each) before it; 0: one
   // region.
   uint32_t vertex_split = 0;
+  // A name for its bytes (a hash, gpu::BufferDesc::contents), 0 for none.
+  // UpdateMesh doesn't take a mesh with one.
+  uint64_t contents = 0;
+  // MakeHeldMesh's: `held` has the bytes, Packet::bytes none of them.
+  bool is_held = false;
+  HeldMesh held;
 };
 
 // A made mesh's vertex or index bytes from `offset` on given new contents
@@ -266,10 +283,13 @@ struct Packet {
 // Game thread.
 uint32_t NewBlock();  // a number for a block (made by its first update)
 void UpdateBlock(uint32_t block, const void* data, uint32_t size, bool changes = true);
+uint32_t MakeHeldMesh(HeldMesh mesh, uint32_t stride);
 // `split` (above 0): the vertices in two regions, the second from that byte
-// on, drawn as bindings 0 and 1 (MeshData::vertex_split).
+// on, drawn as bindings 0 and 1 (MeshData::vertex_split). `contents`:
+// MeshData's.
 uint32_t MakeMesh(std::span<const uint8_t> vertices, uint32_t stride,
-                  std::span<const uint32_t> indices, uint32_t split = 0);
+                  std::span<const uint32_t> indices, uint32_t split = 0,
+                  uint64_t contents = 0);
 // Part of a mesh's vertices (indices false) or indices given new bytes from
 // `byte_offset` on; the range must lie inside what MakeMesh gave it.
 void UpdateMesh(uint32_t mesh, bool indices, uint32_t byte_offset,

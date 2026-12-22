@@ -3,7 +3,8 @@
 `--asset_cache` (default `false`): the loader thread takes the archives'
 assets (`BUILD.DAT`, `BUILD_CRS.DAT`) from a cache made ahead of time in
 `cache/assets/` next to the executable, so it neither unpacks them
-(`Ucl::Unpack`) nor untiles and byte swaps their textures. During play the
+(`Ucl::Unpack`) nor untiles and byte swaps their textures, and the game thread doesn't convert
+the cars' meshes. During play the
 cache is only read.
 
 ## Making it
@@ -36,7 +37,7 @@ PC making 10 shaders took 103 ms of one frame.
 
 `itc --build_asset_cache=true` (add `--game_data_root` as for playing) makes
 it with no window and exits; a finished one is made anew. Making it takes
-7-14 s on a fast PC with an SSD, and the cache about 5.7 GB. Turning the
+7-14 s on a fast PC with an SSD, and the cache about 7.5 GB. Turning the
 setting off leaves the files: delete `cache/assets/`.
 
 Code: `itc_recomp/src/archive/asset_cache.cpp` (the files, making and
@@ -48,16 +49,19 @@ reading them), `src/hooks/archive_streaming.cpp` (the loader's lookup),
 | Data | In the cache |
 |---|---|
 | Textures in XPR files | Untiled, in the PC's byte order, every mip level |
-| Vertices and indices | Unpacked only, big-endian as the archive has them |
+| Car meshes (`BUILD.DAT`'s part files) | Unpacked, and beside them converted to our layout ("Converted car meshes") |
+| Other vertices and indices | Unpacked only, big-endian as the archive has them |
 | Headers, tables, everything else | Unpacked only |
 
 Assets stored as they are in the archives are kept only if they hold an XPR
-that was converted. Of 24,370 table entries, 9,244 are kept.
+or a mesh that was converted. Of 24,370 table entries, 9,244 are kept.
 
 ## The files
 
-`build.bin` and `build_crs.bin` hold the assets one after the other;
-`index.bin` has a header, then an offset, size and hash an asset, by asset id.
+`build.bin` and `build_crs.bin` hold the assets one after the other,
+`meshes.bin` the converted car meshes, each asset's together;
+`index.bin` has a header, then an offset, size and hash for each asset and the same
+for its meshes, by asset id.
 The index is written last, so an unfinished cache is never used. Every build
 writes the same bytes, so one cache serves them all.
 
@@ -91,6 +95,32 @@ it out and puts the words back.
 Left as they are (converted at load, as without the cache): XPRs that aren't
 textures only, have a format we don't draw, or have textures sharing memory;
 56 of 1,484.
+
+## Converted car meshes
+
+`meshes.bin` (1.5 GB, 18,362 shapes) has the cars' shapes as `PartMeshFor`
+(`draws/cars/cars.cpp`) would make them: vertices in `car.h`'s layout, strips
+made triangle lists, 16-bit indices where they fit, and each material's index
+count. Code: `draws/cars/cached_meshes.{h,cpp}`.
+
+- A hash of each mesh is in its shape's first two vertex buffer headers (+20 of
+  each; 0xFFFF0000 in all the files, and nothing reads it).
+- The loader thread reads an asset's meshes after the asset, into memory: the
+  last `--asset_cache_meshes_mb` (32) of them. The game thread finds one by the
+  hash and hands it to the renderer without converting or copying it
+  (`draws::MakeHeldMesh`). One that isn't in memory is converted as before.
+- The hash goes on to the backend (`gpu::BufferDesc::contents`): Direct3D 9
+  gives equal meshes the same buffers ([d3d9-backend.md](d3d9-backend.md),
+  "Meshes by their contents"); the others ignore it.
+- The file's stream types stand for the declaration (`ElementsByTypes`); a shape
+  whose declaration in the game isn't that one is converted as before.
+- Left out: the three skinned shapes, and the wheels (stream 1 of type 5, 1,222
+  shapes): the game blends them in place to fit each car after they load, so
+  the file's vertices aren't the ones drawn (they're
+  converted as they load, as before).
+
+`--scene_cars_check_cached` converts each mesh taken as well and logs whether it
+differs.
 
 ## Measured (2026-12-21)
 

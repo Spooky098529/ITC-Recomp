@@ -29,6 +29,7 @@ struct FrameCosts {
   uint32_t creates = 0;
   // Textures whose contents the backend had already (gpu::ImageDesc::contents).
   uint32_t shared_textures = 0;
+  uint32_t shared_buffers = 0;  // D3D9's, held already (BufferDesc::contents)
   int64_t destroy_ns = 0;  // retired textures and arrays destroyed
   int64_t hash_ns = 0;  // hashing textures' memory (first loads and rechecks)
   int64_t mark_ns = 0;  // marking textures memcpy wrote

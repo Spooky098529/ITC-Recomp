@@ -21,6 +21,7 @@
 #include "base/flags.h"
 #include "base/hash.h"
 #include "base/log.h"
+#include "draws/cars/cached_meshes.h"
 #include "game_data/game_data.h"
 #include "helpers/executable.h"
 #include "native/buffers.h"
@@ -42,7 +43,7 @@ namespace archive {
 namespace {
 
 // Moves with anything that changes what the files hold.
-constexpr uint32_t kVersion = 2;
+constexpr uint32_t kVersion = 3;
 constexpr uint32_t kMagic = 0x41435449;  // 'ITCA'
 constexpr uint32_t kSector = 2048;
 
@@ -57,14 +58,20 @@ constexpr std::array<ArchiveNames, 2> kArchives = {{
     {"DATA\\BUILD\\TXR\\BUILD.TOC", "DATA\\BUILD\\TXR\\BUILD.DAT", "build.bin"},
     {"DATA\\BUILD\\TXR\\BUILD_CRS.TOC", "DATA\\BUILD\\TXR\\BUILD_CRS.DAT", "build_crs.bin"},
 }};
+// The cars' meshes (cached_meshes.h), each asset's together: BUILD's only (the
+// course's models are merged as they load).
+constexpr const char* kMeshes = "meshes.bin";
 constexpr const char* kIndex = "index.bin";
 constexpr const char* kPartial = "partial.bin";
+
+constexpr uint64_t kMeshesAbout = 1900ull << 20;
 
 // index.bin: the header, then `count` entries by id, in the PC's byte order.
 struct IndexHeader {
   uint32_t magic = kMagic, version = kVersion;
   uint64_t archives[2] = {};    // ArchiveIdentity
   uint64_t data_bytes[2] = {};  // the data files' sizes
+  uint64_t mesh_bytes = 0;      // meshes.bin's size
   uint32_t count = 0, unused = 0;
   uint64_t entries_hash = 0;
 };
@@ -72,6 +79,9 @@ struct IndexEntry {
   uint64_t offset = 0;
   uint32_t bytes = 0;  // 0: not kept
   uint32_t hash = 0;   // of the bytes (AssetHash)
+  // Its meshes in meshes.bin, the same way.
+  uint64_t mesh_offset = 0;
+  uint32_t mesh_bytes = 0, mesh_hash = 0;
 };
 
 // partial.bin, while the cache is being made: this header, then an IndexEntry
@@ -185,10 +195,27 @@ std::optional<SourceArchive> FindArchive(const ArchiveNames& names) {
 
 struct Cache {
   std::array<File, 2> files;
+  File meshes;
   std::vector<IndexEntry> entries;  // by id
   XXH3_state_t reading;             // the asset being read's hash so far
 };
 Cache g_cache;
+
+// An asset's meshes into memory, unless they are. Without them the game's
+// thread converts its own (PartMeshFor).
+void ReadMeshes(uint32_t id) {
+  const IndexEntry& e = g_cache.entries[id];
+  if (e.mesh_bytes == 0 || draws::cars::cached::Loaded(id)) {
+    return;
+  }
+  std::vector<uint8_t> bytes(e.mesh_bytes);
+  if (!ReadFrom(g_cache.meshes.get(), e.mesh_offset, bytes.data(), bytes.size()) ||
+      AssetHash(bytes.data(), bytes.size()) != e.mesh_hash) {
+    ITC_LOG_ERROR("asset cache: can't read asset {}'s meshes", id);
+    return;
+  }
+  draws::cars::cached::Add(id, std::move(bytes));
+}
 
 // Its textures are only read by the native XPR::Create and the texture
 // cache's XPR uploads.
@@ -245,13 +272,19 @@ bool AssetCache_Open() {
       return false;
     }
   }
+  std::error_code error;
+  if (std::filesystem::file_size(folder / kMeshes, error) != header.mesh_bytes || error ||
+      !(cache.meshes = OpenAt(folder / kMeshes, "rb"))) {
+    ITC_LOG_WARN("asset cache: {} isn't whole; not used", kMeshes);
+    return false;
+  }
   cache.entries.resize(header.count);
   std::memcpy(cache.entries.data(), index->data() + sizeof(header), entry_bytes);
   g_cache = std::move(cache);
   ITC_LOG_INFO("asset cache: in use ({} assets, {:.0f} MB)",
                std::count_if(g_cache.entries.begin(), g_cache.entries.end(),
                              [](const IndexEntry& e) { return e.bytes != 0; }),
-               double(header.data_bytes[0] + header.data_bytes[1]) / 1048576.0);
+               double(header.data_bytes[0] + header.data_bytes[1] + header.mesh_bytes) / 1048576.0);
   return true;
 }
 
@@ -279,8 +312,14 @@ bool AssetCache_Read(uint32_t id, uint32_t offset, uint8_t* out, uint32_t bytes)
     XXH3_64bits_reset(&g_cache.reading);
   }
   XXH3_64bits_update(&g_cache.reading, out, bytes);
-  return offset + bytes < size ||
-         uint32_t(XXH3_64bits_digest(&g_cache.reading)) == g_cache.entries[id].hash;
+  if (offset + bytes < size) {
+    return true;
+  }
+  if (uint32_t(XXH3_64bits_digest(&g_cache.reading)) != g_cache.entries[id].hash) {
+    return false;
+  }
+  ReadMeshes(id);
+  return true;
 }
 
 // --- Making it ---
@@ -289,7 +328,7 @@ namespace {
 
 struct BuildCounts {
   std::atomic<uint32_t> kept{0}, unpack_failed{0};
-  std::atomic<uint32_t> xprs{0}, xprs_left{0}, textures{0};
+  std::atomic<uint32_t> xprs{0}, xprs_left{0}, textures{0}, shapes{0};
 };
 
 // The XPR files in an asset (whole, or in its containers at any depth), found
@@ -323,8 +362,8 @@ struct Journal {
   std::vector<IndexEntry> waiting;
   uint64_t waiting_bytes = 0;
 
-  bool Flush(std::FILE* data) {
-    const bool ok = std::fflush(data) == 0 &&
+  bool Flush(std::FILE* data, std::FILE* meshes) {
+    const bool ok = std::fflush(data) == 0 && (!meshes || std::fflush(meshes) == 0) &&
                     std::fwrite(waiting.data(), sizeof(IndexEntry), waiting.size(), file.get()) ==
                         waiting.size() &&
                     std::fflush(file.get()) == 0;
@@ -339,12 +378,17 @@ const char* const kCantRead = "The game's archives can't be read.";
 
 // The assets of one archive from `first` on gone through by several threads,
 // written to its data file in order from `written` on. False when stopped, or
-// with progress.error set.
-bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path, uint32_t first,
-                  IndexEntry* entries, uint64_t& written, Journal& journal, BuildCounts& counts,
+// with progress.error set. With `meshes_path`, its part files' meshes go there,
+// from `meshes_written` on.
+bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path,
+                  const std::filesystem::path* meshes_path, uint32_t first, IndexEntry* entries,
+                  uint64_t& written, uint64_t& meshes_written, Journal& journal, BuildCounts& counts,
                   AssetCacheProgress& progress) {
-  File out = OpenAt(path, "ab");
-  if (!out) {
+  File out = OpenAt(path, "ab"), meshes_out;
+  if (meshes_path) {
+    meshes_out = OpenAt(*meshes_path, "ab");
+  }
+  if (!out || (meshes_path && !meshes_out)) {
     progress.error = kCantWrite;
     return false;
   }
@@ -356,7 +400,7 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
   bool stopped = false;   // no asset is written after one left out
   auto worker = [&] {
     File in = OpenAt(source.dat, "rb");
-    std::vector<uint8_t> packed, asset;
+    std::vector<uint8_t> packed, asset, meshes;
     for (uint32_t i; (i = next.fetch_add(1)) < source.count();) {
       const uint8_t* e = source.entry(i);
       const uint32_t stored = Big32(e + 4), unpacked = Big32(e + 8);
@@ -378,11 +422,19 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
             counts.unpack_failed++;  // left to the game's own way
           }
         } else {
-          // Stored as it is: only worth keeping for its textures.
+          // Stored as it is: only worth keeping for its textures and meshes.
           keep = ConvertXprs(asset, counts);
         }
       }
+      meshes.clear();
+      if (meshes_path && gone_through && stored != 0 && !read_failed && (keep || !unpacked)) {
+        uint32_t shapes = 0;
+        meshes = draws::cars::cached::ConvertPartFiles(asset, shapes);
+        counts.shapes += shapes;
+        keep = keep || !meshes.empty();
+      }
       const uint32_t hash = keep ? AssetHash(asset.data(), asset.size()) : 0;
+      const uint32_t mesh_hash = meshes.empty() ? 0 : AssetHash(meshes.data(), meshes.size());
       std::unique_lock lock(mutex);
       turn_changed.wait(lock, [&] { return turn == i; });
       stopped = stopped || !gone_through;
@@ -394,12 +446,21 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
         if (keep) {
           entries[i] = {written, uint32_t(asset.size()), hash};
           written += asset.size();
+          if (!meshes.empty()) {
+            entries[i].mesh_offset = meshes_written;
+            entries[i].mesh_bytes = uint32_t(meshes.size());
+            entries[i].mesh_hash = mesh_hash;
+            meshes_written += meshes.size();
+          }
           counts.kept++;
         }
         journal.waiting.push_back(entries[i]);
-        journal.waiting_bytes += entries[i].bytes;
+        journal.waiting_bytes += uint64_t(entries[i].bytes) + entries[i].mesh_bytes;
         if ((keep && std::fwrite(asset.data(), 1, asset.size(), out.get()) != asset.size()) ||
-            (journal.waiting_bytes >= (32u << 20) && !journal.Flush(out.get()))) {
+            (!meshes.empty() &&
+             std::fwrite(meshes.data(), 1, meshes.size(), meshes_out.get()) != meshes.size()) ||
+            (journal.waiting_bytes >= (32u << 20) &&
+             !journal.Flush(out.get(), meshes_out.get()))) {
           progress.error = kCantWrite;
           failed = true;
         }
@@ -420,7 +481,7 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
   for (std::thread& t : threads) {
     t.join();
   }
-  if (!failed && !journal.Flush(out.get())) {
+  if (!failed && !journal.Flush(out.get(), meshes_out.get())) {
     progress.error = kCantWrite;
     failed = true;
   }
@@ -432,7 +493,8 @@ bool BuildArchive(const SourceArchive& source, const std::filesystem::path& path
 // there's nothing to go on from.
 std::vector<IndexEntry> ReadPartial(const std::filesystem::path& folder,
                                     const PartialHeader& expected, uint32_t first_count,
-                                    uint32_t count, uint64_t (&bytes)[2]) {
+                                    uint32_t count, uint64_t (&bytes)[2],
+                                    uint64_t& mesh_bytes) {
   const auto partial = ReadAll(folder / kPartial);
   if (!partial || partial->size() < sizeof(PartialHeader) ||
       std::memcmp(partial->data(), &expected, sizeof(PartialHeader)) != 0) {
@@ -444,7 +506,7 @@ std::vector<IndexEntry> ReadPartial(const std::filesystem::path& folder,
   }
   std::memcpy(entries.data(), partial->data() + sizeof(PartialHeader),
               entries.size() * sizeof(IndexEntry));
-  uint64_t ends[2] = {};
+  uint64_t ends[3] = {};  // the last meshes.bin's
   for (size_t i = 0; i < entries.size(); i++) {
     if (entries[i].bytes) {
       uint64_t& end = ends[i >= first_count];
@@ -453,9 +515,15 @@ std::vector<IndexEntry> ReadPartial(const std::filesystem::path& folder,
       }
       end += entries[i].bytes;
     }
+    if (entries[i].mesh_bytes) {
+      if (entries[i].mesh_offset != ends[2]) {
+        return {};
+      }
+      ends[2] += entries[i].mesh_bytes;
+    }
   }
-  for (size_t i = 0; i < kArchives.size(); i++) {
-    const std::filesystem::path path = folder / kArchives[i].cache;
+  for (size_t i = 0; i < 3; i++) {
+    const std::filesystem::path path = folder / (i < 2 ? kArchives[i].cache : kMeshes);
     std::error_code error;
     const uint64_t size = std::filesystem::file_size(path, error);
     if (error ? ends[i] != 0 : size < ends[i]) {
@@ -467,7 +535,7 @@ std::vector<IndexEntry> ReadPartial(const std::filesystem::path& folder,
         return {};
       }
     }
-    bytes[i] = ends[i];
+    (i < 2 ? bytes[i] : mesh_bytes) = ends[i];
   }
   return entries;
 }
@@ -484,6 +552,7 @@ bool AssetCache_Build(AssetCacheProgress& progress) {
   auto remove_all = [&] {
     remove(kIndex);
     remove(kPartial);
+    remove(kMeshes);
     for (const ArchiveNames& names : kArchives) {
       remove(names.cache);
     }
@@ -515,7 +584,7 @@ bool AssetCache_Build(AssetCacheProgress& progress) {
   // A cache without its index isn't used: it comes last.
   remove(kIndex);
   std::vector<IndexEntry> entries = ReadPartial(folder, partial, first_count, count,
-                                                header.data_bytes);
+                                                header.data_bytes, header.mesh_bytes);
   const uint32_t resumed = uint32_t(entries.size());
   entries.resize(count);
   Journal journal;
@@ -543,18 +612,23 @@ bool AssetCache_Build(AssetCacheProgress& progress) {
   progress.total = total;
   progress.done = done;
   const std::optional<uint64_t> available = FreeSpace(folder);
-  if (available && *available < total - done) {
+  // The meshes' size isn't known before they're made: about this much.
+  const uint64_t needed =
+      total - done + (kMeshesAbout - std::min(kMeshesAbout, header.mesh_bytes));
+  if (available && *available < needed) {
     return fail(std::format("There isn't enough disk space: it needs {:.1f} GB, and {:.1f} GB is "
                             "free.",
-                            double(total - done) / 1073741824.0,
+                            double(needed) / 1073741824.0,
                             double(*available) / 1073741824.0));
   }
   BuildCounts counts;
   for (uint32_t i = 0; i < kArchives.size(); i++) {
     const uint32_t base = i ? first_count : 0;
     const uint32_t first = std::min(resumed > base ? resumed - base : 0, sources[i]->count());
-    if (!BuildArchive(*sources[i], folder / kArchives[i].cache, first, entries.data() + base,
-                      header.data_bytes[i], journal, counts, progress)) {
+    const std::filesystem::path meshes = folder / kMeshes;
+    if (!BuildArchive(*sources[i], folder / kArchives[i].cache, i == 0 ? &meshes : nullptr, first,
+                      entries.data() + base, header.data_bytes[i], header.mesh_bytes, journal,
+                      counts, progress)) {
       journal.file.reset();
       if (progress.error.empty()) {
         ITC_LOG_INFO("asset cache: stopped; the next build goes on from there");
@@ -579,11 +653,13 @@ bool AssetCache_Build(AssetCacheProgress& progress) {
   journal.file.reset();
   remove(kPartial);
   ITC_LOG_INFO("asset cache: made in {:.1f} s: {} assets, {:.0f} and {:.0f} MB; {} XPR files with "
-               "{} textures converted, {} left as they were; {} assets not unpacked",
+               "{} textures converted, {} left as they were; {} car shapes converted, {:.0f} MB; {} "
+               "assets not unpacked",
                std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(),
                counts.kept.load(), header.data_bytes[0] / 1048576.0,
                header.data_bytes[1] / 1048576.0, counts.xprs.load(), counts.textures.load(),
-               counts.xprs_left.load(), counts.unpack_failed.load());
+               counts.xprs_left.load(), counts.shapes.load(), header.mesh_bytes / 1048576.0,
+               counts.unpack_failed.load());
   return true;
 }
 

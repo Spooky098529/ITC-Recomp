@@ -205,6 +205,10 @@ struct BufferDesc {
   // In memory the CPU writes (and reads) directly, mapped for its life;
   // else the GPU's own.
   bool host_visible = false;
+  // The GPU's own: a name for what it will hold, never changed once uploaded
+  // (a hash of it), 0 for none. A backend may give buffers with the same one
+  // the same memory (D3D9 does; Backend::HasContents).
+  uint64_t contents = 0;
 };
 
 // An upload's region: from a staging buffer into an image (rows of

@@ -23,6 +23,7 @@
 #include "base/hash.h"
 #include "base/int_hash.h"
 #include "base/log.h"
+#include "draws/cars/cached_meshes.h"
 #include "draws/cars/car.h"
 #include "draws/draws.h"
 #include "guest.h"
@@ -39,6 +40,8 @@ ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "lights and material colors left black (their surfaces show black, to see which "
               "are ours)");
 
+ITC_FLAG_BOOL(scene_cars_check_cached, false, "ITC",
+              "Convert each car mesh taken from the asset cache as well, and log any that differ");
 ITC_FLAG_BOOL(scene_cars_share_skinned, true, "ITC",
               "Our car draws' skinned shapes (the morphed wheels): a blend's vertices "
               "converted once a frame, shared by the passes drawing the same bytes, and the "
@@ -525,6 +528,7 @@ inline void ColorVector(const uint8_t* p, uint8_t* o, bool w_one) {
 struct Element {
   bool present = false;
   uint32_t stream = 0, offset = 0, type = 0;
+  bool operator==(const Element&) const = default;
 };
 // By our layout's attribute: position, normal, tangent, color, uv0-2.
 constexpr uint32_t kTo[7] = {V::kPosition, V::kNormal, V::kTangent, V::kColor,
@@ -689,6 +693,36 @@ bool ReadDeclaration(const SegmentStreams& in, Element (&elements)[7]) {
   return elements[0].present;
 }
 
+// The elements of the declaration models::VertexDeclaration gives for a static
+// shape's stream types, as ReadDeclaration reads them; false for types no
+// shape whose vertices stay as its file has them has. PartMeshFor takes a mesh made with
+// them only when they're the declaration's.
+bool ElementsByTypes(const uint32_t types[3], Element (&elements)[7]) {
+  for (Element& el : elements) {
+    el = Element{};
+  }
+  switch (types[0]) {
+    case 16: elements[6] = {true, 0, 12, kFloat16x2}; [[fallthrough]];
+    case 15: elements[5] = {true, 0, 8, kFloat16x2}; [[fallthrough]];
+    case 14: elements[4] = {true, 0, 4, kFloat16x2}; [[fallthrough]];
+    case 0: elements[3] = {true, 0, 0, kD3dColor}; break;
+    default: return false;
+  }
+  // (Positions of type 5, float4: the wheels, which the game fits to each car
+  // in place once they're loaded. Theirs aren't the file's.)
+  if (types[1] != 11) {
+    return false;
+  }
+  elements[0] = {true, 1, 0, kFloat3};
+  switch (types[2]) {
+    case 13: elements[2] = {true, 2, 8, kFloat16x4}; [[fallthrough]];
+    case 12: elements[1] = {true, 2, 0, kFloat16x4}; break;
+    case 6: break;  // no normals
+    default: return false;
+  }
+  return true;
+}
+
 // The vertices converted for a mesh, kept between conversions so they're
 // neither allocated nor zero-filled again (game thread only).
 std::vector<uint8_t> g_converted;
@@ -708,11 +742,31 @@ bool ConvertSegment(const SegmentStreams& in) {
 
 }  // namespace
 
-uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices) {
+uint32_t StreamCount(const uint32_t types[3]) {
+  return types[1] == 9 || types[1] == 10 || types[2] == 6 ? 2 : 3;
+}
+
+bool ConvertByTypes(const uint32_t types[3], const SegmentStreams& in, uint8_t* out) {
+  Element elements[7];
+  if (!ElementsByTypes(types, elements)) {
+    return false;
+  }
+  for (const Element& el : elements) {
+    if (el.present && (el.stream >= in.stream_count ||
+                       el.offset + ElementSize(el.type) > in.strides[el.stream])) {
+      return false;
+    }
+  }
+  ConvertVertices(elements, in, out);
+  return true;
+}
+
+uint32_t MakeSegmentMesh(const SegmentStreams& in, std::span<const uint32_t> indices,
+                         uint64_t contents) {
   if (!ConvertSegment(in)) {
     return 0;
   }
-  return draws::MakeMesh(g_converted, V::kStride, indices);
+  return draws::MakeMesh(g_converted, V::kStride, indices, 0, contents);
 }
 
 void DestroySegmentMesh(uint32_t mesh) {
@@ -1251,6 +1305,69 @@ uint32_t SkinnedFrameMesh(PartMesh& mesh, const SegmentStreams& in, uint32_t ver
 // SkinnedFrameMesh); its declaration's elements and its indices are kept
 // while its layout stays the same (SkinnedLayoutCurrent), the indices in a
 // made mesh with --scene_cars_share_skinned.
+// A static shape's mesh from the asset cache, with its materials (`mesh` as
+// PartMeshFor has it, its streams read as `in`); false when there's none for
+// it, or not one made as this shape is drawn.
+bool TakeCachedMesh(PartMesh& mesh, const scenery_lists::PartShape* const (&shapes)[2],
+                    const SegmentStreams& in) {
+  const uint64_t hash = cached::HashOf(shapes[0]->buffers[0], shapes[0]->buffers[1]);
+  const std::optional<cached::Mesh> m = hash ? cached::Find(hash) : std::nullopt;
+  if (!m || m->vertex_count != in.vertex_count ||
+      m->record_indices.size() !=
+          size_t(std::max(shapes[0]->count, 0)) + size_t(std::max(shapes[1]->count, 0))) {
+    return false;
+  }
+  Element made[7], elements[7];
+  if (!ElementsByTypes(shapes[0]->types, made) || !ReadDeclaration(in, elements) ||
+      !std::ranges::equal(made, elements)) {
+    static int logged = 0;
+    if (logged++ < 10) {
+      ITC_LOG_WARN("car draws: stream types {}, {}, {}: a declaration the asset cache's meshes "
+                   "aren't made for",
+                   shapes[0]->types[0], shapes[0]->types[1], shapes[0]->types[2]);
+    }
+    return false;
+  }
+  uint32_t first = 0;
+  for (const scenery_lists::PartShape* sh : shapes) {
+    for (int32_t j = 0; j < sh->count; j++) {
+      const uint32_t record = sh->first + 512 * uint32_t(j);
+      PartMaterialMesh& to = mesh.materials.emplace_back();
+      to.record = record;
+      to.index_buffer = guest::LoadU32(record + 352 + 24);
+      ReadIndexWords(record, to.index_words);
+      to.first_index = first;
+      to.index_count = m->record_indices[mesh.materials.size() - 1];
+      first += to.index_count;
+    }
+  }
+  if (ITC_FLAG(scene_cars_check_cached)) [[unlikely]] {
+    // Converted now as well, and compared.
+    std::vector<uint32_t> triangles;
+    for (const PartMaterialMesh& pm : mesh.materials) {
+      const uint8_t* r = guest::PlainRange(pm.record, 512);
+      if (!r || !scenery_batches::ReadTriangles(r, triangles) ||
+          triangles.size() != pm.first_index + pm.index_count) {
+        ITC_LOG_ERROR("car draws: a cached mesh's materials aren't the shape's");
+      }
+    }
+    bool same = triangles.size() * (m->index_32bit ? 4 : 2) == m->indices.size();
+    for (size_t i = 0; same && i < triangles.size(); i++) {
+      uint32_t index = 0;
+      std::memcpy(&index, &m->indices[i * (m->index_32bit ? 4 : 2)], m->index_32bit ? 4 : 2);
+      same = index == triangles[i];
+    }
+    same = same && ConvertSegment(in) && std::ranges::equal(g_converted, m->vertices);
+    static uint32_t checked = 0, different = 0;
+    checked++;
+    different += !same;
+    ITC_LOG_INFO("car draws: cached meshes checked: {}, different: {}", checked, different);
+  }
+  mesh.mesh = draws::MakeHeldMesh({m->keep, m->vertices, m->indices, m->index_32bit, m->hash},
+                                  V::kStride);
+  return true;
+}
+
 bool g_part_waits = false;  // the last one asked for is left for a later packet
 PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   PartMesh& mesh = g_part_meshes[{model, shape_index}];
@@ -1307,9 +1424,14 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   if (vertices == 0) {
     return nullptr;
   }
+  const scenery_lists::PartShape* const shapes[2] = {shape, shape1};
+  if (!mesh.skinned && TakeCachedMesh(mesh, shapes, in)) {
+    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride);
+    mesh.failed = false;
+    return &mesh;
+  }
   std::vector<uint32_t> indices;
   uint32_t max_index = 0;
-  const scenery_lists::PartShape* shapes[2] = {shape, shape1};
   for (const scenery_lists::PartShape* sh : shapes) {
     for (int32_t j = 0; j < sh->count; j++) {
       const uint32_t record = sh->first + 512 * uint32_t(j);
@@ -1355,7 +1477,11 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     }
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
   } else {
-    mesh.mesh = MakeSegmentMesh(in, indices);
+    // Its contents by what they're made from: the wheels aren't in the asset
+    // cache, but come back the same with their car.
+    const uint64_t contents = base::Hash64(indices.data(), indices.size() * 4,
+                                           StreamsHash(in, vertices) ^ shape->declaration);
+    mesh.mesh = MakeSegmentMesh(in, indices, contents);
     native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride + indices.size() * 4);
   }
   if (!mesh.mesh) {

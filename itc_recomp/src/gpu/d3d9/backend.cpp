@@ -42,6 +42,11 @@ ITC_FLAG_BOOL(d3d9_share_textures, true, "ITC",
               "texture");
 ITC_FLAG_INT32(d3d9_unused_textures_mb, 96, "ITC",
                "On D3D9, how much of the shared textures nothing uses now is kept, in MB");
+ITC_FLAG_BOOL(d3d9_share_meshes, true, "ITC",
+              "On D3D9, car meshes with the same contents (known with --asset_cache) share their "
+              "buffers");
+ITC_FLAG_INT32(d3d9_unused_meshes_mb, 32, "ITC",
+               "On D3D9, how much of the shared meshes nothing uses now is kept, in MB");
 
 namespace gpu::d3d9 {
 
@@ -990,6 +995,7 @@ uint32_t Backend::BeginFrame() {
   {
     native::ScopedCost cost(native::g_frame_costs.destroy_ns);
     DropUnusedTextures();
+    DropUnusedBuffers();
   }
   EnterScene();
   return frame_index_;
@@ -1823,6 +1829,18 @@ void Backend::WriteLevel(ImageObject& o, uint32_t level, uint32_t layer, const u
 // Buffers: our memory always; a GPU buffer's D3D9 buffers made at first use.
 
 Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
+  const bool share = desc.contents && !desc.host_visible && ITC_FLAG(d3d9_share_meshes);
+  if (share) {
+    if (auto held = shared_buffers_.find(KeyOf(desc)); held != shared_buffers_.end()) {
+      BufferObject* b = held->second;
+      if (b->users++ == 0) {
+        unused_buffers_.remove(b);
+        unused_buffer_bytes_ -= desc.size;
+      }
+      native::g_frame_costs.shared_buffers++;
+      return reinterpret_cast<Buffer*>(b);
+    }
+  }
   auto object = std::make_unique<BufferObject>();
   object->desc = desc;
   object->memory.reset(new (std::nothrow) uint8_t[std::max<uint64_t>(desc.size, 1)]);
@@ -1832,6 +1850,10 @@ Buffer* Backend::CreateBuffer(const BufferDesc& desc) {
   memory_.buffers++;
   memory_.buffer_bytes += desc.size;
   memory_.host_visible_bytes += desc.host_visible ? desc.size : 0;
+  if (share) {
+    object->users = 1;
+    shared_buffers_[KeyOf(desc)] = object.get();
+  }
   return reinterpret_cast<Buffer*>(object.release());
 }
 
@@ -1840,6 +1862,32 @@ void Backend::DestroyBuffer(Buffer* buffer) {
     return;
   }
   BufferObject* b = &Object(buffer);
+  if (b->users) {
+    if (--b->users) {
+      return;
+    }
+    if (b->filled) {
+      unused_buffers_.push_back(b);
+      unused_buffer_bytes_ += b->desc.size;
+      return;
+    }
+    shared_buffers_.erase(KeyOf(b->desc));
+  }
+  DeleteBuffer(b);
+}
+
+void Backend::DropUnusedBuffers() {
+  const uint64_t most = uint64_t(std::max(ITC_FLAG(d3d9_unused_meshes_mb), 0)) << 20;
+  for (uint32_t dropped = 0; dropped < 2 && unused_buffer_bytes_ > most; dropped++) {
+    BufferObject* b = unused_buffers_.front();
+    unused_buffers_.pop_front();
+    unused_buffer_bytes_ -= b->desc.size;
+    shared_buffers_.erase(KeyOf(b->desc));
+    DeleteBuffer(b);
+  }
+}
+
+void Backend::DeleteBuffer(BufferObject* b) {
   if (b == vertex_buffer_) {
     vertex_buffer_ = nullptr;
   }
@@ -2039,6 +2087,8 @@ void Backend::UploadBuffer(Buffer* staging, Buffer* buffer, const BufferUpload& 
   if (region.dest_offset + region.size > to.desc.size) {
     return;
   }
+  // (An index buffer's size is rounded up to whole words.)
+  to.filled = to.filled || (region.dest_offset == 0 && region.size + 3 >= to.desc.size);
   // A vertex buffer filled whole: straight into its D3D9 buffer, not into our
   // copy first.
   if (to.desc.usage == (kBufferVertex | kBufferCopyDest) && !to.vertices && !KeepsOwnCopy(to) &&

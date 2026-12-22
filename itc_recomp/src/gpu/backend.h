@@ -106,6 +106,12 @@ class Backend {
   virtual void Use(Image* image, Usage usage) = 0;
   // A buffer (null if it can't be made), destroyed at once.
   virtual Buffer* CreateBuffer(const BufferDesc& desc) = 0;
+  // Whether a buffer just made holds what BufferDesc::contents names already:
+  // nothing is to be uploaded into it then.
+  virtual bool HasContents(const Buffer* buffer) const {
+    (void)buffer;
+    return false;
+  }
   virtual void DestroyBuffer(Buffer* buffer) = 0;
   // A host-visible buffer's memory (null for the GPU's own).
   virtual uint8_t* Mapped(Buffer* buffer) = 0;

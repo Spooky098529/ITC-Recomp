@@ -257,6 +257,7 @@ See `docs/performance.md`.
 | `--native_renderer_disk_cache` | true | Keep compiled pipelines in `cache/` next to the executable |
 | `--asset_cache` | false | Load assets from `cache/assets/` when it's made ([asset-cache.md](asset-cache.md)) |
 | `--throttle_streaming` | false | Direct3D 9: spread what loads in a race over several frames ([d3d9-backend.md](d3d9-backend.md)) |
+| `--asset_cache_meshes_mb` | 32 | How much of the cars' converted meshes read last stays in memory |
 | `--build_asset_cache` | false | Make that cache with no window, and exit |
 | `--swapchain_images=<n>` | 0 (2 with vsync, else 4) | Swapchain images to ask Vulkan for |
 | `--d3d11_feature_level`, `--d3d11_warp`, `--d3d11_as_windows_7` | | Force D3D11's lower paths: `docs/d3d11-backend.md` |
