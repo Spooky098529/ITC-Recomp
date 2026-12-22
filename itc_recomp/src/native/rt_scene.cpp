@@ -689,7 +689,8 @@ void RtScene::AddLamps() {
   if (!ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_lamp_shadows)) {
     return;
   }
-  const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f;
+  const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f *
+                           ParkingAreaFileLamps();
   std::vector<std::pair<float, const Lamp*>> near;
   for (CarPlace& car : car_places_) {
     near.clear();
@@ -776,7 +777,8 @@ void RtScene::AddCourseLamps() {
   constexpr float kHalf = kLampSquare * kLampSquares / 2;
   const float corner[2] = {(std::floor(eye[0] / kLampSquare)) * kLampSquare - kHalf,
                            (std::floor(eye[2] / kLampSquare)) * kLampSquare - kHalf};
-  const float brightness = kCourseLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f;
+  const float brightness = kCourseLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f *
+                           ParkingAreaFileLamps();
   corner_[0] = corner[0];
   corner_[1] = corner[1];
   const uint32_t first = uint32_t(lights_.size() / 4);
@@ -1321,6 +1323,9 @@ void RtScene::Make(uint32_t id, Mesh& mesh, const MeshBuffers& b) {
   }
   mesh.wanted = false;
   FindSigns(id, mesh);
+  if (parking_area_) {
+    AddParkingAreaLamps(id, mesh);
+  }
   std::vector<gpu::TraceTriangles> lists[2];
   for (const auto& [range, material] : mesh.ranges) {
     gpu::TraceTriangles t;

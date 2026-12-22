@@ -13,10 +13,13 @@
 #include "draws/draws.h"
 #include "guest.h"
 #include "schema/car_draw.h"
+#include "schema/career.h"
 #include "schema/car_scene_draw.h"
 #include "schema/load_poll.h"
+#include "schema/save_screen.h"
 #include "schema/scene_models.h"
 #include "schema/second_set.h"
+#include "schema/vehicle_accessors.h"
 
 namespace car_scene_draw {
 
@@ -51,7 +54,13 @@ void HandOverCarLights(uint32_t count, const std::function<uint32_t(uint32_t)>& 
   if (!draws::WantCarLights()) {
     return;
   }
-  draws::BeginCarLights(cameras::RenderTarget(0));
+  // The type 5 mode is the parking area's (docs/functions/type5-mode.md).
+  uint32_t parking_area = 0;
+  if (schema::SaveScreenGlobals::mode_type() == 5) {
+    // The save's location: 14 to 19.
+    parking_area = schema::CareerSave(schema::VehicleAccessorsGlobals::save_data()).location() - 13;
+  }
+  draws::BeginCarLights(cameras::RenderTarget(0), parking_area);
   const schema::CarScene scene = G::scene();
   auto floats = [](uint32_t address, float to[3]) {
     for (uint32_t i = 0; i < 3; i++) {

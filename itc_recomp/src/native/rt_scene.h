@@ -43,6 +43,7 @@ class RtScene {
   // The packet the next blocks are of, before them.
   void BeginPacket(const draws::Packet& packet) {
     race_ = packet.has_car_lights;
+    parking_area_ = packet.parking_area;
     mirror_picture_ = packet.mirror_picture;
   }
   // A kept mesh made: left out for good if a position isn't finite.
@@ -62,6 +63,9 @@ class RtScene {
   // A course draw made in another view that size: the rear-view camera's block kept.
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
   // The main view's size, as it's drawn: the next frame's denoiser's.
+  // The game's MSAA (a surface's) of the 3D view, which tells its target from the
+  // others as wide: a race's 2x, a parking area's 4x.
+  uint32_t MainViewMsaa() const { return parking_area_ ? 2 : 1; }
   void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
   // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
   // down). Upscaling() after it: the view is moved so, and `run` has what the upscaler asks.
@@ -222,6 +226,10 @@ class RtScene {
   };
   std::unordered_map<uint32_t, Kept> kept_;
   void FindSigns(uint32_t id, Mesh& mesh);
+  // A parking area's own lights (rt_parking_areas.cpp): its lamps the light files
+  // don't have, and times how much those it has shine (1 elsewhere).
+  void AddParkingAreaLamps(uint32_t id, const Mesh& mesh);
+  float ParkingAreaFileLamps() const;
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
   float corner_[2] = {};  // the grid's
   uint32_t signs_lit_ = 0, walls_lit_ = 0;
@@ -273,6 +281,7 @@ class RtScene {
   std::vector<const Instance*> placed_parts_;  // instances_' from the cars' first on
   uint32_t parts_unknown_ = 0;  // with no place in the last frame
   bool race_ = false;           // the packet's cars' lights are known
+  uint32_t parking_area_ = 0;   // the packet's
   uint32_t car_lights_ = 0;     // the frame's, in lights_
   int beam_picture_ = -1;       // the course's lights' mask, in textures_
   uint32_t cars_first_ = 0;  // the cars' own slots in lights_

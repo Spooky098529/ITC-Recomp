@@ -568,6 +568,29 @@ Checked in stills of the attract race at 1280x720 and 2560x1440 (no validation l
 see-through things (smoke, light trails), which may leave trails. Not looked at: the other qualities,
 the garage and menus.
 
+## Step 18: the parking areas
+
+The career's parking areas are ray traced as a race is. The game says which one it's in
+(its mode 5 and the save's location, `car_scene_draw/car_lights.cpp`), handed over in the
+packet (`draws::Packet::parking_area`, 1 to 6). Their 3D view is the target 1280 wide the
+game gives 4x MSAA, not a race's 2x (`RtScene::MainViewMsaa`; the surface's own value, so
+`--msaa` doesn't matter to it). The garage and the menus aren't ray traced.
+
+**Their lights** are all in `src/native/rt_parking_areas.cpp`, an entry an area:
+
+- **Tatsumi, Yoyogi:** the light files' lamps, as on the course.
+- **Shibaura:** the same, at half: they're tunnel lamps, low and a few meters apart.
+- **Shiodome, Kyobashi** (one garage) **and Shibuya:** their light files have none, so without
+  this they're drawn with the baked light. A lamp goes under each lit ceiling panel of the
+  scenery (white vertices, flat, facing down, 0.2 to 3 m2: 20 in Shiodome, 6 in Shibuya),
+  and more are listed where the scenery has none lit: Shiodome's elevator hall (3) and over
+  Shibuya's rows of cars (14). The listed places and all brightnesses are by eye.
+
+Seen in stills of all six (`--parking_area`, `testing.md`) from the menu's first camera,
+at 1280x720 without MSAA: Shiodome, Kyobashi and Shibuya held 30 fps, Yoyogi 18, Tatsumi 12,
+Shibaura 11. Not looked at: the other pages' cameras, and the opponents' own lights (none
+were on).
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -655,6 +678,7 @@ Each step ends with a build, an attract race and a commit.
 | O (built) | The road's reflections | the user likes how they look |
 | P (built) | Bounced light, the ray counts as settings | the user likes how it looks |
 | Q (built) | The denoiser (A-SVGF) for the sky's and the bounced light | the user likes how it looks in motion |
+| W (built) | The parking areas | all six look right in stills |
 | V (built) | Upscaling: FSR 3.1 | the user likes how it looks in motion |
 | U (built) | The cars reflect the far scenery and the sky (a setting, off) | built |
 | T (built) | The bounced light's resolution, a limit on the lamps checked | built |

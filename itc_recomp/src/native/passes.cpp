@@ -1823,7 +1823,9 @@ void Passes::DrawSceneList(uint32_t list) {
   pass.depth = depth != nullptr;
   pass.samples = color ? color->samples : depth->samples;
   // (Its color float, or 8-bit with --hdr=false.)
-  pass.main_view = color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1;
+  const RtScene* rt_scene = s.scene->rt_scene();
+  pass.main_view = color && color->surface.pitch == kMainViewPitch &&
+                   color->surface.msaa == (rt_scene ? rt_scene->MainViewMsaa() : 1);
   if (!s.scene->Wants(list, pass)) {
     return;
   }
@@ -1869,7 +1871,7 @@ void Passes::DrawSceneList(uint32_t list) {
   const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]) - half_pixel;
   const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]) - half_pixel;
   // The upscaler's shift of the 3D view, a part of a pixel.
-  const RtScene* rays = s.view_scale > 0.0f && pass.main_view ? s.scene->rt_scene() : nullptr;
+  const RtScene* rays = s.view_scale > 0.0f && pass.main_view && color->view ? rt_scene : nullptr;
   const bool shifted = rays && rays->Upscaling();
   s.backend->SetViewport({(float(vi.offset[0]) + shift_x) * scale + (shifted ? s.jitter[0] : 0.0f),
                           (float(vi.offset[1]) + shift_y) * scale + (shifted ? s.jitter[1] : 0.0f), float(vi.extent[0]) * scale,
