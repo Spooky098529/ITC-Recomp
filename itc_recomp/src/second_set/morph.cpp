@@ -6,6 +6,7 @@
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "camera_modes/steps.h"
+#include "debug/tick_parts.h"
 #include "guest.h"
 #include "native/buffers.h"
 #include "schema/models.h"
@@ -213,6 +214,7 @@ Flush MorphSetUp(uint32_t model, uint32_t morph, uint32_t shape,
 }
 
 std::optional<BlendResult> MorphBlend(uint32_t morph, uint32_t stack) {
+  const debug::tick_parts::Scope part("reshaping the wheels");
   ITC_NATIVE_RUNNING("sub_8258BD28 Morph::Blend");
   const schema::Morph m(morph);
   const uint32_t kind = m.kind();

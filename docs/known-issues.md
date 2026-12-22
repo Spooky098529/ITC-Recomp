@@ -96,6 +96,18 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   ([d3d9-backend.md](d3d9-backend.md), "Hitches while the course loads").
   Not measured either: the loader thread's unpacking taking CPU time from
   the frame, and D3D11's submit thread and driver.
+- **Long game updates while things stream in.** On the XP test PC (2026-12-22, one
+  104 s drive) 104 of the main thread's updates ran long, up to 30 ms after the
+  race's start against a usual 13-16. `--log_slow_frames`' parts, with what's
+  inside them timed here under Wine:
+  - A new car's first draw (`CarScene::Draw` 10 ms, usually 1.5). Of what was
+    split up here, reshaping the wheels (`second_set/morph.cpp`, `Blend6` and
+    `Blend7`: 20 blends a car) is the largest part: PPC-shaped code that loads
+    each word through guest addresses and switches flush-to-zero per vertex.
+  - `Scenery::Draw` (7-15 ms, usually 2.5; the largest excess in 41 of them):
+    every kept scenery draw is dropped when any model is built or released
+    (`PatchKept`), so 30-65 shapes are made again in one update.
+  Their shares on the XP PC are inferred, not measured yet.
 - **To look at: painting a car's decals is slow code.** Each car's decals are
   painted into a 1024x1024 sheet on the CPU (`src/car_models/decals.cpp`,
   `raster.cpp`), written step for step as the original's PPC code: every pixel

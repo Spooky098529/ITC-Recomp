@@ -1512,6 +1512,7 @@ const ProgramInfo* MaterialProgram(PartMaterialMesh& mm, const scenery_lists::Pa
   if (mm.program_state == 0 || mm.ps_object != ps_object || mm.vs_object != vs_object ||
       std::memcmp(mm.ps_words, ps_words, sizeof(ps_words)) != 0 ||
       std::memcmp(mm.vs_words, vs_words, sizeof(vs_words)) != 0) {
+    const debug::tick_parts::Scope part("new car materials' shaders");
     mm.ps_object = ps_object;
     mm.vs_object = vs_object;
     std::memcpy(mm.ps_words, ps_words, sizeof(ps_words));

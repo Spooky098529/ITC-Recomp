@@ -18,6 +18,7 @@
 #include "base/flags.h"
 #include "base/int_hash.h"
 #include "base/log.h"
+#include "debug/tick_parts.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
 #include "car_physics/car_physics.h"
@@ -1727,6 +1728,7 @@ KeptShape* PatchKept(uint64_t key, uint32_t model, const scenery_batches::Shape*
   // attract races measured.
   if (const uint32_t generation = scenery_batches::Generation();
       generation != g_kept_generation) [[unlikely]] {
+    const debug::tick_parts::Scope part("kept scenery draws dropped");
     g_kept_stats.dropped += g_kept.size();
     g_kept.clear();
     g_kept_generation = generation;
@@ -1933,6 +1935,10 @@ std::optional<SceneryDraw> SceneryDrawShape(const DrawCalls& calls,
     KeptShape* kept = keeping && !checking ? PatchKept(key, model, joined, c76_from) : nullptr;
     bool all = true;
     if (!kept) {
+      std::optional<debug::tick_parts::Scope> part;
+      if (keeping) {
+        part.emplace("scenery draws made again");
+      }
       CopyLookup lookup;
       std::vector<KeptMaterial> materials[2];
       KeptCapture captures[2];
@@ -3211,6 +3217,7 @@ const PartDraws* PartDrawsWith(const DrawCalls& calls, uint32_t frame, uint32_t 
   // (Never cleared under a caller whose guest call got here.)
   if (const uint32_t serial = models::LoadSerial();
       serial != g_kept_parts_serial && g_kept_parts_users == 1) [[unlikely]] {
+    const debug::tick_parts::Scope part("kept car draws dropped");
     g_kept_parts.clear();
     g_kept_parts_serial = serial;
   }
@@ -3218,6 +3225,7 @@ const PartDraws* PartDrawsWith(const DrawCalls& calls, uint32_t frame, uint32_t 
   if (k.draws.serial == 0 || !ITC_FLAG(car_kept_draws) || !words.Same(k.head, k.part) ||
       words.float4_values() != k.float4_values) [[unlikely]] {
     g_kept_part_stats.made++;
+    const debug::tick_parts::Scope part("car draws made again");
     if (!MakePart(model, shape, words, k)) {
       k.draws.serial = 0;
       return nullptr;

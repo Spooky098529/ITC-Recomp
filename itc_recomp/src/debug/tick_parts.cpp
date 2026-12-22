@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cstring>
 #include <format>
 #include <map>
 #include <string>
@@ -23,7 +24,11 @@ using Clock = std::chrono::steady_clock;
 struct Key {
   const char* name = nullptr;
   uint32_t function = 0, message = 0xFFFFFFFFu;
-  auto operator<=>(const Key&) const = default;
+  bool operator<(const Key& k) const {
+    // (Equal names can have different addresses in different files.)
+    const int names = std::strcmp(name ? name : "", k.name ? k.name : "");
+    return names ? names < 0 : std::tie(function, message) < std::tie(k.function, k.message);
+  }
 };
 struct Part {
   double ms = 0;     // this pass
