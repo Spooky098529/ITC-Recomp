@@ -5,8 +5,9 @@ The physics' unit tests (`itc_recomp/unit_tests/`, the executable
 collision directly, without the game, on cars made from scratch. Most cases
 compare [delta-time.md](delta-time.md)'s forms (the same game time split
 into shorter or uneven steps, each in a `DeltaStepScope`) with the original
-fixed 1/60 s step, within stated tolerances. There are 391 tests, and they
-run in about a second: no window, no game data, no other threads, no race.
+fixed 1/60 s step, within stated tolerances. There are 395 tests, and they
+run in about 8 seconds, most of it one test
+(`collision_long_steps_passed_through`): no window, no game data, no other threads, no race.
 `itc_recomp/tools/unit_tests.sh` builds them in a folder of their own and
 writes clang source-based coverage reports. No CI workflow runs them; they
 run locally.
@@ -252,15 +253,18 @@ The groups, by file (test counts as of this writing):
   ABS), from rest with each gearbox, turbo, nitrous, reverse, dropped,
   tipped, at rest.
 - **Long steps** (`test_long_steps.cpp` 6, `long_steps_*` in
-  `test_input_whole_car.cpp` 14): steps over 1/60 s, as under 60 fps
-  (`LongSchedules`: 17 ms to 1/30 s; to 1/15 s where a case says so): one step a
-  frame, the rev limiter's duty, the engine shake, the tip correction, whole
+  `test_input_whole_car.cpp` 14): steps over 1/60 s, as in late frames
+  (`LongSchedules`: 17 ms to 1/30 s; to 1/15 s where a case says so): the number
+  of steps a frame, the rev limiter's duty, the engine shake, the tip correction, whole
   cars against the original, and the ride's stability.
 - **Collision** (`test_collision_world.cpp` 20, `_pairs_window.cpp` 6,
-  `_narrow.cpp` 5, `_track.cpp` 7, `_wall_query.cpp` 13): world updates
+  `_narrow.cpp` 5, `_track.cpp` 7, `_wall_query.cpp` 14,
+  `_long_steps.cpp` 3): world updates
   against planes (resting, walls, scraping), the pair clock, crashes and the
   narrow phase's paths, push-out shares, the pairs' once-per-1/30 s window,
-  the track's kept contacts, the wall query's allowances.
+  the track's kept contacts, the wall query's allowances; and by the frame's
+  length, stepped as the game steps it: scrapes, crashes at angles, how often
+  cars go through each other, posts and wall ends.
 - **The interior accessory's swing** (`test_accessory_swing.cpp` 3):
   `SwingStep` at a whole tick against a transcription of the originals
   (`sub_820F0120`, `sub_820EFD70`), and shorter or uneven steps against

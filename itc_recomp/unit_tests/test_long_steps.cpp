@@ -1,6 +1,7 @@
 // Steps longer than the original's 1/60 s: with --delta_time a frame takes
-// one step of its own delta (frame_pacing::SimStep_Count), so under 60 fps
-// StepScale() is above 1 (to 2 at 30 fps, 4 at the delta's cap of 1/15 s).
+// one step to 19.2 ms and two past it (frame_pacing::SimStep_Count), so
+// StepScale() is above 1 in slightly late frames (to 1.15) and after hitches
+// (to 2). The cases go to 4 (one step of the delta's cap, 1/15 s).
 // What the original does once a 1/60 s step then has to happen a step's
 // share of times in one step. Each case holds a rate over seconds of game
 // time against the fixed step's. Whole cars at these steps:
@@ -35,11 +36,14 @@ void SetStepFields(Car& car, double dt) {
   car.h->substep_dt = float(dt / double(car.h->substep_count));
 }
 
-// One step a frame, whatever its delta; none for a banked one.
-TEST(long_steps_one_step_a_frame) {
+// One step to 15% over 1/60 s, two past it, none for a banked delta.
+TEST(long_steps_count) {
   CHECK_EQ(frame_pacing::SimStep_Count(0.0), 0, "a banked delta: no step");
-  for (double dt : {1.0 / 1000, 1.0 / 144, 1.0 / 60, 0.01672, 0.017, 1.0 / 50, 1.0 / 30, 1.0 / 15}) {
+  for (double dt : {1.0 / 1000, 1.0 / 144, 1.0 / 60, 0.01672, 0.018, 0.019}) {
     CHECK_EQ(frame_pacing::SimStep_Count(dt), 1, std::format("one step for {:.5f} s", dt));
+  }
+  for (double dt : {0.0195, 1.0 / 50, 0.025, 1.0 / 30, 0.05, 1.0 / 15}) {
+    CHECK_EQ(frame_pacing::SimStep_Count(dt), 2, std::format("two steps for {:.5f} s", dt));
   }
 }
 

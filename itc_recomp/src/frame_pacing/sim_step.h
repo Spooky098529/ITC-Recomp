@@ -23,10 +23,16 @@
 
 namespace frame_pacing {
 
-// The number of steps a pass of `delta` seconds takes: one of the whole delta
-// (at most 1/15 s, time_step.h), or none for a delta of 0 (banked).
+// The number of equal steps a pass of `delta` seconds takes: one up to 15%
+// over the original's 1/60 s (19.2 ms), so a frame slightly late doesn't cost
+// two; else two, however long it is (the delta is at most 1/15 s,
+// time_step.h), so slow frames don't pile steps up; none for a delta of 0
+// (banked).
 inline int SimStep_Count(double delta) {
-  return delta > 0.0 ? 1 : 0;
+  if (delta <= 0.0) {
+    return 0;
+  }
+  return delta * 60.0 <= 1.15 ? 1 : 2;
 }
 
 // A logic pass starts (GameMessages_SetRenderOnlyPass): the notes cleared,

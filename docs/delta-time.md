@@ -83,11 +83,17 @@ does. This was kept on purpose.
 
 ## What steps on every pass
 
-A pass takes one step of its whole delta, or none for a banked delta of 0
-(`frame_pacing::SimStep_Count`). Until 2026-12-22 a delta over 1/60 s was split
-into steps of at most 1/60 s, so a frame slightly over 16.67 ms ran the
-simulation twice (most render-only passes at a 60 fps cap) and a late one up to
-four times. The step does three things:
+A pass takes one step of its whole delta up to 19.2 ms (15% over the
+original's 1/60 s), two equal steps past that, however late the frame, and none
+for a banked delta of 0 (`frame_pacing::SimStep_Count`). Until 2026-12-22 a
+delta over 1/60 s was split into steps of at most 1/60 s, so a frame slightly
+over 16.67 ms ran the simulation twice (most render-only passes at a 60 fps cap)
+and a late one up to four times. Always one step was tried and dropped the same
+day: cars went through each other more often (at a closing speed of 30 m/s, 15
+of 320 test crashes at 25 ms frames and 25 at 66.7 ms, against 3 and 0 split).
+With two at most, only 50 ms frames are worse than the old split: their 25 ms
+steps leave 50 ms between the pairs' solves
+(`collision_long_steps_passed_through`). Each step does three things:
 
 1. Every racer runs `vehicle::VehicleSimStep(dt)`, one iteration of
    `Vehicle::Tick`'s loop: `ApplyInput`, the edge flags, the physics step
@@ -145,14 +151,14 @@ placement step of a streamed traffic car or a newly given opponent vehicle
 
 ## The physics' conversions
 
-Under 60 fps a step is longer than the original's 1/60 s: 1/30 s at most in
-steady play (the simulation's clock follows the ticks), 1/15 s after a hitch.
+A step can be longer than the original's 1/60 s: up to 19.2 ms in slightly late
+frames, and up to 1/30 s after a hitch (two steps of the delta's cap, 1/15 s).
 `StepScale()` is then above 1 and most conversions hold as they are. Three do a
 step's several 1/60 s at once: the rev limiter (the throttle's share of the
 step, and the time past a cycle's end off the next cut), the engine shake (runs
 as often as whole 1/60 s are owed) and the tip correction (the torque's 1/60 s
 share). The unit tests named `long_steps_*` and `*_long_step*` hold them, whole
-cars, walls and crashes to the original at these steps.
+cars, walls and crashes to the original at these steps, most to 1/15 s.
 
 Inside a `DeltaStepScope` (`car_physics::DeltaStep()` true), each value the
 original changed by a fixed amount per 1/60 s step scales with the step.

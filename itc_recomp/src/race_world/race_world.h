@@ -562,7 +562,7 @@ void Stream(uint32_t manager, uint32_t sp, bool heap, const MakeCalls& make);
 // machine's handler call doesn't read it).
 //
 // With --delta_time (docs/archived_docs/delta-time.md, step 2) the last three are replaced
-// by the status snapshot, SimSteps with GetTimeDelta() in one step
+// by the status snapshot, SimSteps with GetTimeDelta() in n steps
 // (frame_pacing::SimStep_Count), VehicleStatus::Update and TrackCollision's
 // contact flags, and the world noted for the render-only passes' steps.
 void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make);

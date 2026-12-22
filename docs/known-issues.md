@@ -113,7 +113,8 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      more in 28 updates, 11 at most.
   5. **The race simulation's own long updates**: 3 ms or more over usual in 26,
      14 ms at most, also with nothing loading. Frames slightly over 1/60 s ran the
-     simulation twice; one step a frame since 2026-12-22, not measured there yet.
+     simulation twice; since 2026-12-22 one step to 19.2 ms and two at most past
+     it, not measured there yet.
   6. **`CarScene::Update`** (`sub_820C9608`): next to nothing usually, 3-9.5 ms in
      9 updates. Probably cars being set up or torn down; not looked into.
   7. **The rest of a new car's first draw**: `CarScene::Draw` 4.5 ms against
@@ -191,8 +192,8 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
      to 14 ms in some updates, usually 3.6, and the simulation's step in
      render-only passes 5-9 ms, usually 3. A pass over 1/60 s was split into
      steps of at most that, so a frame of 16.72 ms ran the simulation twice and
-     a late one up to four times. Now each pass takes one step
-     ([delta-time.md](delta-time.md)). Counted here in attract races capped at
+     a late one up to four times. Now a pass takes one step to 19.2 ms and two
+     past it, however late ([delta-time.md](delta-time.md)). Counted here in attract races capped at
      60 fps: 30 steps in 30 render-only passes, 54-57 before. Replays recorded
      before can drift from their race where frames were over 1/60 s: their
      steps are worked out from each entry's delta.

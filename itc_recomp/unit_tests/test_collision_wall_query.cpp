@@ -15,6 +15,8 @@
 
 #include "unit_tests/fixtures_collision.h"
 
+#include "frame_pacing/sim_step.h"
+
 namespace unit_tests {
 namespace {
 
@@ -384,6 +386,55 @@ TEST(collision_wall_query_segments) {
   CHECK_EQ(tc::SegmentsIntersect2D(0, -1, 0, 1, 1, 0, 2, 0, &ox, &oz), 0u, "apart");
   CHECK_EQ(tc::SegmentsIntersect2D(0, -1, 0, 1, 2, -1, 2, 1, &ox, &oz), 0u, "apart, parallel");
   CHECK_EQ(tc::SegmentsIntersect2D(0, -1, 0, 1, 3, 3, 1, 1, &ox, &oz), 0u, "apart, the line beyond");
+}
+
+// Posts and wall ends driven into at frames of each length, stepped as the
+// game steps them (SimStep_Count), from 20 starting distances (where in a step
+// the wall is met): never missed more often than by the original's update once
+// a tick, which itself misses a post at 80 m/s with the car turned.
+TEST(collision_wall_query_ends_by_frame_time) {
+  WorldPlanes planes;
+  Car car;
+  Found found;
+  const Wall walls[] = {{kWallX, -0.3f, 0.3f}, {kWallX, 0.65f, 5.0f}, {kWallX, 0.2f, kWallX + 1.3f, 3.0f}};
+  constexpr int kStarts = 20;
+  for (const Wall& wall : walls) {
+    for (float heading : {0.0f, 0.3f, 1.0f}) {
+      for (float speed : {10.0f, 50.0f, 80.0f}) {
+        auto missed = [&](double frame) {
+          int count = 0;
+          for (int i = 0; i < kStarts; i++) {
+            const float gap = 2.4f + speed * float(i) / float(kStarts) / 15.0f;
+            WorldScenario s = WallScenario(car, planes, found, 0.0f, 0.0f, speed, wall);
+            s.setup = [&] {
+              car = MakeCar({}, 0);
+              SetCarBox(car);
+              PlaceBox(car, kWallX - gap, 2.0f, 0.0f, heading, speed, 0.0f, 0.0f);
+              found = {};
+            };
+            const double span = (double(gap) + 8.0) / speed;
+            if (frame == 0.0) {
+              s.ticks = int(std::ceil(span * 30));
+              RunWorldOld(s);
+            } else {
+              s.ticks = int(std::ceil(span / frame));
+              const int n = frame_pacing::SimStep_Count(frame);
+              RunWorldDelta(s, Split{"", std::vector<double>(size_t(n), frame / n)});
+            }
+            count += found.corner_updates + found.edge_updates == 0;
+          }
+          return count;
+        };
+        const int old = missed(0.0);
+        for (double frame : {1.0 / 60, 0.019, 0.025, 1.0 / 30, 0.05, 1.0 / 15}) {
+          const int now = missed(frame);
+          CHECK(now <= old, std::format("the wall from ({}, {}), heading {}, {} m/s, {:.1f} ms frames: missed {} "
+                                        "of {}, the original {}",
+                                        wall.ax, wall.az, heading, speed, frame * 1000, now, kStarts, old));
+        }
+      }
+    }
+  }
 }
 
 }  // namespace

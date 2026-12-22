@@ -439,7 +439,7 @@ TEST(input_whole_at_rest_30_ticks) {
   AtRest(30);
 }
 
-// --- Steps longer than 1/60 s (one step a frame, under 60 fps) ---
+// --- Steps longer than 1/60 s (slightly late frames, and hitches) ---
 
 TEST(long_steps_full_lock_pad_30_ticks) {
   const LongSteps on;

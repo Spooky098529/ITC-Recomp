@@ -50,7 +50,7 @@ collision world) and the parts of `src/vehicle/vehicle.cpp` that drive it.
 
 | Function | What assumes the step | Status |
 |---|---|---|
-| `sub_820C3020` Vehicle::Tick | 2 steps of 1/60 a tick | Replaced, with the flag on, by `VehicleSimStep`: one step of the pass's delta (`SimStep_Count`) |
+| `sub_820C3020` Vehicle::Tick | 2 steps of 1/60 a tick | Replaced, with the flag on, by `VehicleSimStep`: the pass's delta in one step to 19.2 ms, two past it (`SimStep_Count`) |
 | `sub_820C3020` Vehicle::Tick | Edge flags 0x1, 0x2, 0x10000 cleared after the first step | scaled: latched by input record until a step applies them (`VehicleLatchInputEdges`) |
 | `sub_820BFD30` Vehicle::ApplyInput | dt 1/60 for steering, ramps, handbrake (dt × 4) | dt: passed the step's dt |
 | `sub_820AFAE8` Vehicle::BeginStep | Stores `dt`, `inverse_dt` | dt. Pinned back to 1/60 and 60 after each delta step (the AI reads `inverse_dt`) |

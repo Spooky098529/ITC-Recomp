@@ -199,12 +199,12 @@ inline std::vector<Schedule> WholeSchedules(int ticks) {
   };
 }
 
-// Steps longer than the original's 1/60 s, as frames under 60 fps give (one
-// step a frame: frame_pacing::SimStep_Count): the usual ones to 1/30 s.
-// Below 30 fps the simulation's clock gives 1/30 s a frame.
+// Steps longer than the original's 1/60 s (frame_pacing::SimStep_Count: to
+// 19.2 ms in slightly late frames, to 1/30 s after a hitch).
 inline std::vector<Schedule> LongSchedules(int ticks) {
   return {
       DeltaSchedule(ticks, 0.017, "17ms"),
+      DeltaSchedule(ticks, 0.019, "19ms"),
       DeltaSchedule(ticks, 1.0 / 50.0, "1/50"),
       DeltaSchedule(ticks, 1.0 / 40.0, "1/40"),
       DeltaSchedule(ticks, 1.0 / 30.0, "1/30"),
