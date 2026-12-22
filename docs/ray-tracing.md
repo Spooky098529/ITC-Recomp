@@ -397,12 +397,16 @@ What's level and lit, the road mostly, reflects as rough, dry asphalt (`road_ref
 
 - **Lamps and the cars' lights:** no ray can hit them, so it's worked out from their places
   (`road_lobe`, GGX, roughness `kRoadRough`), a shadow ray each. From low down it stretches toward the eye.
-- **Signs, buildings, cars, the sky:** 6 rays fanned out upright, for a blur without noise, more
-  at shallow angles, none past 200 m. What they hit is lit by the lamps and signs at the
-  middle ray's hit only, for all six.
-- **How strong:** `kRoadReflections` (0.4) of that, by eye. At 1 the road looked wet (the user: "a bit too reflective").
+- **Signs, buildings, cars, the sky:** 12 rays spread every way as that roughness spreads them
+  (0.45), so what's reflected is a soft patch of color, not an image, with no noise; more at
+  shallow angles, none past 200 m. What they hit is lit by the lamps and signs at the first
+  ray's hit only, for all of them.
+- **Broken up by the road's picture:** times the square of how much brighter it is there than
+  around (its mip 5), so the stones catch the light and the gaps don't.
+- **How strong:** `kRoadReflections` (0.2) of that, by eye. A first version (roughness 0.25, 6 rays
+  fanned upright, not broken up) looked wet to the user at 1 and still too reflective at 0.4.
 - **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: the tunnels, motion.
-- **Speed:** at 1280x720, 15 to 19 fps in the chase view.
+- **Speed:** at 1280x720, 15 to 19 fps in the chase view with the first version.
 
 ## Later steps
 

@@ -56,7 +56,7 @@ const float kNearCar = 14.0;  // soft shadows this near one
 
 // What rough asphalt gives back of a light toward the eye, beside what it scatters
 // (GGX): from low down it stretches toward the eye.
-const float kRoadRough = 0.25;
+const float kRoadRough = 0.45;
 float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
   float nl = dot(normal, to_light), nv = max(dot(normal, to_eye), 0.02);
   if (nl <= 0.0) return 0.0;
@@ -67,9 +67,9 @@ float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
   return a2 / (d * d) * hidden * fresnel * nl;
 }
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
-// the rest (signs, buildings, cars, the sky) by a fan of rays, as wide as it blurs.
-const int kRoadRays = 6;
-const float kRoadFan = 0.16, kRoadFar = 200.0;
+// the rest (signs, buildings, cars, the sky) by rays spread as its roughness spreads them.
+const int kRoadRays = 12;
+const float kRoadFar = 200.0;
 vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
@@ -93,18 +93,19 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
   float strength = (0.02 + 0.35 * pow(1.0 - max(dot(normal, to_eye), 0.0), 5.0)) *
                    (1.0 - smoothstep(0.6 * kRoadFar, kRoadFar, eye_distance));
   if (strength < 1.0 / 255.0) return light;
-  // The fan is upright, in the plane the eye looks along.
   vec3 along = normalize(to_eye - normal * dot(to_eye, normal) + vec3(1e-5, 0.0, 0.0));
+  vec3 across = cross(normal, along);
   vec3 seen = vec3(0.0), on_hits = vec3(0.0);
   float hits = 0.0;
   for (int k = 0; k < kRoadRays; k++) {
-    // From the middle one out; the light on what it hits stands for the others'.
-    float turn = float((k + 1) / 2) * ((k & 1) != 0 ? 1.0 : -1.0) * kRoadFan / float(kRoadRays);
-    vec3 tilted = normalize(normal + along * turn);
+    // The little faces' tilts, GGX's without its farthest fifth, from none out; the light
+    // on what the first hits stands for the others'.
+    float u = 0.8 * float(k) / float(kRoadRays), turn = float(k) * 2.39996323;
+    vec3 tilted = normalize(normal + kRoadRough * sqrt(u / (1.0 - u)) * (cos(turn) * along + sin(turn) * across));
     vec3 ray = 2.0 * dot(to_eye, tilted) * tilted - to_eye;
     if (dot(ray, normal) <= 0.005) continue;
     hits += 1.0;
-    Hit hit = trace(position, ray, 0.02, kGlassReach, 0xFFu, 0.0, 2.0 * kRoadFan / float(kRoadRays));
+    Hit hit = trace(position, ray, 0.02, kGlassReach, 0xFFu, 0.0, 0.5 * kRoadRough);
     if (!hit.there) continue;
     if (k == 0 && max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
       vec3 at = position + ray * hit.distance + hit.normal * 0.02;
@@ -177,7 +178,12 @@ void main() {
   float level = smoothstep(0.85, 0.95, face.y) * lights[4].y;
   if (level > 0.0 && (variant & kColor) != 0u && !gl_HelperInvocation) {
     vec3 up = normalize(mix(face, dot(normal, normal) > 0.01 ? normalize(normal) : face, 0.3));
-    color += road_reflection(v_world + face * 0.02, up, to_eye, distance(pass_slots[8].xyz, v_world)) * level;
+    // The stones that are brighter than what's around them catch it, the gaps don't.
+    const vec3 kWeights = vec3(0.299, 0.587, 0.114);
+    float around = dot(textureLod(sampler2DArray(tx0, tx0_sampler), vec3(v_uv.xy, float(v_layers.x)), 5.0).rgb, kWeights);
+    float stone = clamp(dot(base.rgb, kWeights) / max(around, 0.01), 0.0, 2.0);
+    color += road_reflection(v_world + face * 0.02, up, to_eye, distance(pass_slots[8].xyz, v_world)) * level *
+             stone * stone;
   }
 #endif
 #ifdef ENV

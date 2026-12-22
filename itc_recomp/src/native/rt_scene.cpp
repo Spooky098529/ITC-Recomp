@@ -100,8 +100,8 @@ constexpr float kTunnelStrength = 0.2f, kTunnelReach = 40.0f;
 
 // The light from all around at 100%, by the sky's own color: by eye.
 constexpr float kAmbientStrength = 0.5f;
-// The road's reflections at 100%, of what course_lit.frag works out: by eye (at 1 it looked wet).
-constexpr float kRoadReflections = 0.4f;
+// The road's reflections at 100%, of what course_lit.frag works out: by eye.
+constexpr float kRoadReflections = 0.2f;
 // A sign's light at 100%, over what its picture's brightness on screen would give: by eye.
 constexpr float kSignStrength = 4.0f;
 // A wall's windows: in sections this wide at most, the ones this near the camera; their
