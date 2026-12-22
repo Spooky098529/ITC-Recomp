@@ -619,7 +619,8 @@ bool RtScene::IsMirror(const draws::Draw& d) const {
 }
 
 void RtScene::OtherCourseDrawn(const draws::Draw& d, uint32_t width, uint32_t height) {
-  if (d.program == draws::Program::kCourse && IsRearView(width, height)) {
+  // (Its target is 512x128, whatever the scale; the reflections' are square.)
+  if (d.program == draws::Program::kCourse && width == 4 * height) {
     mirror_pass_ = d.blocks[0];
   }
 }
@@ -1009,8 +1010,8 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   }
 }
 
-bool RtScene::CameraView(uint32_t pass_block, gpu::TraceView& view) const {
-  const auto block = blocks_.find(pass_block);
+bool RtScene::CameraView(gpu::TraceView& view) const {
+  const auto block = blocks_.find(Camera());
   if (block == blocks_.end() || block->second.size() < 4 * draws::course::pass::kSlots ||
       !Invert(block->second.data() + 4 * draws::course::pass::kViewProjection, view.to_world)) {
     return false;
@@ -1023,7 +1024,7 @@ void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
   gpu::TraceView view;
   view.mode = debug_;
   view.shaded = debug_shaded_;
-  if (!CameraView(Camera(), view)) {
+  if (!CameraView(view)) {
     return;
   }
   backend_.Use(target, gpu::Usage::kColorTarget);
@@ -1068,18 +1069,17 @@ const uint8_t* RtScene::WithoutProjections(const uint8_t* bytes, uint32_t size) 
 }
 
 bool RtScene::DrawLampShadows(const draws::Draw& next, gpu::Format color, bool depth,
-                              uint32_t samples, uint32_t width, uint32_t height, bool main_view) {
-  uint64_t& drawn = shadows_drawn_[main_view ? 0 : 1];
-  if (next.program != draws::Program::kCars || drawn == frame_ ||
+                              uint32_t samples, uint32_t width, uint32_t height) {
+  if (next.program != draws::Program::kCars || shadows_drawn_ == frame_ ||
       (!ITC_FLAG(rt_lamp_shadows) && neons_.empty() && !car_lights_) ||
       (car_places_.empty() && !car_lights_) || !backend_.RaysReady()) {
     return false;
   }
   gpu::TraceView view;
-  if (!CameraView(main_view ? Camera() : mirror_pass_, view)) {
+  if (!CameraView(view)) {
     return false;
   }
-  drawn = frame_;
+  shadows_drawn_ = frame_;
   view.cars_first = int32_t(cars_first_);
   view.cars = int32_t(car_places_.size());
   view.shadows = ITC_FLAG(rt_lamp_shadows);
