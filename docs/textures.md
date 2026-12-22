@@ -72,6 +72,29 @@ staging full on its first load), the draw gets the white 1x1 placeholder.
 When the texture's dimension differs from what the shader declares (for
 example a 2D texture where a cube is expected), it gets transparent black.
 
+## Shared textures
+
+Direct3D 9 only (`MaxArrayLayers` 1; `--share_textures`, default `true`): XPR
+files' textures with the same contents are one image. The course's pieces and
+the cars each bring their own copies, and pieces load again as they come back:
+in an attract race 1,952 of 2,186 textures loaded while racing (152 of 174 MB)
+had been loaded before, and on Direct3D 9 each new one costs a slow PC over
+half a millisecond ([d3d9-backend.md](d3d9-backend.md), "Hitches while the
+course loads").
+
+- The loading thread hashes each texture's data as its XPR loads
+  (`FingerprintsOf`, XXH3 over every level; 231 MB took 9 ms on a fast PC). Only
+  data already converted has one: the asset cache's, or `ConvertXpr`'s. So the
+  cache's files hold nothing for this.
+- `State::shared` holds the images by hash, size, layers, levels, type and
+  format, with their views. `CreateTexture` takes one that's there: nothing is
+  made or uploaded.
+- One nothing uses any more is kept, up to `--share_textures_unused_mb` (96) of
+  them, through race ends too. Past that the longest unused go, two a frame
+  (`EvictShared`).
+- A texture whose memory is written with something else gets an image of its
+  own (`Upload`); the others keep theirs.
+
 ## Formats and conversions
 
 `GetFormat` maps the 360 formats the game uses:

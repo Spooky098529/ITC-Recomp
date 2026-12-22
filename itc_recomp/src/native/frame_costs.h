@@ -27,6 +27,9 @@ struct FrameCosts {
   uint64_t layer_bytes = 0;
   int64_t create_ns = 0;  // textures' images made
   uint32_t creates = 0;
+  // Textures given an image that held their contents already (textures.cpp,
+  // State::Shared).
+  uint32_t shared_textures = 0;
   int64_t destroy_ns = 0;  // retired textures and arrays destroyed
   int64_t hash_ns = 0;  // hashing textures' memory (first loads and rechecks)
   int64_t mark_ns = 0;  // marking textures memcpy wrote

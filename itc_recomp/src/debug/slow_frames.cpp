@@ -190,20 +190,20 @@ void SlowFrames_OnPresent(const native::FrameCosts* costs, int64_t present_ns) {
   }
   // Every frame that loaded or copied textures, slow or not: a fast PC shows
   // here what a slow one feels.
-  if (costs && (costs->textures || costs->layer_copies || costs->layer_grown || costs->shaders ||
+  if (costs && (costs->textures || costs->shared_textures || costs->layer_copies || costs->layer_grown || costs->shaders ||
                 costs->buffers)) {
     const native::FrameCosts& c = *costs;
     ITC_LOG_INFO(
         "streaming frame: {:.2f} ms (median {:.2f}), drawn in {:.2f} | textures {} ({:.2f} MB) "
         "{:.2f} ms ({} converted at load): preloaded {} ({:.2f} MB), by array walks {} ({:.2f} MB), by draws {} | "
         "preload {:.2f} ms, walks {:.2f} ms ({} layer copies, {} arrays grown), images made {} "
-        "in {:.2f} ms, destroying {:.2f} ms | shaders {} in {:.2f} ms | meshes {} ({:.2f} MB) {:.2f} "
+        "in {:.2f} ms ({} textures shared one held), destroying {:.2f} ms | shaders {} in {:.2f} ms | meshes {} ({:.2f} MB) {:.2f} "
         "ms{}",
         ms, median, std::chrono::duration<double, std::milli>(now - r.frame_start).count(),
         c.textures, c.texture_bytes / 1048576.0, Ms(c.texture_ns), c.converted_textures, c.preload_textures,
         c.preload_bytes / 1048576.0, c.layer_textures, c.layer_bytes / 1048576.0,
         c.textures - c.preload_textures - c.layer_textures, Ms(c.preload_ns), Ms(c.layer_ns),
-        c.layer_copies, c.layer_grown, c.creates, Ms(c.create_ns), Ms(c.destroy_ns),
+        c.layer_copies, c.layer_grown, c.creates, Ms(c.create_ns), c.shared_textures, Ms(c.destroy_ns),
         c.shaders, Ms(c.shader_ns), c.mesh_pieces, c.mesh_bytes / 1048576.0, Ms(c.mesh_ns),
         D3d9Costs(c));
   }

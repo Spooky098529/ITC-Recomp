@@ -516,6 +516,11 @@ a later frame. Reusing textures would take about half of it away (0.70 ms a
 texture with its release to 0.33); refilling one still has about 0.28 ms put
 off, not explained yet.
 
+What's done about it: textures with the same contents are one D3D9 texture,
+kept once unused ([textures.md](textures.md), "Shared textures"), since most of
+those a race loads are repeats. An area seen for the first time still makes its
+own. Not measured on the XP test PC yet.
+
 `--log_slow_frames` times each step of the lists' draws, the steps over about
 half a millisecond ("stalls"), and the draws with a new texture or mesh apart
 from the rest ("steps:" at the end of its lines; the frame meshes count as new
