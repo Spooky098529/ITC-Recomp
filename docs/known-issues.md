@@ -118,6 +118,27 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   Not measured: the loader thread taking CPU time from the other two, long
   sessions, the garage, and Direct3D 11 and Vulkan on slow PCs. Without the
   asset cache the loader thread also unpacks and converts everything.
+- **To look at: simpler car reflections, for fewer draws.** From reading the code
+  and the same log (2026-12-22), nothing changed or measured apart yet. With
+  `reflection_rate = "reduced"` that PC's logged slow frames come in two kinds:
+  about 1,070 draws in 15.8 ms without the reflection pass (pass 4) and 1,660 in
+  20.4 ms with it (medians), so the pass is probably about 600 draws, for a
+  128x128 image. No log counts draws by pass, so that's inferred.
+  - Idea: in pass 4, skip course shapes that would cover only a pixel or two
+    (by the visibility check in `SceneryDrawShape`,
+    `src/scenery_lists/model_draws.cpp`) and the light glows
+    (`src/course_scenery/draw_area.cpp`). Estimate: 200-400 draws, 1.5-3 ms in
+    those frames. Small lights and distant objects would be missing from the
+    paint. Shared by every renderer, so behind a setting.
+  - First: the same stretch with `car_reflections = false` shows the most it
+    could save, and a count of draws by pass confirms the share. Compare with
+    `log_level = "off"`: info logging reads the clock around every list, and
+    `--log_slow_frames` around every draw, perhaps 1-4 ms a frame there.
+  - Smaller ideas from the same reading: keep a draw's texture set between
+    frames (`SceneDraws::MakeTextureSet` looks everything up each frame; maybe
+    1.5-2.5 ms, all renderers), cheaper constants and program lookups per draw
+    (1-2 ms), and culling light glows off screen (`DrawLightGroups`; 0.5-2 ms).
+    Instancing the scenery won't help: its meshes barely repeat.
 - **Long game updates: three causes.** On the XP test PC
   (2026-12-22, one 104 s drive) 104 of the main thread's updates ran long, up to
   30 ms after the race's start against a usual 13-16. What's inside them was
