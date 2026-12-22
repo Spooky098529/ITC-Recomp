@@ -1771,8 +1771,7 @@ void RtScene::AddMotion(uint32_t cars_first) {
     along += row(2, c) * row(3, c);
     at_eye += row(2, c) * eye[c];
   }
-  // (The game's clip space has far at 0 and near at 1; its viewport turns that round, so the
-  // depth image has near at 0.)
+  // (The game's depth has far at 0 and near at 1.)
   const bool turned = along < 0.0f;
   if (across > 0.0f && along != 0.0f) {
     const float at_zero = -at_eye / along, at_one = at_eye / (1.0f - along);

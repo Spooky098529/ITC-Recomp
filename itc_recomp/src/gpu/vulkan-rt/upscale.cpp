@@ -140,7 +140,7 @@ bool Backend::SizeUpscaler(Extent2D render, Extent2D output) {
   }
   VkDeviceContext device{device_, physical_device_, vk::vkGetDeviceProcAddr};
   FfxFsr3UpscalerContextDescription desc{};
-  // (Near is 0 in the game's depth; the light's own brightness judged by FSR.)
+  // (Near is 0 in the depth motion.comp writes for it; the light's own brightness judged by FSR.)
   desc.flags = FFX_FSR3UPSCALER_ENABLE_HIGH_DYNAMIC_RANGE | FFX_FSR3UPSCALER_ENABLE_AUTO_EXPOSURE;
   desc.maxRenderSize = {render.width, render.height};
   desc.maxUpscaleSize = {output.width, output.height};

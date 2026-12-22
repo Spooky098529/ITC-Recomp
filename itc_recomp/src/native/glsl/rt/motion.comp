@@ -22,7 +22,7 @@ layout(set = 1, binding = 2, r32f) uniform writeonly image2D depth_out;
 // RtScene::AddMotion's: 0 to 3 the clip space to the world, 4 the eye, 5 to 8 the last frame's
 // world to clip space, 9 its eye, 10 the size and this frame's shift in pixels, 11 the last
 // one's, whether there was one, and the cars' first instance, 12 the moves' first slot and count, and whether
-// the clip space's depth is the image's turned round.
+// far is 0 in the depth and near 1.
 vec4 number(uint i) { return lights[first + i]; }
 
 void main() {
@@ -30,15 +30,16 @@ void main() {
   vec2 size = number(10u).xy;
   if (any(greaterThanEqual(pixel, ivec2(size)))) return;
   float depth = texelFetch(view_depth, pixel, 0).r;
-  imageStore(depth_out, pixel, vec4(depth));
+  bool far_is_0 = number(12u).z > 0.0;
+  imageStore(depth_out, pixel, vec4(far_is_0 ? 1.0 - depth : depth));  // (FSR's: near at 0)
   vec2 moved = vec2(0.0);
   if (number(11u).z > 0.0) {
     vec2 at = (vec2(pixel) + 0.5) / size * 2.0 - 1.0;  // (the game's clip space has y up)
-    vec4 p = mat4(number(0u), number(1u), number(2u), number(3u)) * vec4(at.x, -at.y, number(12u).z > 0.0 ? 1.0 - depth : depth, 1.0);
+    vec4 p = mat4(number(0u), number(1u), number(2u), number(3u)) * vec4(at.x, -at.y, depth, 1.0);
     vec3 position = p.xyz / p.w, eye = number(4u).xyz;
     float far = length(position - eye);
     vec3 direction = (position - eye) / far;
-    if (depth >= 1.0) {
+    if (far_is_0 ? depth <= 0.0 : depth >= 1.0) {
       position = number(9u).xyz + direction * 10000.0;  // the sky goes with the camera
     } else {
       Hit hit = trace(eye, direction, 0.01, far * 1.02 + 0.2, 0xFEu, 0.0, 0.0);

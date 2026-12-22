@@ -550,8 +550,9 @@ FSR failing) the smaller view is stretched. No game code knows of it.
 - **Motion** (`glsl/rt/motion.comp`, `RtScene::AddMotion`): each pixel's place from the depth and this
   frame's camera, put through the last frame's; on a car, a ray says which part it is, and the part's
   own move is used. `--upscaler_debug` shows it.
-- **The depth is turned round:** the game's clip space has far at 0 and near at 1, and its viewport
-  swaps them, so the depth image has near at 0. Reading it unswapped broke up everything thin.
+- **The depth:** far is 0 and near 1 in the game's depth image. FSR's shaders are compiled for the usual
+  way round, so `motion.comp` writes its copy turned (1 - depth); the motion uses it as it is. (Turning it
+  there too put every pixel 14 cm from the camera: smearing whenever the camera shook.)
 - **FSR** (`gpu/vulkan-rt/upscale.cpp`): `Backend::Upscale` takes color, depth, motion and the shift,
   all another upscaler would need. `fsr/compat.h` and `fsr/glue.cpp` stand in for what the SDK's Windows
   build gives it, and get round two crashes: it calls functions of extensions we don't turn on (we
