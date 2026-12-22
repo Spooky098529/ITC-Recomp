@@ -82,7 +82,8 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `renderer` | `"vulkan"` | `"vulkan"`, `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs; [d3d9-backend.md](d3d9-backend.md)). Linux always uses Vulkan. `docs/d3d11-backend.md` |
+| `renderer` | `"vulkan"` | `"vulkan"`, `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs; [d3d9-backend.md](d3d9-backend.md)). On Linux `"vulkan"` or `"vulkan-rt"` (Vulkan with ray tracing, experimental, Linux only so far; [ray-tracing.md](ray-tracing.md)). `docs/d3d11-backend.md` |
+| `rt_*` | in `itc.toml` | The ray tracing renderer's rays a pixel, reach and each light's strength in percent, listed in `itc.toml` ([ray-tracing.md](ray-tracing.md)) |
 | `d3d11_submit_thread` | true | D3D11 only (the launcher's "D3D11 Threaded Rendering", greyed out on Vulkan): the Direct3D calls made on a submit thread of their own, recorded by the render thread. Frees about a quarter of the render thread on old 4-core CPUs; on 2 cores it's a third busy thread, so false may be faster (`docs/less-threads.md`, item 6). [d3d11-backend.md](d3d11-backend.md) |
 | `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom` |
 | `light_trails` | true | The trails behind lights: the glow's afterimage, the smear behind every bright light. false: none (the glow's history blend skipped, the history only each frame's glow copied, the star streaks' source) |
@@ -153,7 +154,7 @@ A separate program next to `itc`, in `itc_recomp/launcher/`. It only edits
   (the `itc.toml` editor) and `launcher/key_names.*` (key names through SDL's
   own scancode tables, via the shim in `launcher/sdl_shim/`).
 
-Four tabs:
+Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's window only so far):
 
 - **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
@@ -170,6 +171,15 @@ Four tabs:
   file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
   The settings read only at start-up (`texture_quality` and the two
   resolutions) have no note in the window.
+  In Linux's window `renderer` is Vulkan or Vulkan with ray tracing. The second hides what does
+  nothing in races with it: `light_bloom`, `reflection_rate` and `shadow_resolution` (their
+  values are kept). `car_reflections`, `hud_mirror` and `reflection_resolution` stay: the wing
+  mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
+- **Ray tracing** (hidden with the other renderers): a slider for each of the `rt_` settings
+  in `itc.toml`, and "Reset to defaults". They're listed in `launcher/settings.h`
+  (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
+  flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
+  until it's moved.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and

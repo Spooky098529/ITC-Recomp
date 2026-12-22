@@ -427,6 +427,10 @@ shadow near cars). The same directions for every pixel, so few rays show as step
   21 to 27 with 2, 2, 1 and 1.
 - **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: tunnels, motion.
 
+**In the launcher** each ray count and each light's strength has a slider, on a tab shown only
+with this renderer ([settings.md](settings.md), "The settings window"). Linux's window only: the
+Windows one gets them with the Windows build.
+
 **A denoiser** is planned (the user's choice), so few random rays do. NVIDIA's NRD is out: its
 license forbids use that would put it under an open source license. AMD's Ray Regeneration needs
 Direct3D 12 and, officially, RDNA 4. So one of our own.

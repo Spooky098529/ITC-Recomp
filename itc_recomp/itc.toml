@@ -48,8 +48,9 @@ capture_mouse = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
 # Vulkan doesn't work well), or "d3d9" (Windows only, experimental: for
-# shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). Linux
-# always uses Vulkan.
+# shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). On Linux
+# "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
+# GPUs with ray tracing only; its settings are the rt_ ones below).
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.
@@ -166,6 +167,31 @@ hud_mirror = true
 #   reflection_resolution  the cars' reflections and the rear-view mirror
 shadow_resolution = "default"
 reflection_resolution = "default"
+
+# Ray tracing (renderer = "vulkan-rt" only). light_bloom, shadow_resolution
+# and reflection_rate do nothing in races with it.
+# Rays a pixel: more is smoother and slower (0 to 64; the last 1 to 64).
+#   rt_around_rays      the sky's and the bounced light on the road and the
+#                       buildings (0: a flat light)
+#   rt_car_around_rays  the same on the cars
+#   rt_reflection_rays  the road's reflections
+#   rt_shadow_rays      the lamps' soft shadows near cars, for each lamp
+# rt_distance: how far the cars' reflections are traced, in meters.
+rt_around_rays = 6
+rt_car_around_rays = 8
+rt_reflection_rays = 6
+rt_shadow_rays = 4
+rt_distance = 150
+# How strong each light is, in percent.
+rt_bounce = 100
+rt_ambient = 100
+rt_road_reflections = 100
+rt_lamp_brightness = 100
+rt_tunnel_brightness = 100
+rt_sign_brightness = 100
+rt_headlight_brightness = 100
+rt_brake_light_brightness = 100
+rt_neon_brightness = 100
 
 # How often the car reflections are drawn with Unlock FPS: "full" (every
 # frame) or "reduced" (30 times a second, as the game draws them at 30 fps;

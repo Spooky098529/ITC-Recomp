@@ -24,6 +24,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -152,9 +153,21 @@ class Window : public QWidget {
 
     auto* tabs = new QTabWidget;
     tabs->addTab(VideoTab(), "Video");
+    const int ray_tracing = tabs->addTab(RayTracingTab(), "Ray tracing");
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
+
+    // The ray tracing renderer's tab only with it, and what it replaces only without.
+    const auto show_renderers = [this, tabs, ray_tracing] {
+      const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
+      tabs->setTabVisible(ray_tracing, on);
+      for (QWidget* widget : replaced_by_rays_) {
+        widget->setVisible(!on);
+      }
+    };
+    show_renderers();
+    connect(renderer_, &QComboBox::currentIndexChanged, this, show_renderers);
 
     auto* save = new QPushButton("Save config and launch");
     save->setDefault(true);
@@ -218,6 +231,81 @@ class Window : public QWidget {
       config_.SetString("", key, box->currentData().toString().toStdString());
     });
     return box;
+  }
+
+  // A slider for a top-level whole number, its value beside it.
+  void AddSlider(QFormLayout* form, const SliderSpec& spec) {
+    auto* slider = new QSlider(Qt::Horizontal);
+    // In steps, so a drag lands on round numbers. A value of the file's between or past
+    // them stays unless the slider is moved.
+    slider->setRange(spec.least / spec.step, spec.most / spec.step);
+    slider->setPageStep(1);
+    auto value = std::make_shared<int>(GetInt(spec.key, spec.fallback));
+    slider->setValue(*value / spec.step);
+    auto* number = new QLabel;
+    number->setMinimumWidth(48);
+    number->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    const auto show = [number, value, unit = spec.unit] {
+      number->setText(QString::number(*value) + unit);
+    };
+    show();
+    connect(slider, &QSlider::valueChanged, this, [value, show, step = spec.step](int at) {
+      *value = at * step;
+      show();
+    });
+    auto* row = new QWidget;
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(slider);
+    layout->addWidget(number);
+    row->setToolTip(spec.tip);
+    form->addRow(spec.label, row);
+    form->labelForField(row)->setToolTip(spec.tip);
+    slider_resets_.push_back([slider, value, show, fallback = spec.fallback, step = spec.step] {
+      slider->setValue(fallback / step);
+      *value = fallback;
+      show();
+    });
+    saves_.push_back([this, key = spec.key, value] { config_.SetInt("", key, *value); });
+  }
+
+  QWidget* RayTracingTab() {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
+    auto* form = new QFormLayout(rays);
+    for (const SliderSpec& spec : kRayCountSliders) {
+      AddSlider(form, spec);
+    }
+    layout->addWidget(rays);
+    auto* light = new QGroupBox("Light");
+    form = new QFormLayout(light);
+    for (const SliderSpec& spec : kRayLightSliders) {
+      AddSlider(form, spec);
+    }
+    layout->addWidget(light);
+    auto* reset = new QPushButton("Reset to defaults");
+    connect(reset, &QPushButton::clicked, this, [this] {
+      for (const auto& one : slider_resets_) {
+        one();
+      }
+    });
+    auto* bottom = new QHBoxLayout;
+    bottom->addWidget(reset);
+    bottom->addStretch();
+    layout->addLayout(bottom);
+    layout->addStretch();
+    return page;
+  }
+
+  // A setting's row that the ray tracing renderer makes of no use: hidden with it. (What's
+  // hidden keeps its value.)
+  void ReplacedByRays(QFormLayout* form, const char* label, QWidget* field) {
+    form->addRow(label, field);
+    replaced_by_rays_.push_back(field);
+    if (QWidget* text = form->labelForField(field)) {
+      replaced_by_rays_.push_back(text);
+    }
   }
 
   QWidget* VideoTab() {
@@ -313,7 +401,7 @@ class Window : public QWidget {
     auto* picture = new QGroupBox("Picture");
     form = new QFormLayout(picture);
 #ifdef _WIN32
-    QComboBox* renderer = Choice("renderer", "vulkan", kRendererChoices);
+    QComboBox* renderer = renderer_ = Choice("renderer", "vulkan", kRendererChoices);
     form->addRow("Renderer", renderer);
     // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
     QCheckBox* threaded = Check("d3d11_submit_thread", "D3D11 Threaded Rendering", true);
@@ -323,6 +411,9 @@ class Window : public QWidget {
     };
     enable_threaded();
     QObject::connect(renderer, &QComboBox::currentIndexChanged, threaded, enable_threaded);
+#else
+    renderer_ = Choice("renderer", "vulkan", kLinuxRendererChoices);
+    form->addRow("Renderer", renderer_);
 #endif
     form->addRow("Anti-aliasing",
                  Choice("msaa", "game", kMsaaChoices));
@@ -334,13 +425,13 @@ class Window : public QWidget {
     form->addRow("", Check("motion_blur", "Motion blur", true));
     form->addRow("", Check("light_trails", "Light trails", true));
     form->addRow("", Check("car_light_trails", "Car light trails", true));
-    form->addRow("", Check("light_bloom", "Light bloom", true));
+    ReplacedByRays(form, "", Check("light_bloom", "Light bloom", true));
     form->addRow("", Check("hdr", "HDR", true));
     form->addRow("", Check("car_reflections", "Car reflections", true));
     form->addRow("", Check("hud_mirror", "Rear-view mirror", true));
-    form->addRow("Reflection rate", Choice("reflection_rate", "full", kReflectionRateChoices));
-    form->addRow("Shadow resolution",
-                 Choice("shadow_resolution", "default", kShadowResolutionChoices));
+    ReplacedByRays(form, "Reflection rate", Choice("reflection_rate", "full", kReflectionRateChoices));
+    ReplacedByRays(form, "Shadow resolution",
+                   Choice("shadow_resolution", "default", kShadowResolutionChoices));
     form->addRow("Reflection resolution",
                  Choice("reflection_resolution", "default", kTargetResolutionChoices));
     form->addRow("HUD and menu filter",
@@ -472,6 +563,9 @@ class Window : public QWidget {
   ConfigFile config_;
   // Each setting's write into config_, run by SaveAndLaunch.
   std::vector<std::function<void()>> saves_;
+  QComboBox* renderer_ = nullptr;
+  std::vector<QWidget*> replaced_by_rays_;
+  std::vector<std::function<void()>> slider_resets_;
 };
 
 }  // namespace

@@ -132,6 +132,45 @@ inline constexpr ChoiceSpec kRendererChoices[] = {
 };
 inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
+// Linux's list: ray tracing isn't built for Windows yet (docs/ray-tracing.md).
+inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
+    {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan with ray tracing"},
+};
+inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
+
+// A slider for a whole number: the ray tracing renderer's settings, shown only with it.
+// The defaults are the flags' own (src/native/rt_scene.cpp), and itc.toml's.
+struct SliderSpec {
+  const char* key;
+  const char* label;
+  int fallback, least, most, step;
+  const char* unit;  // after the number
+  const char* tip;
+};
+inline constexpr SliderSpec kRayCountSliders[] = {
+    {"rt_around_rays", "Sky and bounced light, road", 6, 0, 32, 1, "",
+     "Rays a pixel on the road and the buildings. 0: a flat light."},
+    {"rt_car_around_rays", "Sky and bounced light, cars", 8, 0, 32, 1, "",
+     "Rays a pixel on the cars. 0: a flat light."},
+    {"rt_reflection_rays", "Road reflections", 6, 0, 32, 1, "",
+     "Rays a pixel. 0: only the lamps' and the cars' lights are reflected."},
+    {"rt_shadow_rays", "Soft shadows", 4, 1, 16, 1, "",
+     "Rays a pixel for each lamp, near cars. 1: hard edges."},
+    {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m",
+     "Past it the cars reflect the game's own picture."},
+};
+inline constexpr SliderSpec kRayLightSliders[] = {
+    {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%", "0 also saves its rays."},
+    {"rt_ambient", "Sky and city light", 100, 0, 300, 5, "%", ""},
+    {"rt_road_reflections", "Road reflections", 100, 0, 300, 5, "%", ""},
+    {"rt_lamp_brightness", "Street lamps", 100, 0, 300, 5, "%", "The tunnels' lamps too."},
+    {"rt_tunnel_brightness", "Tunnel lamps", 100, 0, 300, 5, "%", "On top of the street lamps'."},
+    {"rt_sign_brightness", "Signs", 100, 0, 300, 5, "%", "The light they throw, not how they look."},
+    {"rt_headlight_brightness", "Headlights", 100, 0, 300, 5, "%", ""},
+    {"rt_brake_light_brightness", "Tail and brake lights", 100, 0, 300, 5, "%", ""},
+    {"rt_neon_brightness", "Neon", 100, 0, 300, 5, "%", ""},
+};
+
 inline constexpr ChoiceSpec kInputChoices[] = {
     {"gamepad", "Gamepad"}, {"keyboard", "Keyboard"},
 };
