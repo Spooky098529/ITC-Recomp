@@ -918,15 +918,13 @@ ConvertedTextures ConvertXpr(const std::vector<std::array<uint32_t, 6>>& fetches
 // arrays. Set by Init.
 std::atomic<bool> g_share_textures{false};
 
-// XPR files' textures' contents hashed as they load, every level, by key; those
-// whose data is neither converted by the asset cache (`ready`) nor by ConvertXpr
-// are left out. The loading thread's: `fetches` with the GPU's addresses.
+// An XPR file's textures' contents' hashes by key. The asset cache's files hold
+// them (ConvertXprFile); this hashes those ConvertXpr converted instead, on the
+// loading thread, every level: `fetches` with the GPU's addresses.
 using Fingerprints = std::map<TextureKey, uint64_t>;
-Fingerprints FingerprintsOf(const std::vector<std::array<uint32_t, 6>>& fetches, bool ready,
+Fingerprints FingerprintsOf(const std::vector<std::array<uint32_t, 6>>& fetches,
                             const ConvertedTextures& converted) {
   Fingerprints prints;
-  const auto start = std::chrono::steady_clock::now();
-  uint64_t bytes = 0;
   for (const auto& fetch : fetches) {
     const xenos::xe_gpu_texture_fetch_t words = ToFetch(fetch.data());
     Layout l;
@@ -936,19 +934,8 @@ Fingerprints FingerprintsOf(const std::vector<std::array<uint32_t, 6>>& fetches,
       continue;
     }
     const TextureKey key = KeyOf(fetch.data());
-    uint64_t hash = 0;
-    bool whole = true;
-    if (ready) {
-      for (uint32_t level = 0; level <= l.max_level && whole; level++) {
-        const uint32_t from = ConvertedAddress(l, f, level, 0);
-        const uint64_t size = uint64_t(ConvertedBytes(l, f, level)) * l.layers;
-        whole = from + size <= kPhysicalMemorySize;
-        if (whole) {
-          hash = base::Hash64(PhysicalHostAddress(from), size_t(size), hash);
-          bytes += size;
-        }
-      }
-    } else if (auto c = converted.find(key); c != converted.end() && c->second) {
+    if (auto c = converted.find(key); c != converted.end() && c->second) {
+      uint64_t hash = 0;
       const uint8_t* in = c->second->data();
       for (uint32_t level = FirstLevel(l, QualitySkip(l, f)); level <= l.max_level; level++) {
         const size_t used = size_t(DivideUp(std::max(l.width >> level, 1u), f.block_width)) *
@@ -958,20 +945,9 @@ Fingerprints FingerprintsOf(const std::vector<std::array<uint32_t, 6>>& fetches,
           hash = base::Hash64(in, used, hash);  // (not the padding, never written)
           in += RegionBytes(l, f, level);
         }
-        bytes += used * l.layers;
       }
-    } else {
-      whole = false;
-    }
-    if (whole) {
       prints[key] = hash ? hash : 1;  // 0: none
     }
-  }
-  if (debug::SlowFrames_On()) {
-    ITC_LOG_INFO("XPR textures fingerprinted: {} of {} ({:.2f} MB) in {:.2f} ms", prints.size(),
-                 fetches.size(), bytes / 1048576.0,
-                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start)
-                     .count());
   }
   return prints;
 }
@@ -2139,11 +2115,17 @@ uint32_t ConvertXprFile(uint8_t* file, size_t bytes) {
     xenos::Endian endian;
   };
   std::map<TextureKey, Item> items;
+  std::vector<std::pair<size_t, TextureKey>> headers;  // each texture's, in the file
   for (uint32_t i = 0; i < count; i++) {
     const size_t record = 16 + size_t(i) * 16;
     const uint32_t header = big(record + 4);
     if ((big(record) >> 16) != 0x5458 || header > header_bytes || header_bytes - header < 52) {
       return 0;  // not a texture ('TX')
+    }
+    // Where its fingerprint goes: the same in every one of the game's files.
+    if (big(12 + size_t(header) + kXprFingerprintAt) != kXprFingerprintWas ||
+        big(12 + size_t(header) + kXprFingerprintAt + 4) != kXprFingerprintWas) {
+      return 0;
     }
     uint32_t words[6];
     for (uint32_t w = 0; w < 6; w++) {
@@ -2161,6 +2143,7 @@ uint32_t ConvertXprFile(uint8_t* file, size_t bytes) {
     }
     item.endian = fetch.endianness;
     items.emplace(KeyOf(words), item);
+    headers.push_back({12 + size_t(header), KeyOf(words)});
   }
   // Each level's layers converted from a copy of the data, back into it.
   const std::vector<uint8_t> original(data, data + data_bytes);
@@ -2192,13 +2175,31 @@ uint32_t ConvertXprFile(uint8_t* file, size_t bytes) {
       return 0;
     }
   }
+  // Each texture's contents hashed, every level, into its header (0: one with
+  // no base level).
+  for (const auto& [at, key] : headers) {
+    const Item& item = items.at(key);
+    const Layout& l = item.layout;
+    uint64_t hash = 0;
+    if (l.base_address) {
+      for (uint32_t level = 0; level <= l.max_level; level++) {
+        hash = base::Hash64(converted.data() + (ConvertedAddress(l, item.format, level, 0) - kStart),
+                            size_t(ConvertedBytes(l, item.format, level)) * l.layers, hash);
+      }
+      hash = hash ? hash : 1;
+    }
+    for (uint32_t i = 0; i < 8; i++) {
+      file[at + kXprFingerprintAt + i] = uint8_t(hash >> (56 - 8 * i));
+    }
+  }
   std::memcpy(data, converted.data(), data_bytes);
   file[3] = uint8_t(kConvertedXprMagic);
   return uint32_t(items.size());
 }
 
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
-                            std::vector<std::array<uint32_t, 6>> fetches, bool ready) {
+                            std::vector<std::array<uint32_t, 6>> fetches, bool ready,
+                            const std::vector<uint64_t>& file_fingerprints) {
   // The headers' base and mip addresses (words 1 and 5, 4 KB units) are
   // the CPU's view of the physical memory (0xE0000000, 4 KB back), as
   // RelocateTexture writes them; SetTexture binds the GPU's address. As
@@ -2224,7 +2225,15 @@ void TextureCache_XprLoaded(uint32_t data, uint32_t size,
   }
   Fingerprints fingerprints;
   if (g_share_textures.load(std::memory_order_relaxed) && ITC_FLAG(give_back_xpr_data)) {
-    fingerprints = FingerprintsOf(fetches, ready, converted);
+    if (ready) {
+      for (size_t i = 0; i < fetches.size() && i < file_fingerprints.size(); i++) {
+        if (file_fingerprints[i]) {
+          fingerprints[KeyOf(fetches[i].data())] = file_fingerprints[i];
+        }
+      }
+    } else {
+      fingerprints = FingerprintsOf(fetches, converted);
+    }
   }
   std::lock_guard lock(g_xpr_mutex);
   g_xpr_events.push_back({true, data, size, std::move(fetches), std::move(converted), ready,

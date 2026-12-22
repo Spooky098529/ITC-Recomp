@@ -42,7 +42,7 @@ namespace archive {
 namespace {
 
 // Moves with anything that changes what the files hold.
-constexpr uint32_t kVersion = 1;
+constexpr uint32_t kVersion = 2;
 constexpr uint32_t kMagic = 0x41435449;  // 'ITCA'
 constexpr uint32_t kSector = 2048;
 

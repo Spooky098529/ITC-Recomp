@@ -83,6 +83,11 @@ padding. 4444 stays 16-bit and is widened at upload. The magic word becomes
 `XPRC`, which `XPR::Create` accepts and passes on, and `Upload` copies the
 data as it is. The game's own texture layout can't be read from such a file.
 
+A hash of each texture's contents replaces two words of its header (+20, 8
+bytes; 0xFFFF0000 twice in all 33,703 of them, of which 4,457 are different):
+equal textures share one on Direct3D 9 ([textures.md](textures.md), "Shared textures"). `XPR::Create` takes
+it out and puts the words back.
+
 Left as they are (converted at load, as without the cache): XPRs that aren't
 textures only, have a format we don't draw, or have textures sharing memory;
 56 of 1,484.

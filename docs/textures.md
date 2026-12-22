@@ -82,10 +82,10 @@ had been loaded before, and on Direct3D 9 each new one costs a slow PC over
 half a millisecond ([d3d9-backend.md](d3d9-backend.md), "Hitches while the
 course loads").
 
-- The loading thread hashes each texture's data as its XPR loads
-  (`FingerprintsOf`, XXH3 over every level; 231 MB took 9 ms on a fast PC). Only
-  data already converted has one: the asset cache's, or `ConvertXpr`'s. So the
-  cache's files hold nothing for this.
+- The asset cache holds each texture's hash (XXH3 over every level), made with
+  it ([asset-cache.md](asset-cache.md), "Converted XPR files"): nothing is
+  hashed while loading. Without the cache the loading thread hashes what it
+  converted (`FingerprintsOf`); with neither, textures aren't shared.
 - `State::shared` holds the images by hash, size, layers, levels, type and
   format, with their views. `CreateTexture` takes one that's there: nothing is
   made or uploaded.

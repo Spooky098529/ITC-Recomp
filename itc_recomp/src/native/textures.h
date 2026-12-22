@@ -287,19 +287,25 @@ void TextureCache_RaceLeft();
 // texture's fetch constant as its header has it), and released: its
 // textures are uploaded at a frame's start and its data's pages given back
 // (docs/archived_docs/pc-renderer.md, step 2b). Any thread.
-// `converted`: ConvertXprFile's, its textures ready to upload.
+// `converted`: ConvertXprFile's, its textures ready to upload, with each one's
+// fingerprint (empty otherwise).
 void TextureCache_XprLoaded(uint32_t data, uint32_t size,
-                            std::vector<std::array<uint32_t, 6>> fetches, bool converted);
+                            std::vector<std::array<uint32_t, 6>> fetches, bool converted,
+                            const std::vector<uint64_t>& fingerprints);
 
 // An XPR file's textures (`file` whole: its header, header block and data)
 // untiled and byte swapped in place, for the asset cache: each texture's base
 // level where its base address says and its mips from its mip address, layer
 // by layer with no padding; every level, 4444 not widened. Its magic word
-// becomes kConvertedXprMagic. Returns the textures converted; 0, the file as
+// becomes kConvertedXprMagic, and a hash of each texture's contents (big-endian,
+// 0: none) takes the place of two words of its header the files all have the
+// same, which XPR::Create puts back. Returns the textures converted; 0, the file as
 // it was, for one that isn't textures only, or has a texture the cache can't
 // draw or whose data isn't all in the file. Any thread.
 constexpr uint32_t kXpr2Magic = 0x58505232;           // 'XPR2'
 constexpr uint32_t kConvertedXprMagic = 0x58505243;  // 'XPRC'
+constexpr uint32_t kXprFingerprintAt = 20;             // in a texture's header, 8 bytes
+constexpr uint32_t kXprFingerprintWas = 0xFFFF0000;    // both words
 uint32_t ConvertXprFile(uint8_t* file, size_t bytes);
 void TextureCache_XprReleased(uint32_t data);
 
