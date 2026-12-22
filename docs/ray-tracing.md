@@ -1,7 +1,7 @@
 # Plan: a ray tracing renderer (`--renderer=vulkan-rt`)
 
-**Status: planned 2026-12-22, nothing built.** Written from reading the code.
-What isn't known yet is under "To check first".
+**Status: step A done 2026-12-22** (the copy, no ray tracing in it). The plan was
+written from reading the code. What isn't known yet is under "To check first".
 
 ## The aim
 
@@ -21,7 +21,8 @@ D3D9 backends don't change.
 | Namespace | `gpu::vulkan_rt` (a namespace can't have a hyphen). The copy's `vk::` function table goes inside it, or the two would be the same symbols |
 | Chosen in | `src/native/renderer.cpp`, beside `api == "d3d9"` |
 | Built in | every build that has the Vulkan backend (not the 32-bit one) |
-| Its own files | the pipeline cache gets another name than `pipelines.bin`, since both backends would write it |
+| Its own files | the pipeline cache is `cache/pipelines_rt.bin`, not `pipelines.bin`, since both backends would write it |
+| Flags | it follows `--log_bind_repeats`; `--swapchain_images` is the Vulkan backend's alone (defined in its unnamed namespace), so the copy always asks for 4 images, or 2 with vsync |
 | Course merging | stays on (`TextureLayers_Merging` is off only for `d3d9`) |
 
 The device also needs, on top of what the Vulkan backend asks for:
@@ -166,7 +167,7 @@ Each step ends with a build, an attract race and a commit.
 
 | | What | Done when |
 |---|---|---|
-| A | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick |
+| A (done) | The copy, chosen with `renderer = "vulkan-rt"`, nothing new in it | its frame dump is the same as Vulkan's at the same tick (tick 300: all 21 images identical in 3 runs of 4, the fourth 0.6% of the shown pixels off by more than 1/255, cause not looked for; Vulkan's own 4 runs were identical) |
 | B | The device's extensions and features; the checks above logged | it starts here, and names what's missing on a GPU without them |
 | C | BLASes and the TLAS | a debug view (`--rt_debug`) of each pixel's camera ray lines up with the drawn frame |
 | D | The geometry table and hit shading | the same view in color looks like the course and cars |

@@ -99,7 +99,7 @@ check.
 ### Frame dumps
 
 `--native_renderer_dump=<dir>` writes PFM images of a frame into
-`<dir>/<n>/`: `shown.pfm`, each resolve destination, and frames with the
+`<dir>/<n>/` (the first is `0`): `shown.pfm`, each resolve destination, and frames with the
 textures hidden. A dump starts 600 race frames in (a frame with at least 20
 resolves counts), and again whenever a file named `now` appears in `<dir>`.
 To compare builds, dump the same moment with
@@ -108,8 +108,8 @@ ticks).
 
 ```sh
 itc_recomp/tools/attract_race.sh 30 --native_renderer_dump=/tmp/dumpA --native_renderer_dump_at_tick=300
-python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/1
-python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/1/shown.pfm /tmp/dumpB/1/shown.pfm
+python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/0
+python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/0/shown.pfm /tmp/dumpB/0/shown.pfm
 ```
 
 Look at the PNGs with an image viewer or the Read tool. Never screenshot the
