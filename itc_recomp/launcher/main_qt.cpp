@@ -192,6 +192,10 @@ class Window : public QWidget {
   }
 
   // A check box for a top-level boolean.
+#ifdef _WIN32
+  QComboBox* renderer_ = nullptr;
+#endif
+
   QCheckBox* Check(const char* key, const char* text, bool fallback) {
     auto* box = new QCheckBox(text);
     box->setChecked(GetBool(key, fallback));
@@ -315,6 +319,7 @@ class Window : public QWidget {
 #ifdef _WIN32
     QComboBox* renderer = Choice("renderer", "vulkan", kRendererChoices);
     form->addRow("Renderer", renderer);
+    renderer_ = renderer;
     // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
     QCheckBox* threaded = Check("d3d11_submit_thread", "D3D11 Threaded Rendering", true);
     form->addRow("", threaded);
@@ -366,6 +371,16 @@ class Window : public QWidget {
     auto* loading = new QGroupBox("Loading");
     auto* loading_form = new QFormLayout(loading);
     loading_form->addRow("", Check("asset_cache", kAssetCacheLabel, false));
+#ifdef _WIN32
+    // Greyed out but on Direct3D 9.
+    QCheckBox* throttle = Check("throttle_streaming", kThrottleStreamingLabel, false);
+    loading_form->addRow("", throttle);
+    const auto enable_throttle = [renderer = renderer_, throttle] {
+      throttle->setEnabled(renderer->currentData().toString() == "d3d9");
+    };
+    enable_throttle();
+    QObject::connect(renderer_, &QComboBox::currentIndexChanged, throttle, enable_throttle);
+#endif
     layout->addWidget(loading);
     layout->addStretch();
     return page;

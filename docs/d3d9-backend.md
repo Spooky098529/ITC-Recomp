@@ -462,15 +462,19 @@ The hitches left were pieces of the course drawn in the frame they had loaded:
 up to 50 textures made in it (about 0.2 ms each) and first drawn with (about
 0.65 ms each, by a fit over the log's frames; probably the driver sending the
 managed texture), their meshes made, and an old piece's textures destroyed (up
-to 18 ms). With `--stream_ahead` (on by default, Direct3D 9 only,
+to 18 ms). With `--throttle_streaming` ("Throttle Streaming", off by default, Direct3D 9 only,
 `src/native/stream_ahead.h`) a piece that loads while the course is on screen
 is drawn once its meshes are made and its textures sent (`Scenery::Update`
-asks `PieceReady`), at most 20 updates later for the textures:
+asks `PieceReady`), at most 20 updates later for the
+textures, and without waiting for them within 250 units:
 
 - textures made ahead for 4 ms a frame at most (`ProcessXprs`), each sent with
   `PreLoad` (`Backend::SendImage`);
 - the pieces' meshes handed over 1 MB a packet (`course_meshes::FlushPending`);
 - retired textures destroyed for 1 ms a frame.
 
-`--log_slow_frames` logs how long each piece waited. Not covered: cars loaded
-in a race (about 50 meshes and 3 textures in one frame).
+`--log_slow_frames` logs how long each piece waited. A car that loads in a race
+(about 50 meshes, 2 MB) has its parts' meshes made 512 KB a packet, each part
+drawn once it has its own (`TakeCarMesh`), but not in a race's first 3 seconds.
+On the XP test PC the first of these builds took frames over 40 ms from 39 to
+20 in 85 s of driving, before the cars' part.

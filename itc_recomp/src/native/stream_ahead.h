@@ -6,6 +6,9 @@
 // that loads is drawn once its meshes are made and its textures sent, spread
 // over the frames in between, as if the disc had been that much slower.
 //
+// Behind --throttle_streaming ("Throttle Streaming" in itcconfig, off by
+// default); off, everything is drawn as soon as it has loaded.
+//
 // Without the course merged into texture arrays only (Direct3D 9): merged
 // textures are copied into their arrays by the draws' own walks.
 
@@ -32,9 +35,17 @@ void EndPiece(uint32_t object, uint32_t xpr_data);
 MeshCount PieceMeshes();
 // The piece is let go.
 void PieceReset(uint32_t object);
-// Main thread, once an update: whether a loaded piece can be drawn. After
-// kMostUpdates it's drawn without its textures sent.
+// Main thread, once an update: whether a loaded piece can be drawn. A near
+// one always; after kMostUpdates it's drawn without its textures sent.
 bool PieceReady(uint32_t object, double distance);
+
+// Main thread: whether a car part's new mesh can be made for the packet
+// `packet` (draws::PacketSerial): a car that loads in a race brings about 50
+// (2 MB), made over the next few packets, its parts drawn as they are. Always
+// in a race's first seconds, when the player's own car is made.
+bool TakeCarMesh(uint32_t packet);
+// A car part's mesh of that many bytes made.
+void CarMeshMade(size_t bytes);
 
 // An XPR's textures (its data's address as the texture cache has it) to be
 // sent, and sent, given up or released. Any thread.

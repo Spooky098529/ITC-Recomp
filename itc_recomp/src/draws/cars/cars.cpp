@@ -28,6 +28,7 @@
 #include "guest.h"
 #include "native/shaders.h"
 #include "native/state.h"
+#include "native/stream_ahead.h"
 #include "render/state.h"
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
@@ -1250,6 +1251,7 @@ uint32_t SkinnedFrameMesh(PartMesh& mesh, const SegmentStreams& in, uint32_t ver
 // SkinnedFrameMesh); its declaration's elements and its indices are kept
 // while its layout stays the same (SkinnedLayoutCurrent), the indices in a
 // made mesh with --scene_cars_share_skinned.
+bool g_part_waits = false;  // the last one asked for is left for a later packet
 PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   PartMesh& mesh = g_part_meshes[{model, shape_index}];
   const uint32_t serial = draws::PacketSerial();
@@ -1279,6 +1281,12 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     }
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
     return mesh.mesh ? &mesh : nullptr;
+  }
+  // A new part's mesh left for a later packet when this one has made enough.
+  if (!shape->skinned && !mesh.skinned && !mesh.mesh &&
+      !native::stream_ahead::TakeCarMesh(serial)) {
+    g_part_waits = true;
+    return nullptr;
   }
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
@@ -1348,6 +1356,7 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
   } else {
     mesh.mesh = MakeSegmentMesh(in, indices);
+    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride + indices.size() * 4);
   }
   if (!mesh.mesh) {
     return nullptr;
@@ -1406,10 +1415,16 @@ PartMesh& ReadyMesh(uint32_t model, uint32_t shape) {
 
 }  // namespace
 
+bool PartWaits() { return g_part_waits; }
+
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
                uint32_t serial) {
   g_ready.mesh = nullptr;
+  g_part_waits = false;
   PartMesh* mesh = PartMeshFor(model, shape);
+  if (g_part_waits) {
+    return false;
+  }
   if (!mesh) {
     g_counts.no_mesh++;
     return false;

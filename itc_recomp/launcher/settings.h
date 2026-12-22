@@ -173,5 +173,7 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
 // asset_cache's checkbox: itc makes the cache at its next start
 // (docs/asset-cache.md).
 inline constexpr const char* kAssetCacheLabel = "Cache assets";
+// throttle_streaming's, Windows only (Direct3D 9; docs/d3d9-backend.md).
+inline constexpr const char* kThrottleStreamingLabel = "Throttle Streaming";
 
 }  // namespace launcher
