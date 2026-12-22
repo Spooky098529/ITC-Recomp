@@ -30,7 +30,6 @@
 #include "guest.h"
 #include "native/shaders.h"
 #include "native/state.h"
-#include "native/stream_ahead.h"
 #include "render/state.h"
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
@@ -1369,7 +1368,6 @@ bool TakeCachedMesh(PartMesh& mesh, const scenery_lists::PartShape* const (&shap
   return true;
 }
 
-bool g_part_waits = false;  // the last one asked for is left for a later packet
 PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   PartMesh& mesh = g_part_meshes[{model, shape_index}];
   const uint32_t serial = draws::PacketSerial();
@@ -1400,12 +1398,6 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     mesh.mesh = SkinnedFrameMesh(mesh, in, vertices);
     return mesh.mesh ? &mesh : nullptr;
   }
-  // A new part's mesh left for a later packet when this one has made enough.
-  if (!shape->skinned && !mesh.skinned && !mesh.mesh &&
-      !native::stream_ahead::TakeCarMesh(serial)) {
-    g_part_waits = true;
-    return nullptr;
-  }
   const debug::tick_parts::Scope part("new car meshes");
   if (mesh.mesh && !mesh.skinned) {
     DestroySegmentMesh(mesh.mesh);
@@ -1428,7 +1420,6 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
   }
   const scenery_lists::PartShape* const shapes[2] = {shape, shape1};
   if (!mesh.skinned && TakeCachedMesh(mesh, shapes, in)) {
-    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride);
     mesh.failed = false;
     return &mesh;
   }
@@ -1484,7 +1475,6 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     const uint64_t contents = base::Hash64(indices.data(), indices.size() * 4,
                                            StreamsHash(in, vertices) ^ shape->declaration);
     mesh.mesh = MakeSegmentMesh(in, indices, contents);
-    native::stream_ahead::CarMeshMade(size_t(vertices) * V::kStride + indices.size() * 4);
   }
   if (!mesh.mesh) {
     return nullptr;
@@ -1544,16 +1534,10 @@ PartMesh& ReadyMesh(uint32_t model, uint32_t shape) {
 
 }  // namespace
 
-bool PartWaits() { return g_part_waits; }
-
 bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t count,
                uint32_t serial) {
   g_ready.mesh = nullptr;
-  g_part_waits = false;
   PartMesh* mesh = PartMeshFor(model, shape);
-  if (g_part_waits) {
-    return false;
-  }
   if (!mesh) {
     g_counts.no_mesh++;
     return false;

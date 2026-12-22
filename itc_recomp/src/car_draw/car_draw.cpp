@@ -198,10 +198,6 @@ std::optional<Draw> ModelDrawOurs(const Calls& calls, uint32_t stack, uint32_t m
     return draw;
   }
   if (!draws::cars::PartReady(model, shape, ours, ours_count, kept->serial)) {
-    if (draws::cars::PartWaits()) {
-      draw.r3 = 0;
-      return draw;
-    }
     return NotDrawn(model, shape, "no program or mesh of ours (draws/cars: PartReady)");
   }
   const float* const lights = sl::SceneLightsValuesCached();

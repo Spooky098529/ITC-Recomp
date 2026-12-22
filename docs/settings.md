@@ -180,8 +180,7 @@ Four tabs:
 - **Game options**: the "Game tweaks" above, `log_level` (Off,
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
-  [asset-cache.md](asset-cache.md)) and, on Windows, `throttle_streaming`
-  ("Throttle Streaming"; greyed out but on Direct3D 9, [d3d9-backend.md](d3d9-backend.md)).
+  [asset-cache.md](asset-cache.md)).
 
 **Save config and launch** writes every setting, sets
 `first_time_launch = false`, and starts `itc`. Closing the window saves
@@ -256,7 +255,6 @@ See `docs/performance.md`.
 | `--native_renderer_validation` | false | The Vulkan validation layer (or the D3D11 debug layer) |
 | `--native_renderer_disk_cache` | true | Keep compiled pipelines in `cache/` next to the executable |
 | `--asset_cache` | false | Load assets from `cache/assets/` when it's made ([asset-cache.md](asset-cache.md)) |
-| `--throttle_streaming` | false | Direct3D 9: spread what loads in a race over several frames ([d3d9-backend.md](d3d9-backend.md)) |
 | `--asset_cache_meshes_mb` | 32 | How much of the cars' converted meshes read last stays in memory |
 | `--build_asset_cache` | false | Make that cache with no window, and exit |
 | `--swapchain_images=<n>` | 0 (2 with vsync, else 4) | Swapchain images to ask Vulkan for |
