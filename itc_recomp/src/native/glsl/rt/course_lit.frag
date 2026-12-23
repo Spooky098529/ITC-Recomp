@@ -53,7 +53,7 @@ layout(location = 0) out vec4 out_color;
 
 const float kGlassReach = 20000.0;  // the buildings' glass's reflections
 // The glass isn't quite even: its reflection is spread this much, and it gives back this share of
-// what the game's material says (by eye).
+// what the game's material says (by eye), times --rt_glass_reflections.
 const float kGlassRough = 0.03, kGlassShare = 0.75;
 const int kGlassRays = 8;
 const float kNearCar = 14.0;  // soft shadows this near one
@@ -189,7 +189,7 @@ void main() {
 #ifdef ENV
   vec3 reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
   // What's really there, the sky too, in place of the game's picture of a street.
-  float strength = material_slots[2].y * (1.0 - s.detail.a) * kGlassShare;
+  float strength = material_slots[2].y * (1.0 - s.detail.a) * kGlassShare * lights[9].x;
   if (strength > 1.0 / 255.0 && !gl_HelperInvocation) {
     float width = length(dFdx(v_world)) + length(dFdy(v_world));
     float spread = min(max(length(dFdx(reflection)), length(dFdy(reflection))), 0.5);

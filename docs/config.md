@@ -115,7 +115,8 @@ races with it.
 | `rt_bounce` | `100` | How strong the bounced light is, in percent; the settings below are in percent too. |
 | `rt_ambient` | `100` | The sky's light. |
 | `rt_ambient_shadows` | `100` | How dark the shadows in that light are. |
-| `rt_road_reflections` | `100` | The road's reflections. |
+| `rt_road_reflections` | `100` | How much the road reflects. |
+| `rt_glass_reflections` | `100` | How much the buildings' glass reflects. |
 | `rt_lamp_brightness` | `100` | The street lamps. |
 | `rt_tunnel_brightness` | `100` | The tunnels' lamps. |
 | `rt_sign_brightness` | `100` | The light from signs and billboards. |

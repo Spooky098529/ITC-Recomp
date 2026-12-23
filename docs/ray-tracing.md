@@ -381,7 +381,8 @@ going up that ends at a level piece of the course less than 30 cm over its start
 (`lit_by`, `kSheetHeight`, `scene.glsl`).
 
 **The glass is a little rough:** 8 rays a pixel, spread by `kGlassRough` (0.03), and `kGlassShare`
-(75%) of what the material gives back (`course_lit.frag`; one mirror ray was too reflective). The
+(75%) of what the material gives back (`course_lit.frag`; one mirror ray was too reflective), times
+`--rt_glass_reflections` (percent, 100: as the user chose it; 0 traces nothing). The
 light on the first surface hit stands for the others'.
 
 **The buildings' glass** (`ENV` in `course_lit.frag`) reflects what a ray hits, lit by the

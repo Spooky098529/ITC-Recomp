@@ -271,7 +271,9 @@ rt_bounce = 100
 rt_ambient = 100
 # (How dark the shadows in that light are: in corners, under cars.)
 rt_ambient_shadows = 100
+# (How much the road reflects, and the buildings' glass.)
 rt_road_reflections = 100
+rt_glass_reflections = 100
 rt_lamp_brightness = 100
 rt_tunnel_brightness = 100
 rt_sign_brightness = 100

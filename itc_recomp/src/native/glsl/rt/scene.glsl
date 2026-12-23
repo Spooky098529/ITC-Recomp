@@ -49,7 +49,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // (either below 0: by one lamp picked at random, random_lamp).
 // Slot 8: how strong the ambient shadows are, 1 as they are; how many of the road's pixels trace
 // their reflection a frame, 1 all; how many lamps have rays at a place, 0 all; how
-// many of the pixels trace the light from around and the bounced light a frame.)
+// many of the pixels trace the light from around and the bounced light a frame. Slot 9: how much
+// the buildings' glass reflects, 1 as it is.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
