@@ -2,9 +2,9 @@
 
 **Status: built, 2026-12-23**: the copy draws what plain Vulkan does, FSR runs in races, and its
 settings are over the game (F1) and in `itcconfig`. The user says races look good (quality and
-native, with the panel used in play). The parking areas and the garage were seen in
-stills alone (FSR didn't run in the parking areas before 2026-12-23), and `itcconfig`'s
-Enhancements tab not at all.
+native, with the panel used in play). Ambient occlusion with FSR looks fine to
+the user too, in a session at 144 fps through the garage, a parking area and races (FSR didn't
+run in the parking areas before 2026-12-23). Not looked at: `itcconfig`'s Enhancements tab.
 
 The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 and ambient
 occlusion on top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray
@@ -81,7 +81,7 @@ in centimeters) and `--ao_debug` (it alone, white where nothing is darkened).
 - It fades out from 60 to 120 m.
 
 It costs about 0.7 ms of GPU time at 1920x1080 on the development PC (0.8 to 0.9 ms a frame
-without it).
+without it), measured with a reach of 1 m.
 
 ## Order of work
 
@@ -90,4 +90,4 @@ without it).
 | 1 (done) | The copy | tick 300 of an attract race (`--delta_time=false --msaa=4x`): all 20 dumped images identical to plain Vulkan's, two runs of each |
 | 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn); the user says it looks good in motion |
 | 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
-| 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`. To do: the user in motion |
+| 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`; the user says it looks fine in motion |

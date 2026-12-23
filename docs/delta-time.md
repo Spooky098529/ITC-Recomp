@@ -58,7 +58,7 @@ as "late".
 Outside races (menus, the front end) every pass is a logic pass that first
 waits for its tick, so **menus run at 30 fps** with or without delta time.
 "In a race" is the game's mode (`game_state::g_state`, `kRace`) once the race runs;
-while it loads it's 30 fps too.
+while it loads it's 30 fps too. A replay from the theater plays in the race's mode (seen at 144).
 
 This pacing is the same with the flag off. Delta time only changes what
 render-only passes do in a race.
