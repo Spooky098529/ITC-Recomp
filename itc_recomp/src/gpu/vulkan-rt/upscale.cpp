@@ -116,7 +116,7 @@ bool Backend::MakeMotionPass() {
 
 bool Backend::SizeUpscaler(Extent2D render, Extent2D output) {
   Upscaler& u = *upscaler_;
-  // (The window's size changed: rare, so the frames in flight are waited for.)
+  // (The view's or the window's size changed: rare, so the frames in flight are waited for.)
   vk::vkDeviceWaitIdle(device_);
   if (u.made) {
     ffxFsr3UpscalerContextDestroy(&u.context);

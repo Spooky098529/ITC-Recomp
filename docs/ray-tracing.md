@@ -666,7 +666,9 @@ the start.
 - **What's in it:** the launcher's Ray tracing tab, from the same lists (`launcher/settings.h`), the frame rate
   and the GPU's time a frame, and switches for single effects in a closed Debugging section.
 - **How a change gets there:** it writes the flag (`base::flags::Find`), which the renderer reads again every
-  frame. The upscaler and its quality are read once at the start, so they need a restart.
+  frame. The upscaler and its quality too (`Passes::State::FollowUpscalerSettings`): another choice drops the
+  3D view's targets, which are made again at the new size, and FSR and the denoiser start afresh.
+  `--upscaler_test` changes them every 3 seconds.
 - **Save** writes `itc.toml` as the launcher does (`launcher::ConfigFile`); without it changes last until you
   quit. The debugging switches are never saved.
 - **Input:** it's used with the mouse alone, so the keyboard and the pad still drive. `--capture_mouse` is let go

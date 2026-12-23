@@ -83,6 +83,8 @@ class RtScene {
   // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
   // down). Upscaling() after it: the view is moved so, and `run` has what the upscaler asks.
   void Jitter(float x, float y) { jitter_[0] = x, jitter_[1] = y, upscale_ = true; }
+  // The upscaler turned off: the view stays where it is again.
+  void StopUpscaling() { jitter_[0] = jitter_[1] = 0.0f, upscale_ = false; }
   bool Upscaling() const { return motion_first_ != 0; }
   void DescribeCamera(gpu::Backend::UpscaleRun& run) const;
   // A course draw made in the main view.

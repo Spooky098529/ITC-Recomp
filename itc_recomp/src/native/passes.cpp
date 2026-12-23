@@ -39,6 +39,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 #include "xenos_types.h"
 #include "base/flags.h"
@@ -57,6 +58,8 @@ ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
 ITC_FLAG_BOOL(upscaler_debug, false, "ITC",
               "With --upscaler: show how far each pixel moved since the last frame, red across and "
               "green up and down");
+ITC_FLAG_BOOL(upscaler_test, false, "ITC",
+              "Another --upscaler and --upscaler_quality every 3 seconds, to test changing them in play");
 #endif
 ITC_FLAG_STRING(xbox_gamma, "off", "ITC",
                 "Show the frame through the display gamma table the game sets for a kind "
@@ -329,7 +332,13 @@ struct Passes::State {
   uint32_t jitter_count = 0, jitter_index = 0;
   float jitter[2] = {};
   Clock::time_point last_upscale{};
+  // The settings it was set up with (--upscaler, --upscaler_quality), looked at
+  // every frame: another choice drops the 3D view's targets, made again at
+  // its new size when next drawn into.
+  std::string upscaler_kind, upscaler_quality;
+  bool upscaler_reset = false;  // the next upscale has no history
   void SetUpUpscaler();
+  void FollowUpscalerSettings();
   void NextJitter();
   bool UpscaleInto(Target& source, Target& dest, uint32_t width, uint32_t height, float exposure);
 #endif
@@ -1004,7 +1013,9 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
 
 #if !defined(ITC_NO_RAY_TRACING)
 void Passes::State::SetUpUpscaler() {
-  const std::string& kind = ITC_FLAG(upscaler);
+  const std::string& kind = upscaler_kind = ITC_FLAG(upscaler);
+  view_scale = 0.0f;
+  upscaler_quality = ITC_FLAG(upscaler_quality);
   if (kind == "off" || !backend->CanUpscale()) {
     if (kind != "off") {
       ITC_LOG_WARN("native renderer: --upscaler={}: this renderer or GPU has none (it's for "
@@ -1016,7 +1027,7 @@ void Passes::State::SetUpUpscaler() {
     ITC_LOG_WARN("native renderer: --upscaler={}: not off or fsr; off", kind);
     return;
   }
-  const std::string& quality = ITC_FLAG(upscaler_quality);
+  const std::string& quality = upscaler_quality;
   float ratio = 1.5f;
   if (quality == "native") {
     ratio = 1.0f;
@@ -1041,6 +1052,46 @@ void Passes::State::SetUpUpscaler() {
   const gpu::Extent2D size = ScaledBy(gpu::Extent2D{kMainViewPitch, 720}, view_scale);
   ITC_LOG_INFO("native renderer: --upscaler={} ({}): the 3D view drawn at {}x{}, {} shifts", kind,
                quality, size.width, size.height, jitter_count);
+}
+
+// At a frame's start: no target is bound, begun or the front.
+void Passes::State::FollowUpscalerSettings() {
+  if (ITC_FLAG(upscaler_test)) [[unlikely]] {
+    static constexpr const char* kSteps[][2] = {
+        {"off", "quality"},     {"fsr", "quality"},           {"fsr", "native"}, {"fsr", "balanced"},
+        {"fsr", "performance"}, {"fsr", "ultra_performance"}, {"off", "quality"}};
+    static const Clock::time_point start = Clock::now();
+    const auto& step = kSteps[std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - start)
+                                  .count() / 3 % int64_t(std::size(kSteps))];
+    ITC_FLAG(upscaler) = step[0];
+    ITC_FLAG(upscaler_quality) = step[1];
+  }
+  if (upscaler_kind == ITC_FLAG(upscaler) && upscaler_quality == ITC_FLAG(upscaler_quality)) {
+    return;
+  }
+  const float before = view_scale;
+  SetUpUpscaler();
+  RtScene* rays = scene->rt_scene();
+  if (view_scale == before || !rays) {
+    return;
+  }
+  if (view_scale <= 0.0f) {
+    ITC_LOG_INFO("native renderer: the upscaler is off: the 3D view drawn at the frame's size");
+    rays->StopUpscaling();
+  }
+  upscaler_reset = true;
+  // (Their images are destroyed once no frame in flight uses them, as
+  // FreeIdleTargets' are.)
+  for (auto it = targets.begin(); it != targets.end();) {
+    if (!(it->first[6] & 6) && !rays->IsMainView(it->second.object)) {
+      ++it;
+      continue;
+    }
+    textures.RetirePassImage(it->second.image);
+    it = targets.erase(it);
+  }
+  recent_targets.fill({});
+  recent_target_next = 0;
 }
 
 void Passes::State::NextJitter() {
@@ -1083,6 +1134,7 @@ bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, ui
     run.show_motion = debug;
     last_upscale = now;
     rays->DescribeCamera(run);
+    run.reset |= std::exchange(upscaler_reset, false);
     picture = backend->Upscale(run);
   }
   if (picture && !debug) {
@@ -1329,6 +1381,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
   // frame as its last possible use).
   s.frame_number++;
 #if !defined(ITC_NO_RAY_TRACING)
+  s.FollowUpscalerSettings();
   s.NextJitter();
 #endif
   s.DestroyRetiredBuffers();

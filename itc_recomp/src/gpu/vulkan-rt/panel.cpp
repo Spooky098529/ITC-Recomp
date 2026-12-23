@@ -231,7 +231,7 @@ void Window(float scale) {
     ImGui::SameLine();
     ImGui::TextUnformatted(said.c_str());
     ImGui::PushItemWidth(190.0f * scale);
-    if (ImGui::CollapsingHeader("Upscaling (after a restart)", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
     }
