@@ -292,6 +292,7 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   course, 4 of some 740 course draws came before the pass, and the road had no headlights), the
   cars in `gather_car_lights` (not a car's own lights), and what's seen in reflections. The
   road's bump maps show in it (not in that pass, which uses the mesh's normal).
+- `--rt_headlight_distance` (150 m, 20 to 200): where a headlight's light has faded to nothing.
 - `--rt_headlight_brightness`, `--rt_brake_light_brightness` (100; the second is the tail
   lights' too).
 - **Checked** in attract races, 2026-12-22: headlights and tail lights in still frames. No

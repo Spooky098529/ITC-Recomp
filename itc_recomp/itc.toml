@@ -261,6 +261,8 @@ rt_sign_brightness = 100
 rt_headlight_brightness = 100
 rt_brake_light_brightness = 100
 rt_neon_brightness = 100
+# How far the headlights reach, in meters (20 to 200).
+rt_headlight_distance = 150
 
 # How often the car reflections are drawn with Unlock FPS: "full" (every
 # frame) or "reduced" (30 times a second, as the game draws them at 30 fps;
