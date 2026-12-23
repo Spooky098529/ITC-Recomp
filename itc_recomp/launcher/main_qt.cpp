@@ -283,7 +283,6 @@ class Window : public QWidget {
     auto* form = new QFormLayout(upscaling);
     upscaler_ = Choice("upscaler", "off", kUpscalerChoices);
     upscaler_quality_ = Choice("upscaler_quality", "quality", kUpscalerQualityChoices);
-    upscaler_->setToolTip(kUpscalerTip);
     form->addRow("Upscaler", upscaler_);
     form->addRow("Quality", upscaler_quality_);
     slider_resets_.push_back([this] {

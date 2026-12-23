@@ -192,9 +192,6 @@ inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
     {"balanced", "Balanced (59%)"}, {"performance", "Performance (50%)"},
     {"ultra_performance", "Ultra performance (33%)"},
 };
-inline constexpr char kUpscalerTip[] =
-    "Draws the 3D view in races smaller and upscales it: much faster, a little softer. "
-    "It smooths edges itself, so Anti-aliasing isn't used with it.";
 inline constexpr CheckSpec kRayLookChecks[] = {
     {"rt_reflect_scenery", "Cars reflect scenery",
      "The paint and the windows show the real sky and far buildings, not the game's own picture. "

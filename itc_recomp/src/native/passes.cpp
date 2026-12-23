@@ -46,7 +46,7 @@ ITC_FLAG_STRING(msaa, "game", "ITC",
                 "for the 3D view, 4x for the mirror, reflections, minimap and menus), off, 2x, "
                 "4x or 8x (as far as the GPU goes); targets without MSAA stay as they are");
 ITC_FLAG_STRING(upscaler, "off", "ITC",
-                "With --renderer=vulkan-rt: draw the 3D view of races and parking areas smaller and "
+                "With --renderer=vulkan-rt: draw the 3D view smaller and "
                 "upscale it: off, or fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
 ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
                 "With --upscaler: the size the 3D view is drawn at: native (all of it, smoother "

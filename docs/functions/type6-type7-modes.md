@@ -1,6 +1,7 @@
 # Known functions: the type 6 and 7 modes
 
-The front-end game modes of **type 6 and type 7** (`Mode::Create` and
+The front-end game modes of **type 6 (Time Attack) and type 7 (Free
+Run)** (`Mode::Create` and
 the modes' constructors are in [`game-modes.md`](game-modes.md), the
 constructors of their screen blocks in
 [`screen-constructors.md`](screen-constructors.md)): two hubs over the
@@ -39,9 +40,10 @@ save screen); its power graph is message 18. Type 7's message ids are
 mostly one lower than type 6's. Each block also holds a yes/no dialog
 (`Type6Dialog`, `Type7Dialog`: UI movies 16 to 19) and the options'
 controller pages (`ControllerOptions`, drawn inside the options' movie
-7, shown only for the options' context 4; not seen in play). Which of
-the game's modes the two are by name isn't settled (the string table
-wasn't read): both are races with the player's own car, type 6 the
+7, shown only for the options' context 4; not seen in play). Type 6
+is Time Attack's base menu and type 7 Free Run's, by the titles they
+show in play ("Time Attack Mode BASE", "Free Run Mode BASE"; seen
+2026-12-23): both are races with the player's own car, type 6 the
 larger (its node screen and the save on quitting). The list, node and
 panel screens' handlers, the power graph screen's, the options' and the
 save screen's are not mapped here: their Inits are (the transitions
