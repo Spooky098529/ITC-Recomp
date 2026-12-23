@@ -41,6 +41,11 @@ ITC_FLAG_INT32(vr_screen_width, 260, "ITC",
 ITC_FLAG_INT32(vr_screen_height, 0, "ITC",
                "With --renderer=vulkan-vr: how far above your eyes the middle of the menus' screen and "
                "the HUD is, in centimeters");
+ITC_FLAG_BOOL(vr_steering_wheel, true, "ITC",
+              "With --renderer=vulkan-vr: the cockpit's steering wheel, which the game leaves out");
+ITC_FLAG_BOOL(vr_whole_car, false, "ITC",
+              "With --renderer=vulkan-vr: the race's whole car around the driver, inside and out; false: "
+              "the game's cockpit model, made for looking ahead");
 ITC_FLAG_INT32(vr_look_yaw, 0, "ITC",
                "Testing, with --renderer=vulkan-vr: the head turned this many degrees to the right");
 ITC_FLAG_INT32(vr_look_pitch, 0, "ITC",
@@ -254,6 +259,16 @@ bool SeesAround(const uint32_t view_projection[16]) {
 bool PaintBare() {
   return CockpitView() && game_state::g_state.mode == game_state::Mode::kRace &&
          ITC_FLAG(vr_reflection_strength) <= 0;
+}
+
+bool WholeCar() {
+  return CockpitView() && game_state::g_state.mode == game_state::Mode::kRace &&
+         ITC_FLAG(vr_whole_car);
+}
+
+bool SteeringWheel() {
+  return CockpitView() && game_state::g_state.mode == game_state::Mode::kRace &&
+         ITC_FLAG(vr_steering_wheel);
 }
 
 void InCockpit(bool in) { g_cockpit = in; }

@@ -22,6 +22,9 @@
 #include "second_set/objects.h"
 
 #include "base/float_mode.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 #include <bit>
 #include <cstddef>
@@ -172,8 +175,12 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
     debug::Vec4Transform(projected, schema::CameraPass(pass).view_projection_address(), position);
     left = Left{false, projected};
     FlushOff();
-    if (double(guest::LoadFloat(frame + 172)) <
-        double(guest::LoadFloat(kBehind))) {
+    bool behind = double(guest::LoadFloat(frame + 172)) < double(guest::LoadFloat(kBehind));
+#if defined(ITC_ENHANCED_RENDERING)
+    // (In VR the driver looks around in their own car, its middle behind them at times.)
+    behind = behind && !(int32_t(m.cockpit_only()) != 0 && vr::WholeCar());
+#endif
+    if (behind) {
       return left;
     }
     left = WrappedValue(0x820DAB58, d, [&] {
@@ -339,8 +346,13 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
     }
   }
 
-  // The cockpit view's model: only the cockpit, once finished.
-  if (int32_t(m.kind()) == 2 && m.cockpit_only() != 0) {
+  // The cockpit view's model: only the cockpit, once finished. (In VR the whole car instead, whose
+  // interior has the same dials, and a steering wheel.)
+  bool cockpit_only = int32_t(m.kind()) == 2 && m.cockpit_only() != 0;
+#if defined(ITC_ENHANCED_RENDERING)
+  cockpit_only = cockpit_only && !vr::WholeCar();
+#endif
+  if (cockpit_only) {
     const uint32_t cockpit = m.cockpit();
     left = Left{false, r3_of(cockpit)};
     if (cockpit == 0) {

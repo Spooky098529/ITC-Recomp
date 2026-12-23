@@ -22,6 +22,9 @@
 #include "schema/car_draw.h"
 #include "schema/models.h"
 #include "schema/second_set.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 namespace car_draw {
 
@@ -423,7 +426,12 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   // Dash::PoseDials (src/hooks/cockpit_dials.cpp: the meters' needles).
   const uint64_t regs[3] = {points + kMeters, block, pass};
   calls.call_r24_r28(kPoseDials, regs, 3, frame, 0x820E52E0, r24, world);
-  if (int32_t(OwnerWord(points + 11452)) == 0) {
+  // (Not in the cockpit's interior, but in VR.)
+  bool steering = int32_t(OwnerWord(points + 11452)) == 0;
+#if defined(ITC_ENHANCED_RENDERING)
+  steering = steering || vr::SteeringWheel();
+#endif
+  if (steering) {
     Steering(calls, frame, points, block, pass, r24, 0x820E5318);
   }
   InteriorDrawSeats(calls, frame, points + kSeats, block, pass, r24, world);

@@ -60,6 +60,11 @@ stick is without one.
 - **The seat** is ahead of and above the game's cockpit camera, which is far back for a headset:
   `vr_seat_forward` (27 cm), `vr_seat_height` (8) and `vr_seat_right` (0), on the settings' panel;
   Page Up and Page Down, Insert and Delete move it too.
+- **The steering wheel** (`--vr_steering_wheel`, on): the cockpit's interior has one, which the game
+  leaves out in a race (`InteriorPoints::DrawRace`); it's drawn (`vr::SteeringWheel`). It doesn't turn.
+  `--vr_whole_car` (off) draws the race's car, as the chase camera's, in place of the cockpit's model
+  (`Car::DrawUpdate`): its wheel comes with the driver's arms, but its doors, floor and console are
+  darker and plainer, and the cockpit's model has the seats, rear and roof too.
 - **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
   looking back past the camera), read by the view's axes, which has little of what a hood shows its
   driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map
