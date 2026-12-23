@@ -1125,11 +1125,13 @@ if(ITC_RAY_TRACING)
         src/gpu/vulkan-enhanced/functions.cpp src/gpu/vulkan-enhanced/upscale.cpp
         src/gpu/vulkan-enhanced/lamp_beams.cpp
         src/gpu/vulkan-enhanced/lamp_light.cpp
+        src/gpu/vulkan-enhanced/lamp_shadows.cpp
         src/gpu/vulkan-enhanced/motion.cpp
         src/gpu/vulkan-enhanced/motion_blur.cpp
         src/gpu/vulkan-enhanced/occlusion.cpp
         src/native/lamp_beams.cpp
         src/native/lamp_light.cpp
+        src/native/lamp_shadows.cpp
         src/native/upscale_scene.cpp)
     # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
     # the few files of AMD's SDK it is, unchanged. The SDK's own build is for

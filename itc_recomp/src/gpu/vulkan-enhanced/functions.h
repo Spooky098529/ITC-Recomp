@@ -95,6 +95,7 @@
   X(vkCreateShaderModule)              \
   X(vkCreateGraphicsPipelines)         \
   X(vkCmdBeginRendering)               \
+  X(vkCmdClearAttachments)             \
   X(vkCmdEndRendering)                 \
   X(vkCmdBindPipeline)                 \
   X(vkCmdBindDescriptorSets)           \

@@ -8,6 +8,7 @@
 #include "base/log.h"
 #include "draws/sprites/sprites.h"
 #include "native/generated_enhanced_lamp_beams.h"
+#include "native/lamp_shadows.h"
 
 namespace native {
 
@@ -79,7 +80,7 @@ const std::vector<LampBeams::Lamp>& LampBeams::Lamps() {
   return lamps_;
 }
 
-bool LampBeams::Describe(const double eye[3], gpu::Backend::BeamRun& run) {
+bool LampBeams::Describe(const double eye[3], const LampShadows& shadows, gpu::Backend::BeamRun& run) {
   near_.clear();
   for (const Lamp& lamp : Lamps()) {
     if (lamp.tunnel) {
@@ -95,6 +96,7 @@ bool LampBeams::Describe(const double eye[3], gpu::Backend::BeamRun& run) {
     if (squared < kFarthest * kFarthest) {
       const float t = std::clamp((std::sqrt(squared) - kFade) / (kFarthest - kFade), 0.0f, 1.0f);
       to.place[3] = 1.0f - t * t * (3.0f - 2.0f * t);
+      to.color[3] = shadows.Maps(size_t(&lamp - lamps_.data()));
       near_.push_back(to);
     }
   }

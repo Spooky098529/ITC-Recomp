@@ -25,17 +25,24 @@ constexpr uint32_t kBytes = 1u << 20;  // four times what the most lamps there a
 
 bool Backend::MakeLampLight() {
   LampLight& l = *lamp_light_;
-  const VkDescriptorSetLayoutBinding binding{0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1,
-                                             VK_SHADER_STAGE_FRAGMENT_BIT, nullptr};
+  VkDescriptorImageInfo maps[2];
+  if (!LampShadowMaps(maps)) {
+    return false;
+  }
+  const VkDescriptorSetLayoutBinding bindings[3] = {
+      {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 1;
-  set_info.pBindings = &binding;
+  set_info.bindingCount = 3;
+  set_info.pBindings = bindings;
   const uint32_t frames = uint32_t(std::size(frames_));
-  const VkDescriptorPoolSize size{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frames};
+  const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frames},
+                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   pool_info.maxSets = frames;
-  pool_info.poolSizeCount = 1;
-  pool_info.pPoolSizes = &size;
+  pool_info.poolSizeCount = 2;
+  pool_info.pPoolSizes = sizes;
   if (vk::vkCreateDescriptorSetLayout(device_, &set_info, nullptr, &l.set_layout) != VK_SUCCESS ||
       vk::vkCreateDescriptorPool(device_, &pool_info, nullptr, &l.pool) != VK_SUCCESS) {
     return false;
@@ -61,6 +68,12 @@ bool Backend::MakeLampLight() {
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     write.pBufferInfo = &buffer;
     vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+    for (uint32_t n = 0; n < 2; n++) {
+      write.dstBinding = 1 + n;
+      write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+      write.pImageInfo = &maps[n];
+      vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+    }
   }
   return true;
 }
@@ -74,6 +87,9 @@ bool Backend::SetLamps(const void* data, uint32_t bytes) {
     }
   }
   if (lamp_light_->failed || bytes > kBytes) {
+    return false;
+  }
+  if (!DrawLampShadows(nullptr, 0, nullptr, 0)) {  // (makes the maps readable, the first time)
     return false;
   }
   std::memcpy(Object(lamp_light_->buffers[frame_index_]).mapped, data, bytes);

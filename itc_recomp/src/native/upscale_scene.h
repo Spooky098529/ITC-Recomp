@@ -15,13 +15,14 @@
 #include "draws/draws.h"
 #include "native/lamp_beams.h"
 #include "native/lamp_light.h"
+#include "native/lamp_shadows.h"
 #include "native/main_view.h"
 
 namespace native {
 
 class UpscaleScene : public MainView {
  public:
-  explicit UpscaleScene(gpu::Backend& backend) : beams_(backend), light_(backend) {}
+  explicit UpscaleScene(gpu::Backend& backend) : beams_(backend), light_(backend), shadows_(backend) {}
   // Null with a backend that can't upscale, or traces rays.
   static std::unique_ptr<UpscaleScene> Make(gpu::Backend& backend);
 
@@ -53,6 +54,9 @@ class UpscaleScene : public MainView {
     return want_beams_ && race_ && has_camera_ ? beams_.GlowShader(draw) : nullptr;
   }
   LampBeams& beams() { return beams_; }
+  // Their shadows (--lamp_shadows), in the light and the beams.
+  void WantShadows(bool wanted) { want_shadows_ = wanted; }
+  LampShadows& shadows() { return shadows_; }
   // The lamps' light on the course and the cars (--lamp_light), in races: the shaders for a draw
   // in the main view; false for one drawn as it is.
   void WantLight(bool wanted) { want_light_ = wanted; }
@@ -102,7 +106,13 @@ class UpscaleScene : public MainView {
   bool ready_ = false;    // this frame has its numbers
   bool want_camera_ = false, has_camera_ = false;
   LampBeams beams_;
+  void BuildShadows(const draws::Packet& packet, const Camera& camera, const Find& find);
+  bool Untested(const draws::Draw& draw) const;  // it has no alpha test
+
   LampLight light_;
+  LampShadows shadows_;
+  bool want_shadows_ = false;
+  std::vector<gpu::Backend::UpscalePart> casters_;
   bool want_light_ = false, lit_ = false;  // lit_: this frame has its lamps
   uint32_t camera_block_ = 0;
   bool want_beams_ = false, race_ = false;

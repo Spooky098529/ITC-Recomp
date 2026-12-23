@@ -115,6 +115,8 @@ class Backend final : public gpu::Backend {
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
+  bool DrawLampShadows(const ShadowMap* course, uint32_t course_count, const ShadowMap* cars,
+                       uint32_t car_count) override;         // lamp_shadows.cpp
   bool SetLamps(const void* data, uint32_t bytes) override;  // lamp_light.cpp
   bool DrawBeams(const BeamRun& run) override;  // lamp_beams.cpp
   bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
@@ -226,6 +228,13 @@ class Backend final : public gpu::Backend {
   MotionPasses* motion_passes_ = nullptr;
   // `run`'s motion into `motion`, and its depth, or with `distances` how far each pixel is.
   void DrawMotion(const UpscaleRun& run, Image* motion, Image* depth, bool distances);
+  struct LampShadows;
+  LampShadows* lamp_shadows_ = nullptr;
+  bool can_layer_ = false;  // a vertex shader can choose the layer
+  bool MakeLampShadows();
+  bool MakeLampShadowPipeline();
+  // The two maps as a shader reads them (they're made here); false without them.
+  bool LampShadowMaps(VkDescriptorImageInfo to[2]);
   struct LampLight;
   LampLight* lamp_light_ = nullptr;
   bool MakeLampLight();

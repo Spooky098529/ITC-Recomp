@@ -876,7 +876,9 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
     if (distance2 >= reach2) continue;
     vec3 direction = to_lamp * inversesqrt(distance2);
     vec3 color = lamp.color.rgb * kCarsShare * lamp_strength(to_lamp, distance2, reach2);
+    if (max(color.r, color.g) < 0.002) continue;
     float facing = light_facing(dot(normal, direction));
+    color *= reaches(lamp, to_lamp, dot(normal, direction) < 0.0 ? -normal : normal);
     light.diffuse += color * MatAmbientDiffuse.w * facing;
 #ifdef SPECULAR
     light.specular += color * material_specular *

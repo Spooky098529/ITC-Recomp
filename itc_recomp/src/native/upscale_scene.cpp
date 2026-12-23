@@ -375,12 +375,21 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   std::copy_n(back, 16, back_);
   std::copy_n(camera.view_projection, 16, view_projection_);
   has_camera_ = true;
-  lit_ = want_light_ && race_ && light_.Build(beams_, camera.eye);
+  const bool shadows = want_shadows_ && (want_light_ || want_beams_) && race_;
+  if (shadows) {
+    FindParts(packet);
+    BuildShadows(packet, camera, find);
+  } else {
+    shadows_.Skip();
+  }
+  lit_ = want_light_ && race_ && light_.Build(beams_, shadows_, camera.eye);
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
   }
   SetCamera(camera, back);
-  FindParts(packet);
+  if (!shadows) {
+    FindParts(packet);
+  }
   if (kept_) {
     AddMoves(camera, find);
   }
@@ -413,29 +422,59 @@ bool UpscaleScene::DescribeOcclusion(gpu::Backend::OcclusionRun& run) const {
   return true;
 }
 
+bool UpscaleScene::Untested(const draws::Draw& d) const {
+  const uint32_t test = 4 * (d.program == draws::Program::kCars ? draws::cars::material::kAlphaTest
+                                                                : draws::course::material::kAlphaTest);
+  const auto material = blocks_.find(d.blocks[3]);
+  return material != blocks_.end() && material->second.size() > test &&
+         material->second[test] == 7.0f;
+}
+
+void UpscaleScene::BuildShadows(const draws::Packet& packet, const Camera& camera,
+                                const Find& find) {
+  for (const draws::List& list : packet.lists) {
+    for (const draws::Draw& d : list.draws) {
+      // (What's seen through, fences and the like, throws none.)
+      if (d.program == draws::Program::kCourse && d.course.kind != draws::course::Kind::kFog &&
+          d.index_count && d.state.z_write && !d.state.blend && d.blocks[0] == camera_block_ &&
+          Untested(d)) {
+        shadows_.AddCourse(d);
+      }
+    }
+  }
+  casters_.clear();
+  for (const Part& part : parts_) {
+    if (part.draw.state.blend) {
+      continue;
+    }
+    gpu::Backend::UpscalePart to = find(part.draw);
+    if (to.vertices && to.indices) {
+      to.first_index = part.draw.first_index;
+      to.index_count = part.draw.index_count;
+      to.base_vertex = part.draw.base_vertex;
+      std::copy_n(part.world.data(), 16, to.to_clip);
+      casters_.push_back(to);
+    }
+  }
+  shadows_.Build(beams_, camera.eye, casters_, find);
+}
+
 bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
                                 uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel) {
   namespace course = draws::course;
   if (!lit_) {
     return false;
   }
-  uint32_t test;
   if (d.program == draws::Program::kCourse) {
     // Not what's drawn in a space of its own (the sky), nor light added over the course.
     if (d.course.kind == course::Kind::kFog || d.blocks[0] != camera_block_ ||
         (d.state.blend && d.state.dst_color == uint8_t(gpu::BlendFactor::kOne))) {
       return false;
     }
-    test = 4 * course::material::kAlphaTest;
-  } else if (d.program == draws::Program::kCars) {
-    test = 4 * draws::cars::material::kAlphaTest;
-  } else {
+  } else if (d.program != draws::Program::kCars) {
     return false;
   }
-  const auto material = blocks_.find(d.blocks[3]);
-  const bool untested = material != blocks_.end() && material->second.size() > test &&
-                        material->second[test] == 7.0f;
-  return light_.Shaders(d, untested, textures, samplers, vertex, pixel);
+  return light_.Shaders(d, Untested(d), textures, samplers, vertex, pixel);
 }
 
 bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
@@ -454,7 +493,7 @@ bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
     }
     run.to_clip[12 + r] = float(at_eye);
   }
-  return beams_.Describe(eye, run);
+  return beams_.Describe(eye, shadows_, run);
 }
 
 void UpscaleScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {

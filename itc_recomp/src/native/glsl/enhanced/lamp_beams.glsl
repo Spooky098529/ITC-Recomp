@@ -3,7 +3,7 @@
 
 struct Lamp {
   vec4 place;  // from the eye, in meters; w: how much of it shows (less far away)
-  vec4 color;
+  vec4 color;  // w: its shadow maps (lamp_shadows.glsl)
 };
 layout(set = 0, binding = 1, std140) uniform Numbers {
   mat4 to_clip;     // from a place from the eye (the game's clip space, y up)

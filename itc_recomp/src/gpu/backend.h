@@ -220,6 +220,21 @@ class Backend {
     (void)bytes;
     return false;
   }
+  // Shadow maps of the street lamps (docs/vulkan-enhanced.md), outside a pass and before SetLamps:
+  // what's under each, straight down. The course's maps are kept until drawn again, the cars' are
+  // all this frame's. False: there are none.
+  static constexpr uint32_t kCourseMaps = 128, kCarMaps = 24, kCourseMapsAFrame = 8;
+  struct ShadowMap {
+    float lamp[3];
+    uint32_t layer;
+    const UpscalePart* parts;  // `to_clip` is to the world here; the cars' maps share the first's
+    uint32_t part_count;
+  };
+  virtual bool DrawLampShadows(const ShadowMap* course, uint32_t course_count, const ShadowMap* cars,
+                               uint32_t car_count) {
+    (void)course, (void)course_count, (void)cars, (void)car_count;
+    return false;
+  }
   // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
   // up to what its depth has. False if they couldn't be.
   struct BeamLamp {

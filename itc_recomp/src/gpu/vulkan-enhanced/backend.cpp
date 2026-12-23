@@ -462,6 +462,8 @@ bool Backend::CreateDevice() {
   enabled13.shaderDemoteToHelperInvocation = supported13.shaderDemoteToHelperInvocation;
   VkPhysicalDeviceVulkan12Features enabled12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
   enabled12.samplerMirrorClampToEdge = supported12.samplerMirrorClampToEdge;
+  can_layer_ = supported12.shaderOutputLayer;
+  enabled12.shaderOutputLayer = supported12.shaderOutputLayer;
   enabled13.pNext = &enabled12;
   VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
   enabled.pNext = &enabled13;

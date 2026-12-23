@@ -4,7 +4,7 @@
 
 struct Lamp {
   vec4 place;  // in the world; w: 1 for a tunnel's
-  vec4 color;  // with its brightness
+  vec4 color;  // with its brightness; w: its shadow maps (lamp_shadows.glsl)
 };
 const int kMostLamps = 1024;
 layout(set = 0, binding = 0, std430) readonly buffer Lamps {
@@ -14,6 +14,16 @@ layout(set = 0, binding = 0, std430) readonly buffer Lamps {
   Lamp lamps[kMostLamps];
   uint list[];
 };
+
+#define SHADOW_SET 0
+#define SHADOW_BINDING 1
+#include "lamp_shadows.glsl"
+// What reaches a surface, a little off it by how upright it is: a map's texels are coarse on walls.
+float reaches(Lamp lamp, vec3 to_lamp, vec3 normal) {
+  if (lamp.color.w == 0.0) return 1.0;
+  float upright = sqrt(max(1.0 - normal.y * normal.y, 0.0));
+  return lamp_reaches(lamp.color.w, normal * (0.03 + 0.03 * upright * to_lamp.y) - to_lamp, 0.35, 4);
+}
 
 // (lamp_light.cpp's kReach and kTunnelReach, squared.)
 const float kReach2 = 100.0 * 100.0, kTunnelReach2 = 40.0 * 40.0;
@@ -31,7 +41,7 @@ uvec2 lamps_near(vec3 position) {
 // less with the distance squared.
 float lamp_strength(vec3 to_lamp, float distance2, float reach2) {
   float left = clamp(1.0 - distance2 / reach2, 0.0, 1.0);
-  return city.w * left * left / (distance2 + kNear2) * smoothstep(0.05, 0.35, to_lamp.y * inversesqrt(distance2));
+  return city.w * left * left / (distance2 + kNear2) * smoothstep(0.2, 0.4, to_lamp.y * inversesqrt(distance2));
 }
 
 vec3 fill_light(vec3 normal) { return mix(city.rgb, sky.rgb, smoothstep(-0.2, 0.6, normal.y)); }
@@ -49,6 +59,7 @@ vec3 lamps_on(vec3 position, vec3 normal) {
     if (distance2 >= reach2) continue;
     float facing = dot(normal, to_lamp) * inversesqrt(distance2);
     float strength = lamp_strength(to_lamp, distance2, reach2) * max(facing, 0.0);
+    if (strength * max(lamp.color.r, lamp.color.g) > 0.002) strength *= reaches(lamp, to_lamp, normal);
     if (tunnel) {
       float left = 1.0 - distance2 / kTunnelReach2;
       strength += city.w * kTunnelBounce * left * left / (distance2 + kNear2) * smoothstep(-0.5, 0.0, facing);

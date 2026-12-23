@@ -45,15 +45,17 @@ struct Backend::Beams {
 bool Backend::MakeBeams() {
   Beams& b = *beams_;
   constexpr VkShaderStageFlags kBoth = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-  const VkDescriptorSetLayoutBinding bindings[2] = {
+  const VkDescriptorSetLayoutBinding bindings[4] = {
       {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, kBoth, nullptr}};
+      {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, kBoth, nullptr},
+      {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 2;
+  set_info.bindingCount = 4;
   set_info.pBindings = bindings;
   VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};  // (texels are fetched)
   const uint32_t frames = uint32_t(std::size(frames_));
-  const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, frames},
+  const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * frames},
                                          {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   pool_info.maxSets = frames;
@@ -198,25 +200,28 @@ bool Backend::DrawBeams(const BeamRun& run) {
   const uint32_t count = std::min(run.lamp_count, kMostBeams);
   std::memcpy(to.lamps, run.lamps, count * sizeof(BeamLamp));
 
+  VkDescriptorImageInfo images[3];
+  if (!LampShadowMaps(images + 1) || !DrawLampShadows(nullptr, 0, nullptr, 0)) {
+    return false;
+  }
   Use(view.depth, Usage::kDepthSampled);
   Use(view.color, Usage::kColorTarget);
   const VkDescriptorSet set = b.sets[frame_index_];  // (its last frame is done; once a frame)
   const ImageObject& depth = Object(view.depth);
-  const VkDescriptorImageInfo image{b.sampler, depth.depth_view ? depth.depth_view : depth.view,
-                                    depth.layout};
+  images[0] = {b.sampler, depth.depth_view ? depth.depth_view : depth.view, depth.layout};
   const VkDescriptorBufferInfo buffer{Object(b.numbers[frame_index_]).buffer, 0, sizeof(Numbers)};
-  VkWriteDescriptorSet writes[2];
-  for (uint32_t i = 0; i < 2; i++) {
+  VkWriteDescriptorSet writes[4];
+  for (uint32_t i = 0; i < 4; i++) {
     writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     writes[i].dstSet = set;
     writes[i].dstBinding = i;
     writes[i].descriptorCount = 1;
     writes[i].descriptorType =
-        i ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-    writes[i].pImageInfo = i ? nullptr : &image;
-    writes[i].pBufferInfo = i ? &buffer : nullptr;
+        i == 1 ? VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[i].pImageInfo = i == 1 ? nullptr : &images[i ? i - 1 : 0];
+    writes[i].pBufferInfo = i == 1 ? &buffer : nullptr;
   }
-  vk::vkUpdateDescriptorSets(device_, 2, writes, 0, nullptr);
+  vk::vkUpdateDescriptorSets(device_, 4, writes, 0, nullptr);
   const VkCommandBuffer commands = this->commands();
   PassTarget target;
   target.image = view.color;

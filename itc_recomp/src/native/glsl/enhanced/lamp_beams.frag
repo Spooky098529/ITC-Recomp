@@ -4,6 +4,9 @@
 // spread evenly over the angle the lamp sees the line of sight under (Kulla and Fajardo, 2012),
 // so they're where the light is.
 #include "lamp_beams.glsl"
+#define SHADOW_SET 0
+#define SHADOW_BINDING 2
+#include "lamp_shadows.glsl"
 
 #ifdef MULTISAMPLED
 layout(set = 0, binding = 0) uniform sampler2DMS view_depth;
@@ -61,7 +64,8 @@ void main() {
     vec3 place = from + line * along;
     float below = -place.y;
     float part = smoothstep(shape.z, shape.w, below / max(length(place), 1e-3));
-    sum += part * part * (1.0 - smoothstep(0.6 * shape.x, shape.x, below)) * exp(-kHaze * along);
+    sum += part * part * (1.0 - smoothstep(0.6 * shape.x, shape.x, below)) * exp(-kHaze * along) *
+           lamp_reaches(lamps[lamp].color.w, place, 0.0, 1);
   }
   float lit = light.x * lamps[lamp].place.w * sum / float(kSamples) * (end - start) / off;
   color = vec4(lamps[lamp].color.rgb * lit, 0.0);

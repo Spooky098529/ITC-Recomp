@@ -72,6 +72,9 @@ ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where not
 ITC_FLAG_BOOL(lamp_light, false, "ITC",
               "With --renderer=vulkan-enhanced: the course's lamps light the course and the cars, in "
               "place of the light stored in the course (races)");
+ITC_FLAG_BOOL(lamp_shadows, true, "ITC",
+              "With --lamp_light or --lamp_beams: the course and the cars throw shadows in the street "
+              "lamps' light");
 ITC_FLAG_BOOL(lamp_beams, false, "ITC",
               "With --renderer=vulkan-enhanced: the street lamps light the air under them, in place "
               "of most of their flat glow (races)");
@@ -2057,6 +2060,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
     view->WantCamera(ITC_FLAG(ao));
     view->WantBeams(ITC_FLAG(lamp_beams));
     view->WantLight(ITC_FLAG(lamp_light));
+    view->WantShadows(ITC_FLAG(lamp_shadows));
     const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
                       !state_->blur_failed;
     draws::SetWantObjectBlur(blur);

@@ -39,7 +39,7 @@ struct Head {
 constexpr uint32_t kUntested = 1u << 31;  // the shaders' kWhat
 }  // namespace
 
-bool LampLight::Build(LampBeams& lamps, const float eye[3]) {
+bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const float eye[3]) {
   const std::vector<LampBeams::Lamp>& all = lamps.Lamps();
   constexpr float kHalf = kSquare * kSquares / 2;
   const float corner[2] = {std::floor(eye[0] / kSquare) * kSquare - kHalf,
@@ -55,6 +55,7 @@ bool LampLight::Build(LampBeams& lamps, const float eye[3]) {
     }
     Head& head = *reinterpret_cast<Head*>(packed_.data());
     count_ = 0;
+    numbers_.clear();
     size_t left_out = 0;
     for (const LampBeams::Lamp& lamp : all) {
       const float reach = lamp.tunnel ? kTunnelReach : kReach;
@@ -71,6 +72,7 @@ bool LampLight::Build(LampBeams& lamps, const float eye[3]) {
         to.place[i] = lamp.position[i];
         to.color[i] = lamp.color[i] * kBrightness * (lamp.tunnel ? kTunnelShare : 1.0f);
       }
+      numbers_.push_back(size_t(&lamp - all.data()));
       to.place[3] = lamp.tunnel ? 1.0f : 0.0f;
       auto square = [](float at) { return std::clamp(int(std::floor(at / kSquare)), 0, kSquares - 1); };
       for (int j = square(z - reach); j <= square(z + reach); j++) {
@@ -108,6 +110,9 @@ bool LampLight::Build(LampBeams& lamps, const float eye[3]) {
       kCity[1] * fill, kCity[2] * fill,
       float(std::clamp(ITC_FLAG(lamp_light_brightness), 0, 400)) / 100.0f};
   std::memcpy(head.corner, settings, sizeof(settings));
+  for (uint32_t n = 0; n < count_; n++) {
+    head.lamps[n].color[3] = shadows.Maps(numbers_[n]);
+  }
   return backend_.SetLamps(packed_.data(), uint32_t(packed_.size() * 4));
 }
 

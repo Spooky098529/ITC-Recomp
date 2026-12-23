@@ -550,6 +550,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       upscale_scene_->beams().MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
                                                          : packet->bytes.data() + m.vertices_at,
                                        m.vertex_bytes, m.vertex_stride, m.index_bytes);
+      upscale_scene_->shadows().MeshMade(
+          m.mesh, m.is_held ? m.held.vertices.data() : packet->bytes.data() + m.vertices_at,
+          m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride,
+          m.is_held ? m.held.indices.data() : packet->bytes.data() + m.indices_at,
+          m.is_held && !m.held.index_32bit ? m.index_bytes * 2 : m.index_bytes,
+          !m.is_held || m.held.index_32bit);
     }
 #endif
     Mesh mesh;
@@ -680,6 +686,10 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       rt_scene_->MeshChanged(u.mesh);
       rt_scene_->IndicesChanged(u.mesh, u.offset, packet->bytes.data() + u.bytes_at, u.size);
     }
+    if (upscale_scene_ && u.indices) {
+      upscale_scene_->shadows().IndicesChanged(u.mesh, u.offset, packet->bytes.data() + u.bytes_at,
+                                               u.size);
+    }
 #endif
     Update up{u.offset, u.size, packet->bytes.data() + u.bytes_at};
     auto it = meshes_.find(u.mesh);
@@ -805,6 +815,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
     if (upscale_scene_) {
       upscale_scene_->beams().MeshDropped(mesh);
+      upscale_scene_->shadows().MeshDropped(mesh);
     }
 #endif
   }
