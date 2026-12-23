@@ -383,13 +383,22 @@ void HandOver() {
   (void)p;
 }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 namespace {
 std::atomic<bool> g_want_car_lights{false};
 std::atomic<bool> g_want_bloom{true};
+std::atomic<bool> g_want_object_blur{false};
 }
 void SetWantBloom(bool want) { g_want_bloom.store(want, std::memory_order_relaxed); }
 bool WantBloom() { return g_want_bloom.load(std::memory_order_relaxed); }
+
+void SetWantObjectBlur(bool want) { g_want_object_blur.store(want, std::memory_order_relaxed); }
+bool WantObjectBlur() { return g_want_object_blur.load(std::memory_order_relaxed); }
+void MarkObjectBlur(float step_seconds) {
+  Packet& p = Open();
+  p.object_blur = true;
+  p.step_seconds = step_seconds;
+}
 
 void SetWantCarLights(bool want) { g_want_car_lights = want; }
 bool WantCarLights() { return g_want_car_lights; }

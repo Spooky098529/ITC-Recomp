@@ -1,0 +1,100 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The frame blurred along each thing's own motion, after McGuire, Hennessy, Bukowski and Osman's
+// "A Reconstruction Filter for Plausible Motion Blur" (2012) and its 2013 follow-up: a sample
+// counts where its own blur reaches this pixel in front of it, or this pixel's blur opens up
+// what's behind. So what's still stays sharp beside what moves.
+#include "motion_blur.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D frame;
+layout(set = 0, binding = 1) uniform sampler2D motion;
+layout(set = 0, binding = 2) uniform sampler2D distances;
+layout(set = 0, binding = 3) uniform sampler2D tiles;
+layout(set = 0, binding = 4, rgba16f) uniform writeonly image2D to;
+
+const int kSamples = 24;
+
+vec2 ToView(vec2 pixel) { return pixel * vec2(view) / vec2(size) + shift; }
+ivec2 InView(vec2 pixel) { return clamp(ivec2(floor(ToView(pixel))), ivec2(0), view - 1); }
+// 1 where `a` is in front of `b`, down to 0 as it's behind by a twentieth of the distance.
+float InFront(float a, float b) { return clamp(1.0 - (a - b) / (0.05 * min(a, b)), 0.0, 1.0); }
+float Cone(float away, float reach) { return clamp(1.0 - away / max(reach, 1e-3), 0.0, 1.0); }
+float Cylinder(float away, float reach) {
+  return 1.0 - smoothstep(0.95 * reach, 1.05 * reach + 1e-3, away);
+}
+float Noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
+
+// The picture at `middle` as what's at the view's `own_at` has it there.
+vec3 Blurred(vec2 middle, vec3 here, ivec2 own_at, vec2 longest, float noise) {
+  vec2 own = Reach(texelFetch(motion, own_at, 0).xy);
+  float own_reach = length(own), own_distance = texelFetch(distances, own_at, 0).r;
+  vec2 own_way = own_reach > 0.75 ? own : longest;
+  // Added up as light, near enough (the frame's values squared), so lamps leave bright streaks.
+  float total = float(kSamples) / (20.0 * max(own_reach, 0.5));
+  vec3 sum = here * here * total;
+  for (int i = 0; i < kSamples; i++) {
+    float along = (float(i) + noise) / float(kSamples) * 2.0 - 1.0;
+    vec2 way = (i & 1) == 0 ? longest : own_way;
+    vec2 at = middle + way * along;
+    if (any(lessThan(at, vec2(0.0))) || any(greaterThanEqual(at, vec2(size)))) continue;
+    float away = length(way) * abs(along);
+    ivec2 its_at = InView(at);
+    float reach = length(Reach(texelFetch(motion, its_at, 0).xy));
+    float distance = texelFetch(distances, its_at, 0).r;
+    float weight = InFront(distance, own_distance) * Cone(away, reach) +
+                   InFront(own_distance, distance) * Cone(away, own_reach) +
+                   2.0 * Cylinder(away, reach) * Cylinder(away, own_reach);
+    vec3 color = texelFetch(frame, ivec2(at), 0).rgb;
+    sum += color * color * weight;
+    total += weight;
+  }
+  return sum / total;
+}
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(pixel, size))) return;
+  vec2 middle = vec2(pixel) + 0.5;
+  vec4 here = texelFetch(frame, pixel, 0);
+  ivec2 own_at = InView(middle);
+  vec2 own = Reach(texelFetch(motion, own_at, 0).xy);
+  if (show != 0u) {
+    imageStore(to, pixel, vec4(abs(own) / most, 0.0, here.a));
+    return;
+  }
+  float noise = Noise(vec2(pixel));
+  // (The tile looked up a little to the side by chance, so the tiles' edges don't show.)
+  vec2 aside = (vec2(noise, Noise(vec2(pixel.yx) + 17.0)) - 0.5) * 0.5 * float(tile);
+  ivec2 tile_at = clamp(ivec2((vec2(own_at) + aside) / float(tile)), ivec2(0),
+                        textureSize(tiles, 0) - 1);
+  vec2 longest = texelFetch(tiles, tile_at, 0).xy;
+  if (max(length(longest), length(own)) < 0.75) {
+    imageStore(to, pixel, here);
+    return;
+  }
+  vec3 light = vec3(0.0);
+  bool edge = false;
+  vec2 corner = ToView(middle) - 0.5, part = fract(corner);
+  ivec2 first = ivec2(floor(corner));
+  if (size != view) {
+    // At an outline a view drawn smaller has steps: the four places around this one, by how near.
+    float least = 1e9, farthest = 0.0;
+    for (int i = 0; i < 4; i++) {
+      float away = texelFetch(distances, clamp(first + ivec2(i & 1, i >> 1), ivec2(0), view - 1), 0).r;
+      least = min(least, away), farthest = max(farthest, away);
+    }
+    edge = farthest > 1.05 * least;
+  }
+  if (edge) {
+    for (int i = 0; i < 4; i++) {
+      ivec2 to_side = ivec2(i & 1, i >> 1);
+      vec2 near = mix(1.0 - part, part, vec2(to_side));
+      light += near.x * near.y *
+               Blurred(middle, here.rgb, clamp(first + to_side, ivec2(0), view - 1), longest, noise);
+    }
+  } else {
+    light = Blurred(middle, here.rgb, own_at, longest, noise);
+  }
+  imageStore(to, pixel, vec4(sqrt(light), here.a));
+}

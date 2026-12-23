@@ -130,6 +130,11 @@ writes a final block:
   address for an access violation, and the thread's stack.
 - For `abort()` and `std::terminate`: the stack that called it, plus
   `what()` for an uncaught C++ exception.
+- Under either, the version and the build, named as the zips are:
+  `crash: itc v0.9.20 win-x86-xp (32-bit)` (or `win-amd64-compat`,
+  `win-amd64`). Logs from v0.9.20 and earlier don't have it.
+  The version is read when CMake configures (`cmake/version.cmake`), so
+  configure again before building a zip to hand out.
 
 Each of our threads installs the handlers when it starts, because
 Microsoft's runtime keeps the terminate handler per thread. The C runtime's
@@ -233,14 +238,15 @@ run `wine itc.exe` there (add `--log_level=info` to get logs).
 zip's embedded manifests on a real Windows runner (`windows-latest`). Wine
 accepts manifests that Windows rejects.
 
-## No ray tracing in the compat and 32-bit builds
+## No ray tracing or enhanced renderer in the compat and 32-bit builds
 
-They're for old PCs, so the ray tracing renderer and FSR are left out of them
-(CMake's `ITC_RAY_TRACING`, forced off there): none of its files are
-compiled, and `ITC_NO_RAY_TRACING` drops its parts of the shared code, its
-flags and its launcher settings. New code for it in a shared file goes under
-`#if !defined(ITC_NO_RAY_TRACING)`. CI takes its settings out of those zips'
-`itc.toml` too, or each would be logged as unknown.
+They're for old PCs, so the ray tracing renderer, the enhanced one and FSR are left
+out of them (CMake's `ITC_ENHANCED_RENDERING`, forced off there): none of their files
+are compiled, nor their parts of the shared code, their flags and their launcher
+settings. New code for them in a shared file goes under
+`#if defined(ITC_ENHANCED_RENDERING)`. CI takes their settings out of those zips'
+`itc.toml` too, or each would be logged as unknown: they're all in the block that
+starts with "# Ray tracing (renderer", up to its first empty line.
 
 ## Test zips
 

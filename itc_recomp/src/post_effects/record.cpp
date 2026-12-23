@@ -396,7 +396,17 @@ uint32_t MotionBlurRecord(uint32_t stack, uint32_t blur, const RecordCalls& call
   // renderer never makes their images (the 640x360 velocity target, its
   // depth and the velocity texture). The render states stay, as later draws
   // inherit them.
+#if defined(ITC_ENHANCED_RENDERING)
+  // The renderer's own blur has its own motion: the quad below isn't drawn then
+  // (Passes::DrawSceneList).
+  const bool object_blur = ITC_FLAG(motion_blur) && draws::WantObjectBlur();
+  if (object_blur) {
+    draws::MarkObjectBlur(float(frame_pacing::SimStep_PassDelta()));
+  }
+  const bool blur_on = ITC_FLAG(motion_blur) && !object_blur;
+#else
   const bool blur_on = ITC_FLAG(motion_blur);
+#endif
   const uint32_t draw = Header();
   // The velocities drawn into +8072 (with +8076's depth); the velocity draws
   // (Scenery::DrawArea's, ours: draws/shadows/shadows.h) carry their own
@@ -827,7 +837,7 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   // afterimage), its chunk submitted empty. The motion blur and the color
   // filter copy the frame themselves.
   bool bloom = ITC_FLAG(light_bloom);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   bloom = bloom && draws::WantBloom();
 #endif
   if (!bloom) {

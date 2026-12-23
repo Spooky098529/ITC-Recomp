@@ -23,6 +23,7 @@ optional Xbox gamma table and fitted into the window with black bars.
 | `itc_recomp/src/gpu/backend.h` | `gpu::Backend`, the API the renderer calls; `gpu/types.h` its types |
 | `itc_recomp/src/gpu/vulkan/` | The Vulkan backend (`backend.*`), its functions loaded at run time through SDL (`functions.*`, our own Vulkan-Headers, no Vulkan library at build time) |
 | `itc_recomp/src/gpu/vulkan-rt/` | A copy of the Vulkan backend for ray tracing (`--renderer=vulkan-rt`), being built: see [ray-tracing.md](ray-tracing.md). A fix to the Vulkan backend has to be made here too |
+| `itc_recomp/src/gpu/vulkan-enhanced/` | That copy without the rays, for the game's own graphics with FSR (`--renderer=vulkan-enhanced`): see [vulkan-enhanced.md](vulkan-enhanced.md). The same goes for fixes |
 | `itc_recomp/src/gpu/d3d11/` | The D3D11 backend (`backend.*`) and its submit thread (`submit_thread.*`): see [d3d11-backend.md](d3d11-backend.md) |
 | `itc_recomp/src/gpu/block_arena.*` | Uniform blocks as slots of one host-visible arena (Vulkan) |
 | `itc_recomp/src/gpu/frame_time_log.*` | `--log_gpu_frame_time`, `--log_frame_costs` |
@@ -263,6 +264,8 @@ and counted.
   scene draws (`draws/shadows/shadows.cpp`). Its velocity surfaces aren't
   bound, cleared or resolved either, so their targets (the 640x360 RG16F
   velocity target and its depth) and the velocity texture are never made.
+  `--motion_blur_style=per_object` leaves them out too and has its own
+  ([vulkan-enhanced.md](vulkan-enhanced.md)).
   The frame's resolve stays (the color filter shares its texture). The
   glow is always drawn.
 - **Movies** (FFmpeg's frames, see [movies.md](movies.md)) are uploaded as
@@ -283,8 +286,8 @@ accumulator of real time decides each main-loop pass
   messages are skipped and the game's Draw runs again without moving the
   game on. An overdue tick always goes first. A backlog of more than a tick
   (a loading screen) is dropped, not caught up.
-- **In menus.** Every pass is a logic pass at 30 fps. `--skip_intro`
-  releases ticks without waiting until the first race.
+- **Everywhere else** (the game's mode, `game_state::g_state`, isn't the race's, or the race is
+  still loading). Every pass is a logic pass at 30 fps.
 
 Without `--delta_time` (off by default), a render-only pass would draw the
 same game state again, so `app/main.cpp` sets `max_fps` to 30 at start-up and
@@ -398,7 +401,7 @@ the code's defaults:
 
 | Flag | Default | What |
 |---|---|---|
-| `--renderer` | `vulkan` | `vulkan`, `vulkan-rt` (being built, [ray-tracing.md](ray-tracing.md)), `d3d11` or `d3d9` (Windows) |
+| `--renderer` | `vulkan` | `vulkan`, `vulkan-enhanced` ([vulkan-enhanced.md](vulkan-enhanced.md)), `vulkan-rt` (being built, [ray-tracing.md](ray-tracing.md)), `d3d11` or `d3d9` (Windows) |
 | `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
 | `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |

@@ -237,7 +237,7 @@ struct Place {
   uint32_t chunk;     // Chunk's number (1-based)
 };
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 // A lamp of a car's own (car_scene_draw/car_lights.cpp), in the world: only for
 // a renderer that asks for them (WantCarLights).
 struct CarLight {
@@ -269,9 +269,12 @@ struct Packet {
   // Each chunk's lists (chunk n at n - 1), and the places they were given.
   std::vector<std::vector<uint32_t>> chunks;
   std::vector<Place> places;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   std::vector<CarLight> car_lights;
   uint32_t mirror_picture = 0;  // the rear-view camera's (a game texture), with car_lights
+  // The motion blur's quad isn't drawn: the renderer has its own (MarkObjectBlur).
+  bool object_blur = false;
+  float step_seconds = 0.0f;  // the time the race moved on since the packet before
 #endif
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once
@@ -286,7 +289,7 @@ struct Packet {
     }
     chunks.clear();
     places.clear();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     car_lights.clear();
 #endif
     bytes.clear();
@@ -360,7 +363,7 @@ void CloseChunk();
 // dropped.
 void AddPlace(const Place& place);
 void ClearPlaces();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 // Whether the game's glow around lights is drawn at all (off with rays: vulkan-rt's
 // --rt_bloom); --light_bloom is the player's own switch.
 void SetWantBloom(bool want);
@@ -370,6 +373,12 @@ bool WantBloom();
 void SetWantCarLights(bool want);  // any thread
 bool WantCarLights();
 void BeginCarLights(uint32_t mirror_picture);
+// Whether the renderer blurs by each object's own motion in place of the game's motion blur
+// (--motion_blur_style=per_object with --renderer=vulkan-enhanced). The render thread sets it;
+// MotionBlur::Record then marks its packet.
+void SetWantObjectBlur(bool want);
+bool WantObjectBlur();
+void MarkObjectBlur(float step_seconds);
 void AddCarLight(const CarLight& light);
 #endif
 // With the frame's command list (main thread).

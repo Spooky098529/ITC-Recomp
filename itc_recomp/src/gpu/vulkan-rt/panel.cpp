@@ -23,7 +23,7 @@
 #include "launcher/settings.h"
 
 ITC_FLAG_BOOL(rt_panel, false, "ITC",
-              "With --renderer=vulkan-rt: the settings panel open from the start (else "
+              "With --renderer=vulkan-rt or vulkan-enhanced: the settings panel open from the start (else "
               "hotkeys.rt_panel, F1, opens it)");
 
 namespace gpu::vulkan_rt {
@@ -105,7 +105,15 @@ std::string* Text(const char* name) {
   return static_cast<std::string*>(base::flags::Find(name, Type::kString));
 }
 
+// (Each control's ID is its setting's name too: ImGui takes two of the same label, a section's
+// header among them, for one, and only the first gets the clicks.)
+struct IdScope {
+  explicit IdScope(const char* key) { ImGui::PushID(key); }
+  ~IdScope() { ImGui::PopID(); }
+};
+
 void Slider(const launcher::SliderSpec& spec) {
+  const IdScope id(spec.key);
   int32_t* value = Int(spec.key);
   if (!value) {
     return;
@@ -124,6 +132,7 @@ void Slider(const launcher::SliderSpec& spec) {
 }
 
 void Check(const char* key, const char* label) {
+  const IdScope id(key);
   if (bool* value = Bool(key)) {
     ImGui::Checkbox(label, value);
   }
@@ -131,6 +140,7 @@ void Check(const char* key, const char* label) {
 
 template <size_t N>
 void Choice(const char* key, const char* label, const launcher::ChoiceSpec (&choices)[N]) {
+  const IdScope id(key);
   std::string* value = Text(key);
   if (!value) {
     return;
@@ -156,6 +166,17 @@ template <typename SliderF, typename CheckF, typename ChoiceF>
 void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   choice("upscaler", "off");
   choice("upscaler_quality", "quality");
+  slider(launcher::kSharpnessSlider);
+  if (!g_device.rays) {
+    check("motion_blur", true);
+    choice("motion_blur_style", "original");
+    slider(launcher::kMotionBlurSlider);
+    check("ao", false);
+    for (const auto& spec : launcher::kOcclusionSliders) slider(spec);
+    for (const auto& spec : launcher::kLightingChecks) check(spec.key, false);
+    for (const auto& spec : launcher::kLightingSliders) slider(spec);
+    return;
+  }
   check("rt_denoise", true);
   for (const auto& spec : launcher::kRayCountSliders) slider(spec);
   for (const auto& spec : launcher::kRayCheapChecks) check(spec.key, false);
@@ -210,8 +231,10 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, screen.y * 0.8f}, ImGuiCond_FirstUseEver);
-  if (ImGui::Begin("Ray tracing", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 720.0f * scale},
+                           ImGuiCond_FirstUseEver);
+  if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
     ImGui::Text("%.0f fps    GPU %.1f ms a frame", g_counts.shown_fps, g_counts.shown_gpu_ms);
     if (g_compiling) {
       ImGui::Text("Compiling shaders: %u left", g_compiling);
@@ -231,24 +254,46 @@ void Window(float scale) {
     if (ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
+      Slider(launcher::kSharpnessSlider);
     }
-    if (ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {
+      Check("motion_blur", "Motion blur");
+      Choice("motion_blur_style", "Style", launcher::kMotionBlurChoices);
+      Slider(launcher::kMotionBlurSlider);
+    }
+    if (!g_device.rays &&
+        ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {
+      Check("ao", "Enabled");
+      for (const auto& spec : launcher::kOcclusionSliders) Slider(spec);
+    }
+    if (!g_device.rays && ImGui::CollapsingHeader("Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
+      for (const auto& spec : launcher::kLightingChecks) Check(spec.key, spec.label);
+      for (const auto& spec : launcher::kLightingSliders) Slider(spec);
+    }
+    if (g_device.rays &&
+        ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("rt_denoise", "Denoiser");
       for (const auto& spec : launcher::kRayCountSliders) Slider(spec);
       for (const auto& spec : launcher::kRayCheapChecks) Check(spec.key, spec.label);
     }
-    if (ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (g_device.rays && ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
       for (const auto& spec : launcher::kRayLightSliders) Slider(spec);
       for (const auto& spec : launcher::kRayLookChecks) Check(spec.key, spec.label);
     }
     // (Those the renderer reads every frame. Never saved.)
     if (ImGui::CollapsingHeader("Debugging (not saved)")) {
-      Check("rt_reflections", "Car reflections");
-      Check("rt_lamps", "Street lamps on cars");
-      Check("rt_lamp_shadows", "Cars' shadows from the lamps");
-      Check("rt_neon", "Neon's light");
-      Check("rt_signs", "Signs' light");
+      if (g_device.rays) {
+        Check("rt_reflections", "Car reflections");
+        Check("rt_lamps", "Street lamps on cars");
+        Check("rt_lamp_shadows", "Cars' shadows from the lamps");
+        Check("rt_neon", "Neon's light");
+        Check("rt_signs", "Signs' light");
+      }
       Check("upscaler_debug", "Show motion (with an upscaler)");
+      if (!g_device.rays) {
+        Check("ao_debug", "Show ambient occlusion alone");
+        Check("motion_blur_debug", "Show per-object blur lengths");
+      }
     }
     ImGui::PopItemWidth();
   }

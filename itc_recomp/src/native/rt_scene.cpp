@@ -50,7 +50,9 @@ ITC_FLAG_BOOL(rt_car_lights, true, "ITC",
               "road and the other cars, traced, in place of the game's headlights");
 ITC_FLAG_INT32(rt_headlight_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the headlights are, in percent");
-ITC_FLAG_INT32(rt_brake_light_brightness, 100, "ITC",
+ITC_FLAG_INT32(rt_headlight_distance, 30, "ITC",
+               "With --rt_car_lights: how far the headlights reach, fading, in meters (20 to 200)");
+ITC_FLAG_INT32(rt_brake_light_brightness, 40, "ITC",
                "With --renderer=vulkan-rt: how bright the tail and brake lights are, in percent");
 ITC_FLAG_INT32(rt_neon_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the neons are, in percent");
@@ -1189,7 +1191,8 @@ void RtScene::AddCarLights(const draws::Packet& packet) {
   car_lights_ = 0;
   auto percent = [](int32_t value) { return float(std::max(value, 0)) / 100.0f; };
   const float head = percent(ITC_FLAG(rt_headlight_brightness)),
-              rear = percent(ITC_FLAG(rt_brake_light_brightness));
+              rear = percent(ITC_FLAG(rt_brake_light_brightness)),
+              reach = float(std::clamp(ITC_FLAG(rt_headlight_distance), 20, 200));
   for (const draws::CarLight& l : packet.car_lights) {
     // Its car's number: a car's parts are placed by the same matrix (GroupCars).
     uint32_t owner = 0;
@@ -1211,7 +1214,7 @@ void RtScene::AddCarLights(const draws::Packet& packet) {
                     float(beam_picture_),
                     l.up[0], l.up[1], l.up[2], std::tan(l.fov * 0.5f),
                     l.falloff[1], l.falloff[2], l.cone[0], l.cone[1],
-                    l.cone[2], float(owner), 0.0f, 0.0f});
+                    l.cone[2], float(owner), reach, 0.0f});
     car_lights_++;
   }
   lights_[2] = float(first);

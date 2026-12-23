@@ -8,7 +8,7 @@
 #include "app/app.h"
 #include "base/flags.h"
 #include "base/log.h"
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-rt/panel.h"
 #endif
 
@@ -43,7 +43,7 @@ void Quit() {
 
 constexpr Hotkey kHotkeys[] = {
     {"quit", "Ctrl+Q", Quit},
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     {"rt_panel", "F1", gpu::vulkan_rt::Panel_Toggle, gpu::vulkan_rt::Panel_Available},
 #endif
 };

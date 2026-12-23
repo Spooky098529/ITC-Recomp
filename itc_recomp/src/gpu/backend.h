@@ -81,7 +81,7 @@ class Backend {
   // Windows 10 and later); empty where the driver can't say.
   virtual std::string DescribeMemoryBudget() { return {}; }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // Ray tracing (docs/ray-tracing.md): whether this backend traces rays, and
   // the memory a bottom level structure of `count` geometries would take
   // (asked of the driver; nothing is made). Nothing on the others.
@@ -157,20 +157,151 @@ class Backend {
   // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
   // backend's own), null if it can't be.
   virtual bool CanUpscale() const { return false; }
+  // What a backend without rays has in place of `numbers`: the cameras (glsl/enhanced/motion.glsl's
+  // Numbers, columns), and the cars' parts that moved, to be drawn again for their own motion.
+  struct UpscaleCamera {
+    float to_last[16], last_from_world[16], to_world[16];
+    float eye[4], last_eye[4], size_shift[4], turned[4];
+  };
+  struct UpscalePart {
+    Buffer* vertices = nullptr;  // positions first, three floats
+    Buffer* indices = nullptr;
+    uint64_t vertex_offset = 0, index_offset = 0;
+    uint32_t stride = 0;
+    bool index_32bit = true;
+    uint32_t first_index = 0, index_count = 0;
+    int32_t base_vertex = 0;
+    float to_clip[16] = {};  // columns
+    float change[12] = {};   // its place then minus now, rows
+  };
   struct UpscaleRun {
     Image* color = nullptr;  // the view's, one sample, and its depth
     Image* depth = nullptr;
     Extent2D color_size{}, output{};
     float jitter[2] = {};  // how far the view's draws were moved, in its pixels, y down
     uint32_t numbers = 0;  // motion.comp's in the frame's `lights`
+    const UpscaleCamera* camera = nullptr;
+    const UpscalePart* parts = nullptr;
+    uint32_t part_count = 0;
     bool reset = false;    // nothing to do with the last frame's
     bool show_motion = false;
+    float sharpness = 0.0f;  // 0 (not sharpened) to 1
     float camera_near = 0.1f, camera_far = 10000.0f, camera_fov = 1.0f;  // fov: up and down, radians
     float frame_ms = 16.7f;
   };
   virtual Image* Upscale(const UpscaleRun& run) {
     (void)run;
     return nullptr;
+  }
+  // Ambient occlusion (docs/vulkan-enhanced.md): outside a pass, the view's color darkened by how
+  // closed in each place is, from its depth. False if it couldn't be.
+  struct OcclusionRun {
+    Image* color = nullptr;  // the view's and its depth, of the same samples
+    Image* depth = nullptr;
+    Extent2D size{};
+    // A place from the eye: (x * right + y * up + ahead) * its distance ahead, x and y the clip
+    // space's, the distance 1 / (the depth * right[3] + up[3]).
+    float right[4] = {}, up[4] = {}, ahead[3] = {};
+    bool turned = false;     // far is 0 in the depth and near 1
+    float jitter[2] = {};    // as UpscaleRun's
+    bool turning = false;    // other places looked at each frame (an upscaler takes their mean)
+    float reach = 1.0f;      // meters
+    float strength = 1.0f;
+    bool show = false;       // it alone
+  };
+  virtual bool DrawOcclusion(const OcclusionRun& run) {
+    (void)run;
+    return false;
+  }
+  // What this frame's shaders with ShaderDesc::reads_lamps read, before its first pass. False: none
+  // of them can be drawn with.
+  virtual bool SetLamps(const void* data, uint32_t bytes) {
+    (void)data;
+    (void)bytes;
+    return false;
+  }
+  // Shadow maps of the street lamps (docs/vulkan-enhanced.md), outside a pass and before SetLamps:
+  // what's under each, straight down. The course's maps are kept until drawn again, the cars' are
+  // all this frame's. False: there are none.
+  static constexpr uint32_t kCourseMaps = 128, kCarMaps = 48, kCourseMapsAFrame = 8;
+  struct ShadowMap {
+    float lamp[3];
+    uint32_t layer;
+    const UpscalePart* parts;  // `to_clip` is to the world here; the cars' maps share the first's
+    uint32_t part_count;
+  };
+  virtual bool DrawLampShadows(const ShadowMap* course, uint32_t course_count, const ShadowMap* cars,
+                               uint32_t car_count) {
+    (void)course, (void)course_count, (void)cars, (void)car_count;
+    return false;
+  }
+  // The cars' headlights and tail lights (docs/vulkan-enhanced.md), as headlights.glsl has them.
+  static constexpr uint32_t kMostHeads = 112, kHeadMaps = 32, kHeadBeams = 16;
+  struct Headlight {
+    float place[4], ahead[4], right[4], top[4], color[4], wide[4], shape[4];
+  };
+  // Their shadow maps, all this frame's, outside a pass and before SetLamps: `lights[i]` into
+  // layer i. False: there are none.
+  struct HeadlightMap {
+    const UpscalePart* course = nullptr;  // `to_clip` is to the world here
+    uint32_t course_count = 0;
+    const UpscalePart* cars = nullptr;
+    uint32_t car_count = 0;
+  };
+  virtual bool DrawHeadlightMaps(const Headlight* lights, const HeadlightMap* maps, uint32_t count) {
+    (void)lights, (void)maps, (void)count;
+    return false;
+  }
+  // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
+  // up to what its depth has. False if they couldn't be.
+  struct BeamLamp {
+    float place[4];  // from the eye, in meters, and how much of it shows
+    float color[4] = {};
+  };
+  static constexpr uint32_t kMostBeams = 256;
+  struct BeamRun {
+    OcclusionRun view;        // its images, size and camera
+    float to_clip[16] = {};   // from a place from the eye, columns
+    const BeamLamp* lamps = nullptr;
+    uint32_t lamp_count = 0;
+    float strength = 1.0f;
+    const Headlight* heads = nullptr;  // their places from the eye; at most kHeadBeams
+    uint32_t head_count = 0;
+  };
+  virtual bool DrawBeams(const BeamRun& run) {
+    (void)run;
+    return false;
+  }
+  // The frame's 3D picture and its depth kept for the next frame's cars to reflect
+  // (docs/vulkan-enhanced.md), outside a pass: ShaderDesc::reads_lamps' shaders read them.
+  struct CarMirrorRun {
+    Image* picture = nullptr;
+    Image* depth = nullptr;
+    Extent2D picture_size{}, depth_size{};
+    float scale = 1.0f;               // the picture's brightness for the shaders'
+    float slope = 0.0f, add = 0.0f;   // a distance is 1 / (the depth * slope + add)
+    bool turned = false;              // as OcclusionRun's
+  };
+  virtual bool KeepCarMirror(const CarMirrorRun& run) {
+    (void)run;
+    return false;
+  }
+  // The per-object motion blur (docs/vulkan-enhanced.md), outside a pass: first how the 3D view
+  // moved, while its depth is there (`run`'s color and output unused), then the frame blurred by
+  // it. False if it couldn't be.
+  virtual bool PrepareMotionBlur(const UpscaleRun& run) {
+    (void)run;
+    return false;
+  }
+  struct MotionBlurRun {
+    Image* frame = nullptr;  // one sample
+    Extent2D size{};
+    float open = 0.25f;      // half the time the shutter is open, in frames
+    bool show = false;       // the blur's length alone
+  };
+  virtual bool DrawMotionBlur(const MotionBlurRun& run) {
+    (void)run;
+    return false;
   }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }

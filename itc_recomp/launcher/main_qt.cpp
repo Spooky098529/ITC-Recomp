@@ -153,23 +153,38 @@ class Window : public QWidget {
 
     auto* tabs = new QTabWidget;
     tabs->addTab(VideoTab(), "Video");
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     const int ray_tracing = tabs->addTab(RayTracingTab(), "Ray tracing");
 #endif
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
 
-#if !defined(ITC_NO_RAY_TRACING)
-    // The ray tracing renderer's tab only with it, and what it replaces only without.
+#if defined(ITC_ENHANCED_RENDERING)
+    // The ray tracing renderer's tab only with it (the upscaling and
+    // ambient occlusion with the enhanced one), and
+    // what it replaces only without.
     const auto show_renderers = [this, tabs, ray_tracing] {
       const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
-      tabs->setTabVisible(ray_tracing, on);
+      const bool enhanced = renderer_->currentData().toString() == kEnhancedRenderer;
+      tabs->setTabVisible(ray_tracing, on || enhanced);
+      tabs->setTabText(ray_tracing, enhanced ? "Enhancements" : "Ray tracing");
+      for (QWidget* widget : rays_only_) {
+        widget->setVisible(!enhanced);
+      }
+      occlusion_->setVisible(enhanced);
+      lighting_->setVisible(enhanced);
+      blur_->setVisible(enhanced);
+      motion_blur_->setVisible(!enhanced);
+      motion_blur_mode_->setVisible(enhanced);
+      motion_blur_label_->setVisible(enhanced);
+      motion_blur_mode_->setCurrentIndex(motion_blur_mode_->findData(
+          motion_blur_->isChecked() ? FromStd(motion_blur_style_) : QString("off")));
       for (QWidget* widget : replaced_by_rays_) {
         widget->setVisible(!on);
       }
       // An upscaler smooths edges itself.
-      const bool upscaled = on && upscaler_->currentData().toString() != "off";
+      const bool upscaled = (on || enhanced) && upscaler_->currentData().toString() != "off";
       msaa_->setVisible(!upscaled);
       msaa_label_->setVisible(!upscaled);
       upscaler_quality_->setEnabled(upscaled);
@@ -243,7 +258,7 @@ class Window : public QWidget {
     return box;
   }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // A slider for a top-level whole number, its value beside it.
   void AddSlider(QFormLayout* form, const SliderSpec& spec) {
     auto* slider = new QSlider(Qt::Horizontal);
@@ -288,11 +303,36 @@ class Window : public QWidget {
     upscaler_quality_ = Choice("upscaler_quality", "quality", kUpscalerQualityChoices);
     form->addRow("Upscaler", upscaler_);
     form->addRow("Quality", upscaler_quality_);
+    AddSlider(form, kSharpnessSlider);
     slider_resets_.push_back([this] {
       upscaler_->setCurrentIndex(upscaler_->findData("off"));
       upscaler_quality_->setCurrentIndex(upscaler_quality_->findData("quality"));
     });
     layout->addWidget(upscaling);
+    occlusion_ = new QGroupBox("Ambient occlusion");
+    form = new QFormLayout(occlusion_);
+    const size_t resets = slider_resets_.size();
+    form->addRow("", Check("ao", "Enabled", false));
+    for (const SliderSpec& spec : kOcclusionSliders) {
+      AddSlider(form, spec);
+    }
+    slider_resets_.resize(resets);  // (the button is the ray tracing's)
+    layout->addWidget(occlusion_);
+    lighting_ = new QGroupBox("Lighting");
+    form = new QFormLayout(lighting_);
+    for (const CheckSpec& spec : kLightingChecks) {
+      form->addRow("", Check(spec.key, spec.label, false));
+    }
+    for (const SliderSpec& spec : kLightingSliders) {
+      AddSlider(form, spec);
+    }
+    slider_resets_.resize(resets);
+    layout->addWidget(lighting_);
+    blur_ = new QGroupBox("Motion blur");
+    form = new QFormLayout(blur_);
+    AddSlider(form, kMotionBlurSlider);
+    slider_resets_.resize(resets);
+    layout->addWidget(blur_);
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
     form = new QFormLayout(rays);
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
@@ -307,6 +347,7 @@ class Window : public QWidget {
       slider_resets_.push_back([box] { box->setChecked(false); });
     }
     layout->addWidget(rays);
+    rays_only_.push_back(rays);
     auto* light = new QGroupBox("Light");
     form = new QFormLayout(light);
     for (const SliderSpec& spec : kRayLightSliders) {
@@ -318,7 +359,9 @@ class Window : public QWidget {
       slider_resets_.push_back([box] { box->setChecked(false); });
     }
     layout->addWidget(light);
+    rays_only_.push_back(light);
     auto* reset = new QPushButton("Reset to defaults");
+    rays_only_.push_back(reset);  // (it resets what's hidden too)
     connect(reset, &QPushButton::clicked, this, [this] {
       for (const auto& one : slider_resets_) {
         one();
@@ -447,7 +490,7 @@ class Window : public QWidget {
     enable_threaded();
     QObject::connect(renderer, &QComboBox::currentIndexChanged, threaded, enable_threaded);
 #else
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     renderer_ = Choice("renderer", "vulkan", kLinuxRendererChoices);
     form->addRow("Renderer", renderer_);
 #endif
@@ -460,7 +503,28 @@ class Window : public QWidget {
     form->addRow("Texture quality", Choice("texture_quality", "high", kTextureQualityChoices));
     form->addRow("Xbox 360 gamma",
                  Choice("xbox_gamma", "off", kGammaChoices));
-    form->addRow("", Check("motion_blur", "Motion blur", true));
+    QCheckBox* motion_blur = Check("motion_blur", "Motion blur", true);
+    form->addRow("", motion_blur);
+#if defined(ITC_ENHANCED_RENDERING)
+    // With the enhanced renderer a list in its place, which sets it and the style.
+    motion_blur_ = motion_blur;
+    motion_blur_style_ = GetString("", "motion_blur_style", "original") == "per_object"
+                             ? "per_object" : "original";
+    motion_blur_mode_ = new QComboBox;
+    for (const auto& [value, text] : kMotionBlurModes) {
+      motion_blur_mode_->addItem(text, QString(value));
+    }
+    form->addRow("Motion blur", motion_blur_mode_);
+    motion_blur_label_ = form->labelForField(motion_blur_mode_);
+    QObject::connect(motion_blur_mode_, &QComboBox::activated, this, [this] {
+      const std::string mode = motion_blur_mode_->currentData().toString().toStdString();
+      motion_blur_->setChecked(mode != "off");
+      if (mode != "off") {
+        motion_blur_style_ = mode;
+      }
+    });
+    saves_.push_back([this] { config_.SetString("", "motion_blur_style", motion_blur_style_); });
+#endif
     form->addRow("", Check("light_trails", "Light trails", true));
     form->addRow("", Check("car_light_trails", "Car light trails", true));
     ReplacedByRays(form, "", Check("light_bloom", "Light bloom", true));
@@ -607,6 +671,14 @@ class Window : public QWidget {
   QComboBox* msaa_ = nullptr;
   QWidget* msaa_label_ = nullptr;
   std::vector<QWidget*> replaced_by_rays_;
+  std::vector<QWidget*> rays_only_;  // of the ray tracing tab
+  QGroupBox* lighting_ = nullptr;
+  QGroupBox* occlusion_ = nullptr;   // there with the enhanced renderer only
+  QGroupBox* blur_ = nullptr;        // this too
+  QCheckBox* motion_blur_ = nullptr;
+  QComboBox* motion_blur_mode_ = nullptr;  // in its place with the enhanced renderer
+  QWidget* motion_blur_label_ = nullptr;
+  std::string motion_blur_style_;
   std::vector<std::function<void()>> slider_resets_;
 };
 

@@ -1,5 +1,5 @@
 # Our version string (in place of the SDK's build stamp): `git describe` of
-# this repo, for the window's title.
+# this repo, for the window's title and the Windows crash log.
 execute_process(
     COMMAND git describe --tags --always --dirty
     WORKING_DIRECTORY ${CMAKE_CURRENT_LIST_DIR}/../..

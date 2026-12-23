@@ -10,8 +10,13 @@
 // it, put there as CarDealer::Buy does a first one (with an empty garage the
 // mode opens the car dealer). --car_stand=6 or 7: the same to Time Attack's
 // and Free Run's menus (docs/functions/type6-type7-modes.md).
+//
+// --attract_race: straight to an attract race, set up as the title screen does after its idle
+// wait (TitleScreen::SetUpAttractRace), with --attract_seed's seed when it's given.
 
 #include "hooks/start_place.h"
+
+#include <chrono>
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -19,6 +24,7 @@
 #include "hooks/guest_call.h"
 #include "saves/saves.h"
 #include "schema/career.h"
+#include "schema/race_overlays.h"
 #include "schema/race_setup.h"
 #include "schema/title_screen.h"
 
@@ -34,6 +40,12 @@ ITC_FLAG_INT32(car_stand, 0, "ITC",
                "Testing: start in the menu of Time Attack (6) or Free Run (7), the game's modes of those "
                "numbers, with your save loaded as with --garage (0 = off)");
 
+ITC_FLAG_BOOL(attract_race, false, "ITC",
+              "Testing: start in an attract race (AI cars, no input), without the logos and the "
+              "title screen; --attract_seed picks the same one every run");
+
+ITC_FLAG_DECLARE(int32_t, attract_seed);
+
 namespace hooks {
 
 namespace {
@@ -48,6 +60,8 @@ constexpr uint32_t kGarageCarReset = 0x82110448;    // GarageCar::Reset
 constexpr uint32_t kSetModelAndClass = 0x821104D8;  // Car::SetModelAndClass
 constexpr uint32_t kGarageAdd = 0x82116CE0;         // Garage::Add
 constexpr uint32_t kPickFromCar = 0x82115CC0;       // Career::PickFromCar
+constexpr uint32_t kSetUpAttractRace = 0x82222038;  // TitleScreen::SetUpAttractRace
+constexpr uint32_t kRaceMode = 1;
 constexpr uint32_t kGarageMode = 2;
 constexpr uint32_t kParkingAreaMode = 5;
 constexpr uint32_t kFirstLocation = 14;  // the parking areas are 14 to 19
@@ -119,7 +133,8 @@ void AddFirstCar(lifted::Regs& ctx, uint32_t sp, uint32_t save, uint32_t id) {
 }  // namespace
 
 bool StartPlaceAsked() {
-  return GarageAsked() || (ITC_FLAG(parking_area) >= 1 && ITC_FLAG(parking_area) <= 6);
+  return ITC_FLAG(attract_race) || GarageAsked() ||
+         (ITC_FLAG(parking_area) >= 1 && ITC_FLAG(parking_area) <= 6);
 }
 
 uint32_t StartPlaceMode(lifted::Regs& ctx, uint32_t sp, uint32_t type) {
@@ -141,6 +156,18 @@ uint32_t StartPlaceMode(lifted::Regs& ctx, uint32_t sp, uint32_t type) {
     return 0;
   }
   g_entered = true;
+  if (ITC_FLAG(attract_race)) {
+    // The boot takes the same steps every run, so without a seed the clock's: the title's wait
+    // no longer varies the pick.
+    const int32_t asked = ITC_FLAG(attract_seed);
+    const uint32_t seed =
+        asked >= 0 ? uint32_t(asked)
+                   : uint32_t(std::chrono::system_clock::now().time_since_epoch().count() / 1000);
+    schema::RaceOverlaysGlobals::set_rand_seed(seed);
+    Call(ctx, sp, kSetUpAttractRace);
+    ITC_LOG_INFO("attract race: set up at boot, random seed {}", seed);
+    return kRaceMode;
+  }
   if (GarageAsked() && LoadSave(save)) {
     Call(ctx, sp, kPlayTimeMark, save);
     ITC_LOG_INFO("garage: your save loaded; nothing is saved");

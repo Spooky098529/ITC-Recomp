@@ -25,18 +25,22 @@
 namespace native {
 
 class LayerArrays;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 class RtChecks;
+class MainView;
 class RtScene;
+class UpscaleScene;
 #endif
 class TextureCache;
 
 class SceneDraws {
  public:
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   explicit SceneDraws(gpu::Backend& backend);
   ~SceneDraws();
   RtScene* rt_scene() const { return rt_scene_.get(); }
+  UpscaleScene* upscale_scene() const { return upscale_scene_.get(); }
+  MainView* main_view() const;  // whichever there is, null for neither
 #else
   explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
 #endif
@@ -78,6 +82,13 @@ class SceneDraws {
       return {};
     }
     return packet_->lists[list].ops;
+  }
+  // `list`'s draws (none for a pass list).
+  std::span<const draws::Draw> Draws(uint32_t list) const {
+    if (!packet_ || list >= packet_->lists.size()) {
+      return {};
+    }
+    return packet_->lists[list].draws;
   }
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
@@ -158,12 +169,14 @@ class SceneDraws {
   uint32_t ClassObject(uint32_t id);
 
   gpu::Backend& backend_;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // --log_rt_scene: what rays would see (rt_checks.h); null without it, or
   // with a backend that traces none.
   std::unique_ptr<RtChecks> rt_checks_;
   // What rays see (rt_scene.h); null with a backend that traces none.
   std::unique_ptr<RtScene> rt_scene_;
+  // What an upscaler without rays needs (upscale_scene.h); null with other backends.
+  std::unique_ptr<UpscaleScene> upscale_scene_;
 #endif
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;

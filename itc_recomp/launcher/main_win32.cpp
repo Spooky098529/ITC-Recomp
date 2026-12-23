@@ -269,7 +269,7 @@ class Window {
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     RayTracingPage(pages_[4]);
     ShowForRenderer();
 #endif
@@ -533,7 +533,7 @@ class Window {
     return int(SendMessageW(arrows, UDM_GETPOS32, 0, 0));
   }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // Whether a list made from `choices` has the one with this value picked.
   static bool Picked(HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
     const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
@@ -589,16 +589,22 @@ class Window {
     });
   }
 
+  static bool Among(const std::vector<HWND>& controls, HWND one) {
+    return std::find(controls.begin(), controls.end(), one) != controls.end();
+  }
+
   void RayTracingPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Upscaling", x, y, width, 2 * kRow + 28);
+    Group(page, L"Upscaling", x, y, width, 3 * kRow + 28);
     y += 22;
     Label(page, "Upscaler", x + 12, y);
     upscaler_ = Choice(page, "upscaler", "off", kUpscalerChoices, x + 206, y, 260);
     y += kRow;
     Label(page, "Quality", x + 12, y);
     upscaler_quality_ = Choice(page, "upscaler_quality", "quality", kUpscalerQualityChoices, x + 206, y, 260);
+    y += kRow;
+    AddSlider(page, kSharpnessSlider, x, y);
     handlers_[GetDlgCtrlID(upscaler_)] = [this](int code) {
       if (code == CBN_SELCHANGE) {
         ShowForRenderer();
@@ -616,7 +622,43 @@ class Window {
       pick(upscaler_quality_, kUpscalerQualityChoices, "quality");
       ShowForRenderer();
     });
+    upscaling_only_.clear();
+    for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      upscaling_only_.push_back(child);
+    }
     y += kRow + 20;
+    // (Where the rays' group is, which isn't shown with it.)
+    int row = y + 22;
+    const size_t resets = resets_.size();
+    Group(page, L"Ambient occlusion", x, y, width,
+          int(1 + std::size(kOcclusionSliders)) * kRow + 28);
+    Check(page, "ao", "Enabled", false, x + 206, row);
+    for (const SliderSpec& spec : kOcclusionSliders) {
+      row += kRow;
+      AddSlider(page, spec, x, row);
+    }
+    row += kRow + 20;
+    Group(page, L"Lighting", x, row, width, int(std::size(kLightingChecks) + std::size(kLightingSliders)) * kRow + 28);
+    row += 22;
+    for (const CheckSpec& spec : kLightingChecks) {
+      Check(page, spec.key, spec.label, false, x + 206, row);
+      row += kRow;
+    }
+    for (const SliderSpec& spec : kLightingSliders) {
+      AddSlider(page, spec, x, row);
+      row += kRow;
+    }
+    row += 20;
+    Group(page, L"Motion blur", x, row, width, kRow + 28);
+    row += 22;
+    AddSlider(page, kMotionBlurSlider, x, row);
+    resets_.resize(resets);  // (the button is the ray tracing's)
+    occlusion_only_.clear();
+    for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      if (!Among(upscaling_only_, child)) {
+        occlusion_only_.push_back(child);
+      }
+    }
     Group(page, L"Rays (more: smoother, and slower)", x, y, width,
           int(1 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
     y += 22;
@@ -661,24 +703,44 @@ class Window {
     bool hidden = false;
   };
 
-  // The ray tracing renderer's tab only with it, and what it replaces only without. (What's
-  // hidden keeps its value.)
+  // The ray tracing renderer's tab only with it (the upscaling and ambient
+  // occlusion with the enhanced one), and
+  // what it replaces only without. (What's hidden keeps its value.)
   void ShowForRenderer() {
     const bool on = Picked(renderer_, kRendererChoices, kRayTracingRenderer);
     const bool has_tab = tab_pages_.size() == size_t(kPages);
-    if (on && !has_tab) {
+    const bool enhanced = Picked(renderer_, kRendererChoices, kEnhancedRenderer);
+    if ((on || enhanced) && !has_tab) {
       AddTab(1, L"Ray tracing", 4);
-    } else if (!on && has_tab) {
+    } else if (!on && !enhanced && has_tab) {
       SendMessageW(tab_, TCM_DELETEITEM, 1, 0);
       tab_pages_.erase(tab_pages_.begin() + 1);
     }
+    if (on || enhanced) {
+      TCITEMW item = {};
+      item.mask = TCIF_TEXT;
+      item.pszText = const_cast<wchar_t*>(enhanced ? L"Enhancements" : L"Ray tracing");
+      SendMessageW(tab_, TCM_SETITEMW, 1, reinterpret_cast<LPARAM>(&item));
+      HWND page = pages_[4];
+      ScrollTo(page, 0);
+      for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        const bool shown = Among(upscaling_only_, child) || on != Among(occlusion_only_, child);
+        ShowWindow(child, shown ? SW_SHOW : SW_HIDE);
+      }
+      SetUpScroll(page);
+    }
     // An upscaler smooths edges itself: no anti-aliasing (the first row).
-    const bool upscaled = on && !Picked(upscaler_, kUpscalerChoices, "off");
+    const bool upscaled = (on || enhanced) && !Picked(upscaler_, kUpscalerChoices, "off");
     EnableWindow(upscaler_quality_, upscaled);
     for (size_t i = 0; i < rows_.size(); i++) {
       rows_[i].hidden = i == 0 ? upscaled : on;
     }
     LayOutVideoPage();
+    ShowWindow(motion_blur_, enhanced ? SW_HIDE : SW_SHOW);
+    ShowWindow(motion_blur_label_, enhanced ? SW_SHOW : SW_HIDE);
+    ShowWindow(motion_blur_mode_, enhanced ? SW_SHOW : SW_HIDE);
+    const bool blurred = SendMessageW(motion_blur_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    SendMessageW(motion_blur_mode_, CB_SETCURSEL, blurred ? motion_blur_style_ : 0, 0);
   }
 
   void LayOutVideoPage() {
@@ -724,7 +786,7 @@ class Window {
   // Marks a row of the video page's (at `y`) as one the ray tracing renderer hides; the first
   // is the anti-aliasing's.
   void HiddenWithRays([[maybe_unused]] std::vector<HWND> controls, [[maybe_unused]] int y) {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     rows_.push_back({std::move(controls), Scale(y + kRow)});
 #endif
   }
@@ -843,7 +905,7 @@ class Window {
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", kDefaultRenderer, kRendererChoices, field, y);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     renderer_ = renderer;
 #endif
     y += kRow;
@@ -859,7 +921,7 @@ class Window {
     handlers_[GetDlgCtrlID(renderer)] = [=, this](int code) {
       if (code == CBN_SELCHANGE) {
         enable_threaded();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
         ShowForRenderer();
 #endif
       }
@@ -878,7 +940,30 @@ class Window {
     Label(page, "Xbox 360 gamma", x + 12, y);
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
-    Check(page, "motion_blur", "Motion blur", true, field, y);
+    [[maybe_unused]] HWND motion_blur = Check(page, "motion_blur", "Motion blur", true, field, y);
+#if defined(ITC_ENHANCED_RENDERING)
+    // With the enhanced renderer a list in its place, which sets it and the style.
+    motion_blur_ = motion_blur;
+    motion_blur_style_ = GetString("", "motion_blur_style", "original") == "per_object" ? 2 : 1;
+    motion_blur_label_ = Label(page, "Motion blur", x + 12, y);
+    motion_blur_mode_ = Combo(page, field, y, 200);
+    for (const ChoiceSpec& mode : kMotionBlurModes) {
+      SendMessageW(motion_blur_mode_, CB_ADDSTRING, 0,
+                   reinterpret_cast<LPARAM>(Widen(mode.label).c_str()));
+    }
+    handlers_[GetDlgCtrlID(motion_blur_mode_)] = [this](int code) {
+      if (code == CBN_SELCHANGE) {
+        const int mode = int(SendMessageW(motion_blur_mode_, CB_GETCURSEL, 0, 0));
+        SendMessageW(motion_blur_, BM_SETCHECK, mode > 0 ? BST_CHECKED : BST_UNCHECKED, 0);
+        if (mode > 0) {
+          motion_blur_style_ = mode;
+        }
+      }
+    };
+    saves_.push_back([this] {
+      config_.SetString("", "motion_blur_style", kMotionBlurModes[motion_blur_style_].value);
+    });
+#endif
     y += kRow;
     Check(page, "light_trails", "Light trails", true, field, y);
     y += kRow;
@@ -1030,9 +1115,14 @@ class Window {
   ConfigFile config_;
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   static constexpr int kPages = 5;  // the last: ray tracing's
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
+  HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:
+  HWND motion_blur_label_ = nullptr, motion_blur_mode_ = nullptr;
+  int motion_blur_style_ = 1;  // of kMotionBlurModes
+  std::vector<HWND> upscaling_only_;  // the ray tracing page's that the enhanced renderer has too
+  std::vector<HWND> occlusion_only_;  // and those that only it has
   std::vector<Row> rows_;
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;

@@ -58,8 +58,8 @@ inline constexpr BindingSpec kRaceBindings[] = {
 
 inline constexpr BindingSpec kHotkeyBindings[] = {
     {"quit", "Quit", "Ctrl+Q"},
-#if !defined(ITC_NO_RAY_TRACING)
-    {"rt_panel", "Ray tracing settings", "F1"},
+#if defined(ITC_ENHANCED_RENDERING)
+    {"rt_panel", "Graphics settings over the game", "F1"},
 #endif
 };
 
@@ -132,19 +132,23 @@ inline constexpr char kDefaultRenderer[] = "d3d9";
 #else
 inline constexpr ChoiceSpec kRendererChoices[] = {
     {"vulkan", "Vulkan"},
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
+    {"vulkan-enhanced", "Vulkan Enhanced"},
     {"vulkan-rt", "Vulkan RT"},
 #endif
     {"d3d11", "Direct3D 11"},
 };
 inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 // Linux's list: no Direct3D.
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
-    {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan RT"},
+    {"vulkan", "Vulkan"}, {"vulkan-enhanced", "Vulkan Enhanced"}, {"vulkan-rt", "Vulkan RT"},
 };
 inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
+// The game's own graphics with an upscaler and ambient occlusion: of the ray tracing tab, the
+// upscaling alone, and the ambient occlusion.
+inline constexpr char kEnhancedRenderer[] = "vulkan-enhanced";
 
 // A slider for a whole number: the ray tracing renderer's settings, shown only with it.
 // The defaults are the flags' own (src/native/rt_scene.cpp), and itc.toml's.
@@ -175,7 +179,7 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, ""},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m"},
 };
-// The ray tracing renderer's upscaler (docs/ray-tracing.md, step 17). Each side's share is of the
+// The ray tracing and enhanced renderers' upscaler (docs/ray-tracing.md, step 17). Each side's share is of the
 // window's.
 inline constexpr ChoiceSpec kUpscalerChoices[] = {{"off", "Off"}, {"fsr", "AMD FSR 3.1"}};
 inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
@@ -186,6 +190,36 @@ inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
 inline constexpr CheckSpec kRayLookChecks[] = {
     {"rt_reflect_scenery", "Cars reflect scenery"},
 };
+// With either renderer's upscaler.
+inline constexpr SliderSpec kSharpnessSlider = {"upscaler_sharpness", "Sharpening", 0, 0, 100, 5, "%"};
+// The enhanced renderer's lights (docs/vulkan-enhanced.md): off, the game's own light and glows.
+inline constexpr CheckSpec kLightingChecks[] = {
+    {"lamp_light", "Enhanced dynamic lighting"},
+    {"lamp_beams", "Street lamp cones"},
+    {"headlight_beams", "Headlight cones"},
+    {"car_screen_reflections", "Enhanced car reflections"},
+};
+inline constexpr SliderSpec kLightingSliders[] = {
+    {"lamp_light_brightness", "Lamp brightness", 100, 0, 200, 5, "%"},
+    {"headlight_brightness", "Headlight brightness", 100, 0, 300, 5, "%"},
+    {"headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
+    {"headlight_width", "Headlight width", 100, 25, 300, 5, "%"},
+    {"headlight_height", "Headlight height", 100, 25, 300, 5, "%"},
+    {"tail_light_brightness", "Tail light brightness", 40, 0, 300, 5, "%"},
+};
+// The enhanced renderer's motion blur, with "motion_blur" on.
+inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},
+                                                    {"per_object", "Per-object"}};
+// The launchers' one list for both settings, in the motion blur checkbox's place.
+inline constexpr ChoiceSpec kMotionBlurModes[] = {
+    {"off", "Off"}, {"original", "Original"}, {"per_object", "Per-object"}};
+inline constexpr SliderSpec kMotionBlurSlider = {
+    "motion_blur_strength", "Per-object strength", 100, 0, 200, 5, "%"};
+// The enhanced renderer's ambient occlusion (docs/vulkan-enhanced.md), with "ao" to turn it on.
+inline constexpr SliderSpec kOcclusionSliders[] = {
+    {"ao_strength", "Strength", 100, 0, 200, 5, "%"},
+    {"ao_radius", "Reach", 400, 25, 1000, 25, " cm"},
+};
 inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%"},
     {"rt_ambient", "Sky and city light", 100, 0, 300, 5, "%"},
@@ -195,7 +229,8 @@ inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_tunnel_brightness", "Tunnel lamps", 100, 0, 300, 5, "%"},
     {"rt_sign_brightness", "Signs", 100, 0, 300, 5, "%"},
     {"rt_headlight_brightness", "Headlights", 100, 0, 300, 5, "%"},
-    {"rt_brake_light_brightness", "Tail and brake lights", 100, 0, 300, 5, "%"},
+    {"rt_headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
+    {"rt_brake_light_brightness", "Tail and brake lights", 40, 0, 300, 5, "%"},
     {"rt_neon_brightness", "Neon", 100, 0, 300, 5, "%"},
 };
 #endif

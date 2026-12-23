@@ -676,8 +676,8 @@ vec3 neon_light(vec3 position, vec3 normal, uint mask, bool shadows) {
 // the place and the kind; the way it shines and the game's falloff's x; the
 // color and the beam's picture's number (-1 none); up and the picture's
 // half-angle's tangent; the falloff's y and z and the cone's x and y; the
-// cone's z and its car's number (0: not one that's drawn).
-const float kHeadReach = 150.0, kRearReach = 20.0;
+// cone's z, its car's number (0: not one that's drawn) and how far it reaches.
+const float kRearReach = 20.0;  // (a headlight's is in its record: --rt_headlight_distance)
 const float kCarLightShort = 0.35;  // a ray to one ends before its glass and housing
 struct CarLight {
   vec3 direction;  // to it
@@ -693,7 +693,7 @@ CarLight car_light(uint i, vec3 position) {
   vec3 to_light = place.xyz - position;
   float distance2 = max(dot(to_light, to_light), 1e-6), distance = sqrt(distance2);
   CarLight o = CarLight(to_light / distance, distance, vec3(0.0), place.w == 0.0);
-  float reach = o.head ? kHeadReach : kRearReach;
+  float reach = o.head ? lights[at + 5u].z : kRearReach;
   float left = clamp(1.0 - distance2 / (reach * reach), 0.0, 1.0);
   float facing = -dot(o.direction, shines.xyz);
   if (left <= 0.0 || facing <= 0.0) return o;

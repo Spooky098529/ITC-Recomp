@@ -1,0 +1,31 @@
+#version 460
+// The 3D picture as it's shown and how far each of its pixels is, kept for the next frame's cars
+// (car_mirror.glsl). Compiled by hand into native/generated_enhanced_car_mirror.h, a second time
+// with -DMULTISAMPLED.
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D picture;
+#ifdef MULTISAMPLED
+layout(set = 0, binding = 1) uniform sampler2DMS view_depth;
+#else
+layout(set = 0, binding = 1) uniform sampler2D view_depth;
+#endif
+layout(set = 0, binding = 2, rgba16f) uniform writeonly image2D kept_picture;
+layout(set = 0, binding = 3, r32f) uniform writeonly image2D kept_distances;
+layout(push_constant) uniform Push {
+  ivec2 picture_size, depth_size;
+  float scale;       // the picture's, to the cars' shaders' brightness
+  float slope, add;  // a distance is 1 / (the depth * slope + add)
+  uint turned;       // far is 0 in the depth and near 1
+};
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (all(lessThan(pixel, picture_size))) {
+    imageStore(kept_picture, pixel, vec4(texelFetch(picture, pixel, 0).rgb * scale, 1.0));
+  }
+  if (all(lessThan(pixel, depth_size))) {
+    float depth = texelFetch(view_depth, pixel, 0).r;
+    bool nothing = turned != 0u ? depth <= 0.0 : depth >= 1.0;
+    imageStore(kept_distances, pixel, vec4(nothing ? 0.0 : 1.0 / (depth * slope + add)));
+  }
+}

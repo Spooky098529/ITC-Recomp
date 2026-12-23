@@ -51,6 +51,8 @@ capture_mouse = false
 # shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). On Linux
 # "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
 # GPUs with ray tracing only; its settings are the rt_ ones below).
+# "vulkan-enhanced" (Windows and Linux): the game's own graphics as "vulkan" draws them, with
+# upscaling and ambient occlusion (upscaler and ao, below). Any GPU that runs "vulkan".
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.
@@ -202,14 +204,52 @@ rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.
 rt_reflect_scenery = false
-# Upscaling: draws the 3D view smaller than the window
+# Upscaling (renderer = "vulkan-enhanced" or "vulkan-rt"): draws the 3D view smaller than the window
 # and upscales it, which is much faster and a little softer. The HUD and menus stay full size.
 #   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)
 #   upscaler_quality  each side's share of the window's: "native" (100%, for
 #                     smoother edges only), "quality" (67%), "balanced" (59%),
 #                     "performance" (50%) or "ultra_performance" (33%)
+#   upscaler_sharpness  sharpens the upscaled picture, in percent (0: not at all, to 100)
 upscaler = "off"
 upscaler_quality = "quality"
+upscaler_sharpness = 0
+# Ambient occlusion (renderer = "vulkan-enhanced" only): soft shadows in corners, at the foot of
+# walls and under cars, which the original doesn't have.
+#   ao_strength  how dark, in percent (0 to 200)
+#   ao_radius    how far apart things darken each other, in centimeters (25 to 1000)
+ao = false
+ao_strength = 100
+ao_radius = 400
+# Lighting (renderer = "vulkan-enhanced" only).
+#   lamp_light  true: the street lamps and the cars' headlights light the road, the buildings and
+#               the cars as real lights, with shadows. false: the original's lighting
+#   lamp_light_brightness  how bright the street and tunnel lamps are, in percent (0 to 200)
+#   headlight_brightness  how bright the headlights and their cones are, full beam too, in percent
+#                         (0 to 300)
+#   headlight_distance  how far the headlights' light, shadows and cones reach, in meters (20 to 200)
+#   headlight_width, headlight_height  the size of the headlights' light and cones, in percent (25 to 300)
+#   tail_light_brightness  how bright the light from the tail and brake lights is, in percent (0 to 300)
+#   lamp_beams  true: cones of light under the street lamps. false: the original's glows
+#   headlight_beams  true: cones of light from the cars' headlights
+#   car_screen_reflections  true: the cars' paint and windows reflect what's on the screen, sharply,
+#                           and the original's reflections are sharper where that's not enough
+lamp_light = false
+lamp_light_brightness = 100
+lamp_beams = false
+headlight_beams = false
+car_screen_reflections = false
+headlight_brightness = 100
+headlight_distance = 30
+headlight_width = 100
+headlight_height = 100
+tail_light_brightness = 40
+# Which motion blur (renderer = "vulkan-enhanced" only, with motion_blur = true): "original" (the
+# game's), or "per_object": each thing blurs by its own motion, so a car beside yours stays sharp
+# while the road and the wheels blur.
+#   motion_blur_strength  how long the per-object blur is, in percent (0 to 200)
+motion_blur_style = "original"
+motion_blur_strength = 100
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false
@@ -224,8 +264,10 @@ rt_lamp_brightness = 100
 rt_tunnel_brightness = 100
 rt_sign_brightness = 100
 rt_headlight_brightness = 100
-rt_brake_light_brightness = 100
+rt_brake_light_brightness = 40
 rt_neon_brightness = 100
+# How far the headlights reach, in meters (20 to 200).
+rt_headlight_distance = 30
 
 # How often the car reflections are drawn with Unlock FPS: "full" (every
 # frame) or "reduced" (30 times a second, as the game draws them at 30 fps;
@@ -307,4 +349,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
-rt_panel = "F1"  # the ray tracing settings over the game (renderer = "vulkan-rt" only)
+rt_panel = "F1"  # the ray tracing, upscaling and ambient occlusion settings over the game ("vulkan-rt" and "vulkan-enhanced" only)

@@ -1,5 +1,5 @@
-// --parking_area, --garage and --car_stand: the game started in one of the career's parking
-// areas, or in its garage or another menu with a car (see start_place.cpp).
+// --parking_area, --garage, --car_stand and --attract_race: the game started in one of the career's parking
+// areas, in its garage or another menu with a car, or in an attract race (see start_place.cpp).
 
 #pragma once
 
@@ -9,7 +9,7 @@
 
 namespace hooks {
 
-// Whether either flag names a place: the boot's movie is skipped.
+// Whether a flag names a place: the boot's movie is skipped.
 bool StartPlaceAsked();
 
 // Main thread, the boot's movies over: the mode to go to in place of `type`

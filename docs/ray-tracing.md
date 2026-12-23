@@ -23,7 +23,7 @@ D3D9 backends don't change.
 | Folder | `itc_recomp/src/gpu/vulkan-rt/`, copied from `src/gpu/vulkan/` (about 3,350 lines) |
 | Namespace | `gpu::vulkan_rt` (a namespace can't have a hyphen). The copy's `vk::` function table goes inside it, or the two would be the same symbols |
 | Chosen in | `src/native/renderer.cpp`, beside `api == "d3d9"` |
-| Built in | every build but the Windows compat and 32-bit ones (`ITC_RAY_TRACING`, below) |
+| Built in | every build but the Windows compat and 32-bit ones (`ITC_ENHANCED_RENDERING`, below) |
 | Its own files | the pipeline cache is `cache/pipelines_rt.bin`, not `pipelines.bin`, since both backends would write it |
 | Flags | it follows `--log_bind_repeats`; `--swapchain_images` is the Vulkan backend's alone (defined in its unnamed namespace), so the copy always asks for 4 images, or 2 with vsync |
 | Course merging | stays on (`TextureLayers_Merging` is off only for `d3d9`) |
@@ -56,9 +56,9 @@ only this backend includes. Its ordinary draws use the same shaders as the other
 backends, unchanged; one that needs rays gets a copy in `glsl/rt/`, and the
 existing file and header stay as they are.
 
-**Not in every build.** `ITC_RAY_TRACING` (CMake, on) builds all of this and FSR; the Windows compat and
+**Not in every build.** `ITC_ENHANCED_RENDERING` (CMake, on) builds all of this and FSR; the Windows compat and
 32-bit builds never have it (`windows.md`). Whatever the shared code has for it is under
-`#if !defined(ITC_NO_RAY_TRACING)`.
+`#if defined(ITC_ENHANCED_RENDERING)`, which the enhanced renderer shares.
 
 ## The scene the rays see
 
@@ -292,7 +292,8 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   course, 4 of some 740 course draws came before the pass, and the road had no headlights), the
   cars in `gather_car_lights` (not a car's own lights), and what's seen in reflections. The
   road's bump maps show in it (not in that pass, which uses the mesh's normal).
-- `--rt_headlight_brightness`, `--rt_brake_light_brightness` (100; the second is the tail
+- `--rt_headlight_distance` (30 m, 20 to 200): where a headlight's light has faded to nothing.
+- `--rt_headlight_brightness` (100), `--rt_brake_light_brightness` (40; the tail
   lights' too).
 - **Checked** in attract races, 2026-12-22: headlights and tail lights in still frames. No
   car was seen braking there, so the brake lights were checked by forcing them on. Not
@@ -674,7 +675,7 @@ the start.
   of while it's open. The events are queued on SDL's thread and read on the render thread.
 - **Drawing:** in `Backend::EndFrame`, on the window's image after the picture is copied there. So it's at the
   window's resolution whatever the upscaler does, and in no frame dump.
-- Built only with `ITC_RAY_TRACING`.
+- Built only with `ITC_ENHANCED_RENDERING`.
 
 ## Step 21: the shaders compiled in the background
 

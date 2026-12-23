@@ -1,0 +1,120 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// How open each place is to the light from around it, from the view's depth alone: the
+// "visibility bitmask" way (Therrien, Levesque and Gilet, 2023), GTAO with what's covered of a
+// slice kept as 32 bits, so that thin things don't shade as if they were walls.
+// Compiled by hand into native/generated_enhanced_occlusion.h.
+
+#include "occlusion.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D distances;
+layout(set = 0, binding = 2, r8) uniform writeonly image2D open_out;
+
+const float kPi = 3.14159265;
+const int kSlices = 2;
+// The road's markings (and some of its layers) are sheets of their own a few centimeters over it,
+// which would draw a line along each edge: on what's level, what's less than this over it shades
+// nothing, in meters.
+const float kSheets = 0.12;
+const float kThickness = 0.5;  // how deep what's seen is taken to be, of the reach
+
+// Where of a 4x4 square's turns a pixel is: occlusion_blur.comp takes the square's mean.
+const float kTurns[16] = float[](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
+
+float DistanceAt(ivec2 pixel) {
+  return texelFetch(distances, clamp(pixel, ivec2(0), ivec2(size_shift.xy) - 1), 0).r;
+}
+
+// The surface's step from one pixel to the next, from the side that continues it best (by two
+// pixels each way: 1 / distance is a straight line over a flat surface).
+vec3 StepAlong(ivec2 pixel, ivec2 along, float here, vec3 place) {
+  float a1 = DistanceAt(pixel - along), a2 = DistanceAt(pixel - 2 * along);
+  float b1 = DistanceAt(pixel + along), b2 = DistanceAt(pixel + 2 * along);
+  float miss_a = a1 > 0.0 && a2 > 0.0 ? abs(2.0 / a1 - 1.0 / a2 - 1.0 / here) : 1e9;
+  float miss_b = b1 > 0.0 && b2 > 0.0 ? abs(2.0 / b1 - 1.0 / b2 - 1.0 / here) : 1e9;
+  return miss_a < miss_b ? place - PlaceAt(pixel - along, a1) : PlaceAt(pixel + along, b1) - place;
+}
+
+// Whether a place is seen through a mesh or between thin bars: within a few pixels there's
+// something nearer to both sides of it. Those shade nothing (each hole would be a dark dot).
+bool SeenThrough(ivec2 pixel, float here) {
+  const ivec2 ways[4] = ivec2[](ivec2(1, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, -1));
+  float nearer = here - max(0.05, 0.01 * here);
+  int found = 0;
+  for (int w = 0; w < 4; w++) {
+    bool a = false, b = false;
+    for (int i = 1; i <= 3; i++) {
+      float one = DistanceAt(pixel + ways[w] * i), other = DistanceAt(pixel - ways[w] * i);
+      a = a || (one > 0.0 && one < nearer);
+      b = b || (other > 0.0 && other < nearer);
+    }
+    if (a && b) found++;
+  }
+  return found >= 2;
+}
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(pixel, ivec2(size_shift.xy)))) return;
+  float here = DistanceAt(pixel);
+  float reach = ahead.w;
+  float reach_pixels = here > 0.0 ? reach * 0.5 * size_shift.y / (length(up.xyz) * here) : 0.0;
+  if (reach_pixels < 2.0) {
+    imageStore(open_out, pixel, vec4(1.0));
+    return;
+  }
+  // (A fifth of the view's height at most, for speed and grain; past 4 m more, with more steps.)
+  reach_pixels = min(reach_pixels, 0.2 * max(reach / 4.0, 1.0) * size_shift.y);
+  int steps = reach > 4.0 ? 12 : 6;
+  vec3 place = PlaceAt(pixel, here);
+  vec3 to_eye = -normalize(place);
+  vec3 normal = normalize(cross(StepAlong(pixel, ivec2(1, 0), here, place),
+                                StepAlong(pixel, ivec2(0, 1), here, place)));
+  if (dot(normal, to_eye) < 0.0) normal = -normal;
+  place += normal * 0.002 * here;  // (off the surface by more than the depth's own steps)
+
+  float sheets = normal.y > 0.9 ? kSheets : 0.0;
+  float mine = kTurns[(pixel.y & 3) * 4 + (pixel.x & 3)];
+  float slice_turn = fract((mine + 0.5) / 16.0 + turn);
+  float step_turn = fract((mod(mine * 7.0 + 3.0, 16.0) + 0.5) / 16.0 + turn * 1.618);
+  float open = 0.0, all = 0.0;
+  for (int s = 0; s < kSlices; s++) {
+    float angle = (float(s) + slice_turn) * kPi / float(kSlices);
+    vec2 across = vec2(cos(angle), sin(angle));  // in pixels, y down
+    vec3 along = right.xyz * across.x / size_shift.x - up.xyz * across.y / size_shift.y;
+    along = normalize(along - to_eye * dot(along, to_eye));
+    vec3 axis = cross(to_eye, along);
+    vec3 flat_normal = normal - axis * dot(normal, axis);  // in the slice
+    float weight = length(flat_normal);
+    if (weight < 1e-4) continue;
+    float middle = atan(dot(flat_normal, along), dot(flat_normal, to_eye));
+    uint covered = 0u;
+    for (int side = -1; side <= 1; side += 2) {
+      for (int i = 0; i < steps; i++) {
+        float t = (float(i) + step_turn) / float(steps);
+        ivec2 at = pixel + ivec2(round(across * float(side) * (1.0 + t * t * reach_pixels)));
+        if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(size_shift.xy)))) break;
+        float there = texelFetch(distances, at, 0).r;
+        if (there <= 0.0) continue;
+        vec3 front = PlaceAt(at, there) - place;
+        float near = 1.0 - smoothstep(0.5, 1.0, length(front) / reach);
+        if (near <= 0.0 || (sheets > 0.0 && dot(front, normal) < sheets)) continue;
+        vec3 back = front - to_eye * kThickness * reach;
+        vec2 angles = vec2(atan(dot(front, along), dot(front, to_eye)),
+                           atan(dot(back, along), dot(back, to_eye)));
+        // (By the sine: each bit then stands for as much of the light as the others.)
+        angles = 0.5 + 0.5 * sin(clamp(angles - middle, -0.5 * kPi, 0.5 * kPi));
+        float first = min(angles.x, angles.y), last = max(angles.x, angles.y);
+        int from = int(first * 32.0);
+        int bits = min(int(round((last - first) * near * 32.0)), 32 - from);
+        if (bits > 0) covered |= (0xFFFFFFFFu >> uint(32 - bits)) << uint(from);
+      }
+    }
+    open += weight * (1.0 - float(bitCount(covered)) / 32.0);
+    all += weight;
+  }
+  open = all > 0.0 ? open / all : 1.0;
+  if (open < 0.95 && SeenThrough(pixel, here)) open = 1.0;
+  imageStore(open_out, pixel, vec4(open));
+}

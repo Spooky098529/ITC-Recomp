@@ -1,0 +1,22 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The view's depth as meters ahead of the eye, 0 where there's nothing. With MULTISAMPLED, of
+// each pixel's first sample. Compiled by hand into native/generated_enhanced_occlusion.h.
+
+#include "occlusion.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+#ifdef MULTISAMPLED
+layout(set = 0, binding = 0) uniform sampler2DMS view_depth;
+#else
+layout(set = 0, binding = 0) uniform sampler2D view_depth;
+#endif
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D distances;
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(pixel, ivec2(size_shift.xy)))) return;
+  float depth = texelFetch(view_depth, pixel, 0).r;
+  bool behind = turned != 0u ? depth <= 0.0 : depth >= 1.0;
+  imageStore(distances, pixel, vec4(behind ? 0.0 : 1.0 / (depth * right.w + up.w)));
+}

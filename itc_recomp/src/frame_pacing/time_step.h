@@ -30,10 +30,9 @@ bool DeltaTimeOn();
 // Main thread, once a pass (FrameDriver::WaitForFrame): sleeps until the
 // coming pass may start and returns whether it's a logic pass. In races: a
 // logic pass once a tick is due, else a render-only pass at the next frame
-// slot (--max_fps) if that comes first. In menus: always a logic pass, after
-// waiting for the tick to be due, or at once with `skip_tick_wait`
-// (--skip_intro, restarting the accumulator).
-bool TimeStep_WaitForPass(bool in_race, bool skip_tick_wait);
+// slot (--max_fps) if that comes first. Elsewhere: always a logic pass, after
+// waiting for the tick to be due (30 fps).
+bool TimeStep_WaitForPass(bool in_race);
 // Main thread, right after: the coming pass starts. A logic pass takes its
 // tick from the accumulator; GetTimeDelta's value is set; --log_fps.
 void TimeStep_StartPass(bool logic_pass);
