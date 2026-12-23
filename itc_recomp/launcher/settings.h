@@ -159,7 +159,7 @@ struct SliderSpec {
   const char* unit;  // after the number
   bool most_is_all = false;  // its right end is "All", 0 in the file
 };
-// rt_car_reflections: what the cars' paint and windows reflect.
+// rt_car_reflections, rt_wing_mirrors: what the cars' paint and windows reflect, and their mirrors.
 inline constexpr ChoiceSpec kCarReflectionChoices[] = {{"original", "Original"}, {"rt", "Ray traced"}};
 // The faster, less exact ways: off unless asked for.
 struct CheckSpec {

@@ -338,9 +338,12 @@ class Window : public QWidget {
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
     form->addRow("", denoiser);
     slider_resets_.push_back([denoiser] { denoiser->setChecked(true); });
-    QComboBox* reflections = Choice("rt_car_reflections", "rt", kCarReflectionChoices);
-    form->addRow("Car reflections", reflections);
-    slider_resets_.push_back([reflections] { reflections->setCurrentIndex(reflections->findData("rt")); });
+    for (const auto& [key, label] : {std::pair{"rt_car_reflections", "Car reflections"},
+                                     std::pair{"rt_wing_mirrors", "Wing mirrors"}}) {
+      QComboBox* box = Choice(key, "rt", kCarReflectionChoices);
+      form->addRow(label, box);
+      slider_resets_.push_back([box] { box->setCurrentIndex(box->findData("rt")); });
+    }
     for (const SliderSpec& spec : kRayCountSliders) {
       AddSlider(form, spec);
     }

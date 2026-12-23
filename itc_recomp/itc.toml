@@ -206,6 +206,9 @@ rt_light_distance = 0
 # What the cars' paint and windows reflect: "rt" (what's really there, traced)
 # or "original" (the game's own picture, faster).
 rt_car_reflections = "rt"
+# What the wing mirrors show: "rt" (what's beside and behind each, traced) or
+# "original" (the game's rear-view picture, the same in both).
+rt_wing_mirrors = "rt"
 rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.

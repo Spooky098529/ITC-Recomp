@@ -660,20 +660,23 @@ class Window {
       }
     }
     Group(page, L"Rays (more: smoother, and slower)", x, y, width,
-          int(2 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
+          int(3 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
     y += 22;
     AddRayCheck(page, {"rt_denoise", "Denoiser"}, true, x, y);
     y += kRow;
-    Label(page, "Car reflections", x + 12, y);
-    HWND reflections = Choice(page, "rt_car_reflections", "rt", kCarReflectionChoices, x + 206, y, 260);
-    resets_.push_back([reflections] {
-      for (size_t i = 0; i < std::size(kCarReflectionChoices); i++) {
-        if (std::string_view(kCarReflectionChoices[i].value) == "rt") {
-          SendMessageW(reflections, CB_SETCURSEL, i, 0);
+    for (const auto& [key, label] : {std::pair{"rt_car_reflections", "Car reflections"},
+                                     std::pair{"rt_wing_mirrors", "Wing mirrors"}}) {
+      Label(page, label, x + 12, y);
+      HWND box = Choice(page, key, "rt", kCarReflectionChoices, x + 206, y, 260);
+      resets_.push_back([box] {
+        for (size_t i = 0; i < std::size(kCarReflectionChoices); i++) {
+          if (std::string_view(kCarReflectionChoices[i].value) == "rt") {
+            SendMessageW(box, CB_SETCURSEL, i, 0);
+          }
         }
-      }
-    });
-    y += kRow;
+      });
+      y += kRow;
+    }
     for (const SliderSpec& spec : kRayCountSliders) {
       AddSlider(page, spec, x, y);
       y += kRow;

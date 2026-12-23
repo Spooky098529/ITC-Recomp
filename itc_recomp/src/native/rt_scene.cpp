@@ -26,6 +26,9 @@ ITC_FLAG_STRING(rt_debug, "", "ITC",
 ITC_FLAG_STRING(rt_car_reflections, "rt", "ITC",
                 "With --renderer=vulkan-rt: what the cars' paint and windows reflect: rt (traced) or original "
                 "(the game's picture of the surroundings, as the other renderers have it; faster)");
+ITC_FLAG_STRING(rt_wing_mirrors, "rt", "ITC",
+                "With --renderer=vulkan-rt: what the wing mirrors show: rt (what's beside and behind each, traced) "
+                "or original (the game's rear-view picture, the same in both)");
 ITC_FLAG_BOOL(rt_reflect_scenery, false, "ITC",
               "With --rt_car_reflections=rt: the cars reflect the far buildings and the sky that are really "
               "there too, not the game's picture past --rt_distance (the wing mirrors stay)");
@@ -1262,10 +1265,11 @@ void RtScene::AddCarLights(const draws::Packet& packet) {
 }
 
 static bool TracesReflections() { return ITC_FLAG(rt_car_reflections) != "original"; }
+static bool TracesMirrors() { return ITC_FLAG(rt_wing_mirrors) != "original"; }
 
 gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
                                 uint32_t samplers) {
-  if ((!TracesReflections() && !ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_neon) &&
+  if ((!TracesReflections() && !TracesMirrors() && !ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_neon) &&
        !ITC_FLAG(rt_car_lights)) ||
       d.program != draws::Program::kCars || !backend_.RaysReady()) {
     return nullptr;
@@ -1307,11 +1311,12 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
     backend_.SetRayConstants(&constants, sizeof(constants));
     return;
   }
+  const bool mirror = IsMirror(d);
   struct {
     uint32_t mask;
     float distance;
     uint32_t lamps_first, lamp_count;
-  } constants{0xFF, TracesReflections() ? float(std::max(ITC_FLAG(rt_distance), 1)) : 0.0f, 0, 0};
+  } constants{0xFF, (mirror ? TracesMirrors() : TracesReflections()) ? float(std::max(ITC_FLAG(rt_distance), 1)) : 0.0f, 0, 0};
   // (A skinned shape's isn't in the scene: nothing of its own to leave out.)
   if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
     const Instance& instance = parts_[part->second];
@@ -1322,7 +1327,7 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
       constants.lamp_count = car_places_[instance.car].lamp_count;
     }
   }
-  if (constants.distance > 0.0f && IsMirror(d)) {
+  if (constants.distance > 0.0f && mirror) {
     constants.mask |= 1u << 31;
   } else if (constants.distance > 0.0f && ITC_FLAG(rt_reflect_scenery)) {
     constants.distance = kSceneryReach;

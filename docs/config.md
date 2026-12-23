@@ -106,6 +106,7 @@ races with it.
 | `rt_lamp_limit` | `0` | How many lamps are checked for shadows at each place (1 to 30; 0 for all). Fewer is faster. |
 | `rt_light_distance` | `0` | How far from the camera street and tunnel lamps still light anything, in meters (0 for all). Lower is faster, but what's farther away gets darker. |
 | `rt_car_reflections` | `"rt"` | What the cars reflect: `"rt"` (what's really there, ray traced) or `"original"` (the game's own picture, faster). |
+| `rt_wing_mirrors` | `"rt"` | What the wing mirrors show: `"rt"` (what's beside and behind each, ray traced) or `"original"` (the game's rear-view picture, the same in both). |
 | `rt_distance` | `150` | How far the cars' reflections are traced, in meters. |
 | `rt_reflect_scenery` | `false` | Past that, the cars reflect the real sky and far buildings instead of the game's own picture. |
 | `rt_random_lamp` | `false` | With `rt_denoise`: one lamp, picked at random, lights each bounce and each thing the road reflects. Faster, a little noisier. |

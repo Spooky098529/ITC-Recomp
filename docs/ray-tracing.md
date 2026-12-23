@@ -313,8 +313,9 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   looked up in the ray's direction (`AddMirror`: its matrix and picture's number in `lights`,
   found from slot 1).
 - **Which draws:** `IsMirror`, by the texture; bit 31 of the push constant's mask tells the
-  shader. It's on with `--rt_car_reflections=rt`. `car_ps_21`, the trim whose cube is black in
-  races, uses the same function.
+  shader. It's on with `--rt_wing_mirrors=rt` (the default; `original`: the game's picture), whatever
+  `--rt_car_reflections` is. `car_ps_21`, the trim whose cube is black in
+  races, uses the same function, with `--rt_car_reflections=rt`.
 - **The HUD's rear-view mirror** is left as the game draws it, without our lights (the user's
   call, for now). An unfinished, unchecked try is in the history, reverted.
 - **Cars behind** are in the rays' scene only if some view draws them. In the in-car views the

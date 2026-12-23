@@ -175,7 +175,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   nothing in races with it: `light_bloom`, `reflection_rate` and `shadow_resolution` (their
   values are kept). `car_reflections`, `hud_mirror` and `reflection_resolution` stay: the wing
   mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
-- **Ray tracing** (hidden with the other renderers): a list for the cars' reflections (`rt_car_reflections`: `rt` or `original`), check boxes for the denoiser (`rt_denoise`), one random
+- **Ray tracing** (hidden with the other renderers): a list for the cars' reflections (`rt_car_reflections`: `rt` or `original`), one for the wing mirrors (`rt_wing_mirrors`, the same), check boxes for the denoiser (`rt_denoise`), one random
   lamp per bounce (`rt_random_lamp`, off) and the cheaper light (`rt_cheap_bounce`, `rt_cheap_reflections`, off), "Cars reflect scenery"
   (`rt_reflect_scenery`, off), the upscaler (`upscaler`, off), its sharpening (`upscaler_sharpness`, 0) and its size (`upscaler_quality`; with an
   upscaler on, `msaa` is hidden on the Video tab and keeps its value),

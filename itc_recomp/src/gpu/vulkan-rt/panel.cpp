@@ -179,6 +179,7 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   }
   check("rt_denoise", true);
   choice("rt_car_reflections", "rt");
+  choice("rt_wing_mirrors", "rt");
   for (const auto& spec : launcher::kRayCountSliders) slider(spec);
   for (const auto& spec : launcher::kRayCheapChecks) check(spec.key, false);
   for (const auto& spec : launcher::kRayLightSliders) slider(spec);
@@ -275,6 +276,7 @@ void Window(float scale) {
         ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("rt_denoise", "Denoiser");
       Choice("rt_car_reflections", "Car reflections", launcher::kCarReflectionChoices);
+      Choice("rt_wing_mirrors", "Wing mirrors", launcher::kCarReflectionChoices);
       for (const auto& spec : launcher::kRayCountSliders) Slider(spec);
       for (const auto& spec : launcher::kRayCheapChecks) Check(spec.key, spec.label);
     }
