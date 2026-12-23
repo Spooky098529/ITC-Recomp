@@ -27,7 +27,7 @@ constexpr float kHeadStrength = 0.004f;                           // the headlig
 struct Numbers {  // lamp_beams.glsl's
   float to_clip[16], right[4], up[4], ahead[4], size_shift[4], shape[4], light[4];
   Backend::BeamLamp lamps[Backend::kMostBeams];
-  Backend::Headlight heads[Backend::kHeadMaps];
+  Backend::Headlight heads[Backend::kHeadBeams];
 };
 static_assert(sizeof(Numbers) <= 16384);  // what every GPU has
 }  // namespace
@@ -214,7 +214,7 @@ bool Backend::DrawBeams(const BeamRun& run) {
   if (count) {
     std::memcpy(to.lamps, run.lamps, count * sizeof(BeamLamp));
   }
-  const uint32_t heads = std::min(run.head_count, kHeadMaps);
+  const uint32_t heads = std::min(run.head_count, kHeadBeams);
   if (heads) {
     std::memcpy(to.heads, run.heads, heads * sizeof(Headlight));
   }

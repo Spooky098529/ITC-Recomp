@@ -204,6 +204,7 @@ inline constexpr SliderSpec kLightingSliders[] = {
     {"headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
     {"headlight_width", "Headlight width", 100, 25, 300, 5, "%"},
     {"headlight_height", "Headlight height", 100, 25, 300, 5, "%"},
+    {"tail_light_brightness", "Tail light brightness", 100, 0, 300, 5, "%"},
 };
 // The enhanced renderer's motion blur, with "motion_blur" on.
 inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},

@@ -1,4 +1,4 @@
-// The cars' headlights as lights (docs/vulkan-enhanced.md, "Headlights"), what the course's, the
+// The cars' headlights, tail and brake lights as lights (docs/vulkan-enhanced.md, "Headlights"), what the course's, the
 // cars' and the beams' shaders share. HEAD_SET and HEAD_BINDING: where their shadow maps are.
 
 struct Headlight {
@@ -7,7 +7,7 @@ struct Headlight {
   vec4 right;
   vec4 top;
   vec4 color;  // w: its map's half-width a meter ahead
-  vec4 wide;   // x and y: from meters off its middle, a meter ahead, to the picture; z: the game's
+  vec4 wide;   // x (0 for a tail light) and y: from meters off its middle, a meter ahead, to the picture; z: the game's
                // half-width of the picture a meter ahead, without the width and height settings;
                // w: how far it reaches, in meters
   vec4 shape;  // its share of its car's light, the side it's on (-1, 1), the cone's edge and slope
@@ -35,6 +35,8 @@ float head_strength(Headlight h, vec3 from) {
   vec2 p = vec2(dot(from, h.right.xyz), dot(from, h.top.xyz)) * h.wide.xy / ahead;
   // (The cone's cosine as if the light weren't stretched.)
   float cosine = inversesqrt(1.0 + dot(p, p) * h.wide.z * h.wide.z);
+  // A tail light: brightest straight back.
+  if (h.wide.x == 0.0) return left > 0.0 ? ahead / far * left * left / (distance2 + 0.25) : 0.0;
   float cone = clamp((cosine - h.shape.z) * h.shape.w, 0.0, 1.0);
   if (left <= 0.0 || cone <= 0.0) return 0.0;
   if (any(greaterThan(abs(p), vec2(1.0)))) return 0.0;

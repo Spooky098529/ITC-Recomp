@@ -189,6 +189,16 @@ is, in place of the game's one light a car from its middle (`--headlights=false`
 - **Size:** `--headlight_width` and `--headlight_height` (percent, 100) stretch the light on things
   and the cones alike; the shadow maps widen to hold it, so they're coarser over 100.
 
+### Tail and brake lights
+
+The game's light nothing. With `--lamp_light` (and `--tail_lights`, on) each car has a red light a
+side (`Headlights::AddRear`): its tail lamps', and its brake lamps' while it brakes, merged, their
+strengths added. How bright they are, by the angle and the distance, and the 20 m they reach are the
+ray tracing renderer's (`docs/ray-tracing.md`, step 5). They're in the headlights' list, after them
+(`wide.x` 0 tells one), so they light the course and the other cars in the same code, and the nearest
+16 have shadow maps (layers 16 to 31), as far to the sides as `kRearHalf`; past that nothing's in
+their way. No cones. `--tail_light_brightness` (percent, 100).
+
 ## Order of work
 
 | Step | What | Checked by |

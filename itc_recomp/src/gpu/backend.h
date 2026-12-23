@@ -235,8 +235,8 @@ class Backend {
     (void)course, (void)course_count, (void)cars, (void)car_count;
     return false;
   }
-  // The cars' headlights (docs/vulkan-enhanced.md), as headlights.glsl has them.
-  static constexpr uint32_t kMostHeads = 48, kHeadMaps = 16;
+  // The cars' headlights and tail lights (docs/vulkan-enhanced.md), as headlights.glsl has them.
+  static constexpr uint32_t kMostHeads = 112, kHeadMaps = 32, kHeadBeams = 16;
   struct Headlight {
     float place[4], ahead[4], right[4], top[4], color[4], wide[4], shape[4];
   };
@@ -265,7 +265,7 @@ class Backend {
     const BeamLamp* lamps = nullptr;
     uint32_t lamp_count = 0;
     float strength = 1.0f;
-    const Headlight* heads = nullptr;  // their places from the eye; at most kHeadMaps
+    const Headlight* heads = nullptr;  // their places from the eye; at most kHeadBeams
     uint32_t head_count = 0;
   };
   virtual bool DrawBeams(const BeamRun& run) {
