@@ -98,7 +98,8 @@ class RtScene : public MainView {
   // --rt_course_lamps: the same for a course draw: the shaders that light it by the
   // street lamps instead of its vertices' color. False for one drawn as it is.
   bool RayCourse(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
-                 uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel);
+                 uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel,
+                 bool* no_holes = nullptr);
   // Its constants, once its pipeline is bound.
   void SetRayConstants(const draws::Draw& draw);
   // A block's bytes without what the game projects on the course and rays do

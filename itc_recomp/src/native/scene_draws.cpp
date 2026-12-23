@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <unordered_map>
 #include <string>
 #include <format>
@@ -47,6 +48,12 @@
 #else
 #include <x86intrin.h>
 #endif
+#endif
+
+#if defined(ITC_ENHANCED_RENDERING)
+ITC_FLAG_BOOL(rt_depth_first, false, "ITC",
+              "With --renderer=vulkan-rt: draw the course's depth before the course, so that pixels "
+              "covered later by something nearer trace no rays");
 #endif
 
 namespace native {
@@ -1240,6 +1247,95 @@ bool SceneDraws::Wants(uint32_t list, const PassInfo& pass) const {
   }
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
+// --rt_depth_first: the depth of the course's draws that light it with rays and have no holes, so
+// that what's nearer is known before any pixel traces. The same vertex shader, state and
+// depth bias as the draws after it, whose pixels then pass at the same depth.
+bool SceneDraws::WantsCourseDepth(uint32_t list, const PassInfo& pass) {
+  if (!ITC_FLAG(rt_depth_first) || !rt_scene_ || !pass.main_view || !pass.depth ||
+      depth_first_frame_ == frame_) {
+    return false;
+  }
+  for (const draws::Draw& d : Draws(list)) {
+    const Program* program = d.program == draws::Program::kCourse ? GetProgram(d) : nullptr;
+    gpu::Shader *vertex = nullptr, *pixel = nullptr;
+    if (program && rt_scene_->RayCourse(d, program->textures, program->samplers, vertex, pixel)) {
+      depth_first_frame_ = frame_;
+      return true;
+    }
+  }
+  return false;
+}
+
+void SceneDraws::DrawCourseDepth(const std::vector<LaterList>& lists, const PassInfo& pass) {
+  constexpr uint8_t kLessOrEqual = 3, kGreaterOrEqual = 6;
+  uint32_t drawn = 0, holes = 0, blended = 0, other = 0;
+  for (const LaterList& later : lists) for (const draws::Draw& d : Draws(later.list)) {
+    const Program* program = d.program == draws::Program::kCourse ? GetProgram(d) : nullptr;
+    const Mesh* mesh = program ? FindMesh(d.mesh) : nullptr;
+    const Mesh* index_mesh = d.index_mesh ? FindMesh(d.index_mesh) : mesh;
+    if (!mesh || !mesh->vertices || !d.index_count || !index_mesh || !index_mesh->indices ||
+        program->split_vertices != (mesh->vertex_split != 0) || rt_scene_->LeftOut(d)) {
+      continue;
+    }
+    gpu::PipelineDesc desc{};
+    std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
+    gpu::Shader* pixel = nullptr;
+    bool opaque = false;
+    if (!rt_scene_->RayCourse(d, program->textures, program->samplers, desc.vertex, pixel, &opaque)) {
+      continue;
+    }
+    if (!opaque || d.state.blend || !d.state.z_enable || !d.state.z_write || d.scissor.width ||
+        (d.state.z_func != kLessOrEqual && d.state.z_func != kGreaterOrEqual)) {
+      (d.state.blend ? blended : !opaque ? holes : other)++;
+      continue;
+    }
+    desc.topology = d.topology;
+    desc.cull_mode = d.state.cull;
+    desc.front_clockwise = d.state.front_clockwise;
+    desc.z_enable = desc.z_write = true;
+    desc.z_func = d.state.z_func;
+    desc.src_color = desc.src_alpha = uint32_t(gpu::BlendFactor::kOne);
+    desc.dst_color = desc.dst_alpha = uint32_t(gpu::BlendFactor::kZero);
+    desc.color_op = desc.alpha_op = uint32_t(gpu::BlendOp::kAdd);
+    desc.color_format = uint32_t(pass.color_format);
+    desc.depth = true;
+    desc.samples = pass.samples;
+    gpu::Pipeline* pipeline = backend_.GetPipeline(desc);
+    if (!pipeline) {
+      continue;
+    }
+    gpu::Block* blocks[4] = {};
+    for (int b = 0; b < 4; b++) {
+      const auto it = d.blocks[b] ? blocks_.find(d.blocks[b]) : blocks_.end();
+      blocks[b] = it != blocks_.end() ? it->second : nullptr;
+    }
+    float constant = later.bias_constant * pass.bias_constant_scale,
+          slope = later.bias_slope * pass.bias_slope_scale;
+    if (d.depth_bias.set) {
+      constant = d.depth_bias.constant * pass.bias_constant_scale;
+      slope = d.depth_bias.slope * pass.bias_slope_scale;
+    } else if (d.state.own_depth_bias) {
+      constant = d.state.depth_bias_constant * pass.bias_constant_scale;
+      slope = d.state.depth_bias_slope * (pass.bias_slope_scale / 16.0f);
+    }
+    backend_.SetDepthBias(constant, slope);
+    backend_.BindPipeline(pipeline);
+    backend_.BindBlocks(pipeline, nullptr, nullptr, blocks);
+    const uint64_t offsets[2] = {mesh->vertex_offset, mesh->vertex_offset + mesh->vertex_split};
+    backend_.BindVertexBuffers(mesh->vertices, mesh->vertex_split ? 2 : 1, offsets);
+    backend_.BindIndexBuffer(index_mesh->indices, index_mesh->index_offset, index_mesh->index_32bit);
+    backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex, d.first_instance);
+    drawn++;
+  }
+  static uint32_t frames = 0;
+  if (frames++ % 60 == 0) {
+    ITC_LOG_INFO("rt depth first: {} course draws' depth; not {} with holes, {} blended and {} others",
+                 drawn, holes, blended, other);
+  }
+}
+#endif
+
 void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   if (!Wants(list, pass)) {
     return;
@@ -1269,6 +1365,11 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   ScopedCost lists_cost(g_frame_costs.lists_ns);
   StepTimer timer;
   const std::vector<draws::Draw>& list_draws = packet_->lists[list].draws;
+#if defined(ITC_ENHANCED_RENDERING)
+  if (pass.main_view && depth_first_frame_ == frame_) {
+    bias_constant = bias_slope = std::numeric_limits<float>::quiet_NaN();  // (set again)
+  }
+#endif
   for (size_t n = 0; n < list_draws.size(); n++) {
     const draws::Draw& d = list_draws[n];
     if (!resolved_[n]) {
@@ -1317,8 +1418,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
         rt_scene_ && pass.main_view && !depth_only
             ? rt_scene_->RayShader(d, program->textures, program->samplers)
             : nullptr;
-    if (rt_scene_ && pass.main_view && !depth_only) {
-      rt_scene_->RayCourse(d, program->textures, program->samplers, desc.vertex, ray_pixel);
+    if (rt_scene_ && pass.main_view) {
+      backend_.CountPixels(!depth_only && rt_scene_->RayCourse(d, program->textures, program->samplers,
+                                                               desc.vertex, ray_pixel));
     }
     if (ray_pixel) {
       desc.pixel = ray_pixel;
@@ -1458,6 +1560,11 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     drawn++;
     textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  if (rt_scene_) {
+    backend_.CountPixels(false);
+  }
+#endif
   if (lists_logged_ < 3) {
     lists_logged_++;
     ITC_LOG_INFO("native renderer: our draws: list {} ({} draws: {} drawn, {} skipped for their "

@@ -34,18 +34,27 @@ Built together, the same picture. Open road, the same 29 seconds of an attract r
 | The sky's average color worked out once a pixel | `sky_color` |
 | The second ray for how open a place is, only when `--rt_ambient_shadows` isn't 100% | `ambient_ray` |
 
+**S1, the course's depth first (`--rt_depth_first`, off by default):** built, and 4% faster. One attract
+race (1080p, the same 359 frames, two runs each): 79.8 and 79.7 ms a frame without, 76.6 and 76.6 with; most
+of the race gained 2 to 9%. The dumped frame is the same, within what two runs of one build differ. `--rt_count_pixels` logs
+how many course pixels run the ray tracing shaders: 2.1 to 4.5 million a frame without it, 1.7 to 2.9 million with,
+of a 2.07 million pixel screen. So the overdraw was there, but the pixels saved cost less than
+the average one. (The sky's and bounced light is traced once a screen pixel by the denoiser, so overdraw
+never multiplied it.) Draws with holes, about a third of them, aren't in the depth pass: they would need a
+pixel shader for their alpha test. It covers the whole 3D view at once (`SceneDraws::DrawCourseDepth`,
+`Passes::State::FindLaterLists`); list by list it saved much less, as each course group is its own list.
+
 ## Same picture
 
 | | Idea | Why it's slow now | Gain (guess) | Effort |
 |---|---|---|---|---|
-| S1 | Draw the course's depth first (`scene_draws.cpp`): opaque draws depth only, then the normal pass; `gl_Position` `invariant`, the same depth bias | Pixels covered later by something nearer have already traced all their rays | Maybe the largest; **count the overdraw first** | Medium |
 | S3 | A small alpha-only function for cut-outs (`first_free`, `trace`) | Each fence or sign a ray meets runs all of `surface()` | Medium near fences | Small to medium |
 | S4 | Mark geometry opaque when its texture has no holes (`AddRange`, `rt_scene.cpp`) | Every alpha-tested material interrupts every ray | Unknown; **count those materials first** | Medium |
 | S6 | Return early in `car_light` when the surface faces away, before the beam's picture is read; skip the game's own car lights, which we set to black | Worked out for every light at every pixel and hit | Small | Small |
 | S7 | Step the camera's ray between the denoiser's neighbors (`denoise.comp`, `now_at`) in place of a matrix multiply each | 24 neighbors, 5 turns, 2 or 3 signals | Small to medium, everywhere | Small |
 | S8 | Compact the acceleration structures (`trace.cpp`) | Larger ones miss the cache more | Small to medium | Medium |
 
-(S2 and S5 are the first two under "Tried".)
+(S1, S2 and S5 are under "Tried".)
 
 ## Changes the picture: a setting, off by default
 
@@ -70,9 +79,8 @@ Built together, the same picture. Open road, the same 29 seconds of an attract r
 ## Order
 
 1. C2: it goes at the largest cost measured.
-2. Count the overdraw. If it's high, S1.
-3. C1: small, its most is known.
-4. C3 if tunnels are still too slow.
+2. C1: small, its most is known.
+3. C3 if tunnels are still too slow.
 
 To measure: `--rt_cost_test --log_gpu_frame_time` where the player is, or the same attract race
 (`--attract_seed`) with the old and the new build.

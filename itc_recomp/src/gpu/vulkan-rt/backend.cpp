@@ -131,6 +131,10 @@ void ForgetBindings() {
 
 }  // namespace
 
+ITC_FLAG_BOOL(rt_count_pixels, false, "ITC",
+              "Debugging, with --renderer=vulkan-rt: log how many pixels of the course the ray tracing "
+              "shaders run for each frame, those covered later by something nearer too");
+
 namespace gpu::vulkan_rt {
 
 namespace {
@@ -528,6 +532,8 @@ bool Backend::CreateDevice() {
   enabled.features.independentBlend = supported.features.independentBlend;
   enabled.features.samplerAnisotropy = supported.features.samplerAnisotropy;
   enabled.features.imageCubeArray = supported.features.imageCubeArray;
+  enabled.features.pipelineStatisticsQuery =
+      ITC_FLAG(rt_count_pixels) && supported.features.pipelineStatisticsQuery;
   // FSR's shaders (upscale.cpp).
   can_upscale_ = supported.features.shaderStorageImageExtendedFormats &&
                  supported.features.shaderStorageImageWriteWithoutFormat;
@@ -666,6 +672,15 @@ bool Backend::CreateDevice() {
     } else {
       timestamp_mask_ = bits >= 64 ? ~0ull : (1ull << bits) - 1;
       timestamp_ns_ = properties.limits.timestampPeriod;
+    }
+  }
+  if (enabled.features.pipelineStatisticsQuery) {
+    VkQueryPoolCreateInfo query_info{VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO};
+    query_info.queryType = VK_QUERY_TYPE_PIPELINE_STATISTICS;
+    query_info.pipelineStatistics = VK_QUERY_PIPELINE_STATISTIC_FRAGMENT_SHADER_INVOCATIONS_BIT;
+    query_info.queryCount = kPixelCounts * uint32_t(frames_.size());
+    if (vk::vkCreateQueryPool(device_, &query_info, nullptr, &pixel_counts_) != VK_SUCCESS) {
+      pixel_counts_ = VK_NULL_HANDLE;
     }
   }
   for (Frame& frame : frames_) {
@@ -930,7 +945,42 @@ uint32_t Backend::BeginFrame() {
                             first);
     frame.timed = true;
   }
+  if (pixel_counts_) [[unlikely]] {
+    const uint32_t first = kPixelCounts * frame_index_;
+    uint64_t counts[kPixelCounts] = {};
+    if (frame.counts && vk::vkGetQueryPoolResults(device_, pixel_counts_, first, frame.counts,
+                                                  sizeof(counts), counts, sizeof(uint64_t),
+                                                  VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+      for (uint32_t n = 0; n < frame.counts; n++) {
+        pixels_counted_ += counts[n];
+      }
+      if (++frames_counted_ == 30) {
+        ITC_LOG_INFO("rt course pixels shaded: {} a frame, in {} runs of draws",
+                     pixels_counted_ / frames_counted_, frame.counts);
+        pixels_counted_ = 0;
+        frames_counted_ = 0;
+      }
+    }
+    vk::vkCmdResetQueryPool(frame.commands, pixel_counts_, first, kPixelCounts);
+    frame.counts = 0;
+  }
   return frame_index_;
+}
+
+void Backend::CountPixels(bool count) {
+  if (!pixel_counts_ || count == counting_) {
+    return;
+  }
+  Frame& frame = frames_[frame_index_];
+  if (count) {
+    if (frame.counts == kPixelCounts) {
+      return;  // (more runs than there's room for: the log's number of runs shows it)
+    }
+    vk::vkCmdBeginQuery(frame.commands, pixel_counts_, kPixelCounts * frame_index_ + frame.counts, 0);
+  } else {
+    vk::vkCmdEndQuery(frame.commands, pixel_counts_, kPixelCounts * frame_index_ + frame.counts++);
+  }
+  counting_ = count;
 }
 
 #ifdef _WIN32

@@ -126,6 +126,7 @@ class Backend final : public gpu::Backend {
                        const Rect& area) override;
   bool RaysReady() const override;
   void SetRayConstants(const void* data, uint32_t bytes) override;
+  void CountPixels(bool count) override;
   bool PrepareDenoiser(Extent2D size, bool* kept) override;
   uint32_t DenoisedTexture() const override { return MaxTraceTextures() - 1; }
   void Denoise(const DenoiseRun& run) override;
@@ -335,6 +336,7 @@ class Backend final : public gpu::Backend {
     VkDescriptorPool pass_pool = VK_NULL_HANDLE;
     // --log_gpu_frame_time: its two timestamps written (timestamps_).
     bool timed = false;
+    uint32_t counts = 0;  // of its pixel_counts_, how many were used
   };
   bool AddTexturePool(Frame& frame);
   std::vector<Frame> frames_;
@@ -345,6 +347,12 @@ class Backend final : public gpu::Backend {
   // --log_gpu_frame_time: two timestamps a frame slot, around its command
   // buffer (not the uploads submitted before it).
   VkQueryPool timestamps_ = VK_NULL_HANDLE;
+  // --rt_count_pixels: kPixelCounts a frame slot, one a run of draws.
+  static constexpr uint32_t kPixelCounts = 256;
+  VkQueryPool pixel_counts_ = VK_NULL_HANDLE;
+  bool counting_ = false;
+  uint64_t pixels_counted_ = 0;
+  uint32_t frames_counted_ = 0;
   uint64_t timestamp_mask_ = 0;
   double timestamp_ns_ = 0.0;
   gpu::GpuFrameTimes gpu_times_;

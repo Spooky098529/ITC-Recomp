@@ -343,6 +343,12 @@ struct Target {
 struct Passes::State {
   // DrawQueue's order of the packet's places (kept for its capacity).
   std::vector<const draws::Place*> queue_order;
+  std::vector<uint32_t> queue_lists;  // its lists in turn, and the one being drawn
+  size_t queue_at = 0;
+#if defined(ITC_ENHANCED_RENDERING)
+  std::vector<SceneDraws::LaterList> later_lists;
+  void FindLaterLists();
+#endif
   gpu::Backend* backend = nullptr;
   std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
   uint32_t frames_in_flight = 0;
@@ -2270,8 +2276,48 @@ void Passes::DrawSceneList(uint32_t list) {
     pass.bias_constant = constant;
     pass.bias_slope = slope;
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  if (s.scene->WantsCourseDepth(list, pass)) {
+    s.FindLaterLists();
+    s.scene->DrawCourseDepth(s.later_lists, pass);
+  }
+#endif
   s.scene->DrawList(list, pass);
 }
+
+#if defined(ITC_ENHANCED_RENDERING)
+// --rt_depth_first: the lists from the one being drawn on, until the targets change or the depth is
+// cleared, each with the depth bias the pass lists before it set.
+void Passes::State::FindLaterLists() {
+  using K = draws::PassOpKind;
+  constexpr uint32_t kCullMode = 56, kSlopeScaleDepthBias = 204, kDepthBias = 208, kClearsDepth = 0x10;
+  later_lists.clear();
+  const render::RenderStates& states = render::States();
+  float constant = states.depth_bias_constant, slope = states.depth_bias_slope / 16.0f;
+  bool none = states.cull == gpu::CullMode::kFrontAndBack;
+  for (size_t n = queue_at; n < queue_lists.size(); n++) {
+    const uint32_t list = queue_lists[n];
+    for (const draws::PassOp& op : scene->Ops(list)) {
+      if (op.kind == K::kRenderState) {
+        if (op.a == kDepthBias) {
+          constant = std::bit_cast<float>(op.b);
+        } else if (op.a == kSlopeScaleDepthBias) {
+          slope = std::bit_cast<float>(op.b);
+        } else if (op.a == kCullMode) {
+          none = (op.b & 3) == 3;
+        }
+      } else if (op.kind == K::kRenderTarget || op.kind == K::kDepthTarget ||
+                 op.kind == K::kRestoreTargets || op.kind == K::kRestoreBound ||
+                 op.kind == K::kViewport || (op.kind == K::kClear && (op.a & kClearsDepth))) {
+        return;
+      }
+    }
+    if (!scene->Draws(list).empty()) {
+      later_lists.push_back({list, none ? 0.0f : constant, none ? 0.0f : slope});
+    }
+  }
+}
+#endif
 
 void Passes::DrawQueue() {
   State& s = *state_;
@@ -2281,11 +2327,15 @@ void Passes::DrawQueue() {
   }
   std::vector<const draws::Place*>& order = s.queue_order;
   draws::DrawOrder::Sort(*packet, order);
+  s.queue_lists.clear();
   for (const draws::Place* place : order) {
-    for (const uint32_t list : packet->chunks[place->chunk - 1]) {
-      DrawSceneList(list);
-    }
+    const auto& chunk = packet->chunks[place->chunk - 1];
+    s.queue_lists.insert(s.queue_lists.end(), chunk.begin(), chunk.end());
   }
+  for (s.queue_at = 0; s.queue_at < s.queue_lists.size(); s.queue_at++) {
+    DrawSceneList(s.queue_lists[s.queue_at]);
+  }
+  s.queue_lists.clear();
 }
 
 Passes::Stats Passes::TakeStats() {

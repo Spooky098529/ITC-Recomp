@@ -99,6 +99,19 @@ class SceneDraws {
   void PrepareList(uint32_t list);
   // Inside the pass, its viewport and scissor set: the list's draws.
   void DrawList(uint32_t list, const PassInfo& pass);
+#if defined(ITC_ENHANCED_RENDERING)
+  // --rt_depth_first: a list of the 3D view still to be drawn, and the depth bias its pass will have
+  // (the game's units, PassInfo::bias_constant_scale and bias_slope_scale's).
+  struct LaterList {
+    uint32_t list;
+    float bias_constant, bias_slope;
+  };
+  // Whether the course's depth is to be drawn before `list` (once a frame, the first list whose
+  // course draws trace rays), and that, inside the pass.
+  bool WantsCourseDepth(uint32_t list, const PassInfo& pass);
+  void DrawCourseDepth(const std::vector<LaterList>& lists, const PassInfo& pass);
+  uint64_t depth_first_frame_ = ~0ull;
+#endif
 
  private:
   // --scene_check_mesh_updates (scene_draws.cpp).

@@ -15,6 +15,8 @@ layout(location = 5) in vec2 in_uv1;
 layout(location = 7) in uvec2 in_layers;
 layout(location = 8) in vec4 in_offsets01;
 
+// (--rt_depth_first draws the same depth without a pixel shader first.)
+invariant gl_Position;
 layout(location = 0) out vec3 v_world;
 layout(location = 1) out vec3 v_normal;
 layout(location = 2) out vec4 v_tangent;

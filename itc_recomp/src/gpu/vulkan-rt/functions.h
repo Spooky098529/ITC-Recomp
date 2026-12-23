@@ -70,6 +70,8 @@
   X(vkCreateQueryPool)                \
   X(vkCmdResetQueryPool)              \
   X(vkCmdWriteTimestamp)              \
+  X(vkCmdBeginQuery)                  \
+  X(vkCmdEndQuery)                    \
   X(vkGetQueryPoolResults)            \
   X(vkCreateSemaphore)                \
   X(vkDestroySemaphore)                \

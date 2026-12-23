@@ -312,6 +312,9 @@ class Backend {
     (void)bytes;
   }
   virtual std::string DescribeTrace() const { return {}; }
+  // --rt_count_pixels, in a pass: the pixel shader runs of the draws between the two are
+  // counted, and logged.
+  virtual void CountPixels(bool count) { (void)count; }
 #endif
 
   // A sampler, kept for the backend's life (null if it can't be made).

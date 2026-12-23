@@ -1121,7 +1121,8 @@ void RtScene::AddSigns() {
 }
 
 bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
-                        uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel) {
+                        uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel,
+                        bool* no_holes) {
   namespace course = draws::course;
   // Not what's drawn in a space of its own (the sky), nor light added over the course.
   if (d.program != draws::Program::kCourse || !course_lamps_ || d.course.kind == course::Kind::kFog ||
@@ -1181,6 +1182,9 @@ bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>&
   }
   vertex = course_vertex_;
   pixel = it->second;
+  if (no_holes) {
+    *no_holes = opaque;
+  }
   return true;
 }
 
