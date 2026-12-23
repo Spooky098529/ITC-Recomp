@@ -9,7 +9,7 @@ Uses AI assistance (Claude Code).
 
 ## Features
 
-- **Native renderers:** Vulkan, or Direct3D 11 on Windows
+- **Native renderers:** Vulkan, or Direct3D on Windows
 - **Vulkan Enhanced:** an optional renderer with the game's own graphics plus
   FSR upscaling, ambient occlusion, dynamic lighting and per-object motion blur
 - **Vulkan RT:** an optional ray tracing renderer (experimental)
