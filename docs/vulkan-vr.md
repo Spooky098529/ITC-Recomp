@@ -57,6 +57,9 @@ stick is without one.
   game's camera itself turns, level with the car, so its culling follows. The right mouse button
   held turns the head, the middle one looks ahead again; the right stick looks to the side (the
   game's own look) and up and down.
+- **The seat** is ahead of the game's cockpit camera, which is far back for a headset:
+  `--vr_seat_forward` (20 cm) and `--vr_seat_height` (0), changed while playing with Page Up and Page
+  Down, Insert and Delete (each change is logged, not saved).
 - **The game's view is wider than the eyes'**: `cameras.cpp` sets the main pass's field of view
   outright, since no zoom gives one past 90 degrees (`PassSetZoom`'s angle, the whole height's, is
   an arc tangent).

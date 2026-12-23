@@ -19,6 +19,12 @@ ITC_FLAG_DECLARE(int32_t, max_fps);
 ITC_FLAG_BOOL(vr_headset, true, "ITC",
               "With --renderer=vulkan-vr: use the headset, through OpenXR; false, or without one: "
               "both eyes side by side in the window");
+ITC_FLAG_INT32(vr_seat_forward, 20, "ITC",
+               "With --renderer=vulkan-vr: how far ahead of the game's cockpit camera you sit, in "
+               "centimeters (Page Up and Page Down change it while playing)");
+ITC_FLAG_INT32(vr_seat_height, 0, "ITC",
+               "With --renderer=vulkan-vr: how far above the game's cockpit camera you sit, in "
+               "centimeters (Insert and Delete change it while playing)");
 ITC_FLAG_INT32(vr_look_yaw, 0, "ITC",
                "Testing, with --renderer=vulkan-vr: the head turned this many degrees to the right");
 ITC_FLAG_INT32(vr_look_pitch, 0, "ITC",
@@ -51,6 +57,19 @@ Eye MadeUpEye(int eye) {
   return eye == 0 ? Eye{-x, kOuter, kInner, kUpDown, kUpDown} : Eye{x, kInner, kOuter, kUpDown, kUpDown};
 }
 
+std::atomic<int> g_seat_forward{0}, g_seat_height{0};  // centimeters
+
+void MoveSeat(SDL_Scancode key) {
+  const int ahead = key == SDL_SCANCODE_PAGEUP ? 2 : key == SDL_SCANCODE_PAGEDOWN ? -2 : 0;
+  const int up = key == SDL_SCANCODE_INSERT ? 2 : key == SDL_SCANCODE_DELETE ? -2 : 0;
+  if (ahead || up) {
+    g_seat_forward = std::clamp(g_seat_forward + ahead, -50, 80);
+    g_seat_height = std::clamp(g_seat_height + up, -50, 50);
+    ITC_LOG_INFO("vr: the seat: --vr_seat_forward={} --vr_seat_height={}", g_seat_forward.load(),
+                 g_seat_height.load());
+  }
+}
+
 // The right button held turns the head, the middle one lets it look straight ahead again.
 bool SDLCALL OnEvent(void*, SDL_Event* event) {
   std::lock_guard lock(g_mutex);
@@ -65,6 +84,7 @@ bool SDLCALL OnEvent(void*, SDL_Event* event) {
       }
       break;
     case SDL_EVENT_KEY_DOWN:
+      MoveSeat(event->key.scancode);
       if (event->key.scancode == SDL_SCANCODE_HOME) {
         g_mouse = {};
         xr::LookAhead();
@@ -107,6 +127,8 @@ Lens LensOf(const Eye& e) {
 
 void Start() {
   if (!g_active.exchange(true)) {
+    g_seat_forward = ITC_FLAG(vr_seat_forward);
+    g_seat_height = ITC_FLAG(vr_seat_height);
     SDL_AddEventWatch(OnEvent, nullptr);
     if (ITC_FLAG(vr_headset) && xr::Connect()) {
       // The headset's frames are what paces the game (its thread waits for each to be drawn).
@@ -177,6 +199,11 @@ double ViewTangent() {
     most = std::max<double>({most, e.up, e.down, e.left * 9.0 / 16.0, e.right * 9.0 / 16.0});
   }
   return (most > 0.0 ? most : double(kUpDown)) * kRoom;
+}
+
+void Seat(double& up, double& ahead) {
+  up = g_seat_height / 100.0;
+  ahead = g_seat_forward / 100.0;
 }
 
 void InCockpit(bool in) { g_cockpit = in; }

@@ -766,12 +766,15 @@ void FollowHead(uint32_t viewport) {
                      up[0] * ahead[1] - up[1] * ahead[0]};
   const vr::Head head = vr::Look(std::atan2(dot(looked, right), dot(looked, ahead)) -
                                  std::atan2(dot(before, right), dot(before, ahead)));
+  double seat_up, seat_ahead;
+  vr::Seat(seat_up, seat_ahead);
   const double cp = std::cos(head.pitch), sp = std::sin(head.pitch);
   const Vector level = sum(ahead, std::cos(head.yaw), right, std::sin(head.yaw), up, 0.0),
                side = sum(right, std::cos(head.yaw), ahead, -std::sin(head.yaw), up, 0.0),
                facing = sum(level, cp, up, sp, up, 0.0), over = sum(up, cp, level, -sp, up, 0.0),
                top = sum(over, std::cos(head.roll), side, std::sin(head.roll), up, 0.0),
-               moved = sum(right, head.place[0], up, head.place[1], ahead, head.place[2]);
+               moved = sum(right, head.place[0], up, head.place[1] + seat_up, ahead,
+                           head.place[2] + seat_ahead);
   for (uint32_t i = 0; i < 3; i++) {
     const double at = eye[i] + moved[i];
     Stfs(v.eye_address() + 4 * i, at);

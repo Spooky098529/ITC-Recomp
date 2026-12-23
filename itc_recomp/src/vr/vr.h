@@ -51,6 +51,8 @@ const View& Shown();
 // added), the view that frame is drawn with; the tangent of half its height, for both eyes.
 Head Look(double stick);
 double ViewTangent();
+// Where the seat is from the game's cockpit camera, which is far back for a headset: meters up, ahead.
+void Seat(double& up, double& ahead);
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over
