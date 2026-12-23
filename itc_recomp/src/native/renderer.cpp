@@ -21,6 +21,7 @@
 #include "gpu/vulkan-enhanced/backend.h"
 #include "gpu/vulkan-vr/backend.h"
 #include "gpu/vulkan-rt/backend.h"
+#include "vr/openxr.h"
 #include "vr/vr.h"
 #endif
 #endif
@@ -523,11 +524,12 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::vulkan_enhanced::Backend>(options);
   }
   if (api == "vulkan-vr") {
+    vr::Start();
     gpu::vulkan_vr::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
     options.validation = ITC_FLAG(native_renderer_validation);
     options.requested_size = {WindowSize().width, WindowSize().height};
-    options.vsync = ITC_FLAG(vsync);
+    options.vsync = ITC_FLAG(vsync) && !vr::Headset();  // (the headset has its own)
 #ifdef _WIN32
     options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
 #endif
@@ -538,7 +540,6 @@ bool Renderer::Init() {
     ITC_FLAG(ao) = false;
     ITC_FLAG(car_screen_reflections) = false;
     ITC_FLAG(upscaler) = "off";
-    vr::Start();
   }
 #endif
   if (!backend_) {
@@ -577,6 +578,11 @@ bool Renderer::Init() {
   // wider than its 1024x1024 maps) fit the device's largest image (8192 at
   // D3D11's feature level 10_x).
   float scale = ResolutionScale({output.width, output.height});
+#if defined(ITC_ENHANCED_RENDERING)
+  if (const VkExtent2D picture = vr::xr::PictureSize(); picture.height) {
+    scale = float(picture.height) / float(kDefaultHeight);
+  }
+#endif
   const float max_scale = float(backend_->MaxImageSize()) / float(kLargestGuestSide);
   if (scale > max_scale) {
     ITC_LOG_WARN("native renderer: resolution scale {} capped at {}: the device's images are "

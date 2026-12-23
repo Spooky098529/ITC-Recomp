@@ -1,6 +1,6 @@
 // What the VR renderer (--renderer=vulkan-vr, docs/vulkan-vr.md) and the game share: where the head
-// is and what each eye sees. The head and the eyes are made up for now (the mouse, a pad's stick,
-// flags), to be the headset's by OpenXR. The game's cockpit camera (camera_modes/chase.cpp) looks
+// is and what each eye sees: the headset's, by OpenXR (openxr.h), or without one made up (the mouse,
+// a pad's stick, flags) and both eyes shown side by side in the window. The game's cockpit camera (camera_modes/chase.cpp) looks
 // where the head does, with a view wide enough for both eyes; the renderer draws that view's draws
 // once an eye, each moved by a matrix (EyeMatrix) from the game's clip space to the eye's.
 
@@ -21,10 +21,20 @@ struct Eye {
   float x;
   float left, right, up, down;
 };
+// The head as OpenXR has it: a quaternion (x, y, z, w) and meters (right, up, back).
+struct Pose {
+  float turn[4] = {0, 0, 0, 1};
+  float place[3] = {};
+};
+// The panel what's flat is shown on, the HUD too: meters ahead, and half its width.
+constexpr double kPanelAhead = 2.0, kPanelHalf = 1.3;
 // The game's camera a frame is drawn from (a packet's; `on`: from the cockpit, in VR).
 struct View {
   bool on = false;
   Head head;
+  Eye eyes[2] = {};
+  bool tracked = false;  // the head is the headset's, as `pose` has it
+  Pose pose;
   // Its projection: clip x = across * x, y = along * y, z = slope * w + add, w the distance ahead.
   float across = 1.0f, along = 1.0f, slope = 0.0f, add = 1.0f;
 };
@@ -32,7 +42,10 @@ struct View {
 // The renderer's start, any thread's question: whether this is the VR renderer.
 void Start();
 bool Active();
-Eye EyeOf(int eye);  // 0 the left
+bool Headset();  // there's one in use
+// The render thread: the frame begun is seen as `view` (not on: flat).
+void Show(const View& view);
+const View& Shown();
 
 // The game's thread. The cockpit camera: the head now (`stick`: the game's own look to the side,
 // added), the view that frame is drawn with; the tangent of half its height, for both eyes.

@@ -2166,7 +2166,9 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
       }
       vr::FlatRect(eye, flat[eye]);
     }
-    s.backend->ShowFlat(s.in_vr ? nullptr : flat);
+    vr::Show(s.in_vr ? packet->vr : vr::View{});
+    // (With a headset the window has the picture as it is.)
+    s.backend->ShowFlat(s.in_vr || vr::Headset() ? nullptr : flat);
   }
 #endif
   state_->scene->BeginPacket(packet);

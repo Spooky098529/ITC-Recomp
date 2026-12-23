@@ -12,7 +12,13 @@
 #include "guest.h"
 #include "input/xinput.h"
 #include "schema/cameras.h"
+#include "vr/openxr.h"
 
+ITC_FLAG_DECLARE(int32_t, max_fps);
+
+ITC_FLAG_BOOL(vr_headset, true, "ITC",
+              "With --renderer=vulkan-vr: use the headset, through OpenXR; false, or without one: "
+              "both eyes side by side in the window");
 ITC_FLAG_INT32(vr_look_yaw, 0, "ITC",
                "Testing, with --renderer=vulkan-vr: the head turned this many degrees to the right");
 ITC_FLAG_INT32(vr_look_pitch, 0, "ITC",
@@ -31,15 +37,19 @@ constexpr double kRadian = 3.14159265358979 / 180.0;
 // frame's (8 wide to 9 high).
 constexpr float kOuter = 1.0f, kInner = 7.0f / 9.0f, kUpDown = 1.0f;
 constexpr double kRoom = 1.15;  // the game's view past the eyes', for what's near and to the side
-// The panel: meters ahead, and half its width.
-constexpr double kPanelAhead = 2.0, kPanelHalf = 1.3;
 
 std::atomic<bool> g_active{false};
 std::mutex g_mutex;
 Head g_mouse;       // the mouse's part
 bool g_held = false;
 bool g_cockpit = false;  // the game's thread's
-Head g_head;             // and the cockpit camera's last
+View g_looked;           // and what the cockpit camera last looked as
+View g_shown;            // the render thread's
+
+Eye MadeUpEye(int eye) {
+  const float x = float(ITC_FLAG(vr_eye_distance)) / 2000.0f;
+  return eye == 0 ? Eye{-x, kOuter, kInner, kUpDown, kUpDown} : Eye{x, kInner, kOuter, kUpDown, kUpDown};
+}
 
 // The right button held turns the head, the middle one lets it look straight ahead again.
 bool SDLCALL OnEvent(void*, SDL_Event* event) {
@@ -51,6 +61,13 @@ bool SDLCALL OnEvent(void*, SDL_Event* event) {
         g_held = event->button.down;
       } else if (event->button.button == SDL_BUTTON_MIDDLE) {
         g_mouse = {};
+        xr::LookAhead();
+      }
+      break;
+    case SDL_EVENT_KEY_DOWN:
+      if (event->key.scancode == SDL_SCANCODE_HOME) {
+        g_mouse = {};
+        xr::LookAhead();
       }
       break;
     case SDL_EVENT_MOUSE_MOTION:
@@ -91,6 +108,12 @@ Lens LensOf(const Eye& e) {
 void Start() {
   if (!g_active.exchange(true)) {
     SDL_AddEventWatch(OnEvent, nullptr);
+    if (ITC_FLAG(vr_headset) && xr::Connect()) {
+      // The headset's frames are what paces the game (its thread waits for each to be drawn).
+      ITC_FLAG(max_fps) = std::max(ITC_FLAG(max_fps), 144);
+      ITC_LOG_INFO("vr: both sticks pressed in, Home or the middle mouse button makes where you look straight ahead");
+      return;
+    }
     ITC_LOG_INFO("vr: no headset: both eyes side by side in the window; the right mouse button "
                  "held looks around, the middle one looks ahead");
   }
@@ -98,12 +121,37 @@ void Start() {
 
 bool Active() { return g_active.load(std::memory_order_relaxed); }
 
-Eye EyeOf(int eye) {
-  const float x = float(ITC_FLAG(vr_eye_distance)) / 2000.0f;
-  return eye == 0 ? Eye{-x, kOuter, kInner, kUpDown, kUpDown} : Eye{x, kInner, kOuter, kUpDown, kUpDown};
+bool Headset() { return xr::Connected(); }
+
+void Show(const View& view) {
+  g_shown = view;
+  // Both sticks pressed in: where the head looks is straight ahead.
+  static bool pressed = false;
+  constexpr uint16_t kSticks = 0x40 | 0x80;
+  input::XInputGamepad pad;
+  const bool press = input::XInput_PeekGamepad(0, &pad) && (pad.buttons & kSticks) == kSticks;
+  if (press && !pressed) {
+    xr::LookAhead();
+  }
+  pressed = press;
+  if (!view.on) {
+    // (The panel is put where the head first looks, and again when it's asked for.)
+    Head head;
+    Pose pose;
+    Eye eyes[2];
+    xr::Locate(head, pose, eyes);
+  }
 }
+const View& Shown() { return g_shown; }
 
 Head Look(double stick) {
+  View& looked = g_looked;
+  looked.tracked = xr::Locate(looked.head, looked.pose, looked.eyes);
+  if (looked.tracked) {
+    return looked.head;  // (the stick and the mouse would turn the world around the head)
+  }
+  looked.eyes[0] = MadeUpEye(0);
+  looked.eyes[1] = MadeUpEye(1);
   Head head;
   {
     std::lock_guard lock(g_mutex);
@@ -119,11 +167,17 @@ Head Look(double stick) {
     head.pitch += std::copysign(past, double(pad.thumb_ry)) * 60.0 * kRadian;
   }
   head.pitch = std::clamp(head.pitch, -85.0 * kRadian, 85.0 * kRadian);
-  g_head = head;
+  looked.head = head;
   return head;
 }
 
-double ViewTangent() { return kUpDown * kRoom; }
+double ViewTangent() {
+  double most = 0.0;  // (16 wide to 9 high)
+  for (const Eye& e : g_looked.eyes) {
+    most = std::max<double>({most, e.up, e.down, e.left * 9.0 / 16.0, e.right * 9.0 / 16.0});
+  }
+  return (most > 0.0 ? most : double(kUpDown)) * kRoom;
+}
 
 void InCockpit(bool in) { g_cockpit = in; }
 bool CockpitView() { return Active() && g_cockpit; }
@@ -140,7 +194,10 @@ View FrameView() {
   view.along = at(1, 1);
   view.slope = at(2, 2);
   view.add = at(3, 2);
-  view.head = g_head;
+  view.head = g_looked.head;
+  std::copy_n(g_looked.eyes, 2, view.eyes);
+  view.tracked = g_looked.tracked;
+  view.pose = g_looked.pose;
   view.on = view.across > 0.0f && view.along > 0.0f && view.add != 0.0f && at(2, 3) == 1.0f;
   static bool logged = false;
   if (!logged) {
@@ -153,7 +210,7 @@ View FrameView() {
 }
 
 void EyeMatrix(const View& view, int eye, float out[16]) {
-  const Eye e = EyeOf(eye);
+  const Eye& e = view.eyes[eye];
   const Lens lens = LensOf(e);
   std::fill_n(out, 16, 0.0f);
   // x' = lens.across * (x / view.across - e.x) + lens.shift_x * w, the eye's place by the 1 that
@@ -168,7 +225,7 @@ void EyeMatrix(const View& view, int eye, float out[16]) {
 }
 
 void PanelMatrix(const View& view, int eye, float out[16]) {
-  const Eye e = EyeOf(eye);
+  const Eye& e = view.eyes[eye];
   const Lens lens = LensOf(e);
   double axes[3][3];
   Axes(view.head, axes[0], axes[1], axes[2]);
@@ -195,7 +252,9 @@ void PanelMatrix(const View& view, int eye, float out[16]) {
 
 void FlatRect(int eye, float out[4]) {
   float m[16];
-  PanelMatrix({}, eye, m);
+  View ahead;
+  ahead.eyes[eye] = MadeUpEye(eye);
+  PanelMatrix(ahead, eye, m);
   for (int i = 0; i < 4; i++) {
     const float side = i < 2 ? -1.0f : 1.0f;
     const int row = i & 1;

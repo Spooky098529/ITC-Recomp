@@ -44,6 +44,10 @@ add_subdirectory(${ITC_THIRDPARTY}/SDL ${CMAKE_BINARY_DIR}/thirdparty/SDL EXCLUD
 add_library(itc_vulkan_headers INTERFACE)
 target_include_directories(itc_vulkan_headers SYSTEM INTERFACE ${ITC_THIRDPARTY}/Vulkan-Headers/include)
 
+# OpenXR's headers (the VR renderer opens its loader at run time).
+add_library(itc_openxr_headers INTERFACE)
+target_include_directories(itc_openxr_headers SYSTEM INTERFACE ${ITC_THIRDPARTY}/OpenXR-SDK/include)
+
 # simde (header-only): the vector helpers' portable intrinsics.
 add_library(itc_simde INTERFACE)
 target_include_directories(itc_simde SYSTEM INTERFACE ${ITC_THIRDPARTY}/simde)

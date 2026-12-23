@@ -1091,7 +1091,7 @@ function(itc_add_executable name)
     target_include_directories(${name} PRIVATE thirdparty)
 
     target_link_libraries(${name} PRIVATE itc_xma itc_movies itc_avutil
-        SDL3::SDL3-static itc_vulkan_headers itc_simde)
+        SDL3::SDL3-static itc_vulkan_headers itc_openxr_headers itc_simde)
 
     # The flags the SDK's target set-up gave us (rexglue_apply_target_settings),
     # kept: the large code model (with no linker relaxation) and SSE4.1.
@@ -1134,7 +1134,7 @@ if(ITC_ENHANCED_RENDERING)
         src/gpu/vulkan-vr/backend.cpp
         src/gpu/vulkan-vr/eye_matrix.cpp
         src/gpu/vulkan-vr/functions.cpp
-        src/vr/vr.cpp
+        src/vr/openxr.cpp src/vr/vr.cpp
         src/gpu/vulkan-vr/headlights.cpp
         src/gpu/vulkan-vr/lamp_beams.cpp
         src/gpu/vulkan-vr/lamp_light.cpp

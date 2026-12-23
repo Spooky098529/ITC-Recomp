@@ -1,6 +1,7 @@
 #include "gpu/vulkan-rt/panel_draw.h"
 #include "gpu/vulkan-vr/backend.h"
 #include "gpu/vulkan-vr/eye_matrix.h"
+#include "vr/openxr.h"
 
 #include <SDL3/SDL_vulkan.h>
 
@@ -270,6 +271,15 @@ Backend::Backend(const Options& options)
 
 Backend::~Backend() = default;
 
+// What the headset's runtime asks for, less what's there already.
+static void AddExtensions(std::vector<const char*>& to, const std::vector<std::string>& more) {
+  for (const std::string& name : more) {
+    if (std::none_of(to.begin(), to.end(), [&](const char* have) { return name == have; })) {
+      to.push_back(name.c_str());
+    }
+  }
+}
+
 std::string Backend::AttachWindow(SDL_Window* window) {
   window_ = window;
   auto get_instance_proc_addr =
@@ -310,6 +320,8 @@ std::string Backend::AttachWindow(SDL_Window* window) {
     }
   }
 #endif
+  const std::vector<std::string> headset_extensions = vr::xr::InstanceExtensions();
+  AddExtensions(extension_list, headset_extensions);
   const Uint32 extension_count = Uint32(extension_list.size());
   const char* const* extensions = extension_list.data();
   uint32_t api_version = VK_API_VERSION_1_1;
@@ -382,6 +394,10 @@ bool Backend::Init() {
     ITC_LOG_ERROR("native renderer: the device couldn't be set up");
     return false;
   }
+  if (vr::Headset() &&
+      !vr::xr::Open(instance_, physical_device_, device_, queue_family_)) {
+    ITC_LOG_WARN("vr: the headset can't be used: both eyes side by side in the window");
+  }
   // Without one now (a window not yet shown has no size, as a fullscreen
   // one under Wine at first), EndFrame makes it once it can.
   if (!CreateSwapchain()) {
@@ -404,7 +420,11 @@ bool Backend::CreateDevice() {
   vk::vkEnumeratePhysicalDevices(instance_, &count, devices.data());
   // A queue that draws and presents; discrete GPUs first.
   int best_score = -1;
+  const VkPhysicalDevice headset_device = vr::xr::PickDevice(instance_);
   for (VkPhysicalDevice candidate : devices) {
+    if (headset_device && candidate != headset_device) {
+      continue;
+    }
     VkPhysicalDeviceProperties properties;
     vk::vkGetPhysicalDeviceProperties(candidate, &properties);
     uint32_t family_count = 0;
@@ -464,6 +484,7 @@ bool Backend::CreateDevice() {
   VkPhysicalDeviceVulkan12Features enabled12{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES};
   enabled12.samplerMirrorClampToEdge = supported12.samplerMirrorClampToEdge;
   can_layer_ = supported12.shaderOutputLayer;
+  enabled12.timelineSemaphore = supported12.timelineSemaphore && vr::Headset();  // (runtimes use it)
   enabled12.shaderOutputLayer = supported12.shaderOutputLayer;
   enabled13.pNext = &enabled12;
   VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
@@ -512,6 +533,8 @@ bool Backend::CreateDevice() {
     extensions.push_back(VK_EXT_FULL_SCREEN_EXCLUSIVE_EXTENSION_NAME);
   }
 #endif
+  const std::vector<std::string> headset_extensions = vr::xr::DeviceExtensions();
+  AddExtensions(extensions, headset_extensions);
   VkDeviceCreateInfo info{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
   info.pNext = &enabled;
   info.queueCreateInfoCount = 1;
@@ -791,6 +814,7 @@ void Backend::DestroySwapchain() {
 }
 
 uint32_t Backend::BeginFrame() {
+  vr::xr::BeginFrame();  // (nothing when EndFrame has: the first frame's)
   Frame& frame = frames_[frame_index_];
   {
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
@@ -909,6 +933,9 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
   VkCommandBuffer commands = frame.commands;
   const VkExtent2D source{size.width, size.height};
 
+  if (shown && source.width && source.height) {
+    CopyToHeadset(commands, shown, source);
+  }
   // Copy what's shown onto a swapchain image, if one can be had now.
   bool acquired = false;
   uint32_t image_index = 0;
@@ -1074,6 +1101,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     ITC_LOG_ERROR("native renderer: vkQueueSubmit: {}", int(result));
   }
   before_.clear();
+  vr::xr::EndFrame(vr::Shown());
   if (acquired) {
     VkPresentInfoKHR present{VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
     present.waitSemaphoreCount = 1;
@@ -1095,7 +1123,62 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     }
   }
   frame_index_ = (frame_index_ + 1) % uint32_t(frames_.size());
+  // The headset's time for the next frame is waited for here, before the game's thread, which waits
+  // for this one, asks where the head will be.
+  vr::xr::BeginFrame();
   return acquired;
+}
+
+// The frame's picture into the headset's image: scaled into one of the same size first, then
+// copied, as the headset's says its numbers are sRGB's and a blit would convert them.
+void Backend::CopyToHeadset(VkCommandBuffer commands, Image* shown, VkExtent2D source) {
+  const VkImage image = vr::xr::NextImage();
+  if (!image) {
+    return;
+  }
+  const VkExtent2D size = vr::xr::ImageSize();
+  if (!headset_picture_) {
+    ImageDesc desc;
+    desc.format = Format::kR8G8B8A8Unorm;
+    desc.width = size.width;
+    desc.height = size.height;
+    desc.usage = kImageCopySource | kImageCopyDest;
+    headset_picture_ = CreateImage(desc, nullptr);
+    if (!headset_picture_) {
+      return;
+    }
+  }
+  Use(headset_picture_, Usage::kUndefined);
+  Use(headset_picture_, Usage::kCopyDest);
+  VkImageBlit blit{};
+  blit.srcSubresource = blit.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  blit.srcOffsets[1] = {int32_t(source.width), int32_t(source.height), 1};
+  blit.dstOffsets[1] = {int32_t(size.width), int32_t(size.height), 1};
+  vk::vkCmdBlitImage(commands, Object(shown).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     Object(headset_picture_).image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit,
+                     VK_FILTER_LINEAR);
+  Use(headset_picture_, Usage::kCopySource);
+  VkImageMemoryBarrier barrier{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+  barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  barrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+  barrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+  barrier.image = image;
+  barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+  vk::vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                           VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &barrier);
+  VkImageCopy copy{};
+  copy.srcSubresource = copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+  copy.extent = {size.width, size.height, 1};
+  vk::vkCmdCopyImage(commands, Object(headset_picture_).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                     image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+  barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+  barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+  barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+  barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;  // (as OpenXR has them back)
+  vk::vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                           VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 0, nullptr, 0, nullptr, 1,
+                           &barrier);
 }
 
 void Backend::WaitIdle() { vk::vkQueueWaitIdle(queue_); }

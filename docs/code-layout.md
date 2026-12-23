@@ -240,6 +240,7 @@ Defined in `.gitmodules` and built by `cmake/thirdparty.cmake` and
 |---|---|
 | `SDL` | SDL3, static: window, events, gamepads, audio output, the Vulkan surface. |
 | `Vulkan-Headers` | Vulkan API headers. |
+| `OpenXR-SDK` | OpenXR's headers alone (1.1.63), for the VR renderer ([vulkan-vr.md](vulkan-vr.md)). |
 | `simde` | SIMD intrinsics on every target (SSE on ARM, SSE2 fallbacks). |
 | `FFmpeg` | Built with only what we need: the `xma2` decoder for sounds, and the movies' decoding. |
 | `xxHash` | `base::Hash64`. |

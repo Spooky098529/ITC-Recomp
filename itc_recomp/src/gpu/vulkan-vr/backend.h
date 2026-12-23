@@ -222,6 +222,8 @@ class Backend final : public gpu::Backend {
   // The frame's command buffer, open between BeginFrame and EndFrame.
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
+  void CopyToHeadset(VkCommandBuffer commands, Image* shown, VkExtent2D source);
+  Image* headset_picture_ = nullptr;
   void PushEye();  // the eye's matrix for the bound pipeline
   float eye_[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   bool flat_ = false;

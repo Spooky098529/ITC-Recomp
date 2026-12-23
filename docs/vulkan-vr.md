@@ -1,9 +1,9 @@
 # The VR renderer (`--renderer=vulkan-vr`)
 
-**Status: begun, 2026-12-23.** Races are drawn from the cockpit for both eyes, side by side in the
-window; menus are a flat panel in each half. No headset is used yet: the head is the mouse and the
-stick, and the eyes are made up. It's on the local branch `vulkan-vr`, and isn't in `itcconfig` or
-`itc.toml`'s comments until there's something to play.
+**Status: begun, 2026-12-23.** Races are drawn from the cockpit for both eyes, in a headset through
+OpenXR or, without one, side by side in the window; menus are a flat panel. The game is played with
+a pad or the keyboard: a headset's own controllers aren't used. It's on the local branch
+`vulkan-vr`, and isn't in `itcconfig` or `itc.toml`'s comments until it's been played in a headset.
 
 ## The plan (the user's)
 
@@ -48,7 +48,8 @@ eyes can share them. The shaders are the enhanced renderer's own.
 ## The view
 
 `src/vr/vr.{h,cpp}` holds what the game's thread and the renderer share: the head, the eyes and
-their matrices. OpenXR's answers are to replace what's made up there.
+their matrices. With a headset they're OpenXR's answers (below); what follows on the mouse and the
+stick is without one.
 
 - **The cockpit is held** in `DirectorUpdate` (`camera_modes/director.cpp`): views 0 and 2 become 1.
   `DirectorRelease` doesn't save it, so the player's own view stays in the save.
@@ -86,6 +87,31 @@ the nitrous' distortion bends both halves as one picture.
 Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests),
 `--vr_eye_distance` (millimeters).
 
+## The headset
+
+`src/vr/openxr.{h,cpp}`. OpenXR's runtime (SteamVR, Monado) knows the hardware and does the lenses,
+the reprojection and the showing; nothing here is about one headset. Its loader is opened at run
+time (`libopenxr_loader.so.1`, `openxr_loader.dll`), so a PC without it starts as before; the
+headers are the `OpenXR-SDK` submodule's. The runtime used is the system's active one
+(`active_runtime.json`).
+
+- **Vulkan**: the runtime names the instance's and device's extensions and the GPU
+  (`XR_KHR_vulkan_enable`), so `Connect` comes before the backend makes its instance.
+- **One image for both eyes**, a half each, in the game's 16:9: the resolution scale is set so each
+  half is at least what the headset asks for (`--vr_scale`, percent). The window shows the same.
+- **The colors** are a screen's (sRGB) already, so the frame is scaled into an image of ours and
+  copied as it is: a blit into an sRGB image would convert them again.
+- **Pacing**: `xrWaitFrame` at the end of `EndFrame`, before the game's thread goes on, so races run
+  at the headset's rate. `delta_time` is turned on for it (`main.cpp`) and `max_fps` raised.
+- **The head** is located on the game's thread (`Look`) for when the frame after the one being drawn
+  is shown, and that same pose goes with the frame to the runtime, which makes up for moves since.
+- **Straight ahead** is where the head looks when the headset is put on, when both sticks are
+  pressed in, on Home, the middle mouse button or the runtime's own recentering.
+- **Flat frames** are a quad 2 m ahead, 2.6 m wide.
+- A headset whose screens are turned outward gets a wider picture that holds what each sees, as both
+  eyes are drawn looking where the head does.
+- `--vr_headset=false` leaves the headset alone (for tests: it also leaves `delta_time` as it is).
+
 ## Order of work
 
 | Step | What | Checked by |
@@ -93,5 +119,5 @@ Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests)
 | 1 (done) | The copy | tick 420 of an attract race (`--attract_seed=1 --delta_time=false --msaa=4x`, the left-out settings off in both): all 20 dumped images identical to the enhanced renderer's, with the lamps' light, cones and shadows off and on. To do: a run with Vulkan's validation layer (not installed on the development PC) |
 | 2 (done) | The cockpit view held in races, looking around with the stick or mouse, and a wider culling view | attract races (`--attract_view=1`) dumped at tick 300, looking ahead, 75 degrees left, 60 right (up and leaned), and 170 around: the interior is whole in all of them and nothing is culled that shows. To do: the mouse and stick, by the user |
 | 3 (done) | Both eyes, side by side on the monitor | the same frames: what's near is shifted between the eyes, what's far isn't; the lamps' cones are at their lamps in both; every vertex shader the matrix is added to passes `spirv-val`. The user has seen the garage flat in both halves and a race from it, which looks correct |
-| 4 | OpenXR: the floating screen first, then races | a headset |
-| 5 | The HUD on a panel, recentering, comfort (no camera shake, a level horizon) | a headset |
+| 4 (built) | OpenXR: the floating screen and races | an attract race with a Rift S on SteamVR: a steady 80 fps, the head tracked, both eyes at its resolution. To do: seen in the headset, by the user |
+| 5 | The HUD's panel, comfort (no camera shake, a level horizon) | a headset |
