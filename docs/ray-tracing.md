@@ -252,9 +252,12 @@ it does the ground shadows'.
   puts a tube along each one's middle, 7 cm over it: at 12 cm the skirts hid the side
   ones.
 - **Color and blinking** are the game's: its texture read along the tube, and the draw's
-  alpha (`LightKit::BlinkLevel`). The LED and spot kits should work the same way if
-  their shapes lie on the road too; none was seen.
-- **Light.** Eight points a tube, a ray each (`neon_part`, `scene.glsl`), up to 8 m. The road
+  alpha (`LightKit::BlinkLevel`).
+- **LED kits** (the game's other kind: 11 dots a strip) are squares of about 22 cm on the road,
+  where a tube's strip is at least twice as long as wide: each is one point of light, a ray each
+  (`is_led`, `kLedStrength`, `scene.glsl`; by eye). The spot kits weren't looked at.
+- **Light.** Eight points a tube, a ray each (`neon_part`, `scene.glsl`), up to 8 m, scaled to
+  what the whole line gives (`neon_even`): near a tube they'd show as dots. The road
   gets it in the lamps' shadows' pass, cars in `gather_neon` (`car_lit.frag`), and what's
   seen in a reflection has it too. `--rt_neon_brightness` (100; the user's pick by eye).
 
@@ -623,13 +626,17 @@ floor. What's particular to it is all in `src/native/rt_garage.cpp`:
   the car's soft shadows. It writes its depth, for FSR's motion. See-through parts (the windows)
   aren't in the reflection: they aren't in the rays' scene.
 - **The car upside down** isn't drawn (`RtScene::LeftOut`).
+- **The neon** (step 4) lights the floor too. The garage's copies of its shapes have no normals,
+  which `FindStrips` allows for; the game's own flat glow is under our floor.
+- **A rival not met yet** is shown black: the game sets all its garage's lights to 0
+  (`GarageStage::SetDark`), and then ours are off too (`RtScene::GarageLightsOff`). The paint still
+  reflects the studio's picture (the user's call).
 
 FSR upscales it as a parking area's view; the backdrop counts as still (`motion.comp`). What the paint
 reflects is the game's picture of a studio, as before.
 
 Seen in one still (`--garage`, 2560x1440, FSR quality): it held the 30 fps cap. Not checked: the
-garage's other screens (the tuning and car shops, the opened doors and bonnet), other cars, and a
-moving camera.
+car shop, the opened doors, other cars, and a moving camera.
 
 ## Later steps
 

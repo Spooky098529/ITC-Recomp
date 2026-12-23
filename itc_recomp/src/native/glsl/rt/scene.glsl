@@ -535,7 +535,11 @@ vec3 course_color(uint has, Surface s, vec3 shade) {
 // one end and the brightness, the other and the texture's number, then the
 // texture's coordinates at the middle and at the ends. A tube lights as this
 // many points along it, each with a ray for its shadow (`shadows` false: none).
+// One of an LED kit's lights has both ends at its place, and is one point.
 const int kNeonParts = 8;
+const float kLedStrength = 0.0375;  // as so many meters of a tube, by eye
+bool is_led(uint tube) { return lights[tube].xyz == lights[tube + 1u].xyz; }
+int neon_parts(uint tube) { return is_led(tube) ? 1 : kNeonParts; }
 const float kNeonReach = 8.0;
 struct NeonPart {
   vec3 direction;  // to it
@@ -543,7 +547,7 @@ struct NeonPart {
 };
 bool near_neon(uint tube, vec3 position) {
   vec3 a = lights[tube].xyz, along = lights[tube + 1u].xyz - a;
-  vec3 from = position - a - along * clamp(dot(position - a, along) / dot(along, along), 0.0, 1.0);
+  vec3 from = position - a - along * clamp(dot(position - a, along) / max(dot(along, along), 1e-8), 0.0, 1.0);
   return dot(from, from) < kNeonReach * kNeonReach;
 }
 NeonPart neon_part(uint tube, int part, vec3 position, vec3 normal, uint mask, bool shadows) {
@@ -555,9 +559,13 @@ NeonPart neon_part(uint tube, int part, vec3 position, vec3 normal, uint mask, b
   float left = clamp(1.0 - distance2 / (kNeonReach * kNeonReach), 0.0, 1.0);
   if (left <= 0.0 || dot(normal, o.direction) <= 0.0) return o;
   // Brightest straight out from the tube, nothing along it.
-  float across = length(cross(normalize(b.xyz - a.xyz), o.direction));
-  float strength = a.w * length(b.xyz - a.xyz) / float(kNeonParts) * across * left * left /
-                   (distance2 + 0.01);
+  float strength = a.w * left * left;
+  if (is_led(tube)) {
+    strength *= kLedStrength / (distance2 + 0.001);
+  } else {
+    float across = length(cross(normalize(b.xyz - a.xyz), o.direction));
+    strength *= length(b.xyz - a.xyz) / float(kNeonParts) * across / (distance2 + 0.01);
+  }
   vec3 color = textureLod(images[nonuniformEXT(uint(b.w))],
                           vec3(mix(uv.xy, uv.zw, abs(2.0 * t - 1.0)), 0.0), 0.0).rgb * strength;
   if (max(color.r, max(color.g, color.b)) < 0.0005) return o;
@@ -565,15 +573,38 @@ NeonPart neon_part(uint tube, int part, vec3 position, vec3 normal, uint mask, b
   o.color = color;
   return o;
 }
+// What to multiply the parts' light with so that together they light as the whole tube does: near
+// one they'd show as dots. (The light summed over the line, by what the parts' sum is.)
+float neon_even(uint tube, vec3 position, vec3 normal) {
+  if (is_led(tube)) return 1.0;
+  vec3 a = lights[tube].xyz - position, b = lights[tube + 1u].xyz - position;
+  float whole = length(b - a);
+  vec3 along = (b - a) / whole;
+  float from = dot(a, along), to = from + whole;
+  vec3 across = a - along * from;
+  float p2 = dot(across, across) + 0.01, p = sqrt(p2), a2 = p2 + from * from, b2 = p2 + to * to;
+  float line = dot(normal, across) * 0.5 * ((to / b2 - from / a2) / p + (atan(to / p) - atan(from / p)) / p2) +
+               dot(normal, along) * 0.5 * p * (1.0 / a2 - 1.0 / b2);
+  float parts = 0.0;
+  for (int k = 0; k < kNeonParts; k++) {
+    vec3 to_part = mix(a, b, (float(k) + 0.5) / float(kNeonParts));
+    float distance2 = dot(to_part, to_part);
+    parts += max(dot(normal, to_part), 0.0) * length(cross(along, to_part)) /
+             (max(distance2, 1e-6) * (distance2 + 0.01));
+  }
+  parts *= whole / float(kNeonParts);
+  return parts > 1e-6 && line > 0.0 ? min(line / parts, 8.0) : 1.0;
+}
 vec3 neon_light(vec3 position, vec3 normal, uint mask, bool shadows) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[0].x), count = uint(lights[0].y);
   for (uint i = 0u; i < count; i++) {
     uint tube = first + 3u * i;
     if (!near_neon(tube, position)) continue;
-    for (int k = 0; k < kNeonParts; k++) {
+    float even = neon_even(tube, position, normal);
+    for (int k = 0; k < neon_parts(tube); k++) {
       NeonPart part = neon_part(tube, k, position, normal, mask, shadows);
-      light += part.color * max(dot(normal, part.direction), 0.0);
+      light += part.color * even * max(dot(normal, part.direction), 0.0);
     }
   }
   return light;

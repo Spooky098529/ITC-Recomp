@@ -99,7 +99,34 @@ bool RtScene::LeftOut(const draws::Draw& d) const {
   return garage_ && GarageProjection(d, projection) && projection[5] < 0.0;
 }
 
+bool RtScene::GarageLightsOff(const draws::Packet& packet) const {
+  // The cars' lights' block: the light from all around and the three directional lights' colors.
+  constexpr uint32_t kFirst = 40, kLast = 46;
+  for (const draws::List& list : packet.lists) {
+    for (const draws::Draw& d : list.draws) {
+      const auto lights = blocks_.find(d.blocks[0]);
+      if (d.program != draws::Program::kCars || lights == blocks_.end() ||
+          lights->second.size() < 4 * draws::cars::scene::kSlots) {
+        continue;
+      }
+      for (uint32_t slot = kFirst; slot <= kLast; slot++) {
+        const float* c = lights->second.data() + 4 * slot;
+        if (c[0] > 0.0f || c[1] > 0.0f || c[2] > 0.0f) {
+          return false;
+        }
+      }
+      return true;
+    }
+  }
+  return garage_dark_;  // no car: as it was
+}
+
 void RtScene::BeginGarage(const draws::Packet& packet) {
+  const bool dark = garage_ && GarageLightsOff(packet);
+  if (dark != garage_dark_) {
+    garage_dark_ = dark;
+    lamps_.erase(kLampsMesh);  // made again below
+  }
   if (garage_ != lamps_.contains(kLampsMesh)) {
     lamps_changed_ = true;
     if (!garage_) {
@@ -111,7 +138,9 @@ void RtScene::BeginGarage(const draws::Packet& packet) {
     for (const GarageLamp& l : kLamps) {
       Lamp& lamp = lamps.emplace_back();
       std::copy_n(l.position, 3, lamp.position);
-      std::copy_n(l.color, 3, lamp.color);
+      if (!garage_dark_) {
+        std::copy_n(l.color, 3, lamp.color);
+      }
     }
   }
   if (!garage_) {

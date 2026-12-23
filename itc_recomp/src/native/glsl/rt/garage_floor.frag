@@ -26,6 +26,8 @@ vec4 number(uint i) { return lights[uint(first.x) + i]; }
 
 const uint kCarsMask = 0xFEu;  // rt_scene.cpp's instance masks
 const int kReflectionRays = 16, kAroundRays = 16, kLampRays = 8;
+// What the floor gives back of the neon under the car: more than of the lamps, or it'd hardly show.
+const float kNeonColor = 0.15;
 const float kAroundReach = 2.0, kSeen = 12.0;
 
 void main() {
@@ -58,7 +60,9 @@ void main() {
     if (!hit.there) continue;
     vec3 there = position + ray * hit.distance + hit.normal * 0.02;
     vec3 color = hit.color;
-    if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) color += hit.surface * lamps_on(there, hit.normal, 1);
+    if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
+      color += hit.surface * (lamps_on(there, hit.normal, 1) + neon_light(there, hit.normal, kCarsMask, false));
+    }
     seen += clamp(color, 0.0, 1.0);
     covered += 1.0;
   }
@@ -75,5 +79,6 @@ void main() {
     if (lit_by(position, ray, 0.0, kAroundReach, 0.0, kCarsMask)) open += 1.0 / float(kAroundRays);
   }
   vec3 light = lamps_on(position + up * 0.002, up, kLampRays) + ambient_flat(up) * open;
-  out_color = vec4((seen + floor_.w * light * (1.0 - covered)) * shown, mix(1.0, open * (1.0 - covered), shown));
+  vec3 neon = kNeonColor * neon_light(position + up * 0.002, up, kCarsMask, true);
+  out_color = vec4((seen + (floor_.w * light + neon) * (1.0 - covered)) * shown, mix(1.0, open * (1.0 - covered), shown));
 }

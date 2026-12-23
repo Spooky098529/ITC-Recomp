@@ -245,6 +245,9 @@ class RtScene {
   // its floor's numbers in lights_, and the floor drawn, before the first car.
   static constexpr uint32_t kGarageCamera = 0xFFFFFFFFu;  // a block's number
   void BeginGarage(const draws::Packet& packet);
+  // The game has its garage's lights off: a rival not met yet, shown black (GarageStage::SetDark).
+  bool GarageDark() const { return garage_ && garage_dark_; }
+  bool GarageLightsOff(const draws::Packet& packet) const;
   void AddGarageFloor();
   bool DrawGarageFloor(const draws::Draw& next, gpu::Format color, bool depth, uint32_t samples,
                        uint32_t width, uint32_t height);
@@ -252,6 +255,7 @@ class RtScene {
   bool GarageProjection(const draws::Draw& draw, double out[16]) const;
   double garage_projection_[16] = {};
   uint32_t garage_floor_ = 0;
+  bool garage_dark_ = false;
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
   float corner_[2] = {};  // the grid's
   uint32_t signs_lit_ = 0, walls_lit_ = 0;

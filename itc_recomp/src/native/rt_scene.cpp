@@ -389,12 +389,13 @@ void RtScene::FindStrips(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
   auto read = [&](uint32_t vertex, uint32_t offset, float* to, uint32_t n) {
     std::memcpy(to, vertices + size_t(vertex) * v::kStride + offset, n * sizeof(float));
   };
-  // All on the road, facing up.
+  // All on the road, facing up (the garage's copies have no normals: 0).
   for (uint32_t i = 0; i < count; i++) {
     float p[3], n[3];
     read(i, v::kPosition, p, 3);
     read(i, v::kNormal, n, 3);
-    if (!(std::abs(p[1]) < 0.15f) || !(n[1] > 0.99f)) {
+    const bool none = n[0] == 0.0f && n[1] == 0.0f && n[2] == 0.0f;
+    if (!(std::abs(p[1]) < 0.15f) || !(n[1] > 0.99f || none)) {
       return;
     }
   }
@@ -462,11 +463,16 @@ void RtScene::FindStrips(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
     for (int k = 0; k < 3; k++) {
       s.a[k] = s.b[k] = (low[k] + high[k]) * 0.5f;
     }
-    s.a[along] = low[along];
-    s.b[along] = high[along];
+    // (An LED kit's lights are squares, each the picture of one: a point.)
+    const float sides[2] = {high[0] - low[0], high[2] - low[2]};
+    const bool led = std::max(sides[0], sides[1]) < 1.3f * std::min(sides[0], sides[1]);
+    if (!led) {
+      s.a[along] = low[along];
+      s.b[along] = high[along];
+    }
     s.a[1] = s.b[1] = s.a[1] + kNeonHeight;
-    s.middle[0] = uv_low[0];
-    s.end[0] = uv_high[0];
+    s.middle[0] = led ? (uv_low[0] + uv_high[0]) * 0.5f : uv_low[0];
+    s.end[0] = led ? s.middle[0] : uv_high[0];
     s.middle[1] = s.end[1] = (uv_low[1] + uv_high[1]) * 0.5f;
     strips.push_back(s);
   }
@@ -1583,7 +1589,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   AddLamps();
   AddCourseLamps();
   AddSigns();
-  lights_[16] = kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
+  lights_[16] = GarageDark() ? 0.0f : kAmbientStrength * float(std::max(ITC_FLAG(rt_ambient), 0)) / 100.0f;
   // (No bounces is no bounced light: the tunnels get their soft light instead, as with 0%.)
   const int bounces = std::clamp(ITC_FLAG(rt_bounces), 0, 8);
   lights_[18] = bounces ? float(std::max(ITC_FLAG(rt_bounce), 0)) / 100.0f : 0.0f;

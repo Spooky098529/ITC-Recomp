@@ -993,8 +993,10 @@ Light gather_neon(vec3 position, vec3 normal, vec3 reflection, float view_factor
   for (uint i = 0u; i < count; i++) {
     uint tube = first + 3u * i;
     if (!near_neon(tube, position)) continue;
-    for (int k = 0; k < kNeonParts; k++) {
+    float even = neon_even(tube, position + normal * 0.01, normal);
+    for (int k = 0; k < neon_parts(tube); k++) {
       NeonPart part = neon_part(tube, k, position + normal * 0.01, normal, 0xFFu, true);
+      part.color *= even;
       light.diffuse += part.color * MatAmbientDiffuse.w * max(dot(normal, part.direction), 0.0);
 #ifdef SPECULAR
       light.specular += part.color * material_specular *
