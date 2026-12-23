@@ -368,6 +368,15 @@ source in it together. In a race this renderer skips it and lights the course it
   as signs do, by the windows' average color there; 1,700 to 2,000 within 600 m. In the frame
   compared (TV camera, tick 420) only 0.3% of the pixels got 1/255 brighter or more, so it's off.
 
+**Sheets over the road:** its markings (and some of its layers) are pieces of their own, mostly 2 to
+12 cm over it and up to 25, many of them solid. They used to shade the road under them. A shadow's ray
+going up that ends at a level piece of the course less than 30 cm over its start goes on from there
+(`lit_by`, `kSheetHeight`, `scene.glsl`).
+
+**The glass is a little rough:** 8 rays a pixel, spread by `kGlassRough` (0.03), and `kGlassShare`
+(75%) of what the material gives back (`course_lit.frag`; one mirror ray was too reflective). The
+light on the first surface hit stands for the others'.
+
 **The buildings' glass** (`ENV` in `course_lit.frag`) reflects what a ray hits, lit by the
 lamps and signs, in place of the game's fixed picture of a street.
 

@@ -257,8 +257,13 @@ float lamp_strength(vec3 to_lamp) {
 }
 
 // Whether nothing `mask` names is in the way along a ray, seen from either side.
-bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float width, uint mask) {
-  if (farthest <= nearest) return true;
+//
+// The road's markings (and some of its layers) are sheets of their own a few centimeters over it,
+// up to 25: they don't shade what's under them. A ray going up that ends at a level piece of the
+// course this near over its start goes on from there.
+const float kSheetHeight = 0.3;
+bool first_free(vec3 origin, vec3 direction, float nearest, float farthest, float width, uint mask, out float sheet) {
+  sheet = -1.0;
   rayQueryEXT query;
   rayQueryInitializeEXT(query, scene, gl_RayFlagsTerminateOnFirstHitEXT, mask, origin, nearest,
                         direction, farthest);
@@ -272,8 +277,31 @@ bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float wi
                         rayQueryGetIntersectionObjectToWorldEXT(query, false), width);
     if (alpha_passes(g, s.alpha)) rayQueryConfirmIntersectionEXT(query);
   }
-  return rayQueryGetIntersectionTypeEXT(query, true) ==
-         gl_RayQueryCommittedIntersectionNoneEXT;
+  if (rayQueryGetIntersectionTypeEXT(query, true) == gl_RayQueryCommittedIntersectionNoneEXT) return true;
+  float at = rayQueryGetIntersectionTEXT(query, true);
+  if (direction.y > 0.0 && at * direction.y < kSheetHeight) {
+    Geometry g = geometries[rayQueryGetIntersectionInstanceCustomIndexEXT(query, true) +
+                            rayQueryGetIntersectionGeometryIndexEXT(query, true)];
+    if ((g.flags & kCar) == 0u) {
+      uvec3 v = triangle(g, rayQueryGetIntersectionPrimitiveIndexEXT(query, true));
+      Words base = Words(g.base);
+      vec3 a = f3(base, v.x * 12u);
+      vec3 face = mat3(rayQueryGetIntersectionObjectToWorldEXT(query, true)) *
+                  cross(f3(base, v.y * 12u) - a, f3(base, v.z * 12u) - a);
+      if (abs(face.y) > 0.85 * length(face)) sheet = at;
+    }
+  }
+  return false;
+}
+bool lit_by(vec3 origin, vec3 direction, float nearest, float farthest, float width, uint mask) {
+  for (int i = 0; i < 4; i++) {
+    if (farthest <= nearest) return true;
+    float sheet;
+    if (first_free(origin, direction, nearest, farthest, width, mask, sheet)) return true;
+    if (sheet < 0.0) return false;
+    nearest = sheet + 0.001;
+  }
+  return false;
 }
 
 // The street lamps on the course (native/rt_scene.cpp's AddCourseLamps), two

@@ -52,6 +52,10 @@ layout(location = 5) flat in uvec2 v_layers;
 layout(location = 0) out vec4 out_color;
 
 const float kGlassReach = 20000.0;  // the buildings' glass's reflections
+// The glass isn't quite even: its reflection is spread this much, and it gives back this share of
+// what the game's material says (by eye).
+const float kGlassRough = 0.03, kGlassShare = 0.75;
+const int kGlassRays = 8;
 const float kNearCar = 14.0;  // soft shadows this near one
 
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
@@ -180,18 +184,30 @@ void main() {
 #ifdef ENV
   vec3 reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
   // What's really there, the sky too, in place of the game's picture of a street.
-  float strength = material_slots[2].y * (1.0 - s.detail.a);
+  float strength = material_slots[2].y * (1.0 - s.detail.a) * kGlassShare;
   if (strength > 1.0 / 255.0 && !gl_HelperInvocation) {
     float width = length(dFdx(v_world)) + length(dFdy(v_world));
     float spread = min(max(length(dFdx(reflection)), length(dFdy(reflection))), 0.5);
     vec3 from = v_world + face * 0.02;
-    Hit hit = trace(from, normalize(reflection), 0.02, kGlassReach, 0xFFu, width, spread);
-    vec3 seen = hit.color;
-    if (max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
-      vec3 at = from + normalize(reflection) * hit.distance + hit.normal * 0.02;
-      vec3 light = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
-      if (hit.distance < 60.0) light += car_lights_on(at, hit.normal, 0.0);
-      seen += hit.surface * light;
+    vec3 facing = normalize(normal), side = normalize(cross(facing, vec3(0.0, 1.0, 0.01)));
+    // (Each pixel's rays turned by its own angle, the same every frame.)
+    float turned = 6.2831853 * fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+    vec3 seen = vec3(0.0), on_hits = vec3(0.0);
+    bool lit = false;
+    for (int k = 0; k < kGlassRays; k++) {
+      float u = 0.8 * (float(k) + 0.5) / float(kGlassRays), turn = float(k) * 2.39996323 + turned;
+      vec3 tilted = normalize(facing + kGlassRough * sqrt(u / (1.0 - u)) *
+                                           (cos(turn) * side + sin(turn) * cross(facing, side)));
+      vec3 ray = reflect(-to_eye, tilted);
+      Hit hit = trace(from, ray, 0.02, kGlassReach, 0xFFu, width, spread + kGlassRough);
+      if (!lit && max(hit.surface.r, max(hit.surface.g, hit.surface.b)) > 0.0) {
+        // (The light on the first stands for the others'.)
+        lit = true;
+        vec3 at = from + ray * hit.distance + hit.normal * 0.02;
+        on_hits = lamps_on(at, hit.normal, 1) + signs_on(at, hit.normal, 0.0);
+        if (hit.distance < 60.0) on_hits += car_lights_on(at, hit.normal, 0.0);
+      }
+      seen += (hit.color + hit.surface * on_hits) / float(kGlassRays);
     }
     color += seen * strength;
   }
