@@ -156,6 +156,10 @@ shadows in the street lamps' light and cones. Tunnel lamps have none.
   (`native/lamp_shadows.cpp`) are kept from the draws they're first seen in, so what the camera
   hasn't seen yet throws no shadow. Fences and other alpha-tested draws throw none.
 - **The cars'**: 1024x1024 for the nearest 24 lamps with a car within 45 m, every frame.
+- **The game's own shadow under each car** (a picture of the cars from above that the road's
+  shaders subtract) is left out with `lamp_light` on, but for where tunnel lamps light the road:
+  `unshadowed` in `course_lamps.frag`. What darkens the road right under a car is then the ambient
+  occlusion; with `ao` off the car looks a little as if it floats.
 - What's less than 35 cm over a place throws no course shadow on it: the road's markings are
   sheets up to 25 cm over the road.
 
