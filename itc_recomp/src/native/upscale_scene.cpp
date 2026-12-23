@@ -134,6 +134,7 @@ bool UpscaleScene::FindCamera(const draws::Packet& packet, Camera& camera) {
     }
   }
   pass_blocks_.clear();
+  camera_block_ = block;
   const auto it = blocks_.find(block);
   if (!most || it == blocks_.end() || it->second.size() < 4 * pass::kSlots) {
     return false;
@@ -357,12 +358,12 @@ void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
 
 void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   frame_++;
-  ready_ = has_camera_ = has_motion_ = false;
+  ready_ = has_camera_ = has_motion_ = lit_ = false;
   std::swap(parts_, last_parts_);
   parts_.clear();
   moved_.clear();
   spins_.clear();
-  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_) || !upscaled_) {
+  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
@@ -374,6 +375,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   std::copy_n(back, 16, back_);
   std::copy_n(camera.view_projection, 16, view_projection_);
   has_camera_ = true;
+  lit_ = want_light_ && race_ && light_.Build(beams_, camera.eye);
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
   }
@@ -409,6 +411,31 @@ bool UpscaleScene::DescribeOcclusion(gpu::Backend::OcclusionRun& run) const {
     run.turning = true;
   }
   return true;
+}
+
+bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
+                                uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel) {
+  namespace course = draws::course;
+  if (!lit_) {
+    return false;
+  }
+  uint32_t test;
+  if (d.program == draws::Program::kCourse) {
+    // Not what's drawn in a space of its own (the sky), nor light added over the course.
+    if (d.course.kind == course::Kind::kFog || d.blocks[0] != camera_block_ ||
+        (d.state.blend && d.state.dst_color == uint8_t(gpu::BlendFactor::kOne))) {
+      return false;
+    }
+    test = 4 * course::material::kAlphaTest;
+  } else if (d.program == draws::Program::kCars) {
+    test = 4 * draws::cars::material::kAlphaTest;
+  } else {
+    return false;
+  }
+  const auto material = blocks_.find(d.blocks[3]);
+  const bool untested = material != blocks_.end() && material->second.size() > test &&
+                        material->second[test] == 7.0f;
+  return light_.Shaders(d, untested, textures, samplers, vertex, pixel);
 }
 
 bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {

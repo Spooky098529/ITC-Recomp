@@ -213,6 +213,13 @@ class Backend {
     (void)run;
     return false;
   }
+  // What this frame's shaders with ShaderDesc::reads_lamps read, before its first pass. False: none
+  // of them can be drawn with.
+  virtual bool SetLamps(const void* data, uint32_t bytes) {
+    (void)data;
+    (void)bytes;
+    return false;
+  }
   // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
   // up to what its depth has. False if they couldn't be.
   struct BeamLamp {

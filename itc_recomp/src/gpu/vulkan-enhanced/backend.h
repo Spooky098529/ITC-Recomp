@@ -34,15 +34,18 @@ struct ShaderObject {
   VkDescriptorSetLayout textures = VK_NULL_HANDLE;
   std::vector<VkVertexInputBindingDescription> bindings;
   std::vector<VkVertexInputAttributeDescription> attributes;
+  bool lamps = false;     // ShaderDesc::reads_lamps
+  uint32_t constant = 0;  // and its constant
 };
 
 // A pipeline as this backend holds it (behind gpu::Pipeline), with its
-// layout and the layout's sets (0 empty, 1 the constant blocks, 2 and 3 the
+// layout and the layout's sets (0 empty or the lamps, 1 the constant blocks, 2 and 3 the
 // vertex and pixel shaders' textures).
 struct PipelineObject {
   VkPipeline pipeline = VK_NULL_HANDLE;
   VkPipelineLayout layout = VK_NULL_HANDLE;
   VkDescriptorSetLayout sets[4] = {};
+  bool lamps = false;  // its pixel shader reads them
 };
 
 // A buffer as this backend holds it (behind gpu::Buffer).
@@ -112,6 +115,7 @@ class Backend final : public gpu::Backend {
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
+  bool SetLamps(const void* data, uint32_t bytes) override;  // lamp_light.cpp
   bool DrawBeams(const BeamRun& run) override;  // lamp_beams.cpp
   bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
   bool DrawMotionBlur(const MotionBlurRun& run) override;
@@ -222,6 +226,11 @@ class Backend final : public gpu::Backend {
   MotionPasses* motion_passes_ = nullptr;
   // `run`'s motion into `motion`, and its depth, or with `distances` how far each pixel is.
   void DrawMotion(const UpscaleRun& run, Image* motion, Image* depth, bool distances);
+  struct LampLight;
+  LampLight* lamp_light_ = nullptr;
+  bool MakeLampLight();
+  VkDescriptorSetLayout LampSetLayout() const;
+  VkDescriptorSet LampSet() const;
   struct Beams;
   Beams* beams_ = nullptr;
   bool MakeBeams();
@@ -377,7 +386,7 @@ class Backend final : public gpu::Backend {
   };
   std::unordered_map<std::pair<VkDescriptorSetLayout, VkDescriptorSetLayout>, VkPipelineLayout,
                      LayoutPairHash>
-      pipeline_layouts_;
+      pipeline_layouts_, lamp_pipeline_layouts_;
   std::unordered_map<PipelineDesc, std::unique_ptr<PipelineObject>, DescHash> pipelines_;
   // The last pipeline found (draws in a row mostly share one): compared
   // before hashing the description. Pipelines are made at once and never

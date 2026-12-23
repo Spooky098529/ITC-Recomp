@@ -34,7 +34,8 @@ void LampBeams::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
     std::memcpy(&size, vertices + at + light::kSize, sizeof(size));
     std::memcpy(lamp.position, vertices + at + light::kPosition, sizeof(lamp.position));
     std::memcpy(lamp.color, vertices + at + light::kColor, sizeof(lamp.color));
-    if (size > kStreetLamp && std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) {
+    lamp.tunnel = size == 0.0f;
+    if ((lamp.tunnel || size > kStreetLamp) && std::isfinite(lamp.position[0] + lamp.position[1] + lamp.position[2])) {
       for (float& c : lamp.color) {
         c /= 255.0f;
       }
@@ -45,9 +46,10 @@ void LampBeams::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
 
 void LampBeams::MeshDropped(uint32_t mesh) { changed_ |= files_.erase(mesh) != 0; }
 
-bool LampBeams::Describe(const double eye[3], gpu::Backend::BeamRun& run) {
+const std::vector<LampBeams::Lamp>& LampBeams::Lamps() {
   if (changed_) {
     changed_ = false;
+    version_++;
     lamps_.clear();
     std::unordered_map<uint64_t, std::vector<uint32_t>> squares;  // of kSame, by x and z
     for (const auto& [mesh, lamps] : files_) {
@@ -71,10 +73,18 @@ bool LampBeams::Describe(const double eye[3], gpu::Backend::BeamRun& run) {
         }
       }
     }
-    ITC_LOG_INFO("native renderer: lamp beams: {} street lamps", lamps_.size());
+    ITC_LOG_INFO("native renderer: {} lamps, {} of them in tunnels", lamps_.size(),
+                 std::count_if(lamps_.begin(), lamps_.end(), [](const Lamp& l) { return l.tunnel; }));
   }
+  return lamps_;
+}
+
+bool LampBeams::Describe(const double eye[3], gpu::Backend::BeamRun& run) {
   near_.clear();
-  for (const Lamp& lamp : lamps_) {
+  for (const Lamp& lamp : Lamps()) {
+    if (lamp.tunnel) {
+      continue;
+    }
     gpu::Backend::BeamLamp to;
     float squared = 0.0f;
     for (int i = 0; i < 3; i++) {

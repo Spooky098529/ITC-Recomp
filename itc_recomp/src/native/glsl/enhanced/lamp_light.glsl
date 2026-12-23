@@ -1,0 +1,59 @@
+// The street lamps as lights (docs/vulkan-enhanced.md, "Lamp light"), what the course's and the
+// cars' shaders share: this frame's lamps near the camera (native/lamp_light.cpp packs them) and
+// the light everywhere else.
+
+struct Lamp {
+  vec4 place;  // in the world; w: 1 for a tunnel's
+  vec4 color;  // with its brightness
+};
+const int kMostLamps = 1024;
+layout(set = 0, binding = 0, std430) readonly buffer Lamps {
+  vec4 corner;       // the grid's corner (x, z), a square's size, how many a side
+  vec4 sky, city;    // the light from above and from below; sky.w: what's kept of the vertices'; city.w: how bright the lamps are
+  uvec2 squares[64 * 64];  // which part of `list` has the lamps that reach a square: from, to
+  Lamp lamps[kMostLamps];
+  uint list[];
+};
+
+// (lamp_light.cpp's kReach and kTunnelReach, squared.)
+const float kReach2 = 100.0 * 100.0, kTunnelReach2 = 40.0 * 40.0;
+const float kNear2 = 4.0 * 4.0;    // no brighter than from about here
+const float kTunnelBounce = 0.15;  // what a tunnel's walls and road throw back, by eye
+
+uvec2 lamps_near(vec3 position) {
+  ivec2 at = ivec2(floor((position.xz - corner.xy) / corner.z));
+  int side = int(corner.w);
+  if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(side)))) return uvec2(0u);
+  return squares[at.y * side + at.x];
+}
+
+// How strongly a lamp lights what's `to_lamp` from it, but for the surface's angle: downward only,
+// less with the distance squared.
+float lamp_strength(vec3 to_lamp, float distance2, float reach2) {
+  float left = clamp(1.0 - distance2 / reach2, 0.0, 1.0);
+  return city.w * left * left / (distance2 + kNear2) * smoothstep(0.05, 0.35, to_lamp.y * inversesqrt(distance2));
+}
+
+vec3 fill_light(vec3 normal) { return mix(city.rgb, sky.rgb, smoothstep(-0.2, 0.6, normal.y)); }
+
+// The lamps' light on a surface.
+vec3 lamps_on(vec3 position, vec3 normal) {
+  vec3 light = vec3(0.0);
+  uvec2 near = lamps_near(position);
+  for (uint n = near.x; n < near.y; n++) {
+    Lamp lamp = lamps[list[n]];
+    vec3 to_lamp = lamp.place.xyz - position;
+    float distance2 = max(dot(to_lamp, to_lamp), 1e-4);
+    bool tunnel = lamp.place.w > 0.0;
+    float reach2 = tunnel ? kTunnelReach2 : kReach2;
+    if (distance2 >= reach2) continue;
+    float facing = dot(normal, to_lamp) * inversesqrt(distance2);
+    float strength = lamp_strength(to_lamp, distance2, reach2) * max(facing, 0.0);
+    if (tunnel) {
+      float left = 1.0 - distance2 / kTunnelReach2;
+      strength += city.w * kTunnelBounce * left * left / (distance2 + kNear2) * smoothstep(-0.5, 0.0, facing);
+    }
+    light += lamp.color.rgb * strength;
+  }
+  return light;
+}

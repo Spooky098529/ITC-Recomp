@@ -1309,6 +1309,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       desc.pixel = ray_pixel;
     }
     if (upscale_scene_ && pass.main_view) {
+      if (!depth_only) {
+        upscale_scene_->LightShaders(d, program->textures, program->samplers, desc.vertex, desc.pixel);
+      }
       if (gpu::Shader* glow = upscale_scene_->GlowShader(d)) {
         desc.vertex = glow;
       }

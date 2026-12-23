@@ -1528,6 +1528,8 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
     }
   }
   o.textures = layout;
+  o.lamps = desc.reads_lamps;
+  o.constant = desc.constant;
   for (const VertexBinding& b : desc.bindings) {
     o.bindings.push_back({b.binding, b.stride,
                           b.per_instance ? VK_VERTEX_INPUT_RATE_INSTANCE
@@ -1578,14 +1580,16 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
   }
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
-  o.sets[0] = empty_layout_;
+  o.lamps = key.pixel && Object(key.pixel).lamps;
+  o.sets[0] = o.lamps ? LampSetLayout() : empty_layout_;
   o.sets[1] = constants_layout_;
   o.sets[2] = TexturesLayout(key.vertex, ShaderStage::kVertex);
   o.sets[3] = TexturesLayout(key.pixel, ShaderStage::kPixel);
   if (!key.vertex || !o.sets[2] || !o.sets[3]) {
     return nullptr;  // (kept as made: not tried again)
   }
-  VkPipelineLayout& layout = pipeline_layouts_[{o.sets[2], o.sets[3]}];
+  VkPipelineLayout& layout =
+      (o.lamps ? lamp_pipeline_layouts_ : pipeline_layouts_)[{o.sets[2], o.sets[3]}];
   if (!layout) {
     VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     info.setLayoutCount = 4;
@@ -1607,6 +1611,8 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
 VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule pixel,
                                          VkPipelineLayout layout, bool blend_constants) {
   const ShaderObject& vertex = Object(key.vertex);
+  const VkSpecializationMapEntry entry{0, 0, 4};
+  VkSpecializationInfo constant{1, &entry, 4, nullptr};
   VkPipelineShaderStageCreateInfo stages[2] = {};
   uint32_t stage_count = 0;
   stages[stage_count] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -1617,6 +1623,10 @@ VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule
     stages[stage_count] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
     stages[stage_count].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
     stages[stage_count].module = pixel;
+    if (key.pixel && Object(key.pixel).lamps && Object(key.pixel).module == pixel) {
+      constant.pData = &Object(key.pixel).constant;
+      stages[stage_count].pSpecializationInfo = &constant;
+    }
     stages[stage_count++].pName = "main";
   }
   VkPipelineVertexInputStateCreateInfo vertex_input{
@@ -1867,7 +1877,7 @@ void Backend::BindResources(Pipeline* pipeline, TextureSet* vertex, TextureSet* 
     r.constants = constants;
     LogBindRepeats();
   }
-  VkDescriptorSet sets[4] = {empty_set_, last_constants_set_,
+  VkDescriptorSet sets[4] = {Object(pipeline).lamps ? LampSet() : empty_set_, last_constants_set_,
                              vertex ? Handle(vertex) : empty_set_,
                              pixel ? Handle(pixel) : empty_set_};
   {

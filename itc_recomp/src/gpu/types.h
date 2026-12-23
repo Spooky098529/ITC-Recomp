@@ -315,6 +315,10 @@ struct ShaderDesc {
   // A pixel shader that traces rays (a backend that TracesRays): it takes the
   // rays' scene at set 0 and Backend::SetRayConstants' values.
   bool traces_rays = false;
+  // A pixel shader that reads the lamps near the camera (Backend::SetLamps), at set 0.
+  bool reads_lamps = false;
+  // Its constant 0 (SPIR-V's constant_id), with reads_lamps.
+  uint32_t constant = 0;
 #endif
   // Its HLSL numbers the samplers from s0 (else after the textures): the
   // merged course shader's, with more than 16 of both.

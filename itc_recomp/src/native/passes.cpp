@@ -69,6 +69,9 @@ ITC_FLAG_INT32(ao_strength, 100, "ITC", "With --ao: how dark it is, in percent (
 ITC_FLAG_INT32(ao_radius, 400, "ITC",
                "With --ao: how far apart things darken each other, in centimeters (25 to 1000)");
 ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where nothing is darkened");
+ITC_FLAG_BOOL(lamp_light, false, "ITC",
+              "With --renderer=vulkan-enhanced: the course's lamps light the course and the cars, in "
+              "place of the light stored in the course (races)");
 ITC_FLAG_BOOL(lamp_beams, false, "ITC",
               "With --renderer=vulkan-enhanced: the street lamps light the air under them, in place "
               "of most of their flat glow (races)");
@@ -2053,6 +2056,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
   if (UpscaleScene* view = state_->scene->upscale_scene()) {
     view->WantCamera(ITC_FLAG(ao));
     view->WantBeams(ITC_FLAG(lamp_beams));
+    view->WantLight(ITC_FLAG(lamp_light));
     const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
                       !state_->blur_failed;
     draws::SetWantObjectBlur(blur);
