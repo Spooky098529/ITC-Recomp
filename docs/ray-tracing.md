@@ -514,6 +514,8 @@ Three sliders in the launcher, at what was there before by default.
 
 ## Step 15: what's slow, and two more sliders
 
+(Ideas for making it faster: `rt-speedup.md`.)
+
 Measured at 1280x720 in the attract race's chase view (ticks 60 to 200, open road), with one thing off at a
 time, of 66.3 ms a frame: the bounced light 21.5 ms, the signs' light 6, the road's reflections 5,
 the lamps' soft shadows near cars (1 ray for 4) 5, the cars' reflections 3. Not measured in a tunnel,
