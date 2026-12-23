@@ -272,6 +272,9 @@ struct Packet {
 #if !defined(ITC_NO_RAY_TRACING)
   std::vector<CarLight> car_lights;
   uint32_t mirror_picture = 0;  // the rear-view camera's (a game texture), with car_lights
+  // The motion blur's quad isn't drawn: the renderer has its own (MarkObjectBlur).
+  bool object_blur = false;
+  float step_seconds = 0.0f;  // the time the race moved on since the packet before
 #endif
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once
@@ -370,6 +373,12 @@ bool WantBloom();
 void SetWantCarLights(bool want);  // any thread
 bool WantCarLights();
 void BeginCarLights(uint32_t mirror_picture);
+// Whether the renderer blurs by each object's own motion in place of the game's motion blur
+// (--motion_blur_style=per_object with --renderer=vulkan-enhanced). The render thread sets it;
+// MotionBlur::Record then marks its packet.
+void SetWantObjectBlur(bool want);
+bool WantObjectBlur();
+void MarkObjectBlur(float step_seconds);
 void AddCarLight(const CarLight& light);
 #endif
 // With the frame's command list (main thread).

@@ -87,6 +87,37 @@ in centimeters, 400 by default, up to 1000) and `--ao_debug` (it alone, white wh
 It costs about 0.7 ms of GPU time at 1920x1080 on the development PC (0.8 to 0.9 ms a frame
 without it), measured with a reach of 1 m.
 
+## Per-object motion blur
+
+`--motion_blur_style=per_object` (`original` by default) with `--motion_blur` on: each thing
+blurred by its own motion, in place of the game's blur. `--motion_blur_strength` (percent, 100)
+and `--motion_blur_debug` (each pixel's blur alone, red across and green up and down).
+
+- **The game's own** (`post_effects/record.cpp`, pair 33) takes 3 samples one way along the
+  scenery's motion, and is drawn into the 3D view before the glow, so before an upscaler too.
+- **When**: as the view goes into the frame (`Passes::State::ResolveIntoTarget`): after FSR, which
+  wants a sharp picture, and before the HUD. `MotionBlur::Record` marks its packet
+  (`draws::MarkObjectBlur`, with the time the race moved on); its quad and velocity draws are then
+  left out. Races and replays only, as the game's.
+- **The motion** (`gpu/vulkan-enhanced/motion.cpp`) is made by the passes FSR's is, into an image
+  of its own, FSR on or off and with MSAA (`-DMULTISAMPLED`), and each pixel's distance with it.
+  Parts go along the line they're on at that moment (`UpscaleScene::DescribeBlur`), not straight
+  from their last place as for FSR: a wheel would blur across itself. A part's turn is held to a
+  third of a radian to each side.
+- **The passes** (`motion_blur.cpp`, `glsl/enhanced/motion_blur*`): the longest blur in each tile,
+  then in the tiles around it, then 24 samples along it, each counted by whether it's in front and
+  reaches the pixel, or is behind and the pixel's own blur opens it up (McGuire and others, 2012
+  and 2013). With a view smaller than the frame, outlines mix the four nearest places, or they
+  have steps.
+- **Length**: 1/60 s of motion at 100%, at any frame rate, at most a 27th of the picture's height
+  to each side.
+- **Limits**: smoke, light trails and glass blur with what's behind them, and shadows and neon on
+  the road with the road. Past half a turn a frame (a wheel at 30 fps, at speed) the measured turn
+  is wrong, so the wheel's blur may be too short or none in some frames.
+
+It costs about 0.4 ms a frame more than the game's own at 1920x1080 on the development PC
+(attract races, uncapped, without FSR).
+
 ## Order of work
 
 | Step | What | Checked by |
@@ -95,3 +126,4 @@ without it), measured with a reach of 1 m.
 | 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn); the user says it looks good in motion |
 | 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
 | 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`; the user says it looks fine in motion |
+| 5 (built) | Per-object motion blur | tick 300: `original`, all 21 images identical to plain Vulkan's; `per_object` with 4x MSAA, with FSR at quality, and at 144 fps, the picture and `--motion_blur_debug`; a race with `--upscaler_test`, no errors. To do: seen in motion |

@@ -213,6 +213,23 @@ class Backend {
     (void)run;
     return false;
   }
+  // The per-object motion blur (docs/vulkan-enhanced.md), outside a pass: first how the 3D view
+  // moved, while its depth is there (`run`'s color and output unused), then the frame blurred by
+  // it. False if it couldn't be.
+  virtual bool PrepareMotionBlur(const UpscaleRun& run) {
+    (void)run;
+    return false;
+  }
+  struct MotionBlurRun {
+    Image* frame = nullptr;  // one sample
+    Extent2D size{};
+    float open = 0.25f;      // half the time the shutter is open, in frames
+    bool show = false;       // the blur's length alone
+  };
+  virtual bool DrawMotionBlur(const MotionBlurRun& run) {
+    (void)run;
+    return false;
+  }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

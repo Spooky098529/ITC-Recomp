@@ -249,7 +249,64 @@ void UpscaleScene::AddMoves(const Camera& camera, const Find& find) {
       }
     }
     moved_.push_back(to);
+    if (want_motion_) {
+      AddSpin(part, *then);
+    }
   }
+}
+
+void UpscaleScene::AddSpin(const Part& now, const Part& then) {
+  Spin spin{};
+  spin.world = now.world;
+  Matrix back, turned;
+  if (Invert(now.world.data(), back)) {
+    Multiply(then.world.data(), back, turned);  // a turn, whatever the part's own scale or mirroring
+    const double across[3] = {(turned[6] - turned[9]) * 0.5, (turned[8] - turned[2]) * 0.5,
+                              (turned[1] - turned[4]) * 0.5};
+    const double sine =
+        std::sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
+    const double angle = std::atan2(sine, (turned[0] + turned[5] + turned[10] - 1.0) * 0.5);
+    for (int i = 0; i < 3 && sine > 1e-9; i++) {
+      spin.turn[i] = across[i] / sine * angle;
+    }
+  }
+  for (int i = 0; i < 3; i++) {
+    spin.shift[i] = double(then.world[12 + i]) - double(now.world[12 + i]);
+  }
+  spins_.push_back(spin);
+}
+
+bool UpscaleScene::DescribeBlur(gpu::Backend::UpscaleRun& run, float open) {
+  if (!has_motion_ || !kept_) {
+    return false;
+  }
+  // Each part along the line it's on at this moment: straight from its last place to this one, a
+  // wheel would blur across itself. Its turn while the shutter's open is held to a third of a
+  // radian to each side: past that a straight line leaves the wheel.
+  constexpr double kMostTurn = 1.0 / 3.0;
+  blurred_ = moved_;
+  for (size_t i = 0; i < blurred_.size(); i++) {
+    const Spin& spin = spins_[i];
+    const double* t = spin.turn;
+    const double angle = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]) * open;
+    const double held = angle > kMostTurn ? kMostTurn / angle : 1.0;
+    float* change = blurred_[i].change;
+    for (int c = 0; c < 3; c++) {
+      const float* w = &spin.world[c * 4];
+      change[c] = float(held * (t[1] * w[2] - t[2] * w[1]));
+      change[4 + c] = float(held * (t[2] * w[0] - t[0] * w[2]));
+      change[8 + c] = float(held * (t[0] * w[1] - t[1] * w[0]));
+    }
+    for (int r = 0; r < 3; r++) {
+      change[r * 4 + 3] = float(spin.shift[r]);
+    }
+  }
+  run.camera = &numbers_;
+  run.parts = blurred_.data();
+  run.part_count = uint32_t(blurred_.size());
+  run.jitter[0] = jitter_[0];
+  run.jitter[1] = jitter_[1];
+  return true;
 }
 
 void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
@@ -299,11 +356,12 @@ void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
 
 void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   frame_++;
-  ready_ = has_camera_ = false;
+  ready_ = has_camera_ = has_motion_ = false;
   std::swap(parts_, last_parts_);
   parts_.clear();
   moved_.clear();
-  if ((!upscale_ && !want_camera_) || !upscaled_) {
+  spins_.clear();
+  if ((!upscale_ && !want_camera_ && !want_motion_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
@@ -314,7 +372,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   }
   std::copy_n(back, 16, back_);
   has_camera_ = true;
-  if (!upscale_ || !size_.width) {
+  if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
   }
   SetCamera(camera, back);
@@ -324,7 +382,8 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   }
   last_ = camera;
   last_frame_ = frame_;
-  ready_ = true;
+  ready_ = upscale_;
+  has_motion_ = want_motion_;
 }
 
 bool UpscaleScene::DescribeOcclusion(gpu::Backend::OcclusionRun& run) const {

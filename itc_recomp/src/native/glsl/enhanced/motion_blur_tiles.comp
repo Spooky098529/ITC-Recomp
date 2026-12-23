@@ -1,0 +1,31 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// The longest blur in each tile of the view; NEIGHBORS: in each tile and those around it, so a
+// pixel knows of anything that may reach it.
+#include "motion_blur.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D from;
+layout(set = 0, binding = 4, rg16f) uniform writeonly image2D to;
+
+void main() {
+  ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(at, imageSize(to)))) return;
+  vec2 longest = vec2(0.0);
+#ifdef NEIGHBORS
+  ivec2 first = max(at - 1, ivec2(0)), last = min(at + 1, imageSize(to) - 1);
+#else
+  ivec2 first = at * tile, last = min(first + tile, view) - 1;
+#endif
+  for (int y = first.y; y <= last.y; y++) {
+    for (int x = first.x; x <= last.x; x++) {
+#ifdef NEIGHBORS
+      vec2 reach = texelFetch(from, ivec2(x, y), 0).xy;
+#else
+      vec2 reach = Reach(texelFetch(from, ivec2(x, y), 0).xy);
+#endif
+      if (dot(reach, reach) > dot(longest, longest)) longest = reach;
+    }
+  }
+  imageStore(to, at, vec4(longest, 0.0, 0.0));
+}

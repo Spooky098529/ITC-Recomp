@@ -637,6 +637,13 @@ class Window {
       row += kRow;
       AddSlider(page, spec, x, row);
     }
+    row += kRow + 20;
+    Group(page, L"Motion blur (on or off: Video tab)", x, row, width, 2 * kRow + 28);
+    row += 22;
+    Label(page, "Style", x + 12, row);
+    Choice(page, "motion_blur_style", "original", kMotionBlurChoices, x + 206, row, 260);
+    row += kRow;
+    AddSlider(page, kMotionBlurSlider, x, row);
     resets_.resize(resets);  // (the button is the ray tracing's)
     occlusion_only_.clear();
     for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {

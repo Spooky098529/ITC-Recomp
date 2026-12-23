@@ -472,6 +472,11 @@ Recorded RecordDepth(const DepthCall& c) {
   if (IsVelocityKey(c.key) && !ITC_FLAG(motion_blur)) {
     return out;  // --motion_blur off: the velocities aren't drawn (nothing reads them)
   }
+#if !defined(ITC_NO_RAY_TRACING)
+  if (IsVelocityKey(c.key) && WantObjectBlur()) {
+    return out;  // (nor with the renderer's own blur)
+  }
+#endif
   std::lock_guard lock(g_mutex);
   ShapeMesh* s = MeshFor(c.model, c.shape_at);
   if (!s) {

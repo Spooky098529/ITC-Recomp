@@ -221,6 +221,12 @@ upscaler_sharpness = 0
 ao = false
 ao_strength = 100
 ao_radius = 400
+# Which motion blur (renderer = "vulkan-enhanced" only, with motion_blur = true): "original" (the
+# game's), or "per_object": each thing blurs by its own motion, so a car beside yours stays sharp
+# while the road and the wheels blur.
+#   motion_blur_strength  how long the per-object blur is, in percent (0 to 200)
+motion_blur_style = "original"
+motion_blur_strength = 100
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false

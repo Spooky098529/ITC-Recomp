@@ -264,6 +264,8 @@ and counted.
   scene draws (`draws/shadows/shadows.cpp`). Its velocity surfaces aren't
   bound, cleared or resolved either, so their targets (the 640x360 RG16F
   velocity target and its depth) and the velocity texture are never made.
+  `--motion_blur_style=per_object` leaves them out too and has its own
+  ([vulkan-enhanced.md](vulkan-enhanced.md)).
   The frame's resolve stays (the color filter shares its texture). The
   glow is always drawn.
 - **Movies** (FFmpeg's frames, see [movies.md](movies.md)) are uploaded as

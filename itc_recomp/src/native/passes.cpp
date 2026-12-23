@@ -19,6 +19,7 @@
 #include "draw_registers.h"
 #include "draws/draws.h"
 #include "draws/draw_order.h"
+#include "draws/post/post.h"
 #if !defined(ITC_NO_RAY_TRACING)
 #include "native/rt_scene.h"
 #include "native/upscale_scene.h"
@@ -68,6 +69,16 @@ ITC_FLAG_INT32(ao_strength, 100, "ITC", "With --ao: how dark it is, in percent (
 ITC_FLAG_INT32(ao_radius, 400, "ITC",
                "With --ao: how far apart things darken each other, in centimeters (25 to 1000)");
 ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where nothing is darkened");
+ITC_FLAG_DECLARE(bool, motion_blur);
+ITC_FLAG_STRING(motion_blur_style, "original", "ITC",
+                "With --motion_blur and --renderer=vulkan-enhanced: original (the game's), or "
+                "per_object (each thing blurred by its own motion, wheels included)");
+ITC_FLAG_INT32(motion_blur_strength, 100, "ITC",
+               "With --motion_blur_style=per_object: how long the blur is, in percent (0 to 200; "
+               "100: half a 30 fps frame's motion)");
+ITC_FLAG_BOOL(motion_blur_debug, false, "ITC",
+              "With --motion_blur_style=per_object: show how long each pixel's blur is, red across "
+              "and green up and down");
 ITC_FLAG_BOOL(upscaler_test, false, "ITC",
               "Another --upscaler and --upscaler_quality every 3 seconds, to test changing them in play");
 #endif
@@ -549,6 +560,13 @@ struct Passes::State {
   // solid ones, once a frame.
   void DrawOcclusion(uint32_t list, Target* color, Target* depth);
   uint64_t occlusion_frame = 0;  // frame_number + 1 of the last with it
+  // The per-object motion blur (--motion_blur_style): the 3D view's motion had before it's
+  // resolved into the frame (true if it was), and the frame blurred by it after, upscaled or not
+  // and before the HUD.
+  bool PrepareObjectBlur(Target& source, gpu::Extent2D output);
+  void DrawObjectBlur(Target& frame);
+  float BlurOpen() const;
+  bool blur_failed = false;
 #endif
   bool CreateDummyTextures();
 };
@@ -629,6 +647,50 @@ void Passes::State::DrawOcclusion(uint32_t list, Target* color, Target* depth) {
   run.strength = float(std::clamp(ITC_FLAG(ao_strength), 0, 200)) / 100.0f;
   run.show = ITC_FLAG(ao_debug);
   backend->DrawOcclusion(run);
+}
+
+// Half the time the shutter is open, in frames: at 100% it's open half a tick (1/60 s), whatever
+// the frame rate.
+float Passes::State::BlurOpen() const {
+  const draws::Packet* packet = scene->packet();
+  if (!packet || !packet->object_blur || packet->step_seconds <= 0.0f) {
+    return 0.0f;
+  }
+  const float strength = float(std::clamp(ITC_FLAG(motion_blur_strength), 0, 200)) / 100.0f;
+  return strength * 0.5f / 60.0f / std::max(packet->step_seconds, 0.0005f);
+}
+
+bool Passes::State::PrepareObjectBlur(Target& source, gpu::Extent2D output) {
+  UpscaleScene* view = scene->upscale_scene();
+  const float open = view ? BlurOpen() : 0.0f;
+  if (open <= 0.0f || !view->IsMainView(source.object)) {
+    return false;
+  }
+  const uint32_t depth_object = render::BoundTargets().depth;
+  Target* depth = depth_object ? GetTarget(depth_object, true) : nullptr;
+  gpu::Backend::UpscaleRun run;
+  if (!depth || depth->extent.width != source.extent.width ||
+      depth->extent.height != source.extent.height || !view->DescribeBlur(run, open)) {
+    return false;
+  }
+  RestoreContents(*depth);
+  run.depth = depth->image;
+  run.color_size = source.extent;
+  run.output = output;
+  if (!backend->PrepareMotionBlur(run)) {
+    blur_failed = true;  // the game's own from the next frame on
+    return false;
+  }
+  return true;
+}
+
+void Passes::State::DrawObjectBlur(Target& frame) {
+  gpu::Backend::MotionBlurRun run;
+  run.frame = frame.image;
+  run.size = frame.extent;
+  run.open = BlurOpen();
+  run.show = ITC_FLAG(motion_blur_debug);
+  backend->DrawMotionBlur(run);
 }
 #endif
 
@@ -1042,8 +1104,14 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   EndRendering();
   const float exposure = std::ldexp(1.0f, int32_t(flags) >> 26);
 #if !defined(ITC_NO_RAY_TRACING)
+  const bool blurred = width == dest.extent.width && height == dest.extent.height &&
+                       PrepareObjectBlur(source, dest.extent);
   if (source.view) {
-    return UpscaleInto(source, dest, width, height, exposure);
+    const bool drawn = UpscaleInto(source, dest, width, height, exposure);
+    if (drawn && blurred) {
+      DrawObjectBlur(dest);
+    }
+    return drawn;
   }
 #endif
   backend->Use(source.image, gpu::Usage::kSampled);
@@ -1056,7 +1124,13 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   draw.scale = exposure;
   // (A normalized target clamps as it's written; a float one keeps what the
   // source has, as a resolve between the two formats would.)
-  return backend->DrawResolve(draw);
+  const bool drawn = backend->DrawResolve(draw);
+#if !defined(ITC_NO_RAY_TRACING)
+  if (drawn && blurred) {
+    DrawObjectBlur(dest);
+  }
+#endif
+  return drawn;
 }
 
 #if !defined(ITC_NO_RAY_TRACING)
@@ -1961,6 +2035,10 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
 #if !defined(ITC_NO_RAY_TRACING)
   if (UpscaleScene* view = state_->scene->upscale_scene()) {
     view->WantCamera(ITC_FLAG(ao));
+    const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
+                      !state_->blur_failed;
+    draws::SetWantObjectBlur(blur);
+    view->WantMotion(blur);
   }
 #endif
   state_->scene->BeginPacket(packet);
@@ -1998,6 +2076,15 @@ void Passes::DrawSceneList(uint32_t list) {
   const UpscaleScene* upscale_scene = s.scene->upscale_scene();
   if (upscale_scene && color && upscale_scene->IsMainView(color->object)) {
     pass.main_view = true;
+  }
+#endif
+#if !defined(ITC_NO_RAY_TRACING)
+  if (s.scene->packet() && s.scene->packet()->object_blur) {
+    const std::span<const draws::Draw> draws = s.scene->Draws(list);
+    if (!draws.empty() && draws.front().program == draws::Program::kPost &&
+        draws.front().variant == draws::post::kMotionBlur) {
+      return;  // (ours is drawn as the view goes into the frame: DrawObjectBlur)
+    }
   }
 #endif
   if (!s.scene->Wants(list, pass)) {
@@ -2051,7 +2138,7 @@ void Passes::DrawSceneList(uint32_t list) {
   float y = (float(vi.offset[1]) + shift_y) * scale;
 #if !defined(ITC_NO_RAY_TRACING)
   // The upscaler's shift of the 3D view, a part of a pixel.
-  if (UpscaleScene* upscaled = s.scene->upscale_scene(); upscaled && color && color->view) {
+  if (UpscaleScene* upscaled = s.scene->upscale_scene(); upscaled && color && upscaled->IsMainView(color->object)) {
     upscaled->ViewSize(extent.width, extent.height);
   }
   const MainView* view = s.scene->main_view();

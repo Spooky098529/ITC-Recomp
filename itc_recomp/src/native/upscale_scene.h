@@ -42,6 +42,10 @@ class UpscaleScene : public MainView {
   void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
   // Before the packet: the camera wanted without an upscaler too, for ambient occlusion.
   void WantCamera(bool wanted) { want_camera_ = wanted; }
+  // And how everything moved, for the per-object motion blur.
+  void WantMotion(bool wanted) { want_motion_ = wanted; }
+  // This frame's for the motion blur; `open` is half its shutter's time in frames. False without.
+  bool DescribeBlur(gpu::Backend::UpscaleRun& run, float open);
   // This frame's camera and shift; false without one.
   bool DescribeOcclusion(gpu::Backend::OcclusionRun& run) const;
 
@@ -59,12 +63,21 @@ class UpscaleScene : public MainView {
   bool FindGarageCamera(const draws::Packet& packet, Camera& camera);
   void FindParts(const draws::Packet& packet);
   void AddMoves(const Camera& camera, const Find& find);
+  void AddSpin(const Part& now, const Part& then);
   void SetCamera(const Camera& camera, const double back[16]);
 
   std::unordered_map<uint32_t, std::vector<float>> blocks_;
   std::unordered_map<uint32_t, uint32_t> pass_blocks_;  // block -> the last frame's draws with it
   std::vector<Part> parts_, last_parts_;
   std::vector<gpu::Backend::UpscalePart> moved_;
+  // The same parts' moves for the blur: `turn` a turn's axis times its angle (then minus now),
+  // `shift` the part's middle's, `world` its place now.
+  struct Spin {
+    double turn[3], shift[3];
+    std::array<float, 16> world;
+  };
+  std::vector<Spin> spins_;
+  std::vector<gpu::Backend::UpscalePart> blurred_;
   // The frame's game state (game_state.h): whether its scene is upscaled, and the view's surfaces.
   bool upscaled_ = false, garage_ = false, copied_ = false;
   uint32_t view_color_ = 0, view_depth_ = 0;
@@ -72,6 +85,7 @@ class UpscaleScene : public MainView {
   bool upscale_ = false;  // Jitter() asked for
   bool ready_ = false;    // this frame has its numbers
   bool want_camera_ = false, has_camera_ = false;
+  bool want_motion_ = false, has_motion_ = false;
   double back_[16] = {};  // this frame's clip space to the world
   float jitter_[2] = {};
   gpu::Extent2D size_{};

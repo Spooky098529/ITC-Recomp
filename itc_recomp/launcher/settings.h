@@ -192,6 +192,11 @@ inline constexpr CheckSpec kRayLookChecks[] = {
 };
 // With either renderer's upscaler.
 inline constexpr SliderSpec kSharpnessSlider = {"upscaler_sharpness", "Sharpening", 0, 0, 100, 5, "%"};
+// The enhanced renderer's motion blur, with "motion_blur" on.
+inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},
+                                                    {"per_object", "Per-object"}};
+inline constexpr SliderSpec kMotionBlurSlider = {
+    "motion_blur_strength", "Per-object strength", 100, 0, 200, 5, "%"};
 // The enhanced renderer's ambient occlusion (docs/vulkan-enhanced.md), with "ao" to turn it on.
 inline constexpr SliderSpec kOcclusionSliders[] = {
     {"ao_strength", "Strength", 100, 0, 200, 5, "%"},

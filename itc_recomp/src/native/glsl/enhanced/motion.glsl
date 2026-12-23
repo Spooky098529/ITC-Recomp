@@ -2,7 +2,11 @@
 // (docs/vulkan-enhanced.md): from the view's depth and both cameras, as glsl/rt/motion.comp
 // has it. What a moving part adds is passed in (part_motion.frag), where rays find it there.
 
+#ifdef MULTISAMPLED
+layout(set = 0, binding = 0) uniform sampler2DMS view_depth;  // (the motion blur's, with MSAA)
+#else
 layout(set = 0, binding = 0) uniform sampler2D view_depth;
+#endif
 
 // UpscaleScene's, the cameras without their shifts.
 layout(set = 0, binding = 3, std140) uniform Numbers {

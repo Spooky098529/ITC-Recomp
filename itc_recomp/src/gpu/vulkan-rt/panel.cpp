@@ -158,6 +158,9 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   choice("upscaler_quality", "quality");
   slider(launcher::kSharpnessSlider);
   if (!g_device.rays) {
+    check("motion_blur", true);
+    choice("motion_blur_style", "original");
+    slider(launcher::kMotionBlurSlider);
     check("ao", false);
     for (const auto& spec : launcher::kOcclusionSliders) slider(spec);
     return;
@@ -216,7 +219,7 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 355.0f * scale},
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 465.0f * scale},
                            ImGuiCond_FirstUseEver);
   if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
@@ -240,6 +243,11 @@ void Window(float scale) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
       Slider(launcher::kSharpnessSlider);
+    }
+    if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {
+      Check("motion_blur", "Motion blur");
+      Choice("motion_blur_style", "Style", launcher::kMotionBlurChoices);
+      Slider(launcher::kMotionBlurSlider);
     }
     if (!g_device.rays &&
         ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -268,6 +276,7 @@ void Window(float scale) {
       Check("upscaler_debug", "Show motion (with an upscaler)");
       if (!g_device.rays) {
         Check("ao_debug", "Show ambient occlusion alone");
+        Check("motion_blur_debug", "Show per-object blur lengths");
       }
     }
     ImGui::PopItemWidth();

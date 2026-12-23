@@ -173,6 +173,7 @@ class Window : public QWidget {
         widget->setVisible(!enhanced);
       }
       occlusion_->setVisible(enhanced);
+      blur_->setVisible(enhanced);
       for (QWidget* widget : replaced_by_rays_) {
         widget->setVisible(!on);
       }
@@ -311,6 +312,12 @@ class Window : public QWidget {
     }
     slider_resets_.resize(resets);  // (the button is the ray tracing's)
     layout->addWidget(occlusion_);
+    blur_ = new QGroupBox("Motion blur (on or off: Video tab)");
+    form = new QFormLayout(blur_);
+    form->addRow("Style", Choice("motion_blur_style", "original", kMotionBlurChoices));
+    AddSlider(form, kMotionBlurSlider);
+    slider_resets_.resize(resets);
+    layout->addWidget(blur_);
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
     form = new QFormLayout(rays);
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
@@ -630,6 +637,7 @@ class Window : public QWidget {
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<QWidget*> rays_only_;  // of the ray tracing tab
   QGroupBox* occlusion_ = nullptr;   // there with the enhanced renderer only
+  QGroupBox* blur_ = nullptr;        // this too
   std::vector<std::function<void()>> slider_resets_;
 };
 

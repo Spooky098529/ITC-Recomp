@@ -112,6 +112,8 @@ class Backend final : public gpu::Backend {
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
+  bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
+  bool DrawMotionBlur(const MotionBlurRun& run) override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -215,7 +217,13 @@ class Backend final : public gpu::Backend {
   bool can_upscale_ = false;  // the device has what FSR's shaders use
   bool MakeMotionPasses();
   bool SizeUpscaler(Extent2D render, Extent2D output);
-  void DrawMotion(const UpscaleRun& run);
+  struct MotionPasses;
+  MotionPasses* motion_passes_ = nullptr;
+  // `run`'s motion into `motion`, and its depth, or with `distances` how far each pixel is.
+  void DrawMotion(const UpscaleRun& run, Image* motion, Image* depth, bool distances);
+  struct MotionBlur;
+  MotionBlur* motion_blur_ = nullptr;
+  bool MakeMotionBlur();
   struct Occlusion;
   Occlusion* occlusion_ = nullptr;
   bool MakeOcclusion();

@@ -85,7 +85,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 | `renderer` | `"vulkan"` | `"vulkan"`, `"vulkan-enhanced"` (the game's own graphics with upscaling and ambient occlusion, [vulkan-enhanced.md](vulkan-enhanced.md)), `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs; [d3d9-backend.md](d3d9-backend.md)). On Linux `"vulkan"` or `"vulkan-rt"` (Vulkan with ray tracing, experimental, Linux only so far; [ray-tracing.md](ray-tracing.md)). `docs/d3d11-backend.md` |
 | `rt_*` | in `itc.toml` | The ray tracing renderer's rays a pixel, reach and each light's strength in percent, listed in `itc.toml` ([ray-tracing.md](ray-tracing.md)) |
 | `d3d11_submit_thread` | true | D3D11 only (the launcher's "D3D11 Threaded Rendering", greyed out on Vulkan): the Direct3D calls made on a submit thread of their own, recorded by the render thread. Frees about a quarter of the render thread on old 4-core CPUs; on 2 cores it's a third busy thread, so false may be faster (`docs/less-threads.md`, item 6). [d3d11-backend.md](d3d11-backend.md) |
-| `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom` |
+| `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom`. With Vulkan Enhanced, `motion_blur_style` picks the game's or a per-object one ([vulkan-enhanced.md](vulkan-enhanced.md)) |
 | `light_trails` | true | The trails behind lights: the glow's afterimage, the smear behind every bright light. false: none (the glow's history blend skipped, the history only each frame's glow copied, the star streaks' source) |
 | `car_light_trails` | true | The red trails behind the cars' lights (particle effect C, emitted at the model's points 14-17). false: none, and none of their work (`CarOverlays::UpdateParticlesC`'s emits, `ParticlesC::Update` and `ParticlesC::Record` skipped) |
 | `light_bloom` | true | The glow around lights: its halo and star streaks (and with them the afterimage). false: no glow, and none of its work (its chunk submitted empty, `post_effects::GlowRecord`) |
@@ -184,7 +184,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
   until it's moved.
   With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
-  `ao_strength`, `ao_radius`; `kOcclusionSliders`), and none of the `rt_` settings.
+  `ao_strength`, `ao_radius`; `kOcclusionSliders`), the motion blur's style (`motion_blur_style`,
+  original, and `motion_blur_strength`, 100; `motion_blur` itself is on the Video tab), and none of the `rt_` settings.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and
