@@ -311,13 +311,19 @@ bool Connect() {
     return false;
   }
   // The frame keeps the game's shape: as large as each eye's picture needs both ways.
-  const double wanted = std::max(views[0].recommendedImageRectHeight / 9.0,
-                                 2.0 * views[0].recommendedImageRectWidth / 16.0) *
-                        std::clamp(ITC_FLAG(vr_scale), 25, 200) / 100.0;
+  const double asked = std::max(views[0].recommendedImageRectHeight / 9.0,
+                                2.0 * views[0].recommendedImageRectWidth / 16.0);
+  const double wanted = asked * std::clamp(ITC_FLAG(vr_scale), 25, 500) / 100.0;
   const double most = std::min(properties.graphicsProperties.maxSwapchainImageHeight / 9.0,
                                properties.graphicsProperties.maxSwapchainImageWidth / 16.0);
   const double unit = std::min(wanted, most);
   g_picture.size = {uint32_t(std::lround(unit * 16.0)), uint32_t(std::lround(unit * 9.0))};
+  if (unit < wanted) {
+    ITC_LOG_WARN("vr: --vr_scale={} is more than the headset's software takes ({}x{} for both eyes): "
+                 "{:.0f}% instead", ITC_FLAG(vr_scale),
+                 properties.graphicsProperties.maxSwapchainImageWidth,
+                 properties.graphicsProperties.maxSwapchainImageHeight, unit / asked * 100.0);
+  }
   ITC_LOG_INFO("vr: {} on {}: {}x{} an eye asked for, {}x{} drawn for both", properties.systemName,
                runtime.runtimeName, views[0].recommendedImageRectWidth,
                views[0].recommendedImageRectHeight, g_picture.size.width,

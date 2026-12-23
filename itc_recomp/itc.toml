@@ -219,6 +219,9 @@ rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.
 rt_reflect_scenery = false
+# The picture in the headset (renderer = "vulkan-vr" only), each side in percent of what the headset
+# asks for (25 to 300; no more than its software takes). width and height are the window's alone.
+vr_scale = 100
 # Upscaling (renderer = "vulkan-enhanced" or "vulkan-rt"): draws the 3D view smaller than the window
 # and upscales it, which is much faster and a little softer. The HUD and menus stay full size.
 #   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)

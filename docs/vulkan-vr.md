@@ -142,6 +142,9 @@ Not tried yet on Windows itself.
   (`XR_KHR_vulkan_enable`), so `Connect` comes before the backend makes its instance.
 - **One image for both eyes**, a half each, in the game's 16:9: the resolution scale is set so each
   half is at least what the headset asks for (`--vr_scale`, percent). The window shows the same.
+  Both eyes share one image, so the runtime's largest one limits it (SteamVR: 8192 wide, 203% with
+  2016 an eye; the log says when). It's read at start-up, so its slider is in `itcconfig` ("Headset
+  resolution", in the window's resolution's place with this renderer), not on the panel.
 - **The colors** are a screen's (sRGB) already, so the frame is scaled into an image of ours and
   copied as it is: a blit into an sRGB image would convert them again.
 - **Pacing**: `xrWaitFrame` at the end of `EndFrame`, before the game's thread goes on, so races run

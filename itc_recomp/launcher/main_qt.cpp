@@ -168,6 +168,7 @@ class Window : public QWidget {
       const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
       const bool enhanced = renderer_->currentData().toString() == kEnhancedRenderer;
       tabs->setTabVisible(ray_tracing, on || enhanced);
+      show_headset_(renderer_->currentData().toString() == kVrRenderer);
       tabs->setTabText(ray_tracing, enhanced ? "Enhancements" : "Ray tracing");
       for (QWidget* widget : rays_only_) {
         widget->setVisible(!enhanced);
@@ -446,6 +447,21 @@ class Window : public QWidget {
     });
     form->addRow("Resolution", resolution);
     form->addRow("", custom);
+#if defined(ITC_ENHANCED_RENDERING)
+    // With the VR renderer the headset's in its place (the window's stays as it was).
+    const size_t resets = slider_resets_.size();
+    const int row = form->rowCount();
+    AddSlider(form, kHeadsetScaleSlider);
+    slider_resets_.resize(resets);  // (the button is the ray tracing's)
+    QWidget* headset = form->itemAt(row, QFormLayout::FieldRole)->widget();
+    show_headset_ = [=](bool on) {
+      headset->setVisible(on);
+      form->labelForField(headset)->setVisible(on);
+      resolution->setVisible(!on);
+      form->labelForField(resolution)->setVisible(!on);
+      custom->setVisible(!on && resolution->currentIndex() == custom_index);
+    };
+#endif
     form->addRow("", Check("fullscreen", "Fullscreen", false));
 #ifdef _WIN32
     // exclusive_fullscreen as a list. Windows only: there it takes the
@@ -676,6 +692,7 @@ class Window : public QWidget {
   QComboBox* upscaler_quality_ = nullptr;
   QComboBox* msaa_ = nullptr;
   QWidget* msaa_label_ = nullptr;
+  std::function<void(bool)> show_headset_;  // its resolution in the window's place, or not
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<QWidget*> rays_only_;  // of the ray tracing tab
   QGroupBox* lighting_ = nullptr;

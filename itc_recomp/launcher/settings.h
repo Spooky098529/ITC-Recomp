@@ -151,6 +151,7 @@ inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
 // The game's own graphics with an upscaler and ambient occlusion: of the ray tracing tab, the
 // upscaling alone, and the ambient occlusion.
 inline constexpr char kEnhancedRenderer[] = "vulkan-enhanced";
+inline constexpr char kVrRenderer[] = "vulkan-vr";
 
 // A slider for a whole number: the ray tracing renderer's settings, shown only with it.
 // The defaults are the flags' own (src/native/rt_scene.cpp), and itc.toml's.
@@ -161,6 +162,10 @@ struct SliderSpec {
   const char* unit;  // after the number
   bool most_is_all = false;  // its right end is "All", 0 in the file
 };
+// The VR renderer's picture, each side in percent of what the headset asks for (src/vr/openxr.cpp).
+// Read at start-up, so it's here and not on the renderer's panel.
+inline constexpr SliderSpec kHeadsetScaleSlider = {
+    "vr_scale", "Headset resolution", 100, 25, 300, 5, "%"};
 // rt_car_reflections, rt_wing_mirrors: what the cars' paint and windows reflect, and their mirrors.
 inline constexpr ChoiceSpec kCarReflectionChoices[] = {{"original", "Original"}, {"rt", "Ray traced"}};
 // The faster, less exact ways: off unless asked for.

@@ -549,9 +549,9 @@ class Window {
     return DefSubclassProc(hwnd, message, wparam, lparam);
   }
 
-  // A slider for a top-level whole number, its value beside it.
-  void AddSlider(HWND page, const SliderSpec& spec, int x, int y) {
-    Label(page, spec.label, x + 12, y, 190);
+  // A slider for a top-level whole number, its value beside it; its controls.
+  std::vector<HWND> AddSlider(HWND page, const SliderSpec& spec, int x, int y) {
+    HWND label = Label(page, spec.label, x + 12, y, 190);
     HWND slider = Make(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, x + 206, y, 340, 24,
                        page, NextId());
     HWND number = Make(L"STATIC", L"", SS_RIGHT, x + 552, y + 4, 60, 20, page);
@@ -580,6 +580,7 @@ class Window {
     };
     resets_.push_back([set, fallback = spec.fallback] { set(fallback); });
     saves_.push_back([this, key = spec.key, value] { config_.SetInt("", key, *value); });
+    return {label, slider, number};
   }
 
   void AddRayCheck(HWND page, const CheckSpec& spec, bool fallback, int x, int y) {
@@ -716,6 +717,8 @@ class Window {
     bool hidden = false;
   };
 
+  std::function<void(bool)> show_headset_;  // its resolution in the window's place, or not
+
   // The ray tracing renderer's tab only with it (the upscaling and ambient
   // occlusion with the enhanced one), and
   // what it replaces only without. (What's hidden keeps its value.)
@@ -745,6 +748,7 @@ class Window {
     // An upscaler smooths edges itself: no anti-aliasing (the first row).
     const bool upscaled = (on || enhanced) && !Picked(upscaler_, kUpscalerChoices, "off");
     EnableWindow(upscaler_quality_, upscaled);
+    show_headset_(Picked(renderer_, kRendererChoices, kVrRenderer));
     for (size_t i = 0; i < rows_.size(); i++) {
       rows_[i].hidden = i == 0 ? upscaled : on;
     }
@@ -812,7 +816,12 @@ class Window {
     // Display.
     Group(page, L"Display", x, y, width, 6 * kRow + 28);
     y += 22;
-    Label(page, "Resolution", x + 12, y);
+    [[maybe_unused]] HWND resolution_label = Label(page, "Resolution", x + 12, y);
+#if defined(ITC_ENHANCED_RENDERING)
+    const size_t resets = resets_.size();
+    const std::vector<HWND> headset = AddSlider(page, kHeadsetScaleSlider, x, y);
+    resets_.resize(resets);  // (the button is the ray tracing's)
+#endif
     HWND resolution = Combo(page, field, y, 200);
     for (const Resolution& r : kResolutions) {
       SendMessageW(resolution, CB_ADDSTRING, 0,
@@ -848,6 +857,17 @@ class Window {
       ShowWindow(x_label, command);
     };
     show_custom(index == custom_index);
+#if defined(ITC_ENHANCED_RENDERING)
+    // With the VR renderer the headset's in its place (the window's stays as it was).
+    show_headset_ = [=](bool on) {
+      for (HWND control : headset) {
+        ShowWindow(control, on ? SW_SHOW : SW_HIDE);
+      }
+      ShowWindow(resolution_label, on ? SW_HIDE : SW_SHOW);
+      ShowWindow(resolution, on ? SW_HIDE : SW_SHOW);
+      show_custom(!on && SendMessageW(resolution, CB_GETCURSEL, 0, 0) == custom_index);
+    };
+#endif
     handlers_[GetDlgCtrlID(resolution)] = [=](int code) {
       if (code != CBN_SELCHANGE) {
         return;

@@ -8,8 +8,7 @@ Settings are in `itc.toml`, next to `itc`. There are three ways to change them:
 - **The command line**, which wins over the file: `./itc --max_fps=0`.
 
 With the Vulkan RT, Vulkan Enhanced and Vulkan VR renderers, F1 opens a panel in the game that
-changes their settings as you play. The VR renderer's (the seat, the HUD, the screen, reflections)
-are only there.
+changes their settings as you play.
 
 By default the game runs in a 1280x720 window at 30 fps, as on the console. Screens and windows that
 aren't 16:9 get black bars.
@@ -88,6 +87,16 @@ With `renderer = "vulkan-enhanced"`. All of these are off or as the original by 
 | `car_screen_reflections` | `false` | Enhanced car reflections: the paint and windows reflect what's on the screen. |
 | `motion_blur_style` | `"original"` | With `motion_blur`: `"original"`, or `"per_object"`, each thing blurred by its own motion. |
 | `motion_blur_strength` | `100` | How long the per-object blur is, in percent (0 to 200). |
+
+## Vulkan VR
+
+With `renderer = "vulkan-vr"`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `vr_scale` | `100` | Headset resolution: each side of the picture, in percent of what the headset asks for (25 to 300). Higher is sharper and slower. The headset's software has a largest size, often near 200%. `width` and `height` set only the window's size. |
+
+The rest (the seat, the HUD, the screen, reflections) is on the panel F1 opens in the game.
 
 ## Vulkan RT
 
