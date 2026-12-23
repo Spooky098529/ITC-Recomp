@@ -54,6 +54,9 @@ The settings window opens the first time you start the game; run `itcconfig`
 `itc.toml`, next to `itc`. [docs/config.md](docs/config.md) lists every
 setting and the keyboard's keys.
 
+In the Vulkan RT and Vulkan Enhanced renderers, F1 opens a renderer settings
+window in-game.
+
 ## Known limitations
 
 - Possible HFR bugs
