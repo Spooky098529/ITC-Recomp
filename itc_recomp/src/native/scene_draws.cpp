@@ -51,7 +51,7 @@
 #endif
 
 #if defined(ITC_ENHANCED_RENDERING)
-ITC_FLAG_BOOL(rt_depth_first, false, "ITC",
+ITC_FLAG_BOOL(rt_depth_first, true, "ITC",
               "With --renderer=vulkan-rt: draw the course's depth before the course, so that pixels "
               "covered later by something nearer trace no rays");
 #endif

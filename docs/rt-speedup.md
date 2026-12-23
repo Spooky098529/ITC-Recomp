@@ -34,7 +34,7 @@ Built together, the same picture. Open road, the same 29 seconds of an attract r
 | The sky's average color worked out once a pixel | `sky_color` |
 | The second ray for how open a place is, only when `--rt_ambient_shadows` isn't 100% | `ambient_ray` |
 
-**S1, the course's depth first (`--rt_depth_first`, off by default):** built, and 4% faster. One attract
+**S1, the course's depth first (`--rt_depth_first`, on by default):** built, and 4% faster. One attract
 race (1080p, the same 359 frames, two runs each): 79.8 and 79.7 ms a frame without, 76.6 and 76.6 with; most
 of the race gained 2 to 9%. The dumped frame is the same, within what two runs of one build differ. `--rt_count_pixels` logs
 how many course pixels run the ray tracing shaders: 2.1 to 4.5 million a frame without it, 1.7 to 2.9 million with,
