@@ -66,8 +66,10 @@ ITC_FLAG_BOOL(rt_cost_test, false, "ITC",
               "at a time, 4 seconds each, over and over, and log each change (with "
               "--log_gpu_frame_time: what each costs where the player is)");
 ITC_FLAG_BOOL(rt_signs, true, "ITC",
-              "With --rt_course_lamps: the course's signs and billboards shown as bright as their "
-              "pictures are, and lighting the course and the cars, traced");
+              "With --rt_course_lamps: the billboards and big signs light the course and the cars "
+              "(off, they still shine themselves, as the small ones along the road do)");
+ITC_FLAG_BOOL(rt_sign_shadows, false, "ITC",
+              "With --rt_signs: things throw shadows in the signs' light, with a ray or more a sign");
 ITC_FLAG_BOOL(rt_windows, false, "ITC",
               "With --rt_signs: the buildings' lit windows light the course and the cars too (too "
               "little to see on the highway)");
@@ -152,6 +154,9 @@ constexpr float kSignStrength = 4.0f;
 // picture (dim on average) is taken as this bright at most, for how far it's worth a ray.
 constexpr float kWallSection = 24.0f, kWallsNear = 600.0f, kWallBrightest = 0.25f;
 constexpr float kSignReach = 150.0f;  // at most
+// Smaller ones, the ads on the road's walls and its signs, only shine themselves: they're up to
+// 12.7, and the next ones 14.6.
+constexpr float kBillboardLeast = 13.5f;
 constexpr float kSignLeast = 0.5f, kSignMost = 600.0f;  // square meters: smaller and larger aren't signs
 // The grid of the lamps on the course (glsl/rt/scene.glsl's): squares a side, meters.
 constexpr int kLampSquares = 64;
@@ -1049,7 +1054,11 @@ void RtScene::FindSigns(uint32_t id, Mesh& mesh) {
 
 void RtScene::AddSigns() {
   signs_lit_ = 0;
-  if (!ITC_FLAG(rt_signs) || !course_lamps_) {
+  if (!course_lamps_) {
+    return;
+  }
+  lights_[15] = 1.0f;  // (they shine themselves, whether they light things or not)
+  if (!ITC_FLAG(rt_signs)) {
     return;
   }
   const float strength = kSignStrength * float(std::max(ITC_FLAG(rt_sign_brightness), 0)) / 100.0f;
@@ -1058,6 +1067,9 @@ void RtScene::AddSigns() {
   uint32_t walls = 0;
   constexpr float kMiddle = kLampSquare * kLampSquares / 2;
   for (const auto& [sign, geometry] : signs_) {
+    if (!sign->wall && sign->area < kBillboardLeast) {
+      continue;
+    }
     const float x = sign->middle[0] - corner_[0] - kMiddle, z = sign->middle[2] - corner_[1] - kMiddle;
     if (sign->wall && x * x + z * z > kWallsNear * kWallsNear) {
       continue;
@@ -1083,9 +1095,8 @@ void RtScene::AddSigns() {
   walls_lit_ = walls;
   const uint32_t grid = AddGrid(reaches);
   lights_[12] = float(first);
-  lights_[13] = float(signs_lit_);
+  lights_[13] = ITC_FLAG(rt_sign_shadows) ? float(signs_lit_) : -float(signs_lit_);
   lights_[14] = float(grid);
-  lights_[15] = 1.0f;
 }
 
 bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,

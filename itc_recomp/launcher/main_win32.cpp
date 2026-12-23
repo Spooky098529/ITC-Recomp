@@ -681,7 +681,7 @@ class Window {
       y += kRow;
     }
     for (const CheckSpec& spec : kRayLookChecks) {
-      AddRayCheck(page, spec, false, x, y);
+      AddRayCheck(page, spec, spec.on, x, y);
       y += kRow;
     }
     y += 20;

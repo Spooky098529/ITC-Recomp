@@ -181,7 +181,7 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   for (const auto& spec : launcher::kRayCountSliders) slider(spec);
   for (const auto& spec : launcher::kRayCheapChecks) check(spec.key, false);
   for (const auto& spec : launcher::kRayLightSliders) slider(spec);
-  for (const auto& spec : launcher::kRayLookChecks) check(spec.key, false);
+  for (const auto& spec : launcher::kRayLookChecks) check(spec.key, spec.on);
 }
 
 void Reset() {
@@ -287,7 +287,6 @@ void Window(float scale) {
         Check("rt_lamps", "Street lamps on cars");
         Check("rt_lamp_shadows", "Cars' shadows from the lamps");
         Check("rt_neon", "Neon's light");
-        Check("rt_signs", "Signs' light");
       }
       Check("upscaler_debug", "Show motion (with an upscaler)");
       if (!g_device.rays) {

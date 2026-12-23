@@ -38,8 +38,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // the rear-view camera's matrix's first slot, 0 for none, and its picture's number;
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
-// corner's x and z, and its first slot. Slot 3: the signs' first slot, their count, their
-// grid's first slot. Slot 4: how bright the light from all around is, the road's
+// corner's x and z, and its first slot. Slot 3: the signs' first slot, their count (below 0:
+// they throw no shadows), their grid's first slot, and 1 where signs show as bright as they are. Slot 4: how bright the light from all around is, the road's
 // reflections, how strong the bounced light is, the soft shadows' rays a lamp. Slot 6: the
 // rays a pixel for the light from around on the course, on the cars, for the reflections, then
 // how many times light bounces. Slot 5: the sky's
@@ -518,7 +518,8 @@ SignPart sign_part(uint sign, int part, int parts, vec3 position, vec3 normal, u
     color *= wall.z * (1.0 - clamp(covered * wall.w, 0.0, 1.0));
   }
   if (max(color.r, max(color.g, color.b)) * dot(normal, o.direction) < least) return o;
-  if (!lit_by(position, o.direction, 0.0, distance, width, mask)) return o;
+  // (--rt_sign_shadows)
+  if (lights[3].y > 0.0 && !lit_by(position, o.direction, 0.0, distance, width, mask)) return o;
   o.color = color;
   return o;
 }
