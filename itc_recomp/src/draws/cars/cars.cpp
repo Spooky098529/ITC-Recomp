@@ -1422,13 +1422,7 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     return nullptr;
   }
   const scenery_lists::PartShape* const shapes[2] = {shape, shape1};
-#if defined(ITC_ENHANCED_RENDERING)
-  // VR's cabin, cut (vr/garage_cabin.h): converted here, its triangles on its side kept.
-  const bool cut = !mesh.skinned && vr::IsCut(model) && ConvertSegment(in);
-#else
-  constexpr bool cut = false;
-#endif
-  if (!mesh.skinned && !cut && TakeCachedMesh(mesh, shapes, in)) {
+  if (!mesh.skinned && TakeCachedMesh(mesh, shapes, in)) {
     mesh.failed = false;
     return &mesh;
   }
@@ -1452,11 +1446,6 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
         }
         max_index = std::max(max_index, t);
       }
-#if defined(ITC_ENHANCED_RENDERING)
-      if (cut) {
-        vr::CutTriangles(model, g_converted.data(), V::kStride, triangles);
-      }
-#endif
       m.first_index = uint32_t(indices.size());
       m.index_count = uint32_t(triangles.size());
       indices.insert(indices.end(), triangles.begin(), triangles.end());
@@ -1590,6 +1579,26 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
   return true;
 }
 
+namespace {
+
+// The part's matrices (ObjectValues' first 32 floats), a garage's cabin's in VR deeper
+// (vr/garage_cabin.h): its world-view-projection's z scaled.
+const float* Deeper([[maybe_unused]] uint32_t model, const float* object) {
+#if defined(ITC_ENHANCED_RENDERING)
+  if (vr::IsGarageCabin(model)) {
+    static float moved[32];  // (the game's thread; read before the next part's)
+    std::memcpy(moved, object, sizeof(moved));
+    for (uint32_t row = 0; row < 4; row++) {
+      moved[4 * (object::kWvp + row) + 2] *= vr::kDeeper;
+    }
+    return moved;
+  }
+#endif
+  return object;
+}
+
+}  // namespace
+
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
   const PartMesh& mesh = ReadyMesh(model, shape);
@@ -1612,7 +1621,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.material = &m;
     d.group = group.group;
   }
-  const uint32_t list = RecordList(group.key, lights, object, draws);
+  const uint32_t list = RecordList(group.key, lights, Deeper(model, object), draws);
   if (++g_counts.parts % 50000 == 1) {
     ITC_LOG_INFO("car draws: {} part groups ours; refused: {} no program, {} no mesh",
                  g_counts.parts, g_counts.no_program, g_counts.no_mesh);
@@ -1642,7 +1651,7 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.material = &m;
     d.depth = true;
   }
-  return RecordList(group.key, lights, object, draws);
+  return RecordList(group.key, lights, Deeper(model, object), draws);
 }
 
 void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,

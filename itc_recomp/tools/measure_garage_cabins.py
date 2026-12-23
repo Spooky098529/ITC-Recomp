@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""How bright each car's cockpit cabin is against the garage's, for the VR renderer's splice of the two
+"""How bright each car's cockpit cabin is against the garage's, for the VR renderer, which draws both
 (src/vr/garage_cabin.cpp, kBrightness): the two are nearly the same mesh with textures of their own,
 <car>_inte_on and <car>_inte_off, so their triangles are sampled where they're in the same place and
 the brightness summed by area, below the roof (which some cockpits shade with a layer of its own).
@@ -20,7 +20,7 @@ INDEX = open(FOLDER + "/index.bin", "rb").read()
 DATA = os.open(FOLDER + "/build.bin", os.O_RDONLY)
 CARS = 45
 GARAGE, COCKPIT = (891, 226, 219 + 2), (19926, 55, 49 + 2)  # first file, files a car, the cabin's
-ROOF = 0.95  # garage_cabin.cpp's kRoof
+ROOF = 0.95  # meters up
 
 
 def asset(i):

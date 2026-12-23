@@ -1,10 +1,7 @@
 #include "vr/garage_cabin.h"
 
-#include <algorithm>
-#include <cstring>
 #include <map>
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "car_models/load_slots.h"
 #include "car_models/parts.h"
@@ -16,16 +13,10 @@
 #include "schema/scene_loaders.h"
 #include "vr/vr.h"
 
-ITC_FLAG_INT32(vr_garage_cut, 30, "ITC",
-               "With --vr_garage_interior: where the garage's cabin takes over from the cockpit's, in "
-               "centimeters behind the car's middle");
-
 namespace vr {
 namespace {
 
 // The cabin among an interior's six parts, and the garage's files for a car (sets of 226 from 891).
-// The roof is the garage's all along: the cockpit's is black in front. Meters above the floor.
-constexpr float kRoof = 0.95f;
 constexpr uint32_t kCabinPart = 2, kGarageFiles = 226, kFirstGarageFile = 891, kInteriorFile = 219;
 
 // How bright a car's cockpit cabin is against its garage's, whose texture is painted lighter: by its
@@ -90,8 +81,7 @@ struct Cabin {
   }
 };
 // The game's thread's, but for the loader's callback, which only writes the Interior.
-std::map<uint32_t, Cabin> g_cabins;      // by cockpit
-std::map<uint32_t, bool> g_cut;          // the cut models: whether what's behind the cut is kept
+std::map<uint32_t, Cabin> g_cabins;  // by cockpit
 
 }  // namespace
 
@@ -126,12 +116,11 @@ bool GarageCabinLoading(uint32_t cockpit) {
   return it != g_cabins.end() && schema::LoadSlot(it->second.slot()).state() == 2;
 }
 
-void FinishGarageCabin(uint32_t cockpit, uint32_t points, uint32_t front, uint32_t provider,
+void FinishGarageCabin(uint32_t cockpit, uint32_t points, uint32_t provider,
                        uint32_t texture) {
   const auto it = g_cabins.find(cockpit);
   if (it == g_cabins.end() || schema::LoadSlot(it->second.slot()).state() != 3) {
     ITC_LOG_WARN("vr: the garage's cabin isn't there");
-    g_cut.erase(front);
     return;
   }
   const uint32_t model = it->second.model();
@@ -151,8 +140,6 @@ void FinishGarageCabin(uint32_t cockpit, uint32_t points, uint32_t front, uint32
   }
   ITC_LOG_INFO("vr: the garage's cabin for car {}, color {}: {} as bright", car, color, brightness);
   it->second.points = points;
-  g_cut[front] = false;
-  g_cut[model] = true;
 }
 
 uint32_t GarageCabin(uint32_t points) {
@@ -167,35 +154,13 @@ uint32_t GarageCabin(uint32_t points) {
   return 0;
 }
 
-bool IsCut(uint32_t model) { return g_cut.contains(model); }
-
-void CutTriangles(uint32_t model, const uint8_t* vertices, uint32_t stride,
-                  std::vector<uint32_t>& triangles) {
-  const bool behind = g_cut.at(model);
-  // Whole triangles, by their middle: the two cabins are nearly the same mesh, so they meet.
-  const float cut = -0.01f * float(ITC_FLAG(vr_garage_cut));
-  const size_t before = triangles.size();
-  float least = 1e9f, most = -1e9f;
-  size_t kept = 0;
-  for (size_t i = 0; i + 2 < triangles.size(); i += 3) {
-    float middle = 0, height = 0;
-    for (size_t k = 0; k < 3; k++) {
-      float at[2];  // ahead, up
-      std::memcpy(at, vertices + size_t(triangles[i + k]) * stride, sizeof(at));
-      middle += at[0] / 3;
-      height += at[1] / 3;
-      least = std::min(least, at[0]);
-      most = std::max(most, at[0]);
-    }
-    if ((middle < cut || height > kRoof) == behind) {
-      for (size_t k = 0; k < 3; k++) {
-        triangles[kept++] = triangles[i + k];
-      }
+bool IsGarageCabin(uint32_t model) {
+  for (const auto& [cockpit, cabin] : g_cabins) {
+    if (cabin.points && cabin.model() == model) {
+      return true;
     }
   }
-  triangles.resize(kept);
-  ITC_LOG_INFO("vr: the {} cabin's material: {} of {} triangles kept, x {} to {}",
-               behind ? "garage's" : "cockpit's", kept / 3, before / 3, least, most);
+  return false;
 }
 
 }  // namespace vr

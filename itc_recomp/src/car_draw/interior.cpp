@@ -421,16 +421,16 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   const schema::CarScene scene = G::scene();
   const uint32_t pass = CurrentPass(scene), world = block + 16;
   const uint32_t r24 = caller_r24;
-  Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
 #if defined(ITC_ENHANCED_RENDERING)
-  // In VR: the cabin's back half, the garage's, through the same record.
-  if (const uint32_t back = vr::GarageCabin(points)) {
-    const uint32_t front = schema::CarPart(points).model();
-    second_set::ModelPointFindShape(points, back, frame);
+  // In VR: the garage's cabin first, through the same record, seen where the cockpit's has nothing.
+  if (const uint32_t garage = vr::GarageCabin(points)) {
+    const uint32_t cockpit = schema::CarPart(points).model();
+    second_set::ModelPointFindShape(points, garage, frame);
     Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
-    second_set::ModelPointFindShape(points, front, frame);
+    second_set::ModelPointFindShape(points, cockpit, frame);
   }
 #endif
+  Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
   InteriorDrawDialFaces(calls, frame, points + kDials, block, pass, r24, world);
   InteriorDrawMeterFaces(calls, frame, points + kMeters, block, pass, r24);
   InteriorDrawReadouts(calls, frame, points + kDials, block, pass, r24, world);

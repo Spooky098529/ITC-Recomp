@@ -812,7 +812,7 @@ uint64_t SceneCockpitFinish(uint32_t cockpit, uint32_t stack, Calls& calls) {
   const SceneInterior interior = c.interior();
   interior.set_cockpit_texture(texture_of.texture());
 #if defined(ITC_ENHANCED_RENDERING)
-  // In VR: the garage's cabin for its back half.
+  // In VR: the garage's cabin around it.
   uint32_t garage_provider = 0, garage_texture = 0;
   const bool garage = sl::CockpitGarageTextures(c.body(), sp, &garage_provider, &garage_texture);
   if (garage && vr::GarageCabinLoading(c.body())) {
@@ -824,8 +824,7 @@ uint64_t SceneCockpitFinish(uint32_t cockpit, uint32_t stack, Calls& calls) {
   }
 #if defined(ITC_ENHANCED_RENDERING)
   if (garage) {
-    vr::FinishGarageCabin(c.body(), interior.points_address(), Load(interior.part_model_0_address() + 8),
-                          garage_provider, garage_texture);
+    vr::FinishGarageCabin(c.body(), interior.points_address(), garage_provider, garage_texture);
   }
 #endif
   c.set_finished(1);
