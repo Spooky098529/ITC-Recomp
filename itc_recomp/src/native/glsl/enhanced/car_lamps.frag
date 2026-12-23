@@ -833,6 +833,7 @@ Light gather_light(vec3 position, vec3 normal, vec3 reflection, float view_facto
 #endif
 #ifdef HAS_PntLightPos
   for (int i = 0; i < POINT_COUNT; i++) {
+    if (i >= 2 && more.z != 0.0) break;  // (the other cars' headlights: gather_headlights has them)
     vec3 to_light = PntLightPos(i).xyz - position;
     float distance2 = dot(to_light, to_light);
     vec3 direction = to_light * inversesqrt(distance2);
@@ -889,6 +890,31 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
   return light;
 }
 
+// The other cars' headlights. (A car's own are behind their glass: nothing of it is lit so near.)
+Light gather_headlights(vec3 position, vec3 normal, vec3 reflection, float view_factor) {
+  Light light = Light(vec3(0.0), vec3(0.0));
+#ifdef SPECULAR
+  vec3 material_specular = specular_color() * view_factor;
+#endif
+  for (int i = 0; i < int(more.y); i++) {
+    Headlight h = heads[i];
+    vec3 from = position - h.place.xyz;
+    float strength = head_strength(h, from) * smoothstep(0.6, 1.2, dot(from, h.ahead.xyz));
+    if (strength < 0.0005) continue;
+    vec3 direction = -normalize(from);
+    float facing = light_facing(dot(normal, direction));
+    if (facing <= 0.0) continue;
+    strength *= head_reaches(h, from, dot(normal, direction) < 0.0 ? -normal : normal, 4);
+    light.diffuse += h.color.rgb * strength * MatAmbientDiffuse.w * facing;
+#ifdef SPECULAR
+    light.specular += h.color.rgb * strength * material_specular *
+                      specular_power(highlight_cosine(reflection, direction), MatParam.x) *
+                      smoothstep(0.0, 0.1, facing);
+#endif
+  }
+  return light;
+}
+
 vec3 around_color(vec3 position, vec3 normal) {
   if (dot(normal, normal) < 1e-4) return vec3(0.0);
   normal = normalize(normal);
@@ -937,6 +963,9 @@ void main() {
   Light from_lamps = gather_lamps(position, normal, reflection, view_factor);
   light.diffuse += from_lamps.diffuse;
   light.specular += from_lamps.specular;
+  Light from_headlights = gather_headlights(position, normal, reflection, view_factor);
+  light.diffuse += from_headlights.diffuse;
+  light.specular += from_headlights.specular;
 
   vec4 surface = surface_color();
 

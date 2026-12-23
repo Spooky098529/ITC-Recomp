@@ -235,6 +235,23 @@ class Backend {
     (void)course, (void)course_count, (void)cars, (void)car_count;
     return false;
   }
+  // The cars' headlights (docs/vulkan-enhanced.md), as headlights.glsl has them.
+  static constexpr uint32_t kMostHeads = 48, kHeadMaps = 16;
+  struct Headlight {
+    float place[4], ahead[4], right[4], top[4], color[4], shape[4];
+  };
+  // Their shadow maps, all this frame's, outside a pass and before SetLamps: `lights[i]` into
+  // layer i. False: there are none.
+  struct HeadlightMap {
+    const UpscalePart* course = nullptr;  // `to_clip` is to the world here
+    uint32_t course_count = 0;
+    const UpscalePart* cars = nullptr;
+    uint32_t car_count = 0;
+  };
+  virtual bool DrawHeadlightMaps(const Headlight* lights, const HeadlightMap* maps, uint32_t count) {
+    (void)lights, (void)maps, (void)count;
+    return false;
+  }
   // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
   // up to what its depth has. False if they couldn't be.
   struct BeamLamp {
@@ -248,6 +265,8 @@ class Backend {
     const BeamLamp* lamps = nullptr;
     uint32_t lamp_count = 0;
     float strength = 1.0f;
+    const Headlight* heads = nullptr;  // their places from the eye; at most kHeadMaps
+    uint32_t head_count = 0;
   };
   virtual bool DrawBeams(const BeamRun& run) {
     (void)run;

@@ -363,7 +363,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   parts_.clear();
   moved_.clear();
   spins_.clear();
-  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_) || !upscaled_) {
+  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_ && !want_head_beams_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
@@ -375,14 +375,20 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   std::copy_n(back, 16, back_);
   std::copy_n(camera.view_projection, 16, view_projection_);
   has_camera_ = true;
-  const bool shadows = want_shadows_ && (want_light_ || want_beams_) && race_;
+  const bool shadows = want_shadows_ && (want_light_ || want_beams_ || want_head_beams_) && race_;
   if (shadows) {
     FindParts(packet);
     BuildShadows(packet, camera, find);
   } else {
     shadows_.Skip();
+    casters_.clear();
   }
-  lit_ = want_light_ && race_ && light_.Build(beams_, shadows_, camera.eye);
+  if (race_ && ((want_light_ && want_heads_) || want_head_beams_)) {
+    heads_.Build(packet, camera.eye, shadows_, casters_, find, shadows, want_heads_);
+  } else {
+    heads_.Skip();
+  }
+  lit_ = want_light_ && race_ && light_.Build(beams_, shadows_, heads_, camera.eye);
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
   }
@@ -477,8 +483,14 @@ bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::Ima
   return light_.Shaders(d, Untested(d), textures, samplers, vertex, pixel);
 }
 
+void UpscaleScene::WantHeadlights(bool wanted, bool beams) {
+  want_heads_ = wanted;
+  want_head_beams_ = beams;
+  draws::SetWantCarLights((want_light_ && wanted) || beams);
+}
+
 bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
-  if (!want_beams_ || !race_ || !DescribeOcclusion(run.view)) {
+  if ((!want_beams_ && !want_head_beams_) || !race_ || !DescribeOcclusion(run.view)) {
     return false;
   }
   double eye[3];
@@ -493,7 +505,11 @@ bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
     }
     run.to_clip[12 + r] = float(at_eye);
   }
-  return beams_.Describe(eye, shadows_, run);
+  const bool lamps = want_beams_ && beams_.Describe(eye, shadows_, run);
+  if (want_head_beams_) {
+    heads_.Describe(eye, run);
+  }
+  return lamps || run.head_count;
 }
 
 void UpscaleScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {

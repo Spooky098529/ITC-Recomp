@@ -25,20 +25,21 @@ constexpr uint32_t kBytes = 4u << 20;  // room for every lamp and the squares th
 
 bool Backend::MakeLampLight() {
   LampLight& l = *lamp_light_;
-  VkDescriptorImageInfo maps[2];
-  if (!LampShadowMaps(maps)) {
+  VkDescriptorImageInfo maps[3];
+  if (!LampShadowMaps(maps) || !HeadlightMapImage(maps[2])) {
     return false;
   }
-  const VkDescriptorSetLayoutBinding bindings[3] = {
+  const VkDescriptorSetLayoutBinding bindings[4] = {
       {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
       {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+      {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 3;
+  set_info.bindingCount = 4;
   set_info.pBindings = bindings;
   const uint32_t frames = uint32_t(std::size(frames_));
   const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frames},
-                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2 * frames}};
+                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   pool_info.maxSets = frames;
   pool_info.poolSizeCount = 2;
@@ -68,7 +69,7 @@ bool Backend::MakeLampLight() {
     write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     write.pBufferInfo = &buffer;
     vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-    for (uint32_t n = 0; n < 2; n++) {
+    for (uint32_t n = 0; n < 3; n++) {
       write.dstBinding = 1 + n;
       write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
       write.pImageInfo = &maps[n];
@@ -89,7 +90,7 @@ bool Backend::SetLamps(const void* data, uint32_t bytes) {
   if (lamp_light_->failed || bytes > kBytes) {
     return false;
   }
-  if (!DrawLampShadows(nullptr, 0, nullptr, 0)) {  // (makes the maps readable, the first time)
+  if (!DrawLampShadows(nullptr, 0, nullptr, 0) || !DrawHeadlightMaps(nullptr, nullptr, 0)) {  // (makes the maps readable, the first time)
     return false;
   }
   std::memcpy(Object(lamp_light_->buffers[frame_index_]).mapped, data, bytes);

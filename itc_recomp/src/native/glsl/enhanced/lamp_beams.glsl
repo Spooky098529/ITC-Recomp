@@ -12,6 +12,9 @@ layout(set = 0, binding = 1, std140) uniform Numbers {
   vec4 right, up, ahead;
   vec4 size_shift;  // the view's size and this frame's shift, in pixels
   vec4 shape;       // a beam's length, and its edge's tangent and cosine and its full part's cosine
-  vec4 light;       // x: how strong, y: 0 to 1, another each frame with an upscaler, z: far is 0
+  vec4 light;       // x: how strong, y: 0 to 1, another each frame with an upscaler, z: far is 0, w: the headlights' beams
   Lamp lamps[256];
+#ifdef HEADLIGHTS
+  Headlight heads[16];
+#endif
 };

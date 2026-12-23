@@ -75,6 +75,11 @@ ITC_FLAG_BOOL(lamp_light, false, "ITC",
 ITC_FLAG_BOOL(lamp_shadows, true, "ITC",
               "With --lamp_light or --lamp_beams: the course and the cars throw shadows in the street "
               "lamps' light");
+ITC_FLAG_BOOL(headlights, true, "ITC",
+              "With --lamp_light: every car's headlights light the course and the other cars, with "
+              "shadows (--lamp_shadows), in place of the game's one light a car");
+ITC_FLAG_BOOL(headlight_beams, false, "ITC",
+              "With --renderer=vulkan-enhanced: cones of light from the cars' headlights");
 ITC_FLAG_BOOL(lamp_beams, false, "ITC",
               "With --renderer=vulkan-enhanced: the street lamps light the air under them, in place "
               "of most of their flat glow (races)");
@@ -632,7 +637,7 @@ void Passes::State::EndRendering() {
 #if !defined(ITC_NO_RAY_TRACING)
 void Passes::State::DrawBeforeSeeThrough(uint32_t list, Target* color, Target* depth) {
   UpscaleScene* view = scene->upscale_scene();
-  if ((!ITC_FLAG(ao) && !ITC_FLAG(lamp_beams)) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
+  if ((!ITC_FLAG(ao) && !ITC_FLAG(lamp_beams) && !ITC_FLAG(headlight_beams)) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
       !view->IsMainView(color->object)) {
     return;
   }
@@ -667,7 +672,7 @@ void Passes::State::DrawBeforeSeeThrough(uint32_t list, Target* color, Target* d
   if (ITC_FLAG(ao)) {
     backend->DrawOcclusion(run);
   }
-  if (beams.lamp_count) {
+  if (beams.lamp_count || beams.head_count) {
     backend->DrawBeams(beams);
   }
 }
@@ -2061,6 +2066,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
     view->WantBeams(ITC_FLAG(lamp_beams));
     view->WantLight(ITC_FLAG(lamp_light));
     view->WantShadows(ITC_FLAG(lamp_shadows));
+    view->WantHeadlights(ITC_FLAG(headlights), ITC_FLAG(headlight_beams));
     const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
                       !state_->blur_failed;
     draws::SetWantObjectBlur(blur);

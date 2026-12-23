@@ -185,8 +185,10 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   until it's moved.
   With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
   `ao_strength`, `ao_radius`; `kOcclusionSliders`), the per-object motion blur's strength
-  (`motion_blur_strength`, 100), the enhanced dynamic lighting (`lamp_light`, off), its
-  brightness (`lamp_light_brightness`, 100; `kStreetLampSlider`) and light cones (`lamp_beams`, off; `kStreetLampChecks`), and none of the `rt_` settings. On the Video tab the motion blur's checkbox becomes a list
+  (`motion_blur_strength`, 100), the lighting's: enhanced dynamic lighting
+  (`lamp_light`, off), street lamp cones (`lamp_beams`, off) and headlight cones (`headlight_beams`, off;
+  `kLightingChecks`), and the lamps' and headlights' brightness (`lamp_light_brightness`,
+  `headlight_brightness`, 100; `kLightingSliders`), and none of the `rt_` settings. On the Video tab the motion blur's checkbox becomes a list
   (Off, Original, Per-object: `kMotionBlurModes`), which sets `motion_blur` and `motion_blur_style`.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two

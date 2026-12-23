@@ -2,6 +2,10 @@
 // cars' shaders share: this frame's lamps near the camera (native/lamp_light.cpp packs them) and
 // the light everywhere else.
 
+#define HEAD_SET 0
+#define HEAD_BINDING 3
+#include "headlights.glsl"
+
 struct Lamp {
   vec4 place;  // in the world; w: 1 for a tunnel's
   vec4 color;  // with its brightness; w: its shadow maps (lamp_shadows.glsl)
@@ -10,7 +14,9 @@ const int kMostLamps = 8192;
 layout(set = 0, binding = 0, std430) readonly buffer Lamps {
   vec4 corner;       // the grid's corner (x, z), a square's size, how many a side
   vec4 sky, city;    // the light from above and from below; sky.w: what's kept of the vertices'; city.w: how bright the lamps are
-  vec4 more;         // x: 1 where the lamps throw no shadows, so the game's own under the cars stay
+  vec4 more;         // x: 1 where the lamps throw no shadows, so the game's own under the cars stay; y: how many
+                     // headlights, z: 1 with them on, in place of the game's
+  Headlight heads[48];
   uvec2 squares[64 * 64];  // which part of `list` has the lamps that reach a square: from, to
   Lamp lamps[kMostLamps];
   uint list[];

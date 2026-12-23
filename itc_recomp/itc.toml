@@ -221,14 +221,19 @@ upscaler_sharpness = 0
 ao = false
 ao_strength = 100
 ao_radius = 400
-# The street lamps (renderer = "vulkan-enhanced" only).
-#   lamp_light  true: the lamps light the road, the buildings and the cars as real lights, with
-#               shadows. false: the original's lighting, painted into the course
-#   lamp_light_brightness  how bright those lights are, in percent (0 to 200)
-#   lamp_beams  true: cones of light under the lamps. false: the original's glows
+# Lighting (renderer = "vulkan-enhanced" only).
+#   lamp_light  true: the street lamps and the cars' headlights light the road, the buildings and
+#               the cars as real lights, with shadows. false: the original's lighting
+#   lamp_light_brightness  how bright the street and tunnel lamps are, in percent (0 to 200)
+#   headlight_brightness  how bright the headlights and their cones are, full beam too, in percent
+#                         (0 to 300)
+#   lamp_beams  true: cones of light under the street lamps. false: the original's glows
+#   headlight_beams  true: cones of light from the cars' headlights
 lamp_light = false
 lamp_light_brightness = 100
 lamp_beams = false
+headlight_beams = false
+headlight_brightness = 100
 # Which motion blur (renderer = "vulkan-enhanced" only, with motion_blur = true): "original" (the
 # game's), or "per_object": each thing blurs by its own motion, so a car beside yours stays sharp
 # while the road and the wheels blur.

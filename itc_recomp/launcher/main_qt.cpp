@@ -173,7 +173,7 @@ class Window : public QWidget {
         widget->setVisible(!enhanced);
       }
       occlusion_->setVisible(enhanced);
-      street_lamps_->setVisible(enhanced);
+      lighting_->setVisible(enhanced);
       blur_->setVisible(enhanced);
       motion_blur_->setVisible(!enhanced);
       motion_blur_mode_->setVisible(enhanced);
@@ -318,14 +318,16 @@ class Window : public QWidget {
     }
     slider_resets_.resize(resets);  // (the button is the ray tracing's)
     layout->addWidget(occlusion_);
-    street_lamps_ = new QGroupBox("Street lamps");
-    form = new QFormLayout(street_lamps_);
-    for (const CheckSpec& spec : kStreetLampChecks) {
+    lighting_ = new QGroupBox("Lighting");
+    form = new QFormLayout(lighting_);
+    for (const CheckSpec& spec : kLightingChecks) {
       form->addRow("", Check(spec.key, spec.label, false));
     }
-    AddSlider(form, kStreetLampSlider);
+    for (const SliderSpec& spec : kLightingSliders) {
+      AddSlider(form, spec);
+    }
     slider_resets_.resize(resets);
-    layout->addWidget(street_lamps_);
+    layout->addWidget(lighting_);
     blur_ = new QGroupBox("Motion blur");
     form = new QFormLayout(blur_);
     AddSlider(form, kMotionBlurSlider);
@@ -670,7 +672,7 @@ class Window : public QWidget {
   QWidget* msaa_label_ = nullptr;
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<QWidget*> rays_only_;  // of the ray tracing tab
-  QGroupBox* street_lamps_ = nullptr;
+  QGroupBox* lighting_ = nullptr;
   QGroupBox* occlusion_ = nullptr;   // there with the enhanced renderer only
   QGroupBox* blur_ = nullptr;        // this too
   QCheckBox* motion_blur_ = nullptr;

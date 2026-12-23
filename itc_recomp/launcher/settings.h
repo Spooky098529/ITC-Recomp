@@ -192,13 +192,16 @@ inline constexpr CheckSpec kRayLookChecks[] = {
 };
 // With either renderer's upscaler.
 inline constexpr SliderSpec kSharpnessSlider = {"upscaler_sharpness", "Sharpening", 0, 0, 100, 5, "%"};
-// The enhanced renderer's street lamps (docs/vulkan-enhanced.md): off, the game's own light and glows.
-inline constexpr CheckSpec kStreetLampChecks[] = {
+// The enhanced renderer's lights (docs/vulkan-enhanced.md): off, the game's own light and glows.
+inline constexpr CheckSpec kLightingChecks[] = {
     {"lamp_light", "Enhanced dynamic lighting"},
-    {"lamp_beams", "Light cones"},
+    {"lamp_beams", "Street lamp cones"},
+    {"headlight_beams", "Headlight cones"},
 };
-inline constexpr SliderSpec kStreetLampSlider = {  // with "lamp_light"
-    "lamp_light_brightness", "Brightness", 100, 0, 200, 5, "%"};
+inline constexpr SliderSpec kLightingSliders[] = {
+    {"lamp_light_brightness", "Lamp brightness", 100, 0, 200, 5, "%"},
+    {"headlight_brightness", "Headlight brightness", 100, 0, 300, 5, "%"},
+};
 // The enhanced renderer's motion blur, with "motion_blur" on.
 inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},
                                                     {"per_object", "Per-object"}};

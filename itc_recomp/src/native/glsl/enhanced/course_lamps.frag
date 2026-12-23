@@ -142,7 +142,7 @@ void main() {
 #else
   bool lit = kPointLights;
 #endif
-  for (int i = 0; lit && i < 4; i++) {
+  for (int i = 0; lit && more.z == 0.0 && i < 4; i++) {
     vec4 light_color = light_slots[42 + i];
     if (light_color.w <= 0.5) continue;
     vec3 to_light = light_slots[3 + i].xyz - v_world;
@@ -161,6 +161,22 @@ void main() {
     highlight += product(product(light_slots[50 + i].rgb * material_slots[4].rgb, power), strength);
 #endif
     diffuse += product(product(light_color.rgb, max(dot(normal, direction), 0.0)), strength);
+  }
+
+  for (int i = 0; i < int(more.y); i++) {
+    Headlight h = heads[i];
+    vec3 from = v_world - h.place.xyz;
+    float strength = head_strength(h, from);
+    if (strength < 0.0005) continue;
+    vec3 direction = -normalize(from);
+    float facing = dot(normal, direction);
+    if (facing <= 0.0) continue;
+    strength *= head_reaches(h, from, dot(face, direction) < 0.0 ? -face : face, 4);
+    diffuse += h.color.rgb * strength * facing;
+#ifdef LIT
+    highlight += h.color.rgb * material_slots[4].rgb * strength *
+                 exp2(30.0 * log2(max(dot(2.0 * dot(to_eye, normal) * normal - to_eye, direction), 1e-5)));
+#endif
   }
 
   vec3 shade = vec3(1.0);  // (a material that reads no vertex color takes no light)

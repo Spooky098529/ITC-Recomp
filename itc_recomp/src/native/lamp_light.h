@@ -11,6 +11,7 @@
 
 #include "draws/draws.h"
 #include "gpu/backend.h"
+#include "native/headlights.h"
 #include "native/lamp_beams.h"
 #include "native/lamp_shadows.h"
 
@@ -20,7 +21,8 @@ class LampLight {
  public:
   explicit LampLight(gpu::Backend& backend) : backend_(backend) {}
   // This frame's lamps around `eye`; false with none, or without the shaders' buffer.
-  bool Build(LampBeams& lamps, const LampShadows& shadows, const float eye[3]);
+  bool Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
+             const float eye[3]);
   // The shaders for a course or a car draw with these textures; `untested`: it has no alpha test.
   // False: it's drawn as it is.
   bool Shaders(const draws::Draw& draw, bool untested, const std::vector<gpu::ImageType>& textures,

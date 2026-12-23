@@ -117,6 +117,8 @@ class Backend final : public gpu::Backend {
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
   bool DrawLampShadows(const ShadowMap* course, uint32_t course_count, const ShadowMap* cars,
                        uint32_t car_count) override;         // lamp_shadows.cpp
+  bool DrawHeadlightMaps(const Headlight* lights, const HeadlightMap* maps,
+                         uint32_t count) override;           // headlights.cpp
   bool SetLamps(const void* data, uint32_t bytes) override;  // lamp_light.cpp
   bool DrawBeams(const BeamRun& run) override;  // lamp_beams.cpp
   bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
@@ -235,6 +237,12 @@ class Backend final : public gpu::Backend {
   bool MakeLampShadowPipeline();
   // The two maps as a shader reads them (they're made here); false without them.
   bool LampShadowMaps(VkDescriptorImageInfo to[2]);
+  struct HeadlightMaps;
+  HeadlightMaps* headlight_maps_ = nullptr;
+  bool MakeHeadlightMaps();
+  VkPipeline MakeHeadlightMapPipeline(bool course);
+  // The maps as a shader reads them (they're made here); false without them.
+  bool HeadlightMapImage(VkDescriptorImageInfo& to);
   struct LampLight;
   LampLight* lamp_light_ = nullptr;
   bool MakeLampLight();
@@ -243,7 +251,7 @@ class Backend final : public gpu::Backend {
   struct Beams;
   Beams* beams_ = nullptr;
   bool MakeBeams();
-  VkPipeline MakeBeamPipeline(VkFormat format, uint32_t samples);
+  VkPipeline MakeBeamPipeline(VkFormat format, uint32_t samples, bool heads);
   struct MotionBlur;
   MotionBlur* motion_blur_ = nullptr;
   bool MakeMotionBlur();

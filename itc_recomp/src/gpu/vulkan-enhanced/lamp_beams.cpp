@@ -13,6 +13,7 @@
 #include "base/log.h"
 #include "gpu/vulkan-enhanced/backend.h"
 #include "gpu/vulkan-enhanced/types.h"
+#include "native/generated_enhanced_headlights.h"
 #include "native/generated_enhanced_lamp_beams.h"
 
 namespace gpu::vulkan_enhanced {
@@ -22,9 +23,11 @@ constexpr uint32_t kVertices = 3 * (16 + 14);  // lamp_beams.vert's cone
 // The beam's shape, by eye: a lamp hangs about 12.5 m over its road.
 constexpr float kLength = 15.0f, kEdge = 50.0f, kFull = 15.0f;  // meters, degrees from straight down
 constexpr float kStrength = 0.7f;                                // at 100%, by eye
+constexpr float kHeadStrength = 0.004f;                           // the headlights', a meter of air
 struct Numbers {  // lamp_beams.glsl's
   float to_clip[16], right[4], up[4], ahead[4], size_shift[4], shape[4], light[4];
   Backend::BeamLamp lamps[Backend::kMostBeams];
+  Backend::Headlight heads[Backend::kHeadMaps];
 };
 static_assert(sizeof(Numbers) <= 16384);  // what every GPU has
 }  // namespace
@@ -37,7 +40,9 @@ struct Backend::Beams {
   std::vector<VkDescriptorSet> sets;  // one a frame in flight
   std::vector<Buffer*> numbers;       // and what they read
   VkShaderModule vertex = VK_NULL_HANDLE, pixel[2] = {};  // for one sample, several
-  std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines;  // by the color's format, samples
+  VkShaderModule head_vertex = VK_NULL_HANDLE, head_pixel[2] = {};  // the headlights'
+  std::map<std::pair<VkFormat, uint32_t>, VkPipeline> pipelines[2];  // by the color's format,
+                                                                     // samples; the headlights'
   uint32_t frames = 0;
   bool failed = false;  // off from now on
 };
@@ -45,17 +50,18 @@ struct Backend::Beams {
 bool Backend::MakeBeams() {
   Beams& b = *beams_;
   constexpr VkShaderStageFlags kBoth = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
-  const VkDescriptorSetLayoutBinding bindings[4] = {
+  const VkDescriptorSetLayoutBinding bindings[5] = {
       {0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
       {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, kBoth, nullptr},
       {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 4;
+  set_info.bindingCount = 5;
   set_info.pBindings = bindings;
   VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};  // (texels are fetched)
   const uint32_t frames = uint32_t(std::size(frames_));
-  const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * frames},
+  const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * frames},
                                          {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   pool_info.maxSets = frames;
@@ -93,10 +99,13 @@ bool Backend::MakeBeams() {
   };
   return module(k_enhanced_lamp_beams_vert, b.vertex) &&
          module(k_enhanced_lamp_beams_frag, b.pixel[0]) &&
-         module(k_enhanced_lamp_beams_ms_frag, b.pixel[1]);
+         module(k_enhanced_lamp_beams_ms_frag, b.pixel[1]) &&
+         module(k_enhanced_headlight_beams_vert, b.head_vertex) &&
+         module(k_enhanced_headlight_beams_frag, b.head_pixel[0]) &&
+         module(k_enhanced_headlight_beams_ms_frag, b.head_pixel[1]);
 }
 
-VkPipeline Backend::MakeBeamPipeline(VkFormat format, uint32_t samples) {
+VkPipeline Backend::MakeBeamPipeline(VkFormat format, uint32_t samples, bool heads) {
   const Beams& b = *beams_;
   VkPipelineShaderStageCreateInfo stages[2] = {};
   for (VkPipelineShaderStageCreateInfo& stage : stages) {
@@ -104,9 +113,9 @@ VkPipeline Backend::MakeBeamPipeline(VkFormat format, uint32_t samples) {
     stage.pName = "main";
   }
   stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
-  stages[0].module = b.vertex;
+  stages[0].module = heads ? b.head_vertex : b.vertex;
   stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
-  stages[1].module = b.pixel[samples > 1 ? 1 : 0];
+  stages[1].module = (heads ? b.head_pixel : b.pixel)[samples > 1 ? 1 : 0];
   VkPipelineVertexInputStateCreateInfo input{
       VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO};
   VkPipelineInputAssemblyStateCreateInfo assembly{
@@ -166,17 +175,21 @@ bool Backend::DrawBeams(const BeamRun& run) {
     }
   }
   Beams& b = *beams_;
-  if (b.failed || !run.lamp_count) {
+  if (b.failed || (!run.lamp_count && !run.head_count)) {
     return false;
   }
   const ImageObject& color = Object(run.view.color);
-  auto [pipeline, added] =
-      b.pipelines.try_emplace({color.format, uint32_t(color.desc.samples)}, VK_NULL_HANDLE);
-  if (added) {
-    pipeline->second = MakeBeamPipeline(color.format, color.desc.samples);
-  }
-  if (!pipeline->second) {
-    return false;
+  VkPipeline pipelines[2];
+  for (int i = 0; i < 2; i++) {
+    auto [pipeline, added] =
+        b.pipelines[i].try_emplace({color.format, uint32_t(color.desc.samples)}, VK_NULL_HANDLE);
+    if (added) {
+      pipeline->second = MakeBeamPipeline(color.format, color.desc.samples, i == 1);
+    }
+    if (!pipeline->second) {
+      return false;
+    }
+    pipelines[i] = pipeline->second;
   }
   const OcclusionRun& view = run.view;
   Numbers& to = *static_cast<Numbers*>(static_cast<void*>(Object(b.numbers[frame_index_]).mapped));
@@ -195,13 +208,20 @@ bool Backend::DrawBeams(const BeamRun& run) {
   std::memcpy(to.shape, shape, sizeof(shape));
   const float light[4] = {kStrength * run.strength,
                           view.turning ? std::fmod(float(b.frames++ % 64) * 0.618034f, 1.0f) : 0.0f,
-                          view.turned ? 1.0f : 0.0f, 0.0f};
+                          view.turned ? 1.0f : 0.0f, kHeadStrength * run.strength};
   std::memcpy(to.light, light, sizeof(light));
   const uint32_t count = std::min(run.lamp_count, kMostBeams);
-  std::memcpy(to.lamps, run.lamps, count * sizeof(BeamLamp));
+  if (count) {
+    std::memcpy(to.lamps, run.lamps, count * sizeof(BeamLamp));
+  }
+  const uint32_t heads = std::min(run.head_count, kHeadMaps);
+  if (heads) {
+    std::memcpy(to.heads, run.heads, heads * sizeof(Headlight));
+  }
 
-  VkDescriptorImageInfo images[3];
-  if (!LampShadowMaps(images + 1) || !DrawLampShadows(nullptr, 0, nullptr, 0)) {
+  VkDescriptorImageInfo images[4];
+  if (!LampShadowMaps(images + 1) || !DrawLampShadows(nullptr, 0, nullptr, 0) ||
+      !HeadlightMapImage(images[3]) || !DrawHeadlightMaps(nullptr, nullptr, 0)) {
     return false;
   }
   Use(view.depth, Usage::kDepthSampled);
@@ -210,8 +230,8 @@ bool Backend::DrawBeams(const BeamRun& run) {
   const ImageObject& depth = Object(view.depth);
   images[0] = {b.sampler, depth.depth_view ? depth.depth_view : depth.view, depth.layout};
   const VkDescriptorBufferInfo buffer{Object(b.numbers[frame_index_]).buffer, 0, sizeof(Numbers)};
-  VkWriteDescriptorSet writes[4];
-  for (uint32_t i = 0; i < 4; i++) {
+  VkWriteDescriptorSet writes[5];
+  for (uint32_t i = 0; i < 5; i++) {
     writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
     writes[i].dstSet = set;
     writes[i].dstBinding = i;
@@ -221,7 +241,7 @@ bool Backend::DrawBeams(const BeamRun& run) {
     writes[i].pImageInfo = i == 1 ? nullptr : &images[i ? i - 1 : 0];
     writes[i].pBufferInfo = i == 1 ? &buffer : nullptr;
   }
-  vk::vkUpdateDescriptorSets(device_, 4, writes, 0, nullptr);
+  vk::vkUpdateDescriptorSets(device_, 5, writes, 0, nullptr);
   const VkCommandBuffer commands = this->commands();
   PassTarget target;
   target.image = view.color;
@@ -231,10 +251,14 @@ bool Backend::DrawBeams(const BeamRun& run) {
   SetViewport({view.jitter[0], view.jitter[1], float(view.size.width), float(view.size.height), 0.0f,
                1.0f});
   SetScissor(area);
-  vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline->second);
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, b.layout, 0, 1, &set, 0,
                               nullptr);
-  vk::vkCmdDraw(commands, kVertices, count, 0, 0);
+  for (int i = 0; i < 2; i++) {
+    if (const uint32_t drawn = i ? heads : count) {
+      vk::vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, pipelines[i]);
+      vk::vkCmdDraw(commands, i ? 3 : kVertices, drawn, 0, 0);
+    }
+  }
   EndPass();
   ForgetOwnPass();
   return true;

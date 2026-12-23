@@ -31,6 +31,7 @@ constexpr float kSky[3] = {0.16f, 0.165f, 0.17f}, kCity[3] = {0.175f, 0.165f, 0.
 
 struct Head {
   float corner[4], sky[4], city[4], more[4];
+  gpu::Backend::Headlight heads[gpu::Backend::kMostHeads];
   uint32_t squares[kSquares * kSquares][2];
   struct {
     float place[4], color[4];
@@ -39,7 +40,8 @@ struct Head {
 constexpr uint32_t kUntested = 1u << 31;  // the shaders' kWhat
 }  // namespace
 
-bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const float eye[3]) {
+bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
+                      const float eye[3]) {
   const std::vector<LampBeams::Lamp>& all = lamps.Lamps();
   constexpr float kHalf = kSquare * kSquares / 2;
   const float corner[2] = {std::floor(eye[0] / kSquare) * kSquare - kHalf,
@@ -111,6 +113,9 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const float 
       float(std::clamp(ITC_FLAG(lamp_light_brightness), 0, 400)) / 100.0f};
   std::memcpy(head.corner, settings, sizeof(settings));
   head.more[0] = shadows.Any() ? 0.0f : 1.0f;
+  head.more[1] = heads.On() ? float(heads.Lights().size()) : 0.0f;
+  head.more[2] = heads.On() ? 1.0f : 0.0f;
+  std::copy(heads.Lights().begin(), heads.Lights().end(), head.heads);
   for (uint32_t n = 0; n < count_; n++) {
     head.lamps[n].color[3] = shadows.Maps(numbers_[n]);
   }

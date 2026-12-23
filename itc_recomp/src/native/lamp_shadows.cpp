@@ -93,6 +93,34 @@ bool LampShadows::Reaches(const Piece& p, const LampBeams::Lamp& lamp) const {
          p.high[2] > at[2] - kAround && p.low[1] < at[1] && p.high[1] > at[1] - kBelow;
 }
 
+bool LampShadows::AddPiece(const Piece& piece, const Find& find,
+                           std::vector<gpu::Backend::UpscalePart>& to) {
+  gpu::Backend::UpscalePart part = find(piece.draw);
+  if (!part.vertices || !part.indices) {
+    return false;
+  }
+  part.first_index = piece.draw.first_index;
+  part.index_count = piece.draw.index_count;
+  part.base_vertex = piece.draw.base_vertex;
+  part.to_clip[0] = part.to_clip[5] = part.to_clip[10] = part.to_clip[15] = 1.0f;
+  to.push_back(part);
+  return true;
+}
+
+void LampShadows::CourseNear(const float place[3], float reach, const Find& find,
+                             std::vector<gpu::Backend::UpscalePart>& to) const {
+  for (const auto& [key, piece] : pieces_) {
+    float distance2 = 0.0f;
+    for (int i = 0; i < 3; i++) {
+      const float off = place[i] - std::clamp(place[i], piece.low[i], std::max(piece.low[i], piece.high[i]));
+      distance2 += off * off;
+    }
+    if (distance2 < reach * reach) {
+      AddPiece(piece, find, to);
+    }
+  }
+}
+
 void LampShadows::Build(LampBeams& all, const float eye[3],
                         const std::vector<gpu::Backend::UpscalePart>& cars, const Find& find) {
   using Backend = gpu::Backend;
@@ -159,14 +187,7 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
         if (!Reaches(piece, lamps[n])) {
           continue;
         }
-        Backend::UpscalePart part = find(piece.draw);
-        if (part.vertices && part.indices) {
-          part.first_index = piece.draw.first_index;
-          part.index_count = piece.draw.index_count;
-          part.base_vertex = piece.draw.base_vertex;
-          part.to_clip[0] = part.to_clip[5] = part.to_clip[10] = part.to_clip[15] = 1.0f;
-          to.push_back(part);
-        }
+        AddPiece(piece, find, to);
       }
       const float* at = lamps[n].position;
       course.push_back({{at[0], at[1], at[2]}, uint32_t(slot - slots_), to.data(), uint32_t(to.size())});

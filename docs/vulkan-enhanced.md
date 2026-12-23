@@ -118,10 +118,11 @@ and `--motion_blur_debug` (each pixel's blur alone, red across and green up and 
 It costs about 0.4 ms a frame more than the game's own at 1920x1080 on the development PC
 (attract races, uncapped, without FSR).
 
-## Street lamps
+## Street lamps and headlights
 
-Two settings, both off by default (the original's look), in the F1 panel, `itcconfig` and
-`itc.toml`: `lamp_light` ("Enhanced dynamic lighting") and `lamp_beams` ("Light cones"). The lamps' places
+Three switches, all off by default (the original's look), in the F1 panel, `itcconfig` and
+`itc.toml`: `lamp_light` ("Enhanced dynamic lighting"), `lamp_beams` ("Street lamp cones") and
+`headlight_beams` ("Headlight cones"). The lamps' places
 come from the course's light meshes (`native/lamp_beams.cpp`, `LampBeams`): 7,224 of them, 3,529 in
 tunnels. All of it is this backend's own, the ray tracing renderer's lamps apart.
 
@@ -133,7 +134,7 @@ the course's vertices is left out (`--lamp_light_baked`, percent, brings it back
 - `native/lamp_light.cpp` packs the lamps near the eye into a grid of 32 m squares: every
   one in it, up to 8,192 (some 2,400 around a tunnel; a limit of 1,024 left tunnels dark); `gpu/vulkan-enhanced/lamp_light.cpp` gives it to the shaders as set 0.
 - `glsl/enhanced/course_lamps.*` replaces the course's shaders, `car_lamps.frag` the cars'. The
-  cars' own headlights stay; the game's directional light and ambient light on them don't.
+  cars' headlights are ours too (below); the game's directional light and ambient light on them don't.
 - An even fill stands for the sky and the city (`--lamp_light_fill`, percent), or what no lamp
   reaches would be black. `--lamp_light_brightness` (percent, a slider) is the lamps', the tunnels' too.
 
@@ -164,6 +165,26 @@ shadows in the street lamps' light and cones. In the tunnels' lamps' light only 
 - What's less than 35 cm over a place throws no course shadow on it: the road's markings are
   sheets up to 25 cm over the road.
 
+### Headlights
+
+With `--lamp_light` every car's headlights light the course and the other cars from where each lamp
+is, in place of the game's one light a car from its middle (`--headlights=false`: the game's).
+
+- **Which:** the packet's (`draws::CarLight`, `car_scene_draw/car_lights.cpp`): place, aim, color,
+  falloff and cone, the standard or the full beam's as the car has it. The nearest 48 within 250 m
+  (`native/headlights.cpp`), in the lamps' buffer. `--headlight_brightness` (percent, 100) is both
+  stages', and their cones'.
+- **The beam's shape** is worked out (`head_picture` in `headlights.glsl`) after the game's picture
+  of it (`plmask00`: two bright spots for the car's one light, and a dim light on the road before
+  it): one spot a lamp, a little out to its side, as the game's are.
+- **Shadows** (`gpu/vulkan-enhanced/headlights.cpp`, with `--lamp_shadows`): the nearest 16 lamps
+  have a 1024x1024 map each, drawn every frame: the course within 45 m of the beam's middle and the
+  other cars. Not the road nor what's flat on it (`headlight_maps.frag`: the light only grazes it),
+  nor the car's own body, fences or other alpha-tested draws.
+- **Cones** (`--headlight_beams`): `headlight_beams.frag`, 16 samples a view ray through the
+  beam, blocked by the same maps, up to 40 m; brighter for an eye the light comes toward. Drawn
+  with the street lamps' (`lamp_beams.cpp`), with or without them.
+
 ## Order of work
 
 | Step | What | Checked by |
@@ -174,3 +195,4 @@ shadows in the street lamps' light and cones. In the tunnels' lamps' light only 
 | 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`; the user says it looks fine in motion |
 | 5 (built) | Per-object motion blur | tick 300: `original`, all 21 images identical to plain Vulkan's; `per_object` with 4x MSAA, with FSR at quality, and at 144 fps, the picture and `--motion_blur_debug`; a race with `--upscaler_test`, no errors. To do: seen in motion |
 | 6 (built) | Street lamps: light, cones, shadows, and their two settings | ticks 420 and 600 from the chase camera: with all of it off and no FSR, the picture identical to plain Vulkan's (before the shadows); the user says the light and the shadows look good; a tunnel (`--attract_seed=3`, tick 400): about as bright as the original, the car's soft shadow in place of the game's |
+| 7 (built) | Headlights: light, shadows, cones | tick 420 of `--attract_seed=1` from the chase camera, against the game's; the user drove with it. To do: full beam checked by me |

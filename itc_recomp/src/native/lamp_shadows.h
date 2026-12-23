@@ -30,6 +30,9 @@ class LampShadows {
   using Find = std::function<gpu::Backend::UpscalePart(const draws::Draw& draw)>;
   void Build(LampBeams& lamps, const float eye[3], const std::vector<gpu::Backend::UpscalePart>& cars,
              const Find& find);
+  // The course's pieces within `reach` of a place, for a headlight's map: added to `to`.
+  void CourseNear(const float place[3], float reach, const Find& find,
+                  std::vector<gpu::Backend::UpscalePart>& to) const;
   // None this frame: all's lit.
   void Skip() { maps_.clear(); }
   bool Any() const { return !maps_.empty(); }
@@ -49,6 +52,8 @@ class LampShadows {
     int64_t lamp = -1;
     bool drawn = false, stale = true;
   };
+  static bool AddPiece(const Piece& piece, const Find& find,
+                       std::vector<gpu::Backend::UpscalePart>& to);
   bool Reaches(const Piece& piece, const LampBeams::Lamp& lamp) const;
 
   gpu::Backend& backend_;
