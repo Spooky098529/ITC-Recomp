@@ -8,6 +8,7 @@
 #include "base/log.h"
 #include "car_models/load_slots.h"
 #include "car_models/parts.h"
+#include "guest.h"
 #include "models/part_model.h"
 #include "schema/car_models.h"
 #include "schema/material_passes.h"
@@ -26,6 +27,57 @@ namespace {
 // The roof is the garage's all along: the cockpit's is black in front. Meters above the floor.
 constexpr float kRoof = 0.95f;
 constexpr uint32_t kCabinPart = 2, kGarageFiles = 226, kFirstGarageFile = 891, kInteriorFile = 219;
+
+// How bright a car's cockpit cabin is against its garage's, whose texture is painted lighter: by its
+// block and the interior color chosen (tools/measure_garage_cabins.py prints them).
+constexpr int kCars = 45, kColors = 6;
+constexpr float kBrightness[kCars][kColors] = {
+    {0.30f, 0.35f, 0.45f, 0.47f, 0.26f, 0.27f},
+    {0.37f, 0.36f, 0.38f, 0.39f, 0.37f, 0.37f},
+    {0.57f, 0.58f, 0.58f, 0.57f, 0.58f, 0.58f},
+    {0.31f, 0.31f, 0.32f, 0.31f, 0.31f, 0.32f},
+    {0.34f, 0.34f, 0.34f, 0.35f, 0.33f, 0.34f},
+    {0.35f, 0.35f, 0.38f, 0.34f, 0.35f, 0.34f},
+    {0.24f, 0.24f, 0.24f, 0.24f, 0.24f, 0.24f},
+    {0.98f, 0.98f, 0.98f, 0.98f, 0.98f, 0.98f},
+    {0.79f, 0.82f, 0.81f, 0.80f, 0.79f, 0.81f},
+    {0.48f, 0.48f, 0.48f, 0.48f, 0.48f, 0.48f},
+    {0.81f, 0.80f, 0.80f, 0.80f, 0.80f, 0.80f},
+    {0.33f, 0.32f, 0.32f, 0.32f, 0.31f, 0.33f},
+    {0.39f, 0.28f, 0.28f, 0.28f, 0.28f, 0.28f},
+    {0.72f, 0.72f, 0.73f, 0.72f, 0.73f, 0.73f},
+    {0.49f, 0.49f, 0.49f, 0.49f, 0.50f, 0.50f},
+    {0.40f, 0.39f, 0.39f, 0.39f, 0.39f, 0.39f},
+    {0.93f, 0.68f, 0.70f, 0.69f, 0.71f, 0.70f},
+    {1.00f, 1.00f, 0.99f, 1.00f, 1.00f, 1.00f},
+    {0.51f, 0.51f, 0.51f, 0.51f, 0.51f, 0.51f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {0.34f, 0.46f, 0.46f, 0.46f, 0.46f, 0.46f},
+    {0.54f, 0.54f, 0.54f, 0.54f, 0.54f, 0.54f},
+    {0.34f, 0.46f, 0.46f, 0.46f, 0.46f, 0.46f},
+    {0.54f, 0.54f, 0.54f, 0.54f, 0.54f, 0.54f},
+    {0.96f, 0.96f, 0.96f, 0.96f, 0.96f, 0.96f},
+    {0.51f, 0.51f, 0.51f, 0.51f, 0.51f, 0.51f},
+    {0.25f, 0.25f, 0.25f, 0.25f, 0.25f, 0.25f},
+    {0.30f, 0.30f, 0.30f, 0.30f, 0.30f, 0.30f},
+    {0.30f, 0.30f, 0.30f, 0.30f, 0.30f, 0.30f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {0.72f, 0.72f, 0.72f, 0.72f, 0.72f, 0.72f},
+    {0.35f, 0.35f, 0.35f, 0.35f, 0.35f, 0.35f},
+    {0.26f, 0.26f, 0.26f, 0.26f, 0.26f, 0.26f},
+    {0.10f, 0.10f, 0.10f, 0.10f, 0.10f, 0.10f},
+    {0.31f, 0.31f, 0.31f, 0.31f, 0.31f, 0.31f},
+    {0.79f, 0.79f, 0.79f, 0.79f, 0.79f, 0.79f},
+    {0.34f, 0.34f, 0.34f, 0.34f, 0.34f, 0.34f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {0.10f, 0.10f, 0.10f, 0.10f, 0.10f, 0.10f},
+    {0.34f, 0.34f, 0.34f, 0.34f, 0.34f, 0.34f},
+    {0.34f, 0.34f, 0.34f, 0.34f, 0.34f, 0.34f},
+    {1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f},
+    {0.46f, 0.46f, 0.46f, 0.46f, 0.46f, 0.46f},
+};
 
 // A cockpit's: an Interior of our own, of which only the cabin's slot and model are used, so the game's
 // callback for an interior's parts (Interior::OnPartLoaded) sets the model up.
@@ -85,6 +137,19 @@ void FinishGarageCabin(uint32_t cockpit, uint32_t points, uint32_t front, uint32
   const uint32_t model = it->second.model();
   schema::Model(model).set_texture_provider(provider);
   schema::PartModel(model).set_category3_texture(texture);
+  const schema::Cockpit c(cockpit);
+  const uint32_t car = c.car_model<schema::CarModel>().block(), color = c.texture_number();
+  const float brightness = car < kCars ? kBrightness[car][color < kColors ? color : 0] : 1.0f;
+  const schema::MaterialBlock materials =
+      schema::ModelShape(schema::Model(model).shapes().address).materials();
+  for (uint32_t j = 0; j < materials.record_count(); j++) {
+    const schema::MaterialRecord material(materials.records_address() + 512 * j);
+    for (const uint32_t at : {material.color_r_address(), material.color_g_address(),
+                              material.color_b_address()}) {
+      guest::StoreFloat(at, guest::LoadFloat(at) * brightness);
+    }
+  }
+  ITC_LOG_INFO("vr: the garage's cabin for car {}, color {}: {} as bright", car, color, brightness);
   it->second.points = points;
   g_cut[front] = false;
   g_cut[model] = true;

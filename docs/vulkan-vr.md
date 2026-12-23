@@ -74,8 +74,12 @@ stick is without one.
   (`InteriorPoints::DrawRace`). The garage's textures (891 + 226 x block) go in the cockpit's second
   XPR2 slot, which the game leaves empty. The dials, wheel, seats and roll cage stay the cockpit's: the
   garage's dials are unlit and its needles stay at rest.
-  Open: the garage's textures are shaded for the garage, so on some cars (block 1) its roof is far too
-  bright in a race, with a step on the windshield's pillars where the cockpit's starts.
+  Most cars' cockpit cabin ends 35 to 100 centimeters behind the car's middle, with nothing behind the
+  seats; the garage's goes on to the rear window. The garage's texture (`_inte_off`) is painted lighter
+  than the cockpit's (`_inte_on`), 1 to 10 times by the car, with the same materials and light, so its
+  materials' color is scaled by `kBrightness`, by car and interior color.
+  `itc_recomp/tools/measure_garage_cabins.py` works the table out from the asset cache. Looked at on
+  blocks 1 and 7 only; a faint step is left on block 1's windshield pillars.
 - **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
   looking back past the camera), read by the view's axes, which has little of what a hood shows its
   driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map
