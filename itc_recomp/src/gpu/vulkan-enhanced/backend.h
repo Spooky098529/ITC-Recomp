@@ -111,6 +111,7 @@ class Backend final : public gpu::Backend {
   std::string DescribeMemoryBudget() override;
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
+  bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -215,6 +216,10 @@ class Backend final : public gpu::Backend {
   bool MakeMotionPasses();
   bool SizeUpscaler(Extent2D render, Extent2D output);
   void DrawMotion(const UpscaleRun& run);
+  struct Occlusion;
+  Occlusion* occlusion_ = nullptr;
+  bool MakeOcclusion();
+  bool SizeOcclusion(Extent2D size);
   // After a pass of our own: what the draws before it had bound is gone.
   void ForgetOwnPass();
   // --native_renderer_validation: the layer's messages into our log
@@ -232,9 +237,11 @@ class Backend final : public gpu::Backend {
   VkPipeline MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule pixel,
                                   VkPipelineLayout layout, bool blend_constants);
   // A pipeline drawing the resolve's viewport-covering triangle with
-  // `pixel` into one color target, no blending.
+  // `pixel` into one color target: no blending, or (`multiply`) its red, green and blue
+  // multiplied by the shader's.
   VkPipeline MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
-                                    VkFormat format, VkSampleCountFlagBits samples);
+                                    VkFormat format, VkSampleCountFlagBits samples,
+                                    bool multiply = false);
   // One of this frame's sets for the resolve and movie passes.
   VkDescriptorSet PassSet(VkDescriptorSetLayout layout);
   // The frame's upload commands, begun if they aren't.

@@ -157,6 +157,8 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   choice("upscaler", "off");
   choice("upscaler_quality", "quality");
   if (!g_device.rays) {
+    check("ao", false);
+    for (const auto& spec : launcher::kOcclusionSliders) slider(spec);
     return;
   }
   check("rt_denoise", true);
@@ -213,9 +215,10 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 220.0f * scale},
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 330.0f * scale},
                            ImGuiCond_FirstUseEver);
-  if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Upscaling", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
+  if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
+                   ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
     ImGui::Text("%.0f fps    GPU %.1f ms a frame", g_counts.shown_fps, g_counts.shown_gpu_ms);
     if (g_compiling) {
       ImGui::Text("Compiling shaders: %u left", g_compiling);
@@ -235,6 +238,11 @@ void Window(float scale) {
     if (ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
+    }
+    if (!g_device.rays &&
+        ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {
+      Check("ao", "Soft shadows in corners and under cars");
+      for (const auto& spec : launcher::kOcclusionSliders) Slider(spec);
     }
     if (g_device.rays &&
         ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -256,6 +264,9 @@ void Window(float scale) {
         Check("rt_signs", "Signs' light");
       }
       Check("upscaler_debug", "Show motion (with an upscaler)");
+      if (!g_device.rays) {
+        Check("ao_debug", "Show ambient occlusion alone");
+      }
     }
     ImGui::PopItemWidth();
   }

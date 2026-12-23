@@ -83,6 +83,13 @@ class SceneDraws {
     }
     return packet_->lists[list].ops;
   }
+  // `list`'s draws (none for a pass list).
+  std::span<const draws::Draw> Draws(uint32_t list) const {
+    if (!packet_ || list >= packet_->lists.size()) {
+      return {};
+    }
+    return packet_->lists[list].draws;
+  }
   // Whether `list` draws in this pass (its target), before Passes opens it.
   bool Wants(uint32_t list, const PassInfo& pass) const;
   // Before the pass is begun (Wants true): the list's draws' textures

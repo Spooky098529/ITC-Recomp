@@ -1123,6 +1123,7 @@ if(ITC_RAY_TRACING)
     # (docs/vulkan-enhanced.md).
     list(APPEND ITC_SOURCES src/gpu/vulkan-enhanced/backend.cpp
         src/gpu/vulkan-enhanced/functions.cpp src/gpu/vulkan-enhanced/upscale.cpp
+        src/gpu/vulkan-enhanced/occlusion.cpp
         src/native/upscale_scene.cpp)
     # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
     # the few files of AMD's SDK it is, unchanged. The SDK's own build is for

@@ -40,6 +40,10 @@ class UpscaleScene : public MainView {
   void StopUpscaling() override { jitter_[0] = jitter_[1] = 0.0f, upscale_ = false; }
   bool Upscaling() const override { return ready_; }
   void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
+  // Before the packet: the camera wanted without an upscaler too, for ambient occlusion.
+  void WantCamera(bool wanted) { want_camera_ = wanted; }
+  // This frame's camera and shift; false without one.
+  bool DescribeOcclusion(gpu::Backend::OcclusionRun& run) const;
 
  private:
   // One of a car's parts: `key` its mesh (or its indices', where its vertices are made each frame).
@@ -67,6 +71,8 @@ class UpscaleScene : public MainView {
   double garage_projection_[16] = {};
   bool upscale_ = false;  // Jitter() asked for
   bool ready_ = false;    // this frame has its numbers
+  bool want_camera_ = false, has_camera_ = false;
+  double back_[16] = {};  // this frame's clip space to the world
   float jitter_[2] = {};
   gpu::Extent2D size_{};
   uint64_t frame_ = 0, last_frame_ = 0;  // the last with a camera

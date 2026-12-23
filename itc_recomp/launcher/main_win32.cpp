@@ -589,6 +589,10 @@ class Window {
     });
   }
 
+  static bool Among(const std::vector<HWND>& controls, HWND one) {
+    return std::find(controls.begin(), controls.end(), one) != controls.end();
+  }
+
   void RayTracingPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
@@ -621,6 +625,23 @@ class Window {
       upscaling_only_.push_back(child);
     }
     y += kRow + 20;
+    // (Where the rays' group is, which isn't shown with it.)
+    int row = y + 22;
+    const size_t resets = resets_.size();
+    Group(page, L"Ambient occlusion", x, y, width,
+          int(1 + std::size(kOcclusionSliders)) * kRow + 28);
+    Check(page, "ao", "Soft shadows in corners and under cars", false, x + 206, row);
+    for (const SliderSpec& spec : kOcclusionSliders) {
+      row += kRow;
+      AddSlider(page, spec, x, row);
+    }
+    resets_.resize(resets);  // (the button is the ray tracing's)
+    occlusion_only_.clear();
+    for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      if (!Among(upscaling_only_, child)) {
+        occlusion_only_.push_back(child);
+      }
+    }
     Group(page, L"Rays (more: smoother, and slower)", x, y, width,
           int(1 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
     y += 22;
@@ -665,7 +686,8 @@ class Window {
     bool hidden = false;
   };
 
-  // The ray tracing renderer's tab only with it (its upscaling alone with the enhanced one), and
+  // The ray tracing renderer's tab only with it (the upscaling and ambient
+  // occlusion with the enhanced one), and
   // what it replaces only without. (What's hidden keeps its value.)
   void ShowForRenderer() {
     const bool on = Picked(renderer_, kRendererChoices, kRayTracingRenderer);
@@ -680,14 +702,13 @@ class Window {
     if (on || enhanced) {
       TCITEMW item = {};
       item.mask = TCIF_TEXT;
-      item.pszText = const_cast<wchar_t*>(enhanced ? L"Upscaling" : L"Ray tracing");
+      item.pszText = const_cast<wchar_t*>(enhanced ? L"Enhancements" : L"Ray tracing");
       SendMessageW(tab_, TCM_SETITEMW, 1, reinterpret_cast<LPARAM>(&item));
       HWND page = pages_[4];
       ScrollTo(page, 0);
       for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-        const bool upscaling = std::find(upscaling_only_.begin(), upscaling_only_.end(), child) !=
-                               upscaling_only_.end();
-        ShowWindow(child, on || upscaling ? SW_SHOW : SW_HIDE);
+        const bool shown = Among(upscaling_only_, child) || on != Among(occlusion_only_, child);
+        ShowWindow(child, shown ? SW_SHOW : SW_HIDE);
       }
       SetUpScroll(page);
     }
@@ -1053,6 +1074,7 @@ class Window {
   static constexpr int kPages = 5;  // the last: ray tracing's
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
   std::vector<HWND> upscaling_only_;  // the ray tracing page's that the enhanced renderer has too
+  std::vector<HWND> occlusion_only_;  // and those that only it has
   std::vector<Row> rows_;
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;

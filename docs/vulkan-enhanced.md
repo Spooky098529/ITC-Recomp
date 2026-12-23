@@ -5,15 +5,15 @@ settings are over the game (F1) and in `itcconfig`. The user says races look goo
 native, with the panel used in play). Not looked at: the parking areas, the garage, and
 `itcconfig`'s Upscaling tab.
 
-The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 on
-top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray
+The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 and ambient
+occlusion on top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray
 tracing GPU.
 
 ## The backend
 
 | | |
 |---|---|
-| Folder | `itc_recomp/src/gpu/vulkan-enhanced/`, copied from `src/gpu/vulkan-rt/` with the rays, denoiser, and background compiles taken out; its settings panel (`gpu/vulkan-rt/panel.cpp`) is shared, showing the upscaling alone |
+| Folder | `itc_recomp/src/gpu/vulkan-enhanced/`, copied from `src/gpu/vulkan-rt/` with the rays, denoiser, and background compiles taken out; its settings panel (`gpu/vulkan-rt/panel.cpp`) is shared, showing the upscaling and the ambient occlusion |
 | Namespace | `gpu::vulkan_enhanced`, its `vk::` function table inside it |
 | Chosen in | `src/native/renderer.cpp` |
 | Built in | the builds the ray tracing renderer is in (`ITC_RAY_TRACING`) |
@@ -52,6 +52,36 @@ and outlines. The rays give the glass and rims the background's motion; here the
 game's own overexposes them (57% of the yellow sign's pixels clipped, 3% with ray tracing),
 which eats thin letters. Others were about 10% softer too, unexplained; it isn't the motion.
 
+## Ambient occlusion
+
+`--ao` (off by default): soft shadows in corners, at the foot of walls and under cars, from the
+view's depth. `--ao_strength` (percent), `--ao_radius` (how far apart things darken each other,
+in centimeters) and `--ao_debug` (it alone, white where nothing is darkened).
+
+- **When**: before the 3D view's first draw that's blended and tested against the depth
+  (`Passes::State::DrawOcclusion`), once a frame. In races, parking areas and the garage every
+  solid draw comes before it, and light trails, smoke, lamps' glows and glass after, so those
+  aren't darkened.
+- **The passes** (`gpu/vulkan-enhanced/occlusion.cpp`, `glsl/enhanced/occlusion*`), at the 3D
+  view's size, FSR on or off:
+  1. `occlusion_depth.comp`: the depth as meters from the eye (with MSAA, the first sample's).
+  2. `occlusion.comp`: "visibility bitmasks" (Therrien, Levesque and Gilet, 2023), GTAO with the
+     covered part of each slice kept as 32 bits: 2 slices of 12 samples, turned by a 4x4
+     pattern, and each frame too with FSR, which takes the frames' mean.
+  3. `occlusion_blur.comp`: the pattern's mean over the same surface.
+  4. `occlusion.frag`: the color multiplied by it, every sample alike.
+- **The camera** is `UpscaleScene`'s, found without an upscaler too. Places are worked out from
+  the eye, in doubles on the CPU: world places in floats are too coarse for a normal.
+- **Direct light isn't darkened.** The game paints its lights into the same color, so a bright or
+  strongly colored pixel is left as it is (`occlusion_blur.comp`): without that the neon under
+  the cars was much duller.
+- **Meshes**: a place with something nearer to both sides of it within 3 pixels, in two
+  directions or more, isn't darkened. Fences otherwise made a dark dot of each hole.
+- It fades out from 60 to 120 m.
+
+It costs about 0.7 ms of GPU time at 1920x1080 on the development PC (0.8 to 0.9 ms a frame
+without it).
+
 ## Order of work
 
 | Step | What | Checked by |
@@ -59,3 +89,4 @@ which eats thin letters. Others were about 10% softer too, unexplained; it isn't
 | 1 (done) | The copy | tick 300 of an attract race (`--delta_time=false --msaa=4x`): all 20 dumped images identical to plain Vulkan's, two runs of each |
 | 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn); the user says it looks good in motion |
 | 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
+| 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`. To do: the user in motion |

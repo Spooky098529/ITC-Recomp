@@ -82,7 +82,7 @@ See `docs/renderer.md` for how the resolution and black bars are drawn.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `renderer` | `"vulkan"` | `"vulkan"`, `"vulkan-enhanced"` (the game's own graphics with upscaling, [vulkan-enhanced.md](vulkan-enhanced.md)), `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs; [d3d9-backend.md](d3d9-backend.md)). On Linux `"vulkan"` or `"vulkan-rt"` (Vulkan with ray tracing, experimental, Linux only so far; [ray-tracing.md](ray-tracing.md)). `docs/d3d11-backend.md` |
+| `renderer` | `"vulkan"` | `"vulkan"`, `"vulkan-enhanced"` (the game's own graphics with upscaling and ambient occlusion, [vulkan-enhanced.md](vulkan-enhanced.md)), `"d3d11"` (Windows only, for drivers where Vulkan works badly; never chosen automatically), or `"d3d9"` (Windows only, `d3d9-experimental` branch: an experiment for shader model 3 GPUs; [d3d9-backend.md](d3d9-backend.md)). On Linux `"vulkan"` or `"vulkan-rt"` (Vulkan with ray tracing, experimental, Linux only so far; [ray-tracing.md](ray-tracing.md)). `docs/d3d11-backend.md` |
 | `rt_*` | in `itc.toml` | The ray tracing renderer's rays a pixel, reach and each light's strength in percent, listed in `itc.toml` ([ray-tracing.md](ray-tracing.md)) |
 | `d3d11_submit_thread` | true | D3D11 only (the launcher's "D3D11 Threaded Rendering", greyed out on Vulkan): the Direct3D calls made on a submit thread of their own, recorded by the render thread. Frees about a quarter of the render thread on old 4-core CPUs; on 2 cores it's a third busy thread, so false may be faster (`docs/less-threads.md`, item 6). [d3d11-backend.md](d3d11-backend.md) |
 | `motion_blur` | true | The game's blur at speed. false: a sharp picture; the blur's full-screen quad and its velocity pass's scene draws are skipped ([renderer.md](renderer.md)). The glow around lights is set by `light_bloom` |
@@ -183,6 +183,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
   until it's moved.
+  With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
+  `ao_strength`, `ao_radius`; `kOcclusionSliders`), and none of the `rt_` settings.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and

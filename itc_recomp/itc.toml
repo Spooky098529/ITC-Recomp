@@ -52,7 +52,7 @@ capture_mouse = false
 # "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
 # GPUs with ray tracing only; its settings are the rt_ ones below).
 # "vulkan-enhanced" (Windows and Linux): the game's own graphics as "vulkan" draws them, with
-# upscaling (upscaler, below). Any GPU that runs "vulkan".
+# upscaling and ambient occlusion (upscaler and ao, below). Any GPU that runs "vulkan".
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.
@@ -212,6 +212,13 @@ rt_reflect_scenery = false
 #                     "performance" (50%) or "ultra_performance" (33%)
 upscaler = "off"
 upscaler_quality = "quality"
+# Ambient occlusion (renderer = "vulkan-enhanced" only): soft shadows in corners, at the foot of
+# walls and under cars, which the original doesn't have.
+#   ao_strength  how dark, in percent (0 to 200)
+#   ao_radius    how far apart things darken each other, in centimeters (25 to 400)
+ao = false
+ao_strength = 100
+ao_radius = 100
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false
@@ -309,4 +316,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
-rt_panel = "F1"  # the ray tracing and upscaling settings over the game ("vulkan-rt" and "vulkan-enhanced" only)
+rt_panel = "F1"  # the ray tracing, upscaling and ambient occlusion settings over the game ("vulkan-rt" and "vulkan-enhanced" only)

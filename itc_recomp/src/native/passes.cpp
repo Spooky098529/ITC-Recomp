@@ -59,6 +59,13 @@ ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
 ITC_FLAG_BOOL(upscaler_debug, false, "ITC",
               "With --upscaler: show how far each pixel moved since the last frame, red across and "
               "green up and down");
+ITC_FLAG_BOOL(ao, false, "ITC",
+              "With --renderer=vulkan-enhanced: ambient occlusion, soft shadows in corners and under "
+              "cars");
+ITC_FLAG_INT32(ao_strength, 100, "ITC", "With --ao: how dark it is, in percent (0 to 200)");
+ITC_FLAG_INT32(ao_radius, 100, "ITC",
+               "With --ao: how far apart things darken each other, in centimeters (25 to 400)");
+ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where nothing is darkened");
 ITC_FLAG_BOOL(upscaler_test, false, "ITC",
               "Another --upscaler and --upscaler_quality every 3 seconds, to test changing them in play");
 #endif
@@ -535,6 +542,12 @@ struct Passes::State {
   // Begins a pass drawing into the targets (either may be null), if it
   // isn't the one begun.
   void BeginRendering(Target* color, Target* depth);
+#if !defined(ITC_NO_RAY_TRACING)
+  // Before the 3D view's first see-through draw, `list`'s: ambient occlusion (--ao) over the
+  // solid ones, once a frame.
+  void DrawOcclusion(uint32_t list, Target* color, Target* depth);
+  uint64_t occlusion_frame = 0;  // frame_number + 1 of the last with it
+#endif
   bool CreateDummyTextures();
 };
 
@@ -584,6 +597,38 @@ void Passes::State::EndRendering() {
     rendering = false;
   }
 }
+
+#if !defined(ITC_NO_RAY_TRACING)
+void Passes::State::DrawOcclusion(uint32_t list, Target* color, Target* depth) {
+  const UpscaleScene* view = scene->upscale_scene();
+  if (!ITC_FLAG(ao) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
+      !view->IsMainView(color->object)) {
+    return;
+  }
+  // (All solid draws come first, in races, the parking areas and the garage alike. What's drawn
+  // without the depth is the backdrop.)
+  const std::span<const draws::Draw> draws = scene->Draws(list);
+  if (draws.empty() || !draws.front().state.blend || !draws.front().state.z_enable) {
+    return;
+  }
+  occlusion_frame = frame_number + 1;
+  gpu::Backend::OcclusionRun run;
+  if (!view->DescribeOcclusion(run)) {
+    return;
+  }
+  EndRendering();
+  RestoreContents(*color);
+  RestoreContents(*depth);
+  run.color = color->image;
+  run.depth = depth->image;
+  run.size = {std::min(color->extent.width, depth->extent.width),
+              std::min(color->extent.height, depth->extent.height)};
+  run.reach = float(std::clamp(ITC_FLAG(ao_radius), 25, 400)) / 100.0f;
+  run.strength = float(std::clamp(ITC_FLAG(ao_strength), 0, 200)) / 100.0f;
+  run.show = ITC_FLAG(ao_debug);
+  backend->DrawOcclusion(run);
+}
+#endif
 
 void Passes::State::BeginRendering(Target* color, Target* depth) {
   if (rendering && bound_color == color && bound_depth == depth) {
@@ -1910,6 +1955,11 @@ bool Passes::State::EnsureShownImage() {
 }
 
 void Passes::BeginScenePacket(const draws::Packet* packet) {
+#if !defined(ITC_NO_RAY_TRACING)
+  if (UpscaleScene* view = state_->scene->upscale_scene()) {
+    view->WantCamera(ITC_FLAG(ao));
+  }
+#endif
   state_->scene->BeginPacket(packet);
 }
 
@@ -1941,6 +1991,11 @@ void Passes::DrawSceneList(uint32_t list) {
   if (rt_scene) {
     pass.main_view = color && rt_scene->IsMainView(color->object);
   }
+  // (The parking areas' and the garage's views too, whose targets aren't like the races'.)
+  const UpscaleScene* upscale_scene = s.scene->upscale_scene();
+  if (upscale_scene && color && upscale_scene->IsMainView(color->object)) {
+    pass.main_view = true;
+  }
 #endif
   if (!s.scene->Wants(list, pass)) {
     return;
@@ -1969,6 +2024,9 @@ void Passes::DrawSceneList(uint32_t list) {
   if (!vi.extent[0] || !vi.extent[1]) {
     return;
   }
+#if !defined(ITC_NO_RAY_TRACING)
+  s.DrawOcclusion(list, color, depth);
+#endif
   // Its textures had and their sets made first, outside the pass (as the
   // replay's draws make theirs before BeginRendering).
   s.scene->PrepareList(list);

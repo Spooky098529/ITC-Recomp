@@ -299,17 +299,22 @@ void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
 
 void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   frame_++;
-  ready_ = false;
+  ready_ = has_camera_ = false;
   std::swap(parts_, last_parts_);
   parts_.clear();
   moved_.clear();
-  if (!upscale_ || !upscaled_) {
+  if ((!upscale_ && !want_camera_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
   Camera camera;
   Matrix back;
-  if (!FindCamera(packet, camera) || !size_.width || !Invert(camera.view_projection, back)) {
+  if (!FindCamera(packet, camera) || !Invert(camera.view_projection, back)) {
+    return;
+  }
+  std::copy_n(back, 16, back_);
+  has_camera_ = true;
+  if (!upscale_ || !size_.width) {
     return;
   }
   SetCamera(camera, back);
@@ -320,6 +325,29 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   last_ = camera;
   last_frame_ = frame_;
   ready_ = true;
+}
+
+bool UpscaleScene::DescribeOcclusion(gpu::Backend::OcclusionRun& run) const {
+  if (!has_camera_ || back_[11] == 0.0) {
+    return false;
+  }
+  // The eye is where every pixel's line meets, and each line's direction what's left of its end
+  // without it. (Worked out in doubles: the places are then small numbers, from the eye.)
+  for (int i = 0; i < 3; i++) {
+    const double eye = back_[8 + i] / back_[11];
+    run.right[i] = float(back_[i] - eye * back_[3]);
+    run.up[i] = float(back_[4 + i] - eye * back_[7]);
+    run.ahead[i] = float(back_[12 + i] - eye * back_[15]);
+  }
+  run.right[3] = float(back_[11]);
+  run.up[3] = float(back_[15]);
+  run.turned = back_[11] > 0.0;  // (1 / distance grows with the depth)
+  if (ready_) {
+    run.jitter[0] = jitter_[0];
+    run.jitter[1] = jitter_[1];
+    run.turning = true;
+  }
+  return true;
 }
 
 void UpscaleScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {

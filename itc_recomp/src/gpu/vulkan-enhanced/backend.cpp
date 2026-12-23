@@ -2352,7 +2352,8 @@ VkDescriptorSet Backend::PassSet(VkDescriptorSetLayout layout) {
 }
 
 VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
-                                           VkFormat format, VkSampleCountFlagBits samples) {
+                                           VkFormat format, VkSampleCountFlagBits samples,
+                                           bool multiply) {
   VkPipelineShaderStageCreateInfo stages[2] = {};
   for (VkPipelineShaderStageCreateInfo& stage : stages) {
     stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -2380,6 +2381,13 @@ VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayou
   multisample_state.rasterizationSamples = samples;
   VkPipelineColorBlendAttachmentState attachment{};
   attachment.colorWriteMask = 0xF;
+  if (multiply) {
+    attachment.blendEnable = VK_TRUE;
+    attachment.srcColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+    attachment.dstColorBlendFactor = VK_BLEND_FACTOR_SRC_COLOR;
+    attachment.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    attachment.colorWriteMask = 0x7;
+  }
   VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
   blend.attachmentCount = 1;
   blend.pAttachments = &attachment;

@@ -161,16 +161,18 @@ class Window : public QWidget {
     tabs->addTab(GameOptionsTab(), "Game options");
 
 #if !defined(ITC_NO_RAY_TRACING)
-    // The ray tracing renderer's tab only with it (its upscaling alone with the enhanced one), and
+    // The ray tracing renderer's tab only with it (the upscaling and
+    // ambient occlusion with the enhanced one), and
     // what it replaces only without.
     const auto show_renderers = [this, tabs, ray_tracing] {
       const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
       const bool enhanced = renderer_->currentData().toString() == kEnhancedRenderer;
       tabs->setTabVisible(ray_tracing, on || enhanced);
-      tabs->setTabText(ray_tracing, enhanced ? "Upscaling" : "Ray tracing");
+      tabs->setTabText(ray_tracing, enhanced ? "Enhancements" : "Ray tracing");
       for (QWidget* widget : rays_only_) {
         widget->setVisible(!enhanced);
       }
+      occlusion_->setVisible(enhanced);
       for (QWidget* widget : replaced_by_rays_) {
         widget->setVisible(!on);
       }
@@ -299,6 +301,15 @@ class Window : public QWidget {
       upscaler_quality_->setCurrentIndex(upscaler_quality_->findData("quality"));
     });
     layout->addWidget(upscaling);
+    occlusion_ = new QGroupBox("Ambient occlusion");
+    form = new QFormLayout(occlusion_);
+    const size_t resets = slider_resets_.size();
+    form->addRow("", Check("ao", "Soft shadows in corners and under cars", false));
+    for (const SliderSpec& spec : kOcclusionSliders) {
+      AddSlider(form, spec);
+    }
+    slider_resets_.resize(resets);  // (the button is the ray tracing's)
+    layout->addWidget(occlusion_);
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
     form = new QFormLayout(rays);
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
@@ -617,6 +628,7 @@ class Window : public QWidget {
   QWidget* msaa_label_ = nullptr;
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<QWidget*> rays_only_;  // of the ray tracing tab
+  QGroupBox* occlusion_ = nullptr;   // there with the enhanced renderer only
   std::vector<std::function<void()>> slider_resets_;
 };
 

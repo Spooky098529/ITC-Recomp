@@ -1,0 +1,58 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// occlusion.comp's 4x4 turns made one, over the same surface alone, then its strength; none far
+// away, where the game's fog is, and none where a light shines: that isn't what comes from all
+// around. With MULTISAMPLED, the color's first sample. Compiled by hand into native/generated_enhanced_occlusion.h.
+
+#include "occlusion.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(set = 0, binding = 0) uniform sampler2D distances;
+layout(set = 0, binding = 1) uniform sampler2D open_in;
+#ifdef MULTISAMPLED
+layout(set = 0, binding = 3) uniform sampler2DMS view_color;
+#else
+layout(set = 0, binding = 3) uniform sampler2D view_color;
+#endif
+layout(set = 0, binding = 2, r8) uniform writeonly image2D open_out;
+
+float NearnessAt(ivec2 pixel) {
+  float d = texelFetch(distances, clamp(pixel, ivec2(0), ivec2(size_shift.xy) - 1), 0).r;
+  return d > 0.0 ? 1.0 / d : 0.0;
+}
+
+float Smaller(float a, float b) { return abs(a) < abs(b) ? a : b; }
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(pixel, ivec2(size_shift.xy)))) return;
+  float here = NearnessAt(pixel);
+  if (here <= 0.0) {
+    imageStore(open_out, pixel, vec4(1.0));
+    return;
+  }
+  // (1 / distance is a straight line over a flat surface, however it's turned.)
+  vec2 slope = vec2(Smaller(here - NearnessAt(pixel - ivec2(1, 0)), NearnessAt(pixel + ivec2(1, 0)) - here),
+                    Smaller(here - NearnessAt(pixel - ivec2(0, 1)), NearnessAt(pixel + ivec2(0, 1)) - here));
+  float sum = 0.0, all = 0.0;
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      ivec2 at = pixel + ivec2(x, y);
+      if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(size_shift.xy)))) continue;
+      // The outer ones by half: each of the 16 turns counts the same.
+      float weight = (abs(x) == 2 ? 0.5 : 1.0) * (abs(y) == 2 ? 0.5 : 1.0);
+      float miss = abs(NearnessAt(at) - here - dot(slope, vec2(x, y))) / here;
+      weight *= max(1.0 - miss * 50.0, 0.0);
+      sum += weight * texelFetch(open_in, at, 0).r;
+      all += weight;
+    }
+  }
+  float open = pow(clamp(sum / max(all, 1e-4), 0.0, 1.0), strength);
+  open = mix(open, 1.0, smoothstep(60.0, 120.0, 1.0 / here));
+  // (The road under the street lamps is about 0.4 here, white paint on it too; neon's light on it
+  // 0.6 and strongly colored.)
+  vec3 color = texelFetch(view_color, pixel, 0).rgb;
+  float most = max(color.r, max(color.g, color.b)), least = min(color.r, min(color.g, color.b));
+  open = mix(open, 1.0, smoothstep(0.35, 0.8, most + 0.5 * (most - least)));
+  imageStore(open_out, pixel, vec4(open));
+}

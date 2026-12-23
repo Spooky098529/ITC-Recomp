@@ -192,6 +192,26 @@ class Backend {
     (void)run;
     return nullptr;
   }
+  // Ambient occlusion (docs/vulkan-enhanced.md): outside a pass, the view's color darkened by how
+  // closed in each place is, from its depth. False if it couldn't be.
+  struct OcclusionRun {
+    Image* color = nullptr;  // the view's and its depth, of the same samples
+    Image* depth = nullptr;
+    Extent2D size{};
+    // A place from the eye: (x * right + y * up + ahead) * its distance ahead, x and y the clip
+    // space's, the distance 1 / (the depth * right[3] + up[3]).
+    float right[4] = {}, up[4] = {}, ahead[3] = {};
+    bool turned = false;     // far is 0 in the depth and near 1
+    float jitter[2] = {};    // as UpscaleRun's
+    bool turning = false;    // other places looked at each frame (an upscaler takes their mean)
+    float reach = 1.0f;      // meters
+    float strength = 1.0f;
+    bool show = false;       // it alone
+  };
+  virtual bool DrawOcclusion(const OcclusionRun& run) {
+    (void)run;
+    return false;
+  }
   // Whether this frame's scene can be traced (SetTraceInstances made it).
   virtual bool RaysReady() const { return false; }
   // After BindPipeline of one whose pixel shader traces_rays: its push

@@ -28,7 +28,7 @@ anything, and keep it up to date as you learn things.
 | `docs/d3d11-backend.md` | The Direct3D 11 backend (Windows 7, Fermi, feature levels) |
 | `docs/d3d9-backend.md` | The experimental Direct3D 9 backend (`--renderer=d3d9`, SM3 GPUs): how it copes without arrays and constant buffers, the position fix, testing under Wine, device reset, MSAA |
 | `docs/ray-tracing.md` | Plan, begun (the copy runs, the rays' scene is built and shown by `--rt_debug`, and the cars' reflections and the street lamps' light on them are traced): a ray tracing renderer (`--renderer=vulkan-rt`), a copy of the Vulkan backend with ray-traced reflections and street lamps on the cars |
-| `docs/vulkan-enhanced.md` | Built, races look good; the parking areas and garage not looked at: the ray tracing renderer without rays (`--renderer=vulkan-enhanced`), the game's own graphics with FSR |
+| `docs/vulkan-enhanced.md` | Built, races look good; the parking areas and garage not looked at: the ray tracing renderer without rays (`--renderer=vulkan-enhanced`), the game's own graphics with FSR and ambient occlusion |
 | `docs/rt-speedup.md` | Ideas for making the ray tracing faster, from a review of its shaders: what's measured, what was tried, what to do first |
 | `docs/windows.md` | Windows builds (normal and compat), cross-compiling, Wine, the Windows 7 test PC runner, CI and releases |
 | `docs/arm-port.md` | The ARM Linux build |

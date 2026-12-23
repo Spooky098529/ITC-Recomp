@@ -59,7 +59,7 @@ inline constexpr BindingSpec kRaceBindings[] = {
 inline constexpr BindingSpec kHotkeyBindings[] = {
     {"quit", "Quit", "Ctrl+Q"},
 #if !defined(ITC_NO_RAY_TRACING)
-    {"rt_panel", "Ray tracing and upscaling settings", "F1"},
+    {"rt_panel", "Graphics settings over the game", "F1"},
 #endif
 };
 
@@ -146,7 +146,8 @@ inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"vulkan-enhanced", "Vulkan Enhanced"}, {"vulkan-rt", "Vulkan RT"},
 };
 inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
-// The game's own graphics with an upscaler: of the ray tracing tab, the upscaling alone.
+// The game's own graphics with an upscaler and ambient occlusion: of the ray tracing tab, the
+// upscaling alone, and the ambient occlusion.
 inline constexpr char kEnhancedRenderer[] = "vulkan-enhanced";
 
 // A slider for a whole number: the ray tracing renderer's settings, shown only with it.
@@ -188,6 +189,11 @@ inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
 };
 inline constexpr CheckSpec kRayLookChecks[] = {
     {"rt_reflect_scenery", "Cars reflect scenery"},
+};
+// The enhanced renderer's ambient occlusion (docs/vulkan-enhanced.md), with "ao" to turn it on.
+inline constexpr SliderSpec kOcclusionSliders[] = {
+    {"ao_strength", "Strength", 100, 0, 200, 5, "%"},
+    {"ao_radius", "Reach", 100, 25, 400, 25, " cm"},
 };
 inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%"},
