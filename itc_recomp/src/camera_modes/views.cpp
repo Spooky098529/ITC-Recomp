@@ -36,6 +36,7 @@
 #include "schema/race_event.h"
 #include "schema/race_states.h"
 #include "schema/race_world.h"
+#include "vr/vr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -836,13 +837,22 @@ void DirectorRelease(uint32_t director, const std::function<void()>& free_all,
   const schema::CameraDirector d(director);
   free_all();
   const schema::SaveData save(vehicle_accessors::SaveDataOf(0));
+#if defined(ITC_ENHANCED_RENDERING)
+  vr::InCockpit(false);
+#endif
   const int32_t kind = int32_t(schema::RaceData(G::race_data()).kind());
   if (kind == 1 || kind == 2 || kind == 3) {
     uint32_t view = d.view();
     if (int32_t(view) == 4 || int32_t(view) == 5) {
       view = d.view_kept();
     }
-    if (view < 3) {
+#if defined(ITC_ENHANCED_RENDERING)
+    // (In VR it's always the cockpit: the player's own choice stays in the save.)
+    const bool chosen = !vr::Active();
+#else
+    const bool chosen = true;
+#endif
+    if (view < 3 && chosen) {
       save.set_camera_view(view == 0 ? 2 : view == 1 ? 1 : 0);
     }
     d.set_start_view(view);

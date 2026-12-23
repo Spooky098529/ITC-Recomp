@@ -21,6 +21,7 @@
 #include "gpu/vulkan-enhanced/backend.h"
 #include "gpu/vulkan-vr/backend.h"
 #include "gpu/vulkan-rt/backend.h"
+#include "vr/vr.h"
 #endif
 #endif
 #if defined(_WIN32)
@@ -537,6 +538,7 @@ bool Renderer::Init() {
     ITC_FLAG(ao) = false;
     ITC_FLAG(car_screen_reflections) = false;
     ITC_FLAG(upscaler) = "off";
+    vr::Start();
   }
 #endif
   if (!backend_) {

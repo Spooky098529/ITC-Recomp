@@ -73,6 +73,13 @@ class SceneDraws {
     // slope (D3D's slope scale) by 1/16-pixel units and the draw scale.
     float bias_constant = 0.0f, bias_slope = 0.0f;
     float bias_constant_scale = 0.0f, bias_slope_scale = 0.0f;
+#if defined(ITC_ENHANCED_RENDERING)
+    // In VR: the viewport Passes set, whose halves are the eyes', and the matrices for what's in
+    // the world and what's on the HUD's panel (vr/vr.h); null: drawn once, as it is.
+    gpu::Viewport viewport{};
+    const float (*world_eyes)[16] = nullptr;
+    const float (*panel_eyes)[16] = nullptr;
+#endif
   };
   // A pass list's ops (draws::PassOp; the frame's structure,
   // native/scene/frame.h): empty for a list of draws or one not in the
@@ -114,6 +121,10 @@ class SceneDraws {
 #endif
 
  private:
+#if defined(ITC_ENHANCED_RENDERING)
+  static const float (*EyesOf(const draws::Draw& d, const PassInfo& pass))[16];
+  void DrawEyes(const draws::Draw& d, const PassInfo& pass, const float (*eyes)[16]);
+#endif
   // --scene_check_mesh_updates (scene_draws.cpp).
   struct MeshCopy {
     uint32_t stride = 0, split = 0;

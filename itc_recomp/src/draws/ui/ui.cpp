@@ -329,6 +329,7 @@ void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect_address) {
   const int32_t y = rect.y();
   const int32_t right = int32_t(rect.width() + uint32_t(x));
   const int32_t bottom = int32_t(rect.height() + uint32_t(y));
+  d.whole_screen = x <= 0 && y <= 0 && right >= 1280 && bottom >= 720;
   const uint32_t color = (uint32_t(rect.alpha()) << 24) | (uint32_t(rect.red_byte()) << 16) |
                          (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
   V strip[4] = {{float(x), float(y), z, color, 0.0f, 0.0f},

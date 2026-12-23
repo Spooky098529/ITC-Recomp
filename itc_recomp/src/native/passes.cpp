@@ -20,6 +20,7 @@
 #include "draws/draws.h"
 #include "draws/draw_order.h"
 #include "draws/post/post.h"
+#include "vr/vr.h"
 #if defined(ITC_ENHANCED_RENDERING)
 #include "native/rt_scene.h"
 #include "native/upscale_scene.h"
@@ -593,6 +594,9 @@ struct Passes::State {
   float BlurOpen() const;
   // The 3D view as it's in the frame, for the next one's cars (--car_screen_reflections).
   void KeepCarMirror(Target& source, Target& frame, gpu::Extent2D size, float exposure);
+  // In VR (vr/vr.h): this frame is seen by each eye, and their matrices.
+  bool in_vr = false;
+  float world_eyes[2][16], panel_eyes[2][16];
   // The cars' round reflection picture drawn larger with it, from a frame's start on.
   void FollowSharpReflections();
   bool sharp_reflections = false;
@@ -673,21 +677,31 @@ void Passes::State::DrawBeforeSeeThrough(uint32_t list, Target* color, Target* d
   run.depth = depth->image;
   run.size = {std::min(color->extent.width, depth->extent.width),
               std::min(color->extent.height, depth->extent.height)};
-  gpu::Backend::BeamRun beams;
-  if (view->DescribeBeams(beams)) {
-    beams.view.color = run.color;
-    beams.view.depth = run.depth;
-    beams.view.size = run.size;
-    beams.strength = float(std::clamp(ITC_FLAG(lamp_beams_strength), 0, 300)) / 100.0f;
-  }
   run.reach = float(std::clamp(ITC_FLAG(ao_radius), 25, 1000)) / 100.0f;
   run.strength = float(std::clamp(ITC_FLAG(ao_strength), 0, 200)) / 100.0f;
   run.show = ITC_FLAG(ao_debug);
   if (ITC_FLAG(ao)) {
     backend->DrawOcclusion(run);
   }
-  if (beams.lamp_count || beams.head_count) {
-    backend->DrawBeams(beams);
+  for (uint32_t eye = 0; eye < (in_vr ? 2u : 1u); eye++) {
+    if (in_vr) {
+      view->SeeFrom(world_eyes[eye]);
+    }
+    gpu::Backend::BeamRun beams;
+    if (view->DescribeBeams(beams)) {
+      beams.view.color = run.color;
+      beams.view.depth = run.depth;
+      beams.view.size = run.size;
+      beams.view.eye = eye;
+      beams.view.eyes = in_vr ? 2 : 1;
+      beams.strength = float(std::clamp(ITC_FLAG(lamp_beams_strength), 0, 300)) / 100.0f;
+      if (beams.lamp_count || beams.head_count) {
+        backend->DrawBeams(beams);
+      }
+    }
+    if (in_vr) {
+      view->SeeFrom(nullptr);
+    }
   }
 }
 
@@ -2141,6 +2155,19 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
     draws::SetWantObjectBlur(blur);
     view->WantMotion(blur);
   }
+  if (vr::Active()) {
+    State& s = *state_;
+    s.in_vr = packet && packet->vr.on;
+    float flat[2][4];
+    for (int eye = 0; eye < 2; eye++) {
+      if (s.in_vr) {
+        vr::EyeMatrix(packet->vr, eye, s.world_eyes[eye]);
+        vr::PanelMatrix(packet->vr, eye, s.panel_eyes[eye]);
+      }
+      vr::FlatRect(eye, flat[eye]);
+    }
+    s.backend->ShowFlat(s.in_vr ? nullptr : flat);
+  }
 #endif
   state_->scene->BeginPacket(packet);
 }
@@ -2248,8 +2275,17 @@ void Passes::DrawSceneList(uint32_t list) {
     y += s.jitter[1];
   }
 #endif
-  s.backend->SetViewport({x, y, float(vi.extent[0]) * scale, float(vi.extent[1]) * scale, vi.z_min,
-                          vi.z_max});
+  const gpu::Viewport viewport{x, y, float(vi.extent[0]) * scale, float(vi.extent[1]) * scale,
+                               vi.z_min, vi.z_max};
+  s.backend->SetViewport(viewport);
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR the 3D view and the frame it goes into hold both eyes' pictures.
+  if (s.in_vr && (pass.main_view || (color_object && color_object == draws::DrawOrder::Get().DefaultTarget(0)))) {
+    pass.viewport = viewport;
+    pass.world_eyes = pass.main_view ? s.world_eyes : nullptr;
+    pass.panel_eyes = s.panel_eyes;
+  }
+#endif
   s.backend->SetScissor({0, 0, extent.width, extent.height});
   // The depth bias as the replay's draw would set it from the game's
   // states at the marker (the course's decals, signs and panels lie on

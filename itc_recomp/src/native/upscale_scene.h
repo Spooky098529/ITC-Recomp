@@ -51,6 +51,8 @@ class UpscaleScene : public MainView {
   // the shader for a glow's draw in the main view, null for one drawn as it is.
   void WantBeams(bool wanted) { want_beams_ = wanted; }
   bool DescribeBeams(gpu::Backend::BeamRun& run);
+  // In VR: what's described until it's null is seen by an eye, its matrix as vr::EyeMatrix's.
+  void SeeFrom(const float eye[16]);
   gpu::Shader* GlowShader(const draws::Draw& draw) {
     return want_beams_ && race_ && has_camera_ ? beams_.GlowShader(draw) : nullptr;
   }
@@ -151,6 +153,8 @@ class UpscaleScene : public MainView {
   uint64_t mirror_frame_ = 0;  // the last kept
   bool want_motion_ = false, has_motion_ = false;
   double back_[16] = {};  // this frame's clip space to the world
+  float middle_[16] = {};       // SeeFrom: view_projection_ and back_ as they were
+  double middle_back_[16] = {};
   float jitter_[2] = {};
   gpu::Extent2D size_{};
   uint64_t frame_ = 0, last_frame_ = 0;  // the last with a camera

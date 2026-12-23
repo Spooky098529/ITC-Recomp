@@ -1,5 +1,6 @@
 #include "gpu/vulkan-rt/panel_draw.h"
 #include "gpu/vulkan-vr/backend.h"
+#include "gpu/vulkan-vr/eye_matrix.h"
 
 #include <SDL3/SDL_vulkan.h>
 
@@ -961,7 +962,7 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     if (blitted) {
       blit.dstOffsets[0] = FitOffsets(source, swapchain_extent_, blit.dstOffsets[1]);
     }
-    if (!blitted || blit.dstOffsets[0].x || blit.dstOffsets[0].y ||
+    if (!blitted || flat_ || blit.dstOffsets[0].x || blit.dstOffsets[0].y ||
         blit.dstOffsets[1].x != int32_t(swapchain_extent_.width) ||
         blit.dstOffsets[1].y != int32_t(swapchain_extent_.height)) {
       VkClearColorValue black{{0.0f, 0.0f, 0.0f, 1.0f}};
@@ -974,7 +975,24 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
                                VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1,
                                &barrier);
     }
-    if (blitted) {
+    if (blitted && flat_) {
+      // The frame on a panel before each eye.
+      const VkOffset3D from = blit.dstOffsets[0], to = blit.dstOffsets[1];
+      const float wide = float(to.x - from.x) / 2.0f, high = float(to.y - from.y);
+      VkImageBlit panels[2] = {blit, blit};
+      for (int eye = 0; eye < 2; eye++) {
+        const float* rect = flat_rects_[eye];
+        const float left = float(from.x) + wide * float(eye);
+        auto place = [&](float x, float y, int32_t z) {
+          return VkOffset3D{int32_t(left + wide * std::clamp(x, 0.0f, 1.0f)),
+                            from.y + int32_t(high * std::clamp(y, 0.0f, 1.0f)), z};
+        };
+        panels[eye].dstOffsets[0] = place(rect[0], rect[1], 0);
+        panels[eye].dstOffsets[1] = place(rect[2], rect[3], 1);
+      }
+      vk::vkCmdBlitImage(commands, Object(shown).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                         image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 2, panels, VK_FILTER_LINEAR);
+    } else if (blitted) {
       vk::vkCmdBlitImage(commands, Object(shown).image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                          image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
     }
@@ -1491,6 +1509,18 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   if (vk::vkCreateShaderModule(device_, &info, nullptr, &o.module) != VK_SUCCESS) {
     return nullptr;
   }
+  if (desc.stage == ShaderStage::kVertex) {
+    const std::vector<uint32_t> moved = AddEyeMatrix(desc.spirv, desc.spirv_words);
+    o.plain = o.module;
+    info.codeSize = moved.size() * 4;
+    info.pCode = moved.data();
+    if (moved.empty() ||
+        vk::vkCreateShaderModule(device_, &info, nullptr, &o.module) != VK_SUCCESS) {
+      ITC_LOG_ERROR("native renderer: a vertex shader couldn't be given the eyes' matrix: what it "
+                    "draws is the same for both");
+      o.module = o.plain;
+    }
+  }
   // The texture set layout, by stage, the image types and the sampler count.
   const VkShaderStageFlags stage = desc.stage == ShaderStage::kVertex
                                        ? VK_SHADER_STAGE_VERTEX_BIT
@@ -1591,6 +1621,9 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
     VkPipelineLayoutCreateInfo info{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
     info.setLayoutCount = 4;
     info.pSetLayouts = o.sets;
+    const VkPushConstantRange eye{VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(eye_)};
+    info.pushConstantRangeCount = 1;
+    info.pPushConstantRanges = &eye;
     vk::vkCreatePipelineLayout(device_, &info, nullptr, &layout);
   }
   o.layout = layout;
@@ -1614,7 +1647,7 @@ VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule
   uint32_t stage_count = 0;
   stages[stage_count] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
   stages[stage_count].stage = VK_SHADER_STAGE_VERTEX_BIT;
-  stages[stage_count].module = vertex.module;
+  stages[stage_count].module = pixel && pixel == id_pixel_ ? vertex.plain : vertex.module;
   stages[stage_count++].pName = "main";
   if (pixel) {
     stages[stage_count] = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -1967,6 +2000,28 @@ void Backend::BindPipeline(Pipeline* pipeline) {
   {
     CallTimer timer_(1);
     vk::vkCmdBindPipeline(commands(), VK_PIPELINE_BIND_POINT_GRAPHICS, Object(pipeline).pipeline);
+  }
+  PushEye();
+}
+
+void Backend::PushEye() {
+  // (The draw numbers' pipelines have a push constant of their own: SetDrawId.)
+  if (bound_pipeline_ && !bound_pipeline_->numbered) {
+    vk::vkCmdPushConstants(commands(), bound_pipeline_->layout, VK_SHADER_STAGE_VERTEX_BIT, 0,
+                           sizeof(eye_), eye_);
+  }
+}
+
+void Backend::SetEye(const float matrix[16]) {
+  static constexpr float kNone[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  std::memcpy(eye_, matrix ? matrix : kNone, sizeof(eye_));
+  PushEye();
+}
+
+void Backend::ShowFlat(const float rects[2][4]) {
+  flat_ = rects != nullptr;
+  if (rects) {
+    std::memcpy(flat_rects_, rects, sizeof(flat_rects_));
   }
 }
 
@@ -2672,6 +2727,7 @@ Pipeline* Backend::GetIdPipeline(const PipelineDesc& desc) {
   }
   auto object = std::make_unique<PipelineObject>();
   PipelineObject& o = *object;
+  o.numbered = true;
   o.sets[0] = empty_layout_;
   o.sets[1] = constants_layout_;
   o.sets[2] = TexturesLayout(key.vertex, ShaderStage::kVertex);

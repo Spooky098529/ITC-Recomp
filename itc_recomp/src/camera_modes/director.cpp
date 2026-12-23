@@ -22,6 +22,7 @@
 #include "schema/camera_modes.h"
 #include "schema/race_event.h"
 #include "schema/race_states.h"
+#include "vr/vr.h"
 
 ITC_FLAG_INT32(attract_view, -1, "ITC",
                "Testing: the attract race's view, as its camera button picks it: 0 the chase "
@@ -776,6 +777,9 @@ bool g_look_back = false;
 // `first` viewport 0 as DirectorUpdate read it at its start.
 void CameraUpdate(const Director& d, const schema::Viewport& first,
                   const DirectorUpdateCalls& calls) {
+#if defined(ITC_ENHANCED_RENDERING)
+  vr::InCockpit(d.view() == 1);
+#endif
   calls.slot0(d.camera(), 0);
   if (G::viewports().split() != 0) {
     const uint32_t second = d.camera2();
@@ -835,6 +839,12 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
       first.view_mode() != 3) {
     first.set_view_mode(uint32_t(view));
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR the driving views are all the cockpit (docs/vulkan-vr.md).
+  if (vr::Active() && holder.split() == 0 && (first.view_mode() == 0 || first.view_mode() == 2)) {
+    first.set_view_mode(1);
+  }
+#endif
   if (tv_flag() && int32_t(first.view_mode()) != 4) {
     // The camera's track position's +4 (its tracker's +228).
     calls.track(d.tv_camera_address(), d.camera() + 260);

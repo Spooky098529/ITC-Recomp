@@ -60,7 +60,7 @@ bool Backend::MakeBeams() {
   set_info.bindingCount = 5;
   set_info.pBindings = bindings;
   VkSamplerCreateInfo sampler_info{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};  // (texels are fetched)
-  const uint32_t frames = uint32_t(std::size(frames_));
+  const uint32_t frames = 2 * uint32_t(std::size(frames_));  // (an eye's each)
   const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 4 * frames},
                                          {VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
@@ -192,14 +192,17 @@ bool Backend::DrawBeams(const BeamRun& run) {
     pipelines[i] = pipeline->second;
   }
   const OcclusionRun& view = run.view;
-  Numbers& to = *static_cast<Numbers*>(static_cast<void*>(Object(b.numbers[frame_index_]).mapped));
+  const uint32_t slot = 2 * frame_index_ + view.eye;
+  const uint32_t wide = view.size.width / view.eyes;
+  const float left = float(wide * view.eye);
+  Numbers& to = *static_cast<Numbers*>(static_cast<void*>(Object(b.numbers[slot]).mapped));
   std::memcpy(to.to_clip, run.to_clip, sizeof(to.to_clip));
   std::memcpy(to.right, view.right, sizeof(to.right));
   std::memcpy(to.up, view.up, sizeof(to.up));
   for (int i = 0; i < 4; i++) {
     to.ahead[i] = i < 3 ? view.ahead[i] : 0.0f;
   }
-  const float size_shift[4] = {float(view.size.width), float(view.size.height), view.jitter[0],
+  const float size_shift[4] = {float(wide), float(view.size.height), left + view.jitter[0],
                                view.jitter[1]};
   std::memcpy(to.size_shift, size_shift, sizeof(size_shift));
   constexpr float kRadian = 3.14159265f / 180.0f;
@@ -226,10 +229,10 @@ bool Backend::DrawBeams(const BeamRun& run) {
   }
   Use(view.depth, Usage::kDepthSampled);
   Use(view.color, Usage::kColorTarget);
-  const VkDescriptorSet set = b.sets[frame_index_];  // (its last frame is done; once a frame)
+  const VkDescriptorSet set = b.sets[slot];  // (its last frame is done; once a frame and eye)
   const ImageObject& depth = Object(view.depth);
   images[0] = {b.sampler, depth.depth_view ? depth.depth_view : depth.view, depth.layout};
-  const VkDescriptorBufferInfo buffer{Object(b.numbers[frame_index_]).buffer, 0, sizeof(Numbers)};
+  const VkDescriptorBufferInfo buffer{Object(b.numbers[slot]).buffer, 0, sizeof(Numbers)};
   VkWriteDescriptorSet writes[5];
   for (uint32_t i = 0; i < 5; i++) {
     writes[i] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
@@ -245,10 +248,10 @@ bool Backend::DrawBeams(const BeamRun& run) {
   const VkCommandBuffer commands = this->commands();
   PassTarget target;
   target.image = view.color;
-  const Rect area{0, 0, view.size.width, view.size.height};
+  const Rect area{int32_t(wide * view.eye), 0, wide, view.size.height};
   BeginPass(target, {}, area);
   // (Moved as the view's draws were, so its pixels are theirs.)
-  SetViewport({view.jitter[0], view.jitter[1], float(view.size.width), float(view.size.height), 0.0f,
+  SetViewport({left + view.jitter[0], view.jitter[1], float(wide), float(view.size.height), 0.0f,
                1.0f});
   SetScissor(area);
   vk::vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_GRAPHICS, b.layout, 0, 1, &set, 0,

@@ -31,6 +31,8 @@ namespace gpu::vulkan_vr {
 // types and sampler count), and a vertex shader's vertex input.
 struct ShaderObject {
   VkShaderModule module = VK_NULL_HANDLE;
+  // A vertex shader's: `module` moves its positions by the eye's matrix (eye_matrix.h), this doesn't.
+  VkShaderModule plain = VK_NULL_HANDLE;
   VkDescriptorSetLayout textures = VK_NULL_HANDLE;
   std::vector<VkVertexInputBindingDescription> bindings;
   std::vector<VkVertexInputAttributeDescription> attributes;
@@ -46,6 +48,7 @@ struct PipelineObject {
   VkPipelineLayout layout = VK_NULL_HANDLE;
   VkDescriptorSetLayout sets[4] = {};
   bool lamps = false;  // its pixel shader reads them
+  bool numbered = false;  // GetIdPipeline's
 };
 
 // A buffer as this backend holds it (behind gpu::Buffer).
@@ -113,6 +116,8 @@ class Backend final : public gpu::Backend {
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
   bool KnowsView() const override { return true; }
+  void SetEye(const float matrix[16]) override;
+  void ShowFlat(const float rects[2][4]) override;
   bool DrawLampShadows(const ShadowMap* course, uint32_t course_count, const ShadowMap* cars,
                        uint32_t car_count) override;         // lamp_shadows.cpp
   bool DrawHeadlightMaps(const Headlight* lights, const HeadlightMap* maps,
@@ -217,6 +222,10 @@ class Backend final : public gpu::Backend {
   // The frame's command buffer, open between BeginFrame and EndFrame.
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
+  void PushEye();  // the eye's matrix for the bound pipeline
+  float eye_[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  bool flat_ = false;
+  float flat_rects_[2][4] = {};
   struct LampShadows;
   LampShadows* lamp_shadows_ = nullptr;
   bool can_layer_ = false;  // a vertex shader can choose the layer

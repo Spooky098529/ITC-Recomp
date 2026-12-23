@@ -25,6 +25,7 @@
 #include "vehicle_accessors/vectors.h"
 
 #include "base/float_mode.h"
+#include "vr/vr.h"
 #include <simde/x86/avx.h>
 #include <simde/x86/sse4.1.h>
 
@@ -1034,6 +1035,13 @@ void FromViewport(uint32_t pass, uint32_t player, uint32_t entry) {
     guest::StoreU32(p.eye_y_address() + i, low);
   }
   PassSetZoom(pass, Lfs(at.zoom_address()));
+#if defined(ITC_ENHANCED_RENDERING)
+  // The main view from the cockpit in VR: wide enough for both eyes, which no zoom gives (its angle,
+  // the whole view's up and down, is an arc tangent: under 90 degrees).
+  if (pass == Pass(0) && entry == 0 && vr::CockpitView()) {
+    Stfs(p.field_of_view_address(), 2.0 * std::atan(vr::ViewTangent()));
+  }
+#endif
   guest::StoreU32(p.far_address(), Through(guest::LoadU32(at.far_address())));
   guest::StoreU32(p.roll_address(), Through(guest::LoadU32(at.roll_address())));
 }

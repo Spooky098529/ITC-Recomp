@@ -668,6 +668,28 @@ void UpscaleScene::MirrorKept() {
   kept_cars_ = cars_;
 }
 
+void UpscaleScene::SeeFrom(const float eye[16]) {
+  if (!has_camera_) {
+    return;
+  }
+  if (!eye) {
+    std::copy_n(middle_, 16, view_projection_);
+    std::copy_n(middle_back_, 16, back_);
+    return;
+  }
+  std::copy_n(view_projection_, 16, middle_);
+  std::copy_n(back_, 16, middle_back_);
+  float up[16];
+  std::copy_n(eye, 16, up);
+  up[13] = -up[13];  // (y up here)
+  Multiply(up, middle_, view_projection_);
+  // (The way back from the one before it: the inverse of a product in floats would move the eye.)
+  Matrix from_eye;
+  if (Invert(up, from_eye)) {
+    Multiply(middle_back_, from_eye, back_);
+  }
+}
+
 bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
   if ((!want_beams_ && !want_head_beams_) || !race_ || !DescribeOcclusion(run.view)) {
     return false;

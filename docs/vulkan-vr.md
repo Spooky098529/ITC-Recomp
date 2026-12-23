@@ -1,8 +1,9 @@
 # The VR renderer (`--renderer=vulkan-vr`)
 
-**Status: begun, 2026-12-23.** The backend is a copy of the enhanced one and draws the same
-picture on the monitor. Nothing of VR is there yet. It's on the local branch `vulkan-vr`, and
-isn't in `itcconfig` or `itc.toml`'s comments until there's something to play.
+**Status: begun, 2026-12-23.** Races are drawn from the cockpit for both eyes, side by side in the
+window; menus are a flat panel in each half. No headset is used yet: the head is the mouse and the
+stick, and the eyes are made up. It's on the local branch `vulkan-vr`, and isn't in `itcconfig` or
+`itc.toml`'s comments until there's something to play.
 
 ## The plan (the user's)
 
@@ -44,12 +45,53 @@ eyes can share them. The shaders are the enhanced renderer's own.
 - The lamps' shaders have the car reflections' two images in their set, so `lamp_light.cpp` binds
   one texel each, never read.
 
+## The view
+
+`src/vr/vr.{h,cpp}` holds what the game's thread and the renderer share: the head, the eyes and
+their matrices. OpenXR's answers are to replace what's made up there.
+
+- **The cockpit is held** in `DirectorUpdate` (`camera_modes/director.cpp`): views 0 and 2 become 1.
+  `DirectorRelease` doesn't save it, so the player's own view stays in the save.
+- **Looking around** is `FollowHead` (`camera_modes/chase.cpp`), at the end of `View1Update`: the
+  game's camera itself turns, level with the car, so its culling follows. The right mouse button
+  held turns the head, the middle one looks ahead again; the right stick looks to the side (the
+  game's own look) and up and down.
+- **The game's view is wider than the eyes'**: `cameras.cpp` sets the main pass's field of view
+  outright, since no zoom gives one past 90 degrees (`PassSetZoom`'s angle, the whole height's, is
+  an arc tangent).
+- **A frame is for both eyes** when its packet's `vr.on` is set (`vr::FrameView`): the race's camera
+  is the cockpit's. Every other frame is flat.
+
+## Both eyes
+
+Each half of the 3D view's target is an eye's. `SceneDraws::DrawEyes` issues every draw twice, with
+the half's viewport and a matrix from the game's camera's clip space to the eye's, so the draws the
+game hands over stay as they are:
+
+| What | Matrix |
+|---|---|
+| The world (course, cars, shadows, sprites in the 3D view) | `vr::EyeMatrix` |
+| The HUD | `vr::PanelMatrix`: a panel fixed to the car, 2 m ahead |
+| Post effects and fades over the whole screen | none, drawn once over both halves |
+
+- The matrix reaches the shaders without new versions of them: the backend's `CreateShader` adds it
+  to a vertex shader's SPIR-V (`eye_matrix.cpp`: a push constant, multiplied in before each return).
+  Shaders with push constants of their own can't take it; those make their modules themselves.
+- The lamps' cones are drawn once an eye (`BeamRun`'s `eye`, `UpscaleScene::SeeFrom`).
+- Flat frames are blitted onto a panel in each half in `EndFrame`, so a frame dump doesn't show it.
+
+Known limits: glow is blurred over the picture's middle, from one eye's half into the other's, and
+the nitrous' distortion bends both halves as one picture.
+
+Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests),
+`--vr_eye_distance` (millimeters).
+
 ## Order of work
 
 | Step | What | Checked by |
 |---|---|---|
 | 1 (done) | The copy | tick 420 of an attract race (`--attract_seed=1 --delta_time=false --msaa=4x`, the left-out settings off in both): all 20 dumped images identical to the enhanced renderer's, with the lamps' light, cones and shadows off and on. To do: a run with Vulkan's validation layer (not installed on the development PC) |
-| 2 | The cockpit view held in races, looking around with the stick or mouse, and a wider culling view | whether the interiors hold up when looked around in |
-| 3 | Both eyes, side by side on the monitor | |
+| 2 (done) | The cockpit view held in races, looking around with the stick or mouse, and a wider culling view | attract races (`--attract_view=1`) dumped at tick 300, looking ahead, 75 degrees left, 60 right (up and leaned), and 170 around: the interior is whole in all of them and nothing is culled that shows. To do: the mouse and stick, by the user |
+| 3 (done) | Both eyes, side by side on the monitor | the same frames: what's near is shifted between the eyes, what's far isn't; the lamps' cones are at their lamps in both; every vertex shader the matrix is added to passes `spirv-val`. To do: the menus' panel and the race's HUD, by the user (dumps don't show the panel, and attract races have no HUD) |
 | 4 | OpenXR: the floating screen first, then races | a headset |
 | 5 | The HUD on a panel, recentering, comfort (no camera shake, a level horizon) | a headset |
