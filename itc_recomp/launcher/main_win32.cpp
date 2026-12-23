@@ -638,11 +638,8 @@ class Window {
       AddSlider(page, spec, x, row);
     }
     row += kRow + 20;
-    Group(page, L"Motion blur (on or off: Video tab)", x, row, width, 2 * kRow + 28);
+    Group(page, L"Motion blur", x, row, width, kRow + 28);
     row += 22;
-    Label(page, "Style", x + 12, row);
-    Choice(page, "motion_blur_style", "original", kMotionBlurChoices, x + 206, row, 260);
-    row += kRow;
     AddSlider(page, kMotionBlurSlider, x, row);
     resets_.resize(resets);  // (the button is the ray tracing's)
     occlusion_only_.clear();
@@ -728,6 +725,11 @@ class Window {
       rows_[i].hidden = i == 0 ? upscaled : on;
     }
     LayOutVideoPage();
+    ShowWindow(motion_blur_, enhanced ? SW_HIDE : SW_SHOW);
+    ShowWindow(motion_blur_label_, enhanced ? SW_SHOW : SW_HIDE);
+    ShowWindow(motion_blur_mode_, enhanced ? SW_SHOW : SW_HIDE);
+    const bool blurred = SendMessageW(motion_blur_, BM_GETCHECK, 0, 0) == BST_CHECKED;
+    SendMessageW(motion_blur_mode_, CB_SETCURSEL, blurred ? motion_blur_style_ : 0, 0);
   }
 
   void LayOutVideoPage() {
@@ -927,7 +929,30 @@ class Window {
     Label(page, "Xbox 360 gamma", x + 12, y);
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
-    Check(page, "motion_blur", "Motion blur", true, field, y);
+    [[maybe_unused]] HWND motion_blur = Check(page, "motion_blur", "Motion blur", true, field, y);
+#if !defined(ITC_NO_RAY_TRACING)
+    // With the enhanced renderer a list in its place, which sets it and the style.
+    motion_blur_ = motion_blur;
+    motion_blur_style_ = GetString("", "motion_blur_style", "original") == "per_object" ? 2 : 1;
+    motion_blur_label_ = Label(page, "Motion blur", x + 12, y);
+    motion_blur_mode_ = Combo(page, field, y, 200);
+    for (const ChoiceSpec& mode : kMotionBlurModes) {
+      SendMessageW(motion_blur_mode_, CB_ADDSTRING, 0,
+                   reinterpret_cast<LPARAM>(Widen(mode.label).c_str()));
+    }
+    handlers_[GetDlgCtrlID(motion_blur_mode_)] = [this](int code) {
+      if (code == CBN_SELCHANGE) {
+        const int mode = int(SendMessageW(motion_blur_mode_, CB_GETCURSEL, 0, 0));
+        SendMessageW(motion_blur_, BM_SETCHECK, mode > 0 ? BST_CHECKED : BST_UNCHECKED, 0);
+        if (mode > 0) {
+          motion_blur_style_ = mode;
+        }
+      }
+    };
+    saves_.push_back([this] {
+      config_.SetString("", "motion_blur_style", kMotionBlurModes[motion_blur_style_].value);
+    });
+#endif
     y += kRow;
     Check(page, "light_trails", "Light trails", true, field, y);
     y += kRow;
@@ -1082,6 +1107,9 @@ class Window {
 #if !defined(ITC_NO_RAY_TRACING)
   static constexpr int kPages = 5;  // the last: ray tracing's
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
+  HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:
+  HWND motion_blur_label_ = nullptr, motion_blur_mode_ = nullptr;
+  int motion_blur_style_ = 1;  // of kMotionBlurModes
   std::vector<HWND> upscaling_only_;  // the ray tracing page's that the enhanced renderer has too
   std::vector<HWND> occlusion_only_;  // and those that only it has
   std::vector<Row> rows_;

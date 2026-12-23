@@ -184,8 +184,9 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
   until it's moved.
   With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
-  `ao_strength`, `ao_radius`; `kOcclusionSliders`), the motion blur's style (`motion_blur_style`,
-  original, and `motion_blur_strength`, 100; `motion_blur` itself is on the Video tab), and none of the `rt_` settings.
+  `ao_strength`, `ao_radius`; `kOcclusionSliders`), the per-object motion blur's strength
+  (`motion_blur_strength`, 100), and none of the `rt_` settings. On the Video tab the motion blur's checkbox becomes a list
+  (Off, Original, Per-object: `kMotionBlurModes`), which sets `motion_blur` and `motion_blur_style`.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two
   keys shown per action. Clicking one waits for a key and binds it (Clear and

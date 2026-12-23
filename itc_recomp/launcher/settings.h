@@ -195,6 +195,9 @@ inline constexpr SliderSpec kSharpnessSlider = {"upscaler_sharpness", "Sharpenin
 // The enhanced renderer's motion blur, with "motion_blur" on.
 inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},
                                                     {"per_object", "Per-object"}};
+// The launchers' one list for both settings, in the motion blur checkbox's place.
+inline constexpr ChoiceSpec kMotionBlurModes[] = {
+    {"off", "Off"}, {"original", "Original"}, {"per_object", "Per-object"}};
 inline constexpr SliderSpec kMotionBlurSlider = {
     "motion_blur_strength", "Per-object strength", 100, 0, 200, 5, "%"};
 // The enhanced renderer's ambient occlusion (docs/vulkan-enhanced.md), with "ao" to turn it on.
