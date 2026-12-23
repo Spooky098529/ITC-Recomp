@@ -176,6 +176,7 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_reflection_rays", "Road reflections", 1, 0, 64, 1, ""},
     {"rt_reflection_resolution", "Road reflection resolution", 100, 0, 100, 25, "%"},
     {"rt_lamp_limit", "Lamps checked for shadows", 0, 5, 35, 5, "", true},
+    {"rt_light_distance", "Lamp distance from camera", 0, 50, 1050, 50, " m", true},
     {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, ""},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m"},
 };

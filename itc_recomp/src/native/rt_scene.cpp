@@ -102,6 +102,9 @@ ITC_FLAG_INT32(rt_bounce_resolution, 100, "ITC",
 ITC_FLAG_INT32(rt_lamp_limit, 0, "ITC",
                "How many street and tunnel lamps have rays for their shadows at a place, the brightest "
                "there (1 to 30); the rest are taken to be as shadowed as those. 0: all of them");
+ITC_FLAG_INT32(rt_light_distance, 0, "ITC",
+               "How far from the camera street and tunnel lamps still light anything, in meters; they "
+               "fade out over the last quarter. 0: all of them");
 ITC_FLAG_INT32(rt_reflection_resolution, 100, "ITC",
                "With --rt_denoise: the resolution the road's reflections are traced at, in percent of "
                "each side (25 to 100): so many pixels a frame, by turns. 0, with or without it: no "
@@ -698,12 +701,29 @@ void RtScene::GroupCars() {
   }
 }
 
+const float* RtScene::CameraEye() const {
+  const auto pass = blocks_.find(camera_);
+  return pass == blocks_.end() || pass->second.size() < 4 * draws::course::pass::kSlots
+             ? nullptr
+             : pass->second.data() + 4 * draws::course::pass::kEye;
+}
+
+float RtScene::LampShown(const Lamp& lamp, const float* eye) {
+  const float most = float(ITC_FLAG(rt_light_distance));
+  if (most <= 0.0f || !eye) {
+    return 1.0f;
+  }
+  const float away = std::hypot(lamp.position[0] - eye[0], lamp.position[2] - eye[2]);
+  return std::clamp((most - away) / (0.25f * most), 0.0f, 1.0f);
+}
+
 void RtScene::AddLamps() {
   if (!ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_lamp_shadows)) {
     return;
   }
   const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f *
                            ParkingAreaFileLamps();
+  const float* eye = CameraEye();
   std::vector<std::pair<float, const Lamp*>> near;
   for (CarPlace& car : car_places_) {
     near.clear();
@@ -712,7 +732,7 @@ void RtScene::AddLamps() {
         const float x = lamp.position[0] - car.at[0], y = lamp.position[1] - car.at[1],
                     z = lamp.position[2] - car.at[2];
         const float distance2 = x * x + y * y + z * z;
-        if (y > 0.0f && distance2 < lamp.reach() * lamp.reach()) {
+        if (y > 0.0f && distance2 < lamp.reach() * lamp.reach() && LampShown(lamp, eye) > 0.0f) {
           near.emplace_back(distance2, &lamp);
         }
       }
@@ -734,9 +754,10 @@ void RtScene::AddLamps() {
       }
       taken.push_back(lamp);
       car.lamp_count++;
+      const float shown = brightness * LampShown(*lamp, eye);
       lights_.insert(lights_.end(), {lamp->position[0], lamp->position[1], lamp->position[2], 0.0f,
-                                     lamp->color[0] * brightness, lamp->color[1] * brightness,
-                                     lamp->color[2] * brightness, 0.0f});
+                                     lamp->color[0] * shown, lamp->color[1] * shown,
+                                     lamp->color[2] * shown, 0.0f});
     }
   }
   cars_first_ = uint32_t(lights_.size() / 4);
@@ -782,11 +803,10 @@ void RtScene::AddCourseLamps() {
     }
   }
   // The grid, the camera in its middle; the lamps that reach one of its squares.
-  const auto pass = blocks_.find(camera_);
-  if (pass == blocks_.end() || pass->second.size() < 4 * draws::course::pass::kSlots) {
+  const float* eye = CameraEye();
+  if (!eye) {
     return;
   }
-  const float* eye = pass->second.data() + 4 * draws::course::pass::kEye;
   constexpr float kHalf = kLampSquare * kLampSquares / 2;
   const float corner[2] = {(std::floor(eye[0] / kLampSquare)) * kLampSquare - kHalf,
                            (std::floor(eye[2] / kLampSquare)) * kLampSquare - kHalf};
@@ -796,15 +816,27 @@ void RtScene::AddCourseLamps() {
   corner_[1] = corner[1];
   const uint32_t first = uint32_t(lights_.size() / 4);
   std::vector<Reach> reaches;
+  const Lamp* left_out = nullptr;
+  auto add = [&](const Lamp& lamp, float strength) {
+    reaches.push_back({lamp.position[0], lamp.position[2], lamp.reach()});
+    lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], lamp.tunnel ? 1.0f : 0.0f,
+                                   lamp.color[0] * strength, lamp.color[1] * strength,
+                                   lamp.color[2] * strength, 0.0f});
+  };
   for (const Lamp& lamp : all_lamps_) {
     const float x = lamp.position[0] - corner[0], z = lamp.position[2] - corner[1];
     if (std::min(x, z) < -kLampReach || std::max(x, z) > 2 * kHalf + kLampReach) {
       continue;
     }
-    reaches.push_back({lamp.position[0], lamp.position[2], lamp.reach()});
-    lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], lamp.tunnel ? 1.0f : 0.0f,
-                                   lamp.color[0] * brightness, lamp.color[1] * brightness,
-                                   lamp.color[2] * brightness, 0.0f});
+    const float shown = LampShown(lamp, eye);
+    if (shown > 0.0f) {
+      add(lamp, brightness * shown);
+    } else {
+      left_out = &lamp;
+    }
+  }
+  if (reaches.empty() && left_out) {
+    add(*left_out, 0.0f);  // (with no lamps at all the course would get its baked light back)
   }
   course_lamps_ = uint32_t(reaches.size());
   const uint32_t grid = AddGrid(reaches);

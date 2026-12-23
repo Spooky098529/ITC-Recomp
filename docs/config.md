@@ -104,6 +104,7 @@ races with it.
 | `rt_reflection_resolution` | `100` | The resolution of the road's reflections, in percent (25 to 100; 0 for none), with `rt_denoise`. |
 | `rt_shadow_rays` | `4` | Rays for each lamp's soft shadows near cars (1 to 64). |
 | `rt_lamp_limit` | `0` | How many lamps are checked for shadows at each place (1 to 30; 0 for all). Fewer is faster. |
+| `rt_light_distance` | `0` | How far from the camera street and tunnel lamps still light anything, in meters (0 for all). Lower is faster, but what's farther away gets darker. |
 | `rt_distance` | `150` | How far the cars' reflections are traced, in meters. |
 | `rt_reflect_scenery` | `false` | Past that, the cars reflect the real sky and far buildings instead of the game's own picture. |
 | `rt_cheap_bounce` | `false` | Faster, less exact shadows in bounced light. |

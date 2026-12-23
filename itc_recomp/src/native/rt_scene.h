@@ -159,6 +159,11 @@ class RtScene : public MainView {
   // The parts put into cars, and each car given a bit of the instances' mask,
   // so a car's rays can leave the car itself out.
   void GroupCars();
+  struct Lamp;
+  // Where the camera is (x, y, z), null when its pass block isn't there.
+  const float* CameraEye() const;
+  // --rt_light_distance: how much of a lamp's light is left that far from the camera, 0 to 1.
+  static float LampShown(const Lamp& lamp, const float* eye);
   // --rt_lamps: each car's nearest street lamps in the frame's table.
   void AddLamps();
   // --rt_course_lamps: every street lamp there is, for the course.

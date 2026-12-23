@@ -530,6 +530,12 @@ where the user saw it slowest.
 - **`--rt_lamp_limit`** (0, all; 1 to 30): only the lamps that light a place most have shadow rays, the
   others count as shadowed as those are on average. On the course, the cars and the road's glints.
   At 5 it gained nothing on open road; not tried in a tunnel.
+- **`--rt_light_distance`** (meters, 0: all): street and tunnel lamps farther than this from the camera
+  are left out of the frame's table, for the course and the cars, and fade over the last quarter before
+  it (`LampShown`). Signs and the cars' lights stay. Past it the course has no lamp light and its baked
+  light isn't brought back, so it's darker. An experiment, its look not judged by
+  the user yet. In one attract race (1080p, one run each) 300 m left 59 of 388 lamps and gained nothing;
+  100 m left 26, was some 2 to 5% faster, and darkened the far road and walls a little.
 - **Where the denoiser has no such surface** (badges, stickers, edges: 0.5% of the picture) a pixel now
   takes the light of what it's nearly on, before rays of its own. Without those pixels' rays at
   all the frame took 56.1 ms, but this change gained nothing measurable: which of them cost it isn't known.
