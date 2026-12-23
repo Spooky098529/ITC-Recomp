@@ -65,6 +65,12 @@ const View& Shown();
 // added), the view that frame is drawn with; the tangent of half its height, for both eyes.
 Head Look(double stick);
 double ViewTangent();
+// Where the cockpit camera's eye is in the world, as doubles: the game's floats are a millimeter apart
+// 8 km from the map's origin, which shakes what's near the head. FromEye makes what `world` places in
+// the main view (`view_projection`, their addresses) from it: the last row of world x view x
+// projection, from the difference of the two places. Nothing done for any other view.
+void SetEye(const double place[3]);
+void FromEye(uint32_t view_projection, const float world[16], float product[16]);
 // Where the seat is from the game's cockpit camera, which is far back for a headset: meters right,
 // up, ahead.
 void Seat(double place[3]);
