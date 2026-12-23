@@ -184,7 +184,7 @@ is, in place of the game's one light a car from its middle (`--headlights=false`
 - **Cones** (`--headlight_beams`): `headlight_beams.frag`, 24 samples a view ray through the
   beam, blocked by the same maps, as far as the light; brighter for an eye the light comes toward. Drawn
   with the street lamps' (`lamp_beams.cpp`), with or without them.
-- **Reach:** `--headlight_distance` (80 m): the light, its shadows and the cones fade to nothing
+- **Reach:** `--headlight_distance` (30 m, the user's pick): the light, its shadows and the cones fade to nothing
   there. At 150 m, the first try, the shadows looked far too long to the user.
 - **Size:** `--headlight_width` and `--headlight_height` (percent, 100) stretch the light on things
   and the cones alike; the shadow maps widen to hold it, so they're coarser over 100.

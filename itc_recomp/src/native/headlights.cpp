@@ -12,7 +12,7 @@ ITC_FLAG_INT32(headlight_width, 100, "ITC",
                "With --headlights: how wide their light and their cones are, in percent (25 to 300)");
 ITC_FLAG_INT32(headlight_height, 100, "ITC",
                "With --headlights: how high their light and their cones are, in percent (25 to 300)");
-ITC_FLAG_INT32(headlight_distance, 80, "ITC",
+ITC_FLAG_INT32(headlight_distance, 30, "ITC",
                "With --headlights: how far their light, its shadows and their cones reach, fading, in "
                "meters (20 to 200)");
 

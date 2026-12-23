@@ -201,7 +201,7 @@ inline constexpr CheckSpec kLightingChecks[] = {
 inline constexpr SliderSpec kLightingSliders[] = {
     {"lamp_light_brightness", "Lamp brightness", 100, 0, 200, 5, "%"},
     {"headlight_brightness", "Headlight brightness", 100, 0, 300, 5, "%"},
-    {"headlight_distance", "Headlight distance", 80, 20, 200, 5, " m"},
+    {"headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
     {"headlight_width", "Headlight width", 100, 25, 300, 5, "%"},
     {"headlight_height", "Headlight height", 100, 25, 300, 5, "%"},
 };
