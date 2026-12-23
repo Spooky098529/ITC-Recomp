@@ -19,6 +19,7 @@
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-enhanced/backend.h"
+#include "gpu/vulkan-vr/backend.h"
 #include "gpu/vulkan-rt/backend.h"
 #endif
 #endif
@@ -137,9 +138,14 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
 #if defined(ITC_ENHANCED_RENDERING)
+// (Turned off for vulkan-vr: Renderer::Init. In passes.cpp.)
+ITC_FLAG_DECLARE(bool, ao);
+ITC_FLAG_DECLARE(bool, car_screen_reflections);
+ITC_FLAG_DECLARE(std::string, upscaler);
 #define ENHANCED_RENDERERS                                                                     \
   "vulkan-rt (Vulkan with ray tracing; docs/ray-tracing.md), vulkan-enhanced (Vulkan with "    \
-  "upscaling and better lighting; docs/vulkan-enhanced.md), "
+  "upscaling and better lighting; docs/vulkan-enhanced.md), vulkan-vr (for a headset, being "    \
+  "built; docs/vulkan-vr.md), "
 #else
 #define ENHANCED_RENDERERS ""
 #endif
@@ -514,6 +520,23 @@ bool Renderer::Init() {
     options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
 #endif
     backend_ = std::make_unique<gpu::vulkan_enhanced::Backend>(options);
+  }
+  if (api == "vulkan-vr") {
+    gpu::vulkan_vr::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.validation = ITC_FLAG(native_renderer_validation);
+    options.requested_size = {WindowSize().width, WindowSize().height};
+    options.vsync = ITC_FLAG(vsync);
+#ifdef _WIN32
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
+#endif
+    backend_ = std::make_unique<gpu::vulkan_vr::Backend>(options);
+    // What it doesn't have, whatever itc.toml says for the other renderers; and no motion blur,
+    // the game's own neither, which is unpleasant in a headset.
+    ITC_FLAG(motion_blur) = false;
+    ITC_FLAG(ao) = false;
+    ITC_FLAG(car_screen_reflections) = false;
+    ITC_FLAG(upscaler) = "off";
   }
 #endif
   if (!backend_) {

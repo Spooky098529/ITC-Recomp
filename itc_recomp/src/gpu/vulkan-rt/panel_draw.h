@@ -18,6 +18,7 @@ struct PanelDevice {
   uint32_t frames;  // in flight
   SDL_Window* window;
   bool rays = true;  // else the vulkan-enhanced backend's: the upscaling and the ambient occlusion
+  bool vr = false;   // the vulkan-vr backend's, without `rays`: the lighting alone
 };
 // Once, at the renderer's start.
 void Panel_Start(const PanelDevice& device);

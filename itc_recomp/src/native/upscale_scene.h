@@ -24,7 +24,7 @@ namespace native {
 class UpscaleScene : public MainView {
  public:
   explicit UpscaleScene(gpu::Backend& backend) : beams_(backend), light_(backend), shadows_(backend), heads_(backend) {}
-  // Null with a backend that can't upscale, or traces rays.
+  // Null with a backend that has no use for it (gpu::Backend::KnowsView), or traces rays.
   static std::unique_ptr<UpscaleScene> Make(gpu::Backend& backend);
 
   // The packet's parts, in this order, then Build before the frame's first pass.

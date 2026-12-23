@@ -24,6 +24,7 @@ optional Xbox gamma table and fitted into the window with black bars.
 | `itc_recomp/src/gpu/vulkan/` | The Vulkan backend (`backend.*`), its functions loaded at run time through SDL (`functions.*`, our own Vulkan-Headers, no Vulkan library at build time) |
 | `itc_recomp/src/gpu/vulkan-rt/` | A copy of the Vulkan backend for ray tracing (`--renderer=vulkan-rt`), being built: see [ray-tracing.md](ray-tracing.md). A fix to the Vulkan backend has to be made here too |
 | `itc_recomp/src/gpu/vulkan-enhanced/` | That copy without the rays, for the game's own graphics with FSR (`--renderer=vulkan-enhanced`): see [vulkan-enhanced.md](vulkan-enhanced.md). The same goes for fixes |
+| `itc_recomp/src/gpu/vulkan-vr/` | A copy of the enhanced backend for a headset (`--renderer=vulkan-vr`), begun: see [vulkan-vr.md](vulkan-vr.md). The same goes for fixes |
 | `itc_recomp/src/gpu/d3d11/` | The D3D11 backend (`backend.*`) and its submit thread (`submit_thread.*`): see [d3d11-backend.md](d3d11-backend.md) |
 | `itc_recomp/src/gpu/block_arena.*` | Uniform blocks as slots of one host-visible arena (Vulkan) |
 | `itc_recomp/src/gpu/frame_time_log.*` | `--log_gpu_frame_time`, `--log_frame_costs` |
@@ -401,7 +402,7 @@ the code's defaults:
 
 | Flag | Default | What |
 |---|---|---|
-| `--renderer` | `vulkan` | `vulkan`, `vulkan-enhanced` ([vulkan-enhanced.md](vulkan-enhanced.md)), `vulkan-rt` (being built, [ray-tracing.md](ray-tracing.md)), `d3d11` or `d3d9` (Windows) |
+| `--renderer` | `vulkan` | `vulkan`, `vulkan-enhanced` ([vulkan-enhanced.md](vulkan-enhanced.md)), `vulkan-vr` (begun, [vulkan-vr.md](vulkan-vr.md)), `vulkan-rt` (being built, [ray-tracing.md](ray-tracing.md)), `d3d11` or `d3d9` (Windows) |
 | `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
 | `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |

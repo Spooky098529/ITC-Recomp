@@ -3,6 +3,7 @@
 
 #include "gpu/vulkan-rt/panel.h"
 
+#include <cstring>
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
@@ -161,9 +162,21 @@ void Choice(const char* key, const char* label, const launcher::ChoiceSpec (&cho
   }
 }
 
+// The VR backend turns this off at its start (native/renderer.cpp), so it's neither shown nor saved.
+bool LightingShown(const launcher::CheckSpec& spec) {
+  return !g_device.vr || std::strcmp(spec.key, "car_screen_reflections") != 0;
+}
+
 // What the launcher's tab has, each to `slider`, `check` or `choice`.
 template <typename SliderF, typename CheckF, typename ChoiceF>
 void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
+  if (g_device.vr) {
+    for (const auto& spec : launcher::kLightingChecks) {
+      if (LightingShown(spec)) check(spec.key, false);
+    }
+    for (const auto& spec : launcher::kLightingSliders) slider(spec);
+    return;
+  }
   choice("upscaler", "off");
   choice("upscaler_quality", "quality");
   slider(launcher::kSharpnessSlider);
@@ -253,23 +266,26 @@ void Window(float scale) {
     ImGui::SameLine();
     ImGui::TextUnformatted(said.c_str());
     ImGui::PushItemWidth(190.0f * scale);
-    if (ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!g_device.vr && ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
       Slider(launcher::kSharpnessSlider);
     }
-    if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!g_device.rays && !g_device.vr &&
+        ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("motion_blur", "Motion blur");
       Choice("motion_blur_style", "Style", launcher::kMotionBlurChoices);
       Slider(launcher::kMotionBlurSlider);
     }
-    if (!g_device.rays &&
+    if (!g_device.rays && !g_device.vr &&
         ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("ao", "Enabled");
       for (const auto& spec : launcher::kOcclusionSliders) Slider(spec);
     }
     if (!g_device.rays && ImGui::CollapsingHeader("Lighting", ImGuiTreeNodeFlags_DefaultOpen)) {
-      for (const auto& spec : launcher::kLightingChecks) Check(spec.key, spec.label);
+      for (const auto& spec : launcher::kLightingChecks) {
+        if (LightingShown(spec)) Check(spec.key, spec.label);
+      }
       for (const auto& spec : launcher::kLightingSliders) Slider(spec);
     }
     if (g_device.rays &&
@@ -285,7 +301,7 @@ void Window(float scale) {
       for (const auto& spec : launcher::kRayLookChecks) Check(spec.key, spec.label);
     }
     // (Those the renderer reads every frame. Never saved.)
-    if (ImGui::CollapsingHeader("Debugging (not saved)")) {
+    if (!g_device.vr && ImGui::CollapsingHeader("Debugging (not saved)")) {
       if (g_device.rays) {
         Check("rt_lamps", "Street lamps on cars");
         Check("rt_lamp_shadows", "Cars' shadows from the lamps");

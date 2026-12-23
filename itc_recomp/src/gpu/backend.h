@@ -157,6 +157,9 @@ class Backend {
   // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
   // backend's own), null if it can't be.
   virtual bool CanUpscale() const { return false; }
+  // Whether the 3D view's camera is worked out from the frame's draws (native/upscale_scene.h), for
+  // the lamps' light and shadows as well as an upscaler. Not asked of one that TracesRays.
+  virtual bool KnowsView() const { return CanUpscale(); }
   // What a backend without rays has in place of `numbers`: the cameras (glsl/enhanced/motion.glsl's
   // Numbers, columns), and the cars' parts that moved, to be drawn again for their own motion.
   struct UpscaleCamera {

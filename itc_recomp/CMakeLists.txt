@@ -1131,6 +1131,12 @@ if(ITC_ENHANCED_RENDERING)
         src/gpu/vulkan-enhanced/motion.cpp
         src/gpu/vulkan-enhanced/motion_blur.cpp
         src/gpu/vulkan-enhanced/occlusion.cpp
+        src/gpu/vulkan-vr/backend.cpp
+        src/gpu/vulkan-vr/functions.cpp
+        src/gpu/vulkan-vr/headlights.cpp
+        src/gpu/vulkan-vr/lamp_beams.cpp
+        src/gpu/vulkan-vr/lamp_light.cpp
+        src/gpu/vulkan-vr/lamp_shadows.cpp
         src/native/headlights.cpp
         src/native/lamp_beams.cpp
         src/native/lamp_light.cpp

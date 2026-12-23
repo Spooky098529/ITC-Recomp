@@ -82,7 +82,7 @@ float DistanceSquared(const float* a, const float* b) {
 }  // namespace
 
 std::unique_ptr<UpscaleScene> UpscaleScene::Make(gpu::Backend& backend) {
-  if (backend.TracesRays() || !backend.CanUpscale()) {
+  if (backend.TracesRays() || !backend.KnowsView()) {
     return nullptr;
   }
   return std::make_unique<UpscaleScene>(backend);
