@@ -273,7 +273,9 @@ play; fixing them doesn't change the picture at the default settings.
 
 - **The first launch after a new version freezes for several seconds** (about 10 s in the garage, 4
   to 16 s in a race): the driver compiles the ray tracing pipelines when they're first drawn, then keeps
-  them in `cache/pipelines_rt.bin`. To do: compile them at startup behind a "preparing shaders" screen.
+  them in `cache/pipelines_rt.bin`. Accepted: compiling them at startup would need a
+  list of every pipeline the game can use, recorded over all courses, cars and settings and again after
+  each shader change, which is more than it's worth.
 - **"Sky and city light" at 0% (`--rt_ambient=0`) also halves the bounced light** on the road and walls,
   with the denoiser on. `ambient_here` (`scene.glsl`) scales the light by a ratio that's then 0 and held to
   0.5 at least. Fix: leave the light as it is when `lights[4].x` is 0.
