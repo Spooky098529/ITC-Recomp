@@ -96,7 +96,11 @@ jobs:
           cp $B/itcconfig.exe "$D/"
           # Direct3D 9, the build's only renderer; Windows line endings, as
           # XP's Notepad shows LF-only files as one line.
-          sed -e 's/^renderer = .*/renderer = "d3d9"/' -e 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
+          # Without the ray tracing renderer's settings, which this build doesn't have.
+          sed -e '/^# Ray tracing (renderer/,/^$/d' -e 's/ On Linux$//' \
+            -e '/^# "vulkan", or "vulkan-rt"/,/^# GPUs with ray tracing/d' \
+            -e 's/^renderer = .*/renderer = "d3d9"/' -e 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
+          if grep -q 'rt_\|upscaler\|vulkan-rt' "$D/itc.toml"; then exit 1; fi
           grep -q '^renderer = "d3d9"' "$D/itc.toml"
 
           # The C and C++ runtimes are linked in (/MT, cmake/windows-cross.cmake):

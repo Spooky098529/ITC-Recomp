@@ -132,6 +132,7 @@ inline constexpr ChoiceSpec kRendererChoices[] = {
 };
 inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
+#if !defined(ITC_NO_RAY_TRACING)
 // Linux's list: ray tracing isn't built for Windows yet (docs/ray-tracing.md).
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan RT"},
@@ -210,6 +211,7 @@ inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_brake_light_brightness", "Tail and brake lights", 100, 0, 300, 5, "%", ""},
     {"rt_neon_brightness", "Neon", 100, 0, 300, 5, "%", ""},
 };
+#endif
 
 inline constexpr ChoiceSpec kInputChoices[] = {
     {"gamepad", "Gamepad"}, {"keyboard", "Keyboard"},

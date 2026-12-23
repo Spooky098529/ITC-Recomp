@@ -212,6 +212,7 @@ struct BufferDesc {
 };
 
 struct Buffer;
+#if !defined(ITC_NO_RAY_TRACING)
 // Triangles for rays to hit (a backend that TracesRays; docs/ray-tracing.md):
 // indexed triangle lists of one mesh, its positions the first three floats of
 // each vertex.
@@ -271,6 +272,7 @@ struct TraceTables {
 struct TraceSizes {
   uint64_t structure = 0, scratch = 0;
 };
+#endif
 
 // An upload's region: from a staging buffer into an image (rows of
 // `row_texels`, `rows` of them a layer; texels, or 4x4 blocks' texels for a
@@ -309,9 +311,11 @@ struct ShaderDesc {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<ImageType> textures;
   uint32_t samplers = 0;
+#if !defined(ITC_NO_RAY_TRACING)
   // A pixel shader that traces rays (a backend that TracesRays): it takes the
   // rays' scene at set 0 and Backend::SetRayConstants' values.
   bool traces_rays = false;
+#endif
   // Its HLSL numbers the samplers from s0 (else after the textures): the
   // merged course shader's, with more than 16 of both.
   bool samplers_at_zero = false;

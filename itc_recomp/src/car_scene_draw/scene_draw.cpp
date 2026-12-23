@@ -9,7 +9,9 @@
 // Part 4a: the set-up and both paths' records. Part 4b: the pass loop and
 // the end (marked below).
 
+#if !defined(ITC_NO_RAY_TRACING)
 #include "car_scene_draw/car_lights.h"
+#endif
 #include "car_scene_draw/car_scene_draw.h"
 
 #include "matrix_math/matrix_math.h"
@@ -806,9 +808,11 @@ void SceneDraw::PassLoop(bool second_path, uint64_t r24) {
     return pass;
   };
   auto list_at = [&](uint32_t n) { return list_at_(n); };
+#if !defined(ITC_NO_RAY_TRACING)
   if (second_path) {
     HandOverCarLights(count, list_at);
   }
+#endif
   // Viewport v's view mode is 2 (probably the cockpit).
   auto cockpit_view = [&](uint32_t v) {
     const uint32_t viewport = Load(G::viewports().address + 4 * v);

@@ -81,6 +81,7 @@ class Backend {
   // Windows 10 and later); empty where the driver can't say.
   virtual std::string DescribeMemoryBudget() { return {}; }
 
+#if !defined(ITC_NO_RAY_TRACING)
   // Ray tracing (docs/ray-tracing.md): whether this backend traces rays, and
   // the memory a bottom level structure of `count` geometries would take
   // (asked of the driver; nothing is made). Nothing on the others.
@@ -180,6 +181,7 @@ class Backend {
     (void)bytes;
   }
   virtual std::string DescribeTrace() const { return {}; }
+#endif
 
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;

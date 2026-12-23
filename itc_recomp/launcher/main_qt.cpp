@@ -153,11 +153,14 @@ class Window : public QWidget {
 
     auto* tabs = new QTabWidget;
     tabs->addTab(VideoTab(), "Video");
+#if !defined(ITC_NO_RAY_TRACING)
     const int ray_tracing = tabs->addTab(RayTracingTab(), "Ray tracing");
+#endif
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
 
+#if !defined(ITC_NO_RAY_TRACING)
     // The ray tracing renderer's tab only with it, and what it replaces only without.
     const auto show_renderers = [this, tabs, ray_tracing] {
       const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
@@ -174,6 +177,7 @@ class Window : public QWidget {
     show_renderers();
     connect(renderer_, &QComboBox::currentIndexChanged, this, show_renderers);
     connect(upscaler_, &QComboBox::currentIndexChanged, this, show_renderers);
+#endif
 
     auto* save = new QPushButton("Save config and launch");
     save->setDefault(true);
@@ -239,6 +243,7 @@ class Window : public QWidget {
     return box;
   }
 
+#if !defined(ITC_NO_RAY_TRACING)
   // A slider for a top-level whole number, its value beside it.
   void AddSlider(QFormLayout* form, const SliderSpec& spec) {
     auto* slider = new QSlider(Qt::Horizontal);
@@ -331,6 +336,7 @@ class Window : public QWidget {
     layout->addStretch();
     return page;
   }
+#endif
 
   // A setting's row that the ray tracing renderer makes of no use: hidden with it. (What's
   // hidden keeps its value.)
@@ -446,8 +452,10 @@ class Window : public QWidget {
     enable_threaded();
     QObject::connect(renderer, &QComboBox::currentIndexChanged, threaded, enable_threaded);
 #else
+#if !defined(ITC_NO_RAY_TRACING)
     renderer_ = Choice("renderer", "vulkan", kLinuxRendererChoices);
     form->addRow("Renderer", renderer_);
+#endif
 #endif
     msaa_ = Choice("msaa", "game", kMsaaChoices);
     form->addRow("Anti-aliasing", msaa_);

@@ -17,7 +17,9 @@
 #include "frame_pacing/game_messages.h"
 #if !defined(ITC_WIN_X86)
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
+#if !defined(ITC_NO_RAY_TRACING)
 #include "gpu/vulkan-rt/backend.h"
+#endif
 #endif
 #if defined(_WIN32)
 #if !defined(ITC_WIN_X86)
@@ -480,6 +482,7 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #else
+#if !defined(ITC_NO_RAY_TRACING)
   if (api == "vulkan-rt") {
     gpu::vulkan_rt::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;
@@ -491,6 +494,7 @@ bool Renderer::Init() {
 #endif
     backend_ = std::make_unique<gpu::vulkan_rt::Backend>(options);
   }
+#endif
   if (!backend_) {
     if (api != "vulkan") {
       ITC_LOG_WARN("native renderer: --renderer={} isn't available here; Vulkan instead", api);

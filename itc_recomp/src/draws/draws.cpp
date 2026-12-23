@@ -19,11 +19,11 @@
 #include "debug/tick_parts.h"
 
 #ifndef _WIN32
-#include <atomic>
 #include <dlfcn.h>
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -383,6 +383,7 @@ void HandOver() {
   (void)p;
 }
 
+#if !defined(ITC_NO_RAY_TRACING)
 namespace {
 std::atomic<bool> g_want_car_lights{false};
 std::atomic<bool> g_want_bloom{true};
@@ -398,6 +399,7 @@ void BeginCarLights(uint32_t mirror_picture) {
   p.car_lights.clear();
 }
 void AddCarLight(const CarLight& light) { Open().car_lights.push_back(light); }
+#endif
 
 uint32_t PacketSerial() { return Open().serial; }
 

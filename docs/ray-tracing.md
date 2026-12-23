@@ -23,7 +23,7 @@ D3D9 backends don't change.
 | Folder | `itc_recomp/src/gpu/vulkan-rt/`, copied from `src/gpu/vulkan/` (about 3,350 lines) |
 | Namespace | `gpu::vulkan_rt` (a namespace can't have a hyphen). The copy's `vk::` function table goes inside it, or the two would be the same symbols |
 | Chosen in | `src/native/renderer.cpp`, beside `api == "d3d9"` |
-| Built in | every build that has the Vulkan backend (not the 32-bit one) |
+| Built in | every build but the Windows compat and 32-bit ones (`ITC_RAY_TRACING`, below) |
 | Its own files | the pipeline cache is `cache/pipelines_rt.bin`, not `pipelines.bin`, since both backends would write it |
 | Flags | it follows `--log_bind_repeats`; `--swapchain_images` is the Vulkan backend's alone (defined in its unnamed namespace), so the copy always asks for 4 images, or 2 with vsync |
 | Course merging | stays on (`TextureLayers_Merging` is off only for `d3d9`) |
@@ -55,6 +55,10 @@ A fix made to the Vulkan backend later has to be made in the copy too.
 only this backend includes. Its ordinary draws use the same shaders as the other
 backends, unchanged; one that needs rays gets a copy in `glsl/rt/`, and the
 existing file and header stay as they are.
+
+**Not in every build.** `ITC_RAY_TRACING` (CMake, on) builds all of this and FSR; the Windows compat and
+32-bit builds never have it (`windows.md`). Whatever the shared code has for it is under
+`#if !defined(ITC_NO_RAY_TRACING)`.
 
 ## The scene the rays see
 

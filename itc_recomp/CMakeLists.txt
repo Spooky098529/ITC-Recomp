@@ -33,6 +33,16 @@ option(ITC_WIN_X86 "Windows: 32-bit build (i686, SSE3)" OFF)
 if(ITC_WIN_X86)
     add_compile_definitions(ITC_WIN_X86=1)
 endif()
+# The ray tracing renderer and FSR (docs/ray-tracing.md): never in the builds for
+# old PCs (compat and 32-bit). Off, ITC_NO_RAY_TRACING leaves their parts out of the
+# shared code.
+option(ITC_RAY_TRACING "Build the ray tracing renderer and FSR" ON)
+if(ITC_COMPAT_CPU OR ITC_WIN_X86)
+    set(ITC_RAY_TRACING OFF)
+endif()
+if(NOT ITC_RAY_TRACING)
+    add_compile_definitions(ITC_NO_RAY_TRACING=1)
+endif()
 # ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
 # builds, compiled out of release ones unless this is on (for drive checks).
 option(ITC_NATIVE_RUNNING_LOG "Log each native function's first run in release builds" OFF)
@@ -345,7 +355,6 @@ set(ITC_SOURCES
     src/car_scene_draw/vector16.cpp
     src/car_scene_draw/projectors.cpp
     src/car_scene_draw/lights.cpp
-    src/car_scene_draw/car_lights.cpp
     src/car_scene_draw/texture_projection.cpp
     src/car_scene_draw/scene_draw.cpp
     src/hooks/front_end_car_draw.cpp
@@ -879,10 +888,6 @@ set(ITC_SOURCES
     src/draws/course_frame.cpp
     src/draws/course_draws.cpp
     src/native/scene_draws.cpp
-    src/native/rt_checks.cpp
-    src/native/rt_scene.cpp
-    src/native/rt_parking_areas.cpp
-    src/native/rt_garage.cpp
     src/native/scene_programs.cpp
     src/native/shaders.cpp
     src/native/model_pages.cpp
@@ -1102,13 +1107,17 @@ endfunction()
 # The Vulkan backend: not in the 32-bit Windows build (its 64-bit handles
 # are kept in pointers; Windows XP has no Vulkan).
 if(NOT ITC_WIN_X86)
-    list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp
-        # Its copy with ray tracing (docs/ray-tracing.md).
+    list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp)
+endif()
+if(ITC_RAY_TRACING)
+    # The Vulkan backend's copy with ray tracing, and what it asks of the shared
+    # code (docs/ray-tracing.md).
+    list(APPEND ITC_SOURCES src/native/rt_checks.cpp src/native/rt_scene.cpp
+        src/native/rt_parking_areas.cpp src/native/rt_garage.cpp
+        src/car_scene_draw/car_lights.cpp
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
         src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
         src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)
-endif()
-if(NOT ITC_WIN_X86)
     # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
     # the few files of AMD's SDK it is, unchanged. The SDK's own build is for
     # Windows alone; compat.h and glue.cpp supply what it would.
@@ -1149,7 +1158,7 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
-if(NOT ITC_WIN_X86)
+if(ITC_RAY_TRACING)
     target_link_libraries(itc PRIVATE itc_fsr)
     set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${ITC_FFX}/src/components")

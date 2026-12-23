@@ -826,7 +826,11 @@ std::optional<uint32_t> GlowRecord(uint32_t stack, uint32_t glow,
   // --light_bloom off: no glow at all (no halo, no star streaks, no
   // afterimage), its chunk submitted empty. The motion blur and the color
   // filter copy the frame themselves.
-  if (!ITC_FLAG(light_bloom) || !draws::WantBloom()) {
+  bool bloom = ITC_FLAG(light_bloom);
+#if !defined(ITC_NO_RAY_TRACING)
+  bloom = bloom && draws::WantBloom();
+#endif
+  if (!bloom) {
     RecordEndStates();
     End();
     const uint32_t r3 =
