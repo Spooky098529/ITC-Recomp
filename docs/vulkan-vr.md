@@ -73,7 +73,7 @@ stick is without one.
     `native/generated_vr_car_cube.h`; `LampLight::Around`) read it by the reflected direction in the
     world, from each eye's own place (`View::eye_places`, the pass's eye at +400, not the camera's
     position at +272, which the passes don't use).
-  - `vr_reflection_strength` ("Reflection strength" on the panel, percent, 40; 100 is the game's): the
+  - `vr_reflection_strength` ("Reflection strength" on the panel, percent, 25, the user's pick; 100 is the game's): the
     game's strengths were for a picture mostly black. The paint without the game's `FRESNEL` gets its
     curve too: less seen straight on, more along the surface.
   - The camera is a meter ahead of the eye in the car (`AimReflections` in `chase.cpp`).

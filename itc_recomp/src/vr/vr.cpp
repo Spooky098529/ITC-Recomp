@@ -20,7 +20,7 @@ ITC_FLAG_DECLARE(int32_t, max_fps);
 ITC_FLAG_BOOL(vr_headset, true, "ITC",
               "With --renderer=vulkan-vr: use the headset, through OpenXR; false, or without one: "
               "both eyes side by side in the window");
-ITC_FLAG_INT32(vr_reflection_strength, 40, "ITC",
+ITC_FLAG_INT32(vr_reflection_strength, 25, "ITC",
                "With --renderer=vulkan-vr: how strongly the cars reflect what's around them from the "
                "cockpit, in percent (0 to 200)");
 ITC_FLAG_BOOL(vr_hud, true, "ITC",

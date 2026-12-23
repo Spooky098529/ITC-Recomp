@@ -43,7 +43,7 @@ constexpr SliderSpec kScreenSliders[] = {
     {"vr_screen_height", "Up", 0, -100, 100, 1, " cm"},
 };
 
-constexpr SliderSpec kReflectionSlider{"vr_reflection_strength", "Reflection strength", 40, 0, 200, 5, "%"};
+constexpr SliderSpec kReflectionSlider{"vr_reflection_strength", "Reflection strength", 25, 0, 200, 5, "%"};
 
 PanelDevice g_device{};
 std::atomic<bool> g_available{false}, g_open{false}, g_just_opened{false};
