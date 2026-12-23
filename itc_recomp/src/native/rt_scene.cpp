@@ -52,7 +52,7 @@ ITC_FLAG_INT32(rt_headlight_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the headlights are, in percent");
 ITC_FLAG_INT32(rt_headlight_distance, 30, "ITC",
                "With --rt_car_lights: how far the headlights reach, fading, in meters (20 to 200)");
-ITC_FLAG_INT32(rt_brake_light_brightness, 100, "ITC",
+ITC_FLAG_INT32(rt_brake_light_brightness, 40, "ITC",
                "With --renderer=vulkan-rt: how bright the tail and brake lights are, in percent");
 ITC_FLAG_INT32(rt_neon_brightness, 100, "ITC",
                "With --renderer=vulkan-rt: how bright the neons are, in percent");

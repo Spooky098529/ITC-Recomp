@@ -229,7 +229,7 @@ inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_sign_brightness", "Signs", 100, 0, 300, 5, "%"},
     {"rt_headlight_brightness", "Headlights", 100, 0, 300, 5, "%"},
     {"rt_headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
-    {"rt_brake_light_brightness", "Tail and brake lights", 100, 0, 300, 5, "%"},
+    {"rt_brake_light_brightness", "Tail and brake lights", 40, 0, 300, 5, "%"},
     {"rt_neon_brightness", "Neon", 100, 0, 300, 5, "%"},
 };
 #endif
