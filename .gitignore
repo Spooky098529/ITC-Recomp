@@ -19,3 +19,6 @@ __pycache__/
 
 # The user's screenshots
 screenshots/
+
+# Profiling output (LLVM), from the unit tests and profile builds
+*.profraw
