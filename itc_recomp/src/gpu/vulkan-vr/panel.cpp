@@ -154,6 +154,7 @@ void EachSetting(SliderF slider, CheckF check) {
   for (const auto& spec : kSeatSliders) slider(spec);
   check(kHudCheck);
   check(launcher::kFullInteriorCheck);
+  check(launcher::kSteeringWheelCheck);
   for (const auto& spec : kScreenSliders) slider(spec);
   for (const auto& spec : launcher::kLightingChecks) {
     if (Has(spec)) check(spec);
@@ -208,7 +209,7 @@ void Window() {
             if (int32_t* value = Int(spec.key)) *value = spec.fallback;
           },
           [](const launcher::CheckSpec& spec) {
-            if (bool* value = Bool(spec.key)) *value = &spec == &kHudCheck;
+            if (bool* value = Bool(spec.key)) *value = &spec == &kHudCheck || &spec == &launcher::kSteeringWheelCheck;
           });
       said = "Reset, not saved.";
     }
@@ -226,8 +227,10 @@ void Window() {
     }
     for (const auto& spec : kScreenSliders) Slider(spec);
     ImGui::SeparatorText("Car");
-    if (bool* value = Bool(launcher::kFullInteriorCheck.key)) {
-      ImGui::Checkbox(launcher::kFullInteriorCheck.label, value);
+    for (const auto* spec : {&launcher::kFullInteriorCheck, &launcher::kSteeringWheelCheck}) {
+      if (bool* value = Bool(spec->key)) {
+        ImGui::Checkbox(spec->label, value);
+      }
     }
     Slider(kReflectionSlider);
     ImGui::SeparatorText("Lighting");

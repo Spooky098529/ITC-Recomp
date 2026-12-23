@@ -456,9 +456,12 @@ class Window : public QWidget {
     QWidget* headset = form->itemAt(row, QFormLayout::FieldRole)->widget();
     QCheckBox* interior = Check(kFullInteriorCheck.key, kFullInteriorCheck.label, false);
     form->addRow("", interior);
+    QCheckBox* wheel = Check(kSteeringWheelCheck.key, kSteeringWheelCheck.label, true);
+    form->addRow("", wheel);
     show_headset_ = [=](bool on) {
       headset->setVisible(on);
       interior->setVisible(on);
+      wheel->setVisible(on);
       form->labelForField(headset)->setVisible(on);
       resolution->setVisible(!on);
       form->labelForField(resolution)->setVisible(!on);

@@ -225,6 +225,8 @@ vr_scale = 100
 # Full car interior (renderer = "vulkan-vr" only): the garage's detailed car is drawn around the race's
 # cockpit, which has little behind the seats. Also on the panel in the game (F1).
 vr_garage_interior = false
+# The steering wheel in the cockpit (renderer = "vulkan-vr" only). It doesn't turn. On the panel too.
+vr_steering_wheel = true
 # Upscaling (renderer = "vulkan-enhanced" or "vulkan-rt"): draws the 3D view smaller than the window
 # and upscales it, which is much faster and a little softer. The HUD and menus stay full size.
 #   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)

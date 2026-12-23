@@ -173,7 +173,9 @@ struct CheckSpec {
   const char* key;
   const char* label;
 };
-// The VR renderer's, on its panel in the game too: the garage's car around the cockpit's (src/vr/garage_cabin.h).
+// The VR renderer's, on its panel in the game too: the steering wheel, which the game leaves out of the
+// cockpit (on by default), and the garage's car around the cockpit's (src/vr/garage_cabin.h).
+inline constexpr CheckSpec kSteeringWheelCheck = {"vr_steering_wheel", "Steering wheel"};
 inline constexpr CheckSpec kFullInteriorCheck = {"vr_garage_interior", "Full car interior"};
 inline constexpr CheckSpec kRayCheapChecks[] = {
     {"rt_random_lamp", "One random lamp per bounce"},
