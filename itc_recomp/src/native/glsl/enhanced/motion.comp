@@ -1,0 +1,27 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+// Every pixel's motion by the camera's move alone, and the view's depth as FSR reads it.
+// Compiled by hand into native/generated_enhanced_motion.h, which says how.
+
+#include "motion.glsl"
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Push {
+  uint show;  // --upscaler_debug: how far alone, 32 pixels the brightest
+};
+layout(set = 0, binding = 1, rg16f) uniform writeonly image2D motion;
+layout(set = 0, binding = 2, r32f) uniform writeonly image2D depth_out;
+
+void main() {
+  ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(pixel, ivec2(size_shift.xy)))) return;
+  float depth = DepthAt(pixel);
+  imageStore(depth_out, pixel, vec4(turned.x > 0.0 ? 1.0 - depth : depth));  // (FSR's: near at 0)
+  vec2 moved = vec2(0.0);
+  if (!Behind(depth)) {
+    moved = Moved(pixel, depth, vec3(0.0));
+  } else if (eye.w <= 0.0) {
+    moved = Moved(pixel, depth, last_eye.xyz - eye.xyz);  // the sky goes with the camera
+  }
+  imageStore(motion, pixel, vec4(show != 0u ? abs(moved) / 32.0 : moved, 0.0, 0.0));
+}

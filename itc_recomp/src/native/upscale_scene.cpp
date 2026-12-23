@@ -1,0 +1,337 @@
+#include "native/upscale_scene.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+#include "draws/cars/car.h"
+#include "draws/course.h"
+#include "game_state/game_state.h"
+
+namespace native {
+
+namespace {
+
+using Matrix = double[16];  // columns
+
+template <typename A, typename B, typename T>
+void Multiply(const A* a, const B* b, T* out) {
+  for (int c = 0; c < 4; c++) {
+    for (int r = 0; r < 4; r++) {
+      double sum = 0.0;
+      for (int k = 0; k < 4; k++) {
+        sum += double(a[k * 4 + r]) * double(b[c * 4 + k]);
+      }
+      out[c * 4 + r] = T(sum);
+    }
+  }
+}
+
+bool Invert(const float* m, double* out) {
+  double a[4][8] = {};
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      a[r][c] = m[c * 4 + r];
+    }
+    a[r][4 + r] = 1.0;
+  }
+  for (int c = 0; c < 4; c++) {
+    int pivot = c;
+    for (int r = c + 1; r < 4; r++) {
+      if (std::abs(a[r][c]) > std::abs(a[pivot][c])) {
+        pivot = r;
+      }
+    }
+    if (!(std::abs(a[pivot][c]) > 1e-30)) {
+      return false;
+    }
+    std::swap(a[c], a[pivot]);
+    const double scale = 1.0 / a[c][c];
+    for (double& v : a[c]) {
+      v *= scale;
+    }
+    for (int r = 0; r < 4; r++) {
+      if (r != c) {
+        const double f = a[r][c];
+        for (int k = 0; k < 8; k++) {
+          a[r][k] -= f * a[c][k];
+        }
+      }
+    }
+  }
+  for (int r = 0; r < 4; r++) {
+    for (int c = 0; c < 4; c++) {
+      out[c * 4 + r] = a[r][4 + c];
+    }
+  }
+  return true;
+}
+
+float DistanceSquared(const float* a, const float* b) {
+  float sum = 0.0f;
+  for (int i = 0; i < 3; i++) {
+    sum += (a[i] - b[i]) * (a[i] - b[i]);
+  }
+  return sum;
+}
+
+}  // namespace
+
+std::unique_ptr<UpscaleScene> UpscaleScene::Make(gpu::Backend& backend) {
+  if (backend.TracesRays() || !backend.CanUpscale()) {
+    return nullptr;
+  }
+  return std::make_unique<UpscaleScene>();
+}
+
+void UpscaleScene::BeginPacket() {
+  // (Once a frame, so that nothing changes halfway through a picture.)
+  const game_state::Mode mode = game_state::g_state.mode;
+  const bool parking_area =
+      mode == game_state::Mode::kParkingArea && game_state::g_state.parking_area;
+  // (Time Attack's and Free Run's menus are the garage's stage: GarageStage::Draw.)
+  garage_ = mode == game_state::Mode::kGarage || mode == game_state::Mode::kTimeAttack ||
+            mode == game_state::Mode::kFreeRun;
+  upscaled_ = mode == game_state::Mode::kRace || parking_area || garage_;
+  copied_ = parking_area || garage_;
+  view_color_ = game_state::g_state.view_color;
+  view_depth_ = game_state::g_state.view_depth;
+}
+
+void UpscaleScene::Block(uint32_t block, const uint8_t* bytes, uint32_t size) {
+  // (The largest that's read; the lights' and the UI's larger ones aren't.)
+  constexpr uint32_t kLargest =
+      16 * std::max({draws::course::pass::kSlots, draws::cars::scene::kSlots,
+                     draws::cars::object::kWorld + 4});
+  if (size <= std::max(kLargest, 4096u)) {
+    std::vector<float>& to = blocks_[block];
+    to.resize(size / 4);
+    std::memcpy(to.data(), bytes, to.size() * 4);
+  }
+}
+
+void UpscaleScene::DrawnInView(const draws::Draw& d) {
+  if (d.program == draws::Program::kCourse && d.course.kind != draws::course::Kind::kFog &&
+      !d.state.blend && d.index_count) {
+    pass_blocks_[d.blocks[0]]++;
+  }
+}
+
+bool UpscaleScene::FindCamera(const draws::Packet& packet, Camera& camera) {
+  if (garage_) {
+    pass_blocks_.clear();
+    return FindGarageCamera(packet, camera);
+  }
+  // The block most of the last frame's course draws in the view took: the camera's (others are
+  // models drawn in a space of their own). Its number stays.
+  namespace pass = draws::course::pass;
+  uint32_t block = 0, most = 0;
+  for (const auto& [id, count] : pass_blocks_) {
+    if (count > most) {
+      block = id;
+      most = count;
+    }
+  }
+  pass_blocks_.clear();
+  const auto it = blocks_.find(block);
+  if (!most || it == blocks_.end() || it->second.size() < 4 * pass::kSlots) {
+    return false;
+  }
+  std::copy_n(it->second.data() + 4 * pass::kViewProjection, 16, camera.view_projection);
+  std::copy_n(it->second.data() + 4 * pass::kEye, 4, camera.eye);
+  return true;
+}
+
+bool UpscaleScene::FindGarageCamera(const draws::Packet& packet, Camera& camera) {
+  // Its view and eye are in the cars' lights' block, its projection is what's left of a part's
+  // matrix without them and the part's place.
+  namespace object = draws::cars::object;
+  namespace scene = draws::cars::scene;
+  for (const draws::List& list : packet.lists) {
+    for (const draws::Draw& d : list.draws) {
+      if (d.program != draws::Program::kCars) {
+        continue;
+      }
+      const auto lights = blocks_.find(d.blocks[0]), part = blocks_.find(d.blocks[1]);
+      if (lights == blocks_.end() || lights->second.size() < 4 * scene::kSlots ||
+          part == blocks_.end() || part->second.size() < 4 * (object::kWorld + 4)) {
+        continue;
+      }
+      const float* view = lights->second.data() + 4 * scene::kView;
+      Matrix all, back, projection;
+      if (!Invert(part->second.data() + 4 * object::kWorld, back)) {
+        continue;
+      }
+      Multiply(part->second.data() + 4 * object::kWvp, back, all);
+      if (all[5] < 0.0 || !Invert(view, back)) {  // (the car upside down, for the floor)
+        continue;
+      }
+      Multiply(all, back, projection);
+      // The last frame's kept while it's the same but for rounding: a still camera is to be
+      // exactly still.
+      bool same = true;
+      for (int i = 0; i < 16; i++) {
+        same &= std::abs(projection[i] - garage_projection_[i]) < 1e-4;
+      }
+      if (!same) {
+        std::copy_n(projection, 16, garage_projection_);
+      }
+      Multiply(garage_projection_, view, camera.view_projection);
+      std::copy_n(lights->second.data() + 4 * scene::kEye, 4, camera.eye);
+      return true;
+    }
+  }
+  return false;
+}
+
+void UpscaleScene::FindParts(const draws::Packet& packet) {
+  // A part once, whichever passes and materials draw it.
+  namespace object = draws::cars::object;
+  for (const draws::List& list : packet.lists) {
+    for (const draws::Draw& d : list.draws) {
+      if (d.program != draws::Program::kCars || !d.index_count || !d.state.z_write ||
+          d.state.write_mask == 0 || d.topology != uint8_t(gpu::Topology::kTriangleList)) {
+        continue;
+      }
+      const auto block = blocks_.find(d.blocks[1]);
+      if (block == blocks_.end() || block->second.size() < 4 * (object::kWorld + 4)) {
+        continue;
+      }
+      Part part{d.index_mesh ? d.index_mesh : d.mesh, d.blocks[1], {}, d};
+      std::copy_n(block->second.data() + 4 * object::kWorld, 16, part.world.data());
+      const bool there = std::any_of(parts_.rbegin(), parts_.rend(), [&](const Part& p) {
+        return p.key == part.key && p.draw.first_index == d.first_index &&
+               p.draw.index_count == d.index_count && p.draw.base_vertex == d.base_vertex &&
+               p.world == part.world;
+      });
+      if (!there && std::all_of(part.world.begin(), part.world.end(),
+                                [](float v) { return std::isfinite(v); })) {
+        parts_.push_back(part);
+      }
+    }
+  }
+}
+
+void UpscaleScene::AddMoves(const Camera& camera, const Find& find) {
+  constexpr float kFarthest = 10.0f * 10.0f;  // no car goes farther in a frame
+  for (const Part& part : parts_) {
+    // The same mesh with the same block then, else the nearest of its mesh.
+    const Part* then = nullptr;
+    float nearest = kFarthest;
+    for (const Part& other : last_parts_) {
+      if (other.key != part.key) {
+        continue;
+      }
+      const float distance = DistanceSquared(&other.world[12], &part.world[12]);
+      if (distance < kFarthest && other.object_block == part.object_block) {
+        then = &other;
+        break;
+      }
+      if (distance < nearest) {
+        nearest = distance;
+        then = &other;
+      }
+    }
+    if (!then || then->world == part.world) {
+      continue;  // (the camera's move is all there is)
+    }
+    gpu::Backend::UpscalePart to = find(part.draw);
+    if (!to.vertices || !to.indices) {
+      continue;
+    }
+    to.first_index = part.draw.first_index;
+    to.index_count = part.draw.index_count;
+    to.base_vertex = part.draw.base_vertex;
+    Multiply(camera.view_projection, part.world.data(), to.to_clip);
+    for (int r = 0; r < 3; r++) {
+      for (int c = 0; c < 4; c++) {
+        to.change[r * 4 + c] = then->world[c * 4 + r] - part.world[c * 4 + r];
+      }
+    }
+    moved_.push_back(to);
+  }
+}
+
+void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
+  const float* view = camera.view_projection;
+  // The camera's near and far distances and its angle, from its rows.
+  auto row = [view](int r, int c) { return view[c * 4 + r]; };
+  float across = 0.0f, along = 0.0f, at_eye = row(2, 3);
+  for (int c = 0; c < 3; c++) {
+    across += row(1, c) * row(1, c);
+    along += row(2, c) * row(3, c);
+    at_eye += row(2, c) * camera.eye[c];
+  }
+  const bool turned = along < 0.0f;  // (the game's depth has far at 0 and near at 1)
+  if (across > 0.0f && along != 0.0f) {
+    const float at_zero = -at_eye / along, at_one = at_eye / (1.0f - along);
+    fov_ = 2.0f * std::atan(1.0f / std::sqrt(across));
+    near_ = std::max(turned ? at_one : at_zero, 0.001f);
+    far_ = std::max(turned ? at_zero : at_one, near_ + 1.0f);
+  }
+  // (A cut: the camera farther than anything drives in a frame, or turned by more than 45
+  // degrees, as looking back does.)
+  float facing = 0.0f, now = 0.0f, then = 0.0f;
+  for (int c = 0; c < 3; c++) {
+    const float a = row(3, c), b = last_.view_projection[c * 4 + 3];
+    facing += a * b;
+    now += a * a;
+    then += b * b;
+  }
+  kept_ = last_frame_ && last_frame_ + 1 == frame_ &&
+          DistanceSquared(camera.eye, last_.eye) < 30.0f * 30.0f &&
+          facing >= 0.7f * std::sqrt(now * then);
+  // This frame's clip space straight to the last one's, in doubles: by way of the world, in
+  // floats and kilometers from its middle, each pixel of a still view moves a little.
+  Multiply(last_.view_projection, back, numbers_.to_last);
+  std::copy_n(last_.view_projection, 16, numbers_.last_from_world);
+  std::copy_n(back, 16, numbers_.to_world);
+  std::copy_n(camera.eye, 3, numbers_.eye);
+  numbers_.eye[3] = garage_ ? 1.0f : 0.0f;
+  std::copy_n(last_.eye, 3, numbers_.last_eye);
+  numbers_.last_eye[3] = kept_ ? 1.0f : 0.0f;
+  numbers_.size_shift[0] = float(size_.width);
+  numbers_.size_shift[1] = float(size_.height);
+  numbers_.size_shift[2] = jitter_[0];
+  numbers_.size_shift[3] = jitter_[1];
+  numbers_.turned[0] = turned ? 1.0f : 0.0f;
+}
+
+void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
+  frame_++;
+  ready_ = false;
+  std::swap(parts_, last_parts_);
+  parts_.clear();
+  moved_.clear();
+  if (!upscale_ || !upscaled_) {
+    pass_blocks_.clear();
+    return;
+  }
+  Camera camera;
+  Matrix back;
+  if (!FindCamera(packet, camera) || !size_.width || !Invert(camera.view_projection, back)) {
+    return;
+  }
+  SetCamera(camera, back);
+  FindParts(packet);
+  if (kept_) {
+    AddMoves(camera, find);
+  }
+  last_ = camera;
+  last_frame_ = frame_;
+  ready_ = true;
+}
+
+void UpscaleScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {
+  run.camera = &numbers_;
+  run.parts = moved_.data();
+  run.part_count = uint32_t(moved_.size());
+  run.jitter[0] = jitter_[0];
+  run.jitter[1] = jitter_[1];
+  run.reset = !kept_;
+  run.camera_near = near_;
+  run.camera_far = far_;
+  run.camera_fov = fov_;
+}
+
+}  // namespace native

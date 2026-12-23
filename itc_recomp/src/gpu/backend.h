@@ -157,12 +157,32 @@ class Backend {
   // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
   // backend's own), null if it can't be.
   virtual bool CanUpscale() const { return false; }
+  // What a backend without rays has in place of `numbers`: the cameras (glsl/enhanced/motion.glsl's
+  // Numbers, columns), and the cars' parts that moved, to be drawn again for their own motion.
+  struct UpscaleCamera {
+    float to_last[16], last_from_world[16], to_world[16];
+    float eye[4], last_eye[4], size_shift[4], turned[4];
+  };
+  struct UpscalePart {
+    Buffer* vertices = nullptr;  // positions first, three floats
+    Buffer* indices = nullptr;
+    uint64_t vertex_offset = 0, index_offset = 0;
+    uint32_t stride = 0;
+    bool index_32bit = true;
+    uint32_t first_index = 0, index_count = 0;
+    int32_t base_vertex = 0;
+    float to_clip[16] = {};  // columns
+    float change[12] = {};   // its place then minus now, rows
+  };
   struct UpscaleRun {
     Image* color = nullptr;  // the view's, one sample, and its depth
     Image* depth = nullptr;
     Extent2D color_size{}, output{};
     float jitter[2] = {};  // how far the view's draws were moved, in its pixels, y down
     uint32_t numbers = 0;  // motion.comp's in the frame's `lights`
+    const UpscaleCamera* camera = nullptr;
+    const UpscalePart* parts = nullptr;
+    uint32_t part_count = 0;
     bool reset = false;    // nothing to do with the last frame's
     bool show_motion = false;
     float camera_near = 0.1f, camera_far = 10000.0f, camera_fov = 1.0f;  // fov: up and down, radians

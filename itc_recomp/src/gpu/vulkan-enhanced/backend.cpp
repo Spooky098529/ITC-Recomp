@@ -2472,6 +2472,11 @@ bool Backend::DrawMovie(Image* const planes[3], Image* target_image, const Rect&
   return true;
 }
 
+void Backend::ForgetOwnPass() {
+  bound_pipeline_ = nullptr;
+  ForgetBindings();
+}
+
 // The gamma pass (gamma.comp).
 
 bool Backend::ApplyGamma(Image* image, Extent2D size, const uint16_t table[256]) {

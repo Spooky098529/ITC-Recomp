@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gpu/vulkan-rt/fsr/context_size.h"
+#include "gpu/vulkan-rt/fsr/device_functions.h"
 
 #include "base/log.h"
 #include "gpu/vulkan-rt/backend.h"
@@ -138,6 +139,10 @@ bool Backend::SizeUpscaler(Extent2D render, Extent2D output) {
       !make(u.result, Format::kR16G16B16A16Float, output)) {
     return false;
   }
+  fsr::SetDeviceFunctions({vk::vkCreateBuffer, vk::vkGetDeviceProcAddr,
+                           vk::vkGetPhysicalDeviceFeatures2,
+                           vk::vkGetPhysicalDeviceMemoryProperties,
+                           vk::vkGetPhysicalDeviceProperties, vk::vkGetPhysicalDeviceProperties2});
   VkDeviceContext device{device_, physical_device_, vk::vkGetDeviceProcAddr};
   FfxFsr3UpscalerContextDescription desc{};
   // (Near is 0 in the depth motion.comp writes for it; the light's own brightness judged by FSR.)

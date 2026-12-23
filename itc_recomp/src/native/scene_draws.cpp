@@ -25,6 +25,7 @@
 #if !defined(ITC_NO_RAY_TRACING)
 #include "native/rt_checks.h"
 #include "native/rt_scene.h"
+#include "native/upscale_scene.h"
 #endif
 #include "render/state.h"
 #include "native/scene_programs.h"
@@ -115,7 +116,11 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
 
 #if !defined(ITC_NO_RAY_TRACING)
 SceneDraws::SceneDraws(gpu::Backend& backend)
-    : backend_(backend), rt_checks_(RtChecks::Make(backend)), rt_scene_(RtScene::Make(backend)) {}
+    : backend_(backend), rt_checks_(RtChecks::Make(backend)), rt_scene_(RtScene::Make(backend)),
+      upscale_scene_(UpscaleScene::Make(backend)) {}
+MainView* SceneDraws::main_view() const {
+  return rt_scene_ ? static_cast<MainView*>(rt_scene_.get()) : upscale_scene_.get();
+}
 SceneDraws::~SceneDraws() = default;
 #endif
 
@@ -463,6 +468,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (rt_scene_) {
     rt_scene_->BeginPacket(*packet);
   }
+  if (upscale_scene_) {
+    upscale_scene_->BeginPacket();
+  }
 #endif
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
@@ -475,6 +483,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
         bytes = patched;
       }
       rt_scene_->Block(u.block, bytes, u.size);
+    }
+    if (upscale_scene_) {
+      upscale_scene_->Block(u.block, bytes, u.size);
     }
 #endif
     auto it = blocks_.find(u.block);
@@ -813,6 +824,22 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
         to.sampler = ResolveSampler(texture, stage, true);
       }
       return to;
+    });
+  }
+  if (upscale_scene_) {
+    upscale_scene_->Build(*packet, [this](const draws::Draw& d) {
+      gpu::Backend::UpscalePart part;
+      const Mesh* mesh = FindMesh(d.mesh);
+      const Mesh* index_mesh = d.index_mesh ? FindMesh(d.index_mesh) : mesh;
+      if (mesh && index_mesh && mesh->stride) {
+        part.vertices = mesh->vertices;
+        part.vertex_offset = mesh->vertex_offset;
+        part.stride = mesh->stride;
+        part.indices = index_mesh->indices;
+        part.index_offset = index_mesh->index_offset;
+        part.index_32bit = index_mesh->index_32bit;
+      }
+      return part;
     });
   }
 #endif
@@ -1378,6 +1405,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
 #if !defined(ITC_NO_RAY_TRACING)
+    if (upscale_scene_ && pass.main_view) {
+      upscale_scene_->DrawnInView(d);
+    }
     if (rt_scene_) {
       if (pass.main_view) {
         rt_scene_->CourseDrawn(d);

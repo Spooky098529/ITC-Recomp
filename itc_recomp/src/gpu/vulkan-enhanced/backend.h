@@ -109,6 +109,8 @@ class Backend final : public gpu::Backend {
   uint32_t MaxImageSize() const override { return max_image_size_; }
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
+  bool CanUpscale() const override { return can_upscale_; }
+  Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   const void* ResourceLayout(Pipeline* pipeline) const override {
     return Object(pipeline).layout;
   }
@@ -207,7 +209,14 @@ class Backend final : public gpu::Backend {
   // The frame's command buffer, open between BeginFrame and EndFrame.
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
+  struct Upscaler;
+  Upscaler* upscaler_ = nullptr;
   bool can_upscale_ = false;  // the device has what FSR's shaders use
+  bool MakeMotionPasses();
+  bool SizeUpscaler(Extent2D render, Extent2D output);
+  void DrawMotion(const UpscaleRun& run);
+  // After a pass of our own: what the draws before it had bound is gone.
+  void ForgetOwnPass();
   // --native_renderer_validation: the layer's messages into our log
   // (VK_EXT_debug_utils, where the instance has it).
   void LogValidationMessages();

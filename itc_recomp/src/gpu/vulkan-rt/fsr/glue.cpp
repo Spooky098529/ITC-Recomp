@@ -4,7 +4,7 @@
 
 #include "gpu/vulkan-rt/fsr/context_size.h"
 
-#include "gpu/vulkan-rt/functions.h"
+#include "gpu/vulkan-rt/fsr/device_functions.h"
 #include "native/generated_rt_fsr.h"
 
 #include <FidelityFX/host/ffx_interface.h>
@@ -13,7 +13,11 @@
 #include <algorithm>
 #include <cstring>
 
-namespace vk = gpu::vulkan_rt::vk;
+namespace {
+gpu::fsr::DeviceFunctions g_vk{};
+}  // namespace
+
+void gpu::fsr::SetDeviceFunctions(const DeviceFunctions& functions) { g_vk = functions; }
 
 extern "C" {
 
@@ -67,7 +71,7 @@ VKAPI_ATTR VkResult VKAPI_CALL itc_fsr_vkCreateBuffer(VkDevice device,
                                                       const VkBufferCreateInfo* info,
                                                       const VkAllocationCallbacks* allocator,
                                                       VkBuffer* buffer) {
-  return vk::vkCreateBuffer(device, info, allocator, buffer);
+  return g_vk.create_buffer(device, info, allocator, buffer);
 }
 VKAPI_ATTR VkResult VKAPI_CALL itc_fsr_vkEnumerateDeviceExtensionProperties(
     VkPhysicalDevice device, const char* layer, uint32_t* count, VkExtensionProperties* out) {
@@ -84,29 +88,29 @@ VKAPI_ATTR VkResult VKAPI_CALL itc_fsr_vkEnumerateDeviceExtensionProperties(
 }
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL itc_fsr_vkGetDeviceProcAddr(VkDevice device,
                                                                      const char* name) {
-  return vk::vkGetDeviceProcAddr(device, name);
+  return g_vk.get_device_proc_addr(device, name);
 }
 VKAPI_ATTR void VKAPI_CALL itc_fsr_vkGetPhysicalDeviceFeatures(VkPhysicalDevice device,
                                                                VkPhysicalDeviceFeatures* out) {
   VkPhysicalDeviceFeatures2 features{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-  vk::vkGetPhysicalDeviceFeatures2(device, &features);
+  g_vk.get_features2(device, &features);
   *out = features.features;
 }
 VKAPI_ATTR void VKAPI_CALL itc_fsr_vkGetPhysicalDeviceFeatures2(VkPhysicalDevice device,
                                                                 VkPhysicalDeviceFeatures2* out) {
-  vk::vkGetPhysicalDeviceFeatures2(device, out);
+  g_vk.get_features2(device, out);
 }
 VKAPI_ATTR void VKAPI_CALL itc_fsr_vkGetPhysicalDeviceMemoryProperties(
     VkPhysicalDevice device, VkPhysicalDeviceMemoryProperties* out) {
-  vk::vkGetPhysicalDeviceMemoryProperties(device, out);
+  g_vk.get_memory_properties(device, out);
 }
 VKAPI_ATTR void VKAPI_CALL itc_fsr_vkGetPhysicalDeviceProperties(VkPhysicalDevice device,
                                                                  VkPhysicalDeviceProperties* out) {
-  vk::vkGetPhysicalDeviceProperties(device, out);
+  g_vk.get_properties(device, out);
 }
 VKAPI_ATTR void VKAPI_CALL itc_fsr_vkGetPhysicalDeviceProperties2(
     VkPhysicalDevice device, VkPhysicalDeviceProperties2* out) {
-  vk::vkGetPhysicalDeviceProperties2(device, out);
+  g_vk.get_properties2(device, out);
 }
 
 }  // extern "C"

@@ -1,0 +1,79 @@
+// What an upscaler needs to know of the frame, kept from our draws, with a backend that upscales
+// and traces no rays (--renderer=vulkan-enhanced, docs/vulkan-enhanced.md): the 3D view's camera
+// in this frame and the last, and how far each of the cars' parts moved. What RtScene does for
+// the ray tracing renderer. Render thread; made by SceneDraws.
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include "draws/draws.h"
+#include "native/main_view.h"
+
+namespace native {
+
+class UpscaleScene : public MainView {
+ public:
+  // Null with a backend that can't upscale, or traces rays.
+  static std::unique_ptr<UpscaleScene> Make(gpu::Backend& backend);
+
+  // The packet's parts, in this order, then Build before the frame's first pass.
+  void BeginPacket();
+  void Block(uint32_t block, const uint8_t* bytes, uint32_t size);
+  // `find`: a draw's buffers and where in them its mesh is (no vertices: none).
+  using Find = std::function<gpu::Backend::UpscalePart(const draws::Draw& draw)>;
+  void Build(const draws::Packet& packet, const Find& find);
+  // A draw made in the main view, and the view's size as it's drawn.
+  void DrawnInView(const draws::Draw& draw);
+  void ViewSize(uint32_t width, uint32_t height) { size_ = {width, height}; }
+
+  bool ViewIsCopied() const override { return copied_; }
+  bool IsMainView(uint32_t surface) const override {
+    return upscaled_ && surface && (surface == view_color_ || surface == view_depth_);
+  }
+  void Jitter(float x, float y) override { jitter_[0] = x, jitter_[1] = y, upscale_ = true; }
+  void StopUpscaling() override { jitter_[0] = jitter_[1] = 0.0f, upscale_ = false; }
+  bool Upscaling() const override { return ready_; }
+  void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
+
+ private:
+  // One of a car's parts: `key` its mesh (or its indices', where its vertices are made each frame).
+  struct Part {
+    uint32_t key, object_block;
+    std::array<float, 16> world;
+    draws::Draw draw;
+  };
+  struct Camera {
+    float view_projection[16] = {}, eye[4] = {};  // columns
+  };
+  bool FindCamera(const draws::Packet& packet, Camera& camera);
+  bool FindGarageCamera(const draws::Packet& packet, Camera& camera);
+  void FindParts(const draws::Packet& packet);
+  void AddMoves(const Camera& camera, const Find& find);
+  void SetCamera(const Camera& camera, const double back[16]);
+
+  std::unordered_map<uint32_t, std::vector<float>> blocks_;
+  std::unordered_map<uint32_t, uint32_t> pass_blocks_;  // block -> the last frame's draws with it
+  std::vector<Part> parts_, last_parts_;
+  std::vector<gpu::Backend::UpscalePart> moved_;
+  // The frame's game state (game_state.h): whether its scene is upscaled, and the view's surfaces.
+  bool upscaled_ = false, garage_ = false, copied_ = false;
+  uint32_t view_color_ = 0, view_depth_ = 0;
+  double garage_projection_[16] = {};
+  bool upscale_ = false;  // Jitter() asked for
+  bool ready_ = false;    // this frame has its numbers
+  float jitter_[2] = {};
+  gpu::Extent2D size_{};
+  uint64_t frame_ = 0, last_frame_ = 0;  // the last with a camera
+  bool kept_ = false;                    // the last frame's picture is of the same place
+  Camera last_;
+  gpu::Backend::UpscaleCamera numbers_{};
+  float near_ = 0.1f, far_ = 10000.0f, fov_ = 1.0f;
+};
+
+}  // namespace native

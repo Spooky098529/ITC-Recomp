@@ -1122,7 +1122,8 @@ if(ITC_RAY_TRACING)
     # The enhanced Vulkan backend: that copy without the rays
     # (docs/vulkan-enhanced.md).
     list(APPEND ITC_SOURCES src/gpu/vulkan-enhanced/backend.cpp
-        src/gpu/vulkan-enhanced/functions.cpp)
+        src/gpu/vulkan-enhanced/functions.cpp src/gpu/vulkan-enhanced/upscale.cpp
+        src/native/upscale_scene.cpp)
     # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
     # the few files of AMD's SDK it is, unchanged. The SDK's own build is for
     # Windows alone; compat.h and glue.cpp supply what it would.

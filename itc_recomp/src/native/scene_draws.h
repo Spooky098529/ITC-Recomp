@@ -27,7 +27,9 @@ namespace native {
 class LayerArrays;
 #if !defined(ITC_NO_RAY_TRACING)
 class RtChecks;
+class MainView;
 class RtScene;
+class UpscaleScene;
 #endif
 class TextureCache;
 
@@ -37,6 +39,8 @@ class SceneDraws {
   explicit SceneDraws(gpu::Backend& backend);
   ~SceneDraws();
   RtScene* rt_scene() const { return rt_scene_.get(); }
+  UpscaleScene* upscale_scene() const { return upscale_scene_.get(); }
+  MainView* main_view() const;  // whichever there is, null for neither
 #else
   explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
 #endif
@@ -164,6 +168,8 @@ class SceneDraws {
   std::unique_ptr<RtChecks> rt_checks_;
   // What rays see (rt_scene.h); null with a backend that traces none.
   std::unique_ptr<RtScene> rt_scene_;
+  // What an upscaler without rays needs (upscale_scene.h); null with other backends.
+  std::unique_ptr<UpscaleScene> upscale_scene_;
 #endif
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;

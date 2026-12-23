@@ -116,7 +116,8 @@
   X(vkCreateComputePipelines)          \
   X(vkDestroyShaderModule)             \
   X(vkCmdDispatch)                     \
-  X(vkCmdUpdateBuffer)
+  X(vkCmdUpdateBuffer)                 \
+  X(vkCmdBindVertexBuffers2)
 
 namespace gpu::vulkan_enhanced::vk {
 

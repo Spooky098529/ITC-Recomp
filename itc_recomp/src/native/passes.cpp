@@ -21,6 +21,7 @@
 #include "draws/draw_order.h"
 #if !defined(ITC_NO_RAY_TRACING)
 #include "native/rt_scene.h"
+#include "native/upscale_scene.h"
 #endif
 #include "native/scene_draws.h"
 #include "native/scene_programs.h"
@@ -50,7 +51,7 @@ ITC_FLAG_STRING(msaa, "game", "ITC",
                 "4x or 8x (as far as the GPU goes); targets without MSAA stay as they are");
 #if !defined(ITC_NO_RAY_TRACING)
 ITC_FLAG_STRING(upscaler, "off", "ITC",
-                "With --renderer=vulkan-rt: draw the 3D view smaller and "
+                "With --renderer=vulkan-enhanced or vulkan-rt: draw the 3D view smaller and "
                 "upscale it: off, or fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
 ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
                 "With --upscaler: the size the 3D view is drawn at: native (all of it, smoother "
@@ -624,8 +625,8 @@ Target* Passes::State::GetTarget(uint32_t object,
     return nullptr;
   }
 #if !defined(ITC_NO_RAY_TRACING)
-  // The ray traced 3D view with an upscaler, and its upscaled picture.
-  const RtScene* rays = view_scale > 0.0f ? scene->rt_scene() : nullptr;
+  // The 3D view with an upscaler, and its upscaled picture.
+  const MainView* rays = view_scale > 0.0f ? scene->main_view() : nullptr;
   const bool view = rays && !upscaled && rays->IsMainView(object);
 #else
   constexpr bool view = false;
@@ -1019,7 +1020,7 @@ void Passes::State::SetUpUpscaler() {
   if (kind == "off" || !backend->CanUpscale()) {
     if (kind != "off") {
       ITC_LOG_WARN("native renderer: --upscaler={}: this renderer or GPU has none (it's for "
-                   "--renderer=vulkan-rt); off", kind);
+                   "--renderer=vulkan-enhanced and vulkan-rt); off", kind);
     }
     return;
   }
@@ -1071,7 +1072,7 @@ void Passes::State::FollowUpscalerSettings() {
   }
   const float before = view_scale;
   SetUpUpscaler();
-  RtScene* rays = scene->rt_scene();
+  MainView* rays = scene->main_view();
   if (view_scale == before || !rays) {
     return;
   }
@@ -1095,7 +1096,7 @@ void Passes::State::FollowUpscalerSettings() {
 }
 
 void Passes::State::NextJitter() {
-  RtScene* rays = scene->rt_scene();
+  MainView* rays = scene->main_view();
   if (view_scale <= 0.0f || !rays) {
     return;
   }
@@ -1117,7 +1118,7 @@ void Passes::State::NextJitter() {
 // The 3D view into the frame, upscaled; stretched where it can't be (no race, or a failure).
 bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, uint32_t height,
                                 float exposure) {
-  const RtScene* rays = scene->rt_scene();
+  const MainView* rays = scene->main_view();
   const uint32_t depth_object = render::BoundTargets().depth;
   Target* depth = depth_object ? GetTarget(depth_object, true) : nullptr;
   gpu::Image* picture = nullptr;
@@ -1472,7 +1473,7 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
       stats.resolves_skipped++;
     }
 #if !defined(ITC_NO_RAY_TRACING)
-  } else if (source && source->view && scene->rt_scene() && scene->rt_scene()->ViewIsCopied() &&
+  } else if (source && source->view && scene->main_view() && scene->main_view()->ViewIsCopied() &&
              !from_depth && destination && !level_or_slice &&
              (upscaled = GetTarget(source_object, false, true))) {
     // A parking area's or the garage's 3D view, copied to a texture that's then drawn into the frame:
@@ -1989,7 +1990,11 @@ void Passes::DrawSceneList(uint32_t list) {
   float y = (float(vi.offset[1]) + shift_y) * scale;
 #if !defined(ITC_NO_RAY_TRACING)
   // The upscaler's shift of the 3D view, a part of a pixel.
-  if (s.view_scale > 0.0f && pass.main_view && color->view && rt_scene && rt_scene->Upscaling()) {
+  if (UpscaleScene* upscaled = s.scene->upscale_scene(); upscaled && color && color->view) {
+    upscaled->ViewSize(extent.width, extent.height);
+  }
+  const MainView* view = s.scene->main_view();
+  if (s.view_scale > 0.0f && pass.main_view && color->view && view && view->Upscaling()) {
     x += s.jitter[0];
     y += s.jitter[1];
   }

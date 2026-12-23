@@ -21,10 +21,11 @@
 #include "game_state/game_state.h"
 #include "gpu/backend.h"
 #include "draws/draws.h"
+#include "native/main_view.h"
 
 namespace native {
 
-class RtScene {
+class RtScene : public MainView {
  public:
   // Null with a backend that traces no rays.
   static std::unique_ptr<RtScene> Make(gpu::Backend& backend);
@@ -71,22 +72,22 @@ class RtScene {
   // A course draw made in another view that size: the rear-view camera's block kept.
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
   // Whether the 3D view is copied to a texture that's then drawn into the frame (the menus').
-  bool ViewIsCopied() const { return parking_area_ != 0 || garage_; }
+  bool ViewIsCopied() const override { return parking_area_ != 0 || garage_; }
   // A draw in the main view that isn't made: the garage's car upside down.
   bool LeftOut(const draws::Draw& draw) const;
   // Whether a surface the game draws to (its address) is this frame's ray traced 3D view's.
-  bool IsMainView(uint32_t surface) const {
+  bool IsMainView(uint32_t surface) const override {
     return traced_ && surface && (surface == view_color_ || surface == view_depth_);
   }
   // The main view's size, as it's drawn: the next frame's denoiser's.
   void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
   // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
   // down). Upscaling() after it: the view is moved so, and `run` has what the upscaler asks.
-  void Jitter(float x, float y) { jitter_[0] = x, jitter_[1] = y, upscale_ = true; }
+  void Jitter(float x, float y) override { jitter_[0] = x, jitter_[1] = y, upscale_ = true; }
   // The upscaler turned off: the view stays where it is again.
-  void StopUpscaling() { jitter_[0] = jitter_[1] = 0.0f, upscale_ = false; }
-  bool Upscaling() const { return motion_first_ != 0; }
-  void DescribeCamera(gpu::Backend::UpscaleRun& run) const;
+  void StopUpscaling() override { jitter_[0] = jitter_[1] = 0.0f, upscale_ = false; }
+  bool Upscaling() const override { return motion_first_ != 0; }
+  void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
   // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
