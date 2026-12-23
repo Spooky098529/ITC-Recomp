@@ -444,8 +444,7 @@ shadow near cars). Without the denoiser (step 12) the same directions for every 
 - **Checked** in still frames, chase (tick 300) and TV (tick 240). Not checked: tunnels, motion.
 
 **In the launcher** each ray count and each light's strength has a slider, on a tab shown only
-with this renderer ([settings.md](settings.md), "The settings window"). Linux's window only: the
-Windows one gets them with the Windows build.
+with this renderer ([settings.md](settings.md), "The settings window"), in Linux's window and Windows'.
 
 ## Step 12: the denoiser
 

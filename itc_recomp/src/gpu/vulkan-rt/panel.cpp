@@ -121,17 +121,11 @@ void Slider(const launcher::SliderSpec& spec) {
                        ImGuiSliderFlags_NoInput | ImGuiSliderFlags_AlwaysClamp)) {
     *value = spec.most_is_all && at * spec.step >= spec.most ? 0 : at * spec.step;
   }
-  if (*spec.tip) {
-    ImGui::SetItemTooltip("%s", spec.tip);
-  }
 }
 
-void Check(const char* key, const char* label, const char* tip) {
+void Check(const char* key, const char* label) {
   if (bool* value = Bool(key)) {
     ImGui::Checkbox(label, value);
-    if (*tip) {
-      ImGui::SetItemTooltip("%s", tip);
-    }
   }
 }
 
@@ -226,7 +220,6 @@ void Window(float scale) {
       const std::string error = Save();
       said = error.empty() ? "Saved to itc.toml." : "Not saved: " + error;
     }
-    ImGui::SetItemTooltip("Not saved, changes last until you quit.");
     ImGui::SameLine();
     if (ImGui::Button("Reset to defaults")) {
       Reset();
@@ -240,22 +233,22 @@ void Window(float scale) {
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
     }
     if (ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
-      Check("rt_denoise", "Denoiser", launcher::kDenoiserTip);
+      Check("rt_denoise", "Denoiser");
       for (const auto& spec : launcher::kRayCountSliders) Slider(spec);
-      for (const auto& spec : launcher::kRayCheapChecks) Check(spec.key, spec.label, spec.tip);
+      for (const auto& spec : launcher::kRayCheapChecks) Check(spec.key, spec.label);
     }
     if (ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
       for (const auto& spec : launcher::kRayLightSliders) Slider(spec);
-      for (const auto& spec : launcher::kRayLookChecks) Check(spec.key, spec.label, spec.tip);
+      for (const auto& spec : launcher::kRayLookChecks) Check(spec.key, spec.label);
     }
     // (Those the renderer reads every frame. Never saved.)
     if (ImGui::CollapsingHeader("Debugging (not saved)")) {
-      Check("rt_reflections", "Car reflections", "");
-      Check("rt_lamps", "Street lamps on cars", "");
-      Check("rt_lamp_shadows", "Cars' shadows from the lamps", "");
-      Check("rt_neon", "Neon's light", "");
-      Check("rt_signs", "Signs' light", "");
-      Check("upscaler_debug", "Show motion (with an upscaler)", "");
+      Check("rt_reflections", "Car reflections");
+      Check("rt_lamps", "Street lamps on cars");
+      Check("rt_lamp_shadows", "Cars' shadows from the lamps");
+      Check("rt_neon", "Neon's light");
+      Check("rt_signs", "Signs' light");
+      Check("upscaler_debug", "Show motion (with an upscaler)");
     }
     ImGui::PopItemWidth();
   }

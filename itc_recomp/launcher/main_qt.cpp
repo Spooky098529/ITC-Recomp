@@ -270,9 +270,7 @@ class Window : public QWidget {
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(slider);
     layout->addWidget(number);
-    row->setToolTip(spec.tip);
     form->addRow(spec.label, row);
-    form->labelForField(row)->setToolTip(spec.tip);
     slider_resets_.push_back([slider, value, show, position, fallback = spec.fallback] {
       slider->setValue(position(fallback));
       *value = fallback;
@@ -298,7 +296,6 @@ class Window : public QWidget {
     auto* rays = new QGroupBox("Rays (more: smoother, and slower)");
     form = new QFormLayout(rays);
     QCheckBox* denoiser = Check("rt_denoise", "Denoiser", true);
-    denoiser->setToolTip(kDenoiserTip);
     form->addRow("", denoiser);
     slider_resets_.push_back([denoiser] { denoiser->setChecked(true); });
     for (const SliderSpec& spec : kRayCountSliders) {
@@ -306,7 +303,6 @@ class Window : public QWidget {
     }
     for (const CheckSpec& spec : kRayCheapChecks) {
       QCheckBox* box = Check(spec.key, spec.label, false);
-      box->setToolTip(spec.tip);
       form->addRow("", box);
       slider_resets_.push_back([box] { box->setChecked(false); });
     }
@@ -318,7 +314,6 @@ class Window : public QWidget {
     }
     for (const CheckSpec& spec : kRayLookChecks) {
       QCheckBox* box = Check(spec.key, spec.label, false);
-      box->setToolTip(spec.tip);
       form->addRow("", box);
       slider_resets_.push_back([box] { box->setChecked(false); });
     }

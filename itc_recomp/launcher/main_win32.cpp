@@ -249,13 +249,10 @@ class Window {
 
     tab_ = Make(WC_TABCONTROLW, L"", WS_CLIPSIBLINGS | WS_TABSTOP, kMargin, kMargin,
                 kClientWidth - 2 * kMargin, kClientHeight - 2 * kMargin - 44, hwnd_);
-    const wchar_t* names[] = {L"Video", L"Input", L"Keybinding", L"Game options"};
-    for (int i = 0; i < 4; i++) {
-      TCITEMW item = {};
-      item.mask = TCIF_TEXT;
-      item.pszText = const_cast<wchar_t*>(names[i]);
-      SendMessageW(tab_, TCM_INSERTITEMW, i, reinterpret_cast<LPARAM>(&item));
-    }
+    AddTab(0, L"Video", 0);
+    AddTab(1, L"Input", 1);
+    AddTab(2, L"Keybinding", 2);
+    AddTab(3, L"Game options", 3);
     // The pages over the tab control's display area.
     RECT area;
     GetClientRect(tab_, &area);
@@ -272,6 +269,10 @@ class Window {
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
+#if !defined(ITC_NO_RAY_TRACING)
+    RayTracingPage(pages_[4]);
+    ShowForRenderer();
+#endif
     for (HWND page : pages_) {
       SetUpScroll(page);
     }
@@ -332,6 +333,11 @@ class Window {
           self->OnCommand(LOWORD(wparam), HIWORD(wparam));
         }
         return 0;
+      case WM_HSCROLL:  // a slider's
+        if (self && lparam) {
+          self->OnCommand(GetDlgCtrlID(reinterpret_cast<HWND>(lparam)), LOWORD(wparam));
+        }
+        return 0;
       case WM_CTLCOLORSTATIC:
       case WM_CTLCOLORBTN:
         SetBkMode(reinterpret_cast<HDC>(wparam), TRANSPARENT);
@@ -372,6 +378,9 @@ class Window {
     GetClientRect(page, &client);
     int bottom = 0;
     for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      if (!(GetWindowLongPtrW(child, GWL_STYLE) & WS_VISIBLE)) {
+        continue;
+      }
       RECT rect;
       GetWindowRect(child, &rect);
       MapWindowPoints(nullptr, page, reinterpret_cast<POINT*>(&rect), 2);
@@ -409,9 +418,19 @@ class Window {
   }
 
   void ShowPage(int index) {
-    for (int i = 0; i < 4; i++) {
-      ShowWindow(pages_[i], i == index ? SW_SHOW : SW_HIDE);
+    for (int i = 0; i < kPages; i++) {
+      ShowWindow(pages_[i], index >= 0 && size_t(index) < tab_pages_.size() && i == tab_pages_[index]
+                                ? SW_SHOW : SW_HIDE);
     }
+  }
+
+  // A tab at `index` for a page (its number in pages_).
+  void AddTab(int index, const wchar_t* name, int page) {
+    TCITEMW item = {};
+    item.mask = TCIF_TEXT;
+    item.pszText = const_cast<wchar_t*>(name);
+    SendMessageW(tab_, TCM_INSERTITEMW, index, reinterpret_cast<LPARAM>(&item));
+    tab_pages_.insert(tab_pages_.begin() + index, page);
   }
 
   int NextId() { return next_id_++; }
@@ -447,8 +466,8 @@ class Window {
     SetWindowPos(box, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
   }
 
-  void Label(HWND page, const char* text, int x, int y, int width = 130) {
-    Make(L"STATIC", Widen(text), SS_LEFT, x, y + 4, width, 20, page);
+  HWND Label(HWND page, const char* text, int x, int y, int width = 130) {
+    return Make(L"STATIC", Widen(text), SS_LEFT, x, y + 4, width, 20, page);
   }
 
   HWND Check(HWND page, const char* key, const char* text, bool fallback, int x, int y) {
@@ -469,8 +488,8 @@ class Window {
   // Returns the list; its items are `choices` in order, then the current
   // value if the list doesn't have it.
   HWND Choice(HWND page, const char* key, const char* fallback,
-              std::span<const ChoiceSpec> choices, int x, int y) {
-    HWND box = Combo(page, x, y, 200);
+              std::span<const ChoiceSpec> choices, int x, int y, int width = 200) {
+    HWND box = Combo(page, x, y, width);
     // The values, by item; one the list doesn't have stays as it is.
     auto values = std::make_shared<std::vector<std::string>>();
     const std::string current = GetString("", key, fallback);
@@ -512,6 +531,202 @@ class Window {
 
   static int NumberValue(HWND arrows) {
     return int(SendMessageW(arrows, UDM_GETPOS32, 0, 0));
+  }
+
+#if !defined(ITC_NO_RAY_TRACING)
+  // Whether a list made from `choices` has the one with this value picked.
+  static bool Picked(HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
+    const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
+    return index >= 0 && size_t(index) < choices.size() && choices[size_t(index)].value == value;
+  }
+
+  // The wheel scrolls the page, not the slider last touched.
+  static LRESULT CALLBACK SliderProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
+                                     UINT_PTR, DWORD_PTR) {
+    if (message == WM_MOUSEWHEEL) {
+      return SendMessageW(GetParent(hwnd), message, wparam, lparam);
+    }
+    return DefSubclassProc(hwnd, message, wparam, lparam);
+  }
+
+  // A slider for a top-level whole number, its value beside it.
+  void AddSlider(HWND page, const SliderSpec& spec, int x, int y) {
+    Label(page, spec.label, x + 12, y, 190);
+    HWND slider = Make(TRACKBAR_CLASSW, L"", TBS_HORZ | TBS_NOTICKS | WS_TABSTOP, x + 206, y, 340, 24,
+                       page, NextId());
+    HWND number = Make(L"STATIC", L"", SS_RIGHT, x + 552, y + 4, 60, 20, page);
+    SetWindowSubclass(slider, SliderProc, 0, 0);
+    // In steps, so a drag lands on round numbers. A value of the file's between or past
+    // them stays unless the slider is moved.
+    SendMessageW(slider, TBM_SETRANGEMIN, FALSE, spec.least / spec.step);
+    SendMessageW(slider, TBM_SETRANGEMAX, FALSE, spec.most / spec.step);
+    SendMessageW(slider, TBM_SETPAGESIZE, 0, 1);
+    auto value = std::make_shared<int>(GetInt(spec.key, spec.fallback));
+    auto last = std::make_shared<int>(0);  // where the slider was
+    const auto set = [slider, number, value, last, spec](int to) {
+      *value = to;
+      SendMessageW(slider, TBM_SETPOS, TRUE,
+                   spec.most_is_all && to <= 0 ? spec.most / spec.step : to / spec.step);
+      *last = int(SendMessageW(slider, TBM_GETPOS, 0, 0));
+      SetWindowTextW(number, spec.most_is_all && to <= 0
+                                 ? L"All" : (std::to_wstring(to) + Widen(spec.unit)).c_str());
+    };
+    set(*value);
+    handlers_[GetDlgCtrlID(slider)] = [slider, last, set, spec](int) {
+      const int at = int(SendMessageW(slider, TBM_GETPOS, 0, 0));
+      if (at != *last) {
+        set(spec.most_is_all && at * spec.step >= spec.most ? 0 : at * spec.step);
+      }
+    };
+    resets_.push_back([set, fallback = spec.fallback] { set(fallback); });
+    saves_.push_back([this, key = spec.key, value] { config_.SetInt("", key, *value); });
+  }
+
+  void AddRayCheck(HWND page, const CheckSpec& spec, bool fallback, int x, int y) {
+    HWND box = Check(page, spec.key, spec.label, fallback, x + 206, y);
+    resets_.push_back([box, fallback] {
+      SendMessageW(box, BM_SETCHECK, fallback ? BST_CHECKED : BST_UNCHECKED, 0);
+    });
+  }
+
+  void RayTracingPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
+    Group(page, L"Upscaling", x, y, width, 2 * kRow + 28);
+    y += 22;
+    Label(page, "Upscaler", x + 12, y);
+    upscaler_ = Choice(page, "upscaler", "off", kUpscalerChoices, x + 206, y, 260);
+    y += kRow;
+    Label(page, "Quality", x + 12, y);
+    upscaler_quality_ = Choice(page, "upscaler_quality", "quality", kUpscalerQualityChoices, x + 206, y, 260);
+    handlers_[GetDlgCtrlID(upscaler_)] = [this](int code) {
+      if (code == CBN_SELCHANGE) {
+        ShowForRenderer();
+      }
+    };
+    resets_.push_back([this] {
+      const auto pick = [](HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
+        for (size_t i = 0; i < choices.size(); i++) {
+          if (choices[i].value == value) {
+            SendMessageW(box, CB_SETCURSEL, i, 0);
+          }
+        }
+      };
+      pick(upscaler_, kUpscalerChoices, "off");
+      pick(upscaler_quality_, kUpscalerQualityChoices, "quality");
+      ShowForRenderer();
+    });
+    y += kRow + 20;
+    Group(page, L"Rays (more: smoother, and slower)", x, y, width,
+          int(1 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
+    y += 22;
+    AddRayCheck(page, {"rt_denoise", "Denoiser"}, true, x, y);
+    y += kRow;
+    for (const SliderSpec& spec : kRayCountSliders) {
+      AddSlider(page, spec, x, y);
+      y += kRow;
+    }
+    for (const CheckSpec& spec : kRayCheapChecks) {
+      AddRayCheck(page, spec, false, x, y);
+      y += kRow;
+    }
+    y += 20;
+    Group(page, L"Light", x, y, width,
+          int(std::size(kRayLightSliders) + std::size(kRayLookChecks)) * kRow + 28);
+    y += 22;
+    for (const SliderSpec& spec : kRayLightSliders) {
+      AddSlider(page, spec, x, y);
+      y += kRow;
+    }
+    for (const CheckSpec& spec : kRayLookChecks) {
+      AddRayCheck(page, spec, false, x, y);
+      y += kRow;
+    }
+    y += 20;
+    HWND reset = Make(L"BUTTON", L"Reset to defaults", BS_PUSHBUTTON | WS_TABSTOP, x, y, 150, 28, page,
+                      NextId());
+    handlers_[GetDlgCtrlID(reset)] = [this](int code) {
+      if (code == BN_CLICKED) {
+        for (const auto& one : resets_) {
+          one();
+        }
+      }
+    };
+  }
+
+  // A row of the video page's that's hidden at times: those below it move up.
+  struct Row {
+    std::vector<HWND> controls;
+    int below;  // where the next row starts, in pixels
+    bool hidden = false;
+  };
+
+  // The ray tracing renderer's tab only with it, and what it replaces only without. (What's
+  // hidden keeps its value.)
+  void ShowForRenderer() {
+    const bool on = Picked(renderer_, kRendererChoices, kRayTracingRenderer);
+    const bool has_tab = tab_pages_.size() == size_t(kPages);
+    if (on && !has_tab) {
+      AddTab(1, L"Ray tracing", 4);
+    } else if (!on && has_tab) {
+      SendMessageW(tab_, TCM_DELETEITEM, 1, 0);
+      tab_pages_.erase(tab_pages_.begin() + 1);
+    }
+    // An upscaler smooths edges itself: no anti-aliasing (the first row).
+    const bool upscaled = on && !Picked(upscaler_, kUpscalerChoices, "off");
+    EnableWindow(upscaler_quality_, upscaled);
+    for (size_t i = 0; i < rows_.size(); i++) {
+      rows_[i].hidden = i == 0 ? upscaled : on;
+    }
+    LayOutVideoPage();
+  }
+
+  void LayOutVideoPage() {
+    HWND page = pages_[0];
+    SCROLLINFO info = {sizeof(info), SIF_POS};
+    GetScrollInfo(page, SB_VERT, &info);
+    ScrollTo(page, 0);
+    if (video_places_.empty()) {
+      for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        RECT rect;
+        GetWindowRect(child, &rect);
+        MapWindowPoints(nullptr, page, reinterpret_cast<POINT*>(&rect), 2);
+        video_places_.push_back({child, rect});
+      }
+    }
+    for (const auto& [control, rect] : video_places_) {
+      int above = 0, inside = 0;
+      for (const Row& row : rows_) {
+        if (row.hidden) {
+          (rect.top >= row.below ? above : inside)++;
+        }
+      }
+      wchar_t name[32];
+      GetClassNameW(control, name, 32);
+      const bool group = lstrcmpiW(name, L"Button") == 0 &&
+                         (GetWindowLongPtrW(control, GWL_STYLE) & BS_TYPEMASK) == BS_GROUPBOX &&
+                         !rows_.empty() && rect.bottom >= rows_.back().below;  // the rows' own
+      SetWindowPos(control, nullptr, rect.left, rect.top - above * Scale(kRow), rect.right - rect.left,
+                   rect.bottom - rect.top - inside * Scale(kRow),
+                   SWP_NOZORDER | SWP_NOACTIVATE | (group ? 0 : SWP_NOSIZE));
+    }
+    for (const Row& row : rows_) {
+      for (HWND control : row.controls) {
+        ShowWindow(control, row.hidden ? SW_HIDE : SW_SHOW);
+      }
+    }
+    SetUpScroll(page);
+    ScrollTo(page, info.nPos);
+    InvalidateRect(page, nullptr, TRUE);
+  }
+#endif
+
+  // Marks a row of the video page's (at `y`) as one the ray tracing renderer hides; the first
+  // is the anti-aliasing's.
+  void HiddenWithRays([[maybe_unused]] std::vector<HWND> controls, [[maybe_unused]] int y) {
+#if !defined(ITC_NO_RAY_TRACING)
+    rows_.push_back({std::move(controls), Scale(y + kRow)});
+#endif
   }
 
   void VideoPage(HWND page) {
@@ -628,6 +843,9 @@ class Window {
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", kDefaultRenderer, kRendererChoices, field, y);
+#if !defined(ITC_NO_RAY_TRACING)
+    renderer_ = renderer;
+#endif
     y += kRow;
 #if !defined(ITC_WIN_X86)
     // D3D11's submit thread (d3d11_submit_thread), greyed out on Vulkan.
@@ -638,15 +856,18 @@ class Window {
                                  std::string_view(kRendererChoices[index].value) == "d3d11");
     };
     enable_threaded();
-    handlers_[GetDlgCtrlID(renderer)] = [enable_threaded](int code) {
+    handlers_[GetDlgCtrlID(renderer)] = [=, this](int code) {
       if (code == CBN_SELCHANGE) {
         enable_threaded();
+#if !defined(ITC_NO_RAY_TRACING)
+        ShowForRenderer();
+#endif
       }
     };
     y += kRow;
 #endif
-    Label(page, "Anti-aliasing", x + 12, y);
-    Choice(page, "msaa", "game", kMsaaChoices, field, y);
+    HiddenWithRays({Label(page, "Anti-aliasing", x + 12, y),
+                    Choice(page, "msaa", "game", kMsaaChoices, field, y)}, y);
     y += kRow;
     Label(page, "Texture filtering", x + 12, y);
     Choice(page, "texture_filtering", "16x", kTextureFilteringChoices, field, y);
@@ -663,7 +884,7 @@ class Window {
     y += kRow;
     Check(page, "car_light_trails", "Car light trails", true, field, y);
     y += kRow;
-    Check(page, "light_bloom", "Light bloom", true, field, y);
+    HiddenWithRays({Check(page, "light_bloom", "Light bloom", true, field, y)}, y);
     y += kRow;
     Check(page, "hdr", "HDR", true, field, y);
     y += kRow;
@@ -671,11 +892,11 @@ class Window {
     y += kRow;
     Check(page, "hud_mirror", "Rear-view mirror", true, field, y);
     y += kRow;
-    Label(page, "Reflection rate", x + 12, y);
-    Choice(page, "reflection_rate", "full", kReflectionRateChoices, field, y);
+    HiddenWithRays({Label(page, "Reflection rate", x + 12, y),
+                    Choice(page, "reflection_rate", "full", kReflectionRateChoices, field, y)}, y);
     y += kRow;
-    Label(page, "Shadow resolution", x + 12, y);
-    Choice(page, "shadow_resolution", "default", kShadowResolutionChoices, field, y);
+    HiddenWithRays({Label(page, "Shadow resolution", x + 12, y),
+                    Choice(page, "shadow_resolution", "default", kShadowResolutionChoices, field, y)}, y);
     y += kRow;
     Label(page, "Reflection resolution", x + 12, y, 136);
     Choice(page, "reflection_resolution", "default", kTargetResolutionChoices, field, y);
@@ -809,7 +1030,18 @@ class Window {
   ConfigFile config_;
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
-  HWND pages_[4] = {};
+#if !defined(ITC_NO_RAY_TRACING)
+  static constexpr int kPages = 5;  // the last: ray tracing's
+  HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
+  std::vector<Row> rows_;
+  // The video page's controls where they are with every row shown.
+  std::vector<std::pair<HWND, RECT>> video_places_;
+  std::vector<std::function<void()>> resets_;
+#else
+  static constexpr int kPages = 4;
+#endif
+  HWND pages_[kPages] = {};
+  std::vector<int> tab_pages_;  // each tab's page
   int next_id_ = 1000;
   // Each control's command handler, by id.
   std::map<int, std::function<void(int)>> handlers_;
@@ -849,7 +1081,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   using namespace launcher;
   g_instance = instance;
   INITCOMMONCONTROLSEX controls = {sizeof(controls),
-                                   ICC_TAB_CLASSES | ICC_UPDOWN_CLASS | ICC_STANDARD_CLASSES};
+                                   ICC_TAB_CLASSES | ICC_UPDOWN_CLASS | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES};
   InitCommonControlsEx(&controls);
 
   // The screen's dpi (the manifest declares the program dpi-aware) and the
