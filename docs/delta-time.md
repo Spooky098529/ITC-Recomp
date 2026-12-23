@@ -34,7 +34,7 @@ plays as it does on the console.
 ## Passes and the accumulator
 
 The main loop (`FrameDriver::WaitForFrame`) calls
-`TimeStep_WaitForPass(in_race, skip_tick_wait)` and then
+`TimeStep_WaitForPass(in_race)` and then
 `TimeStep_StartPass(logic_pass)` once per pass. Each pass is either:
 
 - a **logic pass**, which runs the whole game tick (`App::Run` as the
@@ -57,7 +57,8 @@ as "late".
 
 Outside races (menus, the front end) every pass is a logic pass that first
 waits for its tick, so **menus run at 30 fps** with or without delta time.
-`--skip_intro` releases those ticks without waiting.
+"In a race" is the game's mode (`game_state::g_state`, `kRace`) once the race runs;
+while it loads it's 30 fps too.
 
 This pacing is the same with the flag off. Delta time only changes what
 render-only passes do in a race.

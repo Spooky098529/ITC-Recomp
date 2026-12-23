@@ -36,6 +36,7 @@
 #include "hooks/title_screen.h"
 #include "native/renderer.h"
 #include "gpu/frame_time_log.h"
+#include "game_state/game_state.h"
 #include <algorithm>
 #include <atomic>
 #include <optional>
@@ -273,13 +274,12 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
 
   frame_pacing::GameMessages_OnPassFinished();
   SlowFrames_TickWaitStarts(pacing_start);
-  const bool in_race = frame_pacing::GameMessages_InRace();
-  // --skip_intro: menus without the tick wait until the first race (the call
-  // also notes a race's start; it answers false in races).
-  const bool skip_tick_wait = hooks::TitleScreen_SkipTickWait(in_race);
+  // The 30 fps limit is off in the race's mode alone, once the race runs (while it loads, a
+  // render-only pass has nothing to draw).
+  const bool in_race = game_state::g_state.mode == game_state::Mode::kRace &&
+                       frame_pacing::GameMessages_InRace();
   std::optional<debug::phases::Scope> pacing_phase(std::in_place, debug::phases::kMainPacing);
-  // Menus run at the game's 30 fps (see game_messages.h).
-  const bool render_only = !frame_pacing::TimeStep_WaitForPass(in_race, skip_tick_wait);
+  const bool render_only = !frame_pacing::TimeStep_WaitForPass(in_race);
   pacing_phase.reset();
   frame_pacing::TimeStep_StartPass(!render_only);
   if (!render_only) {

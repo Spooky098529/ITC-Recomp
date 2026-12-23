@@ -196,7 +196,7 @@ Options for automated runs (`src/hooks/title_screen.cpp`):
 
 | Flag | Default | Does |
 | --- | --- | --- |
-| `--skip_intro` | false | The boot movie reports finished as soon as the render thread has started it, and menus run without the 30 Hz tick wait until the first race starts, so the tick-counted logos and title animation pass in a fraction of a second |
+| `--skip_intro` | false | The boot movie reports finished as soon as the render thread has started it |
 | `--attract_after_s=<n>` | 0 (the game's 20 s) | The title screen's idle wait becomes n seconds (after a tick that counted, the counter jumps to 599) |
 | `--attract_seed=<n>` | -1 (leave it) | The game's random seed set to n just before the attract race is set up and again when any race starts, so the attract race comes out the same every run |
 | `--log_boot_modes` | false | Logs the front end's state objects as they change, and each tick and message handler the first time it runs |

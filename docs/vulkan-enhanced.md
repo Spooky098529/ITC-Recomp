@@ -2,8 +2,9 @@
 
 **Status: built, 2026-12-23**: the copy draws what plain Vulkan does, FSR runs in races, and its
 settings are over the game (F1) and in `itcconfig`. The user says races look good (quality and
-native, with the panel used in play). Not looked at: the parking areas, the garage, and
-`itcconfig`'s Upscaling tab.
+native, with the panel used in play). The parking areas and the garage were seen in
+stills alone (FSR didn't run in the parking areas before 2026-12-23), and `itcconfig`'s
+Enhancements tab not at all.
 
 The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 and ambient
 occlusion on top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray

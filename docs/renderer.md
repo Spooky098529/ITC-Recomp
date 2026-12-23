@@ -284,8 +284,8 @@ accumulator of real time decides each main-loop pass
   messages are skipped and the game's Draw runs again without moving the
   game on. An overdue tick always goes first. A backlog of more than a tick
   (a loading screen) is dropped, not caught up.
-- **In menus.** Every pass is a logic pass at 30 fps. `--skip_intro`
-  releases ticks without waiting until the first race.
+- **Everywhere else** (the game's mode, `game_state::g_state`, isn't the race's, or the race is
+  still loading). Every pass is a logic pass at 30 fps.
 
 Without `--delta_time` (off by default), a render-only pass would draw the
 same game state again, so `app/main.cpp` sets `max_fps` to 30 at start-up and

@@ -131,7 +131,7 @@ the movie before then could stall the old library's player.
 | Flag | Default | What |
 |---|---|---|
 | `play_movies_with_ffmpeg` | true | Slots 0-7 as ours. Set at launch. With false, the slots go to the lifted library, but the frame op still calls our `RenderFrame`, which finds no player and ends the movie at once, so movies are effectively skipped (read from the code, not tested) |
-| `skip_intro` | false | Testing: skip the logo movie and the title intro's waits (see above) |
+| `skip_intro` | false | Testing: skip the logo movie (see above) |
 | `log_file_opens` | false | Logs every file the game opens, the library's file source's opens included (those only with the flag off) |
 | `audio_mute` | false | Mutes the movie's sound with the rest |
 

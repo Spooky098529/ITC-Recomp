@@ -125,7 +125,7 @@ bool DeltaTimeOn() {
   return ITC_FLAG(delta_time);
 }
 
-bool TimeStep_WaitForPass(bool in_race, bool skip_tick_wait) {
+bool TimeStep_WaitForPass(bool in_race) {
   if (ITC_FLAG(delta_time)) {
     // A replay's entries (replays/replay_play.h): the pass that just ran
     // recorded or its entries taken; while they drive, the coming pass is
@@ -136,14 +136,7 @@ bool TimeStep_WaitForPass(bool in_race, bool skip_tick_wait) {
     }
   }
   if (!in_race) {
-    if (skip_tick_wait) {
-      // Ticks released without waiting (--skip_intro): the tick due now, so
-      // the accumulator doesn't run ahead of the clock.
-      g_acc = kTickPeriod;
-      g_acc_time = Clock::now();
-    } else {
-      SleepUntil(TickDue());
-    }
+    SleepUntil(TickDue());
     return true;
   }
   // A tick that's already due goes first. The frame slot below counts from

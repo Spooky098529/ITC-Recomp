@@ -32,8 +32,7 @@ ITC_FLAG_BOOL(log_boot_modes, false, "ITC",
               "Log the front end's state objects as they change, and each tick and "
               "message handler the first time it runs");
 ITC_FLAG_BOOL(skip_intro, false, "ITC",
-              "Testing: skip the Ubisoft logo movie, and run the Genki logo and the "
-              "title screen's intro without the 30 Hz tick wait (until the first race)");
+              "Testing: skip the Ubisoft logo movie");
 ITC_FLAG_INT32(attract_after_s, 0, "ITC",
                "Testing: seconds the title screen waits before the attract race "
                "(0 = the game's 20)");
@@ -50,7 +49,6 @@ constexpr uint32_t kTitleScreenPointer = G::data_address();
 constexpr int32_t kAttractTicks = 600;
 constexpr int32_t kTicksPerSecond = 30;
 
-bool g_first_race_started = false;
 bool g_in_movie_wait = false;
 // Set by the render thread once it has started the boot movie (see
 // sub_820AE958).
@@ -65,13 +63,6 @@ bool MovieFinishedEarly() {
 }  // namespace
 
 namespace hooks {
-
-bool TitleScreen_SkipTickWait(bool in_race) {
-  if (in_race) {
-    g_first_race_started = true;
-  }
-  return ITC_FLAG(skip_intro) && !g_first_race_started;
-}
 
 void TitleScreen_RaceStarted() {
   if (int32_t seed = ITC_FLAG(attract_seed); seed >= 0) {
