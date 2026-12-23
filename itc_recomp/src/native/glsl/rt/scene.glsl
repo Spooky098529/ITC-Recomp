@@ -384,7 +384,26 @@ void lamp_checked(vec3 color, float seen, inout LampShare share) {
 }
 vec3 lamps_unchecked(LampShare share) { return share.rest * (share.seen / max(share.checked, 1e-6)); }
 
-vec3 lamps_on(vec3 position, vec3 normal, int parts) {
+// Which lights a place has had a ray to and which of them it sees, a bit each: the road's glints
+// (course_lit.frag's road_reflection) ask for the rays its light just had, from the same place.
+struct Checked {
+  uvec4 lamps, lamps_seen;  // by their place in the square's list
+  uint cars, cars_seen;     // by their number
+};
+const Checked kNoneChecked = Checked(uvec4(0u), uvec4(0u), 0u, 0u);
+bool lamp_known(Checked checked, uint n, out bool seen) {
+  uint word = n >> 5, bit = 1u << (n & 31u);
+  if (word > 3u || (checked.lamps[word] & bit) == 0u) return false;
+  seen = (checked.lamps_seen[word] & bit) != 0u;
+  return true;
+}
+bool car_light_known(Checked checked, uint i, out bool seen) {
+  if (i > 31u || (checked.cars & (1u << i)) == 0u) return false;
+  seen = (checked.cars_seen & (1u << i)) != 0u;
+  return true;
+}
+
+vec3 lamps_on(vec3 position, vec3 normal, int parts, inout Checked checked) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
   uvec2 list = in_grid(grid, position);
@@ -416,8 +435,17 @@ vec3 lamps_on(vec3 position, vec3 normal, int parts) {
     }
     light += color * seen / float(parts);
     lamp_checked(color, seen / float(parts), share);
+    uint at = n - list.x;
+    if (parts == 1 && at < 128u) {  // (more parts: none of the rays went to its middle)
+      checked.lamps[at >> 5] |= 1u << (at & 31u);
+      if (seen > 0.0) checked.lamps_seen[at >> 5] |= 1u << (at & 31u);
+    }
   }
   return light + lamps_unchecked(share);
+}
+vec3 lamps_on(vec3 position, vec3 normal, int parts) {
+  Checked unused = kNoneChecked;
+  return lamps_on(position, normal, parts, unused);
 }
 
 // A course vertex color that's white: the game shows the picture as bright as it
@@ -511,8 +539,10 @@ vec3 signs_on(vec3 position, vec3 normal, float width) {
 }
 
 // The light from all around on the course and the cars: the sky's, by its pictures' average, from
-// above, and a little of the city's from the sides and below.
-vec3 sky_color() {
+// above, and a little of the city's from the sides and below. (Kept: the same all frame, and asked
+// for many times a pixel.)
+vec3 sky_kept = vec3(-1.0);
+vec3 sky_average() {
   vec3 color = vec3(0.0);
   for (int i = 0; i < 4; i++) {
     if (lights[5][i] < 0.0) return vec3(0.25);
@@ -522,6 +552,10 @@ vec3 sky_color() {
     }
   }
   return color / 16.0;
+}
+vec3 sky_color() {
+  if (sky_kept.x < 0.0) sky_kept = sky_average();
+  return sky_kept;
 }
 const vec3 kCityColor = vec3(1.0, 0.82, 0.6) * 0.09;
 vec3 from_around(vec3 sky, vec3 direction) {
@@ -682,15 +716,24 @@ CarLight car_light(uint i, vec3 position) {
   return o;
 }
 // All of them on a surface, with shadows.
-vec3 car_lights_on(vec3 position, vec3 normal, float width) {
+vec3 car_lights_on(vec3 position, vec3 normal, float width, inout Checked checked) {
   vec3 light = vec3(0.0);
   for (uint i = 0u; i < car_lights(); i++) {
     CarLight l = car_light(i, position);
     vec3 color = l.color * max(dot(normal, l.direction), 0.0);
     if (max(color.r, max(color.g, color.b)) < 0.002) continue;
-    if (lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, width, 0xFFu)) light += color;
+    bool seen = lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, width, 0xFFu);
+    if (seen) light += color;
+    if (i < 32u) {
+      checked.cars |= 1u << i;
+      if (seen) checked.cars_seen |= 1u << i;
+    }
   }
   return light;
+}
+vec3 car_lights_on(vec3 position, vec3 normal, float width) {
+  Checked unused = kNoneChecked;
+  return car_lights_on(position, normal, width, unused);
 }
 
 struct Hit {
@@ -891,7 +934,8 @@ vec3 ambient_ray(vec3 position, vec3 ray, vec3 sky, float spread, uint seed, out
   }
   // (`trace` doesn't see the backs of things: this does.)
   if (lit_by(position, ray, 0.0, kAmbientReach, 0.0, 0xFFu)) return light + left * from_around(sky, ray);
-  if (left == vec3(1.0)) open = lit_by(position, ray, 0.0, kShadowReach, 0.0, 0xFFu) ? 1.0 : 0.3;
+  // (Only --rt_ambient_shadows asks how far, where it isn't 100%.)
+  if (lights[8].x != 1.0 && left == vec3(1.0)) open = lit_by(position, ray, 0.0, kShadowReach, 0.0, 0xFFu) ? 1.0 : 0.3;
   return light;
 }
 // The light from all around and the bounced light with no denoiser: `rays` of them spread by the

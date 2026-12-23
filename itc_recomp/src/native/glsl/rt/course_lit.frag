@@ -60,7 +60,8 @@ const float kNearCar = 14.0;  // soft shadows this near one
 
 // The road's reflections: the lamps and the cars' lights, which no ray can hit, by that;
 // the rest (signs, buildings, cars, the sky) by rays spread as its roughness spreads them.
-vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance) {
+// `checked`: the shadow rays the light on it had, from this same `position`.
+vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance, Checked checked) {
   vec3 light = vec3(0.0);
   uint first = uint(lights[1].z), grid = uint(lights[2].w);
   uvec2 list = in_grid(grid, position);
@@ -75,7 +76,8 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
     vec3 color = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) * road_lobe(normal, to_eye, to_lamp / away);
     if (max(color.r, max(color.g, color.b)) < 0.003) continue;
     if (not_checked(color, least, share)) continue;
-    bool seen = lit_by(position, to_lamp / away, 0.0, away - kLampShort, 0.0, 0xFFu);
+    bool seen;
+    if (!lamp_known(checked, n - list.x, seen)) seen = lit_by(position, to_lamp / away, 0.0, away - kLampShort, 0.0, 0xFFu);
     if (seen) light += color;
     lamp_checked(color, seen ? 1.0 : 0.0, share);
   }
@@ -84,7 +86,9 @@ vec3 road_reflection(vec3 position, vec3 normal, vec3 to_eye, float eye_distance
     CarLight l = car_light(i, position);
     vec3 color = l.color * road_lobe(normal, to_eye, l.direction);
     if (max(color.r, max(color.g, color.b)) < 0.003) continue;
-    if (lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, 0.0, 0xFFu)) light += color;
+    bool seen;
+    if (!car_light_known(checked, i, seen)) seen = lit_by(position, l.direction, 0.02, l.distance - kCarLightShort, 0.0, 0xFFu);
+    if (seen) light += color;
   }
   float strength = (0.02 + 0.35 * pow(1.0 - max(dot(normal, to_eye), 0.0), 5.0)) *
                    (1.0 - smoothstep(0.6 * kRoadFar, kRoadFar, eye_distance));
@@ -151,6 +155,7 @@ void main() {
         (s.alpha > reference && (function & 4u) != 0u))) discard;
 #endif
 
+  Checked checked = kNoneChecked;
   vec3 shade = vec3(1.0);  // (a material that reads no vertex color takes no light)
   // (Nor does a sign, which shows its picture as bright as it is.)
   if ((variant & kColor) != 0u && !(lights[3].w != 0.0 && shines(v_color.rgb))) {
@@ -159,12 +164,12 @@ void main() {
       near = near || distance(lights[cars_first + 2u * i].xyz, v_world) < kNearCar;
     }
     shade = v_color.rgb * baked;
-    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? int(lights[4].w) : 1) +
+    if (!gl_HelperInvocation) shade += lamps_on(v_world + face * 0.02, normal, near ? int(lights[4].w) : 1, checked) +
                                        signs_on(v_world + face * 0.02, normal, 0.0) +
                                        ambient_here(gl_FragCoord.xy, v_world + face * 0.02, dot(normal, normal) > 0.01 ? normalize(normal) : face,
                                                   smoothstep(100.0, 200.0, distance(pass_slots[8].xyz, v_world)),
                                                   int(lights[6].x)) +
-                                       car_lights_on(v_world + face * 0.02, normal, 0.0);
+                                       car_lights_on(v_world + face * 0.02, normal, 0.0, checked);
     if (near && !gl_HelperInvocation) shade += neon_light(v_world + face * 0.01, face, 0xFEu, true);
   }
   vec3 color = course_color(variant, s, shade);
@@ -177,7 +182,7 @@ void main() {
     const vec3 kWeights = vec3(0.299, 0.587, 0.114);
     float around = dot(textureLod(sampler2DArray(tx0, tx0_sampler), vec3(v_uv.xy, float(v_layers.x)), 5.0).rgb, kWeights);
     float stone = clamp(dot(base.rgb, kWeights) / max(around, 0.01), 0.0, 2.0);
-    color += road_reflection(v_world + face * 0.02, up, to_eye, distance(pass_slots[8].xyz, v_world)) * level *
+    color += road_reflection(v_world + face * 0.02, up, to_eye, distance(pass_slots[8].xyz, v_world), checked) * level *
              stone * stone;
   }
 #endif
