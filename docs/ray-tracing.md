@@ -365,7 +365,8 @@ source in it together. In a race this renderer skips it and lights the course it
   ads on the road's walls looked weird doing it. Of 684 in two races 547 were up to 12.7, the next
   14.6 and up. A small sign on a building counts as a small one.
 - **Shown** at their picture's own brightness, not lit by anything (`shines`, `scene.glsl`), with
-  `--rt_signs` off too.
+  `--rt_signs` off too. `--rt_sign_glow` (percent, 100) mixes that with being lit as everything
+  else is, 0: that alone. (Everything the game draws with all-white vertices, not signs alone.)
 - **Shadows** in their light only with `--rt_sign_shadows` (off: it's subtle, and the rays cost
   time). Without, it goes through walls and cars; it's still only in front of the board.
 - **Their light** is their picture's color there, so a yellow board lights yellow (`sign_part`):

@@ -73,6 +73,9 @@ ITC_FLAG_BOOL(rt_sign_shadows, false, "ITC",
 ITC_FLAG_BOOL(rt_windows, false, "ITC",
               "With --rt_signs: the buildings' lit windows light the course and the cars too (too "
               "little to see on the highway)");
+ITC_FLAG_INT32(rt_sign_glow, 100, "ITC",
+               "With --rt_course_lamps: how much signs and billboards shine themselves, in percent "
+               "(0: only lit by what's around them, as everything else, to 100: as the game shows them)");
 ITC_FLAG_INT32(rt_sign_brightness, 100, "ITC",
                "With --rt_signs: how bright their light is, in percent");
 ITC_FLAG_INT32(rt_ambient, 100, "ITC",
@@ -1057,7 +1060,8 @@ void RtScene::AddSigns() {
   if (!course_lamps_) {
     return;
   }
-  lights_[15] = 1.0f;  // (they shine themselves, whether they light things or not)
+  // (They shine themselves, whether they light things or not.)
+  lights_[15] = float(std::clamp(ITC_FLAG(rt_sign_glow), 0, 100)) / 100.0f;
   if (!ITC_FLAG(rt_signs)) {
     return;
   }

@@ -264,6 +264,8 @@ rt_road_reflections = 100
 rt_lamp_brightness = 100
 rt_tunnel_brightness = 100
 rt_sign_brightness = 100
+# (How much signs glow themselves: 0, only lit by what's around them, to 100.)
+rt_sign_glow = 100
 rt_headlight_brightness = 100
 rt_brake_light_brightness = 40
 rt_neon_brightness = 100

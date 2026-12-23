@@ -39,7 +39,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // then the street lamps that light the course's first slot and count, 0 when its light is
 // its vertices'. Slot 2: how much of the vertices' light is kept, the lamps' grid's
 // corner's x and z, and its first slot. Slot 3: the signs' first slot, their count (below 0:
-// they throw no shadows), their grid's first slot, and 1 where signs show as bright as they are. Slot 4: how bright the light from all around is, the road's
+// they throw no shadows), their grid's first slot, and how much signs show their pictures as
+// bright as they are, 0 to 1 (0: lit as everything else). Slot 4: how bright the light from all around is, the road's
 // reflections, how strong the bounced light is, the soft shadows' rays a lamp. Slot 6: the
 // rays a pixel for the light from around on the course, on the cars, for the reflections, then
 // how many times light bounces. Slot 5: the sky's
@@ -829,11 +830,11 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
   if (course_traced()) {
     // Lit by lamps_on, by whoever asked: here only what takes no light, and
     // the vertices' light that's kept.
-    bool sign = lights[3].w != 0.0 && shines(s.light);
-    if ((has & kColor) != 0u && !sign) shade = s.light * lights[2].x;
+    float shining = shines(s.light) ? lights[3].w : 0.0;
+    if ((has & kColor) != 0u) shade = mix(s.light * lights[2].x, vec3(1.0), shining);
     hit.added = vec3(0.0);
     hit.color = course_color(has, s, shade);
-    hit.surface = sign ? vec3(0.0) : course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0));
+    hit.surface = (course_color(has, s, vec3(1.0)) - course_color(has, s, vec3(0.0))) * (1.0 - shining);
     hit.around = hit.surface * ambient_flat(hit.normal);
     hit.color += hit.around;
     return hit;
