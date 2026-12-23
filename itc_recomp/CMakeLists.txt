@@ -73,7 +73,7 @@ set(ITC_SOURCES
     src/audio/xma_voice.cpp
     src/hooks/vehicle.cpp
     src/hooks/title_screen.cpp
-    src/hooks/parking_area.cpp
+    src/hooks/start_place.cpp
     src/hooks/create_file.cpp
     src/hooks/lights.cpp
     src/hooks/cockpit_dials.cpp

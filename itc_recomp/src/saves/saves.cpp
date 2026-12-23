@@ -11,6 +11,7 @@
 #include <system_error>
 
 ITC_FLAG_DECLARE(int32_t, parking_area);
+ITC_FLAG_DECLARE(int32_t, garage);
 
 namespace saves {
 
@@ -76,7 +77,7 @@ std::optional<std::vector<uint8_t>> Read(const std::string& name, uint32_t max_b
 }
 
 bool Write(const std::string& name, const uint8_t* bytes, uint32_t size) {
-  if (ITC_FLAG(parking_area) != 0) {
+  if (ITC_FLAG(parking_area) != 0 || ITC_FLAG(garage) != 0) {
     return true;  // a test's new game: the player's saves stay as they are
   }
   auto path = PathOf(name);
@@ -126,7 +127,7 @@ std::vector<std::string> List(std::string_view prefix) {
 }
 
 bool Delete(const std::string& name) {
-  if (ITC_FLAG(parking_area) != 0) {
+  if (ITC_FLAG(parking_area) != 0 || ITC_FLAG(garage) != 0) {
     return true;
   }
   auto path = PathOf(name);
