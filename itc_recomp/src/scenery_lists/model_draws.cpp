@@ -2832,9 +2832,6 @@ void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]) {
   matrix_math::Multiply(product, copy, MatrixAt(view_projection));
   std::memcpy(out, &product, 64);
   std::memcpy(out + 16, &copy, 64);
-#if defined(ITC_ENHANCED_RENDERING)
-  vr::FromEye(view_projection, out + 16, out);
-#endif
   guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(out + 32));
 }
 
@@ -3289,9 +3286,6 @@ PartSeen VisiblePartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model
     // ObjectValues' (the same product).
     std::memcpy(object, &mx.product, 64);
     std::memcpy(object + 16, mx.world, 64);
-#if defined(ITC_ENHANCED_RENDERING)
-    vr::FromEye(view_projection, object + 16, object);
-#endif
   }
   guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(object + 32));
   *draws = PartDrawsWith(calls, frame, model, shape, words);

@@ -744,15 +744,10 @@ namespace {
 // In VR (vr/vr.h) the view goes where the head does: from the cockpit's eye, level with the car.
 // The game's own look to the side (the stick's) is added. (cameras.cpp makes the view as wide as
 // both eyes need, where the pass takes its zoom.)
-// All from the car's place, turn and the camera's place in it (`own_eye`, `own_target`), as doubles:
-// the viewport's floats are a millimeter apart far from the map's origin, which would shake the head's
-// view (vr::SetEye). The target is put a kilometer ahead for the same reason: only its direction is used.
 // Where the car's own view looks, for AimReflections.
-using Vector = std::array<double, 3>;
-std::array<double, 3> FollowHead(uint32_t viewport, uint32_t position, uint32_t turn, bool looking,
-                                 const Vector& own_eye, const Vector& own_target) {
+std::array<double, 3> FollowHead(uint32_t viewport) {
   const schema::Viewport v(viewport);
-  constexpr double kTargetAhead = 1000.0;
+  using Vector = std::array<double, 3>;
   auto load = [](uint32_t at) {
     return Vector{Lfs(at), Lfs(at + 4), Lfs(at + 8)};
   };
@@ -765,13 +760,9 @@ std::array<double, 3> FollowHead(uint32_t viewport, uint32_t position, uint32_t 
     const double size = std::sqrt(dot(a, a));
     return Vector{a[0] / size, a[1] / size, a[2] / size};
   };
-  const Vector x = load(turn), y = load(turn + 16), z = load(turn + 32), car = load(position);
-  const Vector from_car = sum(x, own_eye[0], y, own_eye[1], z, own_eye[2]),
-               eye = sum(car, 1.0, from_car, 1.0, car, 0.0), up = unit(load(v.up_address()));
-  const Vector rounded = load(v.eye_address());
-  const Vector before = sum(x, own_target[0] - own_eye[0], y, own_target[1] - own_eye[1], z,
-                            own_target[2] - own_eye[2]),
-               looked = looking ? sum(load(v.target_address()), 1.0, rounded, -1.0, eye, 0.0) : before;
+  const Vector eye = load(v.eye_address()), up = unit(load(v.up_address()));
+  const Vector before = sum(load(v.view1_target_address()), 1.0, eye, -1.0, eye, 0.0),
+               looked = sum(load(v.target_address()), 1.0, eye, -1.0, eye, 0.0);
   const Vector ahead = unit(sum(before, 1.0, up, -dot(before, up), up, 0.0));
   // (The game's right, as its view matrix has it: up x ahead.)
   const Vector right{up[1] * ahead[2] - up[2] * ahead[1], up[2] * ahead[0] - up[0] * ahead[2],
@@ -787,11 +778,10 @@ std::array<double, 3> FollowHead(uint32_t viewport, uint32_t position, uint32_t 
                top = sum(over, std::cos(head.roll), side, std::sin(head.roll), up, 0.0),
                moved = sum(right, head.place[0] + seat[0], up, head.place[1] + seat[1], ahead,
                            head.place[2] + seat[2]);
-  const Vector at = sum(eye, 1.0, moved, 1.0, eye, 0.0);
-  vr::SetEye(at.data());
   for (uint32_t i = 0; i < 3; i++) {
-    Stfs(v.eye_address() + 4 * i, at[i]);
-    Stfs(v.target_address() + 4 * i, at[i] + kTargetAhead * facing[i]);
+    const double at = eye[i] + moved[i];
+    Stfs(v.eye_address() + 4 * i, at);
+    Stfs(v.target_address() + 4 * i, at + facing[i]);
     Stfs(v.up_address() + 4 * i, top[i]);
   }
   return unit(before);
@@ -879,10 +869,6 @@ void View1Update(uint32_t camera, uint32_t frame,
   const uint32_t entry = (schema::SceneModel(model).block() << 5) & 0xFFFFFFE0u;
   CopyWords(f + 80, G::view1_offsets_address() + entry, 4);
   CopyWords(f + 112, G::view1_offsets_address() + 16 + entry, 4);
-#if defined(ITC_ENHANCED_RENDERING)
-  const Vector own_eye{Lfs(f + 80), Lfs(f + 84), Lfs(f + 88)},
-      own_target{Lfs(f + 112), Lfs(f + 116), Lfs(f + 120)};
-#endif
   const uint32_t turn = t.turn_address();
   car_physics::MatrixMultiplyTranslation(f + 208, turn, tracker, f - 192);
   matrix_math::Vec4Transform(c.viewport().eye_address(), f + 208, f + 80);
@@ -929,8 +915,7 @@ void View1Update(uint32_t camera, uint32_t frame,
 #if defined(ITC_ENHANCED_RENDERING)
   std::array<double, 3> car_ahead{};
   if (vr::Active()) {
-    car_ahead = FollowHead(c.viewport().address, tracker, turn, Lfs(c.look_angle_address()) != zero,
-                           own_eye, own_target);
+    car_ahead = FollowHead(c.viewport().address);
   }
 #endif
   NearestHuman(camera, f + 128, f);

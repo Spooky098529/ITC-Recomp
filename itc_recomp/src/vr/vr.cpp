@@ -48,12 +48,6 @@ ITC_FLAG_BOOL(vr_garage_interior, false, "ITC",
 ITC_FLAG_BOOL(vr_whole_car, false, "ITC",
               "With --renderer=vulkan-vr: the race's whole car around the driver, inside and out; false: "
               "the game's cockpit model, made for looking ahead");
-ITC_FLAG_BOOL(vr_exact_eye, true, "ITC",
-              "Testing, with --renderer=vulkan-vr: what's near is placed from the eye's exact place; "
-              "false: as the game does, which shakes far from the map's origin");
-ITC_FLAG_BOOL(vr_log_shake, false, "ITC",
-              "Testing, with --renderer=vulkan-vr: logs how far the cockpit moves against the eye, as the "
-              "game places it and from the eye's exact place (the head held still: --vr_headset=false)");
 ITC_FLAG_INT32(vr_look_yaw, 0, "ITC",
                "Testing, with --renderer=vulkan-vr: the head turned this many degrees to the right");
 ITC_FLAG_INT32(vr_look_pitch, 0, "ITC",
@@ -242,70 +236,6 @@ double ViewTangent() {
     most = std::max<double>({most, e.up, e.down, e.left * 9.0 / 16.0, e.right * 9.0 / 16.0});
   }
   return (most > 0.0 ? most : double(kUpDown)) * kRoom;
-}
-
-namespace {
-double g_eye[3] = {};  // (the game's thread's)
-
-// --vr_log_shake: the car's middle seen from the eye (meters right, up, ahead), its least and most.
-void LogShake(const float world[16], const float projection[16], const float before[4],
-              const float after[4], float far_out) {
-  static double least[2][3], most[2][3];
-  static int count = 0;
-  static float last[3] = {};
-  if (std::memcmp(last, world + 12, sizeof(last)) == 0) {
-    return;  // (once a frame: the cockpit's draws share its place)
-  }
-  std::memcpy(last, world + 12, sizeof(last));
-  const float* const rows[2] = {before, after};
-  for (int k = 0; k < 2; k++) {
-    const double seen[3] = {rows[k][0] / projection[0], rows[k][1] / projection[5], rows[k][3]};
-    for (int i = 0; i < 3; i++) {
-      least[k][i] = count ? std::min(least[k][i], seen[i]) : seen[i];
-      most[k][i] = count ? std::max(most[k][i], seen[i]) : seen[i];
-    }
-  }
-  if (++count == 60) {
-    auto mm = [&](int k, int i) { return (most[k][i] - least[k][i]) * 1000.0; };
-    ITC_LOG_INFO("vr: shake over 60 frames, {:.0f} m out: the game's {:.2f} {:.2f} {:.2f} mm, exact "
-                 "{:.2f} {:.2f} {:.2f} mm (right, up, ahead)", far_out, mm(0, 0), mm(0, 1), mm(0, 2),
-                 mm(1, 0), mm(1, 1), mm(1, 2));
-    count = 0;
-  }
-}
-}  // namespace
-
-void SetEye(const double place[3]) { std::copy_n(place, 3, g_eye); }
-
-void FromEye(uint32_t view_projection, const float world[16], float product[16]) {
-  const schema::CameraPass pass(schema::CamerasGlobals::passes_address());
-  if (view_projection != pass.view_projection_address() || !CockpitView() ||
-      game_state::g_state.mode != game_state::Mode::kRace) {
-    return;
-  }
-  // (The view was made from this eye, rounded: not another camera's.)
-  for (int i = 0; i < 3; i++) {
-    if (std::abs(guest::LoadFloat(pass.eye_x_address() + 4 * i) - g_eye[i]) > 0.01) {
-      return;
-    }
-  }
-  float seen[16], projection[16], row[4];
-  guest::LoadWords(view_projection, 16, reinterpret_cast<uint32_t*>(seen));
-  guest::LoadWords(pass.projection_address(), 16, reinterpret_cast<uint32_t*>(projection));
-  double away[3];
-  for (int i = 0; i < 3; i++) {
-    away[i] = double(world[12 + i]) - g_eye[i];
-  }
-  for (int c = 0; c < 4; c++) {
-    row[c] = float(away[0] * seen[c] + away[1] * seen[4 + c] + away[2] * seen[8 + c] +
-                   projection[12 + c]);
-  }
-  if (ITC_FLAG(vr_log_shake) && std::hypot(away[0], away[1], away[2]) < 1.6) {
-    LogShake(world, projection, product + 12, row, float(std::hypot(g_eye[0], g_eye[2])));
-  }
-  if (ITC_FLAG(vr_exact_eye)) {
-    std::copy_n(row, 4, product + 12);
-  }
 }
 
 void Seat(double place[3]) {
