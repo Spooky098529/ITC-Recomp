@@ -105,7 +105,15 @@ std::string* Text(const char* name) {
   return static_cast<std::string*>(base::flags::Find(name, Type::kString));
 }
 
+// (Each control's ID is its setting's name too: ImGui takes two of the same label, a section's
+// header among them, for one, and only the first gets the clicks.)
+struct IdScope {
+  explicit IdScope(const char* key) { ImGui::PushID(key); }
+  ~IdScope() { ImGui::PopID(); }
+};
+
 void Slider(const launcher::SliderSpec& spec) {
+  const IdScope id(spec.key);
   int32_t* value = Int(spec.key);
   if (!value) {
     return;
@@ -124,6 +132,7 @@ void Slider(const launcher::SliderSpec& spec) {
 }
 
 void Check(const char* key, const char* label) {
+  const IdScope id(key);
   if (bool* value = Bool(key)) {
     ImGui::Checkbox(label, value);
   }
@@ -131,6 +140,7 @@ void Check(const char* key, const char* label) {
 
 template <size_t N>
 void Choice(const char* key, const char* label, const launcher::ChoiceSpec (&choices)[N]) {
+  const IdScope id(key);
   std::string* value = Text(key);
   if (!value) {
     return;
