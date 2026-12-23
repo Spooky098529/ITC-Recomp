@@ -307,3 +307,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
+rt_panel = "F1"  # the ray tracing settings over the game (renderer = "vulkan-rt" only)

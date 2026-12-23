@@ -129,7 +129,7 @@ Changes to the game's own behavior, each named for what it fixes:
 | `input_type` | `"gamepad"` | `"gamepad"`, or `"keyboard"`: player 1 plays with the keyboard alone, by the bindings below |
 | `[keyboard_menu]` | (17 actions) | Keys for the menus' actions (`up` ... `move_right`); they press the pad controls the menus read |
 | `[keyboard_race]` | (15 actions) | Keys for the race's actions (`steer_left` ... `pause`), followed whatever buttons the game's options give them |
-| `[hotkeys]` | `quit = "Ctrl+Q"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
+| `[hotkeys]` | `quit = "Ctrl+Q"`, `rt_panel = "F1"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
 
 Key names are SDL's ("Return", "Left Shift", "Keypad 8"), comma-separated,
 `""` for none. The full tables with defaults are in `docs/input.md`.

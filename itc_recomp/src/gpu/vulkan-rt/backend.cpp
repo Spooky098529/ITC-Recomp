@@ -1,3 +1,4 @@
+#include "gpu/vulkan-rt/panel_draw.h"
 #include "gpu/vulkan-rt/backend.h"
 
 #include <SDL3/SDL_vulkan.h>
@@ -389,6 +390,9 @@ bool Backend::Init() {
     ITC_LOG_ERROR("native renderer: the passes' shaders and layouts couldn't be made");
     return false;
   }
+  Panel_Start({reinterpret_cast<PFN_vkGetInstanceProcAddr>(SDL_Vulkan_GetVkGetInstanceProcAddr()),
+               instance_, physical_device_, device_, queue_family_, queue_, uint32_t(frames_.size()),
+               window_});
   return true;
 }
 
@@ -645,7 +649,7 @@ bool Backend::CreateDevice() {
     return false;
   }
 
-  if (gpu::LogGpuFrameTime()) {
+  {  // (Always: the settings panel shows it too.)
     uint32_t family_count = 0;
     vk::vkGetPhysicalDeviceQueueFamilyProperties(physical_device_, &family_count, nullptr);
     std::vector<VkQueueFamilyProperties> families(family_count);
@@ -657,7 +661,7 @@ bool Backend::CreateDevice() {
     query_info.queryCount = 2 * uint32_t(frames_.size());
     if (bits == 0 || properties.limits.timestampPeriod <= 0.0f ||
         vk::vkCreateQueryPool(device_, &query_info, nullptr, &timestamps_) != VK_SUCCESS) {
-      ITC_LOG_WARN("native renderer: no timestamps for --log_gpu_frame_time");
+      ITC_LOG_WARN("native renderer: no timestamps: the GPU's time a frame isn't known");
       timestamps_ = VK_NULL_HANDLE;
     } else {
       timestamp_mask_ = bits >= 64 ? ~0ull : (1ull << bits) - 1;
@@ -815,6 +819,15 @@ bool Backend::CreateSwapchain() {
   vk::vkGetSwapchainImagesKHR(device_, swapchain_, &count, nullptr);
   swapchain_images_.resize(count);
   vk::vkGetSwapchainImagesKHR(device_, swapchain_, &count, swapchain_images_.data());
+  swapchain_views_.assign(count, VK_NULL_HANDLE);
+  for (uint32_t i = 0; i < count; i++) {
+    VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+    view.image = swapchain_images_[i];
+    view.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    view.format = swapchain_format_;
+    view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    vk::vkCreateImageView(device_, &view, nullptr, &swapchain_views_[i]);
+  }
   render_done_.resize(count);
   for (VkSemaphore& semaphore : render_done_) {
     VkSemaphoreCreateInfo semaphore_info{VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
@@ -844,6 +857,10 @@ void Backend::DestroySwapchain() {
   render_done_.clear();
   native::gpu_memory::Freed(native::gpu_memory::Kind::kSwapchain,
                             SwapchainBytes(uint32_t(swapchain_images_.size()), swapchain_extent_));
+  for (VkImageView view : swapchain_views_) {
+    vk::vkDestroyImageView(device_, view, nullptr);
+  }
+  swapchain_views_.clear();
   swapchain_images_.clear();
   vk::vkDestroySwapchainKHR(device_, swapchain_, nullptr);
   swapchain_ = VK_NULL_HANDLE;
@@ -898,8 +915,12 @@ uint32_t Backend::BeginFrame() {
                                     sizeof(uint64_t), VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
         const uint64_t ticks = ((times[1] & timestamp_mask_) - (times[0] & timestamp_mask_)) &
                                timestamp_mask_;
-        gpu_times_.Add(double(ticks) * timestamp_ns_ / 1e6);
-      } else {
+        const double ms = double(ticks) * timestamp_ns_ / 1e6;
+        Panel_CountGpu(ms);
+        if (gpu::LogGpuFrameTime()) {
+          gpu_times_.Add(ms);
+        }
+      } else if (gpu::LogGpuFrameTime()) {
         gpu_times_.Missed();
       }
     }
@@ -960,6 +981,7 @@ void Backend::UpdateExclusive() {
 #endif
 
 bool Backend::EndFrame(Image* shown, Extent2D size) {
+  Panel_CountFrame();
   Frame& frame = frames_[frame_index_];
   VkCommandBuffer commands = frame.commands;
   const VkExtent2D source{size.width, size.height};
@@ -1035,10 +1057,35 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
                          image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR);
     }
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-    barrier.dstAccessMask = 0;
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    VkPipelineStageFlags drawn = VK_PIPELINE_STAGE_TRANSFER_BIT;
+    if (Panel_Open()) {
+      // The settings over the picture.
+      barrier.dstAccessMask =
+          VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+      vk::vkCmdPipelineBarrier(commands, drawn, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, 0, 0,
+                               nullptr, 0, nullptr, 1, &barrier);
+      VkRenderingAttachmentInfo color{VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO};
+      color.imageView = swapchain_views_[image_index];
+      color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+      color.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
+      color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+      VkRenderingInfo rendering{VK_STRUCTURE_TYPE_RENDERING_INFO};
+      rendering.renderArea.extent = swapchain_extent_;
+      rendering.layerCount = 1;
+      rendering.colorAttachmentCount = 1;
+      rendering.pColorAttachments = &color;
+      vk::vkCmdBeginRendering(commands, &rendering);
+      Panel_Draw(commands, swapchain_format_, swapchain_extent_);
+      vk::vkCmdEndRendering(commands);
+      drawn = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+      barrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+      barrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    }
+    barrier.dstAccessMask = 0;
     barrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    vk::vkCmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT,
+    vk::vkCmdPipelineBarrier(commands, drawn,
                              VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1,
                              &barrier);
   }

@@ -162,6 +162,12 @@ bool Register(const char* name, Type type, void* value, const char* description)
   return true;
 }
 
+void* Find(std::string_view name, Type type) {
+  auto& registry = Registry();
+  auto it = registry.find(name);
+  return it != registry.end() && it->second.type == type ? it->second.value : nullptr;
+}
+
 std::vector<std::string> ParseCommandLine(int argc, char** argv) {
   auto& registry = Registry();
   std::vector<std::string> others;

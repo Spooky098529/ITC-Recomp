@@ -292,8 +292,8 @@ play; fixing them doesn't change the picture at the default settings.
   headlights: the denoiser finds changes by pixels traced in two frames running, and there are hardly any.
 - **Never run with Vulkan's validation layer** (`--native_renderer_validation`), which reports misuse that one
   driver forgives and another crashes on. One short run is owed.
-- **Not built for Windows yet**: the normal Windows build with it hasn't been compiled, and its launcher has no
-  ray tracing tab.
+- **Not tried on a Windows PC yet**: the normal Windows build with it compiles and ran under Wine. Its launcher
+  has no ray tracing tab.
 
 ## Tools
 

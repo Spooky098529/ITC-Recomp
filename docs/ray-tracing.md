@@ -657,6 +657,24 @@ car shop, the opened doors, other cars, and a moving camera.
 this applies to them as it is. Seen in a still each (`--car_stand=6` and `7`, 1920x1080, FSR quality), at
 the 30 fps cap.
 
+## Step 20: the settings over the game
+
+F1 (`hotkeys.rt_panel`) opens a panel to change the ray tracing settings while the game runs
+(`src/gpu/vulkan-rt/panel.cpp`, Dear ImGui, the `thirdparty/imgui` submodule). `--rt_panel=true` opens it from
+the start.
+
+- **What's in it:** the launcher's Ray tracing tab, from the same lists (`launcher/settings.h`), the frame rate
+  and the GPU's time a frame, and switches for single effects in a closed Debugging section.
+- **How a change gets there:** it writes the flag (`base::flags::Find`), which the renderer reads again every
+  frame. The upscaler and its quality are read once at the start, so they need a restart.
+- **Save** writes `itc.toml` as the launcher does (`launcher::ConfigFile`); without it changes last until you
+  quit. The debugging switches are never saved.
+- **Input:** it's used with the mouse alone, so the keyboard and the pad still drive. `--capture_mouse` is let go
+  of while it's open. The events are queued on SDL's thread and read on the render thread.
+- **Drawing:** in `Backend::EndFrame`, on the window's image after the picture is copied there. So it's at the
+  window's resolution whatever the upscaler does, and in no frame dump.
+- Built only with `ITC_RAY_TRACING`.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).

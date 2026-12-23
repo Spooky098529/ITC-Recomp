@@ -8,6 +8,9 @@
 #include "app/app.h"
 #include "base/flags.h"
 #include "base/log.h"
+#if !defined(ITC_NO_RAY_TRACING)
+#include "gpu/vulkan-rt/panel.h"
+#endif
 
 #include <atomic>
 #include <cctype>
@@ -30,6 +33,7 @@ struct Hotkey {
   const char* name;
   const char* keys;  // the default
   void (*run)();
+  bool (*active)() = nullptr;  // when it's a hotkey at all; null: always
 };
 
 void Quit() {
@@ -39,6 +43,9 @@ void Quit() {
 
 constexpr Hotkey kHotkeys[] = {
     {"quit", "Ctrl+Q", Quit},
+#if !defined(ITC_NO_RAY_TRACING)
+    {"rt_panel", "F1", gpu::vulkan_rt::Panel_Toggle, gpu::vulkan_rt::Panel_Available},
+#endif
 };
 constexpr int kCount = int(std::size(kHotkeys));
 
@@ -126,6 +133,9 @@ uint8_t Modifiers(SDL_Keymod mod) {
 int Find(const SDL_KeyboardEvent& key) {
   const uint8_t held = Modifiers(key.mod);
   for (int i = 0; i < kCount; i++) {
+    if (kHotkeys[i].active && !kHotkeys[i].active()) {
+      continue;
+    }
     for (const Binding& b : g_bindings[i]) {
       if (b.key == key.scancode && b.modifiers == held) {
         return i;

@@ -1115,6 +1115,7 @@ if(ITC_RAY_TRACING)
     list(APPEND ITC_SOURCES src/native/rt_checks.cpp src/native/rt_scene.cpp
         src/native/rt_parking_areas.cpp src/native/rt_garage.cpp
         src/car_scene_draw/car_lights.cpp
+        src/gpu/vulkan-rt/panel.cpp launcher/config_file.cpp
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
         src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
         src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)
@@ -1146,6 +1147,19 @@ if(ITC_RAY_TRACING)
         endif()
     endif()
     target_link_libraries(itc_fsr PRIVATE itc_vulkan_headers)
+    # Dear ImGui, the settings panel's (src/gpu/vulkan-rt/panel.cpp).
+    set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
+    add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
+        ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp
+        ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
+    target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
+    target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES
+        IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
+    set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
+    if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        target_compile_options(itc_imgui PRIVATE -mcmodel=large)
+    endif()
+    target_link_libraries(itc_imgui PRIVATE itc_vulkan_headers)
 endif()
 if(WIN32 AND NOT ITC_WIN_X86)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the
@@ -1159,7 +1173,9 @@ endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
 if(ITC_RAY_TRACING)
-    target_link_libraries(itc PRIVATE itc_fsr)
+    target_link_libraries(itc PRIVATE itc_fsr itc_imgui)
+    set_source_files_properties(src/gpu/vulkan-rt/panel.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings
     set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${ITC_FFX}/src/components")
 endif()

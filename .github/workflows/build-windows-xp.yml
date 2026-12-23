@@ -98,7 +98,7 @@ jobs:
           # XP's Notepad shows LF-only files as one line.
           # Without the ray tracing renderer's settings, which this build doesn't have.
           sed -e '/^# Ray tracing (renderer/,/^$/d' -e 's/ On Linux$//' \
-            -e '/^# "vulkan", or "vulkan-rt"/,/^# GPUs with ray tracing/d' \
+            -e '/^# "vulkan", or "vulkan-rt"/,/^# GPUs with ray tracing/d' -e '/^rt_panel/d' \
             -e 's/^renderer = .*/renderer = "d3d9"/' -e 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
           if grep -q 'rt_\|upscaler\|vulkan-rt' "$D/itc.toml"; then exit 1; fi
           grep -q '^renderer = "d3d9"' "$D/itc.toml"

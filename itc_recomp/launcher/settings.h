@@ -58,6 +58,9 @@ inline constexpr BindingSpec kRaceBindings[] = {
 
 inline constexpr BindingSpec kHotkeyBindings[] = {
     {"quit", "Quit", "Ctrl+Q"},
+#if !defined(ITC_NO_RAY_TRACING) && !defined(_WIN32)  // (Windows' launcher has no ray tracing yet)
+    {"rt_panel", "Ray tracing settings", "F1"},
+#endif
 };
 
 // Each binding shows this many keys (the file may list more: kept).
