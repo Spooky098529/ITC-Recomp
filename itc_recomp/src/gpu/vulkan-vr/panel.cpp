@@ -213,7 +213,7 @@ void Window() {
     ImGui::PushItemWidth(260.0f);
     ImGui::SeparatorText("Seat");
     for (const auto& spec : kSeatSliders) Slider(spec);
-    if (ImGui::Button("This way is straight ahead")) {
+    if (ImGui::Button("Reset")) {
       vr::LookAhead();
     }
     ImGui::SeparatorText("HUD and menu screen");

@@ -104,7 +104,7 @@ Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests)
 (`gpu/vulkan-rt/panel.h`) has nothing of VR. The same hotkey, `hotkeys.rt_panel` (F1), opens
 whichever renderer's is running (`app/hotkeys.cpp`); `--vr_panel=true` starts with it open. It has the
 seat, the HUD's switch, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
-"straight ahead" and the lighting, and saves them to `itc.toml`.
+"Reset" (the way the head faces becomes straight ahead) and the lighting, and saves them to `itc.toml`.
 
 It's drawn into an image of its own, which the window shows in its corner and the headset as a panel
 to the left in the car (a second quad layer), with a pointer of its own for the mouse.
