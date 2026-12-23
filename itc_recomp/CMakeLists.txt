@@ -1199,6 +1199,9 @@ endif()
 itc_add_executable(itc ${ITC_SOURCES})
 if(ITC_ENHANCED_RENDERING)
     target_link_libraries(itc PRIVATE itc_fsr itc_imgui itc_openxr_headers)
+    if(WIN32)
+        add_dependencies(itc openxr_loader)  # (opened at run time, src/vr/openxr.cpp)
+    endif()
     set_source_files_properties(src/gpu/vulkan-rt/panel.cpp src/gpu/vulkan-vr/panel.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings
     set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES

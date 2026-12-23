@@ -131,7 +131,10 @@ to the left in the car (a second quad layer), with a pointer of its own for the 
 the reprojection and the showing; nothing here is about one headset. Its loader is opened at run
 time (`libopenxr_loader.so.1`, `openxr_loader.dll`), so a PC without it starts as before; the
 headers are the `OpenXR-SDK` submodule's. The runtime used is the system's active one
-(`active_runtime.json`).
+(`active_runtime.json`). On Linux the loader is the system's; Windows has none, so the normal
+Windows build makes `openxr_loader.dll` from the submodule and its zip ships it
+([windows.md](windows.md)). Under Wine the DLL loads and finds no runtime, and the eyes go side by
+side in the window; not tried yet on Windows with a headset.
 
 - **Vulkan**: the runtime names the instance's and device's extensions and the GPU
   (`XR_KHR_vulkan_enable`), so `Connect` comes before the backend makes its instance.

@@ -57,3 +57,40 @@ target_include_directories(itc_simde SYSTEM INTERFACE ${ITC_THIRDPARTY}/simde)
 if(WIN32)
     target_compile_options(itc_simde INTERFACE $<$<COMPILE_LANGUAGE:CXX>:-include cmath>)
 endif()
+
+# OpenXR's loader for Windows, openxr_loader.dll, shipped beside itc.exe (Windows has none of its
+# own; on Linux the system's is used). Our own target for the SDK's sources: its CMake files set
+# up much more. The C++ runtime is linked in, as itc.exe's is.
+if(WIN32 AND ITC_ENHANCED_RENDERING)
+    set(ITC_OPENXR ${ITC_THIRDPARTY}/OpenXR-SDK/src)
+    add_library(openxr_loader SHARED
+        ${ITC_OPENXR}/loader/api_layer_interface.cpp
+        ${ITC_OPENXR}/loader/loader_core.cpp
+        ${ITC_OPENXR}/loader/loader_init_data.cpp
+        ${ITC_OPENXR}/loader/loader_instance.cpp
+        ${ITC_OPENXR}/loader/loader_logger.cpp
+        ${ITC_OPENXR}/loader/loader_logger_recorders.cpp
+        ${ITC_OPENXR}/loader/loader_properties.cpp
+        ${ITC_OPENXR}/loader/manifest_file.cpp
+        ${ITC_OPENXR}/loader/runtime_interface.cpp
+        ${ITC_OPENXR}/loader/xr_generated_loader.cpp
+        ${ITC_OPENXR}/xr_generated_dispatch_table_core.c
+        ${ITC_OPENXR}/common/filesystem_utils.cpp
+        ${ITC_OPENXR}/common/object_info.cpp
+        ${ITC_OPENXR}/external/jsoncpp/src/lib_json/json_reader.cpp
+        ${ITC_OPENXR}/external/jsoncpp/src/lib_json/json_value.cpp
+        ${ITC_OPENXR}/external/jsoncpp/src/lib_json/json_writer.cpp)
+    target_include_directories(openxr_loader PRIVATE ${ITC_OPENXR} ${ITC_OPENXR}/loader
+        ${ITC_OPENXR}/common ${ITC_OPENXR}/external/jsoncpp/include
+        ${ITC_THIRDPARTY}/OpenXR-SDK/include)
+    target_compile_definitions(openxr_loader PRIVATE XR_OS_WINDOWS XR_USE_PLATFORM_WIN32
+        XR_USE_GRAPHICS_API_VULKAN XRAPI_DLL_EXPORT XRLOADER_DISABLE_EXCEPTION_HANDLING
+        JSON_USE_EXCEPTION=0 NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE
+        _CRT_SECURE_NO_WARNINGS)
+    target_compile_features(openxr_loader PRIVATE cxx_std_17)
+    target_compile_options(openxr_loader PRIVATE -w)
+    target_link_options(openxr_loader PRIVATE "LINKER:/DEF:${ITC_OPENXR}/loader/openxr-loader.def")
+    target_link_libraries(openxr_loader PRIVATE itc_vulkan_headers advapi32 ole32 shell32)
+    set_target_properties(openxr_loader PROPERTIES PREFIX "" OUTPUT_NAME openxr_loader
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+endif()

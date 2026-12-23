@@ -253,11 +253,17 @@ starts with "# Ray tracing (renderer", up to its first empty line.
 ```sh
 name=itc-<label>-win-amd64; D=itc_recomp/out/dist/$name; B=itc_recomp/out/build/win-amd64-cross-release
 rm -rf $D $D.zip; mkdir -p $D
-cp $B/itc.exe $B/itcconfig.exe $D/
+cp $B/itc.exe $B/itcconfig.exe $B/openxr_loader.dll $D/
+cp itc_recomp/thirdparty/OpenXR-SDK/LICENSES/Apache-2.0.txt $D/openxr_loader-LICENSE.txt
 sed 's/$/\r/' itc_recomp/itc.toml > $D/itc.toml
 python3 -I itc_recomp/tools/fetch_d3dcompiler.py $D
 (cd $D && python3 -I -m zipfile -c ../$name.zip *)
 ```
+
+`openxr_loader.dll` is OpenXR's loader, which the VR renderer opens
+([vulkan-vr.md](vulkan-vr.md)): Windows has none of its own. The normal build makes it from the
+`OpenXR-SDK` submodule (`cmake/thirdparty.cmake`); the compat and 32-bit builds have no VR and
+don't ship it.
 
 For a compat test zip, take `itc-compat.exe` and `itcconfig.exe` from
 `itc_recomp/out/build/win-amd64-cross-release-compat` and name the exe
