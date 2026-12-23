@@ -36,6 +36,7 @@ anything, and keep it up to date as you learn things.
 | `docs/delta-time.md`, `docs/delta-time-timers.md` | `--delta_time` (Unlock FPS) and the simulation's fixed-step timers |
 | `docs/unit-tests.md` | The physics' unit tests |
 | `docs/audio.md`, `docs/movies.md` | Sound (our output, XMA through FFmpeg, XAudio/XACT translated) and the movies |
+| `docs/config.md` | The list of settings for players (the README links to it): a new, changed or removed setting in `itc.toml` changes here too |
 | `docs/input.md`, `docs/settings.md` | Input (pads, keyboard, hotkeys, boot and attract) and every setting in `itc.toml` and `itcconfig` |
 | `docs/testing.md` | Checking the game without the user: attract races, digests, frame dumps, profiles |
 | `docs/performance.md` | SIMD per build, LTO, what shapes the code's speed, how to measure |

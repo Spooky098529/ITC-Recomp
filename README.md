@@ -49,57 +49,10 @@ Uses AI assistance (Claude Code).
 
 ## Settings
 
-Settings are in `itc.toml`, next to `itc`; each is explained in the file.
-The settings window, `itcconfig` (`itcconfig.exe` on Windows), edits the
-video, game tweaks, input and key binding settings for you: it opens the first time
-you start the game, and you can run it again any time. On Linux it needs
-Qt 6 (`qt6-base` on most distros). Or edit the file and start the game
-again.
-
-| Setting | What it does |
-|---|---|
-| `delta_time` | Unlock FPS: races stepped every frame instead of at the game's 30 Hz (`false` by default; experimental). |
-| `max_fps` | The frame cap with Unlock FPS (144 by default); `0` is unlimited. |
-| `vsync` | Vsync (`false` by default). |
-| `width`, `height` | A bigger window, drawn at that resolution instead of the game's 1280x720. |
-| `fullscreen` | Fills the screen (borderless), drawn at the screen's resolution. With `width`/`height`, drawn at that resolution and scaled to the screen. |
-| `exclusive_fullscreen` | In fullscreen, switches the screen's display mode instead (`false` by default). |
-| `capture_mouse` | Hides the mouse cursor and keeps it in the window (`false` by default). |
-| `renderer` | `"vulkan"` (the default), or `"d3d11"` on Windows. |
-| `d3d11_submit_thread` | Direct3D 11's calls on a thread of their own (`true` by default); on a 2-core CPU try `false`. |
-| `motion_blur` | The game's blur of the picture at speed (`true` by default). |
-| `hdr` | The 3D view drawn in floating point, as the game does (`true` by default); off is lighter on the GPU. |
-| `light_trails`, `car_light_trails`, `light_bloom` | The smear behind bright lights, the red trails behind the cars' lights, and the glow around lights (all `true` by default). |
-| `msaa` | Anti-aliasing: `"game"` (as the game does it, the default), `"off"`, `"2x"`, `"4x"` or `"8x"`. |
-| `texture_filtering` | The course's and the cars' textures: `"game"` (2x anisotropic on the course, trilinear on the cars), `"bilinear"`, `"trilinear"`, or anisotropic `"2x"`, `"4x"`, `"8x"` or `"16x"` (the default). |
-| `texture_quality` | `"high"` (the default), `"medium"` or `"low"`: smaller textures for less video memory. |
-| `shadow_resolution`, `reflection_resolution` | The shadows' and the reflections' resolution: `"default"` (matches the screen), or a scale such as `"0.5x"` or `"2x"`. |
-| `car_reflections` | The reflections on the cars and in the wing mirrors (`true` by default); off is lighter on the CPU. |
-| `reflection_rate` | With Unlock FPS, the car reflections drawn every frame (`"full"`, the default) or 30 times a second (`"reduced"`, lighter). |
-| `hud_mirror` | The rear-view mirror in the in-car views (`true` by default); off is lighter on the CPU. |
-| `filter_ui_sprites`, `ui_sprite_filter` | Filters the HUD's and menus' 2D elements above 720p (`true`, `"bilinear"` by default; also `"sharp_bilinear"` or `"bicubic"`). |
-| `replay_filters` | The attract mode's and replays' color filters (`true` by default). |
-| `smooth_chase_camera` | Smooths out the chase camera moving in and out at high speed (`false` by default: the game's own camera). |
-| `apply_saved_volumes` | Sets your saved music and effects volumes as soon as the save loads (`false` by default: the original game only sets them once you open the options). |
-| `lift_pod_needles` | Keeps the cockpit's three small gauge needles from flickering into their dials (`true` by default). |
-| `still_parked_rims` | Draws the parking areas' parked cars' rims still instead of motion-blurred (`false` by default: the game's own look). |
-| `input_type` | `"gamepad"` (the default) or `"keyboard"`. |
-| `xbox_gamma` | `"off"`, or the Xbox 360's gamma for an HDTV (`"hdtv"`) or a set gamma power (`"power"`). |
-| `log_level` | `"off"`, or `"info"` to write logs to `logs/` (also `"warn"` and `"debug"`). |
-
-The keyboard's key bindings are in the file's `[keyboard_menu]` (menus)
-and `[keyboard_race]` (racing) sections, named for the game's actions, and
-the hotkeys (fullscreen, quit) in `[hotkeys]`.
-
-Races run at the game's own 30 ticks a second unless `delta_time` ("Unlock
-FPS" in the settings window) is on. By default the game runs in a 1280x720 window at its own
-resolution, as on the console. Screens and windows that aren't 16:9 get
-black bars.
-
-Options given on the command line win over the file, e.g.
-`./itc --max_fps=0`. `./itc --skip_intro` skips the Ubisoft logo movie and
-speeds through the Genki logo and the title screen's intro; now and then the
-game hangs at startup with it; if it does, close it and start it again.
+The settings window opens the first time you start the game; run `itcconfig`
+(`itcconfig.exe` on Windows) to open it again. Everything in it is also in
+`itc.toml`, next to `itc`. [docs/config.md](docs/config.md) lists every
+setting and the keyboard's keys.
 
 ## Known limitations
 
@@ -147,8 +100,9 @@ libraries fetched with xwin); see [docs/windows.md](docs/windows.md).
   physics' unit tests.
 - [docs/audio.md](docs/audio.md) and [docs/movies.md](docs/movies.md): sound
   and the movies.
-- [docs/input.md](docs/input.md) and [docs/settings.md](docs/settings.md):
-  controls and every setting.
+- [docs/config.md](docs/config.md): every setting, for players;
+  [docs/input.md](docs/input.md) and [docs/settings.md](docs/settings.md) how
+  the controls and settings work.
 - [docs/windows.md](docs/windows.md): the Windows build, how it's made and
   tested, and [docs/arm-port.md](docs/arm-port.md) the ARM Linux build.
 - [docs/code-layout.md](docs/code-layout.md) and [docs/memory.md](docs/memory.md):
