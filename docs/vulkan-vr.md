@@ -71,8 +71,12 @@ stick is without one.
   block + 219 + 2) is drawn first and whole, through the interior's one record
   (`InteriorPoints::DrawRace`), and 1% deeper (`kDeeper`, its clip space's z, `cars.cpp`), so it's seen
   only where the cockpit's has nothing and never flickers through it. Its textures (891 + 226 x block) go
-  in the cockpit's second XPR2 slot, which the game leaves empty. The dials, wheel, seats and roll cage
-  are the cockpit's.
+  in the cockpit's second XPR2 slot, which the game leaves empty. The dials, seats and roll cage
+  are the cockpit's; the steering wheel is the garage's (+ 219 + 5), drawn in place of the cockpit's.
+  The garage's body shell (+ 192), fenders (+ 193, by those fitted) and engine (+ 199, by the car's
+  tuning stage) are drawn as deep as the cabin (`SceneCockpit::DrawBody`), painted with the cockpit's
+  parts, to fill the gaps in the cockpit's model: the 180SX's shows the road under its hood. Neither the
+  race's car nor the cockpit has an engine. Not seen in the 180SX yet (no attract race has it).
   The garage's texture (`_inte_off`) is painted lighter than the cockpit's (`_inte_on`), 1 to 10 times by
   the car, with the same materials and light, so its materials' color is scaled by `kBrightness`, by car
   and interior color. `itc_recomp/tools/measure_garage_cabins.py` works the table out from the asset

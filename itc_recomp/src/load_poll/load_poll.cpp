@@ -368,6 +368,11 @@ uint64_t SceneCockpitApplyPaint(uint32_t cockpit, const uint64_t regs[6],
   const SceneCockpit c(cockpit);
   const uint32_t body = c.body();
   sl::CockpitSetPaint(body, body, regs, sp);
+#if defined(ITC_ENHANCED_RENDERING)
+  for (const vr::GaragePart& part : vr::GarageBody(body)) {
+    mp::SetPaint(part.model, regs, sp - 160);
+  }
+#endif
   return SceneInteriorApplyPaint(c.interior().address, regs, sp);
 }
 
@@ -862,6 +867,11 @@ uint64_t SceneModelApplyPalettes(uint32_t model, uint64_t r3, uint32_t stack,
     if (const uint32_t cockpit = m.cockpit(); cockpit != 0) {
       const uint32_t body = SceneCockpit(cockpit).body();
       r3 = sl::CockpitApplyPalette(body, body, sp);
+#if defined(ITC_ENHANCED_RENDERING)
+      for (const vr::GaragePart& part : vr::GarageBody(body)) {
+        mp::ApplyPalette(part.model, sp - 112);
+      }
+#endif
     }
   }
   if (const uint32_t wheels = m.wheels(); wheels != 0) {

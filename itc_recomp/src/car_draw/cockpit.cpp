@@ -15,6 +15,10 @@
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
 #include "schema/second_set.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#include "vr/vr.h"
+#endif
 
 namespace car_draw {
 
@@ -143,6 +147,17 @@ Left SceneCockpitDrawBody(const Calls& calls, uint32_t stack, uint32_t cockpit,
   }
   SceneInteriorDraw(calls, frame, schema::SceneCockpit(cockpit).interior().address, block, caller_r24,
                     caller_r28);
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the garage's body and engine, seen where the cockpit's has nothing.
+  if (vr::CockpitView()) {
+    for (const vr::GaragePart& part : vr::GarageBody(schema::SceneCockpit(cockpit).body())) {
+      if (part.model) {
+        ModelDraw(calls, frame, part.model, schema::CameraPass(kCameraPasses).view_projection_address(),
+                  block + 16, part.shape, 0, caller_r24);
+      }
+    }
+  }
+#endif
   return CockpitPointsDraw(calls, frame, schema::SceneCockpit(cockpit).points_address(), block, caller_r24);
 }
 

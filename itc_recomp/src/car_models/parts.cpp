@@ -844,6 +844,9 @@ uint32_t SceneModelBuild(uint32_t model, uint32_t stack,
   const uint32_t linked = car_model();
   m.set_cockpit(cockpit);
   schema::SceneCockpit(cockpit).set_car_model(linked);
+#if defined(ITC_ENHANCED_RENDERING)
+  vr::SetGarageParts(m.parts_aero9(), m.parts_engine_stage());
+#endif
   r3 = ScenePoolsSetUpB(scene(), 2, index, m.cockpit_record_address(), frame, setups);
   m.set_cockpit(r3);
   return r3;
