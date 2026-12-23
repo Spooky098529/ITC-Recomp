@@ -25,7 +25,7 @@
 namespace native {
 
 class LayerArrays;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 class RtChecks;
 class MainView;
 class RtScene;
@@ -35,7 +35,7 @@ class TextureCache;
 
 class SceneDraws {
  public:
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   explicit SceneDraws(gpu::Backend& backend);
   ~SceneDraws();
   RtScene* rt_scene() const { return rt_scene_.get(); }
@@ -169,7 +169,7 @@ class SceneDraws {
   uint32_t ClassObject(uint32_t id);
 
   gpu::Backend& backend_;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // --log_rt_scene: what rays would see (rt_checks.h); null without it, or
   // with a backend that traces none.
   std::unique_ptr<RtChecks> rt_checks_;

@@ -269,7 +269,7 @@ class Window {
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     RayTracingPage(pages_[4]);
     ShowForRenderer();
 #endif
@@ -533,7 +533,7 @@ class Window {
     return int(SendMessageW(arrows, UDM_GETPOS32, 0, 0));
   }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // Whether a list made from `choices` has the one with this value picked.
   static bool Picked(HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
     const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
@@ -786,7 +786,7 @@ class Window {
   // Marks a row of the video page's (at `y`) as one the ray tracing renderer hides; the first
   // is the anti-aliasing's.
   void HiddenWithRays([[maybe_unused]] std::vector<HWND> controls, [[maybe_unused]] int y) {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     rows_.push_back({std::move(controls), Scale(y + kRow)});
 #endif
   }
@@ -905,7 +905,7 @@ class Window {
     y += 22;
     Label(page, "Renderer", x + 12, y);
     HWND renderer = Choice(page, "renderer", kDefaultRenderer, kRendererChoices, field, y);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     renderer_ = renderer;
 #endif
     y += kRow;
@@ -921,7 +921,7 @@ class Window {
     handlers_[GetDlgCtrlID(renderer)] = [=, this](int code) {
       if (code == CBN_SELCHANGE) {
         enable_threaded();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
         ShowForRenderer();
 #endif
       }
@@ -941,7 +941,7 @@ class Window {
     Choice(page, "xbox_gamma", "off", kGammaChoices, field, y);
     y += kRow;
     [[maybe_unused]] HWND motion_blur = Check(page, "motion_blur", "Motion blur", true, field, y);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     // With the enhanced renderer a list in its place, which sets it and the style.
     motion_blur_ = motion_blur;
     motion_blur_style_ = GetString("", "motion_blur_style", "original") == "per_object" ? 2 : 1;
@@ -1115,7 +1115,7 @@ class Window {
   ConfigFile config_;
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   static constexpr int kPages = 5;  // the last: ray tracing's
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
   HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:

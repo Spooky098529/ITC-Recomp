@@ -81,7 +81,7 @@ class Backend {
   // Windows 10 and later); empty where the driver can't say.
   virtual std::string DescribeMemoryBudget() { return {}; }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // Ray tracing (docs/ray-tracing.md): whether this backend traces rays, and
   // the memory a bottom level structure of `count` geometries would take
   // (asked of the driver; nothing is made). Nothing on the others.

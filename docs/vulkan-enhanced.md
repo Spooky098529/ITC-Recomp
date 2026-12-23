@@ -17,7 +17,7 @@ tracing GPU.
 | Folder | `itc_recomp/src/gpu/vulkan-enhanced/`, copied from `src/gpu/vulkan-rt/` with the rays, denoiser, and background compiles taken out; its settings panel (`gpu/vulkan-rt/panel.cpp`) is shared, showing the upscaling and the ambient occlusion |
 | Namespace | `gpu::vulkan_enhanced`, its `vk::` function table inside it |
 | Chosen in | `src/native/renderer.cpp` |
-| Built in | the builds the ray tracing renderer is in (`ITC_RAY_TRACING`) |
+| Built in | the builds the ray tracing renderer is in (`ITC_ENHANCED_RENDERING`): not the Windows compat and 32-bit ones |
 | Pipeline cache | `cache/pipelines_enhanced.bin` |
 | Swapchain | 4 images, or 2 with vsync (`--swapchain_images` is the Vulkan backend's alone) |
 
@@ -82,6 +82,8 @@ in centimeters, 400 by default, up to 1000) and `--ao_debug` (it alone, white wh
   the cars was much duller.
 - **Meshes**: a place with something nearer to both sides of it within 3 pixels, in two
   directions or more, isn't darkened. Fences otherwise made a dark dot of each hole.
+- **Road markings**: they're sheets a few centimeters over the road, so what's less than 12 cm over a
+  level place doesn't darken it (`kSheets`, `occlusion.comp`), or each had a dark line along its edge.
 - It fades out from 60 to 120 m.
 
 It costs about 0.7 ms of GPU time at 1920x1080 on the development PC (0.8 to 0.9 ms a frame

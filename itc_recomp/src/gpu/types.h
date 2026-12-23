@@ -212,7 +212,7 @@ struct BufferDesc {
 };
 
 struct Buffer;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 // Triangles for rays to hit (a backend that TracesRays; docs/ray-tracing.md):
 // indexed triangle lists of one mesh, its positions the first three floats of
 // each vertex.
@@ -311,7 +311,7 @@ struct ShaderDesc {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<ImageType> textures;
   uint32_t samplers = 0;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // A pixel shader that traces rays (a backend that TracesRays): it takes the
   // rays' scene at set 0 and Backend::SetRayConstants' values.
   bool traces_rays = false;

@@ -33,15 +33,15 @@ option(ITC_WIN_X86 "Windows: 32-bit build (i686, SSE3)" OFF)
 if(ITC_WIN_X86)
     add_compile_definitions(ITC_WIN_X86=1)
 endif()
-# The ray tracing renderer and FSR (docs/ray-tracing.md): never in the builds for
-# old PCs (compat and 32-bit). Off, ITC_NO_RAY_TRACING leaves their parts out of the
-# shared code.
-option(ITC_RAY_TRACING "Build the ray tracing renderer and FSR" ON)
+# The ray tracing and enhanced renderers and FSR (docs/ray-tracing.md,
+# docs/vulkan-enhanced.md): never in the builds for old PCs (compat and 32-bit). Their
+# parts of the shared code are under `#if defined(ITC_ENHANCED_RENDERING)`.
+option(ITC_ENHANCED_RENDERING "Build the ray tracing and enhanced renderers and FSR" ON)
 if(ITC_COMPAT_CPU OR ITC_WIN_X86)
-    set(ITC_RAY_TRACING OFF)
+    set(ITC_ENHANCED_RENDERING OFF)
 endif()
-if(NOT ITC_RAY_TRACING)
-    add_compile_definitions(ITC_NO_RAY_TRACING=1)
+if(ITC_ENHANCED_RENDERING)
+    add_compile_definitions(ITC_ENHANCED_RENDERING=1)
 endif()
 # ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
 # builds, compiled out of release ones unless this is on (for drive checks).
@@ -1109,7 +1109,7 @@ endfunction()
 if(NOT ITC_WIN_X86)
     list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp)
 endif()
-if(ITC_RAY_TRACING)
+if(ITC_ENHANCED_RENDERING)
     # The Vulkan backend's copy with ray tracing, and what it asks of the shared
     # code (docs/ray-tracing.md).
     list(APPEND ITC_SOURCES src/native/rt_checks.cpp src/native/rt_scene.cpp
@@ -1189,7 +1189,7 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
-if(ITC_RAY_TRACING)
+if(ITC_ENHANCED_RENDERING)
     target_link_libraries(itc PRIVATE itc_fsr itc_imgui)
     set_source_files_properties(src/gpu/vulkan-rt/panel.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings

@@ -153,14 +153,14 @@ class Window : public QWidget {
 
     auto* tabs = new QTabWidget;
     tabs->addTab(VideoTab(), "Video");
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     const int ray_tracing = tabs->addTab(RayTracingTab(), "Ray tracing");
 #endif
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     // The ray tracing renderer's tab only with it (the upscaling and
     // ambient occlusion with the enhanced one), and
     // what it replaces only without.
@@ -258,7 +258,7 @@ class Window : public QWidget {
     return box;
   }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // A slider for a top-level whole number, its value beside it.
   void AddSlider(QFormLayout* form, const SliderSpec& spec) {
     auto* slider = new QSlider(Qt::Horizontal);
@@ -490,7 +490,7 @@ class Window : public QWidget {
     enable_threaded();
     QObject::connect(renderer, &QComboBox::currentIndexChanged, threaded, enable_threaded);
 #else
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     renderer_ = Choice("renderer", "vulkan", kLinuxRendererChoices);
     form->addRow("Renderer", renderer_);
 #endif
@@ -505,7 +505,7 @@ class Window : public QWidget {
                  Choice("xbox_gamma", "off", kGammaChoices));
     QCheckBox* motion_blur = Check("motion_blur", "Motion blur", true);
     form->addRow("", motion_blur);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     // With the enhanced renderer a list in its place, which sets it and the style.
     motion_blur_ = motion_blur;
     motion_blur_style_ = GetString("", "motion_blur_style", "original") == "per_object"

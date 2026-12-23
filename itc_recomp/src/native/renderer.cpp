@@ -17,7 +17,7 @@
 #include "frame_pacing/game_messages.h"
 #if !defined(ITC_WIN_X86)
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-enhanced/backend.h"
 #include "gpu/vulkan-rt/backend.h"
 #endif
@@ -136,10 +136,17 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "With native_renderer_dump: instead of the timed dump, the shown image of this "
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
+#if defined(ITC_ENHANCED_RENDERING)
+#define ENHANCED_RENDERERS                                                                     \
+  "vulkan-rt (Vulkan with ray tracing; docs/ray-tracing.md), vulkan-enhanced (Vulkan with "    \
+  "upscaling and better lighting; docs/vulkan-enhanced.md), "
+#else
+#define ENHANCED_RENDERERS ""
+#endif
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
-                "The graphics API: vulkan, vulkan-rt (Vulkan with ray tracing, being built; "
-                "docs/ray-tracing.md), vulkan-enhanced (Vulkan with the game's own graphics, for "
-                "upscaling, being built; docs/vulkan-enhanced.md), d3d11 (Windows only; "
+                "The graphics API: vulkan, "
+                ENHANCED_RENDERERS
+                "d3d11 (Windows only; "
                 "docs/d3d11-backend.md) or d3d9 "
                 "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
@@ -485,7 +492,7 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #else
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (api == "vulkan-rt") {
     gpu::vulkan_rt::Backend::Options options;
     options.frames_in_flight = kFramesInFlight;

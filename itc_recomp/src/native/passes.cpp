@@ -20,7 +20,7 @@
 #include "draws/draws.h"
 #include "draws/draw_order.h"
 #include "draws/post/post.h"
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 #include "native/rt_scene.h"
 #include "native/upscale_scene.h"
 #endif
@@ -50,7 +50,7 @@ ITC_FLAG_STRING(msaa, "game", "ITC",
                 "Multisampling for the targets the game draws with MSAA: game (its own: 2x "
                 "for the 3D view, 4x for the mirror, reflections, minimap and menus), off, 2x, "
                 "4x or 8x (as far as the GPU goes); targets without MSAA stay as they are");
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 ITC_FLAG_STRING(upscaler, "off", "ITC",
                 "With --renderer=vulkan-enhanced or vulkan-rt: draw the 3D view smaller and "
                 "upscale it: off, or fsr (AMD's FSR 3.1, which also smooths edges: --msaa is off for the view then)");
@@ -309,7 +309,7 @@ struct ClearValue {
 };
 // A surface's image: what's drawn while it's bound, and resolved from.
 struct Target {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   uint32_t object = 0;      // the surface's address, as the game binds it
 #endif
   bool depth;
@@ -319,7 +319,7 @@ struct Target {
   gpu::Extent2D guest_extent;  // the surface's, in the guest's pixels
   gpu::Extent2D extent;        // the image's: guest_extent times scale
   float scale;              // the resolution scale it's drawn at
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   bool view = false;        // the 3D view's, for the upscaler to make the frame's size
 #else
   static constexpr bool view = false;
@@ -365,7 +365,7 @@ struct Passes::State {
     return {std::max(ScaledBy(guest.width, by), 1u), std::max(ScaledBy(guest.height, by), 1u)};
   }
   gpu::Extent2D Scaled(gpu::Extent2D guest) const { return ScaledBy(guest, scale); }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // --upscaler: the 3D view's own scale (0: no upscaler, the frame's), the
   // shifts' pattern's length and place in it, and when the last was upscaled.
   float view_scale = 0.0f;
@@ -574,7 +574,7 @@ struct Passes::State {
   // Begins a pass drawing into the targets (either may be null), if it
   // isn't the one begun.
   void BeginRendering(Target* color, Target* depth);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // Before the 3D view's first see-through draw, `list`'s: ambient occlusion (--ao) over the
   // solid ones, then the street lamps' beams (--lamp_beams) added to them, once a frame.
   void DrawBeforeSeeThrough(uint32_t list, Target* color, Target* depth);
@@ -642,7 +642,7 @@ void Passes::State::EndRendering() {
   }
 }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 void Passes::State::DrawBeforeSeeThrough(uint32_t list, Target* color, Target* depth) {
   UpscaleScene* view = scene->upscale_scene();
   if ((!ITC_FLAG(ao) && !ITC_FLAG(lamp_beams) && !ITC_FLAG(headlight_beams)) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
@@ -813,7 +813,7 @@ Target* Passes::State::GetTarget(uint32_t object,
   if (format == gpu::Format::kUndefined || !surface.pitch) {
     return nullptr;
   }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // The 3D view with an upscaler, and its upscaled picture.
   const MainView* rays = view_scale > 0.0f ? scene->main_view() : nullptr;
   const bool view = rays && !upscaled && rays->IsMainView(object);
@@ -846,13 +846,13 @@ Target* Passes::State::GetTarget(uint32_t object,
   if (tiling) {
     tiled_targets++;
   }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   t.object = object;
 #endif
   t.depth = depth;
   t.surface = surface;
   t.format = format;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   t.view = view;
 #endif
   t.samples = view || upscaled ? 1 : TargetSamples(surface.msaa, format);
@@ -867,7 +867,7 @@ Target* Passes::State::GetTarget(uint32_t object,
     t.scale = shadow_scale;
   } else if (surface_class == SurfaceClass::kReflection && reflection_scale > 0.0f) {
     t.scale = reflection_scale;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   } else if (surface_class == SurfaceClass::kReflection && sharp_reflections &&
              t.guest_extent.width == 256 && t.guest_extent.height == 256) {
     t.scale = std::max(scale, 4.0f);
@@ -1186,7 +1186,7 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   }
   EndRendering();
   const float exposure = std::ldexp(1.0f, int32_t(flags) >> 26);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   const bool blurred = width == dest.extent.width && height == dest.extent.height &&
                        PrepareObjectBlur(source, dest.extent);
   if (source.view) {
@@ -1211,7 +1211,7 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   // (A normalized target clamps as it's written; a float one keeps what the
   // source has, as a resolve between the two formats would.)
   const bool drawn = backend->DrawResolve(draw);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (drawn) {
     KeepCarMirror(source, dest, {width, height}, exposure);
   }
@@ -1222,7 +1222,7 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   return drawn;
 }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 void Passes::State::SetUpUpscaler() {
   const std::string& kind = upscaler_kind = ITC_FLAG(upscaler);
   view_scale = 0.0f;
@@ -1527,7 +1527,7 @@ bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolu
   ITC_LOG_INFO("native renderer: resolution scale {}: frame and 3D view {}x{}", s.scale,
                s.shown_extent.width, s.shown_extent.height);
   s.max_image_size = backend.MaxImageSize();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   s.SetUpUpscaler();
 #endif
   s.shadow_scale = TargetScaleFlag("shadow_resolution", ITC_FLAG(shadow_resolution));
@@ -1592,7 +1592,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
   // the texture cache's frame start, so what's retired here counts this
   // frame as its last possible use).
   s.frame_number++;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   s.FollowUpscalerSettings();
   s.FollowSharpReflections();
   s.NextJitter();
@@ -1671,7 +1671,7 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
   uint32_t depth_object = render::BoundTargets().depth;
   uint32_t source_object = from_depth ? depth_object : color_object;
   Target* source = source_object ? GetTarget(source_object, from_depth) : nullptr;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   Target* upscaled = nullptr;
 #endif
   if (flags & kResolveIntoFrame) {
@@ -1684,7 +1684,7 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
     } else {
       stats.resolves_skipped++;
     }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   } else if (source && source->view && scene->main_view() && scene->main_view()->ViewIsCopied() &&
              !from_depth && destination && !level_or_slice &&
              (upscaled = GetTarget(source_object, false, true))) {
@@ -1837,7 +1837,7 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
                              s.Held(s.frame_resolves[show_resolve]) &&
                              !s.frame_resolves[show_resolve].depth;
   Target* const front = s.front;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (RtScene* rays = s.scene->rt_scene(); rays && rays->DebugWanted() && front) [[unlikely]] {
     s.RestoreContents(*front);
     const gpu::Extent2D size = s.Scaled(s.front_extent);
@@ -2122,7 +2122,7 @@ bool Passes::State::EnsureShownImage() {
 }
 
 void Passes::BeginScenePacket(const draws::Packet* packet) {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (UpscaleScene* view = state_->scene->upscale_scene()) {
     view->WantCamera(ITC_FLAG(ao));
     view->WantBeams(ITC_FLAG(lamp_beams));
@@ -2162,7 +2162,7 @@ void Passes::DrawSceneList(uint32_t list) {
   pass.samples = color ? color->samples : depth->samples;
   // (Its color float, or 8-bit with --hdr=false.)
   pass.main_view = color && color->surface.pitch == kMainViewPitch && color->surface.msaa == 1;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   const RtScene* rt_scene = s.scene->rt_scene();
   if (rt_scene) {
     pass.main_view = color && rt_scene->IsMainView(color->object);
@@ -2173,7 +2173,7 @@ void Passes::DrawSceneList(uint32_t list) {
     pass.main_view = true;
   }
 #endif
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (s.scene->packet() && s.scene->packet()->object_blur) {
     const std::span<const draws::Draw> draws = s.scene->Draws(list);
     if (!draws.empty() && draws.front().program == draws::Program::kPost &&
@@ -2209,7 +2209,7 @@ void Passes::DrawSceneList(uint32_t list) {
   if (!vi.extent[0] || !vi.extent[1]) {
     return;
   }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   s.DrawBeforeSeeThrough(list, color, depth);
 #endif
   // Its textures had and their sets made first, outside the pass (as the
@@ -2231,7 +2231,7 @@ void Passes::DrawSceneList(uint32_t list) {
   const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]) - half_pixel;
   float x = (float(vi.offset[0]) + shift_x) * scale;
   float y = (float(vi.offset[1]) + shift_y) * scale;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   // The upscaler's shift of the 3D view, a part of a pixel.
   if (UpscaleScene* upscaled = s.scene->upscale_scene(); upscaled && color && upscaled->IsMainView(color->object)) {
     upscaled->ViewSize(extent.width, extent.height);

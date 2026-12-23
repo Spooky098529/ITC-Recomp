@@ -58,7 +58,7 @@ inline constexpr BindingSpec kRaceBindings[] = {
 
 inline constexpr BindingSpec kHotkeyBindings[] = {
     {"quit", "Quit", "Ctrl+Q"},
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     {"rt_panel", "Graphics settings over the game", "F1"},
 #endif
 };
@@ -132,7 +132,7 @@ inline constexpr char kDefaultRenderer[] = "d3d9";
 #else
 inline constexpr ChoiceSpec kRendererChoices[] = {
     {"vulkan", "Vulkan"},
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     {"vulkan-enhanced", "Vulkan Enhanced"},
     {"vulkan-rt", "Vulkan RT"},
 #endif
@@ -140,7 +140,7 @@ inline constexpr ChoiceSpec kRendererChoices[] = {
 };
 inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 // Linux's list: no Direct3D.
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"vulkan-enhanced", "Vulkan Enhanced"}, {"vulkan-rt", "Vulkan RT"},

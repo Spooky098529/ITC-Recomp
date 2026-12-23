@@ -383,7 +383,7 @@ void HandOver() {
   (void)p;
 }
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 namespace {
 std::atomic<bool> g_want_car_lights{false};
 std::atomic<bool> g_want_bloom{true};

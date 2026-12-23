@@ -22,7 +22,7 @@
 #include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 #include "native/rt_checks.h"
 #include "native/rt_scene.h"
 #include "native/upscale_scene.h"
@@ -114,7 +114,7 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
 }
 }  // namespace
 
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
 SceneDraws::SceneDraws(gpu::Backend& backend)
     : backend_(backend), rt_checks_(RtChecks::Make(backend)), rt_scene_(RtScene::Make(backend)),
       upscale_scene_(UpscaleScene::Make(backend)) {}
@@ -445,7 +445,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   frame_++;
   LogFrameMeshes();
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (rt_checks_) {
     rt_checks_->EndFrame();
   }
@@ -464,7 +464,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (!packet) {
     return;
   }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (rt_scene_) {
     rt_scene_->BeginPacket(*packet);
   }
@@ -474,7 +474,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
 #endif
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (rt_checks_) [[unlikely]] {
       rt_checks_->Block(u.block, bytes, u.size);
     }
@@ -537,7 +537,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     return buffer;
   };
   for (const draws::MeshData& m : packet->meshes) {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (rt_scene_) {
       rt_scene_->MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
                                             : packet->bytes.data() + m.vertices_at,
@@ -684,7 +684,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   std::vector<std::vector<uint8_t>> narrowed;  // moving keeps each one's bytes in place
   std::unordered_map<gpu::Buffer*, std::vector<Update>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (rt_scene_ && u.indices) {
       rt_scene_->MeshChanged(u.mesh);
       rt_scene_->IndicesChanged(u.mesh, u.offset, packet->bytes.data() + u.bytes_at, u.size);
@@ -809,7 +809,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       }
     }
     meshes_.erase(it);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (rt_checks_) {
       rt_checks_->DropMesh(mesh);
     }
@@ -823,7 +823,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
 #endif
   }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
   if (rt_scene_) {
     rt_scene_->Build(*packet, [this](uint32_t id) {
       RtScene::MeshBuffers b;
@@ -1296,7 +1296,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       }
       continue;
     }
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (rt_scene_ && pass.main_view) {
       rt_scene_->MainView(pass.width, pass.height);
       rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
@@ -1311,7 +1311,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const bool depth_only = DepthOnly(d);
     desc.vertex = program->vertex;
     desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     // Its reflection and the lamps traced, with a backend that traces rays.
     gpu::Shader* ray_pixel =
         rt_scene_ && pass.main_view && !depth_only
@@ -1411,7 +1411,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kState);
     backend_.BindPipeline(pipeline);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (ray_pixel) {
       rt_scene_->SetRayConstants(d);
     }
@@ -1435,7 +1435,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
-#if !defined(ITC_NO_RAY_TRACING)
+#if defined(ITC_ENHANCED_RENDERING)
     if (upscale_scene_ && pass.main_view) {
       upscale_scene_->DrawnInView(d);
     }
