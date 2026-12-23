@@ -118,6 +118,47 @@ and `--motion_blur_debug` (each pixel's blur alone, red across and green up and 
 It costs about 0.4 ms a frame more than the game's own at 1920x1080 on the development PC
 (attract races, uncapped, without FSR).
 
+## Street lamps
+
+Two settings, both off by default (the original's look), in the F1 panel, `itcconfig` and
+`itc.toml`: `lamp_light` ("Enhanced dynamic lighting") and `lamp_beams` ("Light cones"). The lamps' places
+come from the course's light meshes (`native/lamp_beams.cpp`, `LampBeams`): 7,224 of them, 3,529 in
+tunnels. All of it is this backend's own, the ray tracing renderer's lamps apart.
+
+### Lamp light
+
+`--lamp_light`: the lamps light the course and the cars as real lights, and the light painted into
+the course's vertices is left out (`--lamp_light_baked`, percent, brings it back).
+
+- `native/lamp_light.cpp` packs the lamps near the eye into a grid of 32 m squares, up to 1,024
+  lamps; `gpu/vulkan-enhanced/lamp_light.cpp` gives it to the shaders as set 0.
+- `glsl/enhanced/course_lamps.*` replaces the course's shaders, `car_lamps.frag` the cars'. The
+  cars' own headlights stay; the game's directional light and ambient light on them don't.
+- An even fill stands for the sky and the city (`--lamp_light_fill`, percent), or what no lamp
+  reaches would be black. `--lamp_light_brightness` (percent) is the lamps'.
+
+### Light cones
+
+`--lamp_beams`: a cone of lit haze under each street lamp near, in place of most of its glow
+sprite, which shrinks to the lamp's core (`lamp_glow.vert`). `lamp_beams.frag` takes 8 samples
+along each view ray through a cone and stops at the view's depth. Drawn where the ambient
+occlusion is, after the solid draws. `--lamp_beams_strength` (percent, 100).
+
+### Lamp shadows
+
+`--lamp_shadows` (on by default, with either of the two above): the course and the cars throw
+shadows in the street lamps' light and cones. Tunnel lamps have none.
+
+- A map looks straight down from its lamp, 78 degrees to each side, 16-bit depth
+  (`gpu/vulkan-enhanced/lamp_shadows.cpp`). Needs `shaderOutputLayer`; without it everything's lit.
+- **The course's**: 512x512 for each of the nearest 128 lamps within 250 m. Drawn once and kept, at
+  most 8 a frame; drawn again when a piece of the course not seen before is near. The pieces
+  (`native/lamp_shadows.cpp`) are kept from the draws they're first seen in, so what the camera
+  hasn't seen yet throws no shadow. Fences and other alpha-tested draws throw none.
+- **The cars'**: 1024x1024 for the nearest 24 lamps with a car within 45 m, every frame.
+- What's less than 35 cm over a place throws no course shadow on it: the road's markings are
+  sheets up to 25 cm over the road.
+
 ## Order of work
 
 | Step | What | Checked by |
@@ -127,3 +168,4 @@ It costs about 0.4 ms a frame more than the game's own at 1920x1080 on the devel
 | 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
 | 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`; the user says it looks fine in motion |
 | 5 (built) | Per-object motion blur | tick 300: `original`, all 21 images identical to plain Vulkan's; `per_object` with 4x MSAA, with FSR at quality, and at 144 fps, the picture and `--motion_blur_debug`; a race with `--upscaler_test`, no errors. To do: seen in motion |
+| 6 (built) | Street lamps: light, cones, shadows, and their two settings | ticks 420 and 600 from the chase camera: with all of it off and no FSR, the picture identical to plain Vulkan's (before the shadows); the user says the light and the shadows look good. To do: tunnels |
