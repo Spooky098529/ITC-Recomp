@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs an attract race (AI cars, no input) for a while with the standard
 # flags, the way to check the game still works without the user, and prints
-# the log's path, how many seconds ran at 30 ticks/s (the race starts ~2 s
+# the log's path, how many seconds ran at 30 ticks/s (the race starts ~1 s
 # after launch) and the errors in the log.
 #
 #   itc_recomp/tools/attract_race.sh <seconds> [extra flags]
@@ -17,7 +17,7 @@ XDG_DATA_DIRS=/usr/local/share:/usr/share \
   timeout "$SECONDS_TO_RUN" "$B/itc" \
   --native_audio=true \
   --game_data_root="$G" --max_fps=144 --fullscreen=false --log_fps=true \
-  --log_level=info --skip_intro --attract_after_s=1 --replay_filters=false "$@" \
+  --log_level=info --renderer=vulkan --attract_race --replay_filters=false "$@" \
   >/dev/null 2>&1
 status=$?
 L=$(ls -t $B/logs/itc_*.log | head -1)

@@ -50,10 +50,13 @@ itc_recomp/tools/attract_race.sh <seconds> [extra flags]
 ```
 
 This runs the game under `timeout <seconds>` with the standard flags plus
-`--log_level=info --skip_intro --attract_after_s=1 --replay_filters=false`.
+`--log_level=info --renderer=vulkan --attract_race --replay_filters=false`
+(without `--renderer` the build folder's own `itc.toml` picks it, which may
+be the ray tracing one). `--attract_race` starts the game in the race, with
+no logos or title screen (`docs/input.md`).
 It prints the log's path, the exit status (124 means the timeout stopped
 it, as expected), the seconds that ran at 30 ticks/s, and the count of
-lines containing "error". The race starts about 2 s after launch: look for
+lines containing "error". The race starts loading about half a second after launch: look for
 the first `fps` line with `ticks/s 30`. Extra flags come last and win over
 the standard ones.
 
@@ -63,7 +66,8 @@ the standard ones.
   `src/camera_modes/paths.cpp`), and frames from different runs won't
   compare. A gray or brown frame from a run without the flag is the game's
   filter, not a rendering bug.
-- `--skip_intro` sometimes stalls the boot. If the log has no
+- `--skip_intro` has sometimes stalled the boot (`--attract_race` ends the
+  boot movie the same way). If the log has no
   `boot: first front buffer resolve (sub_8258D998)`
   line, restart the run.
 - `--attract_view=<n>` (default -1, the game's TV cameras) picks the view: 0 the chase
@@ -74,7 +78,9 @@ the standard ones.
   the default: the game's own, by the speed). For smearing in a picture kept from frame to frame.
 - `--attract_seed=<n>` (default -1, off) sets the game's random seed before
   the attract race is set up and again at the race's start. Use it to make
-  the race the same every run when attract races drift.
+  the race the same every run: without it `--attract_race` seeds from the
+  clock, so the car and course vary. Compare digests only between runs
+  started the same way (`--attract_race`, or through the title screen).
 
 ### The state digest
 
@@ -88,12 +94,12 @@ state digest: tick <t> racers <n> hash <16 hex> pad <16 hex> player <x> <y> <z>
 The hash covers each racer's body matrix and squared speed (as the 360's
 bytes, so old baselines still match). The ticks are counted from the race's
 start, after its loads, so two runs line up tick for tick. Attract races
-repeat exactly, so this is the check for changes that shouldn't change the
+with the same `--attract_seed` repeat exactly, so this is the check for changes that shouldn't change the
 game:
 
 ```sh
-itc_recomp/tools/attract_race.sh 30 --state_digest=true    # the build before
-itc_recomp/tools/attract_race.sh 30 --state_digest=true    # the build after
+itc_recomp/tools/attract_race.sh 30 --delta_time=false --attract_seed=1 --state_digest=true    # the build before
+itc_recomp/tools/attract_race.sh 30 --delta_time=false --attract_seed=1 --state_digest=true    # the build after
 diff <(grep -o 'state digest: tick.*' A.log) <(grep -o 'state digest: tick.*' B.log)
 ```
 
@@ -113,7 +119,7 @@ To compare builds, dump the same moment with
 ticks).
 
 ```sh
-itc_recomp/tools/attract_race.sh 30 --native_renderer_dump=/tmp/dumpA --native_renderer_dump_at_tick=300
+itc_recomp/tools/attract_race.sh 30 --attract_seed=1 --native_renderer_dump=/tmp/dumpA --native_renderer_dump_at_tick=300
 python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/0
 python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/0/shown.pfm /tmp/dumpB/0/shown.pfm
 ```

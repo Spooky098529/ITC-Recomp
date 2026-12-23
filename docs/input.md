@@ -197,15 +197,18 @@ Options for automated runs (`src/hooks/title_screen.cpp`):
 | Flag | Default | Does |
 | --- | --- | --- |
 | `--skip_intro` | false | The boot movie reports finished as soon as the render thread has started it |
+| `--attract_race` | false | Starts in an attract race: the boot movie skipped, the title screen never opened, the race set up by the game's own `TitleScreen::SetUpAttractRace` (`src/hooks/start_place.cpp`). The random seed is `--attract_seed`'s, else the clock's |
 | `--attract_after_s=<n>` | 0 (the game's 20 s) | The title screen's idle wait becomes n seconds (after a tick that counted, the counter jumps to 599) |
 | `--attract_seed=<n>` | -1 (leave it) | The game's random seed set to n just before the attract race is set up and again when any race starts, so the attract race comes out the same every run |
 | `--log_boot_modes` | false | Logs the front end's state objects as they change, and each tick and message handler the first time it runs |
 
-`--skip_intro --attract_after_s=1` starts an attract race about a second
-after launch; `itc_recomp/tools/attract_race.sh` uses exactly that (with
+`--attract_race` is in the race's mode about half a second after launch;
+`itc_recomp/tools/attract_race.sh` uses it (with
 `--replay_filters=false`). `--skip_intro` has sometimes stalled the boot
 (no `boot: first front buffer resolve (sub_8258D998)`
 line in the log); restart it.
+`--skip_intro --attract_after_s=1` still goes through the Genki logo and the
+title screen, about 11 s, for testing those.
 
 The main menu's two multiplayer items, Xbox Live and split screen, do
 nothing unless `--multiplayer_menu_items=true` (default false,
