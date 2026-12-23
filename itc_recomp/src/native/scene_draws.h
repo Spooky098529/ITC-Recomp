@@ -80,6 +80,8 @@ class SceneDraws {
     const float (*world_eyes)[16] = nullptr;
     const float (*panel_eyes)[16] = nullptr;
     bool hud = true;  // false: the race's HUD isn't drawn
+    const float (*around)[16] = nullptr;  // the reflections' pass, drawn all around (vr::AroundMatrix)
+    bool around_kept = false;             // the reflections' picture is so
 #endif
   };
   // A pass list's ops (draws::PassOp; the frame's structure,
@@ -124,6 +126,7 @@ class SceneDraws {
  private:
 #if defined(ITC_ENHANCED_RENDERING)
   static const float (*EyesOf(const draws::Draw& d, const PassInfo& pass))[16];
+  void DrawAround(const draws::Draw& d, const PassInfo& pass);
   void DrawEyes(const draws::Draw& d, const PassInfo& pass, const float (*eyes)[16]);
 #endif
   // --scene_check_mesh_updates (scene_draws.cpp).

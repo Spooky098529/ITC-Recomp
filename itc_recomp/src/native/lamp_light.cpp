@@ -10,6 +10,7 @@
 #include "draws/cars/car.h"
 #include "draws/course.h"
 #include "native/generated_enhanced_lamp_light.h"
+#include "native/generated_vr_car_cube.h"
 
 ITC_FLAG_INT32(lamp_light_brightness, 100, "ITC",
                "With --lamp_light: how bright the lamps are, in percent (0 to 400)");
@@ -182,6 +183,31 @@ bool LampLight::Shaders(const draws::Draw& d, bool untested, bool own_light,
   }
   pixel = it->second;
   return true;
+}
+
+gpu::Shader* LampLight::Around(const draws::Draw& d, bool untested, bool own_light, bool both_eyes,
+                               const std::vector<gpu::ImageType>& textures, uint32_t samplers) {
+  constexpr uint32_t kBothEyes = 1u << 29;
+  const uint32_t number = d.variant & draws::cars::variant::kPixelMask;
+  const uint32_t what = (untested ? kUntested : 0) | (own_light ? kOwnLight : 0) |
+                        (both_eyes ? kBothEyes : 0);
+  auto [it, added] = pixels_.try_emplace(uint64_t(1) << 63 | uint64_t(what) << 8 | number, nullptr);
+  if (added) {
+    for (const vr_car_cube::Car& p : vr_car_cube::kCars) {
+      if (p.number == number) {
+        gpu::ShaderDesc desc;
+        desc.stage = gpu::ShaderStage::kPixel;
+        desc.textures = textures;
+        desc.samplers = samplers;
+        desc.reads_lamps = true;
+        desc.constant = what;
+        desc.spirv = p.spirv;
+        desc.spirv_words = p.words;
+        it->second = backend_.CreateShader(desc);
+      }
+    }
+  }
+  return it->second;
 }
 
 gpu::Shader* LampLight::Pixel(const draws::Draw& d, uint32_t what,

@@ -7,6 +7,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 
 namespace vr {
 
@@ -40,6 +41,12 @@ struct View {
   Pose pose;
   // Its projection: clip x = across * x, y = along * y, z = slope * w + add, w the distance ahead.
   float across = 1.0f, along = 1.0f, slope = 0.0f, add = 1.0f;
+  float eye_places[2][3] = {};  // in the world
+  // The reflections' camera (pass 4): `around` with one to draw all around, its right, up and ahead
+  // in the world, its projection.
+  bool around = false;
+  float around_axes[3][3] = {};
+  float around_across = 1.0f, around_along = 1.0f, around_slope = 0.0f;
 };
 
 // The renderer's start, any thread's question: whether this is the VR renderer.
@@ -59,14 +66,11 @@ double ViewTangent();
 // Where the seat is from the game's cockpit camera, which is far back for a headset: meters right,
 // up, ahead.
 void Seat(double place[3]);
-// The cars' paint finds its reflection by the view's axes, in a picture drawn looking back past the
-// game's camera: both kept the car's (`right`, `up`, `ahead`, in the world), or what's reflected
-// would move with the head. CarAxes sets them; SteadyReflections puts them in the view's matrix a
-// car's drawn with (its first three rows), and does nothing but in VR from the cockpit, for the view
-// looking `facing`, the head's way (the mirror's cars keep their own).
-void CarAxes(const double right[3], const double up[3], const double ahead[3],
-             const double facing[3]);
-void SteadyReflections(float view[12]);
+// The cars' reflections in the cockpit's view: camera pass 4, which the game draws looking one way,
+// is drawn all around (AroundMatrix) into tiles of its picture. Whether `view_projection` (16 words,
+// as guest::LoadWords gives them) is that pass's, whose shapes are then all drawn, not only those
+// it looks at.
+bool SeesAround(const uint32_t view_projection[16]);
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over
@@ -76,6 +80,13 @@ View FrameView();         // at the frame's hand-over
 // an eye.
 void EyeMatrix(const View& view, int eye, float out[16]);
 void PanelMatrix(const View& view, int eye, float out[16]);
+// From the reflections' camera's clip space to a face's, of the six around it: 2 * the world's axis it
+// looks along (x, y, z), + 1 looking down it. Its right is the next axis (turned with it), its up the
+// one after. A face sees kAroundEdge past its sides, so what's read near them isn't cut off there. In
+// the picture they're 3 across and 2 down. (glsl/enhanced/car_lamps.frag's CAR_CUBE has these too.)
+constexpr int kFaces = 6, kFacesAcross = 3, kFacesDown = 2;
+constexpr float kAroundEdge = 1.02f;
+void AroundMatrix(const View& view, int face, float out[16]);
 // The panel seen by an eye looking straight ahead, for what's all flat: left, top, right and bottom,
 // 0 to 1 of the eye's picture.
 void FlatRect(int eye, float out[4]);

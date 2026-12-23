@@ -14,6 +14,11 @@
 layout(constant_id = 0) const uint kWhat = 0u;  // bit 31: no alpha test
 const bool kNoTest = (kWhat & 0x80000000u) != 0u;
 const bool kOwnLight = (kWhat & 0x40000000u) != 0u;  // the game's own light: only the reflections differ
+#ifdef CAR_CUBE
+// The VR renderer's (native/generated_vr_car_cube.h, the programs with ENV_SPHERE): spheretx0 is what's
+// all around, six faces in one picture (vr/vr.h's AroundMatrix), and each eye has its own place.
+const bool kBothEyes = (kWhat & 0x20000000u) != 0u;  // the picture's halves are the eyes'
+#endif
 const float kCarsShare = 2.0;  // the lamps' light on a car for the course's, by eye
 
 // --- the contract (draws/cars/car.h) ---
@@ -976,7 +981,21 @@ vec3 around_color(vec3 position, vec3 normal) {
   return fill_light(normal);
 }
 
-#ifdef ENV_SPHERE
+#ifdef CAR_CUBE
+vec3 seen_from() {
+  if (!kBothEyes) return EyePos.xyz;
+  return mirror_cars[gl_FragCoord.x < mirror_cars[0].w ? 0 : 1].xyz;
+}
+vec3 sphere_reflection(vec3 way) {
+  vec3 size = abs(way);
+  int axis = size.x >= size.y && size.x >= size.z ? 0 : size.y >= size.z ? 1 : 2;
+  float side = way[axis] < 0.0 ? -1.0 : 1.0;
+  vec2 at = vec2(side * way[(axis + 1) % 3], -way[(axis + 2) % 3]) / (max(size[axis], 1e-6) * 1.02);
+  int face = 2 * axis + (side < 0.0 ? 1 : 0);
+  return textureLod(sampler2DArray(spheretx0_VIEW, spheretx0_SAMPLER),
+                    vec3((vec2(face % 3, face / 3) + 0.5 + 0.5 * at) / vec2(3.0, 2.0), 0.0), 0.0).rgb;
+}
+#elif defined(ENV_SPHERE)
 // A sphere map: the reflection in view space, onto the map's disc.
 vec3 sphere_reflection(vec3 reflection) {
   vec3 view = reflection.x * matView(0).xyz + reflection.y * matView(1).xyz +
@@ -1005,7 +1024,11 @@ void main() {
   vec3 reflection = vec3(0.0);
   float view_factor = 1.0;
 #if defined(SPECULAR) || defined(ENV_CUBE) || defined(ENV_SPHERE)
+#ifdef CAR_CUBE
+  vec3 to_eye = normalize(seen_from() - position);
+#else
   vec3 to_eye = normalize(EyePos.xyz - position);
+#endif
   reflection = 2.0 * dot(to_eye, normal) * normal - to_eye;
 #ifdef SPECULAR
   view_factor = fresnel(normal, to_eye);
@@ -1050,11 +1073,13 @@ void main() {
   strength *= sample_2d(tx0, TX0_UV).a;
 #endif
   vec3 mirrored = sphere_reflection(reflection);
+#ifndef CAR_CUBE
   if (mirror_eye.w > 0.0) {
     vec4 seen = strength * view_factor > 1.0 / 255.0 ? mirror_color(position, normalize(reflection)) : vec4(0.0);
     mirrored = mix(mirrored, seen.rgb, seen.a);
     if (mirror_eye.w > 1.0) mirrored = seen.rgb * seen.a, color.rgb = vec3(0.0), strength = view_factor = 1.0;
   }
+#endif
   color.rgb += mirrored * strength * view_factor;
 #endif
 #ifdef PROJTEX_CLAMP

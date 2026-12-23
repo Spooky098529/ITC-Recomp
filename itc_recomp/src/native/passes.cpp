@@ -597,8 +597,14 @@ struct Passes::State {
   // In VR (vr/vr.h): this frame is seen by each eye, and their matrices.
   bool in_vr = false;
   float world_eyes[2][16], panel_eyes[2][16];
+  float around[vr::kFaces][16];
+  bool around_kept = false;  // the reflections' picture was last drawn all around
   // The cars' round reflection picture drawn larger with it, from a frame's start on.
   void FollowSharpReflections();
+  static bool IsCarReflections(const Target& t) {  // camera pass 4's
+    return ClassOf(t.object) == SurfaceClass::kReflection && t.guest_extent.width == 256 &&
+           t.guest_extent.height == 256;
+  }
   bool sharp_reflections = false;
   bool blur_failed = false;
 #endif
@@ -885,6 +891,10 @@ Target* Passes::State::GetTarget(uint32_t object,
   t.scale = scale;
   if (surface_class == SurfaceClass::kShadow && shadow_scale > 0.0f) {
     t.scale = shadow_scale;
+#if defined(ITC_ENHANCED_RENDERING)
+  } else if (vr::Active() && IsCarReflections(t)) {
+    t.scale = 6.0f;  // (1536x1536: six faces of 512x768)
+#endif
   } else if (surface_class == SurfaceClass::kReflection && reflection_scale > 0.0f) {
     t.scale = reflection_scale;
 #if defined(ITC_ENHANCED_RENDERING)
@@ -2166,6 +2176,9 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
       }
       vr::FlatRect(eye, flat[eye]);
     }
+    for (int face = 0; face < vr::kFaces && s.in_vr && packet->vr.around; face++) {
+      vr::AroundMatrix(packet->vr, face, s.around[face]);
+    }
     vr::Show(s.in_vr ? packet->vr : vr::View{});
     // (With a headset the window has the picture as it is.)
     s.backend->ShowFlat(s.in_vr || vr::Headset() ? nullptr : flat);
@@ -2287,6 +2300,16 @@ void Passes::DrawSceneList(uint32_t list) {
     pass.world_eyes = pass.main_view ? s.world_eyes : nullptr;
     pass.panel_eyes = s.panel_eyes;
     pass.hud = vr::ShowHud();
+  }
+  // The cars' reflections from the cockpit: what's all around.
+  if (vr::Active() && color && s.IsCarReflections(*color)) {
+    s.around_kept = s.in_vr && vr::Shown().around;
+    if (s.around_kept) {
+      pass.viewport = viewport;
+      pass.around = s.around;
+    }
+  } else {
+    pass.around_kept = s.around_kept;
   }
 #endif
   s.backend->SetScissor({0, 0, extent.width, extent.height});

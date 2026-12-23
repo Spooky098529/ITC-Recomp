@@ -1,6 +1,7 @@
 // See scene_draws.h.
 
 #include "native/scene_draws.h"
+#include "vr/vr.h"
 
 #include <algorithm>
 #include <cstring>
@@ -1345,6 +1346,27 @@ const float (*SceneDraws::EyesOf(const draws::Draw& d, const PassInfo& pass))[16
   }
 }
 
+// The bound draw in each face's tile of the target.
+void SceneDraws::DrawAround(const draws::Draw& d, const PassInfo& pass) {
+  gpu::Viewport tile = pass.viewport;
+  tile.width = pass.viewport.width / vr::kFacesAcross;
+  tile.height = pass.viewport.height / vr::kFacesDown;
+  for (int face = 0; face < vr::kFaces; face++) {
+    tile.x = pass.viewport.x + tile.width * float(face % vr::kFacesAcross);
+    tile.y = pass.viewport.y + tile.height * float(face / vr::kFacesAcross);
+    backend_.SetViewport(tile);
+    backend_.SetEye(pass.around[face]);
+    if (d.index_count) {
+      backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
+                           d.first_instance);
+    } else {
+      backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
+    }
+  }
+  backend_.SetEye(nullptr);
+  backend_.SetViewport(pass.viewport);
+}
+
 // The bound draw in each eye's half of the target.
 void SceneDraws::DrawEyes(const draws::Draw& d, const PassInfo& pass, const float (*eyes)[16]) {
   if (d.hud && !pass.hud) {
@@ -1488,8 +1510,15 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     if (ray_pixel) {
       desc.pixel = ray_pixel;
     }
+    gpu::Shader* around = upscale_scene_ && pass.around_kept && !depth_only
+                              ? upscale_scene_->AroundShader(d, program->textures, program->samplers,
+                                                             pass.main_view)
+                              : nullptr;
+    if (around) {
+      desc.pixel = around;
+    }
     if (upscale_scene_ && pass.main_view) {
-      if (!depth_only) {
+      if (!depth_only && !around) {
         upscale_scene_->LightShaders(d, program->textures, program->samplers, desc.vertex, desc.pixel);
       }
       if (gpu::Shader* glow = upscale_scene_->GlowShader(d)) {
@@ -1593,7 +1622,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kBuffers);
 #if defined(ITC_ENHANCED_RENDERING)
-    if (const float(*eyes)[16] = EyesOf(d, pass)) {
+    if (pass.around) {
+      DrawAround(d, pass);
+    } else if (const float(*eyes)[16] = EyesOf(d, pass)) {
       DrawEyes(d, pass, eyes);
     } else
 #endif

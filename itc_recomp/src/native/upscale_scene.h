@@ -83,7 +83,13 @@ class UpscaleScene : public MainView {
   // This frame's camera and shift; false without one.
   bool DescribeOcclusion(gpu::Backend::OcclusionRun& run) const;
 
+  // In VR, with what's all around drawn: a reflective car draw's shader (LampLight::Around), else null.
+  gpu::Shader* AroundShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
+                            uint32_t samplers, bool main_view);
+
  private:
+  LampLight::Mirror EyePlaces() const;
+  bool around_ = false;
   // One of a car's parts: `key` its mesh (or its indices', where its vertices are made each frame).
   struct Part {
     uint32_t key, object_block;

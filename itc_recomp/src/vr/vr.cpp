@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <mutex>
 
 #include "base/flags.h"
@@ -62,9 +63,6 @@ Head g_mouse;       // the mouse's part
 bool g_held = false;
 bool g_cockpit = false;  // the game's thread's
 View g_looked;           // and what the cockpit camera last looked as
-float g_car_view[12];     // the game's thread's: CarAxes
-float g_facing[3];
-bool g_has_car_view = false;
 View g_shown;            // the render thread's
 
 Eye MadeUpEye(int eye) {
@@ -135,6 +133,10 @@ struct Lens {
 Lens LensOf(const Eye& e) {
   return {2.0 / (e.right + e.left), 2.0 / (e.up + e.down), -double(e.right - e.left) / (e.right + e.left),
           -double(e.up - e.down) / (e.up + e.down)};
+}
+
+schema::CameraPass ReflectionPass() {
+  return schema::CameraPass(schema::CamerasGlobals::passes_address() + 4 * schema::CameraPass::kSize);
 }
 }  // namespace
 
@@ -233,24 +235,13 @@ Screen ScreenPlace() {
           std::max(ITC_FLAG(vr_screen_width), 10) / 200.0, ITC_FLAG(vr_screen_height) / 100.0};
 }
 
-void CarAxes(const double right[3], const double up[3], const double ahead[3],
-             const double facing[3]) {
-  for (int i = 0; i < 3; i++) {
-    g_car_view[4 * i + 0] = float(right[i]);
-    g_car_view[4 * i + 1] = float(up[i]);
-    g_car_view[4 * i + 2] = float(ahead[i]);
-    g_car_view[4 * i + 3] = 0.0f;
-    g_facing[i] = float(facing[i]);
+bool SeesAround(const uint32_t view_projection[16]) {
+  if (!CockpitView() || game_state::g_state.mode != game_state::Mode::kRace) {
+    return false;
   }
-  g_has_car_view = true;
-}
-
-void SteadyReflections(float view[12]) {
-  const float along = view[2] * g_facing[0] + view[6] * g_facing[1] + view[10] * g_facing[2];
-  if (g_has_car_view && along > 0.99f && CockpitView() &&
-      game_state::g_state.mode == game_state::Mode::kRace) {
-    std::copy_n(g_car_view, 12, view);
-  }
+  uint32_t own[16];
+  guest::LoadWords(ReflectionPass().view_projection_address(), 16, own);
+  return std::memcmp(own, view_projection, sizeof(own)) == 0;
 }
 
 void InCockpit(bool in) { g_cockpit = in; }
@@ -273,12 +264,36 @@ View FrameView() {
   view.tracked = g_looked.tracked;
   view.pose = g_looked.pose;
   view.on = view.across > 0.0f && view.along > 0.0f && view.add != 0.0f && at(2, 3) == 1.0f;
+  const uint32_t looks = schema::CameraPass(schema::CamerasGlobals::passes_address()).view_address();
+  const uint32_t place = schema::CamerasGlobals::passes_address();
+  for (int eye = 0; eye < 2; eye++) {
+    for (int i = 0; i < 3; i++) {
+      view.eye_places[eye][i] =
+          guest::LoadFloat(schema::CameraPass(place).eye_x_address() + 4 * i) +
+          view.eyes[eye].x * guest::LoadFloat(looks + 16 * i);
+    }
+  }
+  const schema::CameraPass around = ReflectionPass();
+  auto of = [](uint32_t m, int row, int column) { return guest::LoadFloat(m + 16 * row + 4 * column); };
+  for (int axis = 0; axis < 3; axis++) {
+    for (int i = 0; i < 3; i++) {
+      view.around_axes[axis][i] = of(around.view_address(), i, axis);
+    }
+  }
+  view.around_across = of(around.projection_address(), 0, 0);
+  view.around_along = of(around.projection_address(), 1, 1);
+  view.around_slope = of(around.projection_address(), 2, 2);
+  view.around = view.on && view.around_across > 0.0f && view.around_along > 0.0f &&
+                of(around.projection_address(), 2, 3) == 1.0f;
   static bool logged = false;
   if (!logged) {
     logged = true;
     ITC_LOG_INFO("vr: the cockpit's view: {} across, {} along, depth {} and {}, w {}: {}",
                  view.across, view.along, view.slope, view.add, at(2, 3),
                  view.on ? "drawn for each eye" : "not one to draw for each eye");
+    ITC_LOG_INFO("vr: the reflections' camera: {} across, {} along, depth {}: {}", view.around_across,
+                 view.around_along, view.around_slope,
+                 view.around ? "drawn all around" : "drawn as it is");
   }
   return view;
 }
@@ -296,6 +311,26 @@ void EyeMatrix(const View& view, int eye, float out[16]) {
   out[5] = float(lens.along / view.along);
   out[13] = float(-lens.shift_y);  // (y down)
   out[10] = out[15] = 1.0f;
+}
+
+void AroundMatrix(const View& view, int face, float out[16]) {
+  const int axis = face / 2;
+  const float side = face & 1 ? -1.0f : 1.0f;
+  // A place's way from the camera, in the world, by its clip x, y (down) and w.
+  auto from_clip = [&](int i, int column) {
+    return column == 0   ? view.around_axes[0][i] / view.around_across
+           : column == 1 ? -view.around_axes[1][i] / view.around_along
+           : column == 3 ? view.around_axes[2][i]
+                         : 0.0f;
+  };
+  for (int c = 0; c < 4; c++) {
+    float* column = out + 4 * c;
+    column[0] = side * from_clip((axis + 1) % 3, c) / kAroundEdge;
+    column[1] = -from_clip((axis + 2) % 3, c) / kAroundEdge;
+    column[3] = side * from_clip(axis, c);
+    // (z is slope * w + something of the camera's own, whichever way it looks.)
+    column[2] = view.around_slope * (column[3] - (c == 3 ? 1.0f : 0.0f)) + (c == 2 ? 1.0f : 0.0f);
+  }
 }
 
 void PanelMatrix(const View& view, int eye, float out[16]) {

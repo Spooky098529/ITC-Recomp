@@ -782,14 +782,11 @@ std::array<double, 3> FollowHead(uint32_t viewport) {
     Stfs(v.target_address() + 4 * i, at + facing[i]);
     Stfs(v.up_address() + 4 * i, top[i]);
   }
-  // The game's own view, for what the cars reflect (its up square to where it looks).
-  const Vector front = unit(before), over_front = unit(sum(up, 1.0, front, -dot(up, front), up, 0.0));
-  vr::CarAxes(right.data(), over_front.data(), front.data(), facing.data());
-  return front;
+  return unit(before);
 }
 
 // After LookPoint: the reflections' camera is a meter ahead of the eye, looking back at it. Ahead in
-// the car, not where the head looks (vr::SteadyReflections).
+// the car, not where the head looks: what's reflected is seen from there (vr::AroundMatrix).
 void AimReflections(uint32_t viewport, const std::array<double, 3>& ahead) {
   const schema::Viewport v(viewport);
   for (uint32_t i = 0; i < 3; i++) {

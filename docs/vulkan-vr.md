@@ -60,11 +60,22 @@ stick is without one.
 - **The seat** is ahead of and above the game's cockpit camera, which is far back for a headset:
   `vr_seat_forward` (27 cm), `vr_seat_height` (8) and `vr_seat_right` (0), on the settings' panel;
   Page Up and Page Down, Insert and Delete move it too.
-- **The cars' reflections** are the game's own picture alone (camera pass 4, drawn looking back past
-  the camera; the paint reads it by the view's axes). Both would turn with the head, so what's
-  reflected would slide over the paint: in VR both are kept the car's (`AimReflections` in
-  `chase.cpp`, `vr::SteadyReflections`, called where `draws/cars/cars.cpp` copies a car's scene
-  values; the view that looks backward, probably the mirror's, keeps its own axes).
+- **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
+  looking back past the camera), read by the view's axes, which has little of what a hood shows its
+  driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map
+  in one picture:
+  - Each of its draws is issued six times (`SceneDraws::DrawAround`), each moved to a face along the
+    world's axes by the eyes' push constant (`vr::AroundMatrix`), into 3x2 tiles of 512x768 of the
+    pass's own target. Faces see a little past their sides, so no seams. The game still records one
+    pass; its shapes aren't left out by where it looks (`vr::SeesAround`, asked by
+    `scenery_lists/model_draws.cpp`).
+  - The paint's shaders (`glsl/enhanced/car_lamps.frag` with `CAR_CUBE`, compiled by hand into
+    `native/generated_vr_car_cube.h`; `LampLight::Around`) read it by the reflected direction in the
+    world, from each eye's own place (`View::eye_places`, the pass's eye at +400, not the camera's
+    position at +272, which the passes don't use).
+  - The camera is a meter ahead of the eye in the car (`AimReflections` in `chase.cpp`).
+  - As in the game: no sky and no cars in it, and the parts that ask for a real cube
+    (`car_ps_18`) reflect nothing. Reflections are as if from far away.
 - **The game's view is wider than the eyes'**: `cameras.cpp` sets the main pass's field of view
   outright, since no zoom gives one past 90 degrees (`PassSetZoom`'s angle, the whole height's, is
   an arc tangent).

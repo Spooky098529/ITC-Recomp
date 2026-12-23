@@ -34,7 +34,6 @@
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
 #include "scenery_lists/scenery_lists.h"
-#include "vr/vr.h"
 
 ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "A debugging aid for our car draws (docs/archived_docs/shader-rework.md, steps 4 and 5): their "
@@ -873,9 +872,6 @@ uint32_t LightsIndex(const float* lights, bool black) {
   }
   LightsSet set;
   std::memcpy(set.slots, lights, sizeof(set.slots));
-#if defined(ITC_ENHANCED_RENDERING)
-  vr::SteadyReflections(set.slots[scene::kView].data());  // (nothing but in VR)
-#endif
   if (black) {
     for (uint32_t c = 5; c < 63; c++) {
       set.slots[c] = {};
