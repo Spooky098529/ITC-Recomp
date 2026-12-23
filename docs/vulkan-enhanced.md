@@ -199,6 +199,29 @@ ray tracing renderer's (`docs/ray-tracing.md`, step 5). They're in the headlight
 16 have shadow maps (layers 16 to 31), as far to the sides as `kRearHalf`; past that nothing's in
 their way. No cones. `--tail_light_brightness` (percent, 40, the user's pick; the ray tracing renderer's too).
 
+## Car reflections
+
+`--car_screen_reflections` ("Enhanced car reflections", off by default), in races and replays: the
+paint and glass that reflect (`car_lamps.frag`'s programs with `ENV_SPHERE`) show what's on the
+screen, in place of the game's one small round picture, where the screen has it.
+
+- **The picture** is the last frame's 3D view as it's in the frame (upscaled or not, with the lamps'
+  glows, before the motion blur and the HUD) and each pixel's distance, copied by
+  `gpu/vulkan-enhanced/car_mirror.cpp` (`Passes::State::KeepCarMirror`). Not used across a cut.
+- **The ray** (`glsl/enhanced/car_mirror.glsl`): 64 even steps on the screen up to 200 m, then six
+  halvings. With nothing hit, the sky or what's far where the ray ends up. It fades out near the
+  picture's edges and as it turns back toward the eye; the game's picture is there instead.
+- **The car itself** is left out: what's seen inside its box, where it was in that picture. The box is
+  measured from the meshes that share the body's matrix (`UpscaleScene::FindCars`; x is along the
+  car, z across).
+- **The game's picture** (256x256) is drawn at 4 times its size with it, unless
+  `--reflection_resolution` is set.
+- **The light**: with `--lamp_light` off the same shader runs with the game's own light (`kOwnLight`).
+- **Limits**: only what the last frame shows, so a rear bumper in the chase view has mostly the
+  game's picture. Edges can be a little jagged: one ray a pixel, not smoothed.
+
+`--car_screen_reflections_debug`: what's found on the screen alone. Cost not measured.
+
 ## Order of work
 
 | Step | What | Checked by |

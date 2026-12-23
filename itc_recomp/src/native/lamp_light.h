@@ -20,12 +20,20 @@ namespace native {
 class LampLight {
  public:
   explicit LampLight(gpu::Backend& backend) : backend_(backend) {}
-  // This frame's lamps around `eye`; false with none, or without the shaders' buffer.
+  // The last frame's picture as the cars reflect it (glsl/enhanced/lamp_light.glsl's mirror_).
+  struct Mirror {
+    float eye[4] = {}, to_clip[16] = {}, cars[16][3][4] = {};
+  };
+  // This frame's lamps around `eye` (`lamps_lit`), and the picture its cars reflect. False with no
+  // lamps, or without the shaders' buffer.
   bool Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
-             const float eye[3]);
+             const float eye[3], bool lamps_lit, const Mirror& mirror);
+  // Whether the shaders can be drawn with this frame.
+  bool Given() const { return given_; }
+  static bool Mirrors(const draws::Draw& draw);  // a car's paint or glass, with reflections
   // The shaders for a course or a car draw with these textures; `untested`: it has no alpha test.
-  // False: it's drawn as it is.
-  bool Shaders(const draws::Draw& draw, bool untested, const std::vector<gpu::ImageType>& textures,
+  // False: it's drawn as it is. `own_light`: with the game's light, for the reflections alone.
+  bool Shaders(const draws::Draw& draw, bool untested, bool own_light, const std::vector<gpu::ImageType>& textures,
                uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel);
 
  private:
@@ -40,6 +48,7 @@ class LampLight {
   std::vector<std::vector<uint32_t>> squares_;
   float corner_[2] = {};
   uint32_t version_ = 0, count_ = 0;
+  bool gridded_ = false, given_ = false;
   std::unordered_map<uint64_t, gpu::Shader*> pixels_;
   gpu::Shader* vertex_ = nullptr;
   bool vertex_made_ = false, full_logged_ = false;

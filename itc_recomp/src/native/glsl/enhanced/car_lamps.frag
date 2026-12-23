@@ -9,9 +9,11 @@
 // glsl/scene/systems/cars.py gives them. Compiled by hand into native/generated_enhanced_lamp_light.h.
 
 #include "lamp_light.glsl"
+#include "car_mirror.glsl"
 
 layout(constant_id = 0) const uint kWhat = 0u;  // bit 31: no alpha test
 const bool kNoTest = (kWhat & 0x80000000u) != 0u;
+const bool kOwnLight = (kWhat & 0x40000000u) != 0u;  // the game's own light: only the reflections differ
 const float kCarsShare = 2.0;  // the lamps' light on a car for the course's, by eye
 
 // --- the contract (draws/cars/car.h) ---
@@ -826,14 +828,64 @@ struct Light {
   vec3 specular;
 };
 
-Light gather_light(vec3 position, vec3 normal, vec3 reflection, float view_factor) {
+// A light-space position as texture coordinates (y down) and depth, and
+// whether it's inside the light's frustum.
+bool in_light_frustum(vec4 coords, out vec2 uv, out float depth) {
+  vec3 p = coords.xyz * (1.0 / coords.w);
+  uv = vec2(p.x * 0.5 + 0.5, 1.0 - (p.y * 0.5 + 0.5));
+  depth = p.z;
+  return abs(p.x) < 1.0 && abs(p.y) < 1.0 && p.z < 1.0 && p.z > 0.0;
+}
+
+#ifdef SHADOW
+// The shadow map's 16 taps, in texels around the point.
+const vec2 kShadowTaps[16] = vec2[](
+    vec2(0.460800, -2.403328), vec2(-0.708608, -0.888832), vec2(1.925120, -1.630208),
+    vec2(0.791552, -2.091008), vec2(-0.936960, -0.435200), vec2(-1.236992, -1.226752),
+    vec2(1.760256, -0.771072), vec2(-0.051200, 0.107520), vec2(-1.241088, 1.167360),
+    vec2(-1.899520, -0.004096), vec2(0.662528, 0.181248), vec2(0.700416, 0.279552),
+    vec2(0.431104, 0.830464), vec2(-1.482752, 2.145280), vec2(2.423808, 0.549888),
+    vec2(0.555008, 1.526784));
+
+// The share of taps whose stored depth is less than the point's: 1 outside
+// the map. Read at level 0 (the map has one level, and its sampler the same
+// filter both ways), so it can sit in UseProjTex's branch.
+float shadow_taps(vec4 coords) {
+  vec2 uv;
+  float depth;
+  bool inside = in_light_frustum(coords, uv, depth);
+  float texel = 1.0 / shadowMapSize.x;
+  float count = 0.0;
+  for (int k = 0; k < 16; k++) {
+    float stored = sample_2d_level0(dlshd00, uv + kShadowTaps[k] * texel).x;
+    if (stored < depth) count += 1.0;
+  }
+  return inside ? count / 16.0 : 1.0;
+}
+#endif
+
+Light gather_light(vec3 position, vec3 normal, vec3 reflection, float shadow, float view_factor) {
   Light light = Light(vec3(0.0), vec3(0.0));
 #ifdef SPECULAR
   vec3 material_specular = specular_color() * view_factor;
 #endif
+#ifdef HAS_DLightDir
+  for (int i = 0; kOwnLight && i < DIRECTIONAL_COUNT; i++) {
+    vec3 direction = DLightDir(i).xyz;  // toward the light
+    float reach = i == 0 ? shadow : 1.0;
+    vec3 diffuse = DLightColor(i).rgb * MatAmbientDiffuse.w * light_facing(dot(normal, direction));
+    light.diffuse += scale_color(diffuse, reach);
+#ifdef SPECULAR
+    vec3 highlight = scale_color(DLightSpecularColor(i).rgb * material_specular,
+                                 specular_power(highlight_cosine(reflection, direction), MatParam.x));
+    highlight = scale_color(highlight, highlight_facing(normal, direction));
+    light.specular += scale_color(highlight, reach);
+#endif
+  }
+#endif
 #ifdef HAS_PntLightPos
   for (int i = 0; i < POINT_COUNT; i++) {
-    if (i >= 2 && more.z != 0.0) break;  // (the other cars' headlights: gather_headlights has them)
+    if (!kOwnLight && i >= 2 && more.z != 0.0) break;  // (the other cars' headlights: gather_headlights has them)
     vec3 to_light = PntLightPos(i).xyz - position;
     float distance2 = dot(to_light, to_light);
     vec3 direction = to_light * inversesqrt(distance2);
@@ -959,17 +1011,23 @@ void main() {
   view_factor = fresnel(normal, to_eye);
 #endif
 #endif
-  Light light = gather_light(position, normal, reflection, view_factor);
+  float shadow = 1.0;
+#ifdef SHADOW
+  if (kOwnLight && UseProjTex) shadow = shadow_taps(v_shadow);
+#endif
+  Light light = gather_light(position, normal, reflection, shadow, view_factor);
+  if (!kOwnLight) {
   Light from_lamps = gather_lamps(position, normal, reflection, view_factor);
   light.diffuse += from_lamps.diffuse;
   light.specular += from_lamps.specular;
   Light from_headlights = gather_headlights(position, normal, reflection, view_factor);
   light.diffuse += from_headlights.diffuse;
   light.specular += from_headlights.specular;
+  }
 
   vec4 surface = surface_color();
 
-  vec3 lighting = around_color(position, normal) + MatAmbientDiffuse.rgb + light.diffuse;
+  vec3 lighting = (kOwnLight ? AmbientColor.rgb : around_color(position, normal)) + MatAmbientDiffuse.rgb + light.diffuse;
   vec4 color;
   color.rgb = times(times(surface.rgb, v_color.rgb), lighting) + light.specular;
 #ifdef TX1_OVER
@@ -991,7 +1049,13 @@ void main() {
 #ifdef SPECULAR_ALPHA
   strength *= sample_2d(tx0, TX0_UV).a;
 #endif
-  color.rgb += sphere_reflection(reflection) * strength * view_factor;
+  vec3 mirrored = sphere_reflection(reflection);
+  if (mirror_eye.w > 0.0) {
+    vec4 seen = strength * view_factor > 1.0 / 255.0 ? mirror_color(position, normalize(reflection)) : vec4(0.0);
+    mirrored = mix(mirrored, seen.rgb, seen.a);
+    if (mirror_eye.w > 1.0) mirrored = seen.rgb * seen.a, color.rgb = vec3(0.0), strength = view_factor = 1.0;
+  }
+  color.rgb += mirrored * strength * view_factor;
 #endif
 #ifdef PROJTEX_CLAMP
   if (UseProjTex) color.rgb = max(color.rgb, 0.0);

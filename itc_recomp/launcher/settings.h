@@ -197,6 +197,7 @@ inline constexpr CheckSpec kLightingChecks[] = {
     {"lamp_light", "Enhanced dynamic lighting"},
     {"lamp_beams", "Street lamp cones"},
     {"headlight_beams", "Headlight cones"},
+    {"car_screen_reflections", "Enhanced car reflections"},
 };
 inline constexpr SliderSpec kLightingSliders[] = {
     {"lamp_light_brightness", "Lamp brightness", 100, 0, 200, 5, "%"},

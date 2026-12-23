@@ -550,6 +550,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       upscale_scene_->beams().MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
                                                          : packet->bytes.data() + m.vertices_at,
                                        m.vertex_bytes, m.vertex_stride, m.index_bytes);
+      upscale_scene_->MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
+                                                 : packet->bytes.data() + m.vertices_at,
+                               m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride);
       upscale_scene_->shadows().MeshMade(
           m.mesh, m.is_held ? m.held.vertices.data() : packet->bytes.data() + m.vertices_at,
           m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride,
@@ -816,6 +819,7 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     if (upscale_scene_) {
       upscale_scene_->beams().MeshDropped(mesh);
       upscale_scene_->shadows().MeshDropped(mesh);
+      upscale_scene_->MeshDropped(mesh);
     }
 #endif
   }

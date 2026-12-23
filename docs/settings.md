@@ -186,7 +186,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
   `ao_strength`, `ao_radius`; `kOcclusionSliders`), the per-object motion blur's strength
   (`motion_blur_strength`, 100), the lighting's: enhanced dynamic lighting
-  (`lamp_light`, off), street lamp cones (`lamp_beams`, off) and headlight cones (`headlight_beams`, off;
+  (`lamp_light`, off), street lamp cones (`lamp_beams`, off) and headlight cones (`headlight_beams`, off), enhanced car reflections (`car_screen_reflections`, off;
   `kLightingChecks`), and the lamps' and headlights' brightness (`lamp_light_brightness`,
   `headlight_brightness`, 100) and the headlights' reach in meters
   (`headlight_distance`, 30) and size (`headlight_width`, `headlight_height`,

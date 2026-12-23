@@ -80,6 +80,9 @@ ITC_FLAG_BOOL(headlights, true, "ITC",
               "shadows (--lamp_shadows), in place of the game's one light a car");
 ITC_FLAG_BOOL(headlight_beams, false, "ITC",
               "With --renderer=vulkan-enhanced: cones of light from the cars' headlights");
+ITC_FLAG_BOOL(car_screen_reflections, false, "ITC",
+              "With --renderer=vulkan-enhanced: the cars' paint and windows reflect what's on the "
+              "screen, and the game's own picture of the rest is drawn sharper (races)");
 ITC_FLAG_BOOL(lamp_beams, false, "ITC",
               "With --renderer=vulkan-enhanced: the street lamps light the air under them, in place "
               "of most of their flat glow (races)");
@@ -582,6 +585,11 @@ struct Passes::State {
   bool PrepareObjectBlur(Target& source, gpu::Extent2D output);
   void DrawObjectBlur(Target& frame);
   float BlurOpen() const;
+  // The 3D view as it's in the frame, for the next one's cars (--car_screen_reflections).
+  void KeepCarMirror(Target& source, Target& frame, gpu::Extent2D size, float exposure);
+  // The cars' round reflection picture drawn larger with it, from a frame's start on.
+  void FollowSharpReflections();
+  bool sharp_reflections = false;
   bool blur_failed = false;
 #endif
   bool CreateDummyTextures();
@@ -686,6 +694,50 @@ float Passes::State::BlurOpen() const {
   }
   const float strength = float(std::clamp(ITC_FLAG(motion_blur_strength), 0, 200)) / 100.0f;
   return strength * 0.5f / 60.0f / std::max(packet->step_seconds, 0.0005f);
+}
+
+void Passes::State::KeepCarMirror(Target& source, Target& frame, gpu::Extent2D size,
+                                  float exposure) {
+  UpscaleScene* view = scene->upscale_scene();
+  gpu::Backend::CarMirrorRun run;
+  if (!view || !view->IsMainView(source.object) || !view->DescribeMirror(run)) {
+    return;
+  }
+  const uint32_t depth_object = render::BoundTargets().depth;
+  Target* depth = depth_object ? GetTarget(depth_object, true) : nullptr;
+  if (!depth || depth->extent.width != source.extent.width ||
+      depth->extent.height != source.extent.height) {
+    return;
+  }
+  RestoreContents(*depth);
+  run.picture = frame.image;
+  run.picture_size = size;
+  run.depth = depth->image;
+  run.depth_size = depth->extent;
+  run.scale = 1.0f / exposure;
+  if (backend->KeepCarMirror(run)) {
+    view->MirrorKept();
+  }
+}
+
+void Passes::State::FollowSharpReflections() {
+  const bool wanted = ITC_FLAG(car_screen_reflections) && scene->upscale_scene();
+  if (wanted == sharp_reflections) {
+    return;
+  }
+  sharp_reflections = wanted;
+  for (auto it = targets.begin(); it != targets.end();) {
+    const Target& t = it->second;
+    if (ClassOf(t.object) != SurfaceClass::kReflection || t.guest_extent.width != 256 ||
+        t.guest_extent.height != 256) {
+      ++it;
+      continue;
+    }
+    textures.RetirePassImage(it->second.image);
+    it = targets.erase(it);
+  }
+  recent_targets.fill({});
+  recent_target_next = 0;
 }
 
 bool Passes::State::PrepareObjectBlur(Target& source, gpu::Extent2D output) {
@@ -816,6 +868,9 @@ Target* Passes::State::GetTarget(uint32_t object,
   } else if (surface_class == SurfaceClass::kReflection && reflection_scale > 0.0f) {
     t.scale = reflection_scale;
 #if !defined(ITC_NO_RAY_TRACING)
+  } else if (surface_class == SurfaceClass::kReflection && sharp_reflections &&
+             t.guest_extent.width == 256 && t.guest_extent.height == 256) {
+    t.scale = std::max(scale, 4.0f);
   } else if (t.view) {
     t.scale = view_scale;
 #endif
@@ -1136,6 +1191,9 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
                        PrepareObjectBlur(source, dest.extent);
   if (source.view) {
     const bool drawn = UpscaleInto(source, dest, width, height, exposure);
+    if (drawn) {
+      KeepCarMirror(source, dest, {width, height}, exposure);
+    }
     if (drawn && blurred) {
       DrawObjectBlur(dest);
     }
@@ -1154,6 +1212,9 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   // source has, as a resolve between the two formats would.)
   const bool drawn = backend->DrawResolve(draw);
 #if !defined(ITC_NO_RAY_TRACING)
+  if (drawn) {
+    KeepCarMirror(source, dest, {width, height}, exposure);
+  }
   if (drawn && blurred) {
     DrawObjectBlur(dest);
   }
@@ -1533,6 +1594,7 @@ void Passes::BeginFrame(uint32_t frame_index) {
   s.frame_number++;
 #if !defined(ITC_NO_RAY_TRACING)
   s.FollowUpscalerSettings();
+  s.FollowSharpReflections();
   s.NextJitter();
 #endif
   s.DestroyRetiredBuffers();
@@ -2066,6 +2128,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
     view->WantBeams(ITC_FLAG(lamp_beams));
     view->WantLight(ITC_FLAG(lamp_light));
     view->WantShadows(ITC_FLAG(lamp_shadows));
+    view->WantMirror(ITC_FLAG(car_screen_reflections));
     view->WantHeadlights(ITC_FLAG(headlights), ITC_FLAG(headlight_beams));
     const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
                       !state_->blur_failed;

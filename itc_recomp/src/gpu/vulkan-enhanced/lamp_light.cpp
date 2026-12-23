@@ -29,17 +29,19 @@ bool Backend::MakeLampLight() {
   if (!LampShadowMaps(maps) || !HeadlightMapImage(maps[2])) {
     return false;
   }
-  const VkDescriptorSetLayoutBinding bindings[4] = {
+  const VkDescriptorSetLayoutBinding bindings[6] = {
       {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
       {1, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
       {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
-      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
+      {3, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {4, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
+      {5, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr}};
   VkDescriptorSetLayoutCreateInfo set_info{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
-  set_info.bindingCount = 4;
+  set_info.bindingCount = 6;
   set_info.pBindings = bindings;
   const uint32_t frames = uint32_t(std::size(frames_));
   const VkDescriptorPoolSize sizes[2] = {{VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, frames},
-                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3 * frames}};
+                                         {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 5 * frames}};
   VkDescriptorPoolCreateInfo pool_info{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
   pool_info.maxSets = frames;
   pool_info.poolSizeCount = 2;
@@ -93,6 +95,21 @@ bool Backend::SetLamps(const void* data, uint32_t bytes) {
   if (!DrawLampShadows(nullptr, 0, nullptr, 0) || !DrawHeadlightMaps(nullptr, nullptr, 0)) {  // (makes the maps readable, the first time)
     return false;
   }
+  VkDescriptorImageInfo mirror[2];
+  if (!CarMirrorImages(mirror)) {
+    return false;
+  }
+  // (Each frame: they're made again with the view's size.)
+  VkWriteDescriptorSet write{VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+  write.dstSet = lamp_light_->sets[frame_index_];
+  write.dstBinding = 4;
+  write.descriptorCount = 1;
+  write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+  write.pImageInfo = &mirror[0];
+  vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
+  write.dstBinding = 5;
+  write.pImageInfo = &mirror[1];
+  vk::vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
   std::memcpy(Object(lamp_light_->buffers[frame_index_]).mapped, data, bytes);
   return true;
 }

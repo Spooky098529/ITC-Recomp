@@ -4,9 +4,13 @@
 #include <cmath>
 #include <cstring>
 
+#include "base/flags.h"
 #include "draws/cars/car.h"
 #include "draws/course.h"
 #include "game_state/game_state.h"
+
+ITC_FLAG_BOOL(car_screen_reflections_debug, false, "ITC",
+              "With --car_screen_reflections: show what the cars reflect of the picture alone");
 
 namespace native {
 
@@ -358,12 +362,13 @@ void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
 
 void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   frame_++;
-  ready_ = has_camera_ = has_motion_ = lit_ = false;
+  ready_ = has_camera_ = has_motion_ = lit_ = mirrored_ = false;
   std::swap(parts_, last_parts_);
   parts_.clear();
   moved_.clear();
   spins_.clear();
-  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_ && !want_head_beams_) || !upscaled_) {
+  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_ && !want_head_beams_ &&
+       !want_mirror_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
@@ -376,8 +381,11 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   std::copy_n(camera.view_projection, 16, view_projection_);
   has_camera_ = true;
   const bool shadows = want_shadows_ && (want_light_ || want_beams_ || want_head_beams_) && race_;
-  if (shadows) {
+  const bool mirror = want_mirror_ && race_;
+  if (shadows || mirror) {
     FindParts(packet);
+  }
+  if (shadows) {
     BuildShadows(packet, camera, find);
   } else {
     shadows_.Skip();
@@ -388,12 +396,16 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   } else {
     heads_.Skip();
   }
-  lit_ = want_light_ && race_ && light_.Build(beams_, shadows_, heads_, camera.eye);
+  if (race_ && (want_light_ || mirror)) {
+    const LampLight::Mirror with = mirror ? BuildMirror() : LampLight::Mirror{};
+    lit_ = light_.Build(beams_, shadows_, heads_, camera.eye, want_light_, with);
+    mirrored_ = with.eye[3] > 0.0f && light_.Given();
+  }
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
   }
   SetCamera(camera, back);
-  if (!shadows) {
+  if (!shadows && !mirror) {
     FindParts(packet);
   }
   if (kept_) {
@@ -469,7 +481,8 @@ bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::Ima
                                 uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel) {
   namespace course = draws::course;
   if (!lit_) {
-    return false;
+    return mirrored_ && LampLight::Mirrors(d) &&
+           light_.Shaders(d, Untested(d), true, textures, samplers, vertex, pixel);
   }
   if (d.program == draws::Program::kCourse) {
     // Not what's drawn in a space of its own (the sky), nor light added over the course.
@@ -480,7 +493,7 @@ bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::Ima
   } else if (d.program != draws::Program::kCars) {
     return false;
   }
-  return light_.Shaders(d, Untested(d), textures, samplers, vertex, pixel);
+  return light_.Shaders(d, Untested(d), false, textures, samplers, vertex, pixel);
 }
 
 void UpscaleScene::WantHeadlights(bool wanted, bool beams) {
@@ -489,22 +502,178 @@ void UpscaleScene::WantHeadlights(bool wanted, bool beams) {
   draws::SetWantCarLights((want_light_ && wanted) || beams);
 }
 
-bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
-  if ((!want_beams_ && !want_head_beams_) || !race_ || !DescribeOcclusion(run.view)) {
-    return false;
-  }
-  double eye[3];
+void UpscaleScene::ClipFromEye(double eye[3], float to_clip[16]) const {
   for (int i = 0; i < 3; i++) {
     eye[i] = back_[8 + i] / back_[11];
   }
   for (int r = 0; r < 4; r++) {
     double at_eye = view_projection_[12 + r];
     for (int c = 0; c < 3; c++) {
-      run.to_clip[c * 4 + r] = view_projection_[c * 4 + r];
+      to_clip[c * 4 + r] = view_projection_[c * 4 + r];
       at_eye += double(view_projection_[c * 4 + r]) * eye[c];
     }
-    run.to_clip[12 + r] = float(at_eye);
+    to_clip[12 + r] = float(at_eye);
   }
+}
+
+void UpscaleScene::MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes,
+                            uint32_t stride) {
+  bounds_.erase(mesh);
+  if (stride != draws::cars::vertex::kStride || bytes < stride) {
+    return;
+  }
+  Bounds box{{1e9f, 1e9f, 1e9f}, {-1e9f, -1e9f, -1e9f}};
+  for (uint32_t at = 0; at + stride <= bytes; at += stride) {
+    float place[3];
+    std::memcpy(place, vertices + at + draws::cars::vertex::kPosition, sizeof(place));
+    for (int k = 0; k < 3; k++) {
+      box.low[k] = std::min(box.low[k], place[k]);
+      box.high[k] = std::max(box.high[k], place[k]);
+    }
+  }
+  bounds_[mesh] = box;
+}
+
+void UpscaleScene::FindCars() {
+  // A car's body parts share a matrix, in its middle; the wheels' are within 1.75 m of it (as
+  // RtScene::GroupCars).
+  cars_.clear();
+  std::vector<std::pair<const Part*, uint32_t>> places;
+  for (const Part& part : parts_) {
+    const auto same = std::find_if(places.begin(), places.end(),
+                                   [&](const auto& p) { return p.first->world == part.world; });
+    if (same != places.end()) {
+      same->second++;
+    } else {
+      places.emplace_back(&part, 1);
+    }
+  }
+  std::stable_sort(places.begin(), places.end(),
+                   [](const auto& a, const auto& b) { return a.second > b.second; });
+  std::vector<const float*> origins;
+  for (const auto& [part, count] : places) {
+    const float* w = part->world.data();
+    if (cars_.size() == std::size(kept_mirror_.cars) ||
+        std::any_of(origins.begin(), origins.end(), [&](const float* origin) {
+          return DistanceSquared(origin, w + 12) < 1.75f * 1.75f;
+        })) {
+      continue;
+    }
+    // The box around all that has the body's matrix, which has x along the car and z across.
+    Bounds box{{0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
+    for (const Part& other : parts_) {
+      const auto bounds = bounds_.find(other.draw.mesh);
+      if (bounds == bounds_.end() || other.world != part->world) {
+        continue;
+      }
+      for (int k = 0; k < 3; k++) {
+        box.low[k] = std::min(box.low[k], bounds->second.low[k]);
+        box.high[k] = std::max(box.high[k], bounds->second.high[k]);
+      }
+    }
+    float scale[3];
+    for (int k = 0; k < 3; k++) {
+      const float* axis = w + 4 * k;
+      scale[k] = std::sqrt(axis[0] * axis[0] + axis[1] * axis[1] + axis[2] * axis[2]);
+    }
+    Car car{};
+    car.block = part->object_block;
+    for (int k = 0; k < 3; k++) {
+      car.middle[k] = w[12 + k] + 0.5f * (box.low[0] + box.high[0]) * w[k] +
+                      0.5f * (box.low[2] + box.high[2]) * w[8 + k];
+      car.ahead[k] = scale[0] > 0.0f ? w[k] / scale[0] : 0.0f;
+    }
+    // (What isn't a car's size, were its meshes not found: a large car's.)
+    car.half_length = 0.5f * (box.high[0] - box.low[0]) * scale[0];
+    car.half_width = 0.5f * (box.high[2] - box.low[2]) * scale[2];
+    car.top = box.high[1] * scale[1];
+    if (!(car.half_length > 1.2f && car.half_length < 6.0f)) {
+      car.half_length = 2.6f;
+    }
+    if (!(car.half_width > 0.5f && car.half_width < 2.0f)) {
+      car.half_width = 1.05f;
+    }
+    if (!(car.top > 0.5f && car.top < 4.0f)) {
+      car.top = 1.8f;
+    }
+    cars_.push_back(car);
+    origins.push_back(w + 12);
+  }
+}
+
+LampLight::Mirror UpscaleScene::BuildMirror() {
+  FindCars();
+  LampLight::Mirror mirror;
+  if (!mirror_frame_ || mirror_frame_ + 1 != frame_ || back_[11] == 0.0) {
+    return mirror;
+  }
+  // (Not across a cut, as SetCamera's.)
+  double eye[3];
+  float to_clip[16], now[3], facing = 0.0f, a = 0.0f, b = 0.0f;
+  ClipFromEye(eye, to_clip);
+  for (int i = 0; i < 3; i++) {
+    const float x = to_clip[i * 4 + 3], y = kept_facing_[i];
+    now[i] = float(eye[i]);
+    facing += x * y, a += x * x, b += y * y;
+  }
+  if (DistanceSquared(now, kept_mirror_.eye) > 30.0f * 30.0f || facing < 0.7f * std::sqrt(a * b)) {
+    return mirror;
+  }
+  mirror = kept_mirror_;
+  mirror.eye[3] = ITC_FLAG(car_screen_reflections_debug) ? 2.0f : 1.0f;
+  for (size_t i = 0; i < cars_.size(); i++) {
+    // Where it was: the same body then, else the nearest.
+    const Car* then = &cars_[i];
+    float nearest = 10.0f * 10.0f;
+    for (const Car& other : kept_cars_) {
+      const float distance = DistanceSquared(other.middle, cars_[i].middle);
+      if (distance < nearest) {
+        nearest = distance;
+        then = &other;
+      }
+      if (other.block == cars_[i].block && distance < 10.0f * 10.0f) {
+        then = &other;
+        break;
+      }
+    }
+    std::copy_n(cars_[i].middle, 3, mirror.cars[i][0]);
+    mirror.cars[i][0][3] = cars_[i].top;
+    mirror.cars[i][1][3] = cars_[i].half_length;
+    mirror.cars[i][2][3] = cars_[i].half_width;
+    std::copy_n(then->middle, 3, mirror.cars[i][1]);
+    std::copy_n(then->ahead, 3, mirror.cars[i][2]);
+  }
+  return mirror;
+}
+
+bool UpscaleScene::DescribeMirror(gpu::Backend::CarMirrorRun& run) const {
+  if (!want_mirror_ || !race_ || !has_camera_ || back_[11] == 0.0) {
+    return false;
+  }
+  run.slope = float(back_[11]);
+  run.add = float(back_[15]);
+  run.turned = back_[11] > 0.0;
+  return true;
+}
+
+void UpscaleScene::MirrorKept() {
+  mirror_frame_ = frame_;
+  double eye[3];
+  kept_mirror_ = {};
+  ClipFromEye(eye, kept_mirror_.to_clip);
+  for (int i = 0; i < 3; i++) {
+    kept_mirror_.eye[i] = float(eye[i]);
+    kept_facing_[i] = kept_mirror_.to_clip[i * 4 + 3];
+  }
+  kept_cars_ = cars_;
+}
+
+bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
+  if ((!want_beams_ && !want_head_beams_) || !race_ || !DescribeOcclusion(run.view)) {
+    return false;
+  }
+  double eye[3];
+  ClipFromEye(eye, run.to_clip);
   const bool lamps = want_beams_ && beams_.Describe(eye, shadows_, run);
   if (want_head_beams_) {
     heads_.Describe(eye, run);

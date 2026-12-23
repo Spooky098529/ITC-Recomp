@@ -31,23 +31,34 @@ constexpr float kSky[3] = {0.16f, 0.165f, 0.17f}, kCity[3] = {0.175f, 0.165f, 0.
 
 struct Head {
   float corner[4], sky[4], city[4], more[4];
+  LampLight::Mirror mirror;
   gpu::Backend::Headlight heads[gpu::Backend::kMostHeads];
   uint32_t squares[kSquares * kSquares][2];
   struct {
     float place[4], color[4];
   } lamps[kMostLamps];
 };
-constexpr uint32_t kUntested = 1u << 31;  // the shaders' kWhat
+constexpr uint32_t kUntested = 1u << 31, kOwnLight = 1u << 30;  // the shaders' kWhat
 }  // namespace
 
 bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
-                      const float eye[3]) {
+                      const float eye[3], bool lamps_lit, const Mirror& mirror) {
+  given_ = false;
+  if (!lamps_lit) {
+    if (packed_.empty()) {
+      packed_.assign(sizeof(Head) / 4, 0);
+    }
+    reinterpret_cast<Head*>(packed_.data())->mirror = mirror;
+    given_ = backend_.SetLamps(packed_.data(), uint32_t(packed_.size() * 4));
+    return false;
+  }
   const std::vector<LampBeams::Lamp>& all = lamps.Lamps();
   constexpr float kHalf = kSquare * kSquares / 2;
   const float corner[2] = {std::floor(eye[0] / kSquare) * kSquare - kHalf,
                            std::floor(eye[2] / kSquare) * kSquare - kHalf};
-  if (packed_.empty() || version_ != lamps.version() || corner[0] != corner_[0] ||
+  if (!gridded_ || version_ != lamps.version() || corner[0] != corner_[0] ||
       corner[1] != corner_[1]) {
+    gridded_ = true;
     version_ = lamps.version();
     std::copy_n(corner, 2, corner_);
     packed_.assign(sizeof(Head) / 4, 0);
@@ -100,11 +111,9 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
     }
     packed_.insert(packed_.end(), list.begin(), list.end());  // (`head` is gone)
   }
-  if (!count_) {
-    return false;
-  }
   // The settings, each frame's.
   Head& head = *reinterpret_cast<Head*>(packed_.data());
+  head.mirror = mirror;
   const float fill = float(std::clamp(ITC_FLAG(lamp_light_fill), 0, 400)) / 100.0f;
   const float settings[12] = {
       corner[0], corner[1], kSquare, float(kSquares), kSky[0] * fill, kSky[1] * fill, kSky[2] * fill,
@@ -119,10 +128,18 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
   for (uint32_t n = 0; n < count_; n++) {
     head.lamps[n].color[3] = shadows.Maps(numbers_[n]);
   }
-  return backend_.SetLamps(packed_.data(), uint32_t(packed_.size() * 4));
+  given_ = backend_.SetLamps(packed_.data(), uint32_t(packed_.size() * 4));
+  return given_ && count_;
 }
 
-bool LampLight::Shaders(const draws::Draw& d, bool untested,
+bool LampLight::Mirrors(const draws::Draw& d) {
+  // (glsl/enhanced/car_lamps.frag's programs with ENV_SPHERE.)
+  const uint32_t number = d.variant & draws::cars::variant::kPixelMask;
+  return d.program == draws::Program::kCars &&
+         (number == 19 || number == 20 || (number >= 30 && number <= 33));
+}
+
+bool LampLight::Shaders(const draws::Draw& d, bool untested, bool own_light,
                         const std::vector<gpu::ImageType>& textures, uint32_t samplers,
                         gpu::Shader*& vertex, gpu::Shader*& pixel) {
   const bool course = d.program == draws::Program::kCourse;
@@ -149,9 +166,10 @@ bool LampLight::Shaders(const draws::Draw& d, bool untested,
     return false;
   }
   const uint32_t number = course ? d.course.variant : d.variant & draws::cars::variant::kPixelMask;
-  const uint32_t what = (course ? number : 0) | (untested ? kUntested : 0);
+  const uint32_t what = (course ? number : 0) | (untested ? kUntested : 0) |
+                        (own_light ? kOwnLight : 0);
   const uint64_t key = uint64_t(course ? 1 + uint32_t(d.course.kind) : 0) << 40 |
-                       uint64_t(untested) << 32 | number;
+                       uint64_t(untested) << 32 | uint64_t(own_light) << 33 | number;
   auto [it, added] = pixels_.try_emplace(key, nullptr);
   if (added) {
     it->second = Pixel(d, what, textures, samplers);

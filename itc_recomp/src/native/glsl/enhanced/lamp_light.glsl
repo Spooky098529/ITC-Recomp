@@ -16,6 +16,11 @@ layout(set = 0, binding = 0, std430) readonly buffer Lamps {
   vec4 sky, city;    // the light from above and from below; sky.w: what's kept of the vertices'; city.w: how bright the lamps are
   vec4 more;         // x: 1 where the lamps throw no shadows, so the game's own under the cars stay; y: how many
                      // headlights and tail lights, z: 1 with them on, in place of the game's
+  // The last frame's picture, for the cars' paint (car_mirror.glsl).
+  vec4 mirror_eye;       // its eye, in the world; w: 0 without one, 2 to show what's found in it alone
+  mat4 mirror_to_clip;   // from that eye
+  vec4 mirror_cars[48];  // for each car: its middle now (w: its height from there, 0 for no car), its
+                         // middle then (w: half its length), the way it pointed (w: half its width)
   Headlight heads[112];
   uvec2 squares[64 * 64];  // which part of `list` has the lamps that reach a square: from, to
   Lamp lamps[kMostLamps];

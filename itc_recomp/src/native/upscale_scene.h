@@ -65,6 +65,15 @@ class UpscaleScene : public MainView {
   void WantLight(bool wanted) { want_light_ = wanted; }
   bool LightShaders(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
                     uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel);
+  // The cars' paint reflecting the last frame's picture (--car_screen_reflections), in races.
+  void WantMirror(bool wanted) { want_mirror_ = wanted; }
+  // What of this frame is kept for the next; `run`'s images and sizes are the caller's. False: not
+  // this frame.
+  // A mesh made or gone: how far the cars' reach.
+  void MeshMade(uint32_t mesh, const uint8_t* vertices, uint32_t bytes, uint32_t stride);
+  void MeshDropped(uint32_t mesh) { bounds_.erase(mesh); }
+  bool DescribeMirror(gpu::Backend::CarMirrorRun& run) const;
+  void MirrorKept();  // it was
   // And how everything moved, for the per-object motion blur.
   void WantMotion(bool wanted) { want_motion_ = wanted; }
   // This frame's for the motion blur; `open` is half its shutter's time in frames. False without.
@@ -87,6 +96,10 @@ class UpscaleScene : public MainView {
   void FindParts(const draws::Packet& packet);
   void AddMoves(const Camera& camera, const Find& find);
   void AddSpin(const Part& now, const Part& then);
+  void FindCars();
+  // The world to this frame's clip space, from the eye (which it gives), in columns.
+  void ClipFromEye(double eye[3], float to_clip[16]) const;
+  LampLight::Mirror BuildMirror();
   void SetCamera(const Camera& camera, const double back[16]);
 
   std::unordered_map<uint32_t, std::vector<float>> blocks_;
@@ -122,6 +135,20 @@ class UpscaleScene : public MainView {
   uint32_t camera_block_ = 0;
   bool want_beams_ = false, race_ = false;
   float view_projection_[16] = {};  // this frame's, columns
+  bool want_mirror_ = false, mirrored_ = false;  // mirrored_: this frame has a picture to reflect
+  struct Car {
+    float middle[3], ahead[3];     // of its body's box, and the way it points
+    float half_length, half_width, top;  // meters; `top` above the middle
+    uint32_t block;  // its body's
+  };
+  struct Bounds {
+    float low[3], high[3];
+  };
+  std::unordered_map<uint32_t, Bounds> bounds_;  // the cars' meshes', in their own space
+  std::vector<Car> cars_, kept_cars_;
+  LampLight::Mirror kept_mirror_;
+  float kept_facing_[3] = {};
+  uint64_t mirror_frame_ = 0;  // the last kept
   bool want_motion_ = false, has_motion_ = false;
   double back_[16] = {};  // this frame's clip space to the world
   float jitter_[2] = {};

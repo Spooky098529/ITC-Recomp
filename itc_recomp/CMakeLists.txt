@@ -1123,6 +1123,7 @@ if(ITC_RAY_TRACING)
     # (docs/vulkan-enhanced.md).
     list(APPEND ITC_SOURCES src/gpu/vulkan-enhanced/backend.cpp
         src/gpu/vulkan-enhanced/functions.cpp src/gpu/vulkan-enhanced/upscale.cpp
+        src/gpu/vulkan-enhanced/car_mirror.cpp
         src/gpu/vulkan-enhanced/headlights.cpp
         src/gpu/vulkan-enhanced/lamp_beams.cpp
         src/gpu/vulkan-enhanced/lamp_light.cpp

@@ -272,6 +272,20 @@ class Backend {
     (void)run;
     return false;
   }
+  // The frame's 3D picture and its depth kept for the next frame's cars to reflect
+  // (docs/vulkan-enhanced.md), outside a pass: ShaderDesc::reads_lamps' shaders read them.
+  struct CarMirrorRun {
+    Image* picture = nullptr;
+    Image* depth = nullptr;
+    Extent2D picture_size{}, depth_size{};
+    float scale = 1.0f;               // the picture's brightness for the shaders'
+    float slope = 0.0f, add = 0.0f;   // a distance is 1 / (the depth * slope + add)
+    bool turned = false;              // as OcclusionRun's
+  };
+  virtual bool KeepCarMirror(const CarMirrorRun& run) {
+    (void)run;
+    return false;
+  }
   // The per-object motion blur (docs/vulkan-enhanced.md), outside a pass: first how the 3D view
   // moved, while its depth is there (`run`'s color and output unused), then the frame blurred by
   // it. False if it couldn't be.

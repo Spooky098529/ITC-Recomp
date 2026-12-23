@@ -121,6 +121,7 @@ class Backend final : public gpu::Backend {
                          uint32_t count) override;           // headlights.cpp
   bool SetLamps(const void* data, uint32_t bytes) override;  // lamp_light.cpp
   bool DrawBeams(const BeamRun& run) override;  // lamp_beams.cpp
+  bool KeepCarMirror(const CarMirrorRun& run) override;  // car_mirror.cpp
   bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
   bool DrawMotionBlur(const MotionBlurRun& run) override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
@@ -243,6 +244,12 @@ class Backend final : public gpu::Backend {
   VkPipeline MakeHeadlightMapPipeline(bool course);
   // The maps as a shader reads them (they're made here); false without them.
   bool HeadlightMapImage(VkDescriptorImageInfo& to);
+  struct CarMirror;
+  CarMirror* car_mirror_ = nullptr;
+  bool MakeCarMirror();
+  bool SizeCarMirror(Extent2D picture, Extent2D depth);
+  // The last picture and its distances as a shader reads them; false without them.
+  bool CarMirrorImages(VkDescriptorImageInfo to[2]);
   struct LampLight;
   LampLight* lamp_light_ = nullptr;
   bool MakeLampLight();
