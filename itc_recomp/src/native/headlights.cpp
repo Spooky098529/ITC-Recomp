@@ -18,7 +18,7 @@ ITC_FLAG_INT32(headlight_distance, 30, "ITC",
 ITC_FLAG_BOOL(tail_lights, true, "ITC",
               "With --lamp_light and --headlights: every car's tail and brake lights light the "
               "course and the other cars, with shadows");
-ITC_FLAG_INT32(tail_light_brightness, 100, "ITC",
+ITC_FLAG_INT32(tail_light_brightness, 40, "ITC",
                "With --tail_lights: how bright the tail and brake lights are, in percent (0 to 300)");
 
 namespace native {

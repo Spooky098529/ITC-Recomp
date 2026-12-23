@@ -190,7 +190,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   `kLightingChecks`), and the lamps' and headlights' brightness (`lamp_light_brightness`,
   `headlight_brightness`, 100) and the headlights' reach in meters
   (`headlight_distance`, 30) and size (`headlight_width`, `headlight_height`,
-  100) and the tail lights' brightness (`tail_light_brightness`, 100; `kLightingSliders`), and none of the `rt_` settings. On the Video tab the motion blur's checkbox becomes a list
+  100) and the tail lights' brightness (`tail_light_brightness`, 40; `kLightingSliders`), and none of the `rt_` settings. On the Video tab the motion blur's checkbox becomes a list
   (Off, Original, Per-object: `kMotionBlurModes`), which sets `motion_blur` and `motion_blur_style`.
 - **Input**: `input_type`.
 - **Keybinding**: `[keyboard_menu]`, `[keyboard_race]` and `[hotkeys]`, two

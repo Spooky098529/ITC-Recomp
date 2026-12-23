@@ -240,7 +240,7 @@ headlight_brightness = 100
 headlight_distance = 30
 headlight_width = 100
 headlight_height = 100
-tail_light_brightness = 100
+tail_light_brightness = 40
 # Which motion blur (renderer = "vulkan-enhanced" only, with motion_blur = true): "original" (the
 # game's), or "per_object": each thing blurs by its own motion, so a car beside yours stays sharp
 # while the road and the wheels blur.

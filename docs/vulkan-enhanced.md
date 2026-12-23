@@ -197,7 +197,7 @@ strengths added. How bright they are, by the angle and the distance, and the 20 
 ray tracing renderer's (`docs/ray-tracing.md`, step 5). They're in the headlights' list, after them
 (`wide.x` 0 tells one), so they light the course and the other cars in the same code, and the nearest
 16 have shadow maps (layers 16 to 31), as far to the sides as `kRearHalf`; past that nothing's in
-their way. No cones. `--tail_light_brightness` (percent, 100).
+their way. No cones. `--tail_light_brightness` (percent, 40, the user's pick; 100 is the ray tracing renderer's).
 
 ## Order of work
 
