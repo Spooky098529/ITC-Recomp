@@ -3,7 +3,7 @@
 **Status: begun, 2026-12-23.** Races are drawn from the cockpit for both eyes, in a headset through
 OpenXR or, without one, side by side in the window; menus are a flat panel. The game is played with
 a pad or the keyboard: a headset's own controllers aren't used. It's on the local branch
-`vulkan-vr`, and isn't in `itcconfig` or `itc.toml`'s comments until it's been played in a headset.
+`vulkan-vr`, and isn't in `itcconfig` or `itc.toml`'s comments until the user says it's ready.
 
 ## The plan (the user's)
 
@@ -136,5 +136,5 @@ headers are the `OpenXR-SDK` submodule's. The runtime used is the system's activ
 | 1 (done) | The copy | tick 420 of an attract race (`--attract_seed=1 --delta_time=false --msaa=4x`, the left-out settings off in both): all 20 dumped images identical to the enhanced renderer's, with the lamps' light, cones and shadows off and on. To do: a run with Vulkan's validation layer (not installed on the development PC) |
 | 2 (done) | The cockpit view held in races, looking around with the stick or mouse, and a wider culling view | attract races (`--attract_view=1`) dumped at tick 300, looking ahead, 75 degrees left, 60 right (up and leaned), and 170 around: the interior is whole in all of them and nothing is culled that shows. To do: the mouse and stick, by the user |
 | 3 (done) | Both eyes, side by side on the monitor | the same frames: what's near is shifted between the eyes, what's far isn't; the lamps' cones are at their lamps in both; every vertex shader the matrix is added to passes `spirv-val`. The user has seen the garage flat in both halves and a race from it, which looks correct |
-| 4 (built) | OpenXR: the floating screen and races | an attract race with a Rift S on SteamVR: a steady 80 fps, the head tracked, both eyes at its resolution. To do: seen in the headset, by the user |
+| 4 (done) | OpenXR: the floating screen and races | an attract race with a Rift S on SteamVR: a steady 80 fps, the head tracked, both eyes at its resolution. Played in the headset by the user: the garage, races, the settings' panel, the HUD's switch and sound work |
 | 5 | The HUD's panel, comfort (no camera shake, a level horizon) | a headset |
