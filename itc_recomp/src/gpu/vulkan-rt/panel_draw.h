@@ -17,6 +17,7 @@ struct PanelDevice {
   VkQueue queue;
   uint32_t frames;  // in flight
   SDL_Window* window;
+  bool rays = true;  // else the upscaling's settings alone (the vulkan-enhanced backend's)
 };
 // Once, at the renderer's start.
 void Panel_Start(const PanelDevice& device);

@@ -1,6 +1,7 @@
 // The ray tracing settings over the game (docs/ray-tracing.md, step 20): Dear ImGui, drawn last, on the
-// window's own image, so it's in no frame dump. hotkeys.rt_panel (F1) opens and closes it, with this
-// renderer only. It's used with the mouse alone: the keyboard and the pad stay the game's.
+// window's own image, so it's in no frame dump. The enhanced Vulkan renderer shows it too, with the
+// upscaling's settings alone. hotkeys.rt_panel (F1) opens and closes it, with those
+// renderers only. It's used with the mouse alone: the keyboard and the pad stay the game's.
 
 #pragma once
 

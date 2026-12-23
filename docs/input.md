@@ -173,7 +173,7 @@ input type:
 | Hotkey | Default | Does |
 | --- | --- | --- |
 | `quit` | Ctrl+Q | Ends the program as closing the window does (`app::RequestQuit`) |
-| `rt_panel` | F1 | Opens and closes the ray tracing settings over the game. Only with `renderer = "vulkan-rt"`; otherwise the key is the game's. Not in the Windows compat and 32-bit builds |
+| `rt_panel` | F1 | Opens and closes the ray tracing settings over the game, or the upscaling's with `renderer = "vulkan-enhanced"`. Only with those two renderers; otherwise the key is the game's. Not in the Windows compat and 32-bit builds |
 
 A binding is an SDL key name with any of `Ctrl+`, `Alt+`, `Shift+` in front
 (case-insensitive; `Control+` works too); it matches only with exactly those

@@ -616,6 +616,10 @@ class Window {
       pick(upscaler_quality_, kUpscalerQualityChoices, "quality");
       ShowForRenderer();
     });
+    upscaling_only_.clear();
+    for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+      upscaling_only_.push_back(child);
+    }
     y += kRow + 20;
     Group(page, L"Rays (more: smoother, and slower)", x, y, width,
           int(1 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
@@ -661,19 +665,34 @@ class Window {
     bool hidden = false;
   };
 
-  // The ray tracing renderer's tab only with it, and what it replaces only without. (What's
-  // hidden keeps its value.)
+  // The ray tracing renderer's tab only with it (its upscaling alone with the enhanced one), and
+  // what it replaces only without. (What's hidden keeps its value.)
   void ShowForRenderer() {
     const bool on = Picked(renderer_, kRendererChoices, kRayTracingRenderer);
     const bool has_tab = tab_pages_.size() == size_t(kPages);
-    if (on && !has_tab) {
+    const bool enhanced = Picked(renderer_, kRendererChoices, kEnhancedRenderer);
+    if ((on || enhanced) && !has_tab) {
       AddTab(1, L"Ray tracing", 4);
-    } else if (!on && has_tab) {
+    } else if (!on && !enhanced && has_tab) {
       SendMessageW(tab_, TCM_DELETEITEM, 1, 0);
       tab_pages_.erase(tab_pages_.begin() + 1);
     }
+    if (on || enhanced) {
+      TCITEMW item = {};
+      item.mask = TCIF_TEXT;
+      item.pszText = const_cast<wchar_t*>(enhanced ? L"Upscaling" : L"Ray tracing");
+      SendMessageW(tab_, TCM_SETITEMW, 1, reinterpret_cast<LPARAM>(&item));
+      HWND page = pages_[4];
+      ScrollTo(page, 0);
+      for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
+        const bool upscaling = std::find(upscaling_only_.begin(), upscaling_only_.end(), child) !=
+                               upscaling_only_.end();
+        ShowWindow(child, on || upscaling ? SW_SHOW : SW_HIDE);
+      }
+      SetUpScroll(page);
+    }
     // An upscaler smooths edges itself: no anti-aliasing (the first row).
-    const bool upscaled = on && !Picked(upscaler_, kUpscalerChoices, "off");
+    const bool upscaled = (on || enhanced) && !Picked(upscaler_, kUpscalerChoices, "off");
     EnableWindow(upscaler_quality_, upscaled);
     for (size_t i = 0; i < rows_.size(); i++) {
       rows_[i].hidden = i == 0 ? upscaled : on;
@@ -1033,6 +1052,7 @@ class Window {
 #if !defined(ITC_NO_RAY_TRACING)
   static constexpr int kPages = 5;  // the last: ray tracing's
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
+  std::vector<HWND> upscaling_only_;  // the ray tracing page's that the enhanced renderer has too
   std::vector<Row> rows_;
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;

@@ -161,15 +161,21 @@ class Window : public QWidget {
     tabs->addTab(GameOptionsTab(), "Game options");
 
 #if !defined(ITC_NO_RAY_TRACING)
-    // The ray tracing renderer's tab only with it, and what it replaces only without.
+    // The ray tracing renderer's tab only with it (its upscaling alone with the enhanced one), and
+    // what it replaces only without.
     const auto show_renderers = [this, tabs, ray_tracing] {
       const bool on = renderer_->currentData().toString() == kRayTracingRenderer;
-      tabs->setTabVisible(ray_tracing, on);
+      const bool enhanced = renderer_->currentData().toString() == kEnhancedRenderer;
+      tabs->setTabVisible(ray_tracing, on || enhanced);
+      tabs->setTabText(ray_tracing, enhanced ? "Upscaling" : "Ray tracing");
+      for (QWidget* widget : rays_only_) {
+        widget->setVisible(!enhanced);
+      }
       for (QWidget* widget : replaced_by_rays_) {
         widget->setVisible(!on);
       }
       // An upscaler smooths edges itself.
-      const bool upscaled = on && upscaler_->currentData().toString() != "off";
+      const bool upscaled = (on || enhanced) && upscaler_->currentData().toString() != "off";
       msaa_->setVisible(!upscaled);
       msaa_label_->setVisible(!upscaled);
       upscaler_quality_->setEnabled(upscaled);
@@ -307,6 +313,7 @@ class Window : public QWidget {
       slider_resets_.push_back([box] { box->setChecked(false); });
     }
     layout->addWidget(rays);
+    rays_only_.push_back(rays);
     auto* light = new QGroupBox("Light");
     form = new QFormLayout(light);
     for (const SliderSpec& spec : kRayLightSliders) {
@@ -318,7 +325,9 @@ class Window : public QWidget {
       slider_resets_.push_back([box] { box->setChecked(false); });
     }
     layout->addWidget(light);
+    rays_only_.push_back(light);
     auto* reset = new QPushButton("Reset to defaults");
+    rays_only_.push_back(reset);  // (it resets what's hidden too)
     connect(reset, &QPushButton::clicked, this, [this] {
       for (const auto& one : slider_resets_) {
         one();
@@ -607,6 +616,7 @@ class Window : public QWidget {
   QComboBox* msaa_ = nullptr;
   QWidget* msaa_label_ = nullptr;
   std::vector<QWidget*> replaced_by_rays_;
+  std::vector<QWidget*> rays_only_;  // of the ray tracing tab
   std::vector<std::function<void()>> slider_resets_;
 };
 

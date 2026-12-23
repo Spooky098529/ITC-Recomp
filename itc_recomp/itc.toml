@@ -51,6 +51,8 @@ capture_mouse = false
 # shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). On Linux
 # "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
 # GPUs with ray tracing only; its settings are the rt_ ones below).
+# "vulkan-enhanced" (Windows and Linux): the game's own graphics as "vulkan" draws them, with
+# upscaling (upscaler, below). Any GPU that runs "vulkan".
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.
@@ -202,7 +204,7 @@ rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.
 rt_reflect_scenery = false
-# Upscaling: draws the 3D view smaller than the window
+# Upscaling (renderer = "vulkan-enhanced" or "vulkan-rt"): draws the 3D view smaller than the window
 # and upscales it, which is much faster and a little softer. The HUD and menus stay full size.
 #   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)
 #   upscaler_quality  each side's share of the window's: "native" (100%, for
@@ -307,4 +309,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
-rt_panel = "F1"  # the ray tracing settings over the game (renderer = "vulkan-rt" only)
+rt_panel = "F1"  # the ray tracing and upscaling settings over the game ("vulkan-rt" and "vulkan-enhanced" only)

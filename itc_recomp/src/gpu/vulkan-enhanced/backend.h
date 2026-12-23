@@ -258,6 +258,7 @@ class Backend final : public gpu::Backend {
   VkFormat swapchain_format_ = VK_FORMAT_UNDEFINED;
   VkExtent2D swapchain_extent_{};
   std::vector<VkImage> swapchain_images_;
+  std::vector<VkImageView> swapchain_views_;  // the settings panel's (gpu/vulkan-rt/panel_draw.h)
   std::vector<VkSemaphore> render_done_;  // one per swapchain image
   bool swapchain_stale_ = false;
   std::atomic<bool> window_resized_{false};

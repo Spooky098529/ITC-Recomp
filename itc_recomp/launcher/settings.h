@@ -59,7 +59,7 @@ inline constexpr BindingSpec kRaceBindings[] = {
 inline constexpr BindingSpec kHotkeyBindings[] = {
     {"quit", "Quit", "Ctrl+Q"},
 #if !defined(ITC_NO_RAY_TRACING)
-    {"rt_panel", "Ray tracing settings", "F1"},
+    {"rt_panel", "Ray tracing and upscaling settings", "F1"},
 #endif
 };
 
@@ -133,6 +133,7 @@ inline constexpr char kDefaultRenderer[] = "d3d9";
 inline constexpr ChoiceSpec kRendererChoices[] = {
     {"vulkan", "Vulkan"},
 #if !defined(ITC_NO_RAY_TRACING)
+    {"vulkan-enhanced", "Vulkan Enhanced"},
     {"vulkan-rt", "Vulkan RT"},
 #endif
     {"d3d11", "Direct3D 11"},
@@ -142,9 +143,11 @@ inline constexpr char kDefaultRenderer[] = "vulkan";
 #if !defined(ITC_NO_RAY_TRACING)
 // Linux's list: no Direct3D.
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
-    {"vulkan", "Vulkan"}, {"vulkan-rt", "Vulkan RT"},
+    {"vulkan", "Vulkan"}, {"vulkan-enhanced", "Vulkan Enhanced"}, {"vulkan-rt", "Vulkan RT"},
 };
 inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
+// The game's own graphics with an upscaler: of the ray tracing tab, the upscaling alone.
+inline constexpr char kEnhancedRenderer[] = "vulkan-enhanced";
 
 // A slider for a whole number: the ray tracing renderer's settings, shown only with it.
 // The defaults are the flags' own (src/native/rt_scene.cpp), and itc.toml's.
@@ -175,7 +178,7 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_shadow_rays", "Soft shadows", 4, 1, 64, 1, ""},
     {"rt_distance", "Car reflection distance", 150, 25, 500, 25, " m"},
 };
-// The ray tracing renderer's upscaler (docs/ray-tracing.md, step 17). Each side's share is of the
+// The ray tracing and enhanced renderers' upscaler (docs/ray-tracing.md, step 17). Each side's share is of the
 // window's.
 inline constexpr ChoiceSpec kUpscalerChoices[] = {{"off", "Off"}, {"fsr", "AMD FSR 3.1"}};
 inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {

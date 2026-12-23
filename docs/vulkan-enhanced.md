@@ -1,7 +1,8 @@
 # The enhanced Vulkan renderer (`--renderer=vulkan-enhanced`)
 
-**Status: steps 1 and 2 built, 2026-12-23**: the copy runs and draws what plain Vulkan does,
-and FSR runs in races. FSR in motion, the parking areas and the garage haven't been looked at.
+**Status: steps 1 to 3 built, 2026-12-23**: the copy draws what plain Vulkan does, FSR runs in
+races, and its settings are over the game (F1) and in `itcconfig`. FSR in motion, the parking
+areas, the garage and the settings' looks haven't been looked at.
 
 The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 on
 top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray
@@ -11,7 +12,7 @@ tracing GPU.
 
 | | |
 |---|---|
-| Folder | `itc_recomp/src/gpu/vulkan-enhanced/`, copied from `src/gpu/vulkan-rt/` with the rays, denoiser, background compiles and settings panel taken out |
+| Folder | `itc_recomp/src/gpu/vulkan-enhanced/`, copied from `src/gpu/vulkan-rt/` with the rays, denoiser, and background compiles taken out; its settings panel (`gpu/vulkan-rt/panel.cpp`) is shared, showing the upscaling alone |
 | Namespace | `gpu::vulkan_enhanced`, its `vk::` function table inside it |
 | Chosen in | `src/native/renderer.cpp` |
 | Built in | the builds the ray tracing renderer is in (`ITC_RAY_TRACING`) |
@@ -42,10 +43,18 @@ either renderer's scene as a `MainView` (`native/main_view.h`).
 Known: the garage's upside-down car (its floor's reflection) gets the camera's move alone.
 See-through things (smoke, light trails) have no mask for FSR, as in the ray tracing renderer.
 
+**Checked against the rays' motion** (the same tick, quality, `--upscaler_debug` in both): the
+median difference is 0, and 2% of the pixels are off by more than one, on the car's glass, rims
+and outlines. The rays give the glass and rims the background's motion; here they go with the car.
+
+**Signs are softer than with ray tracing** at the same quality, mostly by their light: the
+game's own overexposes them (57% of the yellow sign's pixels clipped, 3% with ray tracing),
+which eats thin letters. Others were about 10% softer too, unexplained; it isn't the motion.
+
 ## Order of work
 
 | Step | What | Checked by |
 |---|---|---|
 | 1 (done) | The copy | tick 300 of an attract race (`--delta_time=false --msaa=4x`): all 20 dumped images identical to plain Vulkan's, two runs of each |
 | 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn). To do: the user in motion |
-| 3 | The settings over the game (F1), `itcconfig`, `itc.toml` | the user |
+| 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors. To do: the user looks at both |
