@@ -13,6 +13,10 @@ layout(set = 0, binding = 2, r8) uniform writeonly image2D open_out;
 
 const float kPi = 3.14159265;
 const int kSlices = 2;
+// The road's markings (and some of its layers) are sheets of their own a few centimeters over it,
+// which would draw a line along each edge: on what's level, what's less than this over it shades
+// nothing, in meters.
+const float kSheets = 0.12;
 const float kThickness = 0.5;  // how deep what's seen is taken to be, of the reach
 
 // Where of a 4x4 square's turns a pixel is: occlusion_blur.comp takes the square's mean.
@@ -70,6 +74,7 @@ void main() {
   if (dot(normal, to_eye) < 0.0) normal = -normal;
   place += normal * 0.002 * here;  // (off the surface by more than the depth's own steps)
 
+  float sheets = normal.y > 0.9 ? kSheets : 0.0;
   float mine = kTurns[(pixel.y & 3) * 4 + (pixel.x & 3)];
   float slice_turn = fract((mine + 0.5) / 16.0 + turn);
   float step_turn = fract((mod(mine * 7.0 + 3.0, 16.0) + 0.5) / 16.0 + turn * 1.618);
@@ -94,7 +99,7 @@ void main() {
         if (there <= 0.0) continue;
         vec3 front = PlaceAt(at, there) - place;
         float near = 1.0 - smoothstep(0.5, 1.0, length(front) / reach);
-        if (near <= 0.0) continue;
+        if (near <= 0.0 || (sheets > 0.0 && dot(front, normal) < sheets)) continue;
         vec3 back = front - to_eye * kThickness * reach;
         vec2 angles = vec2(atan(dot(front, along), dot(front, to_eye)),
                            atan(dot(back, along), dot(back, to_eye)));
