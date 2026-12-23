@@ -23,14 +23,14 @@ namespace native {
 
 namespace {
 // (lamp_light.glsl has these too.)
-constexpr int kSquares = 64, kMostLamps = 1024;
+constexpr int kSquares = 64, kMostLamps = 8192;  // (the course has 7,224)
 constexpr float kReach = 100.0f, kTunnelReach = 40.0f;  // meters
 constexpr float kSquare = 32.0f;
 constexpr float kBrightness = 86.0f, kTunnelShare = 0.2f;  // by eye
 constexpr float kSky[3] = {0.16f, 0.165f, 0.17f}, kCity[3] = {0.175f, 0.165f, 0.15f};
 
 struct Head {
-  float corner[4], sky[4], city[4];
+  float corner[4], sky[4], city[4], more[4];
   uint32_t squares[kSquares * kSquares][2];
   struct {
     float place[4], color[4];
@@ -110,6 +110,7 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const float 
       kCity[1] * fill, kCity[2] * fill,
       float(std::clamp(ITC_FLAG(lamp_light_brightness), 0, 400)) / 100.0f};
   std::memcpy(head.corner, settings, sizeof(settings));
+  head.more[0] = shadows.Any() ? 0.0f : 1.0f;
   for (uint32_t n = 0; n < count_; n++) {
     head.lamps[n].color[3] = shadows.Maps(numbers_[n]);
   }

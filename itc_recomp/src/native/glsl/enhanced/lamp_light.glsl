@@ -6,10 +6,11 @@ struct Lamp {
   vec4 place;  // in the world; w: 1 for a tunnel's
   vec4 color;  // with its brightness; w: its shadow maps (lamp_shadows.glsl)
 };
-const int kMostLamps = 1024;
+const int kMostLamps = 8192;
 layout(set = 0, binding = 0, std430) readonly buffer Lamps {
   vec4 corner;       // the grid's corner (x, z), a square's size, how many a side
   vec4 sky, city;    // the light from above and from below; sky.w: what's kept of the vertices'; city.w: how bright the lamps are
+  vec4 more;         // x: 1 where the lamps throw no shadows, so the game's own under the cars stay
   uvec2 squares[64 * 64];  // which part of `list` has the lamps that reach a square: from, to
   Lamp lamps[kMostLamps];
   uint list[];
@@ -46,10 +47,9 @@ float lamp_strength(vec3 to_lamp, float distance2, float reach2) {
 
 vec3 fill_light(vec3 normal) { return mix(city.rgb, sky.rgb, smoothstep(-0.2, 0.6, normal.y)); }
 
-// The lamps' light on a surface; `unshadowed`: the share of it from lamps without shadow maps, the
-// tunnels'.
-vec3 lamps_on(vec3 position, vec3 normal, out float unshadowed) {
-  vec3 light = vec3(0.0), tunnels = vec3(0.0);
+// The lamps' light on a surface.
+vec3 lamps_on(vec3 position, vec3 normal) {
+  vec3 light = vec3(0.0);
   uvec2 near = lamps_near(position);
   for (uint n = near.x; n < near.y; n++) {
     Lamp lamp = lamps[list[n]];
@@ -66,8 +66,6 @@ vec3 lamps_on(vec3 position, vec3 normal, out float unshadowed) {
       strength += city.w * kTunnelBounce * left * left / (distance2 + kNear2) * smoothstep(-0.5, 0.0, facing);
     }
     light += lamp.color.rgb * strength;
-    if (tunnel) tunnels += lamp.color.rgb * strength;
   }
-  unshadowed = tunnels.g / max(light.g, 1e-4);
   return light;
 }

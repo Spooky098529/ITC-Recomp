@@ -130,12 +130,12 @@ tunnels. All of it is this backend's own, the ray tracing renderer's lamps apart
 `--lamp_light`: the lamps light the course and the cars as real lights, and the light painted into
 the course's vertices is left out (`--lamp_light_baked`, percent, brings it back).
 
-- `native/lamp_light.cpp` packs the lamps near the eye into a grid of 32 m squares, up to 1,024
-  lamps; `gpu/vulkan-enhanced/lamp_light.cpp` gives it to the shaders as set 0.
+- `native/lamp_light.cpp` packs the lamps near the eye into a grid of 32 m squares: every
+  one in it, up to 8,192 (some 2,400 around a tunnel; a limit of 1,024 left tunnels dark); `gpu/vulkan-enhanced/lamp_light.cpp` gives it to the shaders as set 0.
 - `glsl/enhanced/course_lamps.*` replaces the course's shaders, `car_lamps.frag` the cars'. The
   cars' own headlights stay; the game's directional light and ambient light on them don't.
 - An even fill stands for the sky and the city (`--lamp_light_fill`, percent), or what no lamp
-  reaches would be black. `--lamp_light_brightness` (percent) is the lamps'.
+  reaches would be black. `--lamp_light_brightness` (percent, a slider) is the lamps', the tunnels' too.
 
 ### Light cones
 
@@ -147,7 +147,7 @@ occlusion is, after the solid draws. `--lamp_beams_strength` (percent, 100).
 ### Lamp shadows
 
 `--lamp_shadows` (on by default, with either of the two above): the course and the cars throw
-shadows in the street lamps' light and cones. Tunnel lamps have none.
+shadows in the street lamps' light and cones. In the tunnels' lamps' light only the cars do.
 
 - A map looks straight down from its lamp, 78 degrees to each side, 16-bit depth
   (`gpu/vulkan-enhanced/lamp_shadows.cpp`). Needs `shaderOutputLayer`; without it everything's lit.
@@ -155,11 +155,12 @@ shadows in the street lamps' light and cones. Tunnel lamps have none.
   most 8 a frame; drawn again when a piece of the course not seen before is near. The pieces
   (`native/lamp_shadows.cpp`) are kept from the draws they're first seen in, so what the camera
   hasn't seen yet throws no shadow. Fences and other alpha-tested draws throw none.
-- **The cars'**: 1024x1024 for the nearest 24 lamps with a car within 45 m, every frame.
+- **The cars'**: 1024x1024 for the nearest 48 lamps with a car within 45 m (a tunnel's: 22 m),
+  every frame.
 - **The game's own shadow under each car** (a picture of the cars from above that the road's
-  shaders subtract) is left out with `lamp_light` on, but for where tunnel lamps light the road:
-  `unshadowed` in `course_lamps.frag`. What darkens the road right under a car is then the ambient
-  occlusion; with `ao` off the car looks a little as if it floats.
+  shaders subtract) is left out with `lamp_light` on, unless there are no shadow maps (`more.x` in
+  `lamp_light.glsl`). What darkens the road right under a car is then the ambient occlusion; with
+  `ao` off the car looks a little as if it floats.
 - What's less than 35 cm over a place throws no course shadow on it: the road's markings are
   sheets up to 25 cm over the road.
 
@@ -172,4 +173,4 @@ shadows in the street lamps' light and cones. Tunnel lamps have none.
 | 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
 | 4 (built) | Ambient occlusion | tick 300: off, all 20 images identical to plain Vulkan's; on, with 4x MSAA and with FSR at quality, the picture and `--ao_debug`; the user says it looks fine in motion |
 | 5 (built) | Per-object motion blur | tick 300: `original`, all 21 images identical to plain Vulkan's; `per_object` with 4x MSAA, with FSR at quality, and at 144 fps, the picture and `--motion_blur_debug`; a race with `--upscaler_test`, no errors. To do: seen in motion |
-| 6 (built) | Street lamps: light, cones, shadows, and their two settings | ticks 420 and 600 from the chase camera: with all of it off and no FSR, the picture identical to plain Vulkan's (before the shadows); the user says the light and the shadows look good. To do: tunnels |
+| 6 (built) | Street lamps: light, cones, shadows, and their two settings | ticks 420 and 600 from the chase camera: with all of it off and no FSR, the picture identical to plain Vulkan's (before the shadows); the user says the light and the shadows look good; a tunnel (`--attract_seed=3`, tick 400): about as bright as the original, the car's soft shadow in place of the game's |

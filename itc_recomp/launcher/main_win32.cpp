@@ -638,13 +638,14 @@ class Window {
       AddSlider(page, spec, x, row);
     }
     row += kRow + 20;
-    Group(page, L"Street lamps", x, row, width, int(std::size(kStreetLampChecks)) * kRow + 28);
+    Group(page, L"Street lamps", x, row, width, int(1 + std::size(kStreetLampChecks)) * kRow + 28);
     row += 22;
     for (const CheckSpec& spec : kStreetLampChecks) {
       Check(page, spec.key, spec.label, false, x + 206, row);
       row += kRow;
     }
-    row += 20;
+    AddSlider(page, kStreetLampSlider, x, row);
+    row += kRow + 20;
     Group(page, L"Motion blur", x, row, width, kRow + 28);
     row += 22;
     AddSlider(page, kMotionBlurSlider, x, row);

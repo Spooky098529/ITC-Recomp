@@ -14,6 +14,7 @@ constexpr float kFarthest = 250.0f;  // meters from the eye: no lamp past it has
 constexpr float kAround = 80.0f;     // how far to the side of a lamp its map is drawn
 constexpr float kBelow = 60.0f;      // and how far down
 constexpr float kNearCar = 45.0f;    // a lamp this near a car has the cars' map
+constexpr float kNearCarTunnel = 22.0f;  // a tunnel's: lower, so its light ends sooner
 uint64_t Key(const draws::Draw& d) { return uint64_t(d.mesh) << 32 | d.first_index; }
 }  // namespace
 
@@ -102,11 +103,23 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
   }
   maps_.assign(lamps.size(), 0.0f);
   near_.clear();
+  near_cars_.clear();
   for (uint32_t n = 0; n < lamps.size(); n++) {
     const float x = lamps[n].position[0] - eye[0], y = lamps[n].position[1] - eye[1],
                 z = lamps[n].position[2] - eye[2], distance2 = x * x + y * y + z * z;
-    if (!lamps[n].tunnel && distance2 < kFarthest * kFarthest) {
+    if (distance2 >= kFarthest * kFarthest) {
+      continue;
+    }
+    if (!lamps[n].tunnel) {
       near_.emplace_back(distance2, n);
+    }
+    const float reach = lamps[n].tunnel ? kNearCarTunnel : kNearCar;
+    if (std::any_of(cars.begin(), cars.end(), [&](const Backend::UpscalePart& part) {
+          const float dx = part.to_clip[12] - lamps[n].position[0],
+                      dz = part.to_clip[14] - lamps[n].position[2];
+          return dx * dx + dz * dz < reach * reach;
+        })) {
+      near_cars_.emplace_back(distance2, n);
     }
   }
   std::sort(near_.begin(), near_.end());
@@ -165,20 +178,13 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
     }
   }
   // The cars', for the nearest lamps with one near.
-  for (const auto& [distance2, n] : near_) {
-    if (car_maps.size() == Backend::kCarMaps) {
-      break;
-    }
+  std::sort(near_cars_.begin(), near_cars_.end());
+  near_cars_.resize(std::min(near_cars_.size(), size_t(Backend::kCarMaps)));
+  for (const auto& [distance2, n] : near_cars_) {
     const float* at = lamps[n].position;
-    const bool near = std::any_of(cars.begin(), cars.end(), [&](const Backend::UpscalePart& part) {
-      const float x = part.to_clip[12] - at[0], z = part.to_clip[14] - at[2];
-      return x * x + z * z < kNearCar * kNearCar;
-    });
-    if (near) {
-      const uint32_t layer = uint32_t(car_maps.size());
-      car_maps.push_back({{at[0], at[1], at[2]}, layer, cars.data(), uint32_t(cars.size())});
-      maps_[n] += 256.0f * float(layer + 1);
-    }
+    const uint32_t layer = uint32_t(car_maps.size());
+    car_maps.push_back({{at[0], at[1], at[2]}, layer, cars.data(), uint32_t(cars.size())});
+    maps_[n] += 256.0f * float(layer + 1);
   }
   if (!backend_.DrawLampShadows(course.data(), uint32_t(course.size()), car_maps.data(),
                                 uint32_t(car_maps.size()))) {

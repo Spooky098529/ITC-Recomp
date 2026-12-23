@@ -174,6 +174,7 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
     check("ao", false);
     for (const auto& spec : launcher::kOcclusionSliders) slider(spec);
     for (const auto& spec : launcher::kStreetLampChecks) check(spec.key, false);
+    slider(launcher::kStreetLampSlider);
     return;
   }
   check("rt_denoise", true);
@@ -230,7 +231,7 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 545.0f * scale},
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 570.0f * scale},
                            ImGuiCond_FirstUseEver);
   if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
@@ -267,6 +268,7 @@ void Window(float scale) {
     }
     if (!g_device.rays && ImGui::CollapsingHeader("Street lamps", ImGuiTreeNodeFlags_DefaultOpen)) {
       for (const auto& spec : launcher::kStreetLampChecks) Check(spec.key, spec.label);
+      Slider(launcher::kStreetLampSlider);
     }
     if (g_device.rays &&
         ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {

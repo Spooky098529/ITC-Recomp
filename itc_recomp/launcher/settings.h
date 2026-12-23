@@ -197,6 +197,8 @@ inline constexpr CheckSpec kStreetLampChecks[] = {
     {"lamp_light", "Enhanced dynamic lighting"},
     {"lamp_beams", "Light cones"},
 };
+inline constexpr SliderSpec kStreetLampSlider = {  // with "lamp_light"
+    "lamp_light_brightness", "Brightness", 100, 0, 200, 5, "%"};
 // The enhanced renderer's motion blur, with "motion_blur" on.
 inline constexpr ChoiceSpec kMotionBlurChoices[] = {{"original", "Original"},
                                                     {"per_object", "Per-object"}};

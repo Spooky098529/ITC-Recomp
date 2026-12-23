@@ -223,7 +223,7 @@ class Backend {
   // Shadow maps of the street lamps (docs/vulkan-enhanced.md), outside a pass and before SetLamps:
   // what's under each, straight down. The course's maps are kept until drawn again, the cars' are
   // all this frame's. False: there are none.
-  static constexpr uint32_t kCourseMaps = 128, kCarMaps = 24, kCourseMapsAFrame = 8;
+  static constexpr uint32_t kCourseMaps = 128, kCarMaps = 48, kCourseMapsAFrame = 8;
   struct ShadowMap {
     float lamp[3];
     uint32_t layer;

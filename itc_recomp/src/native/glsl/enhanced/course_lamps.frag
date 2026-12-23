@@ -163,7 +163,6 @@ void main() {
     diffuse += product(product(light_color.rgb, max(dot(normal, direction), 0.0)), strength);
   }
 
-  float unshadowed = 0.0;
   vec3 shade = vec3(1.0);  // (a material that reads no vertex color takes no light)
   if (kColor) {
     // (All white: a sign, which shows its picture as bright as it is.)
@@ -171,7 +170,7 @@ void main() {
       shade = v_color.rgb;
     } else {
       vec3 facing = dot(normal, face) < 0.0 ? -normal : normal;
-      shade = v_color.rgb * sky.w + fill_light(facing) + lamps_on(v_world, facing, unshadowed);
+      shade = v_color.rgb * sky.w + fill_light(facing) + lamps_on(v_world, facing);
     }
     shade += diffuse;
   }
@@ -207,7 +206,7 @@ void main() {
     vec4 dark_texel = textureLod(sampler2DArray(darkening, darkening_sampler), vec3(uv_dark, 0.0), 0.0);
     vec4 light_texel = textureLod(sampler2DArray(lighting, lighting_sampler), vec3(uv_light, 0.0), 0.0);
     // (The game's own picture of the cars' shadows, where the lamps throw none.)
-    if (dark != 0.0) color -= dot(dark_texel, vec4(1.0)) * dark * unshadowed;
+    if (dark != 0.0) color -= dot(dark_texel, vec4(1.0)) * dark * more.x;
     if (light != 0.0) color += light_texel.rgb * light * 3.0;
   }
 #endif

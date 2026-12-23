@@ -20,7 +20,7 @@ struct Backend::LampLight {
 };
 
 namespace {
-constexpr uint32_t kBytes = 1u << 20;  // four times what the most lamps there are take
+constexpr uint32_t kBytes = 4u << 20;  // room for every lamp and the squares they reach
 }
 
 bool Backend::MakeLampLight() {

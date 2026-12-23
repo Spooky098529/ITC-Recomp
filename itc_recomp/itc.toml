@@ -224,8 +224,10 @@ ao_radius = 400
 # The street lamps (renderer = "vulkan-enhanced" only).
 #   lamp_light  true: the lamps light the road, the buildings and the cars as real lights, with
 #               shadows. false: the original's lighting, painted into the course
+#   lamp_light_brightness  how bright those lights are, in percent (0 to 200)
 #   lamp_beams  true: cones of light under the lamps. false: the original's glows
 lamp_light = false
+lamp_light_brightness = 100
 lamp_beams = false
 # Which motion blur (renderer = "vulkan-enhanced" only, with motion_blur = true): "original" (the
 # game's), or "per_object": each thing blurs by its own motion, so a car beside yours stays sharp

@@ -323,6 +323,8 @@ class Window : public QWidget {
     for (const CheckSpec& spec : kStreetLampChecks) {
       form->addRow("", Check(spec.key, spec.label, false));
     }
+    AddSlider(form, kStreetLampSlider);
+    slider_resets_.resize(resets);
     layout->addWidget(street_lamps_);
     blur_ = new QGroupBox("Motion blur");
     form = new QFormLayout(blur_);

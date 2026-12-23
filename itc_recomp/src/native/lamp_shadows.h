@@ -32,6 +32,7 @@ class LampShadows {
              const Find& find);
   // None this frame: all's lit.
   void Skip() { maps_.clear(); }
+  bool Any() const { return !maps_.empty(); }
   // A lamp's maps as the shaders take them (lamp_shadows.glsl), by its number in LampBeams::Lamps.
   float Maps(size_t lamp) const { return lamp < maps_.size() ? maps_[lamp] : 0.0f; }
 
@@ -58,7 +59,7 @@ class LampShadows {
   Slot slots_[gpu::Backend::kCourseMaps];
   uint32_t version_ = 0;
   std::vector<float> maps_;  // a lamp each
-  std::vector<std::pair<float, uint32_t>> near_;
+  std::vector<std::pair<float, uint32_t>> near_, near_cars_;  // squared from the eye, and the lamp
 };
 
 }  // namespace native
