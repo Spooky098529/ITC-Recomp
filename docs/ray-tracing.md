@@ -627,7 +627,7 @@ floor. What's particular to it is all in `src/native/rt_garage.cpp`:
 FSR upscales it as a parking area's view; the backdrop counts as still (`motion.comp`). What the paint
 reflects is the game's picture of a studio, as before.
 
-Seen in one still (`--garage=1`, 2560x1440, FSR quality): it held the 30 fps cap. Not checked: the
+Seen in one still (`--garage`, 2560x1440, FSR quality): it held the 30 fps cap. Not checked: the
 garage's other screens (the tuning and car shops, the opened doors and bonnet), other cars, and a
 moving camera.
 

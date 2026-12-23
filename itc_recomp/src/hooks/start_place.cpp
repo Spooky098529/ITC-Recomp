@@ -5,9 +5,10 @@
 // stage of the career reached so that each location has opponents. No save is
 // loaded, and saves::Write writes none with the flag on.
 //
-// --garage=1 to 72: the same to the career's garage (docs/functions/
-// type2-mode.md), with that car in it as CarDealer::Buy puts a first car
-// there (without one the garage opens the car dealer).
+// --garage: the same to the career's garage (docs/functions/type2-mode.md),
+// but with the player's save loaded; without one, on a new game with a car in
+// it, put there as CarDealer::Buy does a first one (with an empty garage the
+// mode opens the car dealer).
 
 #include "hooks/start_place.h"
 
@@ -15,6 +16,7 @@
 #include "base/log.h"
 #include "data_tables/data_tables.h"
 #include "hooks/guest_call.h"
+#include "saves/saves.h"
 #include "schema/career.h"
 #include "schema/race_setup.h"
 #include "schema/title_screen.h"
@@ -23,14 +25,17 @@ ITC_FLAG_INT32(parking_area, 0, "ITC",
                "Testing: start in one of the career's parking areas (1 Shiodome, 2 Kyobashi, "
                "3 Tatsumi, 4 Shibaura, 5 Shibuya, 6 Yoyogi) on a new game with every rival "
                "stage reached. Your save isn't loaded, and nothing is saved (0 = off)");
-ITC_FLAG_INT32(garage, 0, "ITC",
-               "Testing: start in the career's garage on a new game with this car (1 to 72). Your "
-               "save isn't loaded, and nothing is saved (0 = off)");
+ITC_FLAG_BOOL(garage, false, "ITC",
+              "Testing: start in the career's garage with your save loaded (a new game with a car "
+              "if there's none). Nothing is saved");
 
 namespace hooks {
 
 namespace {
 
+constexpr uint32_t kProgressClear = 0x82113BD8;        // Progress::Clear
+constexpr uint32_t kProgressSetDefaults = 0x82113E60;  // Progress::SetDefaults
+constexpr uint32_t kPlayTimeMark = 0x82111628;         // PlayTime::Mark
 constexpr uint32_t kSetUpEvent = 0x82114268;    // Career::SetUpEvent
 constexpr uint32_t kBootDataLoad = 0x82106618;  // the data load at boot (data-load.md)
 constexpr uint32_t kArchiveQueueLength = 0x8209D7B0;
@@ -62,7 +67,25 @@ uint32_t Call(lifted::Regs& ctx, uint32_t sp, uint32_t target, uint32_t r3 = 0, 
   return ctx.r3.u32;
 }
 
-bool GarageAsked() { return ITC_FLAG(garage) >= 1 && ITC_FLAG(garage) <= 72; }
+bool GarageAsked() { return ITC_FLAG(garage); }
+
+// The player's save into the save data, as the game's own load leaves it. False if there's none,
+// or it has no car (the game takes none of those either: LoadPage::Wait).
+bool LoadSave(uint32_t save) {
+  constexpr uint32_t kBytes = 129400;
+  const auto bytes = saves::Read("TXR_DATA_1", kBytes);
+  if (!bytes || bytes->size() != kBytes) {
+    return false;
+  }
+  const uint32_t cars = schema::CareerSave(save).garage_count_address() - save;
+  if ((*bytes)[cars] == 0 && (*bytes)[cars + 1] == 0) {
+    return false;
+  }
+  for (uint32_t i = 0; i < kBytes; i++) {
+    guest::StoreU8(save + i, (*bytes)[i]);
+  }
+  return true;
+}
 
 // The car `id` put in the empty garage of `save` and selected, in its first color.
 void AddFirstCar(lifted::Regs& ctx, uint32_t sp, uint32_t save, uint32_t id) {
@@ -110,9 +133,18 @@ uint32_t StartPlaceMode(lifted::Regs& ctx, uint32_t sp, uint32_t type) {
     return 0;
   }
   g_entered = true;
+  if (GarageAsked() && LoadSave(save)) {
+    Call(ctx, sp, kPlayTimeMark, save);
+    ITC_LOG_INFO("garage: your save loaded; nothing is saved");
+    return kGarageMode;
+  }
+  // As the title's career menu starts a new game: the save data was made before the tables of
+  // what's unlocked at the start (its stickers: with none the sticker page never ends its search).
+  Call(ctx, sp, kProgressClear, save);
+  Call(ctx, sp, kProgressSetDefaults, save);
   if (GarageAsked()) {
-    AddFirstCar(ctx, sp, save, uint32_t(ITC_FLAG(garage)) - 1);
-    ITC_LOG_INFO("garage: car {}, on a new game; nothing is saved", ITC_FLAG(garage));
+    AddFirstCar(ctx, sp, save, 0);
+    ITC_LOG_INFO("garage: no save with a car: a new game with one; nothing is saved");
     return kGarageMode;
   }
   schema::CareerSave(save).set_stages(kAllStages);

@@ -270,7 +270,6 @@ nothing is saved or deleted while the flag is on. All six were seen in frame dum
 from). Not tried: racing from one, or going back to the garage (the new game has no car).
 The code is `src/hooks/start_place.cpp`.
 
-`--garage=<car>` does the same with the career's garage: a new game with that car (1 to 72)
-in it, in its first color, on the garage's main menu. Nothing is loaded, saved or deleted
-either. Seen in a frame dump with car 1 only. Not tried: the garage's other screens, or
-driving out of it.
+`--garage` starts it in the career's garage, on its main menu, with the player's save loaded
+(the build's own `saves/`), or without one a new game with a car. Changes last until the game
+closes: nothing is saved or deleted, though the save screen says it was.
