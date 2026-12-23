@@ -268,7 +268,8 @@ class Backend final : public gpu::Backend {
                 int32_t third);
   VkPipeline MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
                                     VkFormat format, VkSampleCountFlagBits samples,
-                                    VkFormat depth = VK_FORMAT_UNDEFINED, bool multiply = false);
+                                    VkFormat depth = VK_FORMAT_UNDEFINED, bool multiply = false,
+                                    bool write_depth = false);
   // One of this frame's sets for the resolve and movie passes.
   VkDescriptorSet PassSet(VkDescriptorSetLayout layout);
   // The frame's upload commands, begun if they aren't.

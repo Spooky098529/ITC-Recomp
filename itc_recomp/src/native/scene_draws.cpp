@@ -1232,6 +1232,9 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       rt_scene_->MainView(pass.width, pass.height);
       rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
                                  pass.height);
+      if (rt_scene_->LeftOut(d)) {
+        continue;
+      }
     }
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes

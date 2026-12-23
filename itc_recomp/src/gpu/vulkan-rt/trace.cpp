@@ -13,6 +13,7 @@
 #include "gpu/vulkan-rt/backend.h"
 #include "gpu/vulkan-rt/types.h"
 #include "native/generated_rt_debug_frag.h"
+#include "native/generated_rt_garage_floor_frag.h"
 #include "native/generated_rt_lamp_shadows_frag.h"
 #include "native/gpu_memory.h"
 
@@ -77,9 +78,11 @@ struct Backend::Trace {
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSetLayout set_layout = VK_NULL_HANDLE;
   VkPipelineLayout layout = VK_NULL_HANDLE;
-  VkShaderModule debug_pixel = VK_NULL_HANDLE, shadows_pixel = VK_NULL_HANDLE;
+  VkShaderModule debug_pixel = VK_NULL_HANDLE, shadows_pixel = VK_NULL_HANDLE,
+                 floor_pixel = VK_NULL_HANDLE;
   // DrawLampShadows', by the color format, whether there's depth, the samples.
-  std::map<std::tuple<VkFormat, bool, VkSampleCountFlagBits>, VkPipeline> shadows_pipelines;
+  // (The last: the garage's floor.)
+  std::map<std::tuple<VkFormat, bool, VkSampleCountFlagBits, bool>, VkPipeline> shadows_pipelines;
   std::map<std::pair<VkFormat, VkSampleCountFlagBits>, VkPipeline> debug_pipelines;
   uint32_t scratch_alignment = 256;
   uint32_t built = 0, instances = 0;
@@ -642,6 +645,7 @@ bool Backend::MakeViewLayout() {
   };
   if (!shader(k_rt_debug_frag, sizeof(k_rt_debug_frag), t.debug_pixel) ||
       !shader(k_rt_lamp_shadows_frag, sizeof(k_rt_lamp_shadows_frag), t.shadows_pixel) ||
+      !shader(k_rt_garage_floor_frag, sizeof(k_rt_garage_floor_frag), t.floor_pixel) ||
       vk::vkCreatePipelineLayout(device_, &info, nullptr, &t.layout) != VK_SUCCESS) {
     t.layout = VK_NULL_HANDLE;
     return false;
@@ -682,11 +686,11 @@ bool Backend::DrawLampShadows(const TraceView& view, Format color, bool depth, u
   }
   const VkFormat format = vk_types::Format(color);
   const auto count = VkSampleCountFlagBits(samples);
-  auto [it, added] = t.shadows_pipelines.try_emplace({format, depth, count}, VK_NULL_HANDLE);
+  auto [it, added] = t.shadows_pipelines.try_emplace({format, depth, count, view.garage_floor}, VK_NULL_HANDLE);
   if (added) {
     it->second = MakeFullscreenPipeline(
-        t.shadows_pixel, t.layout, format, count,
-        depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED, true);
+        view.garage_floor ? t.floor_pixel : t.shadows_pixel, t.layout, format, count,
+        depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED, true, view.garage_floor);
     if (!it->second) {
       ITC_LOG_ERROR("native renderer: ray tracing: the lamps' shadows' pipeline couldn't be made");
     }

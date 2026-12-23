@@ -2400,7 +2400,7 @@ VkDescriptorSet Backend::PassSet(VkDescriptorSetLayout layout) {
 
 VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayout layout,
                                            VkFormat format, VkSampleCountFlagBits samples,
-                                           VkFormat depth, bool multiply) {
+                                           VkFormat depth, bool multiply, bool write_depth) {
   VkPipelineShaderStageCreateInfo stages[2] = {};
   for (VkPipelineShaderStageCreateInfo& stage : stages) {
     stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
@@ -2438,6 +2438,8 @@ VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayou
   }
   VkPipelineDepthStencilStateCreateInfo depth_state{
       VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO};  // no test, no writes
+  depth_state.depthTestEnable = depth_state.depthWriteEnable = write_depth ? VK_TRUE : VK_FALSE;
+  depth_state.depthCompareOp = VK_COMPARE_OP_ALWAYS;
   VkPipelineColorBlendStateCreateInfo blend{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
   blend.attachmentCount = 1;
   blend.pAttachments = &attachment;

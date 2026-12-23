@@ -46,7 +46,8 @@ class RtScene {
     // (Once a frame, so that nothing changes halfway through a picture.)
     const game_state::Mode mode = game_state::g_state.mode;
     parking_area_ = mode == game_state::Mode::kParkingArea ? uint32_t(game_state::g_state.parking_area) : 0;
-    traced_ = mode == game_state::Mode::kRace || parking_area_ != 0;
+    garage_ = mode == game_state::Mode::kGarage;
+    traced_ = mode == game_state::Mode::kRace || parking_area_ != 0 || garage_;
     view_color_ = game_state::g_state.view_color;
     view_depth_ = game_state::g_state.view_depth;
     mirror_picture_ = packet.mirror_picture;
@@ -67,7 +68,10 @@ class RtScene {
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in another view that size: the rear-view camera's block kept.
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
-  bool InParkingArea() const { return parking_area_ != 0; }
+  // Whether the 3D view is copied to a texture that's then drawn into the frame (the menus').
+  bool ViewIsCopied() const { return parking_area_ != 0 || garage_; }
+  // A draw in the main view that isn't made: the garage's car upside down.
+  bool LeftOut(const draws::Draw& draw) const;
   // Whether a surface the game draws to (its address) is this frame's ray traced 3D view's.
   bool IsMainView(uint32_t surface) const {
     return traced_ && surface && (surface == view_color_ || surface == view_depth_);
@@ -237,6 +241,17 @@ class RtScene {
   // don't have, and times how much those it has shine (1 elsewhere).
   void AddParkingAreaLamps(uint32_t id, const Mesh& mesh);
   float ParkingAreaFileLamps() const;
+  // The garage (rt_garage.cpp): its lamps and its camera's block, each frame before the rest;
+  // its floor's numbers in lights_, and the floor drawn, before the first car.
+  static constexpr uint32_t kGarageCamera = 0xFFFFFFFFu;  // a block's number
+  void BeginGarage(const draws::Packet& packet);
+  void AddGarageFloor();
+  bool DrawGarageFloor(const draws::Draw& next, gpu::Format color, bool depth, uint32_t samples,
+                       uint32_t width, uint32_t height);
+  // The world to clip space a car's part is drawn with.
+  bool GarageProjection(const draws::Draw& draw, double out[16]) const;
+  double garage_projection_[16] = {};
+  uint32_t garage_floor_ = 0;
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
   float corner_[2] = {};  // the grid's
   uint32_t signs_lit_ = 0, walls_lit_ = 0;
@@ -289,7 +304,7 @@ class RtScene {
   uint32_t parts_unknown_ = 0;  // with no place in the last frame
   // The frame's game state (game_state.h): whether its scene is ray traced, which parking area
   // it is, and the 3D view's surfaces.
-  bool traced_ = false;
+  bool traced_ = false, garage_ = false;
   uint32_t parking_area_ = 0, view_color_ = 0, view_depth_ = 0;
   uint32_t car_lights_ = 0;     // the frame's, in lights_
   int beam_picture_ = -1;       // the course's lights' mask, in textures_

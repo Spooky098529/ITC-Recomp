@@ -21,7 +21,8 @@ layout(set = 1, binding = 2, r32f) uniform writeonly image2D depth_out;
 
 // RtScene::AddMotion's, the cameras without their shifts: 0 to 3 this frame's clip space to the
 // last one's, 4 the eye, 5 to 8 the last frame's world to clip space, 9 its eye, 10 the size and
-// this frame's shift in pixels, 11 whether there was a last one (z) and the cars' first instance,
+// this frame's shift in pixels, 11 1 where what's behind
+// everything is a still picture (x), whether there was a last one (z) and the cars' first instance,
 // 12 the moves' first slot and count, and whether far is 0 in the depth and near 1, 13 to 16 the
 // clip space to the world.
 vec4 number(uint i) { return lights[first + i]; }
@@ -34,7 +35,8 @@ void main() {
   bool far_is_0 = number(12u).z > 0.0;
   imageStore(depth_out, pixel, vec4(far_is_0 ? 1.0 - depth : depth));  // (FSR's: near at 0)
   vec2 moved = vec2(0.0);
-  if (number(11u).z > 0.0) {
+  bool behind = far_is_0 ? depth <= 0.0 : depth >= 1.0;
+  if (number(11u).z > 0.0 && !(behind && number(11u).x > 0.0)) {
     vec2 here = vec2(pixel) + 0.5 - number(10u).zw;
     vec2 at = here / size * 2.0 - 1.0;  // (the game's clip space has y up)
     vec4 clip_now = vec4(at.x, -at.y, depth, 1.0);
@@ -43,7 +45,7 @@ void main() {
     // What the place itself moved, then minus now: added to the camera's move, so that what's
     // still gets none of the world's rounding.
     vec3 change = vec3(0.0);
-    if (far_is_0 ? depth <= 0.0 : depth >= 1.0) {
+    if (behind) {
       change = number(9u).xyz - eye;  // the sky goes with the camera
     } else {
       float far = length(position - eye);

@@ -584,7 +584,7 @@ state, a global anything can read (`game_state::g_state`, `src/game_state/`): th
 parking area), which area (1 to 6) and the 3D view's color and depth surfaces, set in the tick the game
 enters a mode. `RtScene::BeginPacket` reads it once a frame, and `IsMainView` compares surfaces. (The
 render thread is a frame behind the game, so a mode's last frame may be drawn with the next one's.)
-The garage and the menus aren't ray traced.
+The garage is step 19; the other menus aren't ray traced.
 
 A parking area's near distance is 1 cm. The denoiser's and the lamp shadows' camera rays are aimed by
 a point at the far distance (depth 0): by one near the eye, the rounding gave neighboring pixels the
@@ -605,6 +605,31 @@ at 1280x720 without MSAA: Shiodome, Kyobashi and Shibuya held 30 fps, Yoyogi 18,
 Shibaura 11. With FSR (quality, 2560x1440) Tatsumi alone was looked at since its motion was
 made exact: about 9 fps, 5 without. Not looked at: the other pages' cameras, and the opponents' own lights (none
 were on).
+
+## Step 19: the garage
+
+The career's garage (mode 2) is one car before a flat picture: the backdrop's two sprites are drawn
+into the 3D view first, then the car upside down (its places as they are, its camera mirrored), then
+the car. No scenery, no light files; four spots and three directional lights, without shadows on the
+floor. What's particular to it is all in `src/native/rt_garage.cpp`:
+
+- **The camera:** there are no course draws to take it from. The view and the eye are in the cars'
+  lights' block; the projection is a part's matrix without the view and the part's place, kept while
+  it's the same but for rounding, so a still camera is exactly still (FSR).
+- **The lamps:** four listed ones, by eye, lit through the same code as the street lamps (which
+  leaves the game's own spots and directional lights out).
+- **The floor** (`glsl/rt/garage_floor.frag`): level at the wheels' height, drawn over the backdrop
+  before the car, fading into it. 16 rays reflect the car, a little blurred; the lamps light it with
+  the car's soft shadows. It writes its depth, for FSR's motion. See-through parts (the windows)
+  aren't in the reflection: they aren't in the rays' scene.
+- **The car upside down** isn't drawn (`RtScene::LeftOut`).
+
+FSR upscales it as a parking area's view; the backdrop counts as still (`motion.comp`). What the paint
+reflects is the game's picture of a studio, as before.
+
+Seen in one still (`--garage=1`, 2560x1440, FSR quality): it held the 30 fps cap. Not checked: the
+garage's other screens (the tuning and car shops, the opened doors and bonnet), other cars, and a
+moving camera.
 
 ## Later steps
 

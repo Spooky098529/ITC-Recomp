@@ -245,6 +245,9 @@ struct TraceView {
   // (`shadows` false: the neon alone.)
   int32_t cars_first = 0, cars = 0;
   bool shadows = true;
+  // The garage's floor in their place (glsl/rt/garage_floor.frag; it writes the depth):
+  // `cars_first` its numbers' first slot.
+  bool garage_floor = false;
 };
 // What a frame's hits are shaded from (glsl/rt/scene.glsl): the geometries'
 // and the lights' tables, as the shaders lay them out, and the textures the

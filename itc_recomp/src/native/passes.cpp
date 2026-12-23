@@ -1386,10 +1386,10 @@ void Passes::State::Resolve(uint32_t flags, const int32_t* rect, uint32_t destin
     } else {
       stats.resolves_skipped++;
     }
-  } else if (source && source->view && scene->rt_scene() && scene->rt_scene()->InParkingArea() &&
+  } else if (source && source->view && scene->rt_scene() && scene->rt_scene()->ViewIsCopied() &&
              !from_depth && destination && !level_or_slice &&
              (upscaled = GetTarget(source_object, false, true))) {
-    // A parking area's 3D view, copied to a texture that's then drawn into the frame:
+    // A parking area's or the garage's 3D view, copied to a texture that's then drawn into the frame:
     // upscaled first. (A race's is at ResolveIntoTarget, once a frame: what it copies to
     // textures before that isn't upscaled.)
     EndRendering();

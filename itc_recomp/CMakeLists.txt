@@ -882,6 +882,7 @@ set(ITC_SOURCES
     src/native/rt_checks.cpp
     src/native/rt_scene.cpp
     src/native/rt_parking_areas.cpp
+    src/native/rt_garage.cpp
     src/native/scene_programs.cpp
     src/native/shaders.cpp
     src/native/model_pages.cpp
