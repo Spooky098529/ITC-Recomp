@@ -57,7 +57,7 @@ which eats thin letters. Others were about 10% softer too, unexplained; it isn't
 
 `--ao` (off by default): soft shadows in corners, at the foot of walls and under cars, from the
 view's depth. `--ao_strength` (percent), `--ao_radius` (how far apart things darken each other,
-in centimeters) and `--ao_debug` (it alone, white where nothing is darkened).
+in centimeters, 400 by default, up to 1000) and `--ao_debug` (it alone, white where nothing is darkened).
 
 - **When**: before the 3D view's first draw that's blended and tested against the depth
   (`Passes::State::DrawOcclusion`), once a frame. In races, parking areas and the garage every
@@ -67,7 +67,7 @@ in centimeters) and `--ao_debug` (it alone, white where nothing is darkened).
   view's size, FSR on or off:
   1. `occlusion_depth.comp`: the depth as meters from the eye (with MSAA, the first sample's).
   2. `occlusion.comp`: "visibility bitmasks" (Therrien, Levesque and Gilet, 2023), GTAO with the
-     covered part of each slice kept as 32 bits: 2 slices of 12 samples, turned by a 4x4
+     covered part of each slice kept as 32 bits: 2 slices of 12 samples (24 past a reach of 4 m), turned by a 4x4
      pattern, and each frame too with FSR, which takes the frames' mean.
   3. `occlusion_blur.comp`: the pattern's mean over the same surface.
   4. `occlusion.frag`: the color multiplied by it, every sample alike.

@@ -12,7 +12,7 @@ layout(set = 0, binding = 0) uniform sampler2D distances;
 layout(set = 0, binding = 2, r8) uniform writeonly image2D open_out;
 
 const float kPi = 3.14159265;
-const int kSlices = 2, kSteps = 6;
+const int kSlices = 2;
 const float kThickness = 0.5;  // how deep what's seen is taken to be, of the reach
 
 // Where of a 4x4 square's turns a pixel is: occlusion_blur.comp takes the square's mean.
@@ -60,7 +60,9 @@ void main() {
     imageStore(open_out, pixel, vec4(1.0));
     return;
   }
-  reach_pixels = min(reach_pixels, 0.2 * size_shift.y);
+  // (A fifth of the view's height at most, for speed and grain; past 4 m more, with more steps.)
+  reach_pixels = min(reach_pixels, 0.2 * max(reach / 4.0, 1.0) * size_shift.y);
+  int steps = reach > 4.0 ? 12 : 6;
   vec3 place = PlaceAt(pixel, here);
   vec3 to_eye = -normalize(place);
   vec3 normal = normalize(cross(StepAlong(pixel, ivec2(1, 0), here, place),
@@ -84,8 +86,8 @@ void main() {
     float middle = atan(dot(flat_normal, along), dot(flat_normal, to_eye));
     uint covered = 0u;
     for (int side = -1; side <= 1; side += 2) {
-      for (int i = 0; i < kSteps; i++) {
-        float t = (float(i) + step_turn) / float(kSteps);
+      for (int i = 0; i < steps; i++) {
+        float t = (float(i) + step_turn) / float(steps);
         ivec2 at = pixel + ivec2(round(across * float(side) * (1.0 + t * t * reach_pixels)));
         if (any(lessThan(at, ivec2(0))) || any(greaterThanEqual(at, ivec2(size_shift.xy)))) break;
         float there = texelFetch(distances, at, 0).r;

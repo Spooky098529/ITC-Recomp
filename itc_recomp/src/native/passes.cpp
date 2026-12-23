@@ -63,8 +63,8 @@ ITC_FLAG_BOOL(ao, false, "ITC",
               "With --renderer=vulkan-enhanced: ambient occlusion, soft shadows in corners and under "
               "cars");
 ITC_FLAG_INT32(ao_strength, 100, "ITC", "With --ao: how dark it is, in percent (0 to 200)");
-ITC_FLAG_INT32(ao_radius, 100, "ITC",
-               "With --ao: how far apart things darken each other, in centimeters (25 to 400)");
+ITC_FLAG_INT32(ao_radius, 400, "ITC",
+               "With --ao: how far apart things darken each other, in centimeters (25 to 1000)");
 ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where nothing is darkened");
 ITC_FLAG_BOOL(upscaler_test, false, "ITC",
               "Another --upscaler and --upscaler_quality every 3 seconds, to test changing them in play");
@@ -623,7 +623,7 @@ void Passes::State::DrawOcclusion(uint32_t list, Target* color, Target* depth) {
   run.depth = depth->image;
   run.size = {std::min(color->extent.width, depth->extent.width),
               std::min(color->extent.height, depth->extent.height)};
-  run.reach = float(std::clamp(ITC_FLAG(ao_radius), 25, 400)) / 100.0f;
+  run.reach = float(std::clamp(ITC_FLAG(ao_radius), 25, 1000)) / 100.0f;
   run.strength = float(std::clamp(ITC_FLAG(ao_strength), 0, 200)) / 100.0f;
   run.show = ITC_FLAG(ao_debug);
   backend->DrawOcclusion(run);

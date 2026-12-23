@@ -193,7 +193,7 @@ inline constexpr CheckSpec kRayLookChecks[] = {
 // The enhanced renderer's ambient occlusion (docs/vulkan-enhanced.md), with "ao" to turn it on.
 inline constexpr SliderSpec kOcclusionSliders[] = {
     {"ao_strength", "Strength", 100, 0, 200, 5, "%"},
-    {"ao_radius", "Reach", 100, 25, 400, 25, " cm"},
+    {"ao_radius", "Reach", 400, 25, 1000, 25, " cm"},
 };
 inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_bounce", "Bounced light", 100, 0, 300, 5, "%"},

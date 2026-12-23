@@ -215,10 +215,10 @@ upscaler_quality = "quality"
 # Ambient occlusion (renderer = "vulkan-enhanced" only): soft shadows in corners, at the foot of
 # walls and under cars, which the original doesn't have.
 #   ao_strength  how dark, in percent (0 to 200)
-#   ao_radius    how far apart things darken each other, in centimeters (25 to 400)
+#   ao_radius    how far apart things darken each other, in centimeters (25 to 1000)
 ao = false
 ao_strength = 100
-ao_radius = 100
+ao_radius = 400
 # Faster and less exact: one shadow ray for all the lamps where a bounce lands,
 # or on what the road reflects (there without the signs' light too).
 rt_cheap_bounce = false
