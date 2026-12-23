@@ -12,10 +12,10 @@ Uses AI assistance (Claude Code).
 - **Native renderers:** Vulkan, or Direct3D on Windows
 - **Vulkan Enhanced:** an optional renderer with the game's own graphics plus
   FSR upscaling, ambient occlusion, dynamic lighting and per-object motion blur
-- **Vulkan RT:** an optional ray tracing renderer (experimental)
-- **Vulkan VR:** races from the cockpit in a VR headset, through OpenXR
+- **Vulkan RT:** an optional ray tracing renderer
+- **VR Support:** races from the cockpit in a VR headset via OpenXR
   (SteamVR, Monado), played with a gamepad (experimental)
-- **Unlocked FPS:** races can run above 30 fps (experimental)
+- **Unlocked FPS:** races can run above 30 fps
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
 
 ## Requirements
