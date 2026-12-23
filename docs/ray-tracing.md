@@ -677,6 +677,20 @@ the start.
   window's resolution whatever the upscaler does, and in no frame dump.
 - Built only with `ITC_RAY_TRACING`.
 
+## Step 21: the shaders compiled in the background
+
+The ray traced shaders take up to seconds each to compile the first time; done while drawing, a first race
+froze for up to 23 s. Now `Compiles` (`src/gpu/vulkan-rt/compiles.cpp`) compiles them on up to 8 threads (half the
+processor's): the course's and cars', the lamps' shadows', the garage's floor and the denoiser's.
+
+- **Until one is ready** its draws aren't made (`GetPipeline` gives null), so parts of the course and cars are
+  missing, and with the denoiser's missing the light isn't smoothed. The game goes on meanwhile.
+- **"Compiling shaders: n left"** shows in the corner, or in the settings panel, once it has taken 0.3 s.
+- `cache/pipelines_rt.bin` is saved once none are left, so a quit before that compiles them again.
+- **To test a first launch:** move that file away and give the driver an empty cache of its own
+  (`MESA_SHADER_CACHE_DIR` with Mesa).
+- The game's own shaders and FSR's are still compiled as they're first used: they're quick.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).

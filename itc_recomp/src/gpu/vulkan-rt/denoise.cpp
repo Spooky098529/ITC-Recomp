@@ -28,6 +28,7 @@ struct Backend::Denoiser {
   VkDescriptorPool pool = VK_NULL_HANDLE;
   VkDescriptorSet sets[2] = {};  // by turns too
   VkPipeline steps[5] = {};
+  uint32_t ready = 0;  // of them, compiled
   VkSampler sampler = VK_NULL_HANDLE;
   uint32_t turn = 0;
   bool failed = false;
@@ -91,12 +92,24 @@ bool Backend::MakeDenoiser() {
     info.stage.module = module;
     info.stage.pName = "main";
     info.layout = d.layout;
-    const VkResult made =
-        vk::vkCreateComputePipelines(device_, pipeline_cache_, 1, &info, nullptr, &d.steps[i]);
-    vk::vkDestroyShaderModule(device_, module, nullptr);
-    if (made != VK_SUCCESS) {
-      return false;
-    }
+    compiles_.Add(
+        [this, info] {
+          VkPipeline pipeline = VK_NULL_HANDLE;
+          if (vk::vkCreateComputePipelines(device_, pipeline_cache_, 1, &info, nullptr, &pipeline) !=
+              VK_SUCCESS) {
+            pipeline = VK_NULL_HANDLE;
+          }
+          vk::vkDestroyShaderModule(device_, info.stage.module, nullptr);
+          return pipeline;
+        },
+        [&d, i](VkPipeline made) {
+          d.steps[i] = made;
+          d.ready += made != VK_NULL_HANDLE;
+          if (!made) {
+            d.failed = true;
+            ITC_LOG_ERROR("native renderer: ray tracing: the denoiser couldn't be compiled: none");
+          }
+        });
   }
   return true;
 }
@@ -165,7 +178,7 @@ bool Backend::PrepareDenoiser(Extent2D size, bool* kept) {
     }
   }
   Denoiser& d = *denoiser_;
-  if (d.failed || !size.width || !size.height) {
+  if (d.failed || d.ready < std::size(d.steps) || !size.width || !size.height) {
     return false;
   }
   *kept = d.size.width == size.width && d.size.height == size.height;

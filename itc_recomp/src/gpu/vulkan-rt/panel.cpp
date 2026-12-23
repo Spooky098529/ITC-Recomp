@@ -35,6 +35,7 @@ using base::flags::Type;
 PanelDevice g_device{};
 std::atomic<bool> g_available{false}, g_open{false}, g_just_opened{false};
 bool g_made = false, g_failed = false;
+uint32_t g_compiling = 0;  // shaders left, as shown
 
 // The mouse, from the thread SDL's events come on to the render thread.
 std::mutex g_mutex;
@@ -218,6 +219,9 @@ void Window(float scale) {
   ImGui::SetNextWindowSize({460.0f * scale, screen.y * 0.8f}, ImGuiCond_FirstUseEver);
   if (ImGui::Begin("Ray tracing", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
     ImGui::Text("%.0f fps    GPU %.1f ms a frame", g_counts.shown_fps, g_counts.shown_gpu_ms);
+    if (g_compiling) {
+      ImGui::Text("Compiling shaders: %u left", g_compiling);
+    }
     if (ImGui::Button("Save")) {
       const std::string error = Save();
       said = error.empty() ? "Saved to itc.toml." : "Not saved: " + error;
@@ -254,6 +258,18 @@ void Window(float scale) {
       Check("upscaler_debug", "Show motion (with an upscaler)", "");
     }
     ImGui::PopItemWidth();
+  }
+  ImGui::End();
+}
+
+// What's missing from the picture meanwhile, and why.
+void CompilingNote(float scale) {
+  ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale});
+  if (ImGui::Begin("Compiling", nullptr,
+                   ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                       ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav |
+                       ImGuiWindowFlags_NoFocusOnAppearing)) {
+    ImGui::Text("Compiling shaders: %u left", g_compiling);
   }
   ImGui::End();
 }
@@ -353,7 +369,15 @@ void Panel_CountFrame() {
   }
 }
 
-bool Panel_Open() { return g_open && !g_failed; }
+bool Panel_Wanted(uint32_t compiling) {
+  static Clock::time_point since;
+  const Clock::time_point now = Clock::now();
+  if (!compiling) {
+    since = now;
+  }
+  g_compiling = now - since >= std::chrono::milliseconds(300) ? compiling : 0;
+  return (g_open || g_compiling) && !g_failed;
+}
 
 void Panel_Draw(VkCommandBuffer commands, VkFormat format, VkExtent2D size) {
   static Clock::time_point last = Clock::now();
@@ -377,7 +401,11 @@ void Panel_Draw(VkCommandBuffer commands, VkFormat format, VkExtent2D size) {
   TakeEvents(io);
   ImGui_ImplVulkan_NewFrame();
   ImGui::NewFrame();
-  Window(scale);
+  if (g_open) {
+    Window(scale);
+  } else {
+    CompilingNote(scale);
+  }
   ImGui::Render();
   ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), commands);
 }

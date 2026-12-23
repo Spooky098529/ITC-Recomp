@@ -873,6 +873,7 @@ uint32_t Backend::BeginFrame() {
   }
   blocks_.BeginFrame();
   ForgetTraceFrame();
+  compiles_.Finish();
   if (!uploading_) {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);
@@ -1059,8 +1060,8 @@ bool Backend::EndFrame(Image* shown, Extent2D size) {
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
     barrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkPipelineStageFlags drawn = VK_PIPELINE_STAGE_TRANSFER_BIT;
-    if (Panel_Open()) {
-      // The settings over the picture.
+    if (Panel_Wanted(compiles_.left())) {
+      // The settings, or that shaders are compiling, over the picture.
       barrier.dstAccessMask =
           VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
       barrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -1209,6 +1210,7 @@ void Backend::MaybeSaveDiskCache() {
                       movie_pipelines_.size();
   auto now = std::chrono::steady_clock::now();
   if (!pipeline_cache_ || pipeline_cache_file_.empty() || made == pipeline_cache_saved_pipelines_ ||
+      compiles_.left() ||
       now - pipeline_cache_saved_ < std::chrono::seconds(10)) {
     return;
   }
@@ -1688,6 +1690,14 @@ Pipeline* Backend::GetPipeline(const PipelineDesc& key, bool* made) {
   }
   o.layout = layout;
   if (!layout) {
+    return nullptr;
+  }
+  if (o.rays) {
+    it->second = std::move(object);
+    compiles_.Add([this, key, layout] {
+                    return MakeGraphicsPipeline(key, Object(key.pixel).module, layout, true);
+                  },
+                  [&o](VkPipeline made) { o.pipeline = made; });
     return nullptr;
   }
   native::ScopedCost cost(native::g_frame_costs.pipeline_ns);

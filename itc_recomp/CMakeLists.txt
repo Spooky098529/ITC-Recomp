@@ -1115,7 +1115,7 @@ if(ITC_RAY_TRACING)
     list(APPEND ITC_SOURCES src/native/rt_checks.cpp src/native/rt_scene.cpp
         src/native/rt_parking_areas.cpp src/native/rt_garage.cpp
         src/car_scene_draw/car_lights.cpp
-        src/gpu/vulkan-rt/panel.cpp launcher/config_file.cpp
+        src/gpu/vulkan-rt/compiles.cpp src/gpu/vulkan-rt/panel.cpp launcher/config_file.cpp
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
         src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
         src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)

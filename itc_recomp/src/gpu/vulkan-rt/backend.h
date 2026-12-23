@@ -21,6 +21,7 @@
 #include "gpu/backend.h"
 #include "gpu/frame_time_log.h"
 #include "gpu/vulkan-rt/device_context.h"
+#include "gpu/vulkan-rt/compiles.h"
 #include "gpu/vulkan-rt/functions.h"
 
 namespace gpu::vulkan_rt {
@@ -403,6 +404,8 @@ class Backend final : public gpu::Backend {
   PipelineDesc last_pipeline_key_{};
   Pipeline* last_pipeline_ = nullptr;
   PipelineObject* bound_pipeline_ = nullptr;
+  // The ray traced ones are compiled on other threads (null from GetPipeline until ready).
+  Compiles& compiles_ = *new Compiles;  // for the program's life, as its threads
 
   // The resolve and movie passes: pipelines by target format and
   // multisampling (the resolve's source, the movie's target).

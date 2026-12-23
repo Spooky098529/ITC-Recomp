@@ -688,12 +688,19 @@ bool Backend::DrawLampShadows(const TraceView& view, Format color, bool depth, u
   const auto count = VkSampleCountFlagBits(samples);
   auto [it, added] = t.shadows_pipelines.try_emplace({format, depth, count, view.garage_floor}, VK_NULL_HANDLE);
   if (added) {
-    it->second = MakeFullscreenPipeline(
-        view.garage_floor ? t.floor_pixel : t.shadows_pixel, t.layout, format, count,
-        depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED, true, view.garage_floor);
-    if (!it->second) {
-      ITC_LOG_ERROR("native renderer: ray tracing: the lamps' shadows' pipeline couldn't be made");
-    }
+    compiles_.Add(
+        [this, pixel = view.garage_floor ? t.floor_pixel : t.shadows_pixel, layout = t.layout, format,
+         count, depth, floor = view.garage_floor] {
+          return MakeFullscreenPipeline(
+              pixel, layout, format, count,
+              depth ? vk_types::Format(Format::kD32Float) : VK_FORMAT_UNDEFINED, true, floor);
+        },
+        [&pipeline = it->second](VkPipeline made) {
+          pipeline = made;
+          if (!made) {
+            ITC_LOG_ERROR("native renderer: ray tracing: the lamps' shadows' pipeline couldn't be made");
+          }
+        });
   }
   if (!it->second) {
     return false;
