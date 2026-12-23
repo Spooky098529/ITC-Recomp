@@ -23,6 +23,8 @@
 #include "schema/models.h"
 #include "schema/second_set.h"
 #if defined(ITC_ENHANCED_RENDERING)
+#include "second_set/points.h"
+#include "vr/garage_cabin.h"
 #include "vr/vr.h"
 #endif
 
@@ -420,6 +422,15 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   const uint32_t pass = CurrentPass(scene), world = block + 16;
   const uint32_t r24 = caller_r24;
   Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the cabin's back half, the garage's, through the same record.
+  if (const uint32_t back = vr::GarageCabin(points)) {
+    const uint32_t front = schema::CarPart(points).model();
+    second_set::ModelPointFindShape(points, back, frame);
+    Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
+    second_set::ModelPointFindShape(points, front, frame);
+  }
+#endif
   InteriorDrawDialFaces(calls, frame, points + kDials, block, pass, r24, world);
   InteriorDrawMeterFaces(calls, frame, points + kMeters, block, pass, r24);
   InteriorDrawReadouts(calls, frame, points + kDials, block, pass, r24, world);

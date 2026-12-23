@@ -23,6 +23,9 @@
 #include "scene_loaders/file_loaded.h"
 #include "scene_loaders/pools.h"
 #include "second_set/blocks.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#endif
 
 ITC_FLAG_DECLARE(bool, log_stand_decals);
 
@@ -809,17 +812,22 @@ uint64_t SceneCockpitFinish(uint32_t cockpit, uint32_t stack, Calls& calls) {
   const SceneInterior interior = c.interior();
   interior.set_cockpit_texture(texture_of.texture());
 #if defined(ITC_ENHANCED_RENDERING)
-  // In VR with the garage's interior: its own textures.
-  if (uint32_t provider, texture; sl::CockpitGarageTextures(c.body(), sp, &provider, &texture)) {
-    interior.set_texture_set(provider);
-    if (texture != 0) {
-      interior.set_cockpit_texture(texture);
-    }
+  // In VR: the garage's cabin for its back half.
+  uint32_t garage_provider = 0, garage_texture = 0;
+  const bool garage = sl::CockpitGarageTextures(c.body(), sp, &garage_provider, &garage_texture);
+  if (garage && vr::GarageCabinLoading(c.body())) {
+    return 0;
   }
 #endif
   if (int32_t(SceneInteriorFinish(c.interior().address, sp, calls)) == 0) {
     return 0;
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  if (garage) {
+    vr::FinishGarageCabin(c.body(), interior.points_address(), Load(interior.part_model_0_address() + 8),
+                          garage_provider, garage_texture);
+  }
+#endif
   c.set_finished(1);
   for (uint32_t i = 0; i < 6; i++) {
     Store(c.part_model_0_address() + 4 * i,

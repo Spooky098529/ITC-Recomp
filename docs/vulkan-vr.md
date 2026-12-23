@@ -65,11 +65,17 @@ stick is without one.
   `--vr_whole_car` (off) draws the race's car, as the chase camera's, in place of the cockpit's model
   (`Car::DrawUpdate`): its wheel comes with the driver's arms, but its doors, floor and console are
   darker and plainer, and the cockpit's model has the seats, rear and roof too.
-- **The garage's interior** (`--vr_garage_interior`, off, a trial): the cockpit's interior from the
-  garage's files (219 to 224 + 226 x block + 891), its textures (891 + 226 x block) in the cockpit's
-  second XPR2 slot, which the game leaves empty (`CockpitLoadSetC`, `CockpitGarageTextures`). On the one
-  car looked at it's nearly the same model with the lights off (`_inte_off`): a whole roof lining and a
-  brighter console, but unlit dials and radio, and needles that stay at rest.
+- **The garage's cabin behind** (`--vr_garage_interior`, off, a trial; `vr/garage_cabin.cpp`): the cabin
+  (`inmg00_Shape`, one shape in both models, nearly the same mesh) is spliced: the cockpit's in front,
+  with its lit console, the garage's (file 891 + 226 x block + 219 + 2) from `--vr_garage_cut`
+  centimeters behind the car's middle (30) and for the whole roof, which is black in front in the
+  cockpit's. Each is cut by whole triangles as `PartMeshFor` (`draws/cars/cars.cpp`) makes its mesh, not
+  taken from the asset cache; both are drawn through the interior's one record
+  (`InteriorPoints::DrawRace`). The garage's textures (891 + 226 x block) go in the cockpit's second
+  XPR2 slot, which the game leaves empty. The dials, wheel, seats and roll cage stay the cockpit's: the
+  garage's dials are unlit and its needles stay at rest.
+  Open: the garage's textures are shaded for the garage, so on some cars (block 1) its roof is far too
+  bright in a race, with a step on the windshield's pillars where the cockpit's starts.
 - **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
   looking back past the camera), read by the view's axes, which has little of what a hood shows its
   driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map

@@ -29,6 +29,7 @@
 #include <bit>
 #include <cstring>
 #if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
 #include "vr/vr.h"
 #endif
 
@@ -153,11 +154,9 @@ std::optional<uint32_t> CockpitLoadSetC(uint32_t object, uint32_t setup,
                        &written);
   }
 #if defined(ITC_ENHANCED_RENDERING)
-  // In VR: the garage's textures, for its interior, into the second XPR2's slot, which the game
-  // leaves empty (Cockpit::OnFileLoaded sets its XPR and provider up; SceneCockpit::Finish uses them).
+  // In VR: the garage's cabin, for its back half.
   if (vr::GarageInterior()) {
-    LoadSlotLoad(schema::Cockpit(object).xpr_slots_address() + 24, block * 226 + 891, object,
-                 kOnCockpitPartLoaded, pcr, load);
+    vr::LoadGarageCabin(object, block, pcr, load);
   }
 #endif
   const uint32_t body = n + 19926;
@@ -213,14 +212,8 @@ std::optional<uint32_t> InteriorLoad(uint32_t object, uint32_t setup,
   uint32_t r3 = interior.setup_address();  // memcpy's answer
   const uint32_t set = interior.first_set().model_set();
   const bool cockpit = interior.cockpit() != 0;
-  bool garage = false;
-#if defined(ITC_ENHANCED_RENDERING)
-  garage = cockpit && vr::GarageInterior();
-#endif
   if (set == 1) {
-    if (garage) {
-      InteriorLoadParts(object, 891, 226, 219, load);
-    } else if (cockpit) {
+    if (cockpit) {
       InteriorLoadParts(object, 19926, 55, 49, load);
     } else {
       InteriorLoadParts(object, 11061, 197, 190, load);

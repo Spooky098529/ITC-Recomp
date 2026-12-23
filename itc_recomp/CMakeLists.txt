@@ -1134,7 +1134,7 @@ if(ITC_ENHANCED_RENDERING)
         src/gpu/vulkan-vr/backend.cpp
         src/gpu/vulkan-vr/eye_matrix.cpp
         src/gpu/vulkan-vr/functions.cpp src/gpu/vulkan-vr/panel.cpp
-        src/vr/openxr.cpp src/vr/vr.cpp
+        src/vr/garage_cabin.cpp src/vr/openxr.cpp src/vr/vr.cpp
         src/gpu/vulkan-vr/headlights.cpp
         src/gpu/vulkan-vr/lamp_beams.cpp
         src/gpu/vulkan-vr/lamp_light.cpp

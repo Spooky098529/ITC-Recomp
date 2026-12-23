@@ -76,7 +76,7 @@ bool SeesAround(const uint32_t view_projection[16]);
 bool PaintBare();  // from the cockpit in a race, with the reflections' strength 0: the pass is left out
 bool WholeCar();   // from the cockpit in a race: the car is drawn whole, not the game's cockpit model
 bool SteeringWheel();  // from the cockpit in a race: its steering wheel is drawn, which the game hides
-bool GarageInterior();  // the cockpit's interior is loaded from the garage's files
+bool GarageInterior();  // the cabin's back half is the garage's (garage_cabin.h)
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over

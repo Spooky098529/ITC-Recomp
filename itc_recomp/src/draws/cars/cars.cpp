@@ -34,6 +34,9 @@
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
 #include "scenery_lists/scenery_lists.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#endif
 
 ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "A debugging aid for our car draws (docs/archived_docs/shader-rework.md, steps 4 and 5): their "
@@ -1419,7 +1422,13 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
     return nullptr;
   }
   const scenery_lists::PartShape* const shapes[2] = {shape, shape1};
-  if (!mesh.skinned && TakeCachedMesh(mesh, shapes, in)) {
+#if defined(ITC_ENHANCED_RENDERING)
+  // VR's cabin, cut (vr/garage_cabin.h): converted here, its triangles on its side kept.
+  const bool cut = !mesh.skinned && vr::IsCut(model) && ConvertSegment(in);
+#else
+  constexpr bool cut = false;
+#endif
+  if (!mesh.skinned && !cut && TakeCachedMesh(mesh, shapes, in)) {
     mesh.failed = false;
     return &mesh;
   }
@@ -1443,6 +1452,11 @@ PartMesh* PartMeshFor(uint32_t model, uint32_t shape_index) {
         }
         max_index = std::max(max_index, t);
       }
+#if defined(ITC_ENHANCED_RENDERING)
+      if (cut) {
+        vr::CutTriangles(model, g_converted.data(), V::kStride, triangles);
+      }
+#endif
       m.first_index = uint32_t(indices.size());
       m.index_count = uint32_t(triangles.size());
       indices.insert(indices.end(), triangles.begin(), triangles.end());
