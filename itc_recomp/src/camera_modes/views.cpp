@@ -46,6 +46,10 @@ ITC_FLAG_BOOL(log_cutscene_motion, false, "ITC",
               "With --delta_time: during the race's intro (view 3) and cutscenes (view 5), log "
               "each pass's type, the camera's eye and target and the first cars' positions");
 
+ITC_FLAG_INT32(camera_shake_test, -1, "ITC",
+               "Testing: the chase camera's shake at this percent of its most, at any speed (-1: the "
+               "game's, by the speed)");
+
 namespace camera_modes {
 
 using namespace steps;
@@ -447,7 +451,11 @@ void Shake(uint32_t camera, uint32_t frame) {
   const double speed = double(Vehicle_GetSpeedKmh(c.vehicle()));
   const uint32_t viewport = c.viewport().address;
   const double over = Fsubs(speed, Lfs(0x82001FB8));
-  ShakeRandom(viewport, Fmuls(over, Lfs(0x8200222C)), frame - 160);
+  double amount = Fmuls(over, Lfs(0x8200222C));
+  if (const int32_t forced = ITC_FLAG(camera_shake_test); forced >= 0) [[unlikely]] {
+    amount = double(forced) / 100.0;
+  }
+  ShakeRandom(viewport, amount, frame - 160);
 }
 
 // --- Delta time: what the intro's and the cutscene's tick placed ---

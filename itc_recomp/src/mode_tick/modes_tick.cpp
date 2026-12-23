@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "frame_pacing/sim_step.h"
 #include "frame_pacing/time_step.h"
+#include "game_state/game_state.h"
 #include "hooks/lifted_call.h"
 #include "lifted/entries.h"
 #include "mode_tick/mode_tick.h"
@@ -63,6 +64,7 @@ uint64_t ModesTick(uint32_t sp, uint64_t r13, uint32_t holder, uint32_t layer) {
     modes.set_mode(uint32_t(r3));
     call(kSetChecks, {holder, G::mode_type()});
     call(kSetSceneTargetMode, {holder, G::mode_type()});
+    game_state::Enter(G::mode_type());
     r3 = call(kPresenceSetForMode, {G::mode_type()});
     const uint32_t mode = modes.mode().address;
     call(Slot(mode, 0), {mode});

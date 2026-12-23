@@ -18,3 +18,11 @@
 	path = itc_recomp/thirdparty/simde
 	url = https://github.com/simd-everywhere/simde.git
 	shallow = true
+[submodule "itc_recomp/thirdparty/FidelityFX-SDK"]
+	path = itc_recomp/thirdparty/FidelityFX-SDK
+	url = https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK.git
+	shallow = true
+[submodule "itc_recomp/thirdparty/imgui"]
+	path = itc_recomp/thirdparty/imgui
+	url = https://github.com/ocornut/imgui.git
+	shallow = true

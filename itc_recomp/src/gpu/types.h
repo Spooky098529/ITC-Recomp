@@ -211,6 +211,69 @@ struct BufferDesc {
   uint64_t contents = 0;
 };
 
+struct Buffer;
+#if !defined(ITC_NO_RAY_TRACING)
+// Triangles for rays to hit (a backend that TracesRays; docs/ray-tracing.md):
+// indexed triangle lists of one mesh, its positions the first three floats of
+// each vertex.
+struct TraceTriangles {
+  uint32_t vertex_stride = 0, vertices = 0;
+  bool index_32bit = true;
+  bool opaque = true;
+  uint32_t triangles = 0;
+  // Where they are (not needed to ask their size).
+  Buffer* vertex_buffer = nullptr;
+  Buffer* index_buffer = nullptr;
+  uint32_t first_index = 0, first_vertex = 0;
+};
+// A traced mesh placed in the frame: `transform` its rows (3 x 4, to the
+// world), `custom` a number of the caller's (24 bits) and the rays it's seen by.
+struct TraceMesh;
+struct TraceInstance {
+  TraceMesh* mesh = nullptr;
+  float transform[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+  uint32_t custom = 0;
+  uint8_t mask = 0xFF;
+  bool both_sides = false;  // else its back faces (counterclockwise) are missed
+};
+// The camera of a debug view of the rays' scene.
+struct TraceView {
+  float to_world[16] = {};  // clip space (y up) to the world, columns
+  float eye[4] = {};
+  int32_t mode = 1;  // 1 the whole frame, 2 its right half, 3 every other pixel
+  bool shaded = false;  // the hits' colors, else a color a geometry
+  // DrawLampShadows: the cars' first slot in the lights' table, and how many.
+  // (`shadows` false: the neon alone.)
+  int32_t cars_first = 0, cars = 0;
+  bool shadows = true;
+  // The garage's floor in their place (glsl/rt/garage_floor.frag; it writes the depth):
+  // `cars_first` its numbers' first slot.
+  bool garage_floor = false;
+};
+// What a frame's hits are shaded from (glsl/rt/scene.glsl): the geometries'
+// and the lights' tables, as the shaders lay them out, and the textures the
+// geometries name by number.
+struct View;
+struct Sampler;
+struct TraceTexture {
+  View* view = nullptr;  // a 2D array
+  Sampler* sampler = nullptr;
+  bool operator==(const TraceTexture&) const = default;
+};
+struct TraceTables {
+  const void* geometries = nullptr;
+  uint64_t geometry_bytes = 0;
+  const void* lights = nullptr;
+  uint64_t light_bytes = 0;
+  const TraceTexture* textures = nullptr;
+  uint32_t texture_count = 0;  // MaxTraceTextures at most
+};
+// What a structure over some triangles takes, in bytes.
+struct TraceSizes {
+  uint64_t structure = 0, scratch = 0;
+};
+#endif
+
 // An upload's region: from a staging buffer into an image (rows of
 // `row_texels`, `rows` of them a layer; texels, or 4x4 blocks' texels for a
 // compressed format) or into a buffer.
@@ -248,6 +311,11 @@ struct ShaderDesc {
   std::vector<std::pair<std::string, std::string>> defines;
   std::vector<ImageType> textures;
   uint32_t samplers = 0;
+#if !defined(ITC_NO_RAY_TRACING)
+  // A pixel shader that traces rays (a backend that TracesRays): it takes the
+  // rays' scene at set 0 and Backend::SetRayConstants' values.
+  bool traces_rays = false;
+#endif
   // Its HLSL numbers the samplers from s0 (else after the textures): the
   // merged course shader's, with more than 16 of both.
   bool samplers_at_zero = false;

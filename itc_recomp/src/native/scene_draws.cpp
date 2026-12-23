@@ -22,6 +22,10 @@
 #include "native/frame_costs.h"
 #include "native/gpu_memory.h"
 #include "native/layer_arrays.h"
+#if !defined(ITC_NO_RAY_TRACING)
+#include "native/rt_checks.h"
+#include "native/rt_scene.h"
+#endif
 #include "render/state.h"
 #include "native/scene_programs.h"
 #include "native/texture_layers.h"
@@ -108,6 +112,12 @@ render::SamplerState SamplerFrom(const draws::Texture& t, bool world) {
   return m;
 }
 }  // namespace
+
+#if !defined(ITC_NO_RAY_TRACING)
+SceneDraws::SceneDraws(gpu::Backend& backend)
+    : backend_(backend), rt_checks_(RtChecks::Make(backend)), rt_scene_(RtScene::Make(backend)) {}
+SceneDraws::~SceneDraws() = default;
+#endif
 
 void SceneDraws::SetTextureSources(TextureCache* textures, LayerArrays* layer_arrays,
                                    std::function<void()> end_pass,
@@ -430,6 +440,11 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   }
   frame_++;
   LogFrameMeshes();
+#if !defined(ITC_NO_RAY_TRACING)
+  if (rt_checks_) {
+    rt_checks_->EndFrame();
+  }
+#endif
   for (size_t i = 0; i < staging_.size();) {
     if (staging_[i].frame + kStagingFrames < frame_) {
       backend_.DestroyBuffer(staging_[i].buffer);
@@ -444,8 +459,24 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   if (!packet) {
     return;
   }
+#if !defined(ITC_NO_RAY_TRACING)
+  if (rt_scene_) {
+    rt_scene_->BeginPacket(*packet);
+  }
+#endif
   for (const draws::BlockUpdate& u : packet->updates) {
     const uint8_t* bytes = packet->bytes.data() + u.bytes_at;
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_checks_) [[unlikely]] {
+      rt_checks_->Block(u.block, bytes, u.size);
+    }
+    if (rt_scene_) {
+      if (const uint8_t* patched = rt_scene_->WithoutProjections(bytes, u.size)) {
+        bytes = patched;
+      }
+      rt_scene_->Block(u.block, bytes, u.size);
+    }
+#endif
     auto it = blocks_.find(u.block);
     if (it == blocks_.end()) {
       gpu::Block* block = backend_.CreateBlock(u.size, bytes, u.changes);
@@ -495,6 +526,16 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     return buffer;
   };
   for (const draws::MeshData& m : packet->meshes) {
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_scene_) {
+      rt_scene_->MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
+                                            : packet->bytes.data() + m.vertices_at,
+                          m.vertex_split ? m.vertex_split : m.vertex_bytes, m.vertex_stride,
+                          m.is_held ? m.held.indices.data() : packet->bytes.data() + m.indices_at,
+                          m.is_held ? uint32_t(m.held.indices.size()) : m.index_bytes,
+                          !m.is_held || m.held.index_32bit);
+    }
+#endif
     Mesh mesh;
     mesh.stride = m.vertex_stride;
     mesh.vertex_split = m.vertex_split;
@@ -618,6 +659,12 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
   std::vector<std::vector<uint8_t>> narrowed;  // moving keeps each one's bytes in place
   std::unordered_map<gpu::Buffer*, std::vector<Update>> updates;
   for (const draws::MeshUpdate& u : packet->mesh_updates) {
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_scene_ && u.indices) {
+      rt_scene_->MeshChanged(u.mesh);
+      rt_scene_->IndicesChanged(u.mesh, u.offset, packet->bytes.data() + u.bytes_at, u.size);
+    }
+#endif
     Update up{u.offset, u.size, packet->bytes.data() + u.bytes_at};
     auto it = meshes_.find(u.mesh);
     if (u.indices && it != meshes_.end() && !it->second.index_32bit) {
@@ -733,7 +780,42 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
       }
     }
     meshes_.erase(it);
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_checks_) {
+      rt_checks_->DropMesh(mesh);
+    }
+    if (rt_scene_) {
+      rt_scene_->MeshDropped(mesh);
+    }
+#endif
   }
+#if !defined(ITC_NO_RAY_TRACING)
+  if (rt_scene_) {
+    rt_scene_->Build(*packet, [this](uint32_t id) {
+      RtScene::MeshBuffers b;
+      if (auto it = meshes_.find(id); it != meshes_.end() && it->second.stride) {
+        const Mesh& m = it->second;
+        b = {m.vertices, m.indices, m.stride,
+             uint32_t((m.vertex_split ? m.vertex_split : backend_.MemorySize(m.vertices)) /
+                      m.stride),
+             m.vertex_split, m.index_32bit};
+      }
+      return b;
+    },
+    [this](const draws::Texture& texture, uint32_t stage) {
+      gpu::TraceTexture to;
+      if (!textures_ || !layer_arrays_) {
+        return to;
+      }
+      // As MakeTextureSet has a course's or car's own.
+      to.view = ResolveView(texture, stage, stage, gpu::ImageType::k2DArray);
+      if (to.view) {
+        to.sampler = ResolveSampler(texture, stage, true);
+      }
+      return to;
+    });
+  }
+#endif
 }
 
 const SceneDraws::Program* SceneDraws::GetProgram(const draws::Draw& draw) {
@@ -1164,11 +1246,34 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
       }
       continue;
     }
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_scene_ && pass.main_view) {
+      rt_scene_->MainView(pass.width, pass.height);
+      rt_scene_->DrawLampShadows(d, pass.color_format, pass.depth, pass.samples, pass.width,
+                                 pass.height);
+      if (rt_scene_->LeftOut(d)) {
+        continue;
+      }
+    }
+#endif
     gpu::PipelineDesc desc{};
     std::memset(&desc, 0, sizeof(desc));  // compared and hashed as bytes
     const bool depth_only = DepthOnly(d);
     desc.vertex = program->vertex;
     desc.pixel = depth_only ? nullptr : program->pixel;  // a pipeline of its own
+#if !defined(ITC_NO_RAY_TRACING)
+    // Its reflection and the lamps traced, with a backend that traces rays.
+    gpu::Shader* ray_pixel =
+        rt_scene_ && pass.main_view && !depth_only
+            ? rt_scene_->RayShader(d, program->textures, program->samplers)
+            : nullptr;
+    if (rt_scene_ && pass.main_view && !depth_only) {
+      rt_scene_->RayCourse(d, program->textures, program->samplers, desc.vertex, ray_pixel);
+    }
+    if (ray_pixel) {
+      desc.pixel = ray_pixel;
+    }
+#endif
     desc.topology = d.topology;
     // The draw's state, as the game thread gives it (depth only in passes
     // with a depth target).
@@ -1248,6 +1353,11 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kState);
     backend_.BindPipeline(pipeline);
+#if !defined(ITC_NO_RAY_TRACING)
+    if (ray_pixel) {
+      rt_scene_->SetRayConstants(d);
+    }
+#endif
     backend_.BindBlocks(pipeline, nullptr, sets_[n], blocks);
     timer.Step(FrameCosts::kConstants);
     // Two regions (the course's meshes): bindings 0 and 1 from the same
@@ -1267,6 +1377,23 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     timer.Step(FrameCosts::kDraw);
     timer.End(*mesh);
+#if !defined(ITC_NO_RAY_TRACING)
+    if (rt_scene_) {
+      if (pass.main_view) {
+        rt_scene_->CourseDrawn(d);
+      } else {
+        rt_scene_->OtherCourseDrawn(d, pass.width, pass.height);
+      }
+    }
+    if (rt_checks_ && indexed) [[unlikely]] {
+      rt_checks_->Draw({&d, d.mesh, meshes_.contains(d.mesh), mesh->stride,
+                        mesh->vertex_split ? mesh->vertex_split / mesh->stride
+                                           : uint32_t(backend_.MemorySize(mesh->vertices) /
+                                                      std::max(mesh->stride, 1u)),
+                        index_mesh->index_32bit, pass.color_format, pass.width, pass.height,
+                        pass.samples, pass.main_view, depth_only});
+    }
+#endif
     drawn++;
     textures_bound += depth_only ? 0 : uint32_t(program->textures.size());
   }

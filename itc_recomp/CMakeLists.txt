@@ -33,6 +33,16 @@ option(ITC_WIN_X86 "Windows: 32-bit build (i686, SSE3)" OFF)
 if(ITC_WIN_X86)
     add_compile_definitions(ITC_WIN_X86=1)
 endif()
+# The ray tracing renderer and FSR (docs/ray-tracing.md): never in the builds for
+# old PCs (compat and 32-bit). Off, ITC_NO_RAY_TRACING leaves their parts out of the
+# shared code.
+option(ITC_RAY_TRACING "Build the ray tracing renderer and FSR" ON)
+if(ITC_COMPAT_CPU OR ITC_WIN_X86)
+    set(ITC_RAY_TRACING OFF)
+endif()
+if(NOT ITC_RAY_TRACING)
+    add_compile_definitions(ITC_NO_RAY_TRACING=1)
+endif()
 # ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
 # builds, compiled out of release ones unless this is on (for drive checks).
 option(ITC_NATIVE_RUNNING_LOG "Log each native function's first run in release builds" OFF)
@@ -73,6 +83,7 @@ set(ITC_SOURCES
     src/audio/xma_voice.cpp
     src/hooks/vehicle.cpp
     src/hooks/title_screen.cpp
+    src/hooks/start_place.cpp
     src/hooks/create_file.cpp
     src/hooks/lights.cpp
     src/hooks/cockpit_dials.cpp
@@ -736,6 +747,7 @@ set(ITC_SOURCES
     src/hooks/minimap.cpp
     src/mode_tick/mode_tick.cpp
     src/mode_tick/modes_tick.cpp
+    src/game_state/game_state.cpp
     src/minimap/minimap.cpp
     src/minimap/draw.cpp
     src/hooks/scenery_lists.cpp
@@ -1097,6 +1109,58 @@ endfunction()
 if(NOT ITC_WIN_X86)
     list(APPEND ITC_SOURCES src/gpu/vulkan/backend.cpp src/gpu/vulkan/functions.cpp)
 endif()
+if(ITC_RAY_TRACING)
+    # The Vulkan backend's copy with ray tracing, and what it asks of the shared
+    # code (docs/ray-tracing.md).
+    list(APPEND ITC_SOURCES src/native/rt_checks.cpp src/native/rt_scene.cpp
+        src/native/rt_parking_areas.cpp src/native/rt_garage.cpp
+        src/car_scene_draw/car_lights.cpp
+        src/gpu/vulkan-rt/compiles.cpp src/gpu/vulkan-rt/panel.cpp launcher/config_file.cpp
+        src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
+        src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
+        src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)
+    # FSR 3.1's upscaler, for the ray tracing renderer (docs/ray-tracing.md):
+    # the few files of AMD's SDK it is, unchanged. The SDK's own build is for
+    # Windows alone; compat.h and glue.cpp supply what it would.
+    set(ITC_FFX "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/FidelityFX-SDK/sdk")
+    add_library(itc_fsr STATIC
+        ${ITC_FFX}/src/components/fsr3upscaler/ffx_fsr3upscaler.cpp
+        ${ITC_FFX}/src/backends/vk/ffx_vk.cpp
+        ${ITC_FFX}/src/shared/ffx_assert.cpp
+        ${ITC_FFX}/src/shared/ffx_breadcrumbs_list.cpp
+        ${ITC_FFX}/src/shared/ffx_message.cpp
+        ${ITC_FFX}/src/shared/ffx_object_management.cpp)
+    target_include_directories(itc_fsr PRIVATE src ${ITC_FFX}/include/FidelityFX/host
+        ${ITC_FFX}/src/shared ${ITC_FFX}/src/components ${ITC_FFX}/src/backends/shared)
+    target_include_directories(itc_fsr SYSTEM PUBLIC ${ITC_FFX}/include)
+    target_compile_definitions(itc_fsr PRIVATE FFX_FSR3UPSCALER)
+    # (Not C++26, which drops the <codecvt> it uses.)
+    set_target_properties(itc_fsr PROPERTIES CXX_STANDARD 20)
+    if(MSVC)
+        target_compile_options(itc_fsr PRIVATE /w
+            "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/vulkan-rt/fsr/compat.h")
+    else()
+        target_compile_options(itc_fsr PRIVATE -w
+            "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/src/gpu/vulkan-rt/fsr/compat.h")
+        if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+            target_compile_options(itc_fsr PRIVATE -mcmodel=large)
+        endif()
+    endif()
+    target_link_libraries(itc_fsr PRIVATE itc_vulkan_headers)
+    # Dear ImGui, the settings panel's (src/gpu/vulkan-rt/panel.cpp).
+    set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
+    add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
+        ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp
+        ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
+    target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
+    target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES
+        IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
+    set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
+    if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        target_compile_options(itc_imgui PRIVATE -mcmodel=large)
+    endif()
+    target_link_libraries(itc_imgui PRIVATE itc_vulkan_headers)
+endif()
 if(WIN32 AND NOT ITC_WIN_X86)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the
     # 32-bit build, which is for Windows XP.
@@ -1108,6 +1172,13 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
+if(ITC_RAY_TRACING)
+    target_link_libraries(itc PRIVATE itc_fsr itc_imgui)
+    set_source_files_properties(src/gpu/vulkan-rt/panel.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings
+    set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES
+        INCLUDE_DIRECTORIES "${ITC_FFX}/src/components")
+endif()
 if(WIN32)
     if(ITC_WIN_X86)
         # Windows XP: Direct3D 9 alone (no D3D11 backend, no DXGI).

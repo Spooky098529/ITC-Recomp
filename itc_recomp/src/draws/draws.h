@@ -237,6 +237,23 @@ struct Place {
   uint32_t chunk;     // Chunk's number (1-based)
 };
 
+#if !defined(ITC_NO_RAY_TRACING)
+// A lamp of a car's own (car_scene_draw/car_lights.cpp), in the world: only for
+// a renderer that asks for them (WantCarLights).
+struct CarLight {
+  enum Kind : uint8_t { kHead, kTail, kBrake };
+  Kind kind;
+  float share;         // of its car's light of this kind (1 over how many lamps)
+  float position[3];
+  float direction[3];  // the way it shines
+  float up[3];
+  float color[3];
+  float falloff[3], cone[3];  // the game's, a headlight's (PntLightAtten, SpotLightCone)
+  float fov;           // its beam's picture's (the course's lights' mask), radians
+  float car[3];        // its car's place
+};
+#endif
+
 struct Packet {
   // Numbered as opened (game thread): a marker carries its packet's number,
   // so the render thread can tell a list drawn from another frame's packet.
@@ -252,6 +269,10 @@ struct Packet {
   // Each chunk's lists (chunk n at n - 1), and the places they were given.
   std::vector<std::vector<uint32_t>> chunks;
   std::vector<Place> places;
+#if !defined(ITC_NO_RAY_TRACING)
+  std::vector<CarLight> car_lights;
+  uint32_t mirror_picture = 0;  // the rear-view camera's (a game texture), with car_lights
+#endif
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once
   // the packets have warmed up).
@@ -265,6 +286,9 @@ struct Packet {
     }
     chunks.clear();
     places.clear();
+#if !defined(ITC_NO_RAY_TRACING)
+    car_lights.clear();
+#endif
     bytes.clear();
     updates.clear();
     meshes.clear();
@@ -336,6 +360,18 @@ void CloseChunk();
 // dropped.
 void AddPlace(const Place& place);
 void ClearPlaces();
+#if !defined(ITC_NO_RAY_TRACING)
+// Whether the game's glow around lights is drawn at all (off with rays: vulkan-rt's
+// --rt_bloom); --light_bloom is the player's own switch.
+void SetWantBloom(bool want);
+bool WantBloom();
+// The cars' lights (car_scene_draw/car_lights.cpp), for a renderer that asked:
+// BeginCarLights drops the frame's so far.
+void SetWantCarLights(bool want);  // any thread
+bool WantCarLights();
+void BeginCarLights(uint32_t mirror_picture);
+void AddCarLight(const CarLight& light);
+#endif
 // With the frame's command list (main thread).
 void HandOver();
 

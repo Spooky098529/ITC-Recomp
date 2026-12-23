@@ -23,6 +23,7 @@
 #endif
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <deque>
 #include <memory>
@@ -381,6 +382,24 @@ void HandOver() {
   g_handed.push_back(std::move(g_open));
   (void)p;
 }
+
+#if !defined(ITC_NO_RAY_TRACING)
+namespace {
+std::atomic<bool> g_want_car_lights{false};
+std::atomic<bool> g_want_bloom{true};
+}
+void SetWantBloom(bool want) { g_want_bloom.store(want, std::memory_order_relaxed); }
+bool WantBloom() { return g_want_bloom.load(std::memory_order_relaxed); }
+
+void SetWantCarLights(bool want) { g_want_car_lights = want; }
+bool WantCarLights() { return g_want_car_lights; }
+void BeginCarLights(uint32_t mirror_picture) {
+  Packet& p = Open();
+  p.mirror_picture = mirror_picture;
+  p.car_lights.clear();
+}
+void AddCarLight(const CarLight& light) { Open().car_lights.push_back(light); }
+#endif
 
 uint32_t PacketSerial() { return Open().serial; }
 

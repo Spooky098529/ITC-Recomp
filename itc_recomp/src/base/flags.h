@@ -27,6 +27,9 @@ enum class Type { kBool, kInt32, kString };
 // Adds a flag to the registry (at static initialization); returns true.
 bool Register(const char* name, Type type, void* value, const char* description);
 
+// A flag's value by its name, null if there's none of that type.
+void* Find(std::string_view name, Type type);
+
 // Reads the command line: sets the flags it names and returns what wasn't a
 // flag. Unknown flags and bad values are kept for WarnAboutProblems.
 std::vector<std::string> ParseCommandLine(int argc, char** argv);

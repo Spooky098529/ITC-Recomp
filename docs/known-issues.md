@@ -265,6 +265,35 @@ aren't ports have none, mostly in the HLSL compiler, which no longer runs.
   visits to the garage haven't been measured.
 - Other renderer limits: [renderer.md](renderer.md), [textures.md](textures.md).
 
+## Ray tracing (`--renderer=vulkan-rt`)
+
+How it works: [ray-tracing.md](ray-tracing.md). Speed: [rt-speedup.md](rt-speedup.md). Shader
+paths are under `itc_recomp/src/native/glsl/rt/`. The four shader bugs were found by reading, not seen in
+play; fixing them doesn't change the picture at the default settings.
+
+- **On the first launch after a new version parts of the picture are missing for some seconds**: the ray
+  traced shaders are compiled in the background when first needed, and what they draw isn't drawn until
+  then ("Compiling shaders: n left"; [ray-tracing.md](ray-tracing.md), step 21). In a race from cold: 5 s for the
+  first ones, and another 10 s or so for later ones. Then they're in `cache/pipelines_rt.bin`.
+- **"Sky and city light" at 0% (`--rt_ambient=0`) also halves the bounced light** on the road and walls,
+  with the denoiser on. `ambient_here` (`scene.glsl`) scales the light by a ratio that's then 0 and held to
+  0.5 at least. Fix: leave the light as it is when `lights[4].x` is 0.
+- **"Sky and bounced light, road" at 0 rays (`--rt_around_rays=0`) leaves tunnel ceilings nearly black.**
+  Their soft light only replaces the bounced light when bounces or their strength are 0
+  (`lamps_on`, `scene.glsl`). Fix: also when `lights[6].x` is 0.
+- **"Bounced light resolution" at 25% can leave dark specks at the picture's right edge** as the camera turns.
+  A new pixel with no traced one near it is kept as black (`denoise.comp`, where `n` is 0). Fix: keep
+  it as having no history (and guard the division by `kept` after it).
+- **A rare black pixel may flicker in the lamps' glints on the road**, at any setting: `pow` of a number that
+  rounds to just below 0 (`road_lobe` in `scene.glsl`, and `road_reflection`'s in `course_lit.frag`).
+  Fix: clamp it to 0 to 1.
+- **At 25% and 50% resolution, bounced light and road reflections lag** behind blinking neon and passing
+  headlights: the denoiser finds changes by pixels traced in two frames running, and there are hardly any.
+- **Never run with Vulkan's validation layer** (`--native_renderer_validation`), which reports misuse that one
+  driver forgives and another crashes on. One short run is owed.
+- **Not tried on a Windows PC yet**: the normal Windows build with it compiles and ran under Wine. Its launcher
+  has no ray tracing tab.
+
 ## Tools
 
 - `itc_recomp/tools/tick_replay.sh` doesn't work currently

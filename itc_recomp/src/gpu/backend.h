@@ -81,6 +81,108 @@ class Backend {
   // Windows 10 and later); empty where the driver can't say.
   virtual std::string DescribeMemoryBudget() { return {}; }
 
+#if !defined(ITC_NO_RAY_TRACING)
+  // Ray tracing (docs/ray-tracing.md): whether this backend traces rays, and
+  // the memory a bottom level structure of `count` geometries would take
+  // (asked of the driver; nothing is made). Nothing on the others.
+  virtual bool TracesRays() const { return false; }
+  virtual TraceSizes SizeTriangles(const TraceTriangles* geometries, uint32_t count) const {
+    (void)geometries;
+    (void)count;
+    return {};
+  }
+
+  // A mesh for rays: its structure is built in a later SetTraceInstances (its
+  // buffers uploaded by then), from buffers that stay until it's built.
+  virtual TraceMesh* CreateTraceMesh(const TraceTriangles* geometries, uint32_t count) {
+    (void)geometries;
+    (void)count;
+    return nullptr;
+  }
+  // After the frames in flight are done with it.
+  virtual void DestroyTraceMesh(TraceMesh* mesh) { (void)mesh; }
+  virtual bool TraceMeshReady(const TraceMesh* mesh) const {
+    (void)mesh;
+    return false;
+  }
+  // A buffer's address for the shaders (TraceTables), 0 with no rays.
+  virtual uint64_t BufferAddress(Buffer* buffer) const {
+    (void)buffer;
+    return 0;
+  }
+  virtual uint32_t MaxTraceTextures() const { return 0; }
+  // Before SetTraceInstances: what the frame's hits are shaded from.
+  virtual void SetTraceTables(const TraceTables& tables) { (void)tables; }
+  // Once a frame, before its first pass: what the frame's rays see (meshes
+  // not built yet are left out).
+  virtual void SetTraceInstances(const TraceInstance* instances, uint32_t count) {
+    (void)instances;
+    (void)count;
+  }
+  // The rays' scene seen from a camera, over `area` of `target` (a color
+  // target). False if there's none this frame.
+  virtual bool DrawTraceView(Image* target, const Rect& area, const TraceView& view) {
+    (void)target;
+    (void)area;
+    (void)view;
+    return false;
+  }
+  // The cars' shadows from the street lamps (glsl/rt/lamp_shadows.frag) over the
+  // open pass, whose color target has these; its state is to be set again
+  // after. False if they weren't drawn.
+  virtual bool DrawLampShadows(const TraceView& view, Format color, bool depth, uint32_t samples,
+                               const Rect& area) {
+    (void)view;
+    (void)color;
+    (void)depth;
+    (void)samples;
+    (void)area;
+    return false;
+  }
+  // The denoiser of the light from around (glsl/rt/denoise.comp), for a main view that size.
+  // Before SetTraceTables: false for none; `kept`, whether the last Denoise's light is still there.
+  virtual bool PrepareDenoiser(Extent2D size, bool* kept) {
+    (void)size, (void)kept;
+    return false;
+  }
+  virtual uint32_t DenoisedTexture() const { return 0; }  // its result's number in the textures
+  // After SetTraceInstances, outside a pass, with RaysReady.
+  struct DenoiseRun {
+    int32_t light = 16;       // how many pixels of each 4 x 4 trace the light from around
+    int32_t reflections = 0;  // and the road's reflections, 0 for none
+    bool shadows = false;     // how open each place is too, for --rt_ambient_shadows
+  };
+  virtual void Denoise(const DenoiseRun& run) { (void)run; }
+  // The 3D view drawn smaller, made the frame's size (docs/ray-tracing.md, step 17). Outside a
+  // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
+  // backend's own), null if it can't be.
+  virtual bool CanUpscale() const { return false; }
+  struct UpscaleRun {
+    Image* color = nullptr;  // the view's, one sample, and its depth
+    Image* depth = nullptr;
+    Extent2D color_size{}, output{};
+    float jitter[2] = {};  // how far the view's draws were moved, in its pixels, y down
+    uint32_t numbers = 0;  // motion.comp's in the frame's `lights`
+    bool reset = false;    // nothing to do with the last frame's
+    bool show_motion = false;
+    float camera_near = 0.1f, camera_far = 10000.0f, camera_fov = 1.0f;  // fov: up and down, radians
+    float frame_ms = 16.7f;
+  };
+  virtual Image* Upscale(const UpscaleRun& run) {
+    (void)run;
+    return nullptr;
+  }
+  // Whether this frame's scene can be traced (SetTraceInstances made it).
+  virtual bool RaysReady() const { return false; }
+  // After BindPipeline of one whose pixel shader traces_rays: its push
+  // constants (16 bytes at most).
+  virtual void SetRayConstants(const void* data, uint32_t bytes) {
+    (void)data;
+    (void)bytes;
+  }
+  virtual std::string DescribeTrace() const { return {}; }
+#endif
+
   // A sampler, kept for the backend's life (null if it can't be made).
   virtual Sampler* CreateSampler(const SamplerDesc& desc) = 0;
 

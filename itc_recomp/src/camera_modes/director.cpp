@@ -23,6 +23,13 @@
 #include "schema/race_event.h"
 #include "schema/race_states.h"
 
+ITC_FLAG_INT32(attract_view, -1, "ITC",
+               "Testing: the attract race's view, as its camera button picks it: 0 the chase "
+               "camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (-1: the "
+               "game's, 4)");
+ITC_FLAG_INT32(attract_look_back, 0, "ITC",
+               "Testing, with --attract_view=0: hold the look-back button from this many logic "
+               "steps into the race (0: never)");
 ITC_FLAG_BOOL(log_camera_stick, false, "ITC",
               "With --delta_time, log the camera stick read fresh for view 1's look angle "
               "against the tick's input record (camera_modes/director.cpp)");
@@ -823,6 +830,11 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
       first.set_view_mode(*next);
     }
   }
+  if (const int32_t view = ITC_FLAG(attract_view);
+      (view == 4 || (view >= 0 && view <= 2)) && first.view_mode() <= 4 &&
+      first.view_mode() != 3) {
+    first.set_view_mode(uint32_t(view));
+  }
   if (tv_flag() && int32_t(first.view_mode()) != 4) {
     // The camera's track position's +4 (its tracker's +228).
     calls.track(d.tv_camera_address(), d.camera() + 260);
@@ -832,6 +844,10 @@ void DirectorUpdate(uint32_t director, uint32_t frame,
     calls.set_mode(mode);
   }
   g_look_back = (buttons & 0x80) && d.view() == 0;
+  if (const int32_t from = ITC_FLAG(attract_look_back); from > 0) [[unlikely]] {
+    static int32_t steps = 0;
+    g_look_back = ++steps >= from && d.view() == 0;
+  }
   if (g_look_back) {
     d.set_view0_state(1);
   }

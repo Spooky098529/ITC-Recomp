@@ -22,6 +22,7 @@ optional Xbox gamma table and fitted into the window with black bars.
 |---|---|
 | `itc_recomp/src/gpu/backend.h` | `gpu::Backend`, the API the renderer calls; `gpu/types.h` its types |
 | `itc_recomp/src/gpu/vulkan/` | The Vulkan backend (`backend.*`), its functions loaded at run time through SDL (`functions.*`, our own Vulkan-Headers, no Vulkan library at build time) |
+| `itc_recomp/src/gpu/vulkan-rt/` | A copy of the Vulkan backend for ray tracing (`--renderer=vulkan-rt`), being built: see [ray-tracing.md](ray-tracing.md). A fix to the Vulkan backend has to be made here too |
 | `itc_recomp/src/gpu/d3d11/` | The D3D11 backend (`backend.*`) and its submit thread (`submit_thread.*`): see [d3d11-backend.md](d3d11-backend.md) |
 | `itc_recomp/src/gpu/block_arena.*` | Uniform blocks as slots of one host-visible arena (Vulkan) |
 | `itc_recomp/src/gpu/frame_time_log.*` | `--log_gpu_frame_time`, `--log_frame_costs` |
@@ -397,7 +398,7 @@ the code's defaults:
 
 | Flag | Default | What |
 |---|---|---|
-| `--renderer` | `vulkan` | `vulkan` or `d3d11` (Windows) |
+| `--renderer` | `vulkan` | `vulkan`, `vulkan-rt` (being built, [ray-tracing.md](ray-tracing.md)), `d3d11` or `d3d9` (Windows) |
 | `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
 | `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |
@@ -486,6 +487,25 @@ ships `off`):
 - `--log_thread_cpu`: each busy thread's CPU use every 2 s.
 - `--log_bind_repeats` (Vulkan): draws that repeat the previous draw's
   bindings, and the driver's time in each kind of call.
+- `--rt_lamps=false`, `--rt_lamp_brightness=<percent>` (`vulkan-rt`): the street lamps'
+  light on the cars off, or brighter or dimmer; `--rt_lamp_shadows=false`: the game's
+  ground shadows in place of the lamps'; `--rt_neon=false`, `--rt_neon_brightness=<percent>`:
+  the neons as the game projects them, or brighter or dimmer; `--rt_car_lights=false`,
+  `--rt_headlight_brightness=<percent>`, `--rt_brake_light_brightness=<percent>`: the game's
+  headlights in place of every car's own lights, or those brighter or dimmer ([ray-tracing.md](ray-tracing.md)).
+- `--rt_course_lamps=false`, `--rt_baked_light=<percent>` (`vulkan-rt`): the course with its
+  baked light instead of the traced street lamps', or with some of it kept (0);
+  `--rt_bloom=true`: the game's bloom back; `--rt_signs=false`,
+  `--rt_sign_brightness=<percent>`: the signs' light off, or brighter or dimmer;
+  `--rt_ambient=<percent>`: the light from the sky and the city;
+  `--rt_tunnel_brightness=<percent>`: the tunnels' lamps;
+  `--rt_road_reflections=<percent>`: the road's reflections.
+- `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
+  reflections off, or how far their rays go.
+- `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each
+  pixel's camera ray hits, over the frame, a color a part or shaded ([ray-tracing.md](ray-tracing.md)).
+- `--log_rt_scene` (`vulkan-rt`): every 5 s, what rays would see and what the
+  cars reflect ([ray-tracing.md](ray-tracing.md)).
 - `--log_samplers`: each distinct sampler our draws use, once.
 - `--log_uploads`: what the game thread sends the GPU through `draws::`.
 

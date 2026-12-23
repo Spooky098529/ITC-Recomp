@@ -243,6 +243,8 @@ Defined in `.gitmodules` and built by `cmake/thirdparty.cmake` and
 | `simde` | SIMD intrinsics on every target (SSE on ARM, SSE2 fallbacks). |
 | `FFmpeg` | Built with only what we need: the `xma2` decoder for sounds, and the movies' decoding. |
 | `xxHash` | `base::Hash64`. |
+| `imgui` | Dear ImGui v1.93.1 (MIT), for the ray tracing settings over the game ([ray-tracing.md](ray-tracing.md), step 20): its core and its Vulkan backend, built as `itc_imgui` in `CMakeLists.txt`. |
+| `FidelityFX-SDK` | AMD's, v1.1.4 (MIT), for FSR 3.1's upscaler alone: six of its files, unchanged, built as `itc_fsr` in `CMakeLists.txt` ([ray-tracing.md](ray-tracing.md), step 17). Its shaders are compiled ahead by `tools/compile_fsr.py` into `src/native/generated_rt_fsr.h`. |
 
 `thirdparty/stb/stb_dxt.h` (v1.13, public domain or MIT) is a plain file, not a
 submodule: it compresses the cars' vinyl sheets (`src/car_models/sheet_compress.cpp`).

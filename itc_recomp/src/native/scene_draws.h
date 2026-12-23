@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -24,11 +25,21 @@
 namespace native {
 
 class LayerArrays;
+#if !defined(ITC_NO_RAY_TRACING)
+class RtChecks;
+class RtScene;
+#endif
 class TextureCache;
 
 class SceneDraws {
  public:
+#if !defined(ITC_NO_RAY_TRACING)
+  explicit SceneDraws(gpu::Backend& backend);
+  ~SceneDraws();
+  RtScene* rt_scene() const { return rt_scene_.get(); }
+#else
   explicit SceneDraws(gpu::Backend& backend) : backend_(backend) {}
+#endif
   // Where draws' textures come from (Passes' texture cache and the merged
   // objects' arrays), and how to end the pass open before an array's copies.
   // `placeholders`: the replay's white 1x1 views (2D array, 3D, cube), read
@@ -147,6 +158,13 @@ class SceneDraws {
   uint32_t ClassObject(uint32_t id);
 
   gpu::Backend& backend_;
+#if !defined(ITC_NO_RAY_TRACING)
+  // --log_rt_scene: what rays would see (rt_checks.h); null without it, or
+  // with a backend that traces none.
+  std::unique_ptr<RtChecks> rt_checks_;
+  // What rays see (rt_scene.h); null with a backend that traces none.
+  std::unique_ptr<RtScene> rt_scene_;
+#endif
   const draws::Packet* packet_ = nullptr;
   std::unordered_map<uint32_t, gpu::Block*> blocks_;
   std::unordered_map<uint32_t, Mesh> meshes_;

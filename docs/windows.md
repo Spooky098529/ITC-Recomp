@@ -233,6 +233,15 @@ run `wine itc.exe` there (add `--log_level=info` to get logs).
 zip's embedded manifests on a real Windows runner (`windows-latest`). Wine
 accepts manifests that Windows rejects.
 
+## No ray tracing in the compat and 32-bit builds
+
+They're for old PCs, so the ray tracing renderer and FSR are left out of them
+(CMake's `ITC_RAY_TRACING`, forced off there): none of its files are
+compiled, and `ITC_NO_RAY_TRACING` drops its parts of the shared code, its
+flags and its launcher settings. New code for it in a shared file goes under
+`#if !defined(ITC_NO_RAY_TRACING)`. CI takes its settings out of those zips'
+`itc.toml` too, or each would be logged as unknown.
+
 ## Test zips
 
 ```sh

@@ -17,6 +17,9 @@
 #include "frame_pacing/game_messages.h"
 #if !defined(ITC_WIN_X86)
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
+#if !defined(ITC_NO_RAY_TRACING)
+#include "gpu/vulkan-rt/backend.h"
+#endif
 #endif
 #if defined(_WIN32)
 #if !defined(ITC_WIN_X86)
@@ -133,7 +136,8 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
 ITC_FLAG_STRING(renderer, "vulkan", "ITC",
-                "The graphics API: vulkan, d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
+                "The graphics API: vulkan, vulkan-rt (Vulkan with ray tracing, being built; "
+                "docs/ray-tracing.md), d3d11 (Windows only; docs/d3d11-backend.md) or d3d9 "
                 "(Windows only, an experiment for shader model 3 GPUs; docs/d3d9-backend.md)");
 ITC_FLAG_INT32(width, 0, "ITC",
                "Window width in pixels (in fullscreen, the drawing width); 0: 1280, or "
@@ -478,6 +482,19 @@ bool Renderer::Init() {
     backend_ = std::make_unique<gpu::d3d9::Backend>(options);
   }
 #else
+#if !defined(ITC_NO_RAY_TRACING)
+  if (api == "vulkan-rt") {
+    gpu::vulkan_rt::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.validation = ITC_FLAG(native_renderer_validation);
+    options.requested_size = {WindowSize().width, WindowSize().height};
+    options.vsync = ITC_FLAG(vsync);
+#ifdef _WIN32
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
+#endif
+    backend_ = std::make_unique<gpu::vulkan_rt::Backend>(options);
+  }
+#endif
   if (!backend_) {
     if (api != "vulkan") {
       ITC_LOG_WARN("native renderer: --renderer={} isn't available here; Vulkan instead", api);

@@ -48,8 +48,9 @@ capture_mouse = false
 
 # Graphics API: "vulkan", or "d3d11" (Windows only; for drivers where
 # Vulkan doesn't work well), or "d3d9" (Windows only, experimental: for
-# shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). Linux
-# always uses Vulkan.
+# shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). On Linux
+# "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
+# GPUs with ray tracing only; its settings are the rt_ ones below).
 renderer = "vulkan"
 # D3D11 only: make the Direct3D calls on a thread of their own, freeing
 # the render thread (faster on 4 or more cores). On a 2-core CPU try false.
@@ -167,6 +168,65 @@ hud_mirror = true
 shadow_resolution = "default"
 reflection_resolution = "default"
 
+# Ray tracing (renderer = "vulkan-rt" only). light_bloom, shadow_resolution
+# and reflection_rate do nothing in races with it.
+# rt_denoise: the sky's light, the bounced light and the road's reflections
+# cleaned up over time and across the picture, so a ray or two a pixel do.
+# Without it set rt_around_rays and rt_reflection_rays to 6 and
+# rt_car_around_rays to 8 or more.
+rt_denoise = true
+# rt_bounces: how many times light bounces from one thing to the next (0 to 8;
+# 0: none, only the sky's light).
+rt_bounces = 1
+# The resolution the bounced light and the sky's are traced at, in percent, 25
+# to 100, with rt_denoise. Lower is faster.
+rt_bounce_resolution = 100
+# Rays a pixel: more is smoother and slower (0 to 64; the last 1 to 64).
+#   rt_around_rays      the sky's and the bounced light on the road and the
+#                       buildings (0: a flat light)
+#   rt_car_around_rays  the same on the cars
+#   rt_reflection_rays  the road's reflections
+#   rt_shadow_rays      the lamps' soft shadows near cars, for each lamp
+# rt_distance: how far the cars' reflections are traced, in meters.
+rt_around_rays = 1
+rt_car_around_rays = 2
+rt_reflection_rays = 1
+# (The road's reflections' resolution, in percent, 25 to 100, with rt_denoise.
+# 0: no road reflections.)
+rt_reflection_resolution = 100
+rt_shadow_rays = 4
+# How many street and tunnel lamps are checked for shadows at each place, the
+# brightest first (1 to 30; 0: all). Fewer is faster, in tunnels most of all.
+rt_lamp_limit = 0
+rt_distance = 150
+# The cars' paint and windows reflect the real sky and far buildings, not the
+# game's own picture past rt_distance.
+rt_reflect_scenery = false
+# Upscaling: draws the 3D view smaller than the window
+# and upscales it, which is much faster and a little softer. The HUD and menus stay full size.
+#   upscaler          "off", or "fsr" (AMD FSR 3.1; msaa isn't used with it)
+#   upscaler_quality  each side's share of the window's: "native" (100%, for
+#                     smoother edges only), "quality" (67%), "balanced" (59%),
+#                     "performance" (50%) or "ultra_performance" (33%)
+upscaler = "off"
+upscaler_quality = "quality"
+# Faster and less exact: one shadow ray for all the lamps where a bounce lands,
+# or on what the road reflects (there without the signs' light too).
+rt_cheap_bounce = false
+rt_cheap_reflections = false
+# How strong each light is, in percent.
+rt_bounce = 100
+rt_ambient = 100
+# (How dark the shadows in that light are: in corners, under cars.)
+rt_ambient_shadows = 100
+rt_road_reflections = 100
+rt_lamp_brightness = 100
+rt_tunnel_brightness = 100
+rt_sign_brightness = 100
+rt_headlight_brightness = 100
+rt_brake_light_brightness = 100
+rt_neon_brightness = 100
+
 # How often the car reflections are drawn with Unlock FPS: "full" (every
 # frame) or "reduced" (30 times a second, as the game draws them at 30 fps;
 # less work per frame above 30 fps, the reflections lag up to 1/30 s). The
@@ -247,3 +307,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
+rt_panel = "F1"  # the ray tracing settings over the game (renderer = "vulkan-rt" only)

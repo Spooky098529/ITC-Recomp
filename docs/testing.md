@@ -66,6 +66,12 @@ the standard ones.
 - `--skip_intro` sometimes stalls the boot. If the log has no
   `boot: first front buffer resolve (sub_8258D998)`
   line, restart the run.
+- `--attract_view=<n>` (default -1, the game's TV cameras) picks the view: 0 the chase
+  camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (`src/camera_modes/director.cpp`).
+- `--attract_look_back=<n>`, with `--attract_view=0`: holds the look-back button from the n-th logic
+  step of the race on (0, the default: never).
+- `--camera_shake_test=<percent>`: the chase camera shakes at this much of its most, at any speed (-1,
+  the default: the game's own, by the speed). For smearing in a picture kept from frame to frame.
 - `--attract_seed=<n>` (default -1, off) sets the game's random seed before
   the attract race is set up and again at the race's start. Use it to make
   the race the same every run when attract races drift.
@@ -99,7 +105,7 @@ check.
 ### Frame dumps
 
 `--native_renderer_dump=<dir>` writes PFM images of a frame into
-`<dir>/<n>/`: `shown.pfm`, each resolve destination, and frames with the
+`<dir>/<n>/` (the first is `0`): `shown.pfm`, each resolve destination, and frames with the
 textures hidden. A dump starts 600 race frames in (a frame with at least 20
 resolves counts), and again whenever a file named `now` appears in `<dir>`.
 To compare builds, dump the same moment with
@@ -108,8 +114,8 @@ ticks).
 
 ```sh
 itc_recomp/tools/attract_race.sh 30 --native_renderer_dump=/tmp/dumpA --native_renderer_dump_at_tick=300
-python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/1
-python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/1/shown.pfm /tmp/dumpB/1/shown.pfm
+python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/0
+python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/0/shown.pfm /tmp/dumpB/0/shown.pfm
 ```
 
 Look at the PNGs with an image viewer or the Read tool. Never screenshot the
@@ -257,3 +263,18 @@ launches there may set `audio_mute = true`). Windows test zips are in
 
 History: `docs/archived_docs/pad-replay.md`, `docs/archived_docs/tick-replay.md`,
 `docs/archived_docs/more-native.md` (where the digest check came from).
+
+## Starting in a parking area
+
+`--parking_area=<n>` starts the game in one of the career's parking areas, with no menus:
+1 Shiodome, 2 Kyobashi, 3 Tatsumi, 4 Shibaura, 5 Shibuya, 6 Yoyogi. It's a new game with
+every rival stage reached, so each has opponents; the player's save isn't loaded, and
+nothing is saved or deleted while the flag is on. All six were seen in frame dumps
+(`--native_renderer_dump=<dir>`, then a file named `now` in it: there's no race to dump
+from). Not tried: racing from one, or going back to the garage (the new game has no car).
+The code is `src/hooks/start_place.cpp`.
+
+`--garage` starts it in the career's garage, on its main menu, with the player's save loaded
+(the build's own `saves/`), or without one a new game with a car. Changes last until the game
+closes: nothing is saved or deleted, though the save screen says it was. `--car_stand=6` and
+`--car_stand=7` do the same with Time Attack's and Free Run's menus.

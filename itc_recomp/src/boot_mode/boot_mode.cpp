@@ -330,6 +330,12 @@ void NextMode(uint32_t answer, uint32_t mode, uint32_t frame, const Calls& calls
     const uint32_t index = G::movie_index();
     if (index >= 5 || Load(G::movie_ids_address() + (index << 2)) == kEndOfList) {
       type = G::next_type();
+      if (calls.after_movies) {
+        type = calls.after_movies(type, frame);
+        if (type == 0) {
+          return;  // asked again next tick
+        }
+      }
     } else {
       type = 3;
     }

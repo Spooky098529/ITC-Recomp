@@ -17,6 +17,7 @@
 #include "hooks/title_screen_native.h"
 
 #include "guest.h"
+#include "hooks/start_place.h"
 #include "schema/boot_mode.h"
 #include "schema/race_overlays.h"
 #include "schema/title_screen.h"
@@ -155,7 +156,7 @@ ITC_NATIVE_ENTRY_ALWAYS(82107C58) {
     ITC_LOG_INFO("boot modes: movie wait, this {:08X} +9608 {}", ctx.r3.u32,
                  schema::BootMachine(ctx.r3.u32).movie_started());
   }
-  g_in_movie_wait = ITC_FLAG(skip_intro);
+  g_in_movie_wait = ITC_FLAG(skip_intro) || hooks::StartPlaceAsked();
   if (hooks::BootModeNative()) {
     hooks::BootWaitForMovie(ctx, MovieFinishedEarly);
   } else {
