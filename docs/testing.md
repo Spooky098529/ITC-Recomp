@@ -118,6 +118,9 @@ python3 itc_recomp/tools/pfm_to_png.py /tmp/dumpA/0
 python3 itc_recomp/tools/compare_pfm.py /tmp/dumpA/0/shown.pfm /tmp/dumpB/0/shown.pfm
 ```
 
+Compare with `--delta_time=false`: with it on, a tick lands on another moment each run
+and most pixels differ, even from the same binary.
+
 Look at the PNGs with an image viewer or the Read tool. Never screenshot the
 user's desktop. Two dumps of the same tick can still differ slightly from
 the light trails' timing, even from the same binary. The other dump flags
