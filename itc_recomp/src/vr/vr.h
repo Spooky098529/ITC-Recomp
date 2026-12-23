@@ -59,6 +59,14 @@ double ViewTangent();
 // Where the seat is from the game's cockpit camera, which is far back for a headset: meters right,
 // up, ahead.
 void Seat(double place[3]);
+// The cars' paint finds its reflection by the view's axes, in a picture drawn looking back past the
+// game's camera: both kept the car's (`right`, `up`, `ahead`, in the world), or what's reflected
+// would move with the head. CarAxes sets them; SteadyReflections puts them in the view's matrix a
+// car's drawn with (its first three rows), and does nothing but in VR from the cockpit, for the view
+// looking `facing`, the head's way (the mirror's cars keep their own).
+void CarAxes(const double right[3], const double up[3], const double ahead[3],
+             const double facing[3]);
+void SteadyReflections(float view[12]);
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over

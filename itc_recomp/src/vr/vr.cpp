@@ -62,6 +62,9 @@ Head g_mouse;       // the mouse's part
 bool g_held = false;
 bool g_cockpit = false;  // the game's thread's
 View g_looked;           // and what the cockpit camera last looked as
+float g_car_view[12];     // the game's thread's: CarAxes
+float g_facing[3];
+bool g_has_car_view = false;
 View g_shown;            // the render thread's
 
 Eye MadeUpEye(int eye) {
@@ -228,6 +231,26 @@ void Seat(double place[3]) {
 Screen ScreenPlace() {
   return {std::max(ITC_FLAG(vr_screen_distance), 10) / 100.0,
           std::max(ITC_FLAG(vr_screen_width), 10) / 200.0, ITC_FLAG(vr_screen_height) / 100.0};
+}
+
+void CarAxes(const double right[3], const double up[3], const double ahead[3],
+             const double facing[3]) {
+  for (int i = 0; i < 3; i++) {
+    g_car_view[4 * i + 0] = float(right[i]);
+    g_car_view[4 * i + 1] = float(up[i]);
+    g_car_view[4 * i + 2] = float(ahead[i]);
+    g_car_view[4 * i + 3] = 0.0f;
+    g_facing[i] = float(facing[i]);
+  }
+  g_has_car_view = true;
+}
+
+void SteadyReflections(float view[12]) {
+  const float along = view[2] * g_facing[0] + view[6] * g_facing[1] + view[10] * g_facing[2];
+  if (g_has_car_view && along > 0.99f && CockpitView() &&
+      game_state::g_state.mode == game_state::Mode::kRace) {
+    std::copy_n(g_car_view, 12, view);
+  }
 }
 
 void InCockpit(bool in) { g_cockpit = in; }

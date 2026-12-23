@@ -742,7 +742,8 @@ namespace {
 // In VR (vr/vr.h) the view goes where the head does: from the cockpit's eye, level with the car.
 // The game's own look to the side (the stick's) is added. (cameras.cpp makes the view as wide as
 // both eyes need, where the pass takes its zoom.)
-void FollowHead(uint32_t viewport) {
+// Where the car's own view looks, for AimReflections.
+std::array<double, 3> FollowHead(uint32_t viewport) {
   const schema::Viewport v(viewport);
   using Vector = std::array<double, 3>;
   auto load = [](uint32_t at) {
@@ -780,6 +781,19 @@ void FollowHead(uint32_t viewport) {
     Stfs(v.eye_address() + 4 * i, at);
     Stfs(v.target_address() + 4 * i, at + facing[i]);
     Stfs(v.up_address() + 4 * i, top[i]);
+  }
+  // The game's own view, for what the cars reflect (its up square to where it looks).
+  const Vector front = unit(before), over_front = unit(sum(up, 1.0, front, -dot(up, front), up, 0.0));
+  vr::CarAxes(right.data(), over_front.data(), front.data(), facing.data());
+  return front;
+}
+
+// After LookPoint: the reflections' camera is a meter ahead of the eye, looking back at it. Ahead in
+// the car, not where the head looks (vr::SteadyReflections).
+void AimReflections(uint32_t viewport, const std::array<double, 3>& ahead) {
+  const schema::Viewport v(viewport);
+  for (uint32_t i = 0; i < 3; i++) {
+    Stfs(v.look_address() + 4 * i, Lfs(v.eye_address() + 4 * i) + ahead[i]);
   }
 }
 }  // namespace
@@ -900,12 +914,18 @@ void View1Update(uint32_t camera, uint32_t frame,
                Lfs(f + 96 + 4 * i)));
   }
 #if defined(ITC_ENHANCED_RENDERING)
+  std::array<double, 3> car_ahead{};
   if (vr::Active()) {
-    FollowHead(c.viewport().address);
+    car_ahead = FollowHead(c.viewport().address);
   }
 #endif
   NearestHuman(camera, f + 128, f);
   LookPoint(camera, f, one);
+#if defined(ITC_ENHANCED_RENDERING)
+  if (vr::Active()) {
+    AimReflections(c.viewport().address, car_ahead);
+  }
+#endif
 }
 
 uint32_t View2Construct(uint32_t camera, uint32_t viewport, uint32_t car,
