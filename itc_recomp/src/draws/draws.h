@@ -22,7 +22,9 @@
 #include <vector>
 
 #include "draws/course.h"
+#if defined(ITC_ENHANCED_RENDERING)
 #include "vr/vr.h"
+#endif
 
 namespace draws {
 
@@ -131,9 +133,11 @@ struct Draw {
     float constant = 0.0f, slope = 0.0f;
   } depth_bias;
   Texture textures[kMaxTextures] = {};
+#if defined(ITC_ENHANCED_RENDERING)
   // A fade over all of the screen: in VR it covers the view, not just the HUD's panel.
   bool whole_screen = false;
   bool hud = false;  // the race's HUD (draws::ui::HudScope)
+#endif
 };
 
 // The frame's structure (docs/archived_docs/shader-rework-step5-frame.md): what the game's

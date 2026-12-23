@@ -76,6 +76,8 @@ stick is without one.
   - `vr_reflection_strength` ("Reflection strength" on the panel, percent, 25, the user's pick; 100 is the game's): the
     game's strengths were for a picture mostly black. The paint without the game's `FRESNEL` gets its
     curve too: less seen straight on, more along the surface.
+  - At 0 the pass isn't drawn at all (`vr::PaintBare`, asked by `CameraPasses::EnableForView`) and the
+    paint is bare.
   - The camera is a meter ahead of the eye in the car (`AimReflections` in `chase.cpp`).
   - As in the game: no sky and no cars in it, and the parts that ask for a real cube
     (`car_ps_18`) reflect nothing. Reflections are as if from far away.

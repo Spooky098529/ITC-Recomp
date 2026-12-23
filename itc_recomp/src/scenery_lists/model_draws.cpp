@@ -36,7 +36,6 @@
 #include "schema/scenery_lists.h"
 #include "schema/sprites.h"
 #include "vehicle_accessors/vectors.h"
-#include "vr/vr.h"
 
 #include "base/float_mode.h"
 #include <simde/x86/sse4.1.h>
@@ -49,6 +48,9 @@
 #include <unordered_map>
 #include <cstdlib>
 #include <cstring>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_BOOL(course_kept_draws, true, "ITC",
               "Keep each course shape's finished draws, made once, and patch per pass only "
@@ -711,7 +713,9 @@ struct ShapeMatrices {
   vector_library::Mat4 product;             // world x view-projection
   simde__m128 columns[4];                   // its c7 to c10 (VisibleColumns)
   bool identity;                            // the world the identity
+#if defined(ITC_ENHANCED_RENDERING)
   bool all_around = false;                  // in VR: every shape is seen (vr::SeesAround)
+#endif
 };
 
 // The matrices at `world` and `view_projection` (guest addresses). Game
@@ -757,7 +761,12 @@ ShapeMatrices MatricesFor(uint32_t world, uint32_t view_projection) {
 // Model::IsShapeVisible from the shapes' table and the matrices' columns.
 uint32_t ShapeVisibleWith(uint32_t shapes, uint32_t shape, const ShapeMatrices& m) {
   ITC_NATIVE_RUNNING("sub_825951E0 Model::IsShapeVisible");
-  return m.all_around ? 1 : CornersVisible(shapes, shape, m.columns);
+#if defined(ITC_ENHANCED_RENDERING)
+  if (m.all_around) {
+    return 1;
+  }
+#endif
+  return CornersVisible(shapes, shape, m.columns);
 }
 
 // The sort depth RecordObject records: its product's c3.z.

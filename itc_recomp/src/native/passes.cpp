@@ -20,7 +20,6 @@
 #include "draws/draws.h"
 #include "draws/draw_order.h"
 #include "draws/post/post.h"
-#include "vr/vr.h"
 #if defined(ITC_ENHANCED_RENDERING)
 #include "native/rt_scene.h"
 #include "native/upscale_scene.h"
@@ -46,6 +45,9 @@
 #include <vector>
 #include "xenos_types.h"
 #include "base/flags.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_STRING(msaa, "game", "ITC",
                 "Multisampling for the targets the game draws with MSAA: game (its own: 2x "
@@ -2176,7 +2178,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
       }
       vr::FlatRect(eye, flat[eye]);
     }
-    for (int face = 0; face < vr::kFaces && s.in_vr && packet->vr.around; face++) {
+    for (int face = 0; face < vr::kFaces && s.in_vr && packet->vr.around && !packet->vr.bare; face++) {
       vr::AroundMatrix(packet->vr, face, s.around[face]);
     }
     vr::Show(s.in_vr ? packet->vr : vr::View{});
@@ -2303,13 +2305,13 @@ void Passes::DrawSceneList(uint32_t list) {
   }
   // The cars' reflections from the cockpit: what's all around.
   if (vr::Active() && color && s.IsCarReflections(*color)) {
-    s.around_kept = s.in_vr && vr::Shown().around;
+    s.around_kept = s.in_vr && vr::Shown().around && !vr::Shown().bare;
     if (s.around_kept) {
       pass.viewport = viewport;
       pass.around = s.around;
     }
   } else {
-    pass.around_kept = s.around_kept;
+    pass.around_kept = s.around_kept || (s.in_vr && vr::Shown().bare);
   }
 #endif
   s.backend->SetScissor({0, 0, extent.width, extent.height});

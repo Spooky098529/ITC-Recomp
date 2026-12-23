@@ -22,7 +22,9 @@
 #include "schema/camera_modes.h"
 #include "schema/race_event.h"
 #include "schema/race_states.h"
+#if defined(ITC_ENHANCED_RENDERING)
 #include "vr/vr.h"
+#endif
 
 ITC_FLAG_INT32(attract_view, -1, "ITC",
                "Testing: the attract race's view, as its camera button picks it: 0 the chase "

@@ -21,7 +21,9 @@
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+#if defined(ITC_ENHANCED_RENDERING)
 #include "draws/ui/ui.h"
+#endif
 
 ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
@@ -55,7 +57,9 @@ bool ReplayBit(uint32_t holder) {
 // The race's HUD itself (not the warning, the countdown's numbers or a menu): its draws marked so.
 template <typename... Args>
 uint64_t CallHud(const Calls& callees, Args... args) {
+#if defined(ITC_ENHANCED_RENDERING)
   const draws::ui::HudScope hud;
+#endif
   return callees.Call(args...);
 }
 

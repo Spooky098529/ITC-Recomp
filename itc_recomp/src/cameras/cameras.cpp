@@ -25,7 +25,6 @@
 #include "vehicle_accessors/vectors.h"
 
 #include "base/float_mode.h"
-#include "vr/vr.h"
 #include <simde/x86/avx.h>
 #include <simde/x86/sse4.1.h>
 
@@ -34,6 +33,9 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_BOOL(car_reflections, true, "ITC",
               "Draw the cars' reflections: camera pass 4 (and its cube map's faces, 5 to 9), "
@@ -961,7 +963,13 @@ uint32_t EnableForView() {
   // 4-9 resolve into) as the last logic pass left it. (Render-only passes
   // are races' alone, and a race's first pass is a logic pass.)
   g_reflection_passes_wanted = !ITC_FLAG(car_reflections) ? 0u : Mode(1) == 1 ? 0x3Fu : 1u;
-  const bool reflections = ITC_FLAG(car_reflections) && ReflectionsThisPass();
+  bool reflections = ITC_FLAG(car_reflections) && ReflectionsThisPass();
+#if defined(ITC_ENHANCED_RENDERING)
+  if (vr::PaintBare()) {
+    reflections = false;
+    g_reflection_passes_wanted = 0;
+  }
+#endif
   // r3 as the original leaves it (the last pass it enables) either way.
   if (Mode(1) == 1) {
     for (uint32_t i = 4; i <= 9 && reflections; i++) {

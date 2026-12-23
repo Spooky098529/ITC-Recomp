@@ -1091,7 +1091,7 @@ function(itc_add_executable name)
     target_include_directories(${name} PRIVATE thirdparty)
 
     target_link_libraries(${name} PRIVATE itc_xma itc_movies itc_avutil
-        SDL3::SDL3-static itc_vulkan_headers itc_openxr_headers itc_simde)
+        SDL3::SDL3-static itc_vulkan_headers itc_simde)
 
     # The flags the SDK's target set-up gave us (rexglue_apply_target_settings),
     # kept: the large code model (with no linker relaxation) and SSE4.1.
@@ -1198,7 +1198,7 @@ endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
 if(ITC_ENHANCED_RENDERING)
-    target_link_libraries(itc PRIVATE itc_fsr itc_imgui)
+    target_link_libraries(itc PRIVATE itc_fsr itc_imgui itc_openxr_headers)
     set_source_files_properties(src/gpu/vulkan-rt/panel.cpp src/gpu/vulkan-vr/panel.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings
     set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES

@@ -1,7 +1,6 @@
 // See scene_draws.h.
 
 #include "native/scene_draws.h"
-#include "vr/vr.h"
 
 #include <algorithm>
 #include <cstring>
@@ -37,6 +36,9 @@
 #include "native/generated_scene_test_frag_hlsl.h"
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_test_frag.h"
 #include "native/d3d9_shaders/sm3_scene_test_vert.h"

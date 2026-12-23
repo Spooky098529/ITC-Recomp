@@ -251,6 +251,11 @@ bool SeesAround(const uint32_t view_projection[16]) {
   return std::memcmp(own, view_projection, sizeof(own)) == 0;
 }
 
+bool PaintBare() {
+  return CockpitView() && game_state::g_state.mode == game_state::Mode::kRace &&
+         ITC_FLAG(vr_reflection_strength) <= 0;
+}
+
 void InCockpit(bool in) { g_cockpit = in; }
 bool CockpitView() { return Active() && g_cockpit; }
 
@@ -290,8 +295,9 @@ View FrameView() {
   view.around_across = of(around.projection_address(), 0, 0);
   view.around_along = of(around.projection_address(), 1, 1);
   view.around_slope = of(around.projection_address(), 2, 2);
-  view.around = view.on && view.around_across > 0.0f && view.around_along > 0.0f &&
-                of(around.projection_address(), 2, 3) == 1.0f;
+  view.bare = PaintBare();
+  view.around = view.on && (view.bare || (view.around_across > 0.0f && view.around_along > 0.0f &&
+                                          of(around.projection_address(), 2, 3) == 1.0f));
   static bool logged = false;
   if (!logged) {
     logged = true;

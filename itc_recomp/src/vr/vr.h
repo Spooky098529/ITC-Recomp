@@ -45,6 +45,7 @@ struct View {
   // The reflections' camera (pass 4): `around` with one to draw all around, its right, up and ahead
   // in the world, its projection.
   bool around = false;
+  bool bare = false;  // the paint reflects nothing (PaintBare): that camera draws nothing
   float around_axes[3][3] = {};
   float around_across = 1.0f, around_along = 1.0f, around_slope = 0.0f;
 };
@@ -72,6 +73,7 @@ void Seat(double place[3]);
 // as guest::LoadWords gives them) is that pass's, whose shapes are then all drawn, not only those
 // it looks at.
 bool SeesAround(const uint32_t view_projection[16]);
+bool PaintBare();  // from the cockpit in a race, with the reflections' strength 0: the pass is left out
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over

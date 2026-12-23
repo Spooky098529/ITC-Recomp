@@ -36,12 +36,14 @@
 #include "schema/race_event.h"
 #include "schema/race_states.h"
 #include "schema/race_world.h"
-#include "vr/vr.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <format>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_BOOL(log_cutscene_motion, false, "ITC",
               "With --delta_time: during the race's intro (view 3) and cutscenes (view 5), log "

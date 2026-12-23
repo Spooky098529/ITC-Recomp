@@ -36,10 +36,12 @@
 #include "schema/scene_models.h"
 #include "schema/type6_type7_modes.h"
 #include "schema/video_output.h"
-#include "vr/vr.h"
 
 #include <array>
 #include <cmath>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_BOOL(log_chase_camera, false, "Debug",
               "Log the chase camera's pull back every tick: the speed, its change from "
