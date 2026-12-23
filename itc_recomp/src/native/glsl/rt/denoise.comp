@@ -11,6 +11,9 @@
 // changed, smoothed (`turn` 0 to 2). 2: the last frames' light added. 3: the filter (`turn` 0
 // to 4). Only the vulkan-rt backend's.
 
+#if STEP == 4
+#define RANDOM_LAMP
+#endif
 #include "scene.glsl"
 
 layout(local_size_x = 8, local_size_y = 8) in;
@@ -220,6 +223,7 @@ void main() {
     }
   }
   vec4 light;
+  lamp_seed = hash(g.w ^ (signal == 0 ? 0x2c1b3c6du : 0x297a2d39u));
   if (signal == 0) {
     light = vec4(rays_light(from, facing, uintBitsToFloat(g.x), (g.z & 1u) != 0u, g.w, open), 1.0);
     imageStore(raw_now, ivec3(pixel, 2), vec4(vec3(open), 1.0));

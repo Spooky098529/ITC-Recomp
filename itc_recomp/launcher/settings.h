@@ -165,6 +165,7 @@ struct CheckSpec {
   const char* label;
 };
 inline constexpr CheckSpec kRayCheapChecks[] = {
+    {"rt_random_lamp", "One random lamp per bounce"},
     {"rt_cheap_bounce", "Cheaper bounced light"},
     {"rt_cheap_reflections", "Cheaper light in road reflections"},
 };

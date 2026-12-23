@@ -112,6 +112,10 @@ ITC_FLAG_INT32(rt_reflection_resolution, 100, "ITC",
 ITC_FLAG_BOOL(rt_cheap_bounce, false, "ITC",
               "Where a bounce lands, one shadow ray for all the lamps and cars' lights instead of one "
               "for each: faster, less exact");
+ITC_FLAG_BOOL(rt_random_lamp, false, "ITC",
+              "With --rt_denoise: where a bounce or the road's reflection lands, one shadow ray to a lamp picked at "
+              "random by its brightness there, in place of one for each lamp: faster, more noise. The cheap ways, "
+              "where on, are used instead");
 ITC_FLAG_BOOL(rt_cheap_reflections, false, "ITC",
               "What the road reflects lit with one shadow ray for all the lamps and without the signs' "
               "light, instead of a ray for each: faster, less exact");
@@ -1643,8 +1647,8 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
   lights_[25] = float(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
   lights_[26] = float(std::clamp(ITC_FLAG(rt_reflection_rays), 0, 64));
-  lights_[29] = ITC_FLAG(rt_cheap_reflections) ? 1.0f : 0.0f;
-  lights_[31] = ITC_FLAG(rt_cheap_bounce) ? 1.0f : 0.0f;
+  lights_[29] = ITC_FLAG(rt_cheap_reflections) ? 1.0f : ITC_FLAG(rt_random_lamp) ? -1.0f : 0.0f;
+  lights_[31] = ITC_FLAG(rt_cheap_bounce) ? 1.0f : ITC_FLAG(rt_random_lamp) ? -1.0f : 0.0f;
   lights_[17] = kRoadReflections * float(std::max(ITC_FLAG(rt_road_reflections), 0)) / 100.0f;
   if (ITC_FLAG(rt_reflection_resolution) <= 0) {
     lights_[17] = 0.0f;  // none, the lamps' glints neither

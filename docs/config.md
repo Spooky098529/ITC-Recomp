@@ -107,6 +107,7 @@ races with it.
 | `rt_light_distance` | `0` | How far from the camera street and tunnel lamps still light anything, in meters (0 for all). Lower is faster, but what's farther away gets darker. |
 | `rt_distance` | `150` | How far the cars' reflections are traced, in meters. |
 | `rt_reflect_scenery` | `false` | Past that, the cars reflect the real sky and far buildings instead of the game's own picture. |
+| `rt_random_lamp` | `false` | With `rt_denoise`: one lamp, picked at random, lights each bounce and each thing the road reflects. Faster, a little noisier. |
 | `rt_cheap_bounce` | `false` | Faster, less exact shadows in bounced light. |
 | `rt_cheap_reflections` | `false` | Faster, less exact light in the road's reflections. |
 | `rt_bounce` | `100` | How strong the bounced light is, in percent; the settings below are in percent too. |

@@ -44,6 +44,14 @@ never multiplied it.) Draws with holes, about a third of them, aren't in the dep
 pixel shader for their alpha test. It covers the whole 3D view at once (`SceneDraws::DrawCourseDepth`,
 `Passes::State::FindLaterLists`); list by list it saved much less, as each course group is its own list.
 
+**C2, one random lamp (`--rt_random_lamp`, off by default; "One random lamp per bounce" in the panel and the
+launcher):** built, and about 9% faster in the same race (70.2 ms a frame, 76.8 without, both with
+`--rt_depth_first`), and the user finds that worth it. Where a bounce lands, one of the lamps and the cars' lights is picked, by how
+much each would light it with no shadow, and its one shadow ray stands for all of them (`random_lamp`,
+`scene.glsl`). What the road reflects picks one of the lamps the same way; its signs keep all their rays, and the neon its own.
+Only in the denoiser's ray step (`RANDOM_LAMP`, `denoise.comp`'s `STEP` 4): the few pixels the denoiser doesn't have keep a
+ray for each lamp. The cheap ways, where on, are used instead of it. Not measured by itself in a tunnel.
+
 ## Same picture
 
 | | Idea | Why it's slow now | Gain (guess) | Effort |
@@ -54,14 +62,13 @@ pixel shader for their alpha test. It covers the whole 3D view at once (`SceneDr
 | S7 | Step the camera's ray between the denoiser's neighbors (`denoise.comp`, `now_at`) in place of a matrix multiply each | 24 neighbors, 5 turns, 2 or 3 signals | Small to medium, everywhere | Small |
 | S8 | Compact the acceleration structures (`trace.cpp`) | Larger ones miss the cache more | Small to medium | Medium |
 
-(S1, S2 and S5 are under "Tried".)
+(S1, S2, S5 and C2 are under "Tried".)
 
 ## Changes the picture: a setting, off by default
 
 | | Idea | What changes | Gain (guess) | Effort |
 |---|---|---|---|---|
 | C1 | Soft shadow rays only for lamps a car could block: none of the cars' places within about 3.5 m of the line to the lamp, 1 ray | The cars' own shadows stay soft; the course's shadow edges near cars go hard, as they are farther away | At most what 1 ray for 4 measured: 5 ms on open road, 5 to 10 in a tunnel | Small |
-| C2 | One lamp picked at random, by how much it gives, where a bounce or a reflection lands (`bounce_light`, `light_on_seen`); with the denoiser only | More noise, maybe slower to settle. Right on average, unlike `--rt_cheap_bounce` | Likely large: bounced light is 14 to 22 ms | Medium |
 | C3 | The lamps' shadows through the denoiser: all their light without shadows, a few random lamps traced, the shadowed share denoised | Softer shadow detail, some lag behind moving cars | Maybe the largest in tunnels | Large |
 | C4 | Test a glint or a reflected lamp against the cut-off after the surface's own strength (`course_lit.frag`, `car_lit.frag`) | Very little; many skipped lamps could darken slightly | Medium on road and paint | Small |
 | C5 | Fewer rays for the buildings' glass (`kGlassRays`, 8) | More grain; 8 is the look the user chose | Medium in the city, none in tunnels | Small |
@@ -78,9 +85,8 @@ pixel shader for their alpha test. It covers the whole 3D view at once (`SceneDr
 
 ## Order
 
-1. C2: it goes at the largest cost measured.
-2. C1: small, its most is known.
-3. C3 if tunnels are still too slow.
+1. C1: small, its most is known.
+2. C3 if tunnels are still too slow.
 
 To measure: `--rt_cost_test --log_gpu_frame_time` where the player is, or the same attract race
 (`--attract_seed`) with the old and the new build.

@@ -45,7 +45,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // how many times light bounces. Slot 5: the sky's
 // four pictures' numbers, below 0 for none. Slot 7: the denoiser's numbers' first slot,
 // 0 without it: rt_scene.cpp's AddDenoiser; then 1 for what the road reflects lit the cheap way,
-// for the denoiser having the road's reflections too, for the bounced light the cheap way.
+// for the denoiser having the road's reflections too, for the bounced light the cheap way
+// (either below 0: by one lamp picked at random, random_lamp).
 // Slot 8: how strong the ambient shadows are, 1 as they are; how many of the road's pixels trace
 // their reflection a frame, 1 all; how many lamps have rays at a place, 0 all; how
 // many of the pixels trace the light from around and the bounced light a frame.)
@@ -846,7 +847,13 @@ Hit trace(vec3 origin, vec3 direction, float nearest, float farthest, uint mask,
 // (--rt_cheap_bounce, --rt_cheap_reflections): one shadow ray, to the one
 // that lights it most, stands for all of them. The neon has its own: without them it shone
 // through its car onto the road beside it, and from there on the fences. (Not the signs'.)
+#ifdef RANDOM_LAMP
+vec3 random_lamp(vec3 position, vec3 normal, bool cars);
+#endif
 vec3 bounce_light(vec3 position, vec3 normal, bool cheap) {
+#ifdef RANDOM_LAMP
+  if (!cheap && lights[7].w < 0.0) return random_lamp(position, normal, true) + neon_light(position, normal, 0xFEu, true);
+#endif
   if (!cheap) {
     return lamps_on(position, normal, 1) + car_lights_on(position, normal, 0.0) +
            neon_light(position, normal, 0xFEu, true);
@@ -883,6 +890,69 @@ vec3 bounce_light(vec3 position, vec3 normal, bool cheap) {
   if (most < 0.002 || !lit_by(position, direction, 0.02, away, 0.0, 0xFFu)) light = vec3(0.0);
   return light + neon_light(position, normal, 0xFEu, true);
 }
+
+#ifdef RANDOM_LAMP
+// --rt_random_lamp (lights[7].w and lights[7].y below 0; the denoiser's rays only): one of the lamps, and with
+// `cars` the cars' lights, picked by how much each would light the place with no shadow, stands for
+// all of them with its own shadow ray. Right on average, whichever is hidden.
+uint lamp_seed = 0u;  // (whoever calls sets it: the same for the pixels that take last frame's rays again)
+uint hash(uint v);
+float unit(uint v);
+// Whether this one takes the place of the one picked so far. `r`: used again for the next.
+bool picks(float bright, inout float all, inout float r) {
+  all += bright;
+  float share = bright / all;
+  if (r < share) {
+    r /= share;
+    return true;
+  }
+  r = (r - share) / max(1.0 - share, 1e-6);
+  return false;
+}
+vec3 random_lamp(vec3 position, vec3 normal, bool cars) {
+  lamp_seed = hash(lamp_seed + 0x9e3779b9u);
+  float r = unit(lamp_seed), all = 0.0, away = 0.0, nearest = 0.0, bright = 1.0;
+  vec3 light = vec3(0.0), color = vec3(0.0), direction = vec3(0.0);
+  uint first = uint(lights[1].z), grid = uint(lights[2].w);
+  uvec2 list = in_grid(grid, position);
+  for (uint n = list.x; n < list.y; n++) {
+    uint i = of_grid(grid, n);
+    vec3 to_lamp = lights[first + 2u * i].xyz - position;
+    float distance2 = dot(to_lamp, to_lamp);
+    bool tunnel = lights[first + 2u * i].w > 0.0;
+    if (distance2 >= (tunnel ? kTunnelReach2 : kLampReach2)) continue;
+    if (tunnel && lights[4].z <= 0.0) {  // (as lamps_on)
+      float left = 1.0 - distance2 / kTunnelReach2;
+      light += lights[first + 2u * i + 1u].rgb * kTunnelBounce * left * left / (distance2 + kLampNear2) *
+               smoothstep(-0.5, 0.0, dot(normal, to_lamp) * inversesqrt(max(distance2, 1e-4)));
+    }
+    float distance = sqrt(distance2);
+    vec3 one = lights[first + 2u * i + 1u].rgb * lamp_strength(to_lamp) * max(dot(normal, to_lamp) / distance, 0.0);
+    float most = max(one.r, max(one.g, one.b));
+    if (most < 0.002 || !picks(most, all, r)) continue;
+    color = one;
+    bright = most;
+    direction = to_lamp / distance;
+    away = distance - kLampShort;
+    nearest = 0.0;
+  }
+  if (cars) {
+    for (uint i = 0u; i < car_lights(); i++) {
+      CarLight l = car_light(i, position);
+      vec3 one = l.color * max(dot(normal, l.direction), 0.0);
+      float most = max(one.r, max(one.g, one.b));
+      if (most < 0.002 || !picks(most, all, r)) continue;
+      color = one;
+      bright = most;
+      direction = l.direction;
+      away = l.distance - kCarLightShort;
+      nearest = 0.02;
+    }
+  }
+  if (all > 0.0 && lit_by(position, direction, nearest, away, 0.0, 0xFFu)) light += color * (all / bright);
+  return light;
+}
+#endif
 
 const float kAmbientReach = 6.0, kBounceReach = 30.0;
 // Two directions across `normal` that turn smoothly with it, so no line shows on a curve.
@@ -977,6 +1047,9 @@ bool road_ray(vec3 normal, vec3 to_eye, vec2 r, out vec3 ray) {
 // --rt_cheap_reflections the bounced light's way.
 vec3 light_on_seen(vec3 at, vec3 normal) {
   if (lights[7].y > 0.0) return bounce_light(at, normal, true);
+#ifdef RANDOM_LAMP
+  if (lights[7].y < 0.0) return random_lamp(at, normal, false) + signs_on(at, normal, 0.0);
+#endif
   return lamps_on(at, normal, 1) + signs_on(at, normal, 0.0);
 }
 vec3 road_seen(vec3 position, vec3 ray, out float distance) {
