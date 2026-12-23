@@ -130,6 +130,11 @@ writes a final block:
   address for an access violation, and the thread's stack.
 - For `abort()` and `std::terminate`: the stack that called it, plus
   `what()` for an uncaught C++ exception.
+- Under either, the version and the build, named as the zips are:
+  `crash: itc v0.9.20 win-x86-xp (32-bit)` (or `win-amd64-compat`,
+  `win-amd64`). Logs from v0.9.20 and earlier don't have it.
+  The version is read when CMake configures (`cmake/version.cmake`), so
+  configure again before building a zip to hand out.
 
 Each of our threads installs the handlers when it starts, because
 Microsoft's runtime keeps the terminate handler per thread. The C runtime's

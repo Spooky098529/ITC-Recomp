@@ -15,6 +15,9 @@
 // - the C runtime's invalid parameter and pure call failures, which end the
 //   process by a fast fail no handler sees.
 //
+// Each names the version and the build (as the zips do), so the log says which
+// executable's map its offsets need.
+//
 // Offsets are from the module's base, as Event Viewer gives them; the
 // Windows link writes a symbol map next to the executable (itc.map or
 // itc-compat.map, not shipped: docs/archived_docs/windows.md, "Crash logs") to name them.
@@ -36,6 +39,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+
+#include <itc_version.h>
 
 #include <algorithm>
 #include <atomic>
@@ -86,6 +91,21 @@ void Stamp(Text& text) {
   text.Add("[%04u-%02u-%02u %02u:%02u:%02u.%03u] [error] [itc] [t%lu] ", now.wYear, now.wMonth,
            now.wDay, now.wHour, now.wMinute, now.wSecond, now.wMilliseconds,
            GetCurrentThreadId());
+}
+
+// The build's name, as in its zip's.
+#if defined(_M_IX86)
+constexpr const char* kBuild = "win-x86-xp (32-bit)";
+#elif defined(ITC_COMPAT_CPU)
+constexpr const char* kBuild = "win-amd64-compat (64-bit)";
+#else
+constexpr const char* kBuild = "win-amd64 (64-bit)";
+#endif
+
+// "crash: itc v0.9.20 win-x86-xp (32-bit)".
+void Build(Text& text) {
+  Stamp(text);
+  text.Add("crash: itc %s %s\n", ITC_VERSION, kBuild);
 }
 
 // "itc-compat.exe+0x4bb392e", or the bare address outside any module.
@@ -210,6 +230,7 @@ LONG WINAPI OnUnhandled(EXCEPTION_POINTERS* info) {
              (unsigned long long)record->ExceptionInformation[1]);
   }
   text.Add("\n");
+  Build(text);
   if (record->ExceptionCode != EXCEPTION_STACK_OVERFLOW) {
     Stack(text, *info->ContextRecord, 0);
   }
@@ -226,6 +247,7 @@ void LogHere(const char* what, int skip) {
   text.size = 0;
   Stamp(text);
   text.Add("crash: %s\n", what);
+  Build(text);
   CONTEXT context;
   RtlCaptureContext(&context);
   Stack(text, context, skip);
