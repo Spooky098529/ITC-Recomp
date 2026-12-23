@@ -43,6 +43,8 @@ constexpr SliderSpec kScreenSliders[] = {
     {"vr_screen_height", "Up", 0, -100, 100, 1, " cm"},
 };
 
+constexpr SliderSpec kReflectionSlider{"vr_reflection_strength", "Reflection strength", 40, 0, 200, 5, "%"};
+
 PanelDevice g_device{};
 std::atomic<bool> g_available{false}, g_open{false}, g_just_opened{false};
 bool g_made = false, g_failed = false;
@@ -156,6 +158,7 @@ void EachSetting(SliderF slider, CheckF check) {
     if (Has(spec)) check(spec);
   }
   for (const auto& spec : launcher::kLightingSliders) slider(spec);
+  slider(kReflectionSlider);
 }
 
 // Into itc.toml, as the launcher writes it; what went wrong, or empty.
@@ -221,6 +224,8 @@ void Window() {
       ImGui::Checkbox(kHudCheck.label, value);
     }
     for (const auto& spec : kScreenSliders) Slider(spec);
+    ImGui::SeparatorText("Car paint");
+    Slider(kReflectionSlider);
     ImGui::SeparatorText("Lighting");
     for (const auto& spec : launcher::kLightingChecks) {
       bool* value = Has(spec) ? Bool(spec.key) : nullptr;

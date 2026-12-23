@@ -492,6 +492,7 @@ LampLight::Mirror UpscaleScene::EyePlaces() const {
     std::copy_n(vr::Shown().eye_places[eye], 3, places.cars[0][eye]);
   }
   places.cars[0][0][3] = float(size_.width) / 2.0f;
+  places.cars[0][1][3] = vr::ReflectionStrength();
   return places;
 }
 

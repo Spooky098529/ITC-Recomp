@@ -20,6 +20,9 @@ ITC_FLAG_DECLARE(int32_t, max_fps);
 ITC_FLAG_BOOL(vr_headset, true, "ITC",
               "With --renderer=vulkan-vr: use the headset, through OpenXR; false, or without one: "
               "both eyes side by side in the window");
+ITC_FLAG_INT32(vr_reflection_strength, 40, "ITC",
+               "With --renderer=vulkan-vr: how strongly the cars reflect what's around them from the "
+               "cockpit, in percent (0 to 200)");
 ITC_FLAG_BOOL(vr_hud, true, "ITC",
               "With --renderer=vulkan-vr: the race's HUD");
 ITC_FLAG_INT32(vr_seat_forward, 27, "ITC",
@@ -165,6 +168,10 @@ void LookAhead() {
 }
 
 bool ShowHud() { return ITC_FLAG(vr_hud); }
+
+float ReflectionStrength() {
+  return float(std::clamp(ITC_FLAG(vr_reflection_strength), 0, 200)) / 100.0f;
+}
 
 bool Headset() { return xr::Connected(); }
 

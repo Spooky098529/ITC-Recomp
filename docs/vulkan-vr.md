@@ -73,6 +73,9 @@ stick is without one.
     `native/generated_vr_car_cube.h`; `LampLight::Around`) read it by the reflected direction in the
     world, from each eye's own place (`View::eye_places`, the pass's eye at +400, not the camera's
     position at +272, which the passes don't use).
+  - `vr_reflection_strength` ("Reflection strength" on the panel, percent, 40; 100 is the game's): the
+    game's strengths were for a picture mostly black. The paint without the game's `FRESNEL` gets its
+    curve too: less seen straight on, more along the surface.
   - The camera is a meter ahead of the eye in the car (`AimReflections` in `chase.cpp`).
   - As in the game: no sky and no cars in it, and the parts that ask for a real cube
     (`car_ps_18`) reflect nothing. Reflections are as if from far away.
@@ -114,7 +117,7 @@ Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests)
 `src/gpu/vulkan-vr/panel.{h,cpp}`, the VR renderer's own: the ray tracing and enhanced renderers' panel
 (`gpu/vulkan-rt/panel.h`) has nothing of VR. The same hotkey, `hotkeys.rt_panel` (F1), opens
 whichever renderer's is running (`app/hotkeys.cpp`); `--vr_panel=true` starts with it open. It has the
-seat, the HUD's switch, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
+seat, the HUD's switch, the reflections' strength, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
 "Reset" (the way the head faces becomes straight ahead) and the lighting, and saves them to `itc.toml`.
 
 It's drawn into an image of its own, which the window shows in its corner and the headset as a panel

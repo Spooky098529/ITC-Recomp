@@ -1079,6 +1079,14 @@ void main() {
     mirrored = mix(mirrored, seen.rgb, seen.a);
     if (mirror_eye.w > 1.0) mirrored = seen.rgb * seen.a, color.rgb = vec3(0.0), strength = view_factor = 1.0;
   }
+#else
+  // As much as is wanted (mirror_cars[1].w), and as clear coat does: little seen straight on, more
+  // along the surface. (FRESNEL's have that; the game's picture was too dark for the others to need it.)
+  strength *= mirror_cars[1].w;
+#ifndef FRESNEL
+  float along = 1.0 - clamp(abs(dot(normalize(normal), to_eye)), 0.0, 1.0);
+  strength *= 0.2 + 0.8 * along * along * along * along * along;
+#endif
 #endif
   color.rgb += mirrored * strength * view_factor;
 #endif
