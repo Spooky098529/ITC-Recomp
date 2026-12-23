@@ -306,7 +306,7 @@ class Window : public QWidget {
     occlusion_ = new QGroupBox("Ambient occlusion");
     form = new QFormLayout(occlusion_);
     const size_t resets = slider_resets_.size();
-    form->addRow("", Check("ao", "Soft shadows in corners and under cars", false));
+    form->addRow("", Check("ao", "Enabled", false));
     for (const SliderSpec& spec : kOcclusionSliders) {
       AddSlider(form, spec);
     }

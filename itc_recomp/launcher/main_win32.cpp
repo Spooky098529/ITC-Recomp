@@ -632,7 +632,7 @@ class Window {
     const size_t resets = resets_.size();
     Group(page, L"Ambient occlusion", x, y, width,
           int(1 + std::size(kOcclusionSliders)) * kRow + 28);
-    Check(page, "ao", "Soft shadows in corners and under cars", false, x + 206, row);
+    Check(page, "ao", "Enabled", false, x + 206, row);
     for (const SliderSpec& spec : kOcclusionSliders) {
       row += kRow;
       AddSlider(page, spec, x, row);

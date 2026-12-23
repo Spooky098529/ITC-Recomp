@@ -261,7 +261,7 @@ void Window(float scale) {
     }
     if (!g_device.rays &&
         ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {
-      Check("ao", "Soft shadows in corners and under cars");
+      Check("ao", "Enabled");
       for (const auto& spec : launcher::kOcclusionSliders) Slider(spec);
     }
     if (g_device.rays &&
