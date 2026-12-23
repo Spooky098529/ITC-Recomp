@@ -31,6 +31,13 @@ struct Backend::CarMirror {
   VkPipeline pipelines[2] = {};       // the second for a depth with samples
   Image* picture = nullptr;
   Image* distances = nullptr;
+  // Images replaced by others of another size: this frame's draws and those in flight still read
+  // them, so they go once those are done.
+  struct Old {
+    Image* image;
+    uint32_t frames;  // begun since
+  };
+  std::vector<Old> old;
   bool failed = false;  // off from now on
 };
 
@@ -42,8 +49,8 @@ bool Backend::SizeCarMirror(Extent2D picture, Extent2D depth) {
       if (now.width == size.width && now.height == size.height) {
         return true;
       }
-      vk::vkDeviceWaitIdle(device_);  // (rare, so the frames in flight are waited for)
-      DestroyImage(image);
+      m.old.push_back({image, 0});
+      image = nullptr;
     }
     ImageDesc desc;
     desc.format = format;
@@ -143,6 +150,19 @@ bool Backend::CarMirrorImages(VkDescriptorImageInfo to[2]) {
   to[0] = {m.smooth, Object(m.picture).view, Object(m.picture).layout};
   to[1] = {m.sharp, Object(m.distances).view, Object(m.distances).layout};
   return true;
+}
+
+void Backend::DropOldCarMirrors() {
+  if (!car_mirror_) {
+    return;
+  }
+  std::erase_if(car_mirror_->old, [&](CarMirror::Old& old) {
+    if (++old.frames <= std::size(frames_)) {
+      return false;
+    }
+    DestroyImage(old.image);
+    return true;
+  });
 }
 
 bool Backend::KeepCarMirror(const CarMirrorRun& run) {

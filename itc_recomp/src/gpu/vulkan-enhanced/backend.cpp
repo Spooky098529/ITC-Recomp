@@ -800,6 +800,7 @@ uint32_t Backend::BeginFrame() {
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
   }
   blocks_.BeginFrame();
+  DropOldCarMirrors();
   if (!uploading_) {
     // (Uploads asked for before the first frame stay for it.)
     vk::vkResetCommandPool(device_, frame.upload_pool, 0);

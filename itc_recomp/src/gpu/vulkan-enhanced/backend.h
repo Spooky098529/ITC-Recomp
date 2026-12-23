@@ -248,6 +248,7 @@ class Backend final : public gpu::Backend {
   CarMirror* car_mirror_ = nullptr;
   bool MakeCarMirror();
   bool SizeCarMirror(Extent2D picture, Extent2D depth);
+  void DropOldCarMirrors();  // at a frame's start
   // The last picture and its distances as a shader reads them; false without them.
   bool CarMirrorImages(VkDescriptorImageInfo to[2]);
   struct LampLight;
