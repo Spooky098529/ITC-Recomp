@@ -22,6 +22,11 @@
 #include "schema/car_draw.h"
 #include "schema/models.h"
 #include "schema/second_set.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "second_set/points.h"
+#include "vr/garage_cabin.h"
+#include "vr/vr.h"
+#endif
 
 namespace car_draw {
 
@@ -370,13 +375,25 @@ Left Body(const Calls& calls, uint32_t frame, uint32_t points,
 
 // The steering wheel: record [[+8512] + 92] of the steering group.
 Left Steering(const Calls& calls, uint32_t frame, uint32_t points, uint32_t block,
-              uint32_t pass, uint32_t r24, uint32_t lr) {
+              uint32_t pass, uint32_t r24, uint32_t lr, uint32_t instead = 0) {
   const uint32_t group = points + kSteering;
   // The group's record pointer (in the point block) and the record's +92
   // (steering_wheel), each found through its owner once (OwnerWord: the
   // words guest::LoadU32 gives).
   const uint32_t interior_record = OwnerWord(group);
   const uint32_t record = group + OwnerWord(interior_record + 92) * 240 + 16;
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the garage's wheel (the model `instead`) through the same record.
+  if (const uint32_t cockpit = instead ? schema::CarPart(record).model() : 0) {
+    second_set::ModelPointFindShape(record, instead, frame);
+    const Left left = Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(),
+                           block + 16, r24, block + 16, lr);
+    second_set::ModelPointFindShape(record, cockpit, frame);
+    return left;
+  }
+#else
+  (void)instead;
+#endif
   return Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(), block + 16, r24, block + 16, lr);
 }
 
@@ -416,6 +433,15 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   const schema::CarScene scene = G::scene();
   const uint32_t pass = CurrentPass(scene), world = block + 16;
   const uint32_t r24 = caller_r24;
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the garage's cabin first, through the same record, seen where the cockpit's has nothing.
+  if (const uint32_t garage = vr::GarageCabin(points)) {
+    const uint32_t cockpit = schema::CarPart(points).model();
+    second_set::ModelPointFindShape(points, garage, frame);
+    Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
+    second_set::ModelPointFindShape(points, cockpit, frame);
+  }
+#endif
   Body(calls, frame, points, scene, block, pass, r24, 0x820E5298);
   InteriorDrawDialFaces(calls, frame, points + kDials, block, pass, r24, world);
   InteriorDrawMeterFaces(calls, frame, points + kMeters, block, pass, r24);
@@ -423,8 +449,17 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   // Dash::PoseDials (src/hooks/cockpit_dials.cpp: the meters' needles).
   const uint64_t regs[3] = {points + kMeters, block, pass};
   calls.call_r24_r28(kPoseDials, regs, 3, frame, 0x820E52E0, r24, world);
-  if (int32_t(OwnerWord(points + 11452)) == 0) {
+  // (Not in the cockpit's interior, but in VR.)
+  bool steering = int32_t(OwnerWord(points + 11452)) == 0;
+#if defined(ITC_ENHANCED_RENDERING)
+  steering = steering || vr::SteeringWheel();
+#endif
+  if (steering) {
+#if defined(ITC_ENHANCED_RENDERING)
+    Steering(calls, frame, points, block, pass, r24, 0x820E5318, vr::GarageWheel(points));
+#else
     Steering(calls, frame, points, block, pass, r24, 0x820E5318);
+#endif
   }
   InteriorDrawSeats(calls, frame, points + kSeats, block, pass, r24, world);
   return InteriorDrawRollCage(calls, frame, points + kRollCage, block, pass, r24, world);

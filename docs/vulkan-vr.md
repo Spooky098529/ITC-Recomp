@@ -60,6 +60,29 @@ stick is without one.
 - **The seat** is ahead of and above the game's cockpit camera, which is far back for a headset:
   `vr_seat_forward` (27 cm), `vr_seat_height` (8) and `vr_seat_right` (0), on the settings' panel;
   Page Up and Page Down, Insert and Delete move it too.
+- **The steering wheel** (`vr_steering_wheel`, on, in the launcher and on the panel): the cockpit's interior has one, which the game
+  leaves out in a race (`InteriorPoints::DrawRace`); it's drawn (`vr::SteeringWheel`). It doesn't turn.
+  `--vr_whole_car` (off) draws the race's car, as the chase camera's, in place of the cockpit's model
+  (`Car::DrawUpdate`): its wheel comes with the driver's arms, but its doors, floor and console are
+  darker and plainer, and the cockpit's model has the seats, rear and roof too.
+- **The garage's cabin around the cockpit's** (`vr_garage_interior`, off, "Full car interior" in the
+  launcher and on the panel, where it changes at once: the garage's parts are loaded either way;
+  `vr/garage_cabin.cpp`): most cars' cockpit cabin ends 35 to 100 centimeters behind the car's middle,
+  with nothing behind the seats; the garage's goes on to the rear window. The garage's (file 891 + 226 x
+  block + 219 + 2) is drawn first and whole, through the interior's one record
+  (`InteriorPoints::DrawRace`), and 1% deeper (`kDeeper`, its clip space's z, `cars.cpp`), so it's seen
+  only where the cockpit's has nothing and never flickers through it. Its textures (891 + 226 x block) go
+  in the cockpit's second XPR2 slot, which the game leaves empty. The dials, seats and roll cage
+  are the cockpit's; the steering wheel is the garage's (+ 219 + 5), drawn in place of the cockpit's.
+  The garage's body shell (+ 192), fenders (+ 193, by those fitted) and engine (+ 199, by the car's
+  tuning stage) are drawn as deep as the cabin (`SceneCockpit::DrawBody`), painted with the cockpit's
+  parts, to fill the gaps in the cockpit's model: the 180SX's shows the road under its hood. Neither the
+  race's car nor the cockpit has an engine. The user raced the 180SX (no attract
+  race has it) with it: works.
+  The garage's texture (`_inte_off`) is painted lighter than the cockpit's (`_inte_on`), 1 to 10 times by
+  the car, with the same materials and light, so its materials' color is scaled by `kBrightness`, by car
+  and interior color. `itc_recomp/tools/measure_garage_cabins.py` works the table out from the asset
+  cache. Looked at on blocks 1 and 7 only. Block 7's roof is black in front, as the game paints it.
 - **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
   looking back past the camera), read by the view's axes, which has little of what a hood shows its
   driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map

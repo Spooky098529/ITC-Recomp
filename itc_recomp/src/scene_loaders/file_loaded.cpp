@@ -229,6 +229,30 @@ std::optional<uint32_t> TrafficBindTextures(uint32_t traffic, uint32_t stack) {
   return 1;
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
+bool CockpitGarageTextures(uint32_t cockpit, uint32_t stack, uint32_t* provider, uint32_t* texture) {
+  const schema::Cockpit c(cockpit);
+  if (Load(c.xpr_slot_state_address() + 24) != 3) {
+    return false;
+  }
+  // The garage's names, as CarModel::OnFileLoaded's: "_inte_off", "_inte_off_0" and the number.
+  constexpr uint32_t kOff = 0x82004FF0, kOffNumbered = 0x82004F98;
+  const uint32_t frame = stack - kCockpitBindFrameBytes;
+  const uint32_t number = c.texture_number();
+  const uint32_t block = c.car_model<schema::CarModel>().block();
+  const uint32_t name = Load((block << 2) + G::cockpit_names_address());
+  const bool printed = number == 0
+      ? Print(frame, G::two_strings_address(), {name, Constant(kOff), number})
+      : Print(frame, G::numbered_address(), {name, Constant(kOffNumbered), number});
+  const uint32_t xpr = c.xprs_address() + 24;
+  const int32_t index = printed ? XprFindByName(xpr, frame + 80) : -1;
+  *provider = c.providers_address() + 20;
+  *texture = index < 0 ? 0 : uint32_t(models::XprGetTexture(xpr, uint32_t(index)));
+  ITC_LOG_INFO("vr: the garage's interior for car {}: texture {} of its file", block, index);
+  return true;
+}
+#endif
+
 bool CockpitFileLoadedNative(uint32_t request, uint32_t cockpit) {
   const schema::Cockpit c(cockpit);
   for (uint32_t i = 0; i < 6; i++) {
@@ -255,6 +279,10 @@ uint64_t CockpitFileLoaded(uint32_t request, uint32_t buffer, uint32_t cockpit,
     if (Load(c.xpr_slot_request_address() + 24 * i) == request) {
       const uint64_t r3 = XprArrived(c.xprs_address() + 24 * i, buffer,
                                      c.providers_address() + 20 * i, calls);
+      if (i == 1) {  // only VR's (CockpitLoadSetC), in a buffer of its own
+        Require(car_models::LoadSlotReleaseBuffer(c.xpr_slots_address() + 24).has_value(),
+                "LoadSlot::ReleaseBuffer");
+      }
       Store(c.xpr_slot_state_address() + 24 * i, 3);
       return r3;
     }

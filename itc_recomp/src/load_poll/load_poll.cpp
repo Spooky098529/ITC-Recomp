@@ -23,6 +23,9 @@
 #include "scene_loaders/file_loaded.h"
 #include "scene_loaders/pools.h"
 #include "second_set/blocks.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#endif
 
 ITC_FLAG_DECLARE(bool, log_stand_decals);
 
@@ -365,6 +368,11 @@ uint64_t SceneCockpitApplyPaint(uint32_t cockpit, const uint64_t regs[6],
   const SceneCockpit c(cockpit);
   const uint32_t body = c.body();
   sl::CockpitSetPaint(body, body, regs, sp);
+#if defined(ITC_ENHANCED_RENDERING)
+  for (const vr::GaragePart& part : vr::GarageBody(body)) {
+    mp::SetPaint(part.model, regs, sp - 160);
+  }
+#endif
   return SceneInteriorApplyPaint(c.interior().address, regs, sp);
 }
 
@@ -808,9 +816,22 @@ uint64_t SceneCockpitFinish(uint32_t cockpit, uint32_t stack, Calls& calls) {
   const Cockpit texture_of(c.body());
   const SceneInterior interior = c.interior();
   interior.set_cockpit_texture(texture_of.texture());
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the garage's cabin around it.
+  uint32_t garage_provider = 0, garage_texture = 0;
+  const bool garage = sl::CockpitGarageTextures(c.body(), sp, &garage_provider, &garage_texture);
+  if (garage && vr::GarageCabinLoading(c.body())) {
+    return 0;
+  }
+#endif
   if (int32_t(SceneInteriorFinish(c.interior().address, sp, calls)) == 0) {
     return 0;
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  if (garage) {
+    vr::FinishGarageCabin(c.body(), interior.points_address(), garage_provider, garage_texture);
+  }
+#endif
   c.set_finished(1);
   for (uint32_t i = 0; i < 6; i++) {
     Store(c.part_model_0_address() + 4 * i,
@@ -846,6 +867,11 @@ uint64_t SceneModelApplyPalettes(uint32_t model, uint64_t r3, uint32_t stack,
     if (const uint32_t cockpit = m.cockpit(); cockpit != 0) {
       const uint32_t body = SceneCockpit(cockpit).body();
       r3 = sl::CockpitApplyPalette(body, body, sp);
+#if defined(ITC_ENHANCED_RENDERING)
+      for (const vr::GaragePart& part : vr::GarageBody(body)) {
+        mp::ApplyPalette(part.model, sp - 112);
+      }
+#endif
     }
   }
   if (const uint32_t wheels = m.wheels(); wheels != 0) {

@@ -34,6 +34,9 @@
 #include "scenery_lists/batches.h"
 #include "schema/scenery_lists.h"
 #include "scenery_lists/scenery_lists.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#endif
 
 ITC_FLAG_BOOL(scene_cars_draws_black, false, "ITC",
               "A debugging aid for our car draws (docs/archived_docs/shader-rework.md, steps 4 and 5): their "
@@ -1576,6 +1579,26 @@ bool PartReady(uint32_t model, uint32_t shape, const PartGroup* groups, uint32_t
   return true;
 }
 
+namespace {
+
+// The part's matrices (ObjectValues' first 32 floats), a garage's cabin's in VR deeper
+// (vr/garage_cabin.h): its world-view-projection's z scaled.
+const float* Deeper([[maybe_unused]] uint32_t model, const float* object) {
+#if defined(ITC_ENHANCED_RENDERING)
+  if (vr::IsGarageCabin(model)) {
+    static float moved[32];  // (the game's thread; read before the next part's)
+    std::memcpy(moved, object, sizeof(moved));
+    for (uint32_t row = 0; row < 4; row++) {
+      moved[4 * (object::kWvp + row) + 2] *= vr::kDeeper;
+    }
+    return moved;
+  }
+#endif
+  return object;
+}
+
+}  // namespace
+
 uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
                          const float* object, const float* lights) {
   const PartMesh& mesh = ReadyMesh(model, shape);
@@ -1598,7 +1621,7 @@ uint32_t RecordPartGroup(uint32_t model, uint32_t shape, const PartGroup& group,
     d.material = &m;
     d.group = group.group;
   }
-  const uint32_t list = RecordList(group.key, lights, object, draws);
+  const uint32_t list = RecordList(group.key, lights, Deeper(model, object), draws);
   if (++g_counts.parts % 50000 == 1) {
     ITC_LOG_INFO("car draws: {} part groups ours; refused: {} no program, {} no mesh",
                  g_counts.parts, g_counts.no_program, g_counts.no_mesh);
@@ -1628,7 +1651,7 @@ uint32_t RecordPartDepth(uint32_t model, uint32_t shape, const PartGroup& group,
     d.material = &m;
     d.depth = true;
   }
-  return RecordList(group.key, lights, object, draws);
+  return RecordList(group.key, lights, Deeper(model, object), draws);
 }
 
 void OnProjectionChunk(uint32_t key, uint32_t reg, const float* matrix, uint32_t pixel_reg,

@@ -28,6 +28,10 @@
 
 #include <bit>
 #include <cstring>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#include "vr/vr.h"
+#endif
 
 namespace car_models {
 
@@ -149,6 +153,12 @@ std::optional<uint32_t> CockpitLoadSetC(uint32_t object, uint32_t setup,
     c_runtime::Sprintf(frame + 80, kCockpitNodeFormat, frame + 32, frame - 144 - 1328,
                        &written);
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR: the garage's parts too, wanted or not: the panel in the game turns them on and off.
+  if (vr::Active()) {
+    vr::LoadGarageCabin(object, block, pcr, load);
+  }
+#endif
   const uint32_t body = n + 19926;
   const uint32_t buffer = G::scene().load_buffer();
   cockpit.set_cockpit_body_id(body);
@@ -834,6 +844,9 @@ uint32_t SceneModelBuild(uint32_t model, uint32_t stack,
   const uint32_t linked = car_model();
   m.set_cockpit(cockpit);
   schema::SceneCockpit(cockpit).set_car_model(linked);
+#if defined(ITC_ENHANCED_RENDERING)
+  vr::SetGarageParts(m.parts_aero9(), m.parts_engine_stage());
+#endif
   r3 = ScenePoolsSetUpB(scene(), 2, index, m.cockpit_record_address(), frame, setups);
   m.set_cockpit(r3);
   return r3;

@@ -30,6 +30,9 @@
 #include <cstdlib>
 #include <initializer_list>
 #include <unordered_set>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/garage_cabin.h"
+#endif
 
 namespace scene_loaders {
 
@@ -374,6 +377,9 @@ std::optional<uint32_t> CockpitRelease(uint32_t cockpit) {
   scene_models::CockpitRecordReset(c.record_address());
   const uint32_t zero = G::zero();
   CockpitNode(cockpit, zero, G::one());
+#if defined(ITC_ENHANCED_RENDERING)
+  vr::ReleaseGarageCabin(cockpit);
+#endif
   for (uint32_t i = 0; i < 6; i++) {
     const uint32_t slot = c.part_slots_address() + kSlotBytes * i;
     Require(car_models::LoadSlotReleaseBuffer(slot).has_value(), "LoadSlot::ReleaseBuffer");
