@@ -13,12 +13,14 @@
 #include <vector>
 
 #include "draws/draws.h"
+#include "native/lamp_beams.h"
 #include "native/main_view.h"
 
 namespace native {
 
 class UpscaleScene : public MainView {
  public:
+  explicit UpscaleScene(gpu::Backend& backend) : beams_(backend) {}
   // Null with a backend that can't upscale, or traces rays.
   static std::unique_ptr<UpscaleScene> Make(gpu::Backend& backend);
 
@@ -42,6 +44,14 @@ class UpscaleScene : public MainView {
   void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
   // Before the packet: the camera wanted without an upscaler too, for ambient occlusion.
   void WantCamera(bool wanted) { want_camera_ = wanted; }
+  // The street lamps' beams (--lamp_beams), in races: this frame's; false for none. With them on,
+  // the shader for a glow's draw in the main view, null for one drawn as it is.
+  void WantBeams(bool wanted) { want_beams_ = wanted; }
+  bool DescribeBeams(gpu::Backend::BeamRun& run);
+  gpu::Shader* GlowShader(const draws::Draw& draw) {
+    return want_beams_ && race_ && has_camera_ ? beams_.GlowShader(draw) : nullptr;
+  }
+  LampBeams& beams() { return beams_; }
   // And how everything moved, for the per-object motion blur.
   void WantMotion(bool wanted) { want_motion_ = wanted; }
   // This frame's for the motion blur; `open` is half its shutter's time in frames. False without.
@@ -85,6 +95,9 @@ class UpscaleScene : public MainView {
   bool upscale_ = false;  // Jitter() asked for
   bool ready_ = false;    // this frame has its numbers
   bool want_camera_ = false, has_camera_ = false;
+  LampBeams beams_;
+  bool want_beams_ = false, race_ = false;
+  float view_projection_[16] = {};  // this frame's, columns
   bool want_motion_ = false, has_motion_ = false;
   double back_[16] = {};  // this frame's clip space to the world
   float jitter_[2] = {};

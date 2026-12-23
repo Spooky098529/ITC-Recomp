@@ -213,6 +213,24 @@ class Backend {
     (void)run;
     return false;
   }
+  // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
+  // up to what its depth has. False if they couldn't be.
+  struct BeamLamp {
+    float place[4];  // from the eye, in meters, and how much of it shows
+    float color[4] = {};
+  };
+  static constexpr uint32_t kMostBeams = 256;
+  struct BeamRun {
+    OcclusionRun view;        // its images, size and camera
+    float to_clip[16] = {};   // from a place from the eye, columns
+    const BeamLamp* lamps = nullptr;
+    uint32_t lamp_count = 0;
+    float strength = 1.0f;
+  };
+  virtual bool DrawBeams(const BeamRun& run) {
+    (void)run;
+    return false;
+  }
   // The per-object motion blur (docs/vulkan-enhanced.md), outside a pass: first how the 3D view
   // moved, while its depth is there (`run`'s color and output unused), then the frame blurred by
   // it. False if it couldn't be.

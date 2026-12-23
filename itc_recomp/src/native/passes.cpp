@@ -69,6 +69,11 @@ ITC_FLAG_INT32(ao_strength, 100, "ITC", "With --ao: how dark it is, in percent (
 ITC_FLAG_INT32(ao_radius, 400, "ITC",
                "With --ao: how far apart things darken each other, in centimeters (25 to 1000)");
 ITC_FLAG_BOOL(ao_debug, false, "ITC", "With --ao: show it alone, white where nothing is darkened");
+ITC_FLAG_BOOL(lamp_beams, false, "ITC",
+              "With --renderer=vulkan-enhanced: the street lamps light the air under them, in place "
+              "of most of their flat glow (races)");
+ITC_FLAG_INT32(lamp_beams_strength, 100, "ITC",
+               "With --lamp_beams: how bright the beams are, in percent (0 to 300)");
 ITC_FLAG_DECLARE(bool, motion_blur);
 ITC_FLAG_STRING(motion_blur_style, "original", "ITC",
                 "With --motion_blur and --renderer=vulkan-enhanced: original (the game's), or "
@@ -557,9 +562,9 @@ struct Passes::State {
   void BeginRendering(Target* color, Target* depth);
 #if !defined(ITC_NO_RAY_TRACING)
   // Before the 3D view's first see-through draw, `list`'s: ambient occlusion (--ao) over the
-  // solid ones, once a frame.
-  void DrawOcclusion(uint32_t list, Target* color, Target* depth);
-  uint64_t occlusion_frame = 0;  // frame_number + 1 of the last with it
+  // solid ones, then the street lamps' beams (--lamp_beams) added to them, once a frame.
+  void DrawBeforeSeeThrough(uint32_t list, Target* color, Target* depth);
+  uint64_t occlusion_frame = 0;  // frame_number + 1 of the last with them
   // The per-object motion blur (--motion_blur_style): the 3D view's motion had before it's
   // resolved into the frame (true if it was), and the frame blurred by it after, upscaled or not
   // and before the HUD.
@@ -619,9 +624,9 @@ void Passes::State::EndRendering() {
 }
 
 #if !defined(ITC_NO_RAY_TRACING)
-void Passes::State::DrawOcclusion(uint32_t list, Target* color, Target* depth) {
-  const UpscaleScene* view = scene->upscale_scene();
-  if (!ITC_FLAG(ao) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
+void Passes::State::DrawBeforeSeeThrough(uint32_t list, Target* color, Target* depth) {
+  UpscaleScene* view = scene->upscale_scene();
+  if ((!ITC_FLAG(ao) && !ITC_FLAG(lamp_beams)) || !view || !color || !depth || occlusion_frame == frame_number + 1 ||
       !view->IsMainView(color->object)) {
     return;
   }
@@ -643,10 +648,22 @@ void Passes::State::DrawOcclusion(uint32_t list, Target* color, Target* depth) {
   run.depth = depth->image;
   run.size = {std::min(color->extent.width, depth->extent.width),
               std::min(color->extent.height, depth->extent.height)};
+  gpu::Backend::BeamRun beams;
+  if (view->DescribeBeams(beams)) {
+    beams.view.color = run.color;
+    beams.view.depth = run.depth;
+    beams.view.size = run.size;
+    beams.strength = float(std::clamp(ITC_FLAG(lamp_beams_strength), 0, 300)) / 100.0f;
+  }
   run.reach = float(std::clamp(ITC_FLAG(ao_radius), 25, 1000)) / 100.0f;
   run.strength = float(std::clamp(ITC_FLAG(ao_strength), 0, 200)) / 100.0f;
   run.show = ITC_FLAG(ao_debug);
-  backend->DrawOcclusion(run);
+  if (ITC_FLAG(ao)) {
+    backend->DrawOcclusion(run);
+  }
+  if (beams.lamp_count) {
+    backend->DrawBeams(beams);
+  }
 }
 
 // Half the time the shutter is open, in frames: at 100% it's open half a tick (1/60 s), whatever
@@ -2035,6 +2052,7 @@ void Passes::BeginScenePacket(const draws::Packet* packet) {
 #if !defined(ITC_NO_RAY_TRACING)
   if (UpscaleScene* view = state_->scene->upscale_scene()) {
     view->WantCamera(ITC_FLAG(ao));
+    view->WantBeams(ITC_FLAG(lamp_beams));
     const bool blur = ITC_FLAG(motion_blur) && ITC_FLAG(motion_blur_style) == "per_object" &&
                       !state_->blur_failed;
     draws::SetWantObjectBlur(blur);
@@ -2115,7 +2133,7 @@ void Passes::DrawSceneList(uint32_t list) {
     return;
   }
 #if !defined(ITC_NO_RAY_TRACING)
-  s.DrawOcclusion(list, color, depth);
+  s.DrawBeforeSeeThrough(list, color, depth);
 #endif
   // Its textures had and their sets made first, outside the pass (as the
   // replay's draws make theirs before BeginRendering).

@@ -546,6 +546,11 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
                           m.is_held ? uint32_t(m.held.indices.size()) : m.index_bytes,
                           !m.is_held || m.held.index_32bit);
     }
+    if (upscale_scene_) {
+      upscale_scene_->beams().MeshMade(m.mesh, m.is_held ? m.held.vertices.data()
+                                                         : packet->bytes.data() + m.vertices_at,
+                                       m.vertex_bytes, m.vertex_stride, m.index_bytes);
+    }
 #endif
     Mesh mesh;
     mesh.stride = m.vertex_stride;
@@ -797,6 +802,9 @@ void SceneDraws::BeginPacket(const draws::Packet* packet) {
     }
     if (rt_scene_) {
       rt_scene_->MeshDropped(mesh);
+    }
+    if (upscale_scene_) {
+      upscale_scene_->beams().MeshDropped(mesh);
     }
 #endif
   }
@@ -1299,6 +1307,11 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     if (ray_pixel) {
       desc.pixel = ray_pixel;
+    }
+    if (upscale_scene_ && pass.main_view) {
+      if (gpu::Shader* glow = upscale_scene_->GlowShader(d)) {
+        desc.vertex = glow;
+      }
     }
 #endif
     desc.topology = d.topology;

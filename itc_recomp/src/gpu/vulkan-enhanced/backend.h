@@ -112,6 +112,7 @@ class Backend final : public gpu::Backend {
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp
+  bool DrawBeams(const BeamRun& run) override;  // lamp_beams.cpp
   bool PrepareMotionBlur(const UpscaleRun& run) override;  // motion_blur.cpp
   bool DrawMotionBlur(const MotionBlurRun& run) override;
   const void* ResourceLayout(Pipeline* pipeline) const override {
@@ -221,6 +222,10 @@ class Backend final : public gpu::Backend {
   MotionPasses* motion_passes_ = nullptr;
   // `run`'s motion into `motion`, and its depth, or with `distances` how far each pixel is.
   void DrawMotion(const UpscaleRun& run, Image* motion, Image* depth, bool distances);
+  struct Beams;
+  Beams* beams_ = nullptr;
+  bool MakeBeams();
+  VkPipeline MakeBeamPipeline(VkFormat format, uint32_t samples);
   struct MotionBlur;
   MotionBlur* motion_blur_ = nullptr;
   bool MakeMotionBlur();

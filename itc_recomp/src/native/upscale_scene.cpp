@@ -81,7 +81,7 @@ std::unique_ptr<UpscaleScene> UpscaleScene::Make(gpu::Backend& backend) {
   if (backend.TracesRays() || !backend.CanUpscale()) {
     return nullptr;
   }
-  return std::make_unique<UpscaleScene>();
+  return std::make_unique<UpscaleScene>(backend);
 }
 
 void UpscaleScene::BeginPacket() {
@@ -94,6 +94,7 @@ void UpscaleScene::BeginPacket() {
             mode == game_state::Mode::kFreeRun;
   upscaled_ = mode == game_state::Mode::kRace || parking_area || garage_;
   copied_ = parking_area || garage_;
+  race_ = mode == game_state::Mode::kRace;
   view_color_ = game_state::g_state.view_color;
   view_depth_ = game_state::g_state.view_depth;
 }
@@ -361,7 +362,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   parts_.clear();
   moved_.clear();
   spins_.clear();
-  if ((!upscale_ && !want_camera_ && !want_motion_) || !upscaled_) {
+  if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_) || !upscaled_) {
     pass_blocks_.clear();
     return;
   }
@@ -371,6 +372,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
     return;
   }
   std::copy_n(back, 16, back_);
+  std::copy_n(camera.view_projection, 16, view_projection_);
   has_camera_ = true;
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
@@ -407,6 +409,25 @@ bool UpscaleScene::DescribeOcclusion(gpu::Backend::OcclusionRun& run) const {
     run.turning = true;
   }
   return true;
+}
+
+bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
+  if (!want_beams_ || !race_ || !DescribeOcclusion(run.view)) {
+    return false;
+  }
+  double eye[3];
+  for (int i = 0; i < 3; i++) {
+    eye[i] = back_[8 + i] / back_[11];
+  }
+  for (int r = 0; r < 4; r++) {
+    double at_eye = view_projection_[12 + r];
+    for (int c = 0; c < 3; c++) {
+      run.to_clip[c * 4 + r] = view_projection_[c * 4 + r];
+      at_eye += double(view_projection_[c * 4 + r]) * eye[c];
+    }
+    run.to_clip[12 + r] = float(at_eye);
+  }
+  return beams_.Describe(eye, run);
 }
 
 void UpscaleScene::DescribeCamera(gpu::Backend::UpscaleRun& run) const {
