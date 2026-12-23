@@ -77,7 +77,8 @@ stick is without one.
   The garage's body shell (+ 192), fenders (+ 193, by those fitted) and engine (+ 199, by the car's
   tuning stage) are drawn as deep as the cabin (`SceneCockpit::DrawBody`), painted with the cockpit's
   parts, to fill the gaps in the cockpit's model: the 180SX's shows the road under its hood. Neither the
-  race's car nor the cockpit has an engine. Not seen in the 180SX yet (no attract race has it).
+  race's car nor the cockpit has an engine. The user raced the 180SX (no attract
+  race has it) with it: works.
   The garage's texture (`_inte_off`) is painted lighter than the cockpit's (`_inte_on`), 1 to 10 times by
   the car, with the same materials and light, so its materials' color is scaled by `kBrightness`, by car
   and interior color. `itc_recomp/tools/measure_garage_cabins.py` works the table out from the asset
