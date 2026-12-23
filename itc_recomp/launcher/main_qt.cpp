@@ -354,9 +354,9 @@ class Window : public QWidget {
       AddSlider(form, spec);
     }
     for (const CheckSpec& spec : kRayLookChecks) {
-      QCheckBox* box = Check(spec.key, spec.label, spec.on);
+      QCheckBox* box = Check(spec.key, spec.label, false);
       form->addRow("", box);
-      slider_resets_.push_back([box, on = spec.on] { box->setChecked(on); });
+      slider_resets_.push_back([box] { box->setChecked(false); });
     }
     layout->addWidget(light);
     rays_only_.push_back(light);

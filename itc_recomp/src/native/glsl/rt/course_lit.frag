@@ -157,9 +157,8 @@ void main() {
 
   Checked checked = kNoneChecked;
   vec3 shade = vec3(1.0);  // (a material that reads no vertex color takes no light)
-  // (Nor does a sign, as far as it shows its picture as bright as it is: --rt_sign_glow.)
-  float shining = shines(v_color.rgb) ? lights[3].w : 0.0;
-  if ((variant & kColor) != 0u && shining < 1.0) {
+  // (Nor does a sign, which shows its picture as bright as it is.)
+  if ((variant & kColor) != 0u && !(lights[3].w != 0.0 && shines(v_color.rgb))) {
     bool near = false;
     for (uint i = 0u; i < cars; i++) {
       near = near || distance(lights[cars_first + 2u * i].xyz, v_world) < kNearCar;
@@ -172,7 +171,6 @@ void main() {
                                                   int(lights[6].x)) +
                                        car_lights_on(v_world + face * 0.02, normal, 0.0, checked);
     if (near && !gl_HelperInvocation) shade += neon_light(v_world + face * 0.01, face, 0xFEu, true);
-    shade = mix(shade, vec3(1.0), shining);
   }
   vec3 color = course_color(variant, s, shade);
 #ifndef ENV

@@ -361,14 +361,7 @@ source in it together. In a race this renderer skips it and lights the course it
   sign's are all pure white, so its picture shows as it is. `RtScene::KeepCourse` keeps a course mesh's
   vertices, and `FindSigns` takes the white, flat, upright pieces of 0.5 to 600 square meters. About
   480 near the camera in the race checked: ad boards, road signs and rooftop billboards.
-- **Only the big ones light things** (`kBillboardLeast`, 13.5 square meters; the user's call): the
-  ads on the road's walls looked weird doing it. Of 684 in two races 547 were up to 12.7, the next
-  14.6 and up. A small sign on a building counts as a small one.
-- **Shown** at their picture's own brightness, not lit by anything (`shines`, `scene.glsl`), with
-  `--rt_signs` off too. `--rt_sign_glow` (percent, 100) mixes that with being lit as everything
-  else is, 0: that alone. (Everything the game draws with all-white vertices, not signs alone.)
-- **Shadows** in their light only with `--rt_sign_shadows` (off: it's subtle, and the rays cost
-  time). Without, it goes through walls and cars; it's still only in front of the board.
+- **Shown** at their picture's own brightness, not lit by anything (`shines`, `scene.glsl`).
 - **Their light** is their picture's color there, so a yellow board lights yellow (`sign_part`):
   4 parts with a ray each up close, one from far away, only in front of the board, with
   the lamps' grid for which reach a pixel. Faint contributions are skipped: with them it ran at 9

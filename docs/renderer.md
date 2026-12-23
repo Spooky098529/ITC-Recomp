@@ -498,8 +498,8 @@ ships `off`):
   headlights in place of every car's own lights, or those brighter or dimmer ([ray-tracing.md](ray-tracing.md)).
 - `--rt_course_lamps=false`, `--rt_baked_light=<percent>` (`vulkan-rt`): the course with its
   baked light instead of the traced street lamps', or with some of it kept (0);
-  `--rt_bloom=true`: the game's bloom back; `--rt_signs=false`, `--rt_sign_shadows=true`,
-  `--rt_sign_brightness=<percent>`: the billboards' light off, with shadows, or brighter or dimmer;
+  `--rt_bloom=true`: the game's bloom back; `--rt_signs=false`,
+  `--rt_sign_brightness=<percent>`: the signs' light off, or brighter or dimmer;
   `--rt_ambient=<percent>`: the light from the sky and the city;
   `--rt_tunnel_brightness=<percent>`: the tunnels' lamps;
   `--rt_road_reflections=<percent>`: the road's reflections.

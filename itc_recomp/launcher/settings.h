@@ -163,7 +163,6 @@ struct SliderSpec {
 struct CheckSpec {
   const char* key;
   const char* label;
-  bool on = false;  // by default
 };
 inline constexpr CheckSpec kRayCheapChecks[] = {
     {"rt_cheap_bounce", "Cheaper bounced light"},
@@ -190,8 +189,6 @@ inline constexpr ChoiceSpec kUpscalerQualityChoices[] = {
 };
 inline constexpr CheckSpec kRayLookChecks[] = {
     {"rt_reflect_scenery", "Cars reflect scenery"},
-    {"rt_signs", "Billboards light what's around them", true},
-    {"rt_sign_shadows", "Billboards' light casts shadows"},
 };
 // With either renderer's upscaler.
 inline constexpr SliderSpec kSharpnessSlider = {"upscaler_sharpness", "Sharpening", 0, 0, 100, 5, "%"};
@@ -229,8 +226,7 @@ inline constexpr SliderSpec kRayLightSliders[] = {
     {"rt_road_reflections", "Road reflections", 100, 0, 300, 5, "%"},
     {"rt_lamp_brightness", "Street lamps", 100, 0, 300, 5, "%"},
     {"rt_tunnel_brightness", "Tunnel lamps", 100, 0, 300, 5, "%"},
-    {"rt_sign_brightness", "Billboards", 100, 0, 300, 5, "%"},
-    {"rt_sign_glow", "Signs' own glow", 100, 0, 100, 5, "%"},
+    {"rt_sign_brightness", "Signs", 100, 0, 300, 5, "%"},
     {"rt_headlight_brightness", "Headlights", 100, 0, 300, 5, "%"},
     {"rt_headlight_distance", "Headlight distance", 30, 20, 200, 5, " m"},
     {"rt_brake_light_brightness", "Tail and brake lights", 40, 0, 300, 5, "%"},
