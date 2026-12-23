@@ -1,9 +1,9 @@
-# Import Tuner Challenge Static Recompilation
+# Import Tuner Challenge PC Port
 
-A native Linux and Windows port of *Import Tuner Challenge* (Xbox 360, 2006).
-Started as a static recompilation with
-[ReXGlue](https://github.com/rexglue/rexglue-sdk); the game is now native C++
-and code lifted from the recompilation, with no recompiled code or SDK built.
+A native Linux and Windows port of *Import Tuner Challenge* (Xbox 360, 2006),
+in C++ with its own renderers. It began as a static recompilation made with
+[ReXGlue](https://github.com/rexglue/rexglue-sdk); none of the recompiled code
+or the SDK is left in the build.
 
 Uses AI assistance (Claude Code).
 
