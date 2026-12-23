@@ -1,5 +1,5 @@
-// --parking_area and --garage: the game started in one of the career's parking
-// areas, or in its garage (see start_place.cpp).
+// --parking_area, --garage and --car_stand: the game started in one of the career's parking
+// areas, or in its garage or another menu with a car (see start_place.cpp).
 
 #pragma once
 

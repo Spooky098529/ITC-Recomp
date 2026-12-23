@@ -647,6 +647,10 @@ reflects is the game's picture of a studio, as before.
 Seen in one still (`--garage`, 2560x1440, FSR quality): it held the 30 fps cap. Not checked: the
 car shop, the opened doors, other cars, and a moving camera.
 
+**Time Attack's and Free Run's menus** (modes 6 and 7) are the same stage (`GarageStage::Draw`), so all of
+this applies to them as it is. Seen in a still each (`--car_stand=6` and `7`, 1920x1080, FSR quality), at
+the 30 fps cap.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).

@@ -46,7 +46,9 @@ class RtScene {
     // (Once a frame, so that nothing changes halfway through a picture.)
     const game_state::Mode mode = game_state::g_state.mode;
     parking_area_ = mode == game_state::Mode::kParkingArea ? uint32_t(game_state::g_state.parking_area) : 0;
-    garage_ = mode == game_state::Mode::kGarage;
+    // (Time Attack's and Free Run's menus are the garage's stage: GarageStage::Draw.)
+    garage_ = mode == game_state::Mode::kGarage || mode == game_state::Mode::kTimeAttack ||
+              mode == game_state::Mode::kFreeRun;
     traced_ = mode == game_state::Mode::kRace || parking_area_ != 0 || garage_;
     view_color_ = game_state::g_state.view_color;
     view_depth_ = game_state::g_state.view_depth;

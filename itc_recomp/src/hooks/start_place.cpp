@@ -8,7 +8,8 @@
 // --garage: the same to the career's garage (docs/functions/type2-mode.md),
 // but with the player's save loaded; without one, on a new game with a car in
 // it, put there as CarDealer::Buy does a first one (with an empty garage the
-// mode opens the car dealer).
+// mode opens the car dealer). --car_stand=6 or 7: the same to Time Attack's
+// and Free Run's menus (docs/functions/type6-type7-modes.md).
 
 #include "hooks/start_place.h"
 
@@ -28,6 +29,10 @@ ITC_FLAG_INT32(parking_area, 0, "ITC",
 ITC_FLAG_BOOL(garage, false, "ITC",
               "Testing: start in the career's garage with your save loaded (a new game with a car "
               "if there's none). Nothing is saved");
+
+ITC_FLAG_INT32(car_stand, 0, "ITC",
+               "Testing: start in the menu of Time Attack (6) or Free Run (7), the game's modes of those "
+               "numbers, with your save loaded as with --garage (0 = off)");
 
 namespace hooks {
 
@@ -67,7 +72,10 @@ uint32_t Call(lifted::Regs& ctx, uint32_t sp, uint32_t target, uint32_t r3 = 0, 
   return ctx.r3.u32;
 }
 
-bool GarageAsked() { return ITC_FLAG(garage); }
+bool StandAsked() { return ITC_FLAG(car_stand) == 6 || ITC_FLAG(car_stand) == 7; }
+bool GarageAsked() { return ITC_FLAG(garage) || StandAsked(); }
+// The mode the garage's flags ask for: 2, or --car_stand's.
+uint32_t GarageMode() { return StandAsked() ? uint32_t(ITC_FLAG(car_stand)) : kGarageMode; }
 
 // The player's save into the save data, as the game's own load leaves it. False if there's none,
 // or it has no car (the game takes none of those either: LoadPage::Wait).
@@ -136,7 +144,7 @@ uint32_t StartPlaceMode(lifted::Regs& ctx, uint32_t sp, uint32_t type) {
   if (GarageAsked() && LoadSave(save)) {
     Call(ctx, sp, kPlayTimeMark, save);
     ITC_LOG_INFO("garage: your save loaded; nothing is saved");
-    return kGarageMode;
+    return GarageMode();
   }
   // As the title's career menu starts a new game: the save data was made before the tables of
   // what's unlocked at the start (its stickers: with none the sticker page never ends its search).
@@ -145,7 +153,7 @@ uint32_t StartPlaceMode(lifted::Regs& ctx, uint32_t sp, uint32_t type) {
   if (GarageAsked()) {
     AddFirstCar(ctx, sp, save, 0);
     ITC_LOG_INFO("garage: no save with a car: a new game with one; nothing is saved");
-    return kGarageMode;
+    return GarageMode();
   }
   schema::CareerSave(save).set_stages(kAllStages);
   Call(ctx, sp, kSetUpEvent, save, 0, kFirstLocation + uint32_t(ITC_FLAG(parking_area)) - 1);

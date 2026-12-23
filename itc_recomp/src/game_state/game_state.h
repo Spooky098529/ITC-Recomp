@@ -18,8 +18,8 @@ enum class Mode : uint32_t {
   kBoot = 3,
   kTitle = 4,
   kParkingArea = 5,
-  kCarStand6 = 6,  // these two show the player's car on a stand; not known by name
-  kCarStand7 = 7,
+  kTimeAttack = 6,  // these two's menus show the player's car on the garage's stage
+  kFreeRun = 7,
   kTwoPlayer = 8,  // probably; never made in play
   kTodaysResult = 9,
   kReplayTheater = 10,

@@ -272,4 +272,5 @@ The code is `src/hooks/start_place.cpp`.
 
 `--garage` starts it in the career's garage, on its main menu, with the player's save loaded
 (the build's own `saves/`), or without one a new game with a car. Changes last until the game
-closes: nothing is saved or deleted, though the save screen says it was.
+closes: nothing is saved or deleted, though the save screen says it was. `--car_stand=6` and
+`--car_stand=7` do the same with Time Attack's and Free Run's menus.
