@@ -231,7 +231,7 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 620.0f * scale},
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 695.0f * scale},
                            ImGuiCond_FirstUseEver);
   if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {

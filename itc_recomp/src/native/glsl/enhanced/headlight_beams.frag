@@ -16,9 +16,8 @@ layout(set = 0, binding = 0) uniform sampler2D view_depth;
 layout(location = 0) flat in uint lamp;
 layout(location = 0) out vec4 color;
 
-const int kSamples = 16;
-const float kLength = 40.0;           // meters
-const vec2 kWide = vec2(0.55, 0.35);  // the beam's half-width and height a meter ahead
+const int kSamples = 24;
+const float kSide = 0.75, kTop = 0.22, kBottom = 0.98;  // where head_picture's light ends
 
 float Noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 
@@ -47,11 +46,13 @@ void main() {
   vec3 a = vec3(dot(from, h.right.xyz), dot(from, h.top.xyz), dot(from, h.ahead.xyz)),
        b = vec3(dot(line, h.right.xyz), dot(line, h.top.xyz), dot(line, h.ahead.xyz));
   Cut(a.z - 0.1, b.z, first, last);
-  Cut(kLength - a.z, -b.z, first, last);
-  for (int i = 0; i < 2; i++) {
-    Cut(kWide[i] * a.z - a[i], kWide[i] * b.z - b[i], first, last);
-    Cut(kWide[i] * a.z + a[i], kWide[i] * b.z + b[i], first, last);
-  }
+  Cut(h.wide.w - a.z, -b.z, first, last);
+  a.xy *= h.wide.xy;
+  b.xy *= h.wide.xy;
+  Cut(kSide * a.z - a.x, kSide * b.z - b.x, first, last);
+  Cut(kSide * a.z + a.x, kSide * b.z + b.x, first, last);
+  Cut(kTop * a.z - a.y, kTop * b.z - b.y, first, last);
+  Cut(kBottom * a.z + a.y, kBottom * b.z + b.y, first, last);
   if (last <= first) discard;
 
   float noise = fract(Noise(gl_FragCoord.xy) + light.y), sum = 0.0;
@@ -60,7 +61,7 @@ void main() {
     float t = (float(i) + noise) / float(kSamples), along = mix(first, last, t);
     vec3 place = from + line * along;
     float away = dot(place, h.ahead.xyz);
-    sum += head_strength(h, place) * smoothstep(0.1, 1.0, away) * (1.0 - smoothstep(0.4 * kLength, kLength, away)) *
+    sum += head_strength(h, place) * smoothstep(0.1, 1.0, away) *
            head_reaches(h, place, vec3(0.0), 1);
   }
   // Brighter for an eye the light comes toward.

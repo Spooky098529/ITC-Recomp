@@ -7,6 +7,9 @@ struct Headlight {
   vec4 right;
   vec4 top;
   vec4 color;  // w: its map's half-width a meter ahead
+  vec4 wide;   // x and y: from meters off its middle, a meter ahead, to the picture; z: the game's
+               // half-width of the picture a meter ahead, without the width and height settings;
+               // w: how far it reaches, in meters
   vec4 shape;  // its share of its car's light, the side it's on (-1, 1), the cone's edge and slope
 };
 const float kHeadNearest = 0.5;  // nothing nearer to the lamp throws a shadow (headlight_maps.vert)
@@ -28,12 +31,14 @@ float head_strength(Headlight h, vec3 from) {
   float ahead = dot(from, h.ahead.xyz);
   if (ahead <= 0.05) return 0.0;
   float distance2 = dot(from, from), far = sqrt(distance2);
-  float left = 1.0 - distance2 / (150.0 * 150.0);
-  float cone = clamp((ahead / far - h.shape.z) * h.shape.w, 0.0, 1.0);
+  float left = 1.0 - distance2 / (h.wide.w * h.wide.w);
+  vec2 p = vec2(dot(from, h.right.xyz), dot(from, h.top.xyz)) * h.wide.xy / ahead;
+  // (The cone's cosine as if the light weren't stretched.)
+  float cosine = inversesqrt(1.0 + dot(p, p) * h.wide.z * h.wide.z);
+  float cone = clamp((cosine - h.shape.z) * h.shape.w, 0.0, 1.0);
   if (left <= 0.0 || cone <= 0.0) return 0.0;
-  vec2 p = vec2(dot(from, h.right.xyz), dot(from, h.top.xyz)) / (ahead * h.color.w);
   if (any(greaterThan(abs(p), vec2(1.0)))) return 0.0;
-  return cone * left * head_picture(h, p) / (h.ahead.w * distance2 + h.right.w * far + h.top.w);
+  return cone * left * left * head_picture(h, p) / (h.ahead.w * distance2 + h.right.w * far + h.top.w);
 }
 
 // How much of it gets there past what's between. `normal`: the surface's, 0 for the air.
@@ -44,6 +49,7 @@ float head_reaches(Headlight h, vec3 from, vec3 normal, int taps) {
   float ahead = dot(from, h.ahead.xyz);
   if (ahead <= kHeadNearest) return 1.0;
   vec2 at = vec2(dot(from, h.right.xyz), -dot(from, h.top.xyz)) / (ahead * h.color.w) * 0.5 + 0.5;
+  if (any(lessThan(at, vec2(0.0))) || any(greaterThan(at, vec2(1.0)))) return 1.0;
   float depth = kHeadNearest / max(ahead - 0.1, 0.1), sum = 0.0;
   const vec2 kTaps[4] = vec2[](vec2(-0.35, -0.9), vec2(0.9, -0.35), vec2(0.35, 0.9), vec2(-0.9, 0.35));
   for (int i = 0; i < taps; i++) {

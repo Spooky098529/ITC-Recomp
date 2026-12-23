@@ -8,12 +8,18 @@
 ITC_FLAG_INT32(headlight_brightness, 100, "ITC",
                "With --renderer=vulkan-enhanced: how bright the headlights (--headlights) and their "
                "cones (--headlight_beams) are, full beam too, in percent (0 to 300)");
+ITC_FLAG_INT32(headlight_width, 100, "ITC",
+               "With --headlights: how wide their light and their cones are, in percent (25 to 300)");
+ITC_FLAG_INT32(headlight_height, 100, "ITC",
+               "With --headlights: how high their light and their cones are, in percent (25 to 300)");
+ITC_FLAG_INT32(headlight_distance, 80, "ITC",
+               "With --headlights: how far their light, its shadows and their cones reach, fading, in "
+               "meters (20 to 200)");
 
 namespace native {
 
 namespace {
 constexpr float kFarthest = 250.0f;  // meters from the eye: no farther car's light anything
-constexpr float kShadowed = 45.0f;   // how far around the middle of its beam things throw shadows
 
 float Dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 bool Unit(float v[3]) {
@@ -48,6 +54,9 @@ void Headlights::Build(const draws::Packet& packet, const float eye[3], const La
   near.resize(std::min(near.size(), size_t(Backend::kMostHeads)));
   std::vector<const float*> places;  // each one's car's
   const float brightness = float(std::clamp(ITC_FLAG(headlight_brightness), 0, 300)) / 100.0f;
+  const float distance = float(std::clamp(ITC_FLAG(headlight_distance), 20, 200));
+  const float width = float(std::clamp(ITC_FLAG(headlight_width), 25, 300)) / 100.0f,
+              height = float(std::clamp(ITC_FLAG(headlight_height), 25, 300)) / 100.0f;
   for (const Near& n : near) {
     const draws::CarLight& l = *n.light;
     Backend::Headlight to{};
@@ -71,7 +80,12 @@ void Headlights::Build(const draws::Packet& packet, const float eye[3], const La
     ahead[3] = l.falloff[0];
     right[3] = l.falloff[1];
     to.top[3] = l.falloff[2];
-    to.color[3] = std::tan(l.fov * 0.5f);
+    const float half = std::tan(l.fov * 0.5f);
+    to.color[3] = half * std::max({1.0f, width, height});  // (the map holds all of it)
+    to.wide[0] = 1.0f / (half * width);
+    to.wide[1] = 1.0f / (half * height);
+    to.wide[2] = half;
+    to.wide[3] = distance;
     const float off[3] = {l.position[0] - l.car[0], l.position[1] - l.car[1], l.position[2] - l.car[2]};
     to.shape[0] = l.share;
     to.shape[1] = Dot(off, right) < 0.0f ? -1.0f : 1.0f;
@@ -83,22 +97,23 @@ void Headlights::Build(const draws::Packet& packet, const float eye[3], const La
   if (!maps) {
     return;
   }
+  const float shadowed = distance * 0.5f;  // around the middle of its beam
   const uint32_t count = std::min(uint32_t(lights_.size()), Backend::kHeadMaps);
   std::vector<Backend::HeadlightMap> drawn(count);
   std::vector<std::vector<Backend::UpscalePart>> parts(2 * count);
   for (uint32_t i = 0; i < count; i++) {
     float middle[3];
     for (int k = 0; k < 3; k++) {
-      middle[k] = lights_[i].place[k] + lights_[i].ahead[k] * kShadowed * 0.9f;
+      middle[k] = lights_[i].place[k] + lights_[i].ahead[k] * shadowed;
     }
-    course.CourseNear(middle, kShadowed, find, parts[2 * i]);
+    course.CourseNear(middle, shadowed + 5.0f, find, parts[2 * i]);
     for (const Backend::UpscalePart& part : cars) {
       const float own[3] = {part.to_clip[12] - places[i][0], part.to_clip[13] - places[i][1],
                             part.to_clip[14] - places[i][2]};
       const float off[3] = {part.to_clip[12] - lights_[i].place[0], part.to_clip[13] - lights_[i].place[1],
                             part.to_clip[14] - lights_[i].place[2]};
       // (Not its own body, nor what's all behind it.)
-      if (Dot(own, own) > 1.0f && Dot(off, lights_[i].ahead) > -3.0f && Dot(off, off) < 100.0f * 100.0f) {
+      if (Dot(own, own) > 1.0f && Dot(off, lights_[i].ahead) > -3.0f && Dot(off, off) < (distance + 5.0f) * (distance + 5.0f)) {
         parts[2 * i + 1].push_back(part);
       }
     }

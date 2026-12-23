@@ -238,7 +238,7 @@ class Backend {
   // The cars' headlights (docs/vulkan-enhanced.md), as headlights.glsl has them.
   static constexpr uint32_t kMostHeads = 48, kHeadMaps = 16;
   struct Headlight {
-    float place[4], ahead[4], right[4], top[4], color[4], shape[4];
+    float place[4], ahead[4], right[4], top[4], color[4], wide[4], shape[4];
   };
   // Their shadow maps, all this frame's, outside a pass and before SetLamps: `lights[i]` into
   // layer i. False: there are none.

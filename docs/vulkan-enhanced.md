@@ -178,12 +178,16 @@ is, in place of the game's one light a car from its middle (`--headlights=false`
   of it (`plmask00`: two bright spots for the car's one light, and a dim light on the road before
   it): one spot a lamp, a little out to its side, as the game's are.
 - **Shadows** (`gpu/vulkan-enhanced/headlights.cpp`, with `--lamp_shadows`): the nearest 16 lamps
-  have a 1024x1024 map each, drawn every frame: the course within 45 m of the beam's middle and the
-  other cars. Not the road nor what's flat on it (`headlight_maps.frag`: the light only grazes it),
+  have a 1024x1024 map each, drawn every frame: the course and the other cars as far as
+  the light reaches. Not the road nor what's flat on it (`headlight_maps.frag`: the light only grazes it),
   nor the car's own body, fences or other alpha-tested draws.
-- **Cones** (`--headlight_beams`): `headlight_beams.frag`, 16 samples a view ray through the
-  beam, blocked by the same maps, up to 40 m; brighter for an eye the light comes toward. Drawn
+- **Cones** (`--headlight_beams`): `headlight_beams.frag`, 24 samples a view ray through the
+  beam, blocked by the same maps, as far as the light; brighter for an eye the light comes toward. Drawn
   with the street lamps' (`lamp_beams.cpp`), with or without them.
+- **Reach:** `--headlight_distance` (80 m): the light, its shadows and the cones fade to nothing
+  there. At 150 m, the first try, the shadows looked far too long to the user.
+- **Size:** `--headlight_width` and `--headlight_height` (percent, 100) stretch the light on things
+  and the cones alike; the shadow maps widen to hold it, so they're coarser over 100.
 
 ## Order of work
 
