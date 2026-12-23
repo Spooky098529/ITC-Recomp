@@ -14,6 +14,7 @@
 // hidden pixels are rejected before their rays):
 //   glslc -O --target-env=vulkan1.3 -DCAR_PROGRAM=19 -mfmt=c car_lit.frag -o -
 
+#define RAY_CAP
 #include "scene.glsl"
 
 #ifdef OPAQUE
@@ -934,6 +935,7 @@ Light gather_lamps(vec3 position, vec3 normal, vec3 reflection, float view_facto
 #ifdef SPECULAR
   vec3 material_specular = specular_color() * view_factor * kLampHighlight;
 #endif
+  cap_rays(lights[9].y);
   float least = lamp_least(lamps_first, 0u, uvec2(0u, lamp_count), position, normal, vec3(0.0));
   LampShare share = LampShare(vec3(0.0), 0.0, 0.0);
   vec3 rest_highlight = vec3(0.0);
@@ -1012,6 +1014,7 @@ Light gather_neon(vec3 position, vec3 normal, vec3 reflection, float view_factor
 Light gather_signs(vec3 position, vec3 normal, vec3 reflection, float view_factor, float width) {
   Light light = Light(vec3(0.0), vec3(0.0));
   if (gl_HelperInvocation || lights[3].y == 0.0) return light;
+  cap_rays(lights[9].y);
 #ifdef SPECULAR
   vec3 material_specular = specular_color() * view_factor;
 #endif
@@ -1090,6 +1093,7 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
   if (strength < 1.0 / 255.0 || ray_distance <= 0.0 || gl_HelperInvocation) return picture;
   Hit hit = trace(position, normalize(reflection), 0.02, ray_distance, ray_mask & 0xFFu, width, spread);
   if (!hit.there) return picture;
+  cap_rays(lights[9].y);
   // The lights of ours the hit's own shading hasn't got: the neon, and on
   // another car the lamps (this car's nearest: it's near enough).
   vec3 at = position + normalize(reflection) * hit.distance + hit.normal * 0.02;
@@ -1101,6 +1105,10 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
     float strength = lamp_strength(to_lamp) * max(dot(hit.normal, normalize(to_lamp)), 0.0);
     vec3 color = lights[lamps_first + 2u * i + 1u].rgb * strength;
     if (max(color.r, max(color.g, color.b)) < 0.01) continue;
+    if (ray_cap > 0 && int(i) >= ray_cap) {  // (nearest first: the rest unshadowed)
+      light += color;
+      continue;
+    }
     if (lit_by(at, normalize(to_lamp), 0.08, length(to_lamp) - kLampShort, width, 0xFFu)) light += color;
   }
   hit.color += hit.surface * light;
@@ -1116,6 +1124,7 @@ vec3 reflection_color(vec3 position, vec3 reflection, float strength, float widt
 vec3 mirror_color(vec3 position, vec3 reflection, float width, float spread) {
   if (gl_HelperInvocation) return vec3(0.0);
   vec3 direction = normalize(reflection);
+  cap_rays(0.0);
   Hit hit = trace(position, direction, 0.02, max(ray_distance, 1.0), ray_mask & 0xFFu, width, spread);
   float far = hit.there ? smoothstep(0.75 * ray_distance, ray_distance, hit.distance) : 1.0;
   vec3 color = vec3(0.0);

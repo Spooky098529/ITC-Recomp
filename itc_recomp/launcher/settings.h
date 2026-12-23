@@ -176,6 +176,7 @@ inline constexpr SliderSpec kRayCountSliders[] = {
     {"rt_bounce_resolution", "Bounced light resolution", 100, 25, 100, 25, "%"},
     {"rt_around_rays", "Sky and bounced light, road", 1, 0, 64, 1, ""},
     {"rt_car_around_rays", "Sky and bounced light, cars", 2, 0, 64, 1, ""},
+    {"rt_car_rays", "Car extra rays", 100, 25, 100, 25, "%"},
     {"rt_reflection_rays", "Road reflection rays", 1, 0, 64, 1, ""},
     {"rt_reflection_resolution", "Road reflection resolution", 100, 0, 100, 25, "%"},
     {"rt_lamp_limit", "Lamps checked for shadows", 0, 5, 35, 5, "", true},

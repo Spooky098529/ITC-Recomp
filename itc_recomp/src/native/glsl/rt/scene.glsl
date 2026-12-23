@@ -50,7 +50,8 @@ layout(set = 0, binding = 1, std430) readonly buffer Geometries { Geometry geome
 // Slot 8: how strong the ambient shadows are, 1 as they are; how many of the road's pixels trace
 // their reflection a frame, 1 all; how many lamps have rays at a place, 0 all; how
 // many of the pixels trace the light from around and the bounced light a frame. Slot 9: how much
-// the buildings' glass reflects, 1 as it is.)
+// the buildings' glass reflects, 1 as it is; then how many lamps and signs have rays at a place on a car and on
+// what it reflects, 0 all.)
 layout(set = 0, binding = 2, std430) readonly buffer Lights { vec4 lights[]; };
 layout(set = 0, binding = 3) uniform sampler2DArray images[];
 
@@ -341,6 +342,15 @@ float road_lobe(vec3 normal, vec3 to_eye, vec3 to_light) {
   return a2 / (d * d) * hidden * fresnel * nl;
 }
 
+#ifdef RAY_CAP
+// The cars' own limit (car_lit.frag; --rt_car_rays): so many lamps and so
+// many signs' parts have rays for their shadows at a place, 0 all. The signs past it light it as if nothing were in the way.
+int ray_cap = 0, sign_rays = 0;
+void cap_rays(float most) {
+  ray_cap = int(most);
+  sign_rays = 0;
+}
+#endif
 // --rt_lamp_limit (lights[8].z, 0 none): only so many lamps have rays for their shadows at a place,
 // those that light it most; the others count as shadowed as those are on average.
 const int kMostChecked = 30;
@@ -348,6 +358,9 @@ const int kMostChecked = 30;
 // no grid the lamps themselves. `to_eye`: of what the road gives back to it, 0 of what lights it.
 float lamp_least(uint first, uint grid, uvec2 list, vec3 position, vec3 normal, vec3 to_eye) {
   int most = min(int(lights[8].z), kMostChecked), have = 0, dimmest = 0;
+#ifdef RAY_CAP
+  if (ray_cap > 0 && (most <= 0 || ray_cap < most)) most = ray_cap;
+#endif
   if (most <= 0 || list.y - list.x <= uint(most)) return 0.0;
   bool glint = dot(to_eye, to_eye) > 0.0;
   float best[kMostChecked];
@@ -520,6 +533,13 @@ SignPart sign_part(uint sign, int part, int parts, vec3 position, vec3 normal, u
     color *= wall.z * (1.0 - clamp(covered * wall.w, 0.0, 1.0));
   }
   if (max(color.r, max(color.g, color.b)) * dot(normal, o.direction) < least) return o;
+#ifdef RAY_CAP
+  if (ray_cap > 0 && sign_rays >= ray_cap) {
+    o.color = color;
+    return o;
+  }
+  sign_rays++;
+#endif
   if (!lit_by(position, o.direction, 0.0, distance, width, mask)) return o;
   o.color = color;
   return o;

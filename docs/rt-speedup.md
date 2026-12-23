@@ -52,6 +52,13 @@ much each would light it with no shadow, and its one shadow ray stands for all o
 Only in the denoiser's ray step (`RANDOM_LAMP`, `denoise.comp`'s `STEP` 4): the few pixels the denoiser doesn't have keep a
 ray for each lamp. The cheap ways, where on, are used instead of it. Not measured by itself in a tunnel.
 
+**The car in view (`--rt_car_rays`, percent, 100; "Car extra rays" in the panel and the launcher):** with the chase camera
+(`--attract_view=0`, 1080p, `--rt_random_lamp`, 148 frames, one run each) a frame takes 65.3 ms. Turned down one at a
+time: no sky and bounce rays on the cars -13.0, 1 soft shadow ray near them, not 4, -7.5, no signs' light -3.3 (the course's too), the game's
+car reflections -2.3, no lamps on the cars -0.9. The setting scales `--rt_car_around_rays` and `--rt_shadow_rays` together (one of each stays), and
+below 100 only 8, 4 or 2 lamps, and as many signs' parts, have rays for their shadows at a place on a car or
+on what it reflects (`ray_cap`, `scene.glsl`; `RAY_CAP`, `car_lit.frag` alone). At 100: 64.0 ms, 50: 54.1, 25: 50.2.
+
 ## Same picture
 
 | | Idea | Why it's slow now | Gain (guess) | Effort |

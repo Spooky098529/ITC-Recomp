@@ -100,6 +100,10 @@ ITC_FLAG_BOOL(rt_denoise, true, "ITC",
 ITC_FLAG_INT32(rt_around_rays, 1, "ITC",
                "Rays a pixel for the sky's and the bounced light on the course (0 to 64; 0: a flat light)");
 ITC_FLAG_INT32(rt_car_around_rays, 2, "ITC", "The same on the cars");
+ITC_FLAG_INT32(rt_car_rays, 100, "ITC",
+               "How many of the extra rays a car in view takes are traced, in percent (25 to 100): of "
+               "--rt_car_around_rays and --rt_shadow_rays; below 100 only the brightest lamps and some of the signs have "
+               "rays for their shadows on the cars, and on what they reflect, too");
 ITC_FLAG_INT32(rt_reflection_rays, 1, "ITC", "Rays a pixel for the road's reflections (0 to 64)");
 ITC_FLAG_INT32(rt_bounce_resolution, 100, "ITC",
                "With --rt_denoise: the resolution the bounced light and the sky's are traced at, in "
@@ -1652,9 +1656,13 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   lights_[35] = bounce_side * bounce_side;
   lights_[34] = float(std::clamp(ITC_FLAG(rt_lamp_limit), 0, 30));
   lights_[32] = float(std::max(ITC_FLAG(rt_ambient_shadows), 0)) / 100.0f;
-  lights_[19] = float(std::clamp(ITC_FLAG(rt_shadow_rays), 1, 64));
+  // (Each kind keeps one ray, where it had any.)
+  const int car_rays = std::clamp(ITC_FLAG(rt_car_rays), 25, 100);
+  auto share = [car_rays](int rays) { return float((rays * car_rays + 99) / 100); };
+  lights_[37] = car_rays >= 100 ? 0.0f : car_rays >= 75 ? 8.0f : car_rays >= 50 ? 4.0f : 2.0f;
+  lights_[19] = share(std::clamp(ITC_FLAG(rt_shadow_rays), 1, 64));
   lights_[24] = float(std::clamp(ITC_FLAG(rt_around_rays), 0, 64));
-  lights_[25] = float(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
+  lights_[25] = share(std::clamp(ITC_FLAG(rt_car_around_rays), 0, 64));
   lights_[26] = float(std::clamp(ITC_FLAG(rt_reflection_rays), 0, 64));
   lights_[29] = ITC_FLAG(rt_cheap_reflections) ? 1.0f : ITC_FLAG(rt_random_lamp) ? -1.0f : 0.0f;
   lights_[31] = ITC_FLAG(rt_cheap_bounce) ? 1.0f : ITC_FLAG(rt_random_lamp) ? -1.0f : 0.0f;

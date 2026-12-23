@@ -192,6 +192,10 @@ rt_bounce_resolution = 100
 # rt_distance: how far the cars' reflections are traced, in meters.
 rt_around_rays = 1
 rt_car_around_rays = 2
+# How many of the extra rays a car in view takes are traced, in percent (25 to
+# 100): the light on it and on what it reflects, and the soft shadows near it.
+# Lower is faster.
+rt_car_rays = 100
 rt_reflection_rays = 1
 # (The road's reflections' resolution, in percent, 25 to 100, with rt_denoise.
 # 0: no road reflections.)

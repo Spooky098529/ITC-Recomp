@@ -100,6 +100,7 @@ races with it.
 | `rt_bounce_resolution` | `100` | The resolution bounced light is traced at, in percent (25 to 100), with `rt_denoise`. |
 | `rt_around_rays` | `1` | Rays a pixel for the sky's and bounced light on the course (0 to 64). |
 | `rt_car_around_rays` | `2` | The same on the cars (0 to 64). |
+| `rt_car_rays` | `100` | How many of the extra rays a car in view takes are traced, in percent (25 to 100): the light on it and on what it reflects, and the soft shadows near it. Lower is faster. |
 | `rt_reflection_rays` | `1` | Rays a pixel for the road's reflections (0 to 64). |
 | `rt_reflection_resolution` | `100` | The resolution of the road's reflections, in percent (25 to 100; 0 for none), with `rt_denoise`. |
 | `rt_shadow_rays` | `4` | Rays for each lamp's soft shadows near cars (1 to 64). |
