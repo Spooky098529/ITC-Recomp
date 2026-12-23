@@ -543,8 +543,8 @@ parking areas is drawn smaller and AMD's FSR 3.1.4 makes it the
 frame's size. The HUD and menus are always drawn at full size. In those alone: elsewhere, or with
 FSR failing, a smaller view is stretched. No game code knows of it.
 
-- **The smaller view** (`Passes::State`, `native/passes.cpp`): the targets 1280 wide with the 3D view's
-  MSAA get their own scale (`view_scale`) and one sample. The upscaling is at the resolve that already
+- **The smaller view** (`Passes::State`, `native/passes.cpp`): the 3D view's targets
+  (`RtScene::IsMainView`) get their own scale (`view_scale`) and one sample. The upscaling is at the resolve that already
   copied that view into the frame (`UpscaleInto`). A parking area's view goes to a texture that's then
   drawn into the frame, so it's upscaled at that copy, into a full-size target of its own (`GetTarget`'s
   `upscaled`). A race copies its view to textures too, before it's finished: those copies aren't
@@ -579,11 +579,12 @@ the garage and menus.
 
 ## Step 18: the parking areas
 
-The career's parking areas are ray traced as a race is. The game says which one it's in
-(its mode 5 and the save's location, `car_scene_draw/car_lights.cpp`), handed over in the
-packet (`draws::Packet::parking_area`, 1 to 6). Their 3D view is the target 1280 wide the
-game gives 4x MSAA, not a race's 2x (`RtScene::MainViewMsaa`; the surface's own value, so
-`--msaa` doesn't matter to it). The garage and the menus aren't ray traced.
+The career's parking areas are ray traced as a race is. Which scene it is comes from the game's own
+state, a global anything can read (`game_state::g_state`, `src/game_state/`): the mode (1 a race, 5 a
+parking area), which area (1 to 6) and the 3D view's color and depth surfaces, set in the tick the game
+enters a mode. `RtScene::BeginPacket` reads it once a frame, and `IsMainView` compares surfaces. (The
+render thread is a frame behind the game, so a mode's last frame may be drawn with the next one's.)
+The garage and the menus aren't ray traced.
 
 A parking area's near distance is 1 cm. The denoiser's and the lamp shadows' camera rays are aimed by
 a point at the far distance (depth 0): by one near the eye, the rounding gave neighboring pixels the

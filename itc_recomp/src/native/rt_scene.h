@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "game_state/game_state.h"
 #include "gpu/backend.h"
 #include "draws/draws.h"
 
@@ -42,8 +43,12 @@ class RtScene {
   void Block(uint32_t block, const uint8_t* bytes, uint32_t size);
   // The packet the next blocks are of, before them.
   void BeginPacket(const draws::Packet& packet) {
-    race_ = packet.has_car_lights;
-    parking_area_ = packet.parking_area;
+    // (Once a frame, so that nothing changes halfway through a picture.)
+    const game_state::Mode mode = game_state::g_state.mode;
+    parking_area_ = mode == game_state::Mode::kParkingArea ? uint32_t(game_state::g_state.parking_area) : 0;
+    traced_ = mode == game_state::Mode::kRace || parking_area_ != 0;
+    view_color_ = game_state::g_state.view_color;
+    view_depth_ = game_state::g_state.view_depth;
     mirror_picture_ = packet.mirror_picture;
   }
   // A kept mesh made: left out for good if a position isn't finite.
@@ -62,11 +67,12 @@ class RtScene {
   void Build(const draws::Packet& packet, const Find& find, const Resolve& resolve);
   // A course draw made in another view that size: the rear-view camera's block kept.
   void OtherCourseDrawn(const draws::Draw& draw, uint32_t width, uint32_t height);
-  // The main view's size, as it's drawn: the next frame's denoiser's.
-  // The game's MSAA (a surface's) of the 3D view, which tells its target from the
-  // others as wide: a race's 2x, a parking area's 4x.
   bool InParkingArea() const { return parking_area_ != 0; }
-  uint32_t MainViewMsaa() const { return parking_area_ ? 2 : 1; }
+  // Whether a surface the game draws to (its address) is this frame's ray traced 3D view's.
+  bool IsMainView(uint32_t surface) const {
+    return traced_ && surface && (surface == view_color_ || surface == view_depth_);
+  }
+  // The main view's size, as it's drawn: the next frame's denoiser's.
   void MainView(uint32_t width, uint32_t height) { main_size_ = {width, height}; }
   // Before Build, with an upscaler: how far this frame's main view is moved, in its pixels (y
   // down). Upscaling() after it: the view is moved so, and `run` has what the upscaler asks.
@@ -281,8 +287,10 @@ class RtScene {
   void Shift(float projection[16]) const;
   std::vector<const Instance*> placed_parts_;  // instances_' from the cars' first on
   uint32_t parts_unknown_ = 0;  // with no place in the last frame
-  bool race_ = false;           // the packet's cars' lights are known
-  uint32_t parking_area_ = 0;   // the packet's
+  // The frame's game state (game_state.h): whether its scene is ray traced, which parking area
+  // it is, and the 3D view's surfaces.
+  bool traced_ = false;
+  uint32_t parking_area_ = 0, view_color_ = 0, view_depth_ = 0;
   uint32_t car_lights_ = 0;     // the frame's, in lights_
   int beam_picture_ = -1;       // the course's lights' mask, in textures_
   uint32_t cars_first_ = 0;  // the cars' own slots in lights_

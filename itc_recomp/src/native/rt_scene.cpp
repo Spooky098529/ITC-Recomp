@@ -738,7 +738,7 @@ float RtScene::Lamp::reach() const { return tunnel ? kTunnelReach : kLampReach; 
 
 void RtScene::AddCourseLamps() {
   course_lamps_ = 0;
-  if (!ITC_FLAG(rt_course_lamps) || !ITC_FLAG(rt_car_lights) || !race_) {
+  if (!ITC_FLAG(rt_course_lamps) || !ITC_FLAG(rt_car_lights) || !traced_) {
     return;
   }
   if (lamps_changed_) {
@@ -1306,7 +1306,7 @@ static void StepCostTest() {
 }
 
 void RtScene::Build(const draws::Packet& packet, const Find& find, const Resolve& resolve) {
-  if (ITC_FLAG(rt_cost_test) && race_) [[unlikely]] {
+  if (ITC_FLAG(rt_cost_test) && traced_) [[unlikely]] {
     StepCostTest();
   }
   BeginBuild(packet);
@@ -1652,7 +1652,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
 bool RtScene::AddDenoiser(uint32_t first) {
   const bool road = lights_[17] > 0.0f && lights_[26] > 0.0f;
   // (Only where the course is lit by the lamps: its shaders read the result.)
-  if (!ITC_FLAG(rt_denoise) || !race_ || !course_lamps_ ||
+  if (!ITC_FLAG(rt_denoise) || !traced_ || !course_lamps_ ||
       (lights_[16] <= 0.0f && lights_[18] <= 0.0f && !road)) {
     return false;
   }
@@ -1759,7 +1759,7 @@ void RtScene::AddMotion(uint32_t cars_first) {
   const auto block = blocks_.find(camera_);
   float to_world[16];
   double back[16];
-  if (!upscale_ || !race_ || !main_size_.width || block == blocks_.end() ||
+  if (!upscale_ || !traced_ || !main_size_.width || block == blocks_.end() ||
       block->second.size() < 4 * draws::course::pass::kSlots) {
     return;
   }
@@ -1873,8 +1873,8 @@ void RtScene::DrawDebug(gpu::Image* target, const gpu::Rect& area) {
 
 const uint8_t* RtScene::WithoutProjections(const uint8_t* bytes, uint32_t size) {
   namespace lights = draws::course::lights;
-  const bool beams = race_ && ITC_FLAG(rt_car_lights);
-  if (size == draws::cars::scene::kSlots * 16 && race_) {
+  const bool beams = traced_ && ITC_FLAG(rt_car_lights);
+  if (size == draws::cars::scene::kSlots * 16 && traced_) {
     // A car's lights: slots 0 and 1 the game's nearest lamps (CarLighting::
     // Gather), 2 to 7 the other cars' headlights.
     const uint32_t from = ITC_FLAG(rt_lamps) ? 0 : 2, to = beams ? 8 : 2;

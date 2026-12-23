@@ -738,6 +738,7 @@ set(ITC_SOURCES
     src/hooks/minimap.cpp
     src/mode_tick/mode_tick.cpp
     src/mode_tick/modes_tick.cpp
+    src/game_state/game_state.cpp
     src/minimap/minimap.cpp
     src/minimap/draw.cpp
     src/hooks/scenery_lists.cpp

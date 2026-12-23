@@ -262,6 +262,7 @@ struct ClearValue {
 };
 // A surface's image: what's drawn while it's bound, and resolved from.
 struct Target {
+  uint32_t object = 0;      // the surface's address, as the game binds it
   bool depth;
   Surface surface;
   gpu::Format format;
@@ -601,11 +602,9 @@ Target* Passes::State::GetTarget(uint32_t object,
   if (format == gpu::Format::kUndefined || !surface.pitch) {
     return nullptr;
   }
-  // The 3D view with an upscaler, told by its width and MSAA (a race's, or a parking
-  // area's: not the garage's, which has the latter's), and its upscaled picture.
+  // The ray traced 3D view with an upscaler, and its upscaled picture.
   const RtScene* rays = view_scale > 0.0f ? scene->rt_scene() : nullptr;
-  const bool view = view_scale > 0.0f && !upscaled && surface.pitch == kMainViewPitch &&
-                    surface.msaa == (rays ? rays->MainViewMsaa() : 1);
+  const bool view = rays && !upscaled && rays->IsMainView(object);
   // A target an image, by the surface object the game made it as, its size,
   // samples and format. Surfaces drawn while tiling get targets of their
   // own, as large as the tiles together.
@@ -632,6 +631,7 @@ Target* Passes::State::GetTarget(uint32_t object,
   if (tiling) {
     tiled_targets++;
   }
+  t.object = object;
   t.depth = depth;
   t.surface = surface;
   t.format = format;
@@ -1846,8 +1846,9 @@ void Passes::DrawSceneList(uint32_t list) {
   pass.samples = color ? color->samples : depth->samples;
   // (Its color float, or 8-bit with --hdr=false.)
   const RtScene* rt_scene = s.scene->rt_scene();
-  pass.main_view = color && color->surface.pitch == kMainViewPitch &&
-                   color->surface.msaa == (rt_scene ? rt_scene->MainViewMsaa() : 1);
+  // (The other renderers': a race's, by its width and MSAA.)
+  pass.main_view = color && (rt_scene ? rt_scene->IsMainView(color->object)
+                                      : color->surface.pitch == kMainViewPitch && color->surface.msaa == 1);
   if (!s.scene->Wants(list, pass)) {
     return;
   }
