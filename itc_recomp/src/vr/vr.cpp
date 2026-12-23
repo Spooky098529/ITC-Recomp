@@ -44,7 +44,8 @@ ITC_FLAG_INT32(vr_screen_height, 0, "ITC",
 ITC_FLAG_BOOL(vr_steering_wheel, true, "ITC",
               "With --renderer=vulkan-vr: the cockpit's steering wheel, which the game leaves out");
 ITC_FLAG_BOOL(vr_garage_interior, false, "ITC",
-              "With --renderer=vulkan-vr: the garage's cabin is drawn around the cockpit's in races, for what that lacks");
+              "With --renderer=vulkan-vr: the garage's car (cabin, body, engine, steering wheel) is drawn around the "
+              "cockpit's in races, for what that lacks");
 ITC_FLAG_BOOL(vr_whole_car, false, "ITC",
               "With --renderer=vulkan-vr: the race's whole car around the driver, inside and out; false: "
               "the game's cockpit model, made for looking ahead");

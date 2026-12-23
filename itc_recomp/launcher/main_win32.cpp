@@ -858,11 +858,13 @@ class Window {
     };
     show_custom(index == custom_index);
 #if defined(ITC_ENHANCED_RENDERING)
+    HWND interior = Check(page, kFullInteriorCheck.key, kFullInteriorCheck.label, false, field, y);
     // With the VR renderer the headset's in its place (the window's stays as it was).
     show_headset_ = [=](bool on) {
       for (HWND control : headset) {
         ShowWindow(control, on ? SW_SHOW : SW_HIDE);
       }
+      ShowWindow(interior, on ? SW_SHOW : SW_HIDE);
       ShowWindow(resolution_label, on ? SW_HIDE : SW_SHOW);
       ShowWindow(resolution, on ? SW_HIDE : SW_SHOW);
       show_custom(!on && SendMessageW(resolution, CB_GETCURSEL, 0, 0) == custom_index);

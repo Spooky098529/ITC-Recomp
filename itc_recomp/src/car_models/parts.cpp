@@ -154,8 +154,8 @@ std::optional<uint32_t> CockpitLoadSetC(uint32_t object, uint32_t setup,
                        &written);
   }
 #if defined(ITC_ENHANCED_RENDERING)
-  // In VR: the garage's cabin too.
-  if (vr::GarageInterior()) {
+  // In VR: the garage's parts too, wanted or not: the panel in the game turns them on and off.
+  if (vr::Active()) {
     vr::LoadGarageCabin(object, block, pcr, load);
   }
 #endif

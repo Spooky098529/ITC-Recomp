@@ -454,8 +454,11 @@ class Window : public QWidget {
     AddSlider(form, kHeadsetScaleSlider);
     slider_resets_.resize(resets);  // (the button is the ray tracing's)
     QWidget* headset = form->itemAt(row, QFormLayout::FieldRole)->widget();
+    QCheckBox* interior = Check(kFullInteriorCheck.key, kFullInteriorCheck.label, false);
+    form->addRow("", interior);
     show_headset_ = [=](bool on) {
       headset->setVisible(on);
+      interior->setVisible(on);
       form->labelForField(headset)->setVisible(on);
       resolution->setVisible(!on);
       form->labelForField(resolution)->setVisible(!on);

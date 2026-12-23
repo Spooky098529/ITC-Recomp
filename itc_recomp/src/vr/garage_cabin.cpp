@@ -220,7 +220,7 @@ GarageParts GarageBody(uint32_t cockpit) {
 }
 
 uint32_t GarageCabin(uint32_t points) {
-  if (!CockpitView()) {
+  if (!CockpitView() || !GarageInterior()) {
     return 0;
   }
   for (const auto& [cockpit, cabin] : g_cabins) {
@@ -232,7 +232,7 @@ uint32_t GarageCabin(uint32_t points) {
 }
 
 uint32_t GarageWheel(uint32_t points) {
-  if (!CockpitView()) {
+  if (!CockpitView() || !GarageInterior()) {
     return 0;
   }
   for (const auto& [cockpit, cabin] : g_cabins) {

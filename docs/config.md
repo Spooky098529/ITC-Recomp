@@ -95,6 +95,7 @@ With `renderer = "vulkan-vr"`.
 | Setting | Default | What it does |
 |---|---|---|
 | `vr_scale` | `100` | Headset resolution: each side of the picture, in percent of what the headset asks for (25 to 300). Higher is sharper and slower. The headset's software has a largest size, often near 200%. `width` and `height` set only the window's size. |
+| `vr_garage_interior` | `false` | Full car interior: the garage's detailed car is drawn around the race's cockpit, which has little behind the seats. On the panel in the game too. |
 
 The rest (the seat, the HUD, the screen, reflections) is on the panel F1 opens in the game.
 

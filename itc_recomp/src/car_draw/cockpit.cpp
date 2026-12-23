@@ -149,7 +149,7 @@ Left SceneCockpitDrawBody(const Calls& calls, uint32_t stack, uint32_t cockpit,
                     caller_r28);
 #if defined(ITC_ENHANCED_RENDERING)
   // In VR: the garage's body and engine, seen where the cockpit's has nothing.
-  if (vr::CockpitView()) {
+  if (vr::CockpitView() && vr::GarageInterior()) {
     for (const vr::GaragePart& part : vr::GarageBody(schema::SceneCockpit(cockpit).body())) {
       if (part.model) {
         ModelDraw(calls, frame, part.model, schema::CameraPass(kCameraPasses).view_projection_address(),

@@ -65,7 +65,8 @@ stick is without one.
   `--vr_whole_car` (off) draws the race's car, as the chase camera's, in place of the cockpit's model
   (`Car::DrawUpdate`): its wheel comes with the driver's arms, but its doors, floor and console are
   darker and plainer, and the cockpit's model has the seats, rear and roof too.
-- **The garage's cabin around the cockpit's** (`--vr_garage_interior`, off, a trial;
+- **The garage's cabin around the cockpit's** (`vr_garage_interior`, off, "Full car interior" in the
+  launcher and on the panel, where it changes at once: the garage's parts are loaded either way;
   `vr/garage_cabin.cpp`): most cars' cockpit cabin ends 35 to 100 centimeters behind the car's middle,
   with nothing behind the seats; the garage's goes on to the rear window. The garage's (file 891 + 226 x
   block + 219 + 2) is drawn first and whole, through the interior's one record

@@ -153,6 +153,7 @@ template <typename SliderF, typename CheckF>
 void EachSetting(SliderF slider, CheckF check) {
   for (const auto& spec : kSeatSliders) slider(spec);
   check(kHudCheck);
+  check(launcher::kFullInteriorCheck);
   for (const auto& spec : kScreenSliders) slider(spec);
   for (const auto& spec : launcher::kLightingChecks) {
     if (Has(spec)) check(spec);
@@ -224,7 +225,10 @@ void Window() {
       ImGui::Checkbox(kHudCheck.label, value);
     }
     for (const auto& spec : kScreenSliders) Slider(spec);
-    ImGui::SeparatorText("Car paint");
+    ImGui::SeparatorText("Car");
+    if (bool* value = Bool(launcher::kFullInteriorCheck.key)) {
+      ImGui::Checkbox(launcher::kFullInteriorCheck.label, value);
+    }
     Slider(kReflectionSlider);
     ImGui::SeparatorText("Lighting");
     for (const auto& spec : launcher::kLightingChecks) {
