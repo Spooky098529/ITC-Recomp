@@ -33,8 +33,8 @@ constexpr float kScale = 1.25f;  // of ImGui's sizes, to be read in a headset
 
 // (The flags are vr.cpp's.)
 constexpr SliderSpec kSeatSliders[] = {
-    {"vr_seat_height", "Up", 6, -50, 50, 1, " cm"},
-    {"vr_seat_forward", "Forward", 20, -50, 80, 1, " cm"},
+    {"vr_seat_height", "Up", 8, -50, 50, 1, " cm"},
+    {"vr_seat_forward", "Forward", 27, -50, 80, 1, " cm"},
     {"vr_seat_right", "Right", 0, -50, 50, 1, " cm"},
 };
 constexpr SliderSpec kScreenSliders[] = {
@@ -109,6 +109,8 @@ struct Counts {
 int32_t* Int(const char* name) { return static_cast<int32_t*>(base::flags::Find(name, Type::kInt32)); }
 bool* Bool(const char* name) { return static_cast<bool*>(base::flags::Find(name, Type::kBool)); }
 
+constexpr launcher::CheckSpec kHudCheck{"vr_hud", "Race HUD"};  // on by default
+
 // This renderer has no reflections of the screen (native/renderer.cpp turns them off).
 bool Has(const launcher::CheckSpec& spec) {
   return std::strcmp(spec.key, "car_screen_reflections") != 0;
@@ -148,6 +150,7 @@ void Slider(const SliderSpec& spec) {
 template <typename SliderF, typename CheckF>
 void EachSetting(SliderF slider, CheckF check) {
   for (const auto& spec : kSeatSliders) slider(spec);
+  check(kHudCheck);
   for (const auto& spec : kScreenSliders) slider(spec);
   for (const auto& spec : launcher::kLightingChecks) {
     if (Has(spec)) check(spec);
@@ -201,7 +204,7 @@ void Window() {
             if (int32_t* value = Int(spec.key)) *value = spec.fallback;
           },
           [](const launcher::CheckSpec& spec) {
-            if (bool* value = Bool(spec.key)) *value = false;
+            if (bool* value = Bool(spec.key)) *value = &spec == &kHudCheck;
           });
       said = "Reset, not saved.";
     }
@@ -214,6 +217,9 @@ void Window() {
       vr::LookAhead();
     }
     ImGui::SeparatorText("HUD and menu screen");
+    if (bool* value = Bool(kHudCheck.key)) {
+      ImGui::Checkbox(kHudCheck.label, value);
+    }
     for (const auto& spec : kScreenSliders) Slider(spec);
     ImGui::SeparatorText("Lighting");
     for (const auto& spec : launcher::kLightingChecks) {

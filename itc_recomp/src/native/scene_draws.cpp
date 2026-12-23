@@ -1347,6 +1347,9 @@ const float (*SceneDraws::EyesOf(const draws::Draw& d, const PassInfo& pass))[16
 
 // The bound draw in each eye's half of the target.
 void SceneDraws::DrawEyes(const draws::Draw& d, const PassInfo& pass, const float (*eyes)[16]) {
+  if (d.hud && !pass.hud) {
+    return;
+  }
   const float half = pass.viewport.width / 2.0f;
   for (int eye = 0; eye < 2; eye++) {
     gpu::Viewport viewport = pass.viewport;

@@ -58,7 +58,7 @@ stick is without one.
   held turns the head, the middle one looks ahead again; the right stick looks to the side (the
   game's own look) and up and down.
 - **The seat** is ahead of and above the game's cockpit camera, which is far back for a headset:
-  `vr_seat_forward` (20 cm), `vr_seat_height` (6) and `vr_seat_right` (0), on the settings' panel;
+  `vr_seat_forward` (27 cm), `vr_seat_height` (8) and `vr_seat_right` (0), on the settings' panel;
   Page Up and Page Down, Insert and Delete move it too.
 - **The game's view is wider than the eyes'**: `cameras.cpp` sets the main pass's field of view
   outright, since no zoom gives one past 90 degrees (`PassSetZoom`'s angle, the whole height's, is
@@ -82,6 +82,9 @@ game hands over stay as they are:
   to a vertex shader's SPIR-V (`eye_matrix.cpp`: a push constant, multiplied in before each return).
   Shaders with push constants of their own can't take it; those make their modules themselves.
 - The lamps' cones are drawn once an eye (`BeamRun`'s `eye`, `UpscaleScene::SeeFrom`).
+- `vr_hud=false` leaves out the race's HUD: `RaceHudMachine`'s handlers mark its draws as they're
+  added (`draws::ui::HudScope`, `Draw::hud`), so it runs as ever and the menus, the wrong-way warning
+  and the countdown's numbers still show.
 - Flat frames are blitted onto a panel in each half in `EndFrame`, so a frame dump doesn't show it.
 
 Known limits: glow is blurred over the picture's middle, from one eye's half into the other's, and
@@ -95,7 +98,7 @@ Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests)
 `src/gpu/vulkan-vr/panel.{h,cpp}`, the VR renderer's own: the ray tracing and enhanced renderers' panel
 (`gpu/vulkan-rt/panel.h`) has nothing of VR. The same hotkey, `hotkeys.rt_panel` (F1), opens
 whichever renderer's is running (`app/hotkeys.cpp`); `--vr_panel=true` starts with it open. It has the
-seat, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
+seat, the HUD's switch, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
 "straight ahead" and the lighting, and saves them to `itc.toml`.
 
 It's drawn into an image of its own, which the window shows in its corner and the headset as a panel

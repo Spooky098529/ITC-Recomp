@@ -21,6 +21,7 @@
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+#include "draws/ui/ui.h"
 
 ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
@@ -50,6 +51,13 @@ bool ReplayBit(uint32_t holder) {
 }
 
 }  // namespace
+
+// The race's HUD itself (not the warning, the countdown's numbers or a menu): its draws marked so.
+template <typename... Args>
+uint64_t CallHud(const Calls& callees, Args... args) {
+  const draws::ui::HudScope hud;
+  return callees.Call(args...);
+}
 
 std::optional<uint64_t> PreRaceUpdate(uint64_t r3, uint32_t sp,
                                       const Calls& callees) {
@@ -81,7 +89,7 @@ std::optional<uint64_t> PreRaceDraw(uint64_t r3, uint32_t sp,
   if (kind > 3 && kind != 6) {
     return r3;
   }
-  callees.Call(kHudDraw, frame, 0x8216C2E0, Holder(machine) + kHud);
+  CallHud(callees, kHudDraw, frame, 0x8216C2E0, Holder(machine) + kHud);
   callees.Call(kHudRunWarning, frame, 0x8216C2EC, Holder(machine) + kHud);
   return callees.Call(kHudRunItem, frame, 0x8216C2F8, Holder(machine) + kHud);
 }
@@ -96,14 +104,14 @@ std::optional<uint64_t> CountdownDraw(uint64_t r3, uint32_t sp,
   ITC_NATIVE_RUNNING("sub_8216C330 RaceHudMachine::CountdownDraw");
   const uint32_t frame = Frame(sp, 96);
   if (kind == 5) {
-    return callees.Call(kAltRunMovie, frame, 0x8216C3A0, Holder(machine) + kAltHud);
+    return CallHud(callees, kAltRunMovie, frame, 0x8216C3A0, Holder(machine) + kAltHud);
   }
   if (kind > 6) {
     return r3;
   }
   const uint32_t hud = Holder(machine) + kHud;
-  callees.Call(kHudDraw, frame, 0x8216C374, hud);
-  callees.Call(kHudRunMovie, frame, 0x8216C380, hud, 0);
+  CallHud(callees, kHudDraw, frame, 0x8216C374, hud);
+  CallHud(callees, kHudRunMovie, frame, 0x8216C380, hud, 0);
   callees.Call(kHudRunCountdown, frame, 0x8216C388, hud);
   return callees.Call(kHudRunWarning, frame, 0x8216C390, hud);
 }
@@ -150,7 +158,7 @@ std::optional<uint64_t> IntroDraw(uint64_t r3, uint32_t sp,
     return r3;
   }
   callees.Call(kHudRunMovie1, frame, 0x8216C5F8, Holder(machine) + kHud);
-  callees.Call(kHudDraw, frame, 0x8216C604, Holder(machine) + kHud);
+  CallHud(callees, kHudDraw, frame, 0x8216C604, Holder(machine) + kHud);
   return callees.Call(kHudRunWarning, frame, 0x8216C610, Holder(machine) + kHud);
 }
 
@@ -195,12 +203,12 @@ std::optional<uint64_t> RaceDraw(uint64_t r3, uint32_t sp,
   }
   const uint32_t holder = Holder(machine);
   if (kind == 5 || ReplayBit(holder)) {
-    return callees.Call(kAltRunMovie, frame, 0x8216CE74, holder + kAltHud);
+    return CallHud(callees, kAltRunMovie, frame, 0x8216CE74, holder + kAltHud);
   }
   const uint32_t hud = holder + kHud;
-  callees.Call(kHudDraw, frame, 0x8216CE50, hud);
+  CallHud(callees, kHudDraw, frame, 0x8216CE50, hud);
   callees.Call(kHudRunWarning, frame, 0x8216CE58, hud);
-  return callees.Call(kHudRunMovie, frame, 0x8216CE64, hud, 0);
+  return CallHud(callees, kHudRunMovie, frame, 0x8216CE64, hud, 0);
 }
 
 std::optional<uint64_t> RaceUpdate(uint64_t r3, uint32_t dispatcher, uint32_t sp,
@@ -606,7 +614,7 @@ std::optional<uint64_t> ResultsDraw(uint64_t r3, uint32_t sp,
   if (career && IsFirstDay(frame) == 0) {
     callees.Call(kCareerResultsDraw, frame, 0x8216D76C, Screens(Holder(machine)).career_results().address);
   }
-  return callees.Call(kHudDraw, frame, 0x8216D794, uint64_t(Holder(machine)) + kHud);
+  return CallHud(callees, kHudDraw, frame, 0x8216D794, uint64_t(Holder(machine)) + kHud);
 }
 
 std::optional<uint64_t> AfterRaceDraw(uint64_t r3, uint32_t sp,
@@ -629,7 +637,7 @@ std::optional<uint64_t> AfterRaceDraw(uint64_t r3, uint32_t sp,
   if (kind > 3) {
     return record;
   }
-  callees.Call(kHudDraw, frame, 0x8216C768, uint64_t(Holder(machine)) + kHud);
+  CallHud(callees, kHudDraw, frame, 0x8216C768, uint64_t(Holder(machine)) + kHud);
   return callees.Call(kDrawAfterRaceMenu, frame, 0x8216C770, Holder(machine));
 }
 
@@ -645,12 +653,12 @@ std::optional<uint64_t> PauseDraw(uint64_t r3, uint32_t sp, const Calls& callees
     return r3;
   }
   if (kind != 5 && !ReplayBit(Holder(machine))) {
-    callees.Call(kHudDraw, frame, 0x8216CF58, uint64_t(Holder(machine)) + kHud);
+    CallHud(callees, kHudDraw, frame, 0x8216CF58, uint64_t(Holder(machine)) + kHud);
     callees.Call(kHudDrawWarning, frame, 0x8216CF64, uint64_t(Holder(machine)) + kHud);
     return callees.Call(kDrawPauseMenu, frame, 0x8216CF6C, Holder(machine));
   }
   callees.Call(kDrawPauseMenu, frame, 0x8216CF78, Holder(machine));
-  return callees.Call(kAltRunMovie, frame, 0x8216CF84, uint64_t(Holder(machine)) + kAltHud);
+  return CallHud(callees, kAltRunMovie, frame, 0x8216CF84, uint64_t(Holder(machine)) + kAltHud);
 }
 
 std::optional<uint64_t> RacePauseDraw(uint64_t r3, uint32_t sp,
@@ -666,13 +674,13 @@ std::optional<uint64_t> RacePauseDraw(uint64_t r3, uint32_t sp,
     return r3;
   }
   if (kind != 5 && !ReplayBit(Holder(machine))) {
-    callees.Call(kHudDraw, frame, 0x8216D030, uint64_t(Holder(machine)) + kHud);
-    callees.Call(kHudRunMovie, frame, 0x8216D040, uint64_t(Holder(machine)) + kHud, 1);
+    CallHud(callees, kHudDraw, frame, 0x8216D030, uint64_t(Holder(machine)) + kHud);
+    CallHud(callees, kHudRunMovie, frame, 0x8216D040, uint64_t(Holder(machine)) + kHud, 1);
     callees.Call(kHudDrawWarning, frame, 0x8216D04C, uint64_t(Holder(machine)) + kHud);
     return callees.Call(kDrawPauseMenu, frame, 0x8216D054, Holder(machine));
   }
   callees.Call(kDrawPauseMenu, frame, 0x8216D060, Holder(machine));
-  return callees.Call(kAltRunMovie, frame, 0x8216D06C, uint64_t(Holder(machine)) + kAltHud);
+  return CallHud(callees, kAltRunMovie, frame, 0x8216D06C, uint64_t(Holder(machine)) + kAltHud);
 }
 
 namespace {

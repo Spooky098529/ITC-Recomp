@@ -96,6 +96,12 @@ std::optional<uint32_t> MarkerFor();
 // draw order has nothing added since (DrawOrder::Adds).
 void NoteAdded(uint32_t queue);
 
+// While one lives, what's added is the race's HUD (Draw::hud), which the VR renderer can leave out.
+struct HudScope {
+  HudScope();
+  ~HudScope();
+};
+
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: the frame's vertices made into one frame mesh, the lists'
 // draws added.

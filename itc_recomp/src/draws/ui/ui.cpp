@@ -142,6 +142,7 @@ void Put(uint32_t list, const Draw& d, uint32_t first, uint32_t count) {
     if (last.list == list && last.draw.variant == d.variant &&
         uint32_t(last.draw.base_vertex) + last.draw.vertex_count == first &&
         last.draw.state == d.state && last.draw.scissor == d.scissor &&
+        last.draw.hud == d.hud && last.draw.whole_screen == d.whole_screen &&
         SameTexture(last.draw.textures[0], d.textures[0])) {
       last.draw.vertex_count += count;
       return;
@@ -173,8 +174,11 @@ bool ScissorOf(uint32_t left_bits, uint32_t top_bits, uint32_t right_bits, uint3
   return true;
 }
 
+bool g_hud = false;  // HudScope
+
 Draw NewDraw(uint32_t variant, uint32_t mode) {
   Draw d;
+  d.hud = g_hud;
   d.program = Program::kUi;
   d.variant = variant;
   d.state = StateOf(mode);
@@ -227,6 +231,9 @@ uint32_t ScreenBlock() {
 }
 
 }  // namespace
+
+HudScope::HudScope() { g_hud = true; }
+HudScope::~HudScope() { g_hud = false; }
 
 void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   const schema::UiMovieQuad q(quad);

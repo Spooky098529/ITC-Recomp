@@ -133,6 +133,7 @@ struct Draw {
   Texture textures[kMaxTextures] = {};
   // A fade over all of the screen: in VR it covers the view, not just the HUD's panel.
   bool whole_screen = false;
+  bool hud = false;  // the race's HUD (draws::ui::HudScope)
 };
 
 // The frame's structure (docs/archived_docs/shader-rework-step5-frame.md): what the game's

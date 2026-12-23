@@ -79,6 +79,7 @@ class SceneDraws {
     gpu::Viewport viewport{};
     const float (*world_eyes)[16] = nullptr;
     const float (*panel_eyes)[16] = nullptr;
+    bool hud = true;  // false: the race's HUD isn't drawn
 #endif
   };
   // A pass list's ops (draws::PassOp; the frame's structure,

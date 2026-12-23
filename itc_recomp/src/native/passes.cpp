@@ -2286,6 +2286,7 @@ void Passes::DrawSceneList(uint32_t list) {
     pass.viewport = viewport;
     pass.world_eyes = pass.main_view ? s.world_eyes : nullptr;
     pass.panel_eyes = s.panel_eyes;
+    pass.hud = vr::ShowHud();
   }
 #endif
   s.backend->SetScissor({0, 0, extent.width, extent.height});

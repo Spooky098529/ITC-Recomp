@@ -19,10 +19,12 @@ ITC_FLAG_DECLARE(int32_t, max_fps);
 ITC_FLAG_BOOL(vr_headset, true, "ITC",
               "With --renderer=vulkan-vr: use the headset, through OpenXR; false, or without one: "
               "both eyes side by side in the window");
-ITC_FLAG_INT32(vr_seat_forward, 20, "ITC",
+ITC_FLAG_BOOL(vr_hud, true, "ITC",
+              "With --renderer=vulkan-vr: the race's HUD");
+ITC_FLAG_INT32(vr_seat_forward, 27, "ITC",
                "With --renderer=vulkan-vr: how far ahead of the game's cockpit camera you sit, in "
                "centimeters (Page Up and Page Down change it while playing)");
-ITC_FLAG_INT32(vr_seat_height, 6, "ITC",
+ITC_FLAG_INT32(vr_seat_height, 8, "ITC",
                "With --renderer=vulkan-vr: how far above the game's cockpit camera you sit, in "
                "centimeters (Insert and Delete change it while playing)");
 ITC_FLAG_INT32(vr_seat_right, 0, "ITC",
@@ -156,6 +158,8 @@ void LookAhead() {
   }
   xr::LookAhead();
 }
+
+bool ShowHud() { return ITC_FLAG(vr_hud); }
 
 bool Headset() { return xr::Connected(); }
 

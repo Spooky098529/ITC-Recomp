@@ -46,6 +46,7 @@ struct View {
 void Start();
 bool Active();
 void LookAhead();  // where the head looks now is straight ahead
+bool ShowHud();    // the race's HUD is wanted
 bool Headset();  // there's one in use
 // The render thread: the frame begun is seen as `view` (not on: flat).
 void Show(const View& view);
