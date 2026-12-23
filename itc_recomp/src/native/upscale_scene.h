@@ -24,7 +24,7 @@ namespace native {
 class UpscaleScene : public MainView {
  public:
   explicit UpscaleScene(gpu::Backend& backend) : beams_(backend), light_(backend), shadows_(backend), heads_(backend) {}
-  // Null with a backend that can't upscale, or traces rays.
+  // Null with a backend that has no use for it (gpu::Backend::KnowsView), or traces rays.
   static std::unique_ptr<UpscaleScene> Make(gpu::Backend& backend);
 
   // The packet's parts, in this order, then Build before the frame's first pass.
@@ -51,6 +51,8 @@ class UpscaleScene : public MainView {
   // the shader for a glow's draw in the main view, null for one drawn as it is.
   void WantBeams(bool wanted) { want_beams_ = wanted; }
   bool DescribeBeams(gpu::Backend::BeamRun& run);
+  // In VR: what's described until it's null is seen by an eye, its matrix as vr::EyeMatrix's.
+  void SeeFrom(const float eye[16]);
   gpu::Shader* GlowShader(const draws::Draw& draw) {
     return want_beams_ && race_ && has_camera_ ? beams_.GlowShader(draw) : nullptr;
   }
@@ -81,7 +83,13 @@ class UpscaleScene : public MainView {
   // This frame's camera and shift; false without one.
   bool DescribeOcclusion(gpu::Backend::OcclusionRun& run) const;
 
+  // In VR, with what's all around drawn: a reflective car draw's shader (LampLight::Around), else null.
+  gpu::Shader* AroundShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,
+                            uint32_t samplers, bool main_view);
+
  private:
+  LampLight::Mirror EyePlaces() const;
+  bool around_ = false;
   // One of a car's parts: `key` its mesh (or its indices', where its vertices are made each frame).
   struct Part {
     uint32_t key, object_block;
@@ -151,6 +159,8 @@ class UpscaleScene : public MainView {
   uint64_t mirror_frame_ = 0;  // the last kept
   bool want_motion_ = false, has_motion_ = false;
   double back_[16] = {};  // this frame's clip space to the world
+  float middle_[16] = {};       // SeeFrom: view_projection_ and back_ as they were
+  double middle_back_[16] = {};
   float jitter_[2] = {};
   gpu::Extent2D size_{};
   uint64_t frame_ = 0, last_frame_ = 0;  // the last with a camera

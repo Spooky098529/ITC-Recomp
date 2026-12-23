@@ -26,3 +26,7 @@
 	path = itc_recomp/thirdparty/imgui
 	url = https://github.com/ocornut/imgui.git
 	shallow = true
+[submodule "itc_recomp/thirdparty/OpenXR-SDK"]
+	path = itc_recomp/thirdparty/OpenXR-SDK
+	url = https://github.com/KhronosGroup/OpenXR-SDK.git
+	shallow = true

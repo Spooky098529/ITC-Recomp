@@ -22,6 +22,9 @@
 #include <vector>
 
 #include "draws/course.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 namespace draws {
 
@@ -130,6 +133,11 @@ struct Draw {
     float constant = 0.0f, slope = 0.0f;
   } depth_bias;
   Texture textures[kMaxTextures] = {};
+#if defined(ITC_ENHANCED_RENDERING)
+  // A fade over all of the screen: in VR it covers the view, not just the HUD's panel.
+  bool whole_screen = false;
+  bool hud = false;  // the race's HUD (draws::ui::HudScope)
+#endif
 };
 
 // The frame's structure (docs/archived_docs/shader-rework-step5-frame.md): what the game's
@@ -275,6 +283,7 @@ struct Packet {
   // The motion blur's quad isn't drawn: the renderer has its own (MarkObjectBlur).
   bool object_blur = false;
   float step_seconds = 0.0f;  // the time the race moved on since the packet before
+  vr::View vr;                // the camera, where each eye is to see the frame (vr/vr.h)
 #endif
   // Lists and chunks of earlier frames, emptied with their memory kept,
   // for OpenList and NewChunk to take again (no allocation a list once

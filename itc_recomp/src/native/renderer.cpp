@@ -19,7 +19,10 @@
 #include "gpu/vulkan/backend.h"  // the backend made (Init)
 #if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-enhanced/backend.h"
+#include "gpu/vulkan-vr/backend.h"
 #include "gpu/vulkan-rt/backend.h"
+#include "vr/openxr.h"
+#include "vr/vr.h"
 #endif
 #endif
 #if defined(_WIN32)
@@ -137,9 +140,14 @@ ITC_FLAG_INT32(tick_replay_dump_frames, 0, "ITC",
                "many consecutive frames into its sequence/ folder (a debugging aid: frames "
                "compared between builds)");
 #if defined(ITC_ENHANCED_RENDERING)
+// (Turned off for vulkan-vr: Renderer::Init. In passes.cpp.)
+ITC_FLAG_DECLARE(bool, ao);
+ITC_FLAG_DECLARE(bool, car_screen_reflections);
+ITC_FLAG_DECLARE(std::string, upscaler);
 #define ENHANCED_RENDERERS                                                                     \
   "vulkan-rt (Vulkan with ray tracing; docs/ray-tracing.md), vulkan-enhanced (Vulkan with "    \
-  "upscaling and better lighting; docs/vulkan-enhanced.md), "
+  "upscaling and better lighting; docs/vulkan-enhanced.md), vulkan-vr (for a headset, being "    \
+  "built; docs/vulkan-vr.md), "
 #else
 #define ENHANCED_RENDERERS ""
 #endif
@@ -515,6 +523,24 @@ bool Renderer::Init() {
 #endif
     backend_ = std::make_unique<gpu::vulkan_enhanced::Backend>(options);
   }
+  if (api == "vulkan-vr") {
+    vr::Start();
+    gpu::vulkan_vr::Backend::Options options;
+    options.frames_in_flight = kFramesInFlight;
+    options.validation = ITC_FLAG(native_renderer_validation);
+    options.requested_size = {WindowSize().width, WindowSize().height};
+    options.vsync = ITC_FLAG(vsync) && !vr::Headset();  // (the headset has its own)
+#ifdef _WIN32
+    options.exclusive_fullscreen = ITC_FLAG(exclusive_fullscreen);
+#endif
+    backend_ = std::make_unique<gpu::vulkan_vr::Backend>(options);
+    // What it doesn't have, whatever itc.toml says for the other renderers; and no motion blur,
+    // the game's own neither, which is unpleasant in a headset.
+    ITC_FLAG(motion_blur) = false;
+    ITC_FLAG(ao) = false;
+    ITC_FLAG(car_screen_reflections) = false;
+    ITC_FLAG(upscaler) = "off";
+  }
 #endif
   if (!backend_) {
     if (api != "vulkan") {
@@ -552,6 +578,11 @@ bool Renderer::Init() {
   // wider than its 1024x1024 maps) fit the device's largest image (8192 at
   // D3D11's feature level 10_x).
   float scale = ResolutionScale({output.width, output.height});
+#if defined(ITC_ENHANCED_RENDERING)
+  if (const VkExtent2D picture = vr::xr::PictureSize(); picture.height) {
+    scale = float(picture.height) / float(kDefaultHeight);
+  }
+#endif
   const float max_scale = float(backend_->MaxImageSize()) / float(kLargestGuestSide);
   if (scale > max_scale) {
     ITC_LOG_WARN("native renderer: resolution scale {} capped at {}: the device's images are "

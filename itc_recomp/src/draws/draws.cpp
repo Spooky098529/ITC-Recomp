@@ -378,6 +378,9 @@ void HandOver() {
     g_upload_log.on = true;
   }
   Packet& p = Open();  // an empty packet too: one a frame
+#if defined(ITC_ENHANCED_RENDERING)
+  p.vr = vr::FrameView();
+#endif
   std::lock_guard lock(g_mutex);
   g_handed.push_back(std::move(g_open));
   (void)p;

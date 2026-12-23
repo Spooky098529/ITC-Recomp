@@ -142,6 +142,9 @@ void Put(uint32_t list, const Draw& d, uint32_t first, uint32_t count) {
     if (last.list == list && last.draw.variant == d.variant &&
         uint32_t(last.draw.base_vertex) + last.draw.vertex_count == first &&
         last.draw.state == d.state && last.draw.scissor == d.scissor &&
+#if defined(ITC_ENHANCED_RENDERING)
+        last.draw.hud == d.hud && last.draw.whole_screen == d.whole_screen &&
+#endif
         SameTexture(last.draw.textures[0], d.textures[0])) {
       last.draw.vertex_count += count;
       return;
@@ -173,8 +176,15 @@ bool ScissorOf(uint32_t left_bits, uint32_t top_bits, uint32_t right_bits, uint3
   return true;
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
+bool g_hud = false;  // HudScope
+#endif
+
 Draw NewDraw(uint32_t variant, uint32_t mode) {
   Draw d;
+#if defined(ITC_ENHANCED_RENDERING)
+  d.hud = g_hud;
+#endif
   d.program = Program::kUi;
   d.variant = variant;
   d.state = StateOf(mode);
@@ -227,6 +237,11 @@ uint32_t ScreenBlock() {
 }
 
 }  // namespace
+
+#if defined(ITC_ENHANCED_RENDERING)
+HudScope::HudScope() { g_hud = true; }
+HudScope::~HudScope() { g_hud = false; }
+#endif
 
 void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
   const schema::UiMovieQuad q(quad);
@@ -329,6 +344,9 @@ void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect_address) {
   const int32_t y = rect.y();
   const int32_t right = int32_t(rect.width() + uint32_t(x));
   const int32_t bottom = int32_t(rect.height() + uint32_t(y));
+#if defined(ITC_ENHANCED_RENDERING)
+  d.whole_screen = x <= 0 && y <= 0 && right >= 1280 && bottom >= 720;
+#endif
   const uint32_t color = (uint32_t(rect.alpha()) << 24) | (uint32_t(rect.red_byte()) << 16) |
                          (uint32_t(rect.green_byte()) << 8) | rect.blue_byte();
   V strip[4] = {{float(x), float(y), z, color, 0.0f, 0.0f},

@@ -10,6 +10,7 @@
 #include "base/log.h"
 #if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-rt/panel.h"
+#include "gpu/vulkan-vr/panel.h"
 #endif
 
 #include <atomic>
@@ -41,10 +42,18 @@ void Quit() {
   RequestQuit();
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
+// The running renderer's settings (the VR one has its own).
+void TogglePanel() {
+  gpu::vulkan_vr::Panel_Available() ? gpu::vulkan_vr::Panel_Toggle() : gpu::vulkan_rt::Panel_Toggle();
+}
+bool HasPanel() { return gpu::vulkan_vr::Panel_Available() || gpu::vulkan_rt::Panel_Available(); }
+#endif
+
 constexpr Hotkey kHotkeys[] = {
     {"quit", "Ctrl+Q", Quit},
 #if defined(ITC_ENHANCED_RENDERING)
-    {"rt_panel", "F1", gpu::vulkan_rt::Panel_Toggle, gpu::vulkan_rt::Panel_Available},
+    {"rt_panel", "F1", TogglePanel, HasPanel},
 #endif
 };
 constexpr int kCount = int(std::size(kHotkeys));

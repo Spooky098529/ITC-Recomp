@@ -36,6 +36,11 @@ class LampLight {
   bool Shaders(const draws::Draw& draw, bool untested, bool own_light, const std::vector<gpu::ImageType>& textures,
                uint32_t samplers, gpu::Shader*& vertex, gpu::Shader*& pixel);
 
+  // In VR: the shader of a draw Mirrors is true for, reflecting what's all around (vr::View::around);
+  // `both_eyes`: in the 3D view, whose halves are the eyes'. Null: it's drawn as it is.
+  gpu::Shader* Around(const draws::Draw& draw, bool untested, bool own_light, bool both_eyes,
+                      const std::vector<gpu::ImageType>& textures, uint32_t samplers);
+
  private:
   gpu::Shader* Pixel(const draws::Draw& draw, uint32_t what,
                      const std::vector<gpu::ImageType>& textures, uint32_t samplers);

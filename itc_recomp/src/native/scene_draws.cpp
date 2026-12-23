@@ -36,6 +36,9 @@
 #include "native/generated_scene_test_frag_hlsl.h"
 #include "native/generated_scene_test_vert.h"
 #include "native/generated_scene_test_vert_hlsl.h"
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 #if defined(_WIN32)
 #include "native/d3d9_shaders/sm3_scene_test_frag.h"
 #include "native/d3d9_shaders/sm3_scene_test_vert.h"
@@ -1336,6 +1339,90 @@ void SceneDraws::DrawCourseDepth(const std::vector<LaterList>& lists, const Pass
 }
 #endif
 
+#if defined(ITC_ENHANCED_RENDERING)
+const float (*SceneDraws::EyesOf(const draws::Draw& d, const PassInfo& pass))[16] {
+  switch (d.program) {
+    case draws::Program::kPost: return nullptr;  // over the whole picture, both eyes' halves
+    case draws::Program::kUi: return d.whole_screen ? nullptr : pass.panel_eyes;
+    default: return pass.world_eyes ? pass.world_eyes : pass.panel_eyes;
+  }
+}
+
+// The bound draw in each face's tile of the target.
+void SceneDraws::DrawAround(const draws::Draw& d, const PassInfo& pass) {
+  gpu::Viewport tile = pass.viewport;
+  tile.width = pass.viewport.width / vr::kFacesAcross;
+  tile.height = pass.viewport.height / vr::kFacesDown;
+  for (int face = 0; face < vr::kFaces; face++) {
+    tile.x = pass.viewport.x + tile.width * float(face % vr::kFacesAcross);
+    tile.y = pass.viewport.y + tile.height * float(face / vr::kFacesAcross);
+    backend_.SetViewport(tile);
+    backend_.SetEye(pass.around[face]);
+    if (d.index_count) {
+      backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
+                           d.first_instance);
+    } else {
+      backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
+    }
+  }
+  backend_.SetEye(nullptr);
+  backend_.SetViewport(pass.viewport);
+}
+
+// The bound draw in each eye's half of the target.
+void SceneDraws::DrawEyes(const draws::Draw& d, const PassInfo& pass, const float (*eyes)[16]) {
+  if (d.hud && !pass.hud) {
+    return;
+  }
+  const float half = pass.viewport.width / 2.0f;
+  for (int eye = 0; eye < 2; eye++) {
+    gpu::Viewport viewport = pass.viewport;
+    viewport.x += half * float(eye);
+    viewport.width = half;
+    backend_.SetViewport(viewport);
+    backend_.SetEye(eyes[eye]);
+    if (d.scissor.width) {
+      // The screen's rectangle where the panel has it: what holds its corners.
+      float low[2] = {1.0f, 1.0f}, high[2] = {-1.0f, -1.0f};
+      for (int corner = 0; corner < 4; corner++) {
+        const float at[2] = {
+            float(d.scissor.x + (corner & 1 ? d.scissor.width : 0)) / 640.0f - 1.0f,
+            float(d.scissor.y + (corner & 2 ? d.scissor.height : 0)) / 360.0f - 1.0f};
+        float clip[4];
+        for (int r = 0; r < 4; r++) {
+          clip[r] = eyes[eye][r] * at[0] + eyes[eye][4 + r] * at[1] + eyes[eye][12 + r];
+        }
+        for (int i = 0; i < 2; i++) {
+          // (Behind the eye: as far as the picture goes.)
+          low[i] = clip[3] > 0.01f ? std::min(low[i], std::max(clip[i] / clip[3], -1.0f)) : -1.0f;
+          high[i] = clip[3] > 0.01f ? std::max(high[i], std::min(clip[i] / clip[3], 1.0f)) : 1.0f;
+        }
+      }
+      const float x = viewport.x + (low[0] + 1.0f) / 2.0f * half,
+                  y = viewport.y + (low[1] + 1.0f) / 2.0f * viewport.height;
+      const int32_t left = std::clamp(int32_t(x), 0, int32_t(pass.width)),
+                    top = std::clamp(int32_t(y), 0, int32_t(pass.height));
+      const float across = std::max(high[0] - low[0], 0.0f) / 2.0f * half,
+                  along = std::max(high[1] - low[1], 0.0f) / 2.0f * viewport.height;
+      backend_.SetScissor({left, top, std::min(uint32_t(std::ceil(across)), pass.width - left),
+                           std::min(uint32_t(std::ceil(along)), pass.height - top)});
+    }
+    if (d.index_count) {
+      backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
+                           d.first_instance);
+    } else {
+      backend_.Draw(d.vertex_count, d.instance_count, uint32_t(d.base_vertex), d.first_instance);
+    }
+  }
+  backend_.SetEye(nullptr);
+  backend_.SetViewport(pass.viewport);
+  if (d.scissor.width) {
+    backend_.SetScissor({0, 0, pass.width, pass.height});
+    scissor_ = {};
+  }
+}
+#endif
+
 void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   if (!Wants(list, pass)) {
     return;
@@ -1425,8 +1512,15 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     if (ray_pixel) {
       desc.pixel = ray_pixel;
     }
+    gpu::Shader* around = upscale_scene_ && pass.around_kept && !depth_only
+                              ? upscale_scene_->AroundShader(d, program->textures, program->samplers,
+                                                             pass.main_view)
+                              : nullptr;
+    if (around) {
+      desc.pixel = around;
+    }
     if (upscale_scene_ && pass.main_view) {
-      if (!depth_only) {
+      if (!depth_only && !around) {
         upscale_scene_->LightShaders(d, program->textures, program->samplers, desc.vertex, desc.pixel);
       }
       if (gpu::Shader* glow = upscale_scene_->GlowShader(d)) {
@@ -1529,6 +1623,13 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
                                index_mesh->index_32bit);
     }
     timer.Step(FrameCosts::kBuffers);
+#if defined(ITC_ENHANCED_RENDERING)
+    if (pass.around) {
+      DrawAround(d, pass);
+    } else if (const float(*eyes)[16] = EyesOf(d, pass)) {
+      DrawEyes(d, pass, eyes);
+    } else
+#endif
     if (indexed) {
       backend_.DrawIndexed(d.index_count, d.instance_count, d.first_index, d.base_vertex,
                            d.first_instance);

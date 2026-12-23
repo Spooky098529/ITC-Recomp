@@ -262,6 +262,10 @@ ITC_FLAG_BOOL(first_time_launch, false, "UI",
 
 ITC_FLAG_DECLARE(bool, delta_time);
 ITC_FLAG_DECLARE(int32_t, max_fps);
+ITC_FLAG_DECLARE(std::string, renderer);
+#if defined(ITC_ENHANCED_RENDERING)
+ITC_FLAG_DECLARE(bool, vr_headset);
+#endif
 
 ITC_FLAG_STRING(check_call_targets, "", "ITC",
                 "A file of addresses (hex, a line each; itc_recomp/tools/call_targets.py "
@@ -280,6 +284,12 @@ int main(int argc, char* argv[]) {
   if (ITC_FLAG(first_time_launch) && app::StartLauncher(exe_dir, argc, argv)) {
     return 0;  // Windows: itcconfig runs beside us, and starts the game itself
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  // A headset needs every frame of its own to move (docs/vulkan-vr.md).
+  if (ITC_FLAG(renderer) == "vulkan-vr" && ITC_FLAG(vr_headset)) {
+    ITC_FLAG(delta_time) = true;
+  }
+#endif
   // Without --delta_time the frames between ticks only redraw the tick's
   // state, so the frame rate is 30, whatever --max_fps says
   // (docs/less-threads.md, item 1).

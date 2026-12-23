@@ -1,4 +1,5 @@
 #include "native/upscale_scene.h"
+#include "vr/vr.h"
 
 #include <algorithm>
 #include <cmath>
@@ -82,7 +83,7 @@ float DistanceSquared(const float* a, const float* b) {
 }  // namespace
 
 std::unique_ptr<UpscaleScene> UpscaleScene::Make(gpu::Backend& backend) {
-  if (backend.TracesRays() || !backend.CanUpscale()) {
+  if (backend.TracesRays() || !backend.KnowsView()) {
     return nullptr;
   }
   return std::make_unique<UpscaleScene>(backend);
@@ -367,6 +368,11 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   parts_.clear();
   moved_.clear();
   spins_.clear();
+  around_ = false;
+  if (vr::Shown().around && !(race_ && want_light_)) {
+    light_.Build(beams_, shadows_, heads_, vr::Shown().eye_places[0], false, EyePlaces());
+    around_ = light_.Given();
+  }
   if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_ && !want_head_beams_ &&
        !want_mirror_) || !upscaled_) {
     pass_blocks_.clear();
@@ -397,9 +403,12 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
     heads_.Skip();
   }
   if (race_ && (want_light_ || mirror)) {
-    const LampLight::Mirror with = mirror ? BuildMirror() : LampLight::Mirror{};
+    const LampLight::Mirror with = vr::Shown().around ? EyePlaces()
+                                   : mirror           ? BuildMirror()
+                                                      : LampLight::Mirror{};
     lit_ = light_.Build(beams_, shadows_, heads_, camera.eye, want_light_, with);
     mirrored_ = with.eye[3] > 0.0f && light_.Given();
+    around_ = vr::Shown().around && light_.Given();
   }
   if ((!upscale_ && !want_motion_) || !size_.width) {
     return;
@@ -475,6 +484,25 @@ void UpscaleScene::BuildShadows(const draws::Packet& packet, const Camera& camer
     }
   }
   shadows_.Build(beams_, camera.eye, casters_, find);
+}
+
+LampLight::Mirror UpscaleScene::EyePlaces() const {
+  LampLight::Mirror places;  // (car_lamps.frag's CAR_CUBE: the first two cars' middles)
+  for (int eye = 0; eye < 2; eye++) {
+    std::copy_n(vr::Shown().eye_places[eye], 3, places.cars[0][eye]);
+  }
+  places.cars[0][0][3] = float(size_.width) / 2.0f;
+  places.cars[0][1][3] = vr::Shown().bare ? 0.0f : vr::ReflectionStrength();
+  return places;
+}
+
+gpu::Shader* UpscaleScene::AroundShader(const draws::Draw& d,
+                                        const std::vector<gpu::ImageType>& textures,
+                                        uint32_t samplers, bool main_view) {
+  if (!around_ || !LampLight::Mirrors(d)) {
+    return nullptr;
+  }
+  return light_.Around(d, Untested(d), !(lit_ && main_view), main_view, textures, samplers);
 }
 
 bool UpscaleScene::LightShaders(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
@@ -666,6 +694,28 @@ void UpscaleScene::MirrorKept() {
     kept_facing_[i] = kept_mirror_.to_clip[i * 4 + 3];
   }
   kept_cars_ = cars_;
+}
+
+void UpscaleScene::SeeFrom(const float eye[16]) {
+  if (!has_camera_) {
+    return;
+  }
+  if (!eye) {
+    std::copy_n(middle_, 16, view_projection_);
+    std::copy_n(middle_back_, 16, back_);
+    return;
+  }
+  std::copy_n(view_projection_, 16, middle_);
+  std::copy_n(back_, 16, middle_back_);
+  float up[16];
+  std::copy_n(eye, 16, up);
+  up[13] = -up[13];  // (y up here)
+  Multiply(up, middle_, view_projection_);
+  // (The way back from the one before it: the inverse of a product in floats would move the eye.)
+  Matrix from_eye;
+  if (Invert(up, from_eye)) {
+    Multiply(middle_back_, from_eye, back_);
+  }
 }
 
 bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {

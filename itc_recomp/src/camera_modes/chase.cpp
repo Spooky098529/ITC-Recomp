@@ -37,7 +37,11 @@
 #include "schema/type6_type7_modes.h"
 #include "schema/video_output.h"
 
+#include <array>
 #include <cmath>
+#if defined(ITC_ENHANCED_RENDERING)
+#include "vr/vr.h"
+#endif
 
 ITC_FLAG_BOOL(log_chase_camera, false, "Debug",
               "Log the chase camera's pull back every tick: the speed, its change from "
@@ -735,6 +739,65 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
 
 // --- Views 1 and 2 ---
 
+#if defined(ITC_ENHANCED_RENDERING)
+namespace {
+// In VR (vr/vr.h) the view goes where the head does: from the cockpit's eye, level with the car.
+// The game's own look to the side (the stick's) is added. (cameras.cpp makes the view as wide as
+// both eyes need, where the pass takes its zoom.)
+// Where the car's own view looks, for AimReflections.
+std::array<double, 3> FollowHead(uint32_t viewport) {
+  const schema::Viewport v(viewport);
+  using Vector = std::array<double, 3>;
+  auto load = [](uint32_t at) {
+    return Vector{Lfs(at), Lfs(at + 4), Lfs(at + 8)};
+  };
+  auto dot = [](const Vector& a, const Vector& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; };
+  auto sum = [](const Vector& a, double x, const Vector& b, double y, const Vector& c, double z) {
+    return Vector{a[0] * x + b[0] * y + c[0] * z, a[1] * x + b[1] * y + c[1] * z,
+                  a[2] * x + b[2] * y + c[2] * z};
+  };
+  auto unit = [&](const Vector& a) {
+    const double size = std::sqrt(dot(a, a));
+    return Vector{a[0] / size, a[1] / size, a[2] / size};
+  };
+  const Vector eye = load(v.eye_address()), up = unit(load(v.up_address()));
+  const Vector before = sum(load(v.view1_target_address()), 1.0, eye, -1.0, eye, 0.0),
+               looked = sum(load(v.target_address()), 1.0, eye, -1.0, eye, 0.0);
+  const Vector ahead = unit(sum(before, 1.0, up, -dot(before, up), up, 0.0));
+  // (The game's right, as its view matrix has it: up x ahead.)
+  const Vector right{up[1] * ahead[2] - up[2] * ahead[1], up[2] * ahead[0] - up[0] * ahead[2],
+                     up[0] * ahead[1] - up[1] * ahead[0]};
+  const vr::Head head = vr::Look(std::atan2(dot(looked, right), dot(looked, ahead)) -
+                                 std::atan2(dot(before, right), dot(before, ahead)));
+  double seat[3];
+  vr::Seat(seat);
+  const double cp = std::cos(head.pitch), sp = std::sin(head.pitch);
+  const Vector level = sum(ahead, std::cos(head.yaw), right, std::sin(head.yaw), up, 0.0),
+               side = sum(right, std::cos(head.yaw), ahead, -std::sin(head.yaw), up, 0.0),
+               facing = sum(level, cp, up, sp, up, 0.0), over = sum(up, cp, level, -sp, up, 0.0),
+               top = sum(over, std::cos(head.roll), side, std::sin(head.roll), up, 0.0),
+               moved = sum(right, head.place[0] + seat[0], up, head.place[1] + seat[1], ahead,
+                           head.place[2] + seat[2]);
+  for (uint32_t i = 0; i < 3; i++) {
+    const double at = eye[i] + moved[i];
+    Stfs(v.eye_address() + 4 * i, at);
+    Stfs(v.target_address() + 4 * i, at + facing[i]);
+    Stfs(v.up_address() + 4 * i, top[i]);
+  }
+  return unit(before);
+}
+
+// After LookPoint: the reflections' camera is a meter ahead of the eye, looking back at it. Ahead in
+// the car, not where the head looks: what's reflected is seen from there (vr::AroundMatrix).
+void AimReflections(uint32_t viewport, const std::array<double, 3>& ahead) {
+  const schema::Viewport v(viewport);
+  for (uint32_t i = 0; i < 3; i++) {
+    Stfs(v.look_address() + 4 * i, Lfs(v.eye_address() + 4 * i) + ahead[i]);
+  }
+}
+}  // namespace
+#endif
+
 uint32_t View1Construct(uint32_t camera, uint32_t viewport, uint32_t car,
                         uint32_t frame, const VideoOutputCall& video_output,
                         const c_runtime::AtexitCall& atexit) {
@@ -849,8 +912,19 @@ void View1Update(uint32_t camera, uint32_t frame,
          Fadds(Lfs(schema::Viewport(viewport).eye_address() + 4 * i),
                Lfs(f + 96 + 4 * i)));
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  std::array<double, 3> car_ahead{};
+  if (vr::Active()) {
+    car_ahead = FollowHead(c.viewport().address);
+  }
+#endif
   NearestHuman(camera, f + 128, f);
   LookPoint(camera, f, one);
+#if defined(ITC_ENHANCED_RENDERING)
+  if (vr::Active()) {
+    AimReflections(c.viewport().address, car_ahead);
+  }
+#endif
 }
 
 uint32_t View2Construct(uint32_t camera, uint32_t viewport, uint32_t car,

@@ -157,6 +157,9 @@ class Backend {
   // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
   // backend's own), null if it can't be.
   virtual bool CanUpscale() const { return false; }
+  // Whether the 3D view's camera is worked out from the frame's draws (native/upscale_scene.h), for
+  // the lamps' light and shadows as well as an upscaler. Not asked of one that TracesRays.
+  virtual bool KnowsView() const { return CanUpscale(); }
   // What a backend without rays has in place of `numbers`: the cameras (glsl/enhanced/motion.glsl's
   // Numbers, columns), and the cars' parts that moved, to be drawn again for their own motion.
   struct UpscaleCamera {
@@ -208,6 +211,7 @@ class Backend {
     float reach = 1.0f;      // meters
     float strength = 1.0f;
     bool show = false;       // it alone
+    uint32_t eye = 0, eyes = 1;  // two: in this eye's half of the images alone (the VR backend's DrawBeams)
   };
   virtual bool DrawOcclusion(const OcclusionRun& run) {
     (void)run;
@@ -252,6 +256,12 @@ class Backend {
     (void)lights, (void)maps, (void)count;
     return false;
   }
+  // In VR (docs/vulkan-vr.md): the draws after it, their positions times this (columns; null: as they
+  // are), until it's given another. In a pass.
+  virtual void SetEye(const float matrix[16]) { (void)matrix; }
+  // The frame shown on a flat panel before each eye (left, top, right, bottom of each, 0 to 1 of the
+  // eye's half); null: it's both eyes' pictures already.
+  virtual void ShowFlat(const float rects[2][4]) { (void)rects; }
   // The street lamps' beams (docs/vulkan-enhanced.md), outside a pass: added to the view's color,
   // up to what its depth has. False if they couldn't be.
   struct BeamLamp {
