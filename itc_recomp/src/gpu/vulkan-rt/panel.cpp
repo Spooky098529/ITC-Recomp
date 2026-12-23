@@ -156,6 +156,7 @@ template <typename SliderF, typename CheckF, typename ChoiceF>
 void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   choice("upscaler", "off");
   choice("upscaler_quality", "quality");
+  slider(launcher::kSharpnessSlider);
   if (!g_device.rays) {
     check("ao", false);
     for (const auto& spec : launcher::kOcclusionSliders) slider(spec);
@@ -215,7 +216,7 @@ void Window(float scale) {
   static std::string said;
   const ImVec2 screen = ImGui::GetIO().DisplaySize;
   ImGui::SetNextWindowPos({12.0f * scale, 12.0f * scale}, ImGuiCond_FirstUseEver);
-  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 330.0f * scale},
+  ImGui::SetNextWindowSize({460.0f * scale, g_device.rays ? screen.y * 0.8f : 355.0f * scale},
                            ImGuiCond_FirstUseEver);
   if (ImGui::Begin(g_device.rays ? "Ray tracing" : "Enhancements", nullptr,
                    ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoNav)) {
@@ -238,6 +239,7 @@ void Window(float scale) {
     if (ImGui::CollapsingHeader("Upscaling", ImGuiTreeNodeFlags_DefaultOpen)) {
       Choice("upscaler", "Upscaler", launcher::kUpscalerChoices);
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
+      Slider(launcher::kSharpnessSlider);
     }
     if (!g_device.rays &&
         ImGui::CollapsingHeader("Ambient occlusion", ImGuiTreeNodeFlags_DefaultOpen)) {

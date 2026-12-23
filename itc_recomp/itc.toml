@@ -210,8 +210,10 @@ rt_reflect_scenery = false
 #   upscaler_quality  each side's share of the window's: "native" (100%, for
 #                     smoother edges only), "quality" (67%), "balanced" (59%),
 #                     "performance" (50%) or "ultra_performance" (33%)
+#   upscaler_sharpness  sharpens the upscaled picture, in percent (0: not at all, to 100)
 upscaler = "off"
 upscaler_quality = "quality"
+upscaler_sharpness = 0
 # Ambient occlusion (renderer = "vulkan-enhanced" only): soft shadows in corners, at the foot of
 # walls and under cars, which the original doesn't have.
 #   ao_strength  how dark, in percent (0 to 200)

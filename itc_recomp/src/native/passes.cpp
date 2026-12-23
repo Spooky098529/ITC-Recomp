@@ -56,6 +56,8 @@ ITC_FLAG_STRING(upscaler, "off", "ITC",
 ITC_FLAG_STRING(upscaler_quality, "quality", "ITC",
                 "With --upscaler: the size the 3D view is drawn at: native (all of it, smoother "
                 "edges alone), quality (67% of each side), balanced (59%), performance (50%), ultra_performance (33%)");
+ITC_FLAG_INT32(upscaler_sharpness, 0, "ITC",
+               "With --upscaler: how much the upscaled picture is sharpened, in percent (0, not at all, to 100)");
 ITC_FLAG_BOOL(upscaler_debug, false, "ITC",
               "With --upscaler: show how far each pixel moved since the last frame, red across and "
               "green up and down");
@@ -1178,6 +1180,7 @@ bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, ui
     run.frame_ms =
         std::clamp(std::chrono::duration<float, std::milli>(now - last_upscale).count(), 1.0f, 200.0f);
     run.show_motion = debug;
+    run.sharpness = float(std::clamp(ITC_FLAG(upscaler_sharpness), 0, 100)) / 100.0f;
     last_upscale = now;
     rays->DescribeCamera(run);
     run.reset |= std::exchange(upscaler_reset, false);

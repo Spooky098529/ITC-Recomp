@@ -53,6 +53,10 @@ and outlines. The rays give the glass and rims the background's motion; here the
 game's own overexposes them (57% of the yellow sign's pixels clipped, 3% with ray tracing),
 which eats thin letters. Others were about 10% softer too, unexplained; it isn't the motion.
 
+**Sharpening** (`--upscaler_sharpness`, percent, 0 by default; the ray tracing renderer has it too)
+is FSR's own last step (RCAS), which doesn't run at 0. Its weakest is already a quarter of its
+strongest, so there's a small jump from 0 to the slider's first step.
+
 ## Ambient occlusion
 
 `--ao` (off by default): soft shadows in corners, at the foot of walls and under cars, from the

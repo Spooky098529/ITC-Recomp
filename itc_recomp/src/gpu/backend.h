@@ -185,6 +185,7 @@ class Backend {
     uint32_t part_count = 0;
     bool reset = false;    // nothing to do with the last frame's
     bool show_motion = false;
+    float sharpness = 0.0f;  // 0 (not sharpened) to 1
     float camera_near = 0.1f, camera_far = 10000.0f, camera_fov = 1.0f;  // fov: up and down, radians
     float frame_ms = 16.7f;
   };

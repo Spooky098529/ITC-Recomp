@@ -296,6 +296,7 @@ class Window : public QWidget {
     upscaler_quality_ = Choice("upscaler_quality", "quality", kUpscalerQualityChoices);
     form->addRow("Upscaler", upscaler_);
     form->addRow("Quality", upscaler_quality_);
+    AddSlider(form, kSharpnessSlider);
     slider_resets_.push_back([this] {
       upscaler_->setCurrentIndex(upscaler_->findData("off"));
       upscaler_quality_->setCurrentIndex(upscaler_quality_->findData("quality"));

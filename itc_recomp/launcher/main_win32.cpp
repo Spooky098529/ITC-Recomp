@@ -596,13 +596,15 @@ class Window {
   void RayTracingPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Upscaling", x, y, width, 2 * kRow + 28);
+    Group(page, L"Upscaling", x, y, width, 3 * kRow + 28);
     y += 22;
     Label(page, "Upscaler", x + 12, y);
     upscaler_ = Choice(page, "upscaler", "off", kUpscalerChoices, x + 206, y, 260);
     y += kRow;
     Label(page, "Quality", x + 12, y);
     upscaler_quality_ = Choice(page, "upscaler_quality", "quality", kUpscalerQualityChoices, x + 206, y, 260);
+    y += kRow;
+    AddSlider(page, kSharpnessSlider, x, y);
     handlers_[GetDlgCtrlID(upscaler_)] = [this](int code) {
       if (code == CBN_SELCHANGE) {
         ShowForRenderer();

@@ -267,6 +267,8 @@ Image* Backend::Upscale(const UpscaleRun& run) {
   d.renderSize = {render.width, render.height};
   d.upscaleSize = {run.output.width, run.output.height};
   d.frameTimeDelta = run.frame_ms;
+  d.enableSharpening = run.sharpness > 0.0f;
+  d.sharpness = run.sharpness;
   d.preExposure = 1.0f;
   d.reset = reset;
   d.cameraNear = run.camera_near;
