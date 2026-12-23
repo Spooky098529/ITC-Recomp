@@ -146,8 +146,8 @@ ITC_FLAG_DECLARE(bool, car_screen_reflections);
 ITC_FLAG_DECLARE(std::string, upscaler);
 #define ENHANCED_RENDERERS                                                                     \
   "vulkan-rt (Vulkan with ray tracing; docs/ray-tracing.md), vulkan-enhanced (Vulkan with "    \
-  "upscaling and better lighting; docs/vulkan-enhanced.md), vulkan-vr (for a headset, being "    \
-  "built; docs/vulkan-vr.md), "
+  "upscaling and better lighting; docs/vulkan-enhanced.md), vulkan-vr (races in a VR "      \
+  "headset; docs/vulkan-vr.md), "
 #else
 #define ENHANCED_RENDERERS ""
 #endif

@@ -100,7 +100,7 @@ jobs:
           # Without the ray tracing and enhanced renderers' settings, which this build doesn't have.
           sed -e '/^# Ray tracing (renderer/,/^$/d' -e 's/ On Linux$//' \
             -e '/^# "vulkan", or "vulkan-rt"/,/^# upscaling and ambient occlusion (/d' -e '/^rt_panel/d' -e 's/$/\r/' itc_recomp/itc.toml > "$D/itc.toml"
-          if grep -q 'rt_\|upscaler\|vulkan-rt\|vulkan-enhanced\|^ao\|lamp_light\|motion_blur_style' "$D/itc.toml"; then exit 1; fi
+          if grep -q 'rt_\|upscaler\|vulkan-rt\|vulkan-enhanced\|vulkan-vr\|^ao\|lamp_light\|motion_blur_style' "$D/itc.toml"; then exit 1; fi
 
           # The C and C++ runtimes are linked in (/MT, cmake/windows-cross.cmake):
           # fail if it imports a runtime DLL (or one of ours) anyway, as the

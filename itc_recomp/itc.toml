@@ -51,6 +51,8 @@ capture_mouse = false
 # shader model 3 GPUs such as the GeForce 6/7 and Radeon X1000). On Linux
 # "vulkan", or "vulkan-rt": Vulkan with ray tracing (experimental, for fast
 # GPUs with ray tracing only; its settings are the rt_ ones below).
+# "vulkan-vr" (Windows and Linux, experimental): races from the cockpit in a VR headset, menus on a
+# floating screen. Needs an OpenXR runtime (SteamVR, for one) running; played with a gamepad.
 # "vulkan-enhanced" (Windows and Linux): the game's own graphics as "vulkan" draws them, with
 # upscaling and ambient occlusion (upscaler and ao, below). Any GPU that runs "vulkan".
 renderer = "vulkan"
@@ -367,4 +369,4 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
-rt_panel = "F1"  # the ray tracing, upscaling and ambient occlusion settings over the game ("vulkan-rt" and "vulkan-enhanced" only)
+rt_panel = "F1"  # the ray tracing, upscaling and ambient occlusion settings over the game, or VR's ("vulkan-rt", "vulkan-enhanced" and "vulkan-vr" only)

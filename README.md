@@ -13,6 +13,8 @@ Uses AI assistance (Claude Code).
 - **Vulkan Enhanced:** an optional renderer with the game's own graphics plus
   FSR upscaling, ambient occlusion, dynamic lighting and per-object motion blur
 - **Vulkan RT:** an optional ray tracing renderer (experimental)
+- **Vulkan VR:** races from the cockpit in a VR headset, through OpenXR
+  (SteamVR, Monado), played with a gamepad (experimental)
 - **Unlocked FPS:** races can run above 30 fps (experimental)
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
 
@@ -54,8 +56,8 @@ The settings window opens the first time you start the game; run `itcconfig`
 `itc.toml`, next to `itc`. [docs/config.md](docs/config.md) lists every
 setting and the keyboard's keys.
 
-In the Vulkan RT and Vulkan Enhanced renderers, F1 opens a renderer settings
-window in-game.
+In the Vulkan RT, Vulkan Enhanced and Vulkan VR renderers, F1 opens a renderer
+settings window in-game.
 
 ## Known limitations
 

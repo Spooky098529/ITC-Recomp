@@ -7,14 +7,15 @@ Settings are in `itc.toml`, next to `itc`. There are three ways to change them:
 - **A text editor.** Every setting is explained in the file. Start the game again afterward.
 - **The command line**, which wins over the file: `./itc --max_fps=0`.
 
-With the Vulkan RT and Vulkan Enhanced renderers, F1 opens a panel in the game that changes their
-settings as you play.
+With the Vulkan RT, Vulkan Enhanced and Vulkan VR renderers, F1 opens a panel in the game that
+changes their settings as you play. The VR renderer's (the seat, the HUD, the screen, reflections)
+are only there.
 
 By default the game runs in a 1280x720 window at 30 fps, as on the console. Screens and windows that
 aren't 16:9 get black bars.
 
-The Windows compat and Windows XP builds don't have the Vulkan RT and Vulkan Enhanced renderers or
-their settings. The XP build has Direct3D 9 alone.
+The Windows compat and Windows XP builds don't have the Vulkan RT, Vulkan Enhanced and Vulkan VR
+renderers or their settings. The XP build has Direct3D 9 alone.
 
 ## Frame rate and window
 
@@ -32,7 +33,7 @@ their settings. The XP build has Direct3D 9 alone.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `renderer` | `"vulkan"` | `"vulkan"`; `"vulkan-enhanced"`, the game's own graphics with upscaling and optional extras; `"vulkan-rt"`, ray tracing (experimental, for fast GPUs with ray tracing); on Windows also `"d3d11"`, and `"d3d9"` for very old GPUs (experimental). |
+| `renderer` | `"vulkan"` | `"vulkan"`; `"vulkan-enhanced"`, the game's own graphics with upscaling and optional extras; `"vulkan-rt"`, ray tracing (experimental, for fast GPUs with ray tracing); `"vulkan-vr"`, races from the cockpit in a VR headset (experimental, needs an OpenXR runtime such as SteamVR, and a gamepad); on Windows also `"d3d11"`, and `"d3d9"` for very old GPUs (experimental). |
 | `d3d11_submit_thread` | `true` | Direct3D 11's calls on a thread of their own. On a 2-core CPU try `false`. |
 
 ## Graphics
@@ -186,7 +187,7 @@ Hotkeys, `[hotkeys]`, with a gamepad too. These can take Ctrl, Alt or Shift in f
 | Setting | Default | Action |
 |---|---|---|
 | `quit` | `Ctrl+Q` | Quit the game |
-| `rt_panel` | `F1` | The Vulkan RT and Vulkan Enhanced renderers' settings panel |
+| `rt_panel` | `F1` | The Vulkan RT, Vulkan Enhanced and Vulkan VR renderers' settings panel |
 
 ## Skipping the intro
 

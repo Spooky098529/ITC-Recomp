@@ -1,9 +1,9 @@
 # The VR renderer (`--renderer=vulkan-vr`)
 
-**Status: begun, 2026-12-23.** Races are drawn from the cockpit for both eyes, in a headset through
+**Status: works, experimental (2026-12-23).** Races are drawn from the cockpit for both eyes, in a headset through
 OpenXR or, without one, side by side in the window; menus are a flat panel. The game is played with
-a pad or the keyboard: a headset's own controllers aren't used. It's on the local branch
-`vulkan-vr`, and isn't in `itcconfig` or `itc.toml`'s comments until the user says it's ready.
+a pad or the keyboard: a headset's own controllers aren't used. It's on `main` and in `itcconfig`'s
+renderer list (Vulkan VR); its own settings are on its panel in the game (F1), not in `itcconfig`.
 
 ## The plan (the user's)
 

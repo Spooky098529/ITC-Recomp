@@ -135,6 +135,7 @@ inline constexpr ChoiceSpec kRendererChoices[] = {
 #if defined(ITC_ENHANCED_RENDERING)
     {"vulkan-enhanced", "Vulkan Enhanced"},
     {"vulkan-rt", "Vulkan RT"},
+    {"vulkan-vr", "Vulkan VR"},
 #endif
     {"d3d11", "Direct3D 11"},
 };
@@ -144,6 +145,7 @@ inline constexpr char kDefaultRenderer[] = "vulkan";
 // Linux's list: no Direct3D.
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
     {"vulkan", "Vulkan"}, {"vulkan-enhanced", "Vulkan Enhanced"}, {"vulkan-rt", "Vulkan RT"},
+    {"vulkan-vr", "Vulkan VR"},
 };
 inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
 // The game's own graphics with an upscaler and ambient occlusion: of the ray tracing tab, the

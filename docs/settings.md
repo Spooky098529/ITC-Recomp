@@ -171,7 +171,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   file not in the list is kept), `ui_sprite_filter`, `filter_ui_sprites`.
   The settings read only at start-up (`texture_quality` and the two
   resolutions) have no note in the window.
-  `renderer` has Vulkan RT too (not in the Windows compat and 32-bit builds). It hides what does
+  `renderer` has Vulkan Enhanced, RT and VR too (not in the Windows compat and 32-bit builds). VR
+  has no tab: its settings are on its panel in the game ([vulkan-vr.md](vulkan-vr.md)). RT hides what does
   nothing in races with it: `light_bloom`, `reflection_rate` and `shadow_resolution` (their
   values are kept). `car_reflections`, `hud_mirror` and `reflection_resolution` stay: the wing
   mirrors, the HUD's mirror and reflections past the rays' reach still use those pictures.
