@@ -1,8 +1,9 @@
 # The enhanced Vulkan renderer (`--renderer=vulkan-enhanced`)
 
-**Status: steps 1 to 3 built, 2026-12-23**: the copy draws what plain Vulkan does, FSR runs in
-races, and its settings are over the game (F1) and in `itcconfig`. FSR in motion, the parking
-areas, the garage and the settings' looks haven't been looked at.
+**Status: built, 2026-12-23**: the copy draws what plain Vulkan does, FSR runs in races, and its
+settings are over the game (F1) and in `itcconfig`. The user says races look good (quality and
+native, with the panel used in play). Not looked at: the parking areas, the garage, and
+`itcconfig`'s Upscaling tab.
 
 The game's own graphics, as the Vulkan backend draws them, with AMD's FSR 3.1 on
 top: the ray tracing renderer (`ray-tracing.md`) without its rays. It needs no ray
@@ -56,5 +57,5 @@ which eats thin letters. Others were about 10% softer too, unexplained; it isn't
 | Step | What | Checked by |
 |---|---|---|
 | 1 (done) | The copy | tick 300 of an attract race (`--delta_time=false --msaa=4x`): all 20 dumped images identical to plain Vulkan's, two runs of each |
-| 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn). To do: the user in motion |
-| 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors. To do: the user looks at both |
+| 2 (built) | FSR, and the cars' motion | tick 300 at quality, 1920x1080: the picture, and `--upscaler_debug` (the car's body goes with the camera, its wheels turn); the user says it looks good in motion |
+| 3 (built) | The settings over the game (F1), `itcconfig`, `itc.toml` | a race with the panel open and `--upscaler_test`: every quality switched to, no errors; the user used the panel in a race. To do: `itcconfig`'s tab |
