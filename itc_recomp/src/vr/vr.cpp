@@ -22,9 +22,19 @@ ITC_FLAG_BOOL(vr_headset, true, "ITC",
 ITC_FLAG_INT32(vr_seat_forward, 20, "ITC",
                "With --renderer=vulkan-vr: how far ahead of the game's cockpit camera you sit, in "
                "centimeters (Page Up and Page Down change it while playing)");
-ITC_FLAG_INT32(vr_seat_height, 0, "ITC",
+ITC_FLAG_INT32(vr_seat_height, 6, "ITC",
                "With --renderer=vulkan-vr: how far above the game's cockpit camera you sit, in "
                "centimeters (Insert and Delete change it while playing)");
+ITC_FLAG_INT32(vr_seat_right, 0, "ITC",
+               "With --renderer=vulkan-vr: how far to the right of the game's cockpit camera you sit, "
+               "in centimeters");
+ITC_FLAG_INT32(vr_screen_distance, 200, "ITC",
+               "With --renderer=vulkan-vr: how far away the menus' screen and the HUD are, in centimeters");
+ITC_FLAG_INT32(vr_screen_width, 260, "ITC",
+               "With --renderer=vulkan-vr: how wide the menus' screen and the HUD are, in centimeters");
+ITC_FLAG_INT32(vr_screen_height, 0, "ITC",
+               "With --renderer=vulkan-vr: how far above your eyes the middle of the menus' screen and "
+               "the HUD is, in centimeters");
 ITC_FLAG_INT32(vr_look_yaw, 0, "ITC",
                "Testing, with --renderer=vulkan-vr: the head turned this many degrees to the right");
 ITC_FLAG_INT32(vr_look_pitch, 0, "ITC",
@@ -57,16 +67,14 @@ Eye MadeUpEye(int eye) {
   return eye == 0 ? Eye{-x, kOuter, kInner, kUpDown, kUpDown} : Eye{x, kInner, kOuter, kUpDown, kUpDown};
 }
 
-std::atomic<int> g_seat_forward{0}, g_seat_height{0};  // centimeters
-
 void MoveSeat(SDL_Scancode key) {
   const int ahead = key == SDL_SCANCODE_PAGEUP ? 2 : key == SDL_SCANCODE_PAGEDOWN ? -2 : 0;
   const int up = key == SDL_SCANCODE_INSERT ? 2 : key == SDL_SCANCODE_DELETE ? -2 : 0;
   if (ahead || up) {
-    g_seat_forward = std::clamp(g_seat_forward + ahead, -50, 80);
-    g_seat_height = std::clamp(g_seat_height + up, -50, 50);
-    ITC_LOG_INFO("vr: the seat: --vr_seat_forward={} --vr_seat_height={}", g_seat_forward.load(),
-                 g_seat_height.load());
+    ITC_FLAG(vr_seat_forward) = std::clamp(ITC_FLAG(vr_seat_forward) + ahead, -50, 80);
+    ITC_FLAG(vr_seat_height) = std::clamp(ITC_FLAG(vr_seat_height) + up, -50, 50);
+    ITC_LOG_INFO("vr: the seat: --vr_seat_forward={} --vr_seat_height={}", ITC_FLAG(vr_seat_forward),
+                 ITC_FLAG(vr_seat_height));
   }
 }
 
@@ -127,8 +135,6 @@ Lens LensOf(const Eye& e) {
 
 void Start() {
   if (!g_active.exchange(true)) {
-    g_seat_forward = ITC_FLAG(vr_seat_forward);
-    g_seat_height = ITC_FLAG(vr_seat_height);
     SDL_AddEventWatch(OnEvent, nullptr);
     if (ITC_FLAG(vr_headset) && xr::Connect()) {
       // The headset's frames are what paces the game (its thread waits for each to be drawn).
@@ -142,6 +148,14 @@ void Start() {
 }
 
 bool Active() { return g_active.load(std::memory_order_relaxed); }
+
+void LookAhead() {
+  {
+    std::lock_guard lock(g_mutex);
+    g_mouse = {};
+  }
+  xr::LookAhead();
+}
 
 bool Headset() { return xr::Connected(); }
 
@@ -201,9 +215,15 @@ double ViewTangent() {
   return (most > 0.0 ? most : double(kUpDown)) * kRoom;
 }
 
-void Seat(double& up, double& ahead) {
-  up = g_seat_height / 100.0;
-  ahead = g_seat_forward / 100.0;
+void Seat(double place[3]) {
+  place[0] = ITC_FLAG(vr_seat_right) / 100.0;
+  place[1] = ITC_FLAG(vr_seat_height) / 100.0;
+  place[2] = ITC_FLAG(vr_seat_forward) / 100.0;
+}
+
+Screen ScreenPlace() {
+  return {std::max(ITC_FLAG(vr_screen_distance), 10) / 100.0,
+          std::max(ITC_FLAG(vr_screen_width), 10) / 200.0, ITC_FLAG(vr_screen_height) / 100.0};
 }
 
 void InCockpit(bool in) { g_cockpit = in; }
@@ -258,12 +278,14 @@ void PanelMatrix(const View& view, int eye, float out[16]) {
   Axes(view.head, axes[0], axes[1], axes[2]);
   // The panel's place in the car for the screen's (x, y, 1), then from the head, then the eye's.
   const double* p = view.head.place;
-  const double half_high = kPanelHalf * 9.0 / 16.0;
+  const Screen screen = ScreenPlace();
+  const double half_high = screen.half * 9.0 / 16.0;
   double from_head[3][3];
   for (int i = 0; i < 3; i++) {
-    from_head[i][0] = axes[i][0] * kPanelHalf;
+    from_head[i][0] = axes[i][0] * screen.half;
     from_head[i][1] = -axes[i][1] * half_high;  // (y down)
-    from_head[i][2] = axes[i][2] * (kPanelAhead - p[2]) - axes[i][0] * p[0] - axes[i][1] * p[1];
+    from_head[i][2] = axes[i][2] * (screen.ahead - p[2]) - axes[i][0] * p[0] +
+                      axes[i][1] * (screen.up - p[1]);
   }
   from_head[0][2] -= e.x;
   std::fill_n(out, 16, 0.0f);

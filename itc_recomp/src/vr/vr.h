@@ -26,8 +26,11 @@ struct Pose {
   float turn[4] = {0, 0, 0, 1};
   float place[3] = {};
 };
-// The panel what's flat is shown on, the HUD too: meters ahead, and half its width.
-constexpr double kPanelAhead = 2.0, kPanelHalf = 1.3;
+// The screen what's flat is shown on, the HUD too: meters ahead, half its width, and up.
+struct Screen {
+  double ahead, half, up;
+};
+Screen ScreenPlace();
 // The game's camera a frame is drawn from (a packet's; `on`: from the cockpit, in VR).
 struct View {
   bool on = false;
@@ -42,6 +45,7 @@ struct View {
 // The renderer's start, any thread's question: whether this is the VR renderer.
 void Start();
 bool Active();
+void LookAhead();  // where the head looks now is straight ahead
 bool Headset();  // there's one in use
 // The render thread: the frame begun is seen as `view` (not on: flat).
 void Show(const View& view);
@@ -51,8 +55,9 @@ const View& Shown();
 // added), the view that frame is drawn with; the tangent of half its height, for both eyes.
 Head Look(double stick);
 double ViewTangent();
-// Where the seat is from the game's cockpit camera, which is far back for a headset: meters up, ahead.
-void Seat(double& up, double& ahead);
+// Where the seat is from the game's cockpit camera, which is far back for a headset: meters right,
+// up, ahead.
+void Seat(double place[3]);
 void InCockpit(bool in);  // whether the race's camera is the cockpit's
 bool CockpitView();       // and this is the VR renderer
 View FrameView();         // at the frame's hand-over

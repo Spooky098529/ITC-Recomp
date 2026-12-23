@@ -1133,7 +1133,7 @@ if(ITC_ENHANCED_RENDERING)
         src/gpu/vulkan-enhanced/occlusion.cpp
         src/gpu/vulkan-vr/backend.cpp
         src/gpu/vulkan-vr/eye_matrix.cpp
-        src/gpu/vulkan-vr/functions.cpp
+        src/gpu/vulkan-vr/functions.cpp src/gpu/vulkan-vr/panel.cpp
         src/vr/openxr.cpp src/vr/vr.cpp
         src/gpu/vulkan-vr/headlights.cpp
         src/gpu/vulkan-vr/lamp_beams.cpp
@@ -1199,7 +1199,7 @@ endif()
 itc_add_executable(itc ${ITC_SOURCES})
 if(ITC_ENHANCED_RENDERING)
     target_link_libraries(itc PRIVATE itc_fsr itc_imgui)
-    set_source_files_properties(src/gpu/vulkan-rt/panel.cpp PROPERTIES
+    set_source_files_properties(src/gpu/vulkan-rt/panel.cpp src/gpu/vulkan-vr/panel.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${CMAKE_CURRENT_SOURCE_DIR}")  # launcher/, its settings
     set_source_files_properties(src/gpu/vulkan-rt/fsr/glue.cpp PROPERTIES
         INCLUDE_DIRECTORIES "${ITC_FFX}/src/components")

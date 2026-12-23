@@ -38,6 +38,8 @@ void BeginFrame();
 VkImage NextImage();
 VkExtent2D ImageSize();
 void EndFrame(const View& view);
+// The settings' panel, over that frame: as NextImage, for an image of `size` (the same every time).
+VkImage NextPanelImage(VkExtent2D size);
 
 // Any thread: the head and the eyes at the time the frame after the one being drawn is shown, the
 // head from where "ahead" is. False when it isn't tracked or not in use.

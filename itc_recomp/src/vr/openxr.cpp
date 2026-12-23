@@ -63,14 +63,20 @@ XrInstance g_instance = XR_NULL_HANDLE;
 XrSystemId g_system = XR_NULL_SYSTEM_ID;
 XrSession g_session = XR_NULL_HANDLE;
 XrSpace g_local = XR_NULL_HANDLE, g_view = XR_NULL_HANDLE;
-XrSwapchain g_swapchain = XR_NULL_HANDLE;
-std::vector<XrSwapchainImageVulkanKHR> g_images;
-VkExtent2D g_size{};
+// Images for the headset: the eyes' or the flat frame's, and the settings' panel's.
+struct Chain {
+  XrSwapchain handle = XR_NULL_HANDLE;
+  std::vector<XrSwapchainImageVulkanKHR> images;
+  VkExtent2D size{};
+  bool acquired = false;  // the render thread's: an image is
+};
+Chain g_picture, g_panel;
+int64_t g_format = 0;
+bool g_panel_failed = false;
 XrEnvironmentBlendMode g_blend = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
 bool g_connected = false;
 // The render thread's.
 bool g_begun = false;     // a frame is
-bool g_acquired = false;  // an image is
 XrFrameState g_frame{XR_TYPE_FRAME_STATE};
 // Any thread's: whether the session runs, and when the frame after the one being drawn is shown.
 std::atomic<bool> g_running{false};
@@ -140,6 +146,70 @@ Head HeadOf(const Pose& pose) {
   head.roll = std::atan2(-right[1], up[1]);
   head.place[0] = pose.place[0], head.place[1] = pose.place[1], head.place[2] = -pose.place[2];
   return head;
+}
+
+bool MakeChain(Chain& chain) {
+  XrSwapchainCreateInfo info{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+  info.format = g_format;
+  info.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT |
+                    XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
+  info.sampleCount = info.faceCount = info.arraySize = info.mipCount = 1;
+  info.width = chain.size.width;
+  info.height = chain.size.height;
+  uint32_t count = 0;
+  if (!Good(xrCreateSwapchain(g_session, &info, &chain.handle), "xrCreateSwapchain") ||
+      !Good(xrEnumerateSwapchainImages(chain.handle, 0, &count, nullptr), "its images")) {
+    return false;
+  }
+  chain.images.assign(count, {XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR});
+  return Good(xrEnumerateSwapchainImages(
+                  chain.handle, count, &count,
+                  reinterpret_cast<XrSwapchainImageBaseHeader*>(chain.images.data())),
+              "its images");
+}
+
+VkImage Acquire(Chain& chain) {
+  if (!g_begun || !g_frame.shouldRender || chain.acquired) {
+    return VK_NULL_HANDLE;
+  }
+  uint32_t index = 0;
+  XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+  if (!Good(xrAcquireSwapchainImage(chain.handle, &acquire, &index), "xrAcquireSwapchainImage")) {
+    return VK_NULL_HANDLE;
+  }
+  XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+  wait.timeout = XR_INFINITE_DURATION;
+  if (!Good(xrWaitSwapchainImage(chain.handle, &wait), "xrWaitSwapchainImage")) {
+    return VK_NULL_HANDLE;
+  }
+  chain.acquired = true;
+  return chain.images[index].image;
+}
+
+// Gives the image back; whether there was one.
+bool Release(Chain& chain) {
+  if (!chain.acquired) {
+    return false;
+  }
+  chain.acquired = false;
+  XrSwapchainImageReleaseInfo release{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+  return Good(xrReleaseSwapchainImage(chain.handle, &release), "xrReleaseSwapchainImage");
+}
+
+// All of an image on a rectangle facing where the head is when it looks ahead: `yaw` to the right of
+// that, meters away, up and wide. (g_mutex held.)
+XrCompositionLayerQuad Quad(const Chain& chain, double yaw, double away, double up, double wide) {
+  yaw += g_ahead_yaw;
+  XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  quad.space = g_local;
+  quad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+  quad.subImage.swapchain = chain.handle;
+  quad.subImage.imageRect = {{0, 0}, {int32_t(chain.size.width), int32_t(chain.size.height)}};
+  quad.pose.orientation = {0.0f, float(std::sin(-yaw / 2)), 0.0f, float(std::cos(yaw / 2))};
+  quad.pose.position = {float(g_ahead_place[0] + away * std::sin(yaw)), float(g_ahead_place[1] + up),
+                        float(g_ahead_place[2] - away * std::cos(yaw))};
+  quad.size = {float(wide), float(wide * chain.size.height / chain.size.width)};
+  return quad;
 }
 
 void OnState(XrSessionState state) {
@@ -247,10 +317,11 @@ bool Connect() {
   const double most = std::min(properties.graphicsProperties.maxSwapchainImageHeight / 9.0,
                                properties.graphicsProperties.maxSwapchainImageWidth / 16.0);
   const double unit = std::min(wanted, most);
-  g_size = {uint32_t(std::lround(unit * 16.0)), uint32_t(std::lround(unit * 9.0))};
+  g_picture.size = {uint32_t(std::lround(unit * 16.0)), uint32_t(std::lround(unit * 9.0))};
   ITC_LOG_INFO("vr: {} on {}: {}x{} an eye asked for, {}x{} drawn for both", properties.systemName,
                runtime.runtimeName, views[0].recommendedImageRectWidth,
-               views[0].recommendedImageRectHeight, g_size.width, g_size.height);
+               views[0].recommendedImageRectHeight, g_picture.size.width,
+               g_picture.size.height);
   g_connected = true;
   return true;
 }
@@ -308,42 +379,28 @@ bool Open(VkInstance instance, VkPhysicalDevice physical_device, VkDevice device
   xrEnumerateSwapchainFormats(g_session, 0, &count, nullptr);
   std::vector<int64_t> formats(count);
   xrEnumerateSwapchainFormats(g_session, count, &count, formats.data());
-  XrSwapchainCreateInfo chain{XR_TYPE_SWAPCHAIN_CREATE_INFO};
   for (int64_t format : {int64_t(VK_FORMAT_R8G8B8A8_UNORM), int64_t(VK_FORMAT_R8G8B8A8_SRGB)}) {
     if (std::find(formats.begin(), formats.end(), format) != formats.end()) {
-      chain.format = format;
+      g_format = format;
     }
   }
-  if (!chain.format) {
+  if (!g_format) {
     ITC_LOG_WARN("vr: the headset takes no 8-bit RGBA images");
     good = false;
   }
-  chain.usageFlags = XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT |
-                     XR_SWAPCHAIN_USAGE_SAMPLED_BIT;
-  chain.sampleCount = chain.faceCount = chain.arraySize = chain.mipCount = 1;
-  chain.width = g_size.width;
-  chain.height = g_size.height;
-  good = good && Good(xrCreateSwapchain(g_session, &chain, &g_swapchain), "xrCreateSwapchain") &&
-         Good(xrEnumerateSwapchainImages(g_swapchain, 0, &count, nullptr), "its images");
-  if (good) {
-    g_images.assign(count, {XR_TYPE_SWAPCHAIN_IMAGE_VULKAN_KHR});
-    good = Good(xrEnumerateSwapchainImages(
-                    g_swapchain, count, &count,
-                    reinterpret_cast<XrSwapchainImageBaseHeader*>(g_images.data())),
-                "its images");
-  }
+  good = good && MakeChain(g_picture);
   if (!good) {
     xrDestroySession(g_session);
     g_session = XR_NULL_HANDLE;
     return false;
   }
-  ITC_LOG_INFO("vr: {} images of format {} for the headset", count, chain.format);
+  ITC_LOG_INFO("vr: {} images of format {} for the headset", g_picture.images.size(), g_format);
   g_connected = true;
   return true;
 }
 
-VkExtent2D PictureSize() { return g_connected ? g_size : VkExtent2D{}; }
-VkExtent2D ImageSize() { return g_size; }
+VkExtent2D PictureSize() { return g_connected ? g_picture.size : VkExtent2D{}; }
+VkExtent2D ImageSize() { return g_picture.size; }
 
 void BeginFrame() {
   if (!g_connected || g_begun) {
@@ -364,22 +421,20 @@ void BeginFrame() {
   g_next_time = frame.predictedDisplayTime + frame.predictedDisplayPeriod;
 }
 
-VkImage NextImage() {
-  if (!g_begun || !g_frame.shouldRender || g_acquired) {
+VkImage NextImage() { return Acquire(g_picture); }
+
+VkImage NextPanelImage(VkExtent2D size) {
+  if (!g_begun || g_panel_failed) {
     return VK_NULL_HANDLE;
   }
-  uint32_t index = 0;
-  XrSwapchainImageAcquireInfo acquire{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
-  if (!Good(xrAcquireSwapchainImage(g_swapchain, &acquire, &index), "xrAcquireSwapchainImage")) {
-    return VK_NULL_HANDLE;
+  if (!g_panel.handle) {
+    g_panel.size = size;
+    g_panel_failed = !MakeChain(g_panel);
+    if (g_panel_failed) {
+      return VK_NULL_HANDLE;
+    }
   }
-  XrSwapchainImageWaitInfo wait{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
-  wait.timeout = XR_INFINITE_DURATION;
-  if (!Good(xrWaitSwapchainImage(g_swapchain, &wait), "xrWaitSwapchainImage")) {
-    return VK_NULL_HANDLE;
-  }
-  g_acquired = true;
-  return g_images[index].image;
+  return Acquire(g_panel);
 }
 
 void EndFrame(const View& view) {
@@ -387,18 +442,14 @@ void EndFrame(const View& view) {
     return;
   }
   g_begun = false;
-  const bool drawn = g_acquired;
-  if (g_acquired) {
-    XrSwapchainImageReleaseInfo release{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
-    Good(xrReleaseSwapchainImage(g_swapchain, &release), "xrReleaseSwapchainImage");
-    g_acquired = false;
-  }
+  const bool drawn = Release(g_picture), settings = Release(g_panel);
   XrCompositionLayerProjectionView views[2] = {{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},
                                                {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
   XrCompositionLayerProjection eyes{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
-  XrCompositionLayerQuad panel{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  const XrCompositionLayerBaseHeader* layer = nullptr;
-  const int32_t half = int32_t(g_size.width / 2), high = int32_t(g_size.height);
+  XrCompositionLayerQuad screen, panel;
+  const XrCompositionLayerBaseHeader* layers[2] = {};
+  uint32_t count = 0;
+  const int32_t half = int32_t(g_picture.size.width / 2), high = int32_t(g_picture.size.height);
   if (drawn && view.on && view.tracked) {
     // Where each eye was when this was drawn: the runtime makes up for the head's moves since.
     const Pose& p = view.pose;
@@ -410,34 +461,32 @@ void EndFrame(const View& view) {
       views[i].pose.position = {float(p.place[0] + aside[0]), float(p.place[1] + aside[1]),
                                 float(p.place[2] + aside[2])};
       views[i].fov = {-std::atan(e.left), std::atan(e.right), std::atan(e.up), -std::atan(e.down)};
-      views[i].subImage.swapchain = g_swapchain;
+      views[i].subImage.swapchain = g_picture.handle;
       views[i].subImage.imageRect = {{i * half, 0}, {half, high}};
     }
     eyes.space = g_local;
     eyes.viewCount = 2;
     eyes.views = views;
-    layer = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&eyes);
-  } else if (drawn && !view.on) {
+    layers[count++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&eyes);
+  }
+  {
     std::lock_guard lock(g_mutex);
-    if (g_has_ahead) {
-      const double yaw = g_ahead_yaw;
-      panel.space = g_local;
-      panel.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
-      panel.subImage.swapchain = g_swapchain;
-      panel.subImage.imageRect = {{0, 0}, {int32_t(g_size.width), high}};
-      panel.pose.orientation = {0.0f, float(std::sin(-yaw / 2)), 0.0f, float(std::cos(yaw / 2))};
-      panel.pose.position = {float(g_ahead_place[0] + kPanelAhead * std::sin(yaw)),
-                             float(g_ahead_place[1]),
-                             float(g_ahead_place[2] - kPanelAhead * std::cos(yaw))};
-      panel.size = {float(2.0 * kPanelHalf), float(2.0 * kPanelHalf * 9.0 / 16.0)};
-      layer = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&panel);
+    if (drawn && !view.on && g_has_ahead) {
+      const Screen at = ScreenPlace();
+      screen = Quad(g_picture, 0.0, at.ahead, at.up, 2.0 * at.half);
+      layers[count++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&screen);
+    }
+    if (settings && g_has_ahead) {
+      // To the left, so what's set can be seen beside it.
+      panel = Quad(g_panel, -0.5, 0.9, -0.05, 0.5);
+      layers[count++] = reinterpret_cast<const XrCompositionLayerBaseHeader*>(&panel);
     }
   }
   XrFrameEndInfo end{XR_TYPE_FRAME_END_INFO};
   end.displayTime = g_frame.predictedDisplayTime;
   end.environmentBlendMode = g_blend;
-  end.layerCount = layer ? 1 : 0;
-  end.layers = &layer;
+  end.layerCount = count;
+  end.layers = layers;
   Good(xrEndFrame(g_session, &end), "xrEndFrame");
 }
 

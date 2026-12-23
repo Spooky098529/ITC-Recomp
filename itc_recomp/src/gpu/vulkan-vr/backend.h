@@ -223,7 +223,10 @@ class Backend final : public gpu::Backend {
   VkCommandBuffer commands() const { return frames_[frame_index_].commands; }
   bool CreateDevice();
   void CopyToHeadset(VkCommandBuffer commands, Image* shown, VkExtent2D source);
+  void CopyOnto(VkCommandBuffer commands, Image* from, VkImage image, VkExtent2D size);
+  bool DrawPanel(VkCommandBuffer commands);
   Image* headset_picture_ = nullptr;
+  Image* panel_picture_ = nullptr;  // the settings' (panel.h)
   void PushEye();  // the eye's matrix for the bound pipeline
   float eye_[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
   bool flat_ = false;
@@ -295,7 +298,6 @@ class Backend final : public gpu::Backend {
   VkFormat swapchain_format_ = VK_FORMAT_UNDEFINED;
   VkExtent2D swapchain_extent_{};
   std::vector<VkImage> swapchain_images_;
-  std::vector<VkImageView> swapchain_views_;  // the settings panel's (gpu/vulkan-rt/panel_draw.h)
   std::vector<VkSemaphore> render_done_;  // one per swapchain image
   bool swapchain_stale_ = false;
   std::atomic<bool> window_resized_{false};

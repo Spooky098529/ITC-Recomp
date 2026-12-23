@@ -38,7 +38,7 @@ eyes can share them. The shaders are the enhanced renderer's own.
 | Ambient occlusion | could be done for each eye later |
 
 `Renderer::Init` turns their settings off (`upscaler`, `car_screen_reflections`, `motion_blur`,
-`ao`), whatever `itc.toml` says, and the F1 panel neither shows nor saves them here.
+`ao`), whatever `itc.toml` says.
 
 - `gpu::Backend::KnowsView` is why `UpscaleScene` (the view's camera, the lamps) is made
   without an upscaler.
@@ -57,9 +57,9 @@ stick is without one.
   game's camera itself turns, level with the car, so its culling follows. The right mouse button
   held turns the head, the middle one looks ahead again; the right stick looks to the side (the
   game's own look) and up and down.
-- **The seat** is ahead of the game's cockpit camera, which is far back for a headset:
-  `--vr_seat_forward` (20 cm) and `--vr_seat_height` (0), changed while playing with Page Up and Page
-  Down, Insert and Delete (each change is logged, not saved).
+- **The seat** is ahead of and above the game's cockpit camera, which is far back for a headset:
+  `vr_seat_forward` (20 cm), `vr_seat_height` (6) and `vr_seat_right` (0), on the settings' panel;
+  Page Up and Page Down, Insert and Delete move it too.
 - **The game's view is wider than the eyes'**: `cameras.cpp` sets the main pass's field of view
   outright, since no zoom gives one past 90 degrees (`PassSetZoom`'s angle, the whole height's, is
   an arc tangent).
@@ -75,7 +75,7 @@ game hands over stay as they are:
 | What | Matrix |
 |---|---|
 | The world (course, cars, shadows, sprites in the 3D view) | `vr::EyeMatrix` |
-| The HUD | `vr::PanelMatrix`: a panel fixed to the car, 2 m ahead |
+| The HUD | `vr::PanelMatrix`: a panel fixed to the car, where `vr_screen_*` put it |
 | Post effects and fades over the whole screen | none, drawn once over both halves |
 
 - The matrix reaches the shaders without new versions of them: the backend's `CreateShader` adds it
@@ -89,6 +89,17 @@ the nitrous' distortion bends both halves as one picture.
 
 Flags: `--vr_look_yaw`, `--vr_look_pitch`, `--vr_look_roll` (degrees, for tests),
 `--vr_eye_distance` (millimeters).
+
+## The settings' panel
+
+`src/gpu/vulkan-vr/panel.{h,cpp}`, the VR renderer's own: the ray tracing and enhanced renderers' panel
+(`gpu/vulkan-rt/panel.h`) has nothing of VR. The same hotkey, `hotkeys.rt_panel` (F1), opens
+whichever renderer's is running (`app/hotkeys.cpp`); `--vr_panel=true` starts with it open. It has the
+seat, the HUD's and menus' screen (`vr_screen_distance`, `vr_screen_width`, `vr_screen_height`),
+"straight ahead" and the lighting, and saves them to `itc.toml`.
+
+It's drawn into an image of its own, which the window shows in its corner and the headset as a panel
+to the left in the car (a second quad layer), with a pointer of its own for the mouse.
 
 ## The headset
 
@@ -110,7 +121,7 @@ headers are the `OpenXR-SDK` submodule's. The runtime used is the system's activ
   is shown, and that same pose goes with the frame to the runtime, which makes up for moves since.
 - **Straight ahead** is where the head looks when the headset is put on, when both sticks are
   pressed in, on Home, the middle mouse button or the runtime's own recentering.
-- **Flat frames** are a quad 2 m ahead, 2.6 m wide.
+- **Flat frames** are a quad where `vr_screen_*` put it: 2 m ahead, 2.6 m wide.
 - A headset whose screens are turned outward gets a wider picture that holds what each sees, as both
   eyes are drawn looking where the head does.
 - `--vr_headset=false` leaves the headset alone (for tests: it also leaves `delta_time` as it is).
