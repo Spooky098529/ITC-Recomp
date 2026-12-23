@@ -808,6 +808,15 @@ uint64_t SceneCockpitFinish(uint32_t cockpit, uint32_t stack, Calls& calls) {
   const Cockpit texture_of(c.body());
   const SceneInterior interior = c.interior();
   interior.set_cockpit_texture(texture_of.texture());
+#if defined(ITC_ENHANCED_RENDERING)
+  // In VR with the garage's interior: its own textures.
+  if (uint32_t provider, texture; sl::CockpitGarageTextures(c.body(), sp, &provider, &texture)) {
+    interior.set_texture_set(provider);
+    if (texture != 0) {
+      interior.set_cockpit_texture(texture);
+    }
+  }
+#endif
   if (int32_t(SceneInteriorFinish(c.interior().address, sp, calls)) == 0) {
     return 0;
   }

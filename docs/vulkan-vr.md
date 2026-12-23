@@ -65,6 +65,11 @@ stick is without one.
   `--vr_whole_car` (off) draws the race's car, as the chase camera's, in place of the cockpit's model
   (`Car::DrawUpdate`): its wheel comes with the driver's arms, but its doors, floor and console are
   darker and plainer, and the cockpit's model has the seats, rear and roof too.
+- **The garage's interior** (`--vr_garage_interior`, off, a trial): the cockpit's interior from the
+  garage's files (219 to 224 + 226 x block + 891), its textures (891 + 226 x block) in the cockpit's
+  second XPR2 slot, which the game leaves empty (`CockpitLoadSetC`, `CockpitGarageTextures`). On the one
+  car looked at it's nearly the same model with the lights off (`_inte_off`): a whole roof lining and a
+  brighter console, but unlit dials and radio, and needles that stay at rest.
 - **The cars' reflections** (`vr::View::around`): the game draws one picture for them (camera pass 4,
   looking back past the camera), read by the view's axes, which has little of what a hood shows its
   driver and turns with the head. From the cockpit that pass is drawn all around instead, a cube map

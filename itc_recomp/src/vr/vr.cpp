@@ -43,6 +43,8 @@ ITC_FLAG_INT32(vr_screen_height, 0, "ITC",
                "the HUD is, in centimeters");
 ITC_FLAG_BOOL(vr_steering_wheel, true, "ITC",
               "With --renderer=vulkan-vr: the cockpit's steering wheel, which the game leaves out");
+ITC_FLAG_BOOL(vr_garage_interior, false, "ITC",
+              "With --renderer=vulkan-vr: the garage's interior in the cockpit in races");
 ITC_FLAG_BOOL(vr_whole_car, false, "ITC",
               "With --renderer=vulkan-vr: the race's whole car around the driver, inside and out; false: "
               "the game's cockpit model, made for looking ahead");
@@ -270,6 +272,8 @@ bool SteeringWheel() {
   return CockpitView() && game_state::g_state.mode == game_state::Mode::kRace &&
          ITC_FLAG(vr_steering_wheel);
 }
+
+bool GarageInterior() { return Active() && ITC_FLAG(vr_garage_interior); }
 
 void InCockpit(bool in) { g_cockpit = in; }
 bool CockpitView() { return Active() && g_cockpit; }

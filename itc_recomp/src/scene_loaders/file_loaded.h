@@ -34,6 +34,12 @@ constexpr uint32_t kTrafficBindFrameBytes = 1184;
 // declines (the original runs).
 std::optional<uint32_t> CockpitBindTextures(uint32_t cockpit, uint32_t stack);
 
+#if defined(ITC_ENHANCED_RENDERING)
+// VR's garage interior (vr::GarageInterior): whether the garage's textures are in the cockpit's second
+// XPR2; their provider and the interior's own texture (0: none by its name).
+bool CockpitGarageTextures(uint32_t cockpit, uint32_t stack, uint32_t* provider, uint32_t* texture);
+#endif
+
 // TrafficCar::BindTextures (sub_820D7D38): 0 while the file's slot (+3764) is
 // loading (2). Else for the six part models (+4256 + 464i): +48 = +4064 (the
 // provider), Model::SetVinylTextures(part, [+3728], 0); when +192 is above 0
