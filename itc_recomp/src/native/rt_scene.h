@@ -90,7 +90,7 @@ class RtScene : public MainView {
   void DescribeCamera(gpu::Backend::UpscaleRun& run) const override;
   // A course draw made in the main view.
   void CourseDrawn(const draws::Draw& draw);
-  // --rt_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
+  // --rt_car_reflections, --rt_lamps: the pixel shader that draws `draw` (in the main
   // view) with its reflection and the street lamps traced, null for one drawn as it is. `like`: the draw's own
   // shader's textures and samplers, which it shares.
   gpu::Shader* RayShader(const draws::Draw& draw, const std::vector<gpu::ImageType>& textures,

@@ -503,7 +503,7 @@ ships `off`):
   `--rt_ambient=<percent>`: the light from the sky and the city;
   `--rt_tunnel_brightness=<percent>`: the tunnels' lamps;
   `--rt_road_reflections=<percent>`: the road's reflections.
-- `--rt_reflections=false`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
+- `--rt_car_reflections=original`, `--rt_distance=<m>` (`vulkan-rt`): the cars' traced
   reflections off, or how far their rays go.
 - `--rt_debug=full|split|mix|color|color-split|color-mix` (`vulkan-rt`): what each
   pixel's camera ray hits, over the frame, a color a part or shaded ([ray-tracing.md](ray-tracing.md)).

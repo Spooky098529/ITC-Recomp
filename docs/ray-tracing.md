@@ -182,13 +182,14 @@ each car gets a bit of the instances' mask, so its rays leave it out; with more
 than 7 cars two share a bit and don't reflect each other. Skinned shapes and
 see-through parts aren't in the scene.
 
-**Settings:** `--rt_reflections` (on) and `--rt_distance` (150 m; the last quarter
-blends into the picture). Not in `itc.toml` or `itcconfig` yet (step F).
+**Settings:** `--rt_car_reflections` (`rt`, or `original`: the game's picture alone; "Car reflections" in the launcher and the panel) and `--rt_distance` (150 m; the last quarter
+blends into the picture).
 
 **Cost** (one run each, 30 fps, 1280x720, the GPU at low clocks): about 1.2 ms of GPU
-time a frame over `--rt_reflections=false` (1.6 ms). About 0.5 ms of it stays with
+time a frame over `original` (1.6 ms). About 0.5 ms of it stays with
 rays 1 m long. Early depth tests made no difference; not tracing for helper pixels
-saved about 15% of the frame's GPU time.
+saved about 15% of the frame's GPU time. Later, with everything else traced too (1080p, one attract race, one run
+each): 71.5 ms a frame, 67.3 with `original`.
 
 ## Step 2: the street lamps on the cars
 
@@ -312,7 +313,7 @@ every car, traffic too, lights the course and the other cars, with traced shadow
   looked up in the ray's direction (`AddMirror`: its matrix and picture's number in `lights`,
   found from slot 1).
 - **Which draws:** `IsMirror`, by the texture; bit 31 of the push constant's mask tells the
-  shader. It's on with `--rt_reflections`. `car_ps_21`, the trim whose cube is black in
+  shader. It's on with `--rt_car_reflections=rt`. `car_ps_21`, the trim whose cube is black in
   races, uses the same function.
 - **The HUD's rear-view mirror** is left as the game draws it, without our lights (the user's
   call, for now). An unfinished, unchecked try is in the history, reverted.

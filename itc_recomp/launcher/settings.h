@@ -159,6 +159,8 @@ struct SliderSpec {
   const char* unit;  // after the number
   bool most_is_all = false;  // its right end is "All", 0 in the file
 };
+// rt_car_reflections: what the cars' paint and windows reflect.
+inline constexpr ChoiceSpec kCarReflectionChoices[] = {{"original", "Original"}, {"rt", "Ray traced"}};
 // The faster, less exact ways: off unless asked for.
 struct CheckSpec {
   const char* key;

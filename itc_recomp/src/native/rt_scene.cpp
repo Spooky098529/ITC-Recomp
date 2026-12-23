@@ -23,11 +23,11 @@ ITC_FLAG_STRING(rt_debug, "", "ITC",
                 "(every other pixel), a color a part or material; color, color-split or "
                 "color-mix: the hits shaded; docs/ray-tracing.md");
 
-ITC_FLAG_BOOL(rt_reflections, true, "ITC",
-              "With --renderer=vulkan-rt: the cars' reflections traced (off: the game's picture of "
-              "the surroundings, as the other renderers have it)");
+ITC_FLAG_STRING(rt_car_reflections, "rt", "ITC",
+                "With --renderer=vulkan-rt: what the cars' paint and windows reflect: rt (traced) or original "
+                "(the game's picture of the surroundings, as the other renderers have it; faster)");
 ITC_FLAG_BOOL(rt_reflect_scenery, false, "ITC",
-              "With --rt_reflections: the cars reflect the far buildings and the sky that are really "
+              "With --rt_car_reflections=rt: the cars reflect the far buildings and the sky that are really "
               "there too, not the game's picture past --rt_distance (the wing mirrors stay)");
 ITC_FLAG_INT32(rt_distance, 150, "ITC",
                "With --renderer=vulkan-rt: how far the reflections' rays go, in meters; past it "
@@ -1261,9 +1261,11 @@ void RtScene::AddCarLights(const draws::Packet& packet) {
   lights_[3] = float(car_lights_);
 }
 
+static bool TracesReflections() { return ITC_FLAG(rt_car_reflections) != "original"; }
+
 gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::ImageType>& textures,
                                 uint32_t samplers) {
-  if ((!ITC_FLAG(rt_reflections) && !ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_neon) &&
+  if ((!TracesReflections() && !ITC_FLAG(rt_lamps) && !ITC_FLAG(rt_neon) &&
        !ITC_FLAG(rt_car_lights)) ||
       d.program != draws::Program::kCars || !backend_.RaysReady()) {
     return nullptr;
@@ -1309,7 +1311,7 @@ void RtScene::SetRayConstants(const draws::Draw& d) {
     uint32_t mask;
     float distance;
     uint32_t lamps_first, lamp_count;
-  } constants{0xFF, ITC_FLAG(rt_reflections) ? float(std::max(ITC_FLAG(rt_distance), 1)) : 0.0f, 0, 0};
+  } constants{0xFF, TracesReflections() ? float(std::max(ITC_FLAG(rt_distance), 1)) : 0.0f, 0, 0};
   // (A skinned shape's isn't in the scene: nothing of its own to leave out.)
   if (const auto part = part_of_block_.find(d.blocks[1]); part != part_of_block_.end()) {
     const Instance& instance = parts_[part->second];

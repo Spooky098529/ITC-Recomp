@@ -203,6 +203,9 @@ rt_lamp_limit = 0
 # How far from the camera street and tunnel lamps still light anything, in
 # meters (0: all). Lower is faster, but what's farther away gets darker.
 rt_light_distance = 0
+# What the cars' paint and windows reflect: "rt" (what's really there, traced)
+# or "original" (the game's own picture, faster).
+rt_car_reflections = "rt"
 rt_distance = 150
 # The cars' paint and windows reflect the real sky and far buildings, not the
 # game's own picture past rt_distance.

@@ -178,6 +178,7 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
     return;
   }
   check("rt_denoise", true);
+  choice("rt_car_reflections", "rt");
   for (const auto& spec : launcher::kRayCountSliders) slider(spec);
   for (const auto& spec : launcher::kRayCheapChecks) check(spec.key, false);
   for (const auto& spec : launcher::kRayLightSliders) slider(spec);
@@ -273,6 +274,7 @@ void Window(float scale) {
     if (g_device.rays &&
         ImGui::CollapsingHeader("Rays (more: smoother, and slower)", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("rt_denoise", "Denoiser");
+      Choice("rt_car_reflections", "Car reflections", launcher::kCarReflectionChoices);
       for (const auto& spec : launcher::kRayCountSliders) Slider(spec);
       for (const auto& spec : launcher::kRayCheapChecks) Check(spec.key, spec.label);
     }
@@ -283,7 +285,6 @@ void Window(float scale) {
     // (Those the renderer reads every frame. Never saved.)
     if (ImGui::CollapsingHeader("Debugging (not saved)")) {
       if (g_device.rays) {
-        Check("rt_reflections", "Car reflections");
         Check("rt_lamps", "Street lamps on cars");
         Check("rt_lamp_shadows", "Cars' shadows from the lamps");
         Check("rt_neon", "Neon's light");
