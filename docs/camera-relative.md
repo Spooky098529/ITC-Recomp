@@ -86,15 +86,27 @@ And where the camera itself is made: `camera_modes/` (each mode's update), then 
 
 ## Step 2: the shim
 
-In short: each object's world matrix is swapped for its camera-relative one (its world position minus the
-camera's), and the camera's matrix gets the position 0, 0, 0, keeping its turn and the projection. The game
-keeps the camera's world position for the subtraction.
+In short: each object gets a second, camera-relative matrix (its world position minus the camera's), and the camera a
+second one at 0, 0, 0 with the same turn and projection. Those are what's drawn with.
+
+**The rule for everything: the world value is never changed.** The camera-relative one is a separate value beside it,
+returned by the shared function, which never writes over what it's given, and used only for drawing, when the
+renderer supports precise vertices. When it doesn't, the second values are neither made nor used.
+
+| What | World value, kept | Camera-relative one, for drawing |
+|---|---|---|
+| Camera | its place and matrices: sound, map areas, culling | a second set, the main one at 0, 0, 0 |
+| Cars | the draw block's matrix | a second matrix a car |
+| Lights | the 8 positions | a second 8 |
+| Shadows, headlight projectors | the game's matrices | a second set, made from the relative places |
+| Effects | their stored places | made when they're recorded |
+| Course, light glows | the vertices on the GPU | worked out in the shader |
 
 One shared piece of code that every world matrix and position goes through on its way to the renderer, put at
 the places step 1 finds. It takes the world's and gives the camera-relative one.
 
-- **Once an object, before its parts are placed.** A car's own matrix is swapped once a frame, and its wheels,
-  seats, dash and needles are placed from the swapped one. Swapping in each draw is too late: a part with a
+- **Once an object, before its parts are placed.** A car's relative matrix is made once a frame, and its wheels,
+  seats, dash and needles are placed from it. Making it in each draw is too late: a part with a
   matrix of its own (a needle, a seat) has by then been placed in the world, and rounded.
 - **Before the matrices are multiplied.** The game's draw code multiplies a part's world matrix by the
   view-projection on the CPU, and the renderer gets the product, with the rounding already in it. So the shim
@@ -177,8 +189,8 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
 ## To settle on the way
 
 - **Passes with other cameras** (the mirror, shadow maps, reflections): each from its own camera, or all
-  from the main one. Probably all from the main one: a car is drawn in up to four passes, and its matrix is then
-  swapped once a frame. The mirror's camera has a small position of its own instead of 0, 0, 0. In split screen
+  from the main one. Probably all from the main one: a car is drawn in up to four passes, and its relative
+  matrix is then made once a frame. The mirror's camera has a small position of its own instead of 0, 0, 0. In split screen
   there are two main cameras.
 - **The camera's direction.** The view's turn is worked out from the target minus the eye, both already rounded in
   the world (`PassUpdate`, `cameras/cameras.cpp`). In the cockpit the target is 1 m away, so far from the origin
@@ -204,7 +216,7 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
 - **Every block with a position in it is sent every frame.** Today one is sent only when it changed.
 - **The garage and menus**: probably measured from 0 (nothing changes for them), the switch to a race counted as a cut.
 - **Effects that live over many frames** (smoke, sparks, the light and skid trails) keep their places in the world and
-  are swapped when they're recorded, before the quads' corners are worked out.
+  get their relative ones when they're recorded, before the quads' corners are worked out.
 - **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
   floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.
