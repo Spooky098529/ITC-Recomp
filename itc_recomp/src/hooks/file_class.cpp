@@ -11,9 +11,9 @@
 #include "lifted/functions.h"
 #include "lifted/originals.h"
 #include "hooks/native_entry.h"
-#include "guest_call.h"
 #include "schema/files_and_saves.h"
 
+#include "app/app.h"
 #include "game_data/game_data.h"
 
 #include "base/log.h"
@@ -22,7 +22,6 @@
 #include <vector>
 #include "lifted/sdk.h"
 
-using guest_call::InFrame;
 using schema::File;
 
 namespace {
@@ -41,17 +40,11 @@ std::string GuestString(uint32_t address, uint32_t max = 260) {
   return s;
 }
 
-// The read error report (sub_8209AC78), as the recompiled class calls it
-// (from its own frame).
-void ReportError(lifted::Regs& ctx, uint32_t return_address) {
-  InFrame(ctx, 112, return_address, [&](uint32_t) { lifted::Enter(ctx, lifted::e8209AC78); });
-}
-
 }  // namespace
 
-// File::OpenRead: r3 = file, r4 = path. Fails (the error report, 0) when the
-// file is already open or isn't found; else +4 = the handle, +12 = the size
-// (the low word, as GetFileSize gave), 1.
+// File::OpenRead: r3 = file, r4 = path. Stops the program (the read error)
+// when the file is already open or can't be opened; else +4 = the handle,
+// +12 = the size (the low word, as GetFileSize gave), 1.
 ITC_NATIVE_ENTRY_ALWAYS(8258C688) {
   
   const File file(ctx.r3.u32);
@@ -64,17 +57,11 @@ ITC_NATIVE_ENTRY_ALWAYS(8258C688) {
     return;
   }
   if (file.handle() != kClosed) {
-    ReportError(ctx, 0x8258C700);
-    ctx.r3.u64 = 0;
-    return;
+    app::StopForReadError("Opened while its file object is in use: " + path);
   }
   auto handle = game_data::Open(*relative);
   if (!handle) {
-    ITC_LOG_WARN("file class: no file \"{}\"", path);
-    file.set_handle(kClosed);
-    ReportError(ctx, 0x8258C700);
-    ctx.r3.u64 = 0;
-    return;
+    app::StopForReadError((game_data::Find(*relative) ? "Can't open: " : "Missing: ") + path);
   }
   file.set_handle(*handle);
   file.set_size(uint32_t(game_data::Size(*handle).value_or(0)));
@@ -82,8 +69,8 @@ ITC_NATIVE_ENTRY_ALWAYS(8258C688) {
 }
 
 // File::Read: r3 = file, r4 = buffer, r5 = the size (a pointer). Reads at the
-// handle's position, adds the bytes read to +8 and returns them; the error
-// report and 0 when the read fails.
+// handle's position, adds the bytes read to +8 and returns them; stops the
+// program when the read fails.
 ITC_NATIVE_ENTRY_ALWAYS(8258C820) {
   
   const File file(ctx.r3.u32);
@@ -121,9 +108,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8258C820) {
     total += read.value_or(0);
   }
   if (failed) {
-    ReportError(ctx, 0x8258C880);
-    ctx.r3.u64 = 0;
-    return;
+    app::StopForReadError("Can't read: " + game_data::Name(handle));
   }
   file.set_position(file.position() + total);
   ctx.r3.u64 = total;
@@ -132,7 +117,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8258C820) {
 // File::Seek: r3 = file, r4 = the offset (a pointer), r5 = the method (a
 // pointer: 0 the start, 1 the current position, 2 the end). Moves the handle's
 // position; the game's own (+8) is set for 0 and moved by the offset for 1
-// and 2, as the recompiled one does. The error report and 0 when it fails.
+// and 2, as the recompiled one does. Stops the program when it fails.
 ITC_NATIVE_ENTRY_ALWAYS(8258C768) {
   
   const File file(ctx.r3.u32);
@@ -144,9 +129,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8258C768) {
   const int32_t offset = schema::FileSeekOffsetArg(ctx.r4.u32).offset();
   const uint32_t method = schema::FileSeekMethodArg(ctx.r5.u32).method();
   if (!game_data::Seek(handle, offset, method > 2 ? 0 : method)) {
-    ReportError(ctx, 0x8258C810);
-    ctx.r3.u64 = 0;
-    return;
+    app::StopForReadError("Can't seek: " + game_data::Name(handle));
   }
   if (method == 0) {
     file.set_position(uint32_t(offset));

@@ -171,7 +171,6 @@ lifted::Result f8209AB08(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 lifted::Result f8209ABA8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r7, double f1);
 void f8209AC40();
 void f8209AC60();
-lifted::Result f8209AC78(uint64_t r1, uint64_t r13, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10);
 lifted::Result f8209ACB8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f2, double f3, double f4, double f5, double f6, double f7, double f8, double f9, double f10, double f11, double f12, double f13);
 lifted::Result f8209B2C0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f2, double f3, double f4, double f5, double f6, double f7, double f8, double f9, double f10, double f11, double f12, double f13);
 lifted::Result f8209BCB8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, double f1, double f2, double f3, double f4, double f5, double f6, double f7, double f8, double f9, double f10, double f11, double f12, double f13);
@@ -3788,7 +3787,6 @@ Result e8209AB08(const Args& a);
 Result e8209ABA8(const Args& a);
 Result e8209AC40(const Args& a);
 Result e8209AC60(const Args& a);
-Result e8209AC78(const Args& a);
 Result e8209ACB8(const Args& a);
 Result e8209B2C0(const Args& a);
 Result e8209BCB8(const Args& a);

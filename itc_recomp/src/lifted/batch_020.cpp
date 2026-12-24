@@ -5,6 +5,7 @@
 #include "base/uint128.h"
 #include "base/unreached.h"
 #include "schema/command_list.h"
+#include "app/app.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -1052,7 +1053,7 @@ lifted::Result f8258C608(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C66C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't open a file for writing");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,96

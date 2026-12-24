@@ -18,6 +18,7 @@
 #include "hooks/native_entry.h"
 #include "guest_call.h"
 
+#include "app/app.h"
 #include "archive/asset_cache.h"
 #include "game_data/game_data.h"
 #include "hooks/app_start_up.h"
@@ -30,6 +31,7 @@
 #include "debug/slow_frames.h"
 
 #include <chrono>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -113,6 +115,12 @@ bool ReadCached(uint32_t id, uint32_t buffer, uint32_t bytes) {
   return ok;
 }
 
+// An archive request that can't be read: the program stops.
+[[noreturn]] void StopForRequest(uint32_t id) {
+  app::StopForReadError(std::format("Can't read: id {} in {}", id,
+                                    id >= kFirstCrsId ? "BUILD_CRS.DAT" : "BUILD.DAT"));
+}
+
 // A compressed request's data into its destination: from the asset cache,
 // where its archive's read was left out (ReadRequest). False: to be unpacked,
 // what it's unpacked from read now if it was to come from the cache.
@@ -125,7 +133,9 @@ bool UnpackedFromCache(const schema::ArchiveRequestSlot& slot) {
   if (ReadCached(slot.id(), slot.unpack_destination(), size)) {
     return true;
   }
-  ReadRequest(slot.address, false);
+  if (!ReadRequest(slot.address, false)) {
+    StopForRequest(slot.id());
+  }
   return false;
 }
 
@@ -251,9 +261,6 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E210) {
     call(return_address, [&] { lifted::Enter(ctx, game::VirtualAlloc); });
     return ctx.r3.u32;
   };
-  auto report_error = [&](uint32_t return_address) {
-    call(return_address, [&] { lifted::Enter(ctx, lifted::e8209AC78); });
-  };
   // The TOCs' sizes: the entry counts built into the image, plus a header.
   const uint32_t toc_size[2] = {(G::build_toc_count() + 1) << 4,
                                 (G::crs_toc_count() + 1) << 4};
@@ -311,16 +318,17 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E210) {
   }
   // BUILD.TOC and BUILD_CRS.TOC, then BUILD.DAT and BUILD_CRS.DAT.
   if (!ReadWhole(0x82001E54, toc[0], toc_size[0])) {
-    report_error(0x8209E3F0);
+    app::StopForReadError("Can't open or read: " + GuestString(0x82001E54));
   }
   if (!ReadWhole(0x82001E34, toc[1], toc_size[1])) {
-    report_error(0x8209E438);
+    app::StopForReadError("Can't open or read: " + GuestString(0x82001E34));
   }
   for (int crs = 0; crs < 2; crs++) {
-    auto handle = OpenImagePath(crs ? 0x82001DF0 : 0x82001E14);
+    const uint32_t path = crs ? 0x82001DF0 : 0x82001E14;
+    auto handle = OpenImagePath(path);
     guest::StoreU32(ArchiveHandleAddress(crs), handle.value_or(0xFFFFFFFF));
     if (!handle) {
-      report_error(crs ? 0x8209E4CC : 0x8209E494);
+      app::StopForReadError("Can't open: " + GuestString(path));
     }
   }
   archive::AssetCache_Open();
@@ -389,7 +397,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E118) {
         signal(kRequestDone, 0x8209E194);
       } else if (state == 5) {
         if (!ReadRequest(request, true)) {
-          call(0x8209DD6C, [&] { lifted::Enter(ctx, lifted::e8209AC78); });
+          StopForRequest(id);
         }
       } else if (state == 7) {
         ctx.r3.u64 = request;

@@ -14,6 +14,7 @@
 
 #include "hooks/archive.h"
 
+#include "app/app.h"
 #include "archive/archive.h"
 #include "archive/semaphores.h"
 #include "base/flags.h"
@@ -28,6 +29,8 @@
 #include "file_layer/file_layer.h"
 #include "std_string/std_string.h"
 #include "lifted/sdk.h"
+
+#include <string>
 
 
 ITC_FLAG_BOOL(native_archive, true, "ITC",
@@ -409,6 +412,18 @@ ITC_NATIVE_ENTRY_ALWAYS(8209DFA8) {
       });
     }
   };
+  // The request's path, for the error message.
+  auto loose_name = [&] {
+    std::string text;
+    for (uint32_t at = request.loose_path().address; text.size() < 260; at++) {
+      const char c = char(guest::LoadU8(at));
+      if (!c) {
+        break;
+      }
+      text += c;
+    }
+    return text;
+  };
   file_layer::GameFileConstruct(file);
   std_string::Construct(path);
   from_text(name, request.loose_path().address, frame + 82, 0x8209DFE4);
@@ -454,14 +469,14 @@ ITC_NATIVE_ENTRY_ALWAYS(8209DFA8) {
       lifted::Enter(ctx, game::File::Read);
     });
     if (ctx.r3.u32 == 0) {
-      call(0x8209E0C8, [&] { lifted::Enter(ctx, lifted::e8209AC78); });
+      app::StopForReadError("Nothing read (cut short?): " + loose_name());
     }
     call(0x8209E0D0, [&] {
       ctx.r3.u64 = file;
       lifted::Enter(ctx, game::File::Close);
     });
   } else {
-    call(0x8209E0D8, [&] { lifted::Enter(ctx, lifted::e8209AC78); });
+    app::StopForReadError("Can't open: " + loose_name());
   }
   if (archive::HostSemaphore* done = hooks::ArchiveSemaphore(archive::kRequestDone)) {
     done->Signal();

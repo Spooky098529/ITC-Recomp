@@ -2,6 +2,7 @@
 // itc_recomp/tools/lift_originals.py from generated/. Don't edit it by hand:
 // run the tool again.
 
+#include "app/app.h"
 #include "lifted/originals.h"
 #include "base/uint128.h"
 #include "lifted/entries.h"
@@ -19935,7 +19936,7 @@ loc_8209E070:
   if (!cr0.eq) goto loc_8209E0C8;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Nothing read: a loose file");
 loc_8209E0C8:
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -19947,7 +19948,7 @@ loc_8209E0C8:
 loc_8209E0D4:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't open: a loose file");
 loc_8209E0D8:
   // lis r11,-32148
   r11 = uint64_t(int64_t(-2106851328));
@@ -385905,7 +385906,7 @@ lifted::Result f8258C688(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C6FC:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't open a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,96
@@ -386074,7 +386075,7 @@ loc_8258C800:
 loc_8258C80C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't seek in a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,128
@@ -386144,7 +386145,7 @@ lifted::Result f8258C820(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C87C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't read a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,112

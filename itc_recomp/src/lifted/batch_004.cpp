@@ -2,6 +2,7 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
+#include "app/app.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -447,7 +448,7 @@ lifted::Result f820AE5D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   if (cr6.eq) goto loc_820AE668;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't open a movie");
 loc_820AE668:
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));

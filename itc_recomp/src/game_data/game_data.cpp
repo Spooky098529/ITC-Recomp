@@ -23,6 +23,7 @@ struct File {
   std::FILE* file = nullptr;
   uint64_t size = 0;
   uint64_t position = 0;
+  std::string name;  // the relative path it was opened by
   std::mutex mutex;  // the position and the FILE's own
 };
 
@@ -171,6 +172,7 @@ std::optional<uint32_t> Open(std::string_view relative_path) {
       g_files[i] = std::make_unique<File>();
       g_files[i]->file = file;
       g_files[i]->size = size;
+      g_files[i]->name = relative_path;
       return kFirstHandle + i;
     }
   }
@@ -193,6 +195,11 @@ bool Close(uint32_t handle) {
   std::lock_guard lock(file->mutex);
   std::fclose(file->file);
   return true;
+}
+
+std::string Name(uint32_t handle) {
+  File* file = Lookup(handle);
+  return file ? file->name : std::string();
 }
 
 std::optional<uint64_t> Size(uint32_t handle) {

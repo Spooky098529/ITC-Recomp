@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 
 namespace game_data {
@@ -39,6 +40,10 @@ std::optional<uint32_t> Open(std::string_view relative_path);
 
 // Closes a handle; false if it isn't open.
 bool Close(uint32_t handle);
+
+// The relative path the handle was opened by (empty if it isn't open), for
+// error messages.
+std::string Name(uint32_t handle);
 
 // The file's size, or nothing if the handle isn't open.
 std::optional<uint64_t> Size(uint32_t handle);

@@ -78,7 +78,6 @@ inline constexpr auto& RaiseException = lifted::entry::e825BA420;  // sub_825BA4
 inline constexpr auto& RandomRange = lifted::entry::e8211F118;  // sub_8211F118
 inline constexpr auto& ReadTimeZoneSettings = lifted::entry::e8229B440;  // sub_8229B440
 inline constexpr auto& RecordClear = lifted::entry::e8209FA38;  // sub_8209FA38
-inline constexpr auto& ReportReadError = lifted::f8209AC78;  // sub_8209AC78
 inline constexpr auto& ResetEvent = lifted::entry::e825BA168;  // sub_825BA168
 inline constexpr auto& ResumeThread = lifted::entry::e825BA118;  // sub_825BA118
 inline constexpr auto& RetrainEdram = lifted::entry::e822B2388;  // sub_822B2388

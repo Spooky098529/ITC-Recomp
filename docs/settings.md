@@ -29,6 +29,9 @@ which players never need.
    `BUILD` and `BUILD_CRS` archives; `CheckGameData` in `src/app/main.cpp`),
    stops the program with a message box. The error is logged too, to
    `logs/error.log` with `log_level = "off"`.
+   A file that can't be opened or read later, while the game runs, stops it
+   the same way (`app::StopForReadError`, in place of the Xbox's dirty disc
+   screen); the log names the file.
 5. The log opens (unless `log_level = "off"`), and only then are problems
    reported as warnings: unknown flags on the command line, and unknown
    settings or bad values in `itc.toml` (`flags: itc.toml: unknown setting

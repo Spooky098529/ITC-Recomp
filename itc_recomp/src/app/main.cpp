@@ -41,6 +41,7 @@
 #include <itc_version.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <cstdlib>
@@ -162,20 +163,33 @@ void WriteErrorFile(const std::string& message) {
   out << "[" << stamp << "] [error] [itc] " << message << "\n";
 }
 
-// An error the game can't start after: shown in a message box, and logged
-// with `details`.
-void Fail(const std::string& message, const std::string& details = "") {
-  const std::string line = message + details;
+void LogFailure(const std::string& line) {
   if (base::LogEnabled(base::LogLevel::kError)) {
     ITC_LOG_ERROR("{}", line);
   } else {
     WriteErrorFile(line);
   }
+}
+
+// Main thread. Over the game's window, once there is one.
+void ShowFailure(const std::string& message) {
+  SDL_Window* parent = nullptr;
+  if (SDL_Window** windows = SDL_GetWindows(nullptr)) {
+    parent = windows[0];
+    SDL_free(windows);
+  }
   // The main window's title (src/native/app_window.cpp).
   if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "itc " ITC_VERSION, message.c_str(),
-                                nullptr)) {
+                                parent)) {
     std::fprintf(stderr, "%s\n", message.c_str());
   }
+}
+
+// An error the game can't start after: shown in a message box, and logged
+// with `details`.
+void Fail(const std::string& message, const std::string& details = "") {
+  LogFailure(message + details);
+  ShowFailure(message);
 }
 
 // A path as UTF-8, for the log.
@@ -309,6 +323,27 @@ void RunOnMainThread(std::function<void()> function) {
 void RequestQuit() {
   g_quitting = true;
   Wake();
+}
+
+void StopForReadError(const std::string& details) {
+  static constexpr const char* kMessage = "Couldn't read the game files.";
+  static std::atomic<bool> stopping{false};
+  const auto show_and_exit = [] {
+    ShowFailure(kMessage);
+    std::_Exit(EXIT_FAILURE);
+  };
+  // Only the first is shown; a later one (another thread's) is logged.
+  LogFailure(std::string(kMessage) + " " + details);
+  if (!stopping.exchange(true)) {
+    if (SDL_IsMainThread()) {
+      show_and_exit();
+    }
+    RunOnMainThread(show_and_exit);
+  }
+  // The caller has no data to go on with: it waits for the exit.
+  for (;;) {
+    std::this_thread::sleep_for(std::chrono::hours(1));
+  }
 }
 
 }  // namespace app

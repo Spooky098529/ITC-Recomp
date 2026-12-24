@@ -2,6 +2,7 @@
 // itc_recomp/tools/lift.py from generated/. Don't edit it by hand: run the
 // tool again.
 
+#include "app/app.h"
 #include "lifted/entries.h"
 #include "lifted/functions.h"
 #include "lifted/names.h"
@@ -4513,52 +4514,6 @@ void f8209AC60() {
   return;
 }
 
-// sub_8209AC78 game::ReportReadError: lifted from generated/ by lift.py.
-lifted::Result f8209AC78(uint64_t r1, uint64_t r13, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10) {
-  ITC_NATIVE_RUNNING("sub_8209AC78 (lifted)");
-  uint64_t r3 = 0, r4 = 0, r5 = 0, r6 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-128(r1)
-  ea = -128 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // bl 0x8258de88
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Thread::Ctor(LIFTED_ARGS(0x8209AC8C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lis r11,-32160
-  r11 = uint64_t(int64_t(-2107637760));
-  // addi r6,r1,80
-  r6 = uint64_t(int64_t(int64_t(r1) + 80));
-  // addi r4,r11,832
-  r4 = uint64_t(int64_t(int64_t(r11) + 832));
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // addi r5,r1,84
-  r5 = uint64_t(int64_t(int64_t(r1) + 84));
-  // addi r3,r1,96
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // stw r11,84(r1)
-  guest::StoreU32(uint32_t(r1) + 84, uint32_t(r11));
-  // bl 0x8258df18
-  // (left out: dead in C++)
-  { const lifted::Result o = game::Thread::Begin(LIFTED_ARGS(0x8209ACB0, r31)); r3 = o.r3; f1 = o.f1; }
-  // li r3,0
-  r3 = uint64_t(int64_t(0));
-  // bl 0x82295310
-  // (left out: dead in C++)
-  { const lifted::Result o = f82295310(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
-}
-
 // sub_8209ACB8: lifted from generated/ by lift.py.
 lifted::Result f8209ACB8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f2, double f3, double f4, double f5, double f6, double f7, double f8, double f9, double f10, double f11, double f12, double f13) {
   ITC_NATIVE_RUNNING("sub_8209ACB8 (lifted)");
@@ -4974,7 +4929,7 @@ loc_8209D418:
   if (!cr0.eq) goto loc_8209D430;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't close: BUILD.DAT");
 loc_8209D430:
   // lis r11,-32160
   r11 = uint64_t(int64_t(-2107637760));
@@ -4989,7 +4944,7 @@ loc_8209D430:
   if (!cr0.eq) goto loc_8209D448;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  { const lifted::Result o = game::ReportReadError(r1, r13, r7, r8, r9, r10); r3 = o.r3; f1 = o.f1; }
+  app::StopForReadError("Can't close: BUILD_CRS.DAT");
 loc_8209D448:
   // lis r11,-32150
   r11 = uint64_t(int64_t(-2106982400));
@@ -6790,10 +6745,6 @@ lifted::Result e8209AC60(const lifted::Args& a) {
   return {a.r[0], a.f[0]};
 }
 
-lifted::Result e8209AC78(const lifted::Args& a) {
-  return f8209AC78(a.r1, a.r13, a.r[4], a.r[5], a.r[6], a.r[7]);
-}
-
 lifted::Result e8209ACB8(const lifted::Args& a) {
   return f8209ACB8(a.r1, a.r13, a.r[0], a.r[1], a.r[2], a.r[3], a.r[4], a.r[5], a.r[6], a.r[7], a.f[1], a.f[2], a.f[3], a.f[4], a.f[5], a.f[6], a.f[7], a.f[8], a.f[9], a.f[10], a.f[11], a.f[12]);
 }
@@ -6994,7 +6945,6 @@ const Registration kEntries[] = {
     {0x8209ABA8, e8209ABA8},
     {0x8209AC40, e8209AC40},
     {0x8209AC60, e8209AC60},
-    {0x8209AC78, e8209AC78},
     {0x8209ACB8, e8209ACB8},
     {0x8209B2C0, e8209B2C0},
     {0x8209BCB8, e8209BCB8},
