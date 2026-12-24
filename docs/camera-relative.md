@@ -1,7 +1,8 @@
 # Possible plan: the renderer only gets camera-relative positions
 
 **Status: a possible plan; step 1, the list, done ([camera-relative-inventory.md](camera-relative-inventory.md)), no code changed** (worked out with the user 2026-12-24). This is what engines usually do
-with big maps (camera-relative rendering). It's meant to fix the cockpit's judder far from the map's origin
+with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
+(`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
 
 ## Why
@@ -126,22 +127,30 @@ part's move already has the camera's in it, so the old code would count the came
 
 ## The order
 
-The original renderers first (`vulkan`, `d3d11`, `d3d9`); the enhanced, ray tracing and VR ones later. All of them
-get their frames from the same game code, so the later ones are broken on the branch until their turn: they don't
-have to keep working meanwhile, and nothing is added to keep them working.
+Only the enhanced, VR and ray tracing renderers get this. The original ones (`vulkan`, `d3d11`, `d3d9`) keep their
+picture and their shaders exactly as they are, the cockpit's judder far from the origin included.
+
+All of them get their frames from the same game code, so what it subtracts is one value, the frame's origin: the
+main camera's place when the renderer asks for it (as `draws::WantCarLights` does for the cars' lamps), 0 when not.
+With 0 the game's code gives what it gives today, and the exact gap of the player's car isn't used either.
+
+Shaders the three share with `vulkan` that take a world vertex (the course's that aren't their own yet, the light
+glows', the velocity pass's) get a version of their own that subtracts the origin, picked by the renderer. No
+Direct3D shader changes.
 
 Within a renderer the whole scene switches together. A half-converted scene is what made the trial below fail:
 every part of it that was still measured from the map's origin needed a workaround.
 
 1. The list (step 1), done: what's missing from it will be drawn in the wrong place.
-2. For the original renderers, everything drawn and the cameras switch as one change. It can be built in small
-   commits, but it isn't tested in play or called working until they get nothing measured from the map's origin but
-   the course's own vertices, which their shaders subtract the origin from. Nothing gets the origin added back.
-   Of what compares two frames (step 3), only the game's own motion blur is in them.
-3. The check: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
-   [testing.md](testing.md)), then a far spot (x about -9,300 m), in each of the three.
-4. Later, the enhanced, ray tracing and VR renderers, one at a time: the rest of step 3, and the inventory's "The
-   render thread". The branch isn't merged before they work again.
+2. The game's side: the origin, and everything handed over measured from it, with the origin left at 0. The check:
+   the original renderers' frames are the same as before, byte for byte (frame dumps at one tick,
+   [testing.md](testing.md)).
+3. The enhanced renderer: its shaders, what it keeps in the world, and what compares two frames (step 3), then its
+   origin on. It isn't tested in play or called working until all of it is in; nothing gets the origin added back.
+   The check: near the map's middle the same picture as before but for edges, then a far spot (x about -9,300 m)
+   with FSR on and off.
+4. VR, which shares nearly all of that, then ray tracing, the same way. Until its turn a renderer's origin stays 0,
+   so it keeps working.
 
 ## What a trial showed
 
@@ -170,7 +179,8 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
   measured from one origin.
 - **The course's vertices.** They're in the world, and three of its vertex shaders pass the vertex on as the world
   position the lights and shadows use, with no slot to subtract the camera with. So a matrix alone doesn't place
-  the course: those shaders have to subtract the camera's position themselves, in every shader set. Probably every
+  the course: those shaders have to subtract the camera's position themselves, in versions of their own for
+  the renderers that switch. Probably every
   course vertex shader should, instead of the matrix holding it: a matrix with a large translation rounds as
   today's does.
 - **Matrices carried into the next frame** (the projectors', `draws/course_frame.cpp`): measured from the last
@@ -192,4 +202,4 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
   built and be placed by the one offset.
 - **The game's own shaders' use of world places** other than for lighting (patterns fixed to the world, for
   one), which would slide with the camera.
-- **The other backends** (D3D11, D3D9): they draw from the same blocks, so they switch too.
+- **The other backends** (D3D11, D3D9) and plain Vulkan: decided, they aren't switched ("The order").
