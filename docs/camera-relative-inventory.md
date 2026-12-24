@@ -8,7 +8,7 @@ Line numbers are of that date, and paths relative to `itc_recomp/src/`.
 |---|---|
 | Cars and what's placed from them | Done, below; the main claims checked a second time |
 | Cameras | Done, below; the main claims checked a second time |
-| Course, lights, shadow and projector matrices | Not started |
+| Course, lights, shadow and projector matrices | Done, below; the main claims checked a second time |
 | The render thread (upscalers, ray tracing, lamps, VR, shaders) | Not started |
 | Effects, sprites, overlays, UI, post | Not started |
 
@@ -323,3 +323,183 @@ drawn with, so the two can differ by rounding. The point (:213-230) is the mean 
 - Debug logs that print the eye (`LogCutsceneMotion`, `log_chase_camera`) are left out of the tables.
 - The render thread's own uses of the VP and eye (upscaler, ray tracing) are only noted where met.
 - Nothing was checked by running the game; the size of each error is from the float step at that distance.
+
+## The course, the lights, the shadow and projector matrices
+
+Paths are relative to `itc_recomp/src/`. From reading the code only; nothing was built or run. "probably" = inferred, "not read" = not read.
+"R" = the reference point everything would be measured from (the main camera's eye). Matrices are row-vector (`v * World * View * Proj`); the game rounds to a float at every step.
+Shifting every position by the same R leaves differences (eye - point, light - point) alone. A matrix that takes world positions must be rebuilt from relative inputs, or have T(+R) put in front of it.
+
+Schema names that mislead (`schema/scenery_lists.h:282-327`): `projector_origin` 0x8265ED00 = AmbientColor; `projector_rows_a/b` = DLightColor / DLightSpecularColor; `headlight_eyes` 0x8296B9E0 = PntLightPos; `headlight_shapes` = PntLightAtten; `headlight_extras` 0x8296BC60 = SpotLightCone; `headlight_directions` = SpotLightDir.
+
+### 1. The blocks
+
+#### 1a. Course pass block (block 0, 12 slots: `draws/course.h:21-30`, filled `draws/course_frame.cpp:300-309`)
+
+| Slot | What | Kind | Filled from |
+|---|---|---|---|
+| 0-3 | view-projection (the course's world is the identity) | **matrix with a translation** | the camera pass's: `course_scenery/draw_area.cpp:118-119`, `draw.cpp:276`, `collect.cpp:531`, 560; made in `cameras/cameras.cpp:504`, 1561 |
+| 4-7 | view | **matrix with a translation** | 0x8265ECA0, from `draw_area.cpp:127`, `draw.cpp:233`, 280, `collect.cpp:518`, `minimap/draw.cpp:143`, `car_scene_draw/scene_draw.cpp:842`. No course shader in `scene/` reads it; the render thread does |
+| 8 | eye | **WORLD POSITION** | 0x8265ECE0, from `course_scenery/headlights.cpp:273`, `scene_draw.cpp:840`, `camera_modes/chase.cpp:1093` (garage) |
+| 9 | near, far, 1/(far-near), 0 | neither | 0x8265ED20; a loose draw's own range |
+| 10 | UseProjTex flags | neither | keyed, `course_frame.cpp:432` |
+| 11 | color scale | neither | |
+
+Loose pass blocks (`LoosePassBlock`, `course_frame.cpp:215-240`): a copy of the current pass's block, eye and view included, with slots 0-3 replaced by world x VP and slot 9 by the draw's range.
+
+#### 1b. Course lights block (block 2, 89 slots: `draws/course.h:33-48`; 0-57 filled `course_frame.cpp:314-326`, 58-88 keyed, copied at :431)
+
+| Slots | What | Kind |
+|---|---|---|
+| 0-2 | DLightDir[3] | direction |
+| 3-10 | **PntLightPos[8]** (0x8296B9E0) | **WORLD POSITIONS** |
+| 11-18 | PntLightAtten[8] | neither |
+| 19-26 | SpotLightDir[8] | direction |
+| 27-34 | SpotLightCone[8] | neither |
+| 35 | AmbientColor | neither |
+| 36-38, 39-41 | DLightColor, DLightSpecularColor | neither |
+| 42-49, 50-57 | PntLightColor (w > 0.5 = on), PntLightSpecularColor | neither |
+| 58-61 | **matTXVPVS[0]** (ground shadow from above, darkens) | **matrix, world -> projector** |
+| 62-65 | **matTXVPVS[1]** (band fit, lightens) | **same** |
+| 66-69 | **matPLVPVS** (headlight projector) | **same** |
+| 70-85 | **matPLMVPVS[4]** (headlight masks) | **same** |
+| 86-87 | **ProjectionPos[2]**: xyz = direction (0, 1, 0), **w = the car's WORLD HEIGHT** | direction + **world y** |
+| 88 | shadowMapSize | neither |
+
+#### 1c. Car scene block (block 0, 69 slots: `draws/cars/car.h:32-40`)
+
+Slots 0-62 come from `SceneLightsValues` (`scenery_lists/model_draws.cpp:2838-2878`), the rest keyed, resolved at `draws/cars/cars.cpp:1687-1724`.
+
+| Slots | What | Kind |
+|---|---|---|
+| 0-3 | view (:2843, 0x8265ECA0) | **matrix with a translation**; the shader uses only its rotation (`cars/lit.frag:353-354`) |
+| 4 | eye (:2847, 0x8265ECE0) | **WORLD POSITION** |
+| 5-7 | DLightDir | direction |
+| 8-15 | **PntLightPos[8]** (the same globals as 1b's) | **WORLD POSITIONS** |
+| 16-23 | PntLightAtten | neither |
+| 24-31 | SpotLightDir | direction |
+| 32-39 | SpotLightCone | neither |
+| 40, 41-43, 44-46, 47-54, 55-62 | colors | neither |
+| 63-66 | **matDLVPVS** (cars' shadow map; from `cars.cpp:1657-1669`) | **matrix, world -> light** |
+| 67, 68 | shadowMapSize, UseProjTex | neither |
+
+Car object block (`ObjectValues`, `model_draws.cpp:2828`; `VisiblePartDraws` :3274-3290): world x VP, world, eye (at float 32).
+
+#### 1d. Shadow and velocity blocks (`draws/shadows/`)
+
+| Block | What | Made |
+|---|---|---|
+| Object 0-3 | world x the shadow pass's VP, multiplied on the CPU | `shadows.cpp:456-462` |
+| Object 4 | the shadow's weight | neither |
+| Velocity, block 2 | **last frame's view-projection** | `post_effects/record.cpp:357-391`; sent when changed, `shadows.cpp:421-431`; identity until the first, :540-546 |
+
+#### 1e. `frame_passes/`
+`RecordConstantsInto` (`frame_passes.cpp:46-57`): vertex c86 (range) and pixel c76 (fog color), no positions. `record_part1-3.cpp`: only grepped (states, samplers).
+
+### 2. Where each position or matrix is made
+
+#### 2a. PntLightPos: three writers of the same 8 globals (0x8296B9E0), so what a draw gets depends on the order
+
+| Writer | From | First rounded; relative value there? | Slots |
+|---|---|---|---|
+| Course headlights: `RecordHeadlightProjectors`, `course_scenery/headlights.cpp:178-224` | car matrix (:178) x lamp offset, scene +5376 (:132) | `Transform` :182, stored :224. Yes: the car-space offset | up to 8 cars; camera pass 2 swaps 0 and 1 (:168-174) |
+| Cars, other cars' headlights: `SceneDraw::OtherHeadlights`, `car_scene_draw/scene_draw.cpp:903-1005` | the same, per other car | :941-942, stored :998. Yes, the same offset | 2-7; skipped when `lighting_fixed` |
+| Street lamps nearest a car: `CarLighting::Gather`, `car_draw/lighting.cpp:223-361` | course light files, through `lights::FindNearest` (`hooks/lights.cpp:365`) | static map floats, no camera in them. None needed: subtracting R once is exact enough | 0-1, :336-342, per car draw (`car_draw/shadows.cpp:126`, :238, `cockpit.cpp:146`) |
+
+Read by `course_frame.cpp:317` and `model_draws.cpp:2858`. `car_draw/update.cpp:403-425` clears slots 2-5's colors and directions, not positions.
+
+#### 2b. Projector and shadow matrices (the views of camera passes 10-18 and 20)
+
+None of these views come from `cameras/`: `scene_draw.cpp` builds a whole view x projection and copies it over the pass's `view_projection`. So the same matrix serves the depth pass and the shaders that look the map up, and both change together.
+
+| Matrix | Passes | Made | Absolute inputs | Carried in |
+|---|---|---|---|---|
+| matPLVPVS (headlight projector) | 10, 13, 16 | `HeadlightProjector`, `scene_draw.cpp:544-606`: eye :562, target :586, `ProjectorBuild` :594, pass VP :602 | car matrix x offsets | course 66-69; depth draws |
+| matTXVPVS[0] (from above) | 11, 14, 17 | `Projections`, :660-675 (Fit), pass VP :670 | main pass's view; car's height +/- a band (:645-652) | course 58-61, 86; ground shadow draws |
+| matTXVPVS[1] (band) | 12, 15, 18 | :677-692, pass VP :687 | same | course 62-65, 87 |
+| matDLVPVS, race | 20 | :695-711 (Fit along the light), pass VP :706 | same | car scene 63-66 |
+| matDLVPVS, menus and garage | 20 | `FirstPath` :387-448: eye = car position + direction x distance, target = car position, `ProjectorBuildOrtho`, pass VP :440 | car matrix | car scene 63-66 |
+| matPLMVPVS[0-3] (masks) | none, look-up only | `headlights.cpp:235-265` (target = eye - direction, :241) | car matrix | course 70-85. A fifth is built and dropped (`course_frame.cpp:51-62`) |
+
+(Pass numbers against writers: probably; from `draws/shadows/shadows.cpp:42-56` and docs/camera-relative-inventory.md. Split-screen passes 13-18 aren't drawn, per that comment.)
+
+How each builder uses absolute values:
+- `LookAt` (`car_scene_draw/projectors.cpp:48-156`): forward = target - eye, from two rounded world points; translation = -dot(axis, eye) (:134-155), a big number. Give it relative eye and target and nothing else changes.
+- `TextureProjectionFit` (`texture_projection.cpp:168-596`): copies the pass's view (:184), inverts it to get the camera in the world (:219, :252), cuts its frustum at two world heights (:223-263), then works in view space; result = view x fit x bias (:583-586). So it works unchanged on a relative view, **if the two heights are relative as well**. Only the view and the heights are absolute.
+- `SetUp` (`scene_draw.cpp:333-354`): with a matrix, pass 0's VP is replaced by matrix x VP and put back at `End` :1061. Whether races use it: unknown.
+
+ProjectionPos.w: `HeightConstant` (`scene_draw.cpp:323-329`) = the car's world y. The only absolute height found reaching a `scene/` shader.
+
+#### 2c. Other matrices
+
+| What | Made | Note |
+|---|---|---|
+| Planar car shadows from street lamps, `MatrixShadow` | `car_draw/lighting.cpp:161-219`, up to 3 lights (:300-321); used `car_draw/shadows.cpp:163-166`, 324+ | from the lamp's and car's world positions; **multiplies absolute coordinates together** (light x plane), the worst rounding here. Works as is with a relative lamp and point |
+| `ScenePassSetLight`'s light matrix | `car_scene_draw/lights.cpp:51-90`, used `car_draw/parts.cpp:768-776` | an offset (-distance x direction), not a position: **must not be shifted** |
+| Previous view-projection | `post_effects/record.cpp:369-378` | with delta time, **interpolated element by element** between two frames' matrices; those must be measured from the same R |
+
+### 3. Vertices and models
+
+**The course's vertices are in world space**: absolute map data, static floats, only byte-swapped (`draws/course_meshes.cpp:138-259`; `course.h:18-20`). There is no world matrix or offset slot in the course's blocks.
+
+| Model | World matrix | Path |
+|---|---|---|
+| Areas | identity | `draw_area.cpp:110-117`, 223 |
+| Set list +528 | identity | `course_scenery/draw.cpp:259-316` |
+| Set lists c, d, e | identity, own range | `collect.cpp:494-592`, a loose pass block each |
+| Set model +96 (the sky, probably) | **translation = the pass's eye** | `course_scenery/draw.cpp:205-255` (:226-228), `ModelDrawShape`, possibly through the cars' programs (`model_draws.cpp:2360`). Relative: eye - R, which is nothing for the main camera but not for the mirror or other passes |
+| Point lists' objects | **rotation about y, then the point's x, y, z** (map data) | `model_draws.cpp:2732-2823`, loose block. Skips points below a height: keep that test in world |
+| Minimap map | identity, minimap camera | `minimap/draw.cpp:150-199`, loose block; its eye and view are left over from the last course pass |
+| Garage floor | caller's matrix with its translation zeroed: at the origin | `front_end_car_draw/garage_stage.cpp:664-709`, pass 0's VP, cars' programs |
+| Location screen | no model of its own seen: a real course drawn by `Scenery::Update` and `Draw` from a world camera | docs/camera-relative-inventory.md, cameras section 4; `location_screen/` not read here |
+| Accessories | caller's world | `model_draws.cpp:2398-2445`, called from `car_draw/interior.cpp:519` (cars' area) |
+| Lamps' glows, light groups | - | `draw_area.cpp:271-277`, `draw.cpp:351-374` (sprites' area) |
+
+Course areas are also drawn into the headlight projector's depth (`draw_area.cpp:177-189`, identity x projector VP) and the velocity pass (:237-256).
+
+### 4. Kept or compared across draws and frames
+
+| Where | What | With relative values |
+|---|---|---|
+| `course_frame.cpp:256-272` `MatchesCurrent`, `MatchesCurrentWords` (from `model_draws.cpp:1315`) | a draw's VP bytes against the pass block's | **if only one of the two is swapped, nothing matches**: every course draw falls to loose blocks and `KeptShape` stops applying |
+| `MatricesFor::identity`, `LooseViewOf` (`model_draws.cpp:729-759`, 1312-1345), `course_draws.cpp:206` | world must be the identity except for the vertex color and fog kinds | **a translation as the course's world is refused** for the lit kinds |
+| `course_frame.cpp:133-181`, `g_end` :124 | keyed projector matrices, carried into the next frame if a pass doesn't record its own | **a carried matrix is measured from the previous frame's R** |
+| `course_frame.cpp:439-449` | pass and lights blocks re-sent when bytes change | fine; the lights block changes whenever R moves |
+| `course_frame.cpp:332-339` | warns when a frame's set-ups differ | fine if R is fixed for the frame |
+| `model_draws.cpp:1686-1898` `KeptShape` | kept draws, blocks patched per pass; no positions | fine, given the first row |
+| `model_draws.cpp:2880-2921` `SceneLightsValuesCached` | byte comparison of its sources | fine if the swap happens in the sources or R is added to the comparison |
+| `cars.cpp:122-160` `Pool` | blocks by bytes | fine, fewer hits |
+| `shadows.cpp:305-317` | last object block reused | fine |
+
+Stays in world on the game's side: `ShapeVisible` / `CornersVisible` (`model_draws.cpp:525-625`, world corners x VP), `CollectAreas` / `CollectModels` (`collect.cpp:151-321`), `FindNearest`, `IsNearPlayerHeight`. Culling needs the world VP, or corners shifted as the VP is.
+
+### 5. The shaders (`native/glsl/scene/`)
+
+| Use | Where | Verdict |
+|---|---|---|
+| eye - world | `course_lit_projected.frag:166`, `_bump.frag:195`, `course_vertex_color_world.frag:204`, `cars/lit.frag:379` | safe |
+| light - world | `course_lit_projected.frag:197`, `_bump.frag:214`, `course_vertex_color_world.frag:126`, `cars/lit.frag:323` | safe if PntLightPos shifts |
+| world x projector matrices | `course_lit_projected.vert`, `_bump.vert:94-97`, `cars/part.vert:85` | safe if the matrices are rebuilt |
+| **abs(ProjectionPos.w - world.y) / 3** | `course_lit_projected.frag:147`, `_bump.frag:163`, `enhanced/course_lamps.frag:105`, `rt/scene.glsl:599` | **breaks unless w shifts by R.y** |
+| **v_world = in_position** | `course_lit_projected.vert`, `_bump.vert:73-78`, `course_vertex_color_world.vert:56`, 61 | **needs a change**: no slot to subtract R with |
+| **previous VP x in_position** | `shadows/velocity.vert:38-40` | needs the same offset, or a previous VP that takes the current relative positions |
+| matrix only | `course_vertex_color.vert`, `course_fog.vert` (fades by clip w), `cars/unlit.frag`, `shadows/depth.*` | safe |
+
+No pattern, noise or fog fixed to world x, y or z was found in `scene/`.
+
+Crossing into the render thread's area, seen by grep only: grids fixed to world xz in `rt/scene.glsl:322` and `enhanced/lamp_light.glsl:46` (their corner must shift too); the garage floor's plane and circle in `rt/garage_floor.frag:36-42`. The noise there is by screen pixel.
+
+D3D9 / D3D11 HLSL: the same uses (`native/d3d9_shaders/sm3_scene_course.h:275` height, :354 eye, :378 light). D3D9 computes the four mask projections in the pixel shader from `v_world` (`docs/d3d9-shaders.md`, "Interpolators"). Spot-checked only. Headers are edited by hand, so each course shader change is made in every set.
+
+### 6. Also reads these (other areas)
+
+- Lamp positions handed over by `car_scene_draw/car_lights.cpp:50-153` (:92 car, :111 lamps) in `Packet::car_lights`: world; the relative value is the car-space offset.
+- Render thread readers of the blocks: `native/rt_scene.cpp` (563, 721, 1229, 1423-1442, 1522, 1629, 1736-1742, 1838-1839, 1921-1977), `native/upscale_scene.cpp:147-187`, `native/rt_garage.cpp:159-192`.
+
+### Not covered / unsure
+
+- Not read: `scenery_lists/batches.cpp`, most of `course_scenery/course_scenery.cpp`, `location_screen/`, `LightFileToHostOrder` (the lamps' parse).
+- "Sky" for the set's +96 model is inferred, and which path (course or cars' programs) it takes in play wasn't checked.
+- Where DLightDir's table (0x8296B950) is filled beyond `scene_draw.cpp:478-533`: not traced (directions, so no effect).
+- Whether `SetUp`'s matrix is ever set in a race: unknown.
+- The D3D9 and D3D11 sets weren't compared shader by shader.

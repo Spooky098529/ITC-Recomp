@@ -161,6 +161,13 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
 - **Two eyes in one frame.** With `--delta_time`, passes between ticks record the overlays with the last tick's
   cameras for the passes that weren't moved (`frame_pacing/per_frame_logic.cpp`): everything still has to be
   measured from one origin.
+- **The course's vertices.** They're in the world, and three of its vertex shaders pass the vertex on as the world
+  position the lights and shadows use, with no slot to subtract the camera with. So a matrix alone doesn't place
+  the course: those shaders have to subtract the camera's position themselves, in every shader set. Probably every
+  course vertex shader should, instead of the matrix holding it: a matrix with a large translation rounds as
+  today's does.
+- **Matrices carried into the next frame** (the projectors', `draws/course_frame.cpp`): measured from the last
+  frame's camera, so they need the camera's move, or to be made again.
 - **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
   floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.
