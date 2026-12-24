@@ -21,7 +21,8 @@ anything, and keep it up to date as you learn things.
 | `docs/draws.md` | How the game hands draws over (`src/draws/`), each system: course (always merged), cars, shadows, post, sprites, UI |
 | `docs/textures.md` | The texture cache, formats, uploads, XPR textures, layer arrays, filtering |
 | `docs/texture-entries.md` | Plan, not started: draws that name their GPU texture instead of the game's address |
-| `docs/camera-relative.md` | Possible plan, not started: the renderer gets only camera-relative positions, so nothing judders far from the map's origin; starts by finding every world position in a frame |
+| `docs/camera-relative.md` | Possible plan: the renderer gets only camera-relative positions, so nothing judders far from the map's origin (step 1, the list, begun; no code changed) |
+| `docs/camera-relative-inventory.md` | Its step 1: every world position in a drawn frame, where it's made and what reads it |
 | `docs/asset-cache.md` | The archives' assets unpacked and their textures converted ahead of time (`--asset_cache`) |
 | `docs/compression.md` | Where stb_dxt compresses textures, and a survey of what else could use it |
 | `docs/shaders.md` | The live GLSL, the generated headers that are the working shaders, how to fix one |

@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: a possible plan, not started** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: a possible plan; step 1, the list, begun ([camera-relative-inventory.md](camera-relative-inventory.md)), no code changed** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
 
@@ -105,8 +105,10 @@ the places step 1 finds. It takes the world's and gives the camera-relative one.
 - **The course** is placed by its one matrix, once a camera. Its vertices aren't rewritten; their own rounding is
   the same every frame, so it doesn't judder. Its collision is the game's and stays in the world.
 
-Where it goes, as far as known: each car's matrix (its draw block's, `block + 16`) before anything is placed
-from it, the course's pass block, and a place each for the lights, the trails and the shadows. Not
+Where it goes, as far as known: each car's matrix, in `Car::DrawUpdate` (`car_draw/update.cpp`), which hands the
+draw block to every part's function. As a copy, not over the block's own (`block + 16`): the race overlays compare
+that one byte for byte with the physics' to find a car's model, and other cars' matrices are read while one is
+drawn. Then the course's pass block, and a place each for the lights, the trails and the shadows. Not
 `Model::Draw`, which gets each part's matrix already made.
 
 ## Step 3: what compares two frames
@@ -124,14 +126,14 @@ part's move already has the camera's in it, so the old code would count the came
 
 ## The order
 
-One kind of thing at a time, so it can stop after any of them (the cars may be enough: they're where the
-judder was seen):
+The whole scene switches together. A half-converted scene is what made the trial below fail: every part of it that
+was still measured from the map's origin needed a workaround.
 
-1. The shim, and the cars through it. Then the course, then the lights, trails, shadows and the rest.
-2. Until everything has moved over, what still expects world places gets the camera's position added back (the
-   lighting's world matrix, for one). Nothing is then measured from the wrong place; it only
-   keeps today's rounding until its turn. Those steps go at the end, and the renderer gets no world positions.
-3. After each: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
+1. The list (step 1) is finished first: what's missing from it will be drawn in the wrong place.
+2. Everything drawn, the cameras and what compares two frames (step 3) switch as one change. It can be built in
+   small commits, but it isn't tested in play or called working until the renderer gets no world positions at all.
+   Nothing gets the camera's position added back.
+3. The check: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
    [testing.md](testing.md)), then a far spot (x about -9,300 m) with FSR on and off, in each renderer.
 
 ## What a trial showed
@@ -149,7 +151,11 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
 ## To settle on the way
 
 - **Passes with other cameras** (the mirror, shadow maps, reflections): each from its own camera, or all
-  from the main one. Whatever they share with the main view has to agree with it.
+  from the main one. Probably all from the main one: a car is drawn in up to four passes, and its matrix is then
+  swapped once a frame. The mirror's camera has a small position of its own instead of 0, 0, 0. In split screen
+  there are two main cameras.
+- **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
+  floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.
   Check the kept draws ([draws.md](draws.md)) and the ray tracing scene's structures: the course's should stay as
   built and be placed by the one offset.
