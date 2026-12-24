@@ -4929,7 +4929,7 @@ loc_8209D418:
   if (!cr0.eq) goto loc_8209D430;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't close: BUILD.DAT");
+  app::StopForReadError("Archive::Shutdown (sub_8209D3B0): Can't close: BUILD.DAT");
 loc_8209D430:
   // lis r11,-32160
   r11 = uint64_t(int64_t(-2107637760));
@@ -4944,7 +4944,7 @@ loc_8209D430:
   if (!cr0.eq) goto loc_8209D448;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't close: BUILD_CRS.DAT");
+  app::StopForReadError("Archive::Shutdown (sub_8209D3B0): Can't close: BUILD_CRS.DAT");
 loc_8209D448:
   // lis r11,-32150
   r11 = uint64_t(int64_t(-2106982400));

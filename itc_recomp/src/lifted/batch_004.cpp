@@ -448,7 +448,7 @@ lifted::Result f820AE5D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   if (cr6.eq) goto loc_820AE668;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't open a movie");
+  app::StopForReadError("Movie::Open (sub_820AE5D0): Can't open a movie");
 loc_820AE668:
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));

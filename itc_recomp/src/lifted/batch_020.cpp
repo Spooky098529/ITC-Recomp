@@ -1053,7 +1053,7 @@ lifted::Result f8258C608(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C66C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't open a file for writing");
+  app::StopForReadError("File::OpenWrite (sub_8258C608): Can't open a file for writing");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,96

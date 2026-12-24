@@ -19936,7 +19936,7 @@ loc_8209E070:
   if (!cr0.eq) goto loc_8209E0C8;
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Nothing read: a loose file");
+  app::StopForReadError("Archive::ReadLoose (sub_8209DFA8, original): Nothing read: a loose file");
 loc_8209E0C8:
   // addi r3,r1,96
   r3 = uint64_t(int64_t(int64_t(r1) + 96));
@@ -19948,7 +19948,7 @@ loc_8209E0C8:
 loc_8209E0D4:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't open: a loose file");
+  app::StopForReadError("Archive::ReadLoose (sub_8209DFA8, original): Can't open: a loose file");
 loc_8209E0D8:
   // lis r11,-32148
   r11 = uint64_t(int64_t(-2106851328));
@@ -385906,7 +385906,7 @@ lifted::Result f8258C688(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C6FC:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't open a file outside the game's data");
+  app::StopForReadError("File::OpenRead (sub_8258C688, original): Can't open a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,96
@@ -386075,7 +386075,7 @@ loc_8258C800:
 loc_8258C80C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't seek in a file outside the game's data");
+  app::StopForReadError("File::Seek (sub_8258C768, original): Can't seek in a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,128
@@ -386145,7 +386145,7 @@ lifted::Result f8258C820(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 loc_8258C87C:
   // bl 0x8209ac78
   // (left out: dead in C++)
-  app::StopForReadError("Can't read a file outside the game's data");
+  app::StopForReadError("File::Read (sub_8258C820, original): Can't read a file outside the game's data");
   // li r3,0
   r3 = uint64_t(int64_t(0));
   // addi r1,r1,112
