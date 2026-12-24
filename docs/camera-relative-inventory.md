@@ -10,12 +10,36 @@ Line numbers are of that date, and paths relative to `itc_recomp/src/`.
 | Cameras | Done, below; the main claims checked a second time |
 | Course, lights, shadow and projector matrices | Done, below; the main claims checked a second time |
 | The render thread (upscalers, ray tracing, lamps, VR, shaders) | Done, below; the main claims checked a second time |
-| Effects, sprites, overlays, UI, post | Not started |
+| Effects, sprites, overlays, UI, post | Done, below; the main claims checked a second time |
 
-What the renderer can receive, so what the list has to account for: the blocks of `draws/course.h` (pass, lights),
-`draws/cars/car.h` (scene, object), `draws/shadows/contract.h` (object, velocity), `draws/sprites/sprites.h`
-(transform, billboards' camera), `draws/post/post.h` and `draws/ui/ui.h`; the meshes' vertices; and
-`Packet::car_lights` and `Packet::vr` (`draws/draws.h`).
+Each area ends with what wasn't read or is unsure.
+
+What the renderer receives (`draws::Packet`, `draws/draws.h`), gone through field by field:
+
+| What | World positions |
+|---|---|
+| Course's pass block | view-projection, view, eye |
+| Course's lights block | the 8 light positions, the 7 projector matrices, one height (`ProjectionPos.w`, twice) |
+| Course's material block | none |
+| Course's vertices (`meshes`, `mesh_updates`) | the vertices themselves; kept on the GPU in the world |
+| Cars' scene block | view, eye, the 8 light positions, the shadow matrix |
+| Cars' object block | world x view-projection, world |
+| Cars' material block, vertices (`frame_meshes` too) | none: the vertices are the model's own |
+| Shadows' object block | world x the shadow camera's view-projection |
+| Velocity block (motion blur) | last frame's view-projection |
+| Sprites' transform and billboard blocks | view-projection; the eye |
+| Sprites' vertices (`frame_meshes`) | race overlays: yes; minimap markers: their own space; the rest: the screen |
+| Light glows' instances (`meshes`) | the lights' places; kept on the GPU in the world |
+| Post, UI, the test quad: blocks and vertices | none (pixels) |
+| `lists`: pass ops | none (targets, clears, states) |
+| `places`: sort keys | none as such, but worked out from the matrices: see below |
+| `car_lights`, `vr` | yes; only the enhanced, ray tracing and VR renderers read them |
+| `serial`, `chunks`, `destroyed_meshes`, `mirror_picture`, `object_blur`, `step_seconds` | none |
+
+**Sort keys.** The race overlays' key is minus `product[14]` (`sprites/world_sprites.cpp`), where their matrix is the
+identity: the depth of the map's origin, which a relative matrix changes. A car part's (`object[14]`) is its own depth,
+the same either way. Whether other draws share the overlays' layers wasn't settled, so the simple way is to keep
+working out such keys from the world matrices, which leaves the order as it is.
 
 ## Cars and what's placed from them
 
@@ -641,3 +665,155 @@ Rays' own offsets (`first_free`, face normals) use mat3 parts and distances: the
 - `rt_checks.cpp`: grepped; material blocks only. FSR's own shaders: not read.
 - Whether any course draw other than the sky meets `IsSky` in a real frame once relative: not checked (needs a run).
 - Whether garage and menu draws would get their own R or R = 0: undecided. R = 0 there would leave all garage constants as they are, but the switch must then count as a cut.
+
+## Effects, sprites, overlays, UI and post
+
+Read-only survey, 2026-12-24. Paths are under `itc_recomp/src/`. Short names: RO = `race_overlays/race_overlays.cpp`,
+UP = `race_overlays/updates.cpp`, PF = `frame_pacing/per_frame_logic.cpp`, WS = `sprites/world_sprites.cpp`,
+BR = `sprites/billboard_record.cpp`, DS = `draws/sprites/sprites.cpp`. "doc" = taken from `docs/functions/`, not re-read in the code.
+
+**In one line:** everything world-space here goes through two places: `SubmitOurs` (WS:113-150: all race overlays, vertices already in the
+world, identity matrix) and `ComputePassValues` (BR:110-154: the light glows). The minimap is a third (own camera, own matrices). Post, UI,
+HUD, screen objects and the power graph hold no world position; the motion blur's previous view-projection is the one exception in post.
+
+### 1. Every draw through the sprites' system
+
+`Add` and `AddBillboards` (DS:196, 233) have these callers only (grep over `itc_recomp/src`).
+
+| Caller | Draws | Vertices | Transform (block 0) |
+|---|---|---|---|
+| `SubmitOurs`, WS:146, from `SpriteRecord` / `SpriteListRecord` (WS:166, 187) | all race overlays (section 2) | **world**, 24 bytes, float x, y, z; made each frame | object matrix x pass VP (WS:113-115). The matrix is the identity `ResetSprites` writes (`sprites/sprites.cpp:32-81`); every overlay recorder resets its list first, and none was seen setting another |
+| `RecordOurBillboards`, BR:290 | light glows | **world**: the light file's own places, 48 bytes an instance | pass VP as stored at +144 (BR:116, 154) |
+| `AddColored`, `minimap/minimap.cpp:280-287`, from `TriangleRecordFlat` (:297-327) | minimap markers | **object** space: constant tables (:456-457) | marker matrix x minimap pass VP (`PrimitiveTransform`, :277) |
+| `AddColored`, `power_graph/power_graph.cpp:105` | power graph lines | **screen** pixels | `ScreenTransform` (:97). It also computes a product with the pass's VP (:82) that nothing draws with |
+| `RecordScreenRect`, `sprites/sprites.cpp:112-159` | the marker's screen rectangle | **screen** pixels | `ScreenTransform` (:136) |
+
+The transform and camera blocks are found by content (`BlockCache`, DS:24-60), so a value that changes each frame costs an update, as it does today.
+
+### 2. The race overlays: where positions are made and kept
+
+One `CarOverlays` a car (doc: up to 7). All positions are float world. The updates run on logic ticks (PF:820ff); the recordings run every pass.
+
+| Effect | First made | From | First rounded; is a relative value there? | Kept over frames | Recorded (quads made) |
+|---|---|---|---|---|---|
+| **Red trails** (ParticlesC) | `WorldPoint`, RO:4972-4982, called at RO:5100 (tick) and in `ParticlesCStep`, RO:5197ff (delta time, every pass) | model points 14-17 x the rigid body's matrix (`BodyMatrixCopy`, RO:4700-4720) | at `Vec4Transform` in `WorldPoint`. **Yes: the point in the car's space** (`OverlayViewPointPosition`) just before | **yes**: `ParticlesCEntryData` position and origin (`ParticlesCEmit`, RO:815-850), ring of 20, 300 with delta time. The newest takes the light's place and older ones are pulled along, differences of world floats (`ParticlesCUpdate` RO:3247-3296; `ParticlesCStep`) | `ParticlesCRecord`, RO:4512-4697 |
+| **Particles B** (model points 4-7) | `WorldPoint` in `UpdateParticlesB`, RO:5036-5068 | points 4-7 x body matrix, x shifted | as above, yes | **yes**: entry +48, +64, each particle's position (`ParticlesBEmit`, RO:1093-1178); `+= velocity` each tick (RO:3159) | `ParticlesBRecord`, RO:4207-4490 |
+| **Light sprites** (probably backfire: shown on vehicle +2504, `backfire_strength` beside it) | `UpdateLightSprites`, RO:5011-5033 | points 4-7 x body matrix | as above, yes | one place a sprite, reset each tick while shown (`LightSpriteSetPosition`, RO:488) | `LightSpriteRecord`, UP:3514-3914 |
+| **Skid trails** (Trail) | `UpdateTrails`, RO:4867-4895 | wheel contact (`WheelContact`, RO:3331) + constant offset + lift | the contact is the wheel's track position, whose point is copied from the wheel's `mount_point` (`vehicle/vehicle.cpp:269`, set at `car_physics/vehicle_state.cpp:131`): already float world. A car-space value probably exists before that; not read | **yes, longest**: up to 500 `TrailPoint` of 128 bytes: position, last position, **both ribbon edges in the world** (`TrailAddPoint`, RO:963-1088) | `TrailRecord`, UP:3922-4543: corners from the stored edges |
+| **Tire smoke** | `UpdateSmoke`, RO:5532-5625 | wheel contact + offset + wheel lift; also two axle midpoints as a region | as the skid trails | **yes**: puffs of 720 bytes, each particle its own world place (`SmokeEmit`, RO:1755-1918); `+= velocity` each tick (RO:3014-3028) | `SmokeRecord`, UP:2933-3313 |
+| **Sparks** | `UpdateSparks`, UP:2270-2906 | the collision contact's position (UP:2534); box corners x body matrix choose the side (UP:2327-2419) | the contact is float world from the collision world; nothing relative seen (collision not read) | **yes**: position, origin, two last streak places (`SparksEmit`, RO:1543; `SparksUpdateStreak`, RO:1346-1525); `+= velocity` (RO:2688) | `SparksRecord`, UP:4553-5126 |
+| **Marker above opponents** | `UpdateMarker`, UP:1504-1831 | the opponent's body position (UP:1678) + (box corner 0 - corner 2) + a constant height | in that sum. **Yes: the offset (corner 0 - corner 2 + height)** | no trail: one place (`MarkerSet`, RO:578), remade each tick | `MarkerRecord`, UP:5134-5849 |
+| Car-model sprites | `UpdateModelSprites`, UP:753ff | box corners x body matrix | - | remade each tick | `ModelSpriteRecord`, RO:4025ff; always hidden in play (doc) |
+
+The effects read the **rigid body's** matrix and position, never the car's draw block, so a swapped draw matrix doesn't reach them:
+they'd be left in the world until they get a swap of their own.
+
+#### What the recorders read of the camera (the question left in the main inventory)
+
+All take the pass record at 0x826BAC00 + 592 x pass. Forward (+464) faces the quads; the eye (+400 to +408) appears only as `position - eye`.
+
+| Recorder | Forward +464 | Eye +400..408 | Use |
+|---|---|---|---|
+| `SmokeRecord` | UP:3014 | UP:3147-3155 | a particle behind the camera is skipped: (place - eye) . forward < 0 |
+| `TrailRecord` | UP:4067 | UP:4068-4079 | (point - eye) with forward: points not in front are skipped |
+| `SparksRecord` | UP:4633 | not read (none in UP:4553-5126) | facing only |
+| `LightSpriteRecord` | UP:3546 | UP:3551-3558 | behind the camera: not drawn |
+| `ModelSpriteRecord` | RO:4070 | RO:4057-4065 | the same |
+| `ParticlesBRecord` | RO:4257-4317 | not read | facing only |
+| `ParticlesCRecord` | RO:4530 | not read | facing only |
+| `MarkerRecord`, world quad (+288 = 1) | UP:5183 | UP:5188-5195 | behind the camera: not drawn; facing |
+| `MarkerRecord`, screen rectangle (+288 = 0) | UP:5544 | UP:5552-5557, 5695-5710 | the **angle** between two flattened directions (`Vector::AngleBetween`) sets the pixel x: directions only, no projection matrix |
+| `IsBehindCamera` (whether a red trail emits) | - | RO:4749-4752 | (point - eye) . (point - car), RO:4765-4770 |
+
+Everything above is a difference or a direction: right if place and eye shift together, wrong if only one is swapped.
+
+**The marker's own camera position (+272)** isn't a camera's: it's the **followed car's body position** (view slot 0), set by `UpdateMarker`
+(UP:1821-1824), the only native caller. `MarkerRecord`'s screen rectangle uses it twice, both as
+differences: the marker's place less it (UP:5627-5660), and, where a length is 0, it less the eye (UP:5690-5710). `UpdateMarker` also reads pass 0's eye and forward
+(0x826AAC00 + 400, + 464: UP:1563-1623) for the marker's distance: a difference.
+
+#### Render-only passes with delta time (PF:785-905)
+
+- The camera passes of the last **logic** pass are copied back in for the recording, except those stepped this pass (PF:804-816). Where a pass
+  isn't stepped, an old eye and old VP go with places that may be new.
+- `MoveOverlayForRecording` (PF:639ff) moves the marker, its +272 and Particles B by `body now - body at the tick` or by a share of the
+  velocity, written into the stored world floats and put back after. A second rounding in the world; the movement itself is a small exact-ish difference.
+- `NoteOverlayTick` (PF:532) keeps each car's and the followed car's world body position from the tick for that.
+- Smoke, skid trails and sparks aren't moved between ticks there.
+
+### 3. The light glows
+
+| What | Where | Notes |
+|---|---|---|
+| Lights' places | the light files, parsed in `LightFileToHostOrder` (`course_scenery/course_scenery.cpp:1853-1898`) | static map floats, no rounding of ours |
+| **Cached on the GPU** | `QueueLightFile` (DS:165) -> `MakeMesh`, one mesh a file (DS:112-160) | world places kept for the file's life. Must stay in the world, with an offset, like the course's vertices |
+| Fallback | DS:244-255: lights not in a light file's mesh are copied into the frame's vertices | also world |
+| Per pass | `ComputePassValues`, BR:110-154: VP +144; view's axes; eye +400; look = target - eye; draw distance | block 0 = VP, block 1 = right, up, forward, eye, look. Cached per pass and frame (BR:166-190) |
+| Drawn from | `draw_area.cpp:275`, `draw.cpp:370` (`course_scenery/`; the areas' lights, and the set's for draw entries 16-18), never in shadow passes | each pass with its own eye |
+| **Also read by the render thread** | `native/rt_scene.cpp:340-367`, `native/lamp_beams.cpp:50-92` | lamp lists from the same meshes, compared with a world eye; covered in the main inventory's render part |
+
+The lamp glows on **cars** (`car_draw/lamps.cpp`) are the cars' part, not here.
+
+### 4. The shaders
+
+| Shader | World use | Kind |
+|---|---|---|
+| `sprite.vert:33` | `transform * position` | transform only; no eye, nothing fixed to the world |
+| `billboard.vert:51-58` | `eye - position`: distance and facing | difference only |
+| `billboard.vert:69-76` | position + axes, then `transform` | needs `position - origin` before the transform if the mesh stays in the world |
+| `sprite.frag` | none | - |
+| `native/glsl/enhanced/lamp_glow.vert:41-70` | a hand copy of `billboard.vert`, plus `length(offset)` for the size | the same; a second copy to change |
+
+No pattern fixed to the world. A changed `billboard.vert` has four copies: the SPIR-V, the HLSL (`native/generated_scene_sprites_hlsl.h:308-333`),
+the SM3 HLSL (`native/d3d9_shaders/sm3_scene_sprites.h:301-326`) and `lamp_glow.vert`. With the lights left in the world, block 1 needs the
+map's origin from the camera, and the eye becomes 0 (or the pass's eye less the main camera's).
+
+### 5. Post, HUD, minimap, screen objects
+
+| System | World position? | Where |
+|---|---|---|
+| **Motion blur's previous VP** | **yes** | `post_effects/record.cpp:354-391`: current +8080, previous +8144, moved on in logic passes; with delta time **lerped element by element** (:369-377); sent by `SetOldViewProjection` (:379). Its reader is the velocity pass (cars' and course's parts). Composite: screen only |
+| Glow's star | no | `record.cpp:698-740` inverts the view and turns (0, 0, 1, **0**): direction only |
+| Glow, filters, target filter | no | full-screen quads; the passes are read for `enabled` only (`record.cpp:293-299`) |
+| Screen objects (nitrous fan and rings) | no | `screen_objects/record.cpp:139-147`, 160-175: the pass's viewport and pixels; strength from the speed (`race_update/race_update.cpp:647`) |
+| UI, font, fades | no | `draws/ui/ui.h`: 1280x720 pixels |
+| `draws/frame/` | no | targets, viewports, clears; `FlatRect` in pixels (`frame.h:92`) |
+| Race HUD, alt HUD, mirror quad | none found | a grep for matrices, projections and body positions in `race_hud*/`, `alt_hud/` found none; files not read whole |
+| Projecting a world point to the screen | **none** | `Matrix::ProjectPoint` has no caller outside `matrix_math/` and the harnesses; no sun or lens flare code found |
+| **Minimap: the map** | yes | course path, identity x VP of pass 19 (`minimap/draw.cpp:135-143`, `Map` :150-199); main inventory's course part |
+| **Minimap: point markers** | yes | `Points`, `minimap/draw.cpp:203ff`: the course file's points, y set to 0, made a matrix by `Translate` (:225) |
+| **Minimap: car markers** | yes | `CarMarkers`: the vehicle's own +3312 matrix (:376-397), or a route slice's center for cars without one (:408-422) |
+
+The minimap has its own camera 4,000 m above the followed place (main inventory, entry 19). Markers and map only have to agree with each
+other: swap all three (map, points, cars) and its camera together, or leave the whole minimap in the world. Remade every frame, nothing kept.
+
+### 6. Debug drawing
+
+| What | World position? |
+|---|---|
+| `draws/test_draw.cpp:33-51` | no: a quad in clip space |
+| `debug/` | draws nothing found; it logs, dumps and compares state. `WatchLights` (`debug/frame_state_diff.cpp:604`) watches words of the light files |
+| `--rt_debug` (`native/rt_scene.cpp:1935`) | render thread's part |
+
+### 7. What this means for the swap
+
+1. **Kept places can't be stored camera-relative**: trails, smoke, sparks and particles live over many frames. They stay in the world and are
+   swapped when recorded.
+2. **One spot covers all overlays' vertices**: `OurVertex` (WS:155) subtracts, and `SubmitOurs` (WS:113) takes the relative VP. But by then each
+   corner is place +- axis, rounded in the world (e.g. RO:4640-4680), so corners keep up to one rounding step of error. Subtracting from the place
+   before the axes are added avoids it: seven recorders instead of one.
+3. **What's attached to the player's car needs the exact gap**: the red trails' newest entry, Particles B, light sprites. Their car-space point
+   exists in `WorldPoint`. The rest can take a plain subtraction.
+4. **The sort key** is `-product[14]` (WS:150), from the VP's translation: it changes with a relative VP. All overlays of a pass have the same matrix, so
+   the same key, and keep the order they were added in (stable sort, `draws/draw_order.cpp:86-93`). Whether other draws share their
+   layers (270, 491, 53) with other keys: not checked.
+5. The recorders' eye tests run on world values before the swap, so they can stay as they are if the swap is at 2's spot.
+
+### Not covered / unsure
+
+- Read in outline only: the lifted bodies `TrailRecord`, `SparksRecord`, `LightSpriteRecord`, `MarkerRecord`, `UpdateSparks`; the camera reads were
+  checked, the corners' math wasn't followed line by line.
+- Not read: how the collision contact's position and the wheels' `mount_point` are worked out; whether +3312 differs from the body's matrix.
+- Not read: `race_hud_machine/`, `race_hud_object/`, `alt_hud/` beyond the grep; the lifted screen object steps `f8212F600`, `f8212F778`.
+- Not checked: that all light files are found by `QueueLightFile` in play; split-screen passes 1 and 2; VR (it moves clip space by a matrix an eye, `vr/vr.h:84-88`).
+- `docs/functions/` calls the overlays' trails "probably skid marks" (inputs: slipping wheels); not seen in play here.

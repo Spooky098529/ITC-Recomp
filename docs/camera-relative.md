@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: a possible plan; step 1, the list, begun ([camera-relative-inventory.md](camera-relative-inventory.md)), no code changed** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: a possible plan; step 1, the list, done ([camera-relative-inventory.md](camera-relative-inventory.md)), no code changed** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
 
@@ -127,13 +127,13 @@ part's move already has the camera's in it, so the old code would count the came
 ## The order
 
 The original renderers first (`vulkan`, `d3d11`, `d3d9`); the enhanced, ray tracing and VR ones later. All of them
-get their frames from the same game code, so what's subtracted is one value, the frame's origin: the main camera's
-place for a renderer that has been switched, 0 for one that hasn't, which leaves that one as it is today.
+get their frames from the same game code, so the later ones are broken on the branch until their turn: they don't
+have to keep working meanwhile, and nothing is added to keep them working.
 
 Within a renderer the whole scene switches together. A half-converted scene is what made the trial below fail:
 every part of it that was still measured from the map's origin needed a workaround.
 
-1. The list (step 1) is finished first: what's missing from it will be drawn in the wrong place.
+1. The list (step 1), done: what's missing from it will be drawn in the wrong place.
 2. For the original renderers, everything drawn and the cameras switch as one change. It can be built in small
    commits, but it isn't tested in play or called working until they get nothing measured from the map's origin but
    the course's own vertices, which their shaders subtract the origin from. Nothing gets the origin added back.
@@ -141,7 +141,7 @@ every part of it that was still measured from the map's origin needed a workarou
 3. The check: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
    [testing.md](testing.md)), then a far spot (x about -9,300 m), in each of the three.
 4. Later, the enhanced, ray tracing and VR renderers, one at a time: the rest of step 3, and the inventory's "The
-   render thread". Their origin stays 0 until then.
+   render thread". The branch isn't merged before they work again.
 
 ## What a trial showed
 
@@ -183,6 +183,8 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
   tracing's sky by a view-projection without a translation. Each needs the camera's world position, its move or a flag.
 - **Every block with a position in it is sent every frame.** Today one is sent only when it changed.
 - **The garage and menus**: probably measured from 0 (nothing changes for them), the switch to a race counted as a cut.
+- **Effects that live over many frames** (smoke, sparks, the light and skid trails) keep their places in the world and
+  are swapped when they're recorded, before the quads' corners are worked out.
 - **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
   floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.
