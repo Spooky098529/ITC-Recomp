@@ -15,6 +15,7 @@
 #include "memory/host_copy.h"
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstdint>
 #include <cstring>

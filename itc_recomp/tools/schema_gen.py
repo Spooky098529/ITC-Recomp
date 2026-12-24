@@ -199,7 +199,9 @@ def check(areas):
                     errors.append(f"{area}: {name}.{fname} points to an unknown type {f['to']}")
                 if ty == "embed" and (f.get("to") not in types or not alltypes[f["to"]].get("size")):
                     errors.append(f"{area}: {name}.{fname} embeds {f.get('to')!r}: a known type with a size")
-                if ty not in SCALARS and ty not in ("ptr", "bytes", "embed"):
+                if ty == "matrix" and t.get("storage") != "host":
+                    errors.append(f"{area}: {name}.{fname}: a matrix is for host types only")
+                if ty not in SCALARS and ty not in ("ptr", "bytes", "embed", "matrix"):
                     errors.append(f"{area}: {name}.{fname}: an unknown type {ty!r}")
     return types, errors
 
@@ -208,6 +210,8 @@ def field_width(f, alltypes):
     """A field's width in bytes; an embed's is its type's size times its count."""
     if f.get("type") == "bytes":
         return f.get("count", 0)
+    if f.get("type") == "matrix":  # 16 host floats, row by row
+        return 64
     if f.get("type") == "embed":
         return alltypes.get(f.get("to"), {}).get("size", 0) * f.get("count", 1)
     return WIDTHS.get(f.get("type"), 0)
@@ -304,6 +308,10 @@ def layout_fields(t, at=0, depth=0):
             if WIDTHS[f["type"]] > 1:
                 out.append((lo, WIDTHS[f["type"]]))
             taken.append((lo, lo + WIDTHS[f["type"]]))
+        elif f["type"] == "matrix":
+            lo = at + f["offset"]
+            out.extend((lo + 4 * i, 4) for i in range(16))
+            taken.append((lo, lo + 64))
     if depth < 8:
         for f in fields:
             if f["type"] != "embed":
@@ -351,6 +359,8 @@ def host_type(name, t):
             out.append(f"  uint8_t pad_{at}[{f['offset'] - at}] = {{}};")
         if f["type"] == "bytes":
             out.append(f"  uint8_t {f['name']}[{f['count']}] = {{}};  // +{f['offset']}, guest order")
+        elif f["type"] == "matrix":
+            out.append(f"  std::array<float, 16> {f['name']} = {{}};  // +{f['offset']}, row by row")
         elif f["type"] == "embed":
             # The embedded type's members, reached through its own view (an
             # interior handle): bytes here, so headers need no order.
@@ -449,6 +459,8 @@ def host_type(name, t):
                        f"static_cast<uint8_t*>(memory::HandleObject(address)) + {off} : "
                        f"guest::Pointer(address + {off}); }}")
             continue
+        if ty == "matrix":
+            continue  # (its floats: direct()'s member)
         member, bits = HOST[ty]
         w = WIDTHS[ty]
         at = f"address + {off}"

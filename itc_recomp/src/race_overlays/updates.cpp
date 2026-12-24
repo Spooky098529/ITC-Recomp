@@ -1857,9 +1857,9 @@ lifted::Result FindModel(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   lifted::Cr cr0, cr6;
   uint8_t so = 0;
   uint32_t ea{};
-  // The candidate model's world matrix (its +4304, a bytes field in the
-  // guest's order): on the model's own handle, its bytes read from the host
-  // struct (what each byte load gives there); else byte by byte as before.
+  // The candidate model's world matrix (its +4304, plain floats): on the
+  // model's own handle, its bytes read from the host struct in the order each
+  // byte load gives them (a word's highest first); else byte by byte as before.
   const schema::SceneModelData* model = nullptr;
   uint32_t model_matrix = 0;
   // The frame (416 bytes below the caller's stack pointer) translated once.
@@ -1980,7 +1980,8 @@ loc_82125564:
   r9 = uint64_t(int64_t(int64_t(r11) + 64));
 loc_82125580:
   r8 = m.LoadU8(uint32_t(r11) + 0);
-  r7 = model != nullptr ? model->matrix[uint32_t(r10) - model_matrix]
+  r7 = model != nullptr ? reinterpret_cast<const uint8_t*>(
+                              model->matrix.data())[(uint32_t(r10) - model_matrix) ^ 3]
                         : m.LoadU8(uint32_t(r10) + 0);
   r8 = r8 - r7;
   cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);

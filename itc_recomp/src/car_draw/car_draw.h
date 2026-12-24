@@ -835,9 +835,9 @@ void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes);
 
 // The draw block's matrices read typed (lamps.cpp). The block is a scene
 // model's +4288 (schema::SceneModel, a host object since E5), whose block
-// bytes outside the scene model's own fields, the world at +16 and the
-// wheels' turns and spins at +80 to +592 among them, stay in guest order
-// there. `bytes` is the block's host bytes, taken once (one handle lookup),
+// bytes outside the scene model's own fields, the wheels' turns and spins at
+// +80 to +592 among them, stay in guest order there; the world at +16 is a
+// field, plain floats. `bytes` is the block's host bytes, taken once (one handle lookup),
 // or nullptr when the block isn't a host scene model's (then every matrix is
 // read by address, as before).
 struct BlockMatrices {
@@ -847,8 +847,8 @@ struct BlockMatrices {
   uint32_t block = 0;
   const uint8_t* bytes = nullptr;
   // The 16 words of the matrix at `address`, as guest::LoadWords gives them:
-  // from the block's host bytes when the matrix lies in its guest-order
-  // bytes, else by address.
+  // from the block's host bytes when it's the world or lies in its
+  // guest-order bytes, else by address.
   void Load(uint32_t address, uint32_t out[16]) const;
 };
 // The block's word at `offset` (4-aligned, below 736), as

@@ -93,9 +93,9 @@ void CopyDoublewords(uint32_t to, uint32_t from, uint32_t bytes) {
 namespace {
 
 // The block in its scene model (schema::SceneModelData): the model's own
-// fields at the block's +8 and +12 (host order) and +628 (a host float); the
-// world (+16, a bytes field) and the bytes after it up to +628 (no fields)
-// are in guest order. Pinned here: a schema change putting a field there
+// fields at the block's +8 and +12 (host order), its world (+16: 16 host
+// floats) and +628 (a host float); the bytes between the world and +628 (the
+// wheels' matrices, no fields) are in guest order. Pinned here: a schema change putting a field there
 // stops the build instead of reading it in the wrong order.
 constexpr uint32_t kBlockInModel = 4288;
 static_assert(offsetof(schema::SceneModelData, draw_enabled) == kBlockInModel + 8);
@@ -104,7 +104,8 @@ static_assert(sizeof(schema::SceneModelData::matrix) == 64);
 static_assert(offsetof(schema::SceneModelData, pad_4368) == kBlockInModel + 80);
 static_assert(sizeof(schema::SceneModelData::pad_4368) == 548);
 static_assert(offsetof(schema::SceneModelData, windows_alpha) == kBlockInModel + 628);
-constexpr uint32_t kGuestOrderStart = 16;
+constexpr uint32_t kWorld = 16;
+constexpr uint32_t kGuestOrderStart = kWorld + 64;
 constexpr uint32_t kGuestOrderEnd = 628;
 
 }  // namespace
@@ -117,7 +118,7 @@ BlockMatrices::BlockMatrices(uint32_t block_) : block(block_) {
   }
 }
 
-// The rest of the block's words: +0 to +7 and +632 to +735 lie in the scene
+// The rest of the block's words: +16 to +79 its world (host order), +0 to +7 and +632 to +735 lie in the scene
 // model's padding (guest order), +628 is its windows_alpha (host order).
 static_assert(offsetof(schema::SceneModelData, pad_4276) == kBlockInModel - 12);
 static_assert(sizeof(schema::SceneModelData::pad_4276) == 20);
@@ -131,7 +132,8 @@ uint32_t BlockWord(uint32_t block, uint32_t offset) {
     if (const auto* model = schema::SceneModel(block - kBlockInModel).direct()) {
       uint32_t v;
       std::memcpy(&v, reinterpret_cast<const uint8_t*>(model) + kBlockInModel + offset, 4);
-      const bool host = offset == 8 || offset == 12 || offset == 628;
+      const bool host = offset == 8 || offset == 12 || offset == 628 ||
+                        (offset >= kWorld && offset < kGuestOrderStart);
       return host ? v : __builtin_bswap32(v);
     }
   }
@@ -140,6 +142,10 @@ uint32_t BlockWord(uint32_t block, uint32_t offset) {
 
 void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   const uint32_t offset = address - block;
+  if (bytes && offset == kWorld) {
+    std::memcpy(out, bytes + offset, 64);
+    return;
+  }
   if (bytes && offset >= kGuestOrderStart && offset <= kGuestOrderEnd - 64) {
     for (uint32_t i = 0; i < 16; i++) {
       uint32_t v;

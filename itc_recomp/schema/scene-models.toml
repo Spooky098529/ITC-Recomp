@@ -77,7 +77,7 @@ fields = [
   { name = "draw_block", offset = 4288, type = "bytes", count = 736, note = "the 736-byte block of matrices and draw words (car-draw.toml's CarDrawBlock, second-set.md's SceneModelBlock)" },
   { name = "draw_enabled", offset = 4296, type = "u32", note = "the block's +8: a word from its owner (sub_8217FCB0); 0 makes Car::DrawUpdate draw nothing; SceneModel::Update's accessory waits for it in the front end" },
   { name = "cockpit_only", offset = 4300, type = "u32", note = "the block's +12: with kind 2 only the cockpit is drawn (probably the cockpit view)" },
-  { name = "matrix", offset = 4304, type = "bytes", count = 64, note = "the block's +16: the world matrix (SceneModel::Update's accessory placement, CarOverlays::FindModel)" },
+  { name = "matrix", offset = 4304, type = "matrix", note = "the block's +16: the world matrix, plain floats (SceneModel::Update's accessory placement, CarOverlays::FindModel)" },
   { name = "windows_alpha", offset = 4916, type = "f32", note = "the block's +628: the *_02 windows' alpha ([0x8200296C] in the front end, else [0x82001FBC], probably 0.1)" },
   { name = "set_up", offset = 5024, type = "u32", note = "1 once SceneModel::SetUp ran" },
   { name = "release_pending", offset = 5028, type = "u32", note = "the load poll waits while it's set (probably a release pending)" },

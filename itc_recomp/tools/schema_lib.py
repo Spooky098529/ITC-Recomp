@@ -36,6 +36,8 @@ class Type:
         """A field's width in bytes (an embed: its type's size times its count)."""
         if f["type"] == "bytes":
             return f.get("count", 0)
+        if f["type"] == "matrix":  # 16 host floats
+            return 64
         if f["type"] == "embed":
             to = (types or {}).get(f.get("to"))
             return (to.size if to else 0) * f.get("count", 1)
@@ -49,6 +51,8 @@ class Type:
                 return f
         for f in self.fields:
             if f["type"] == "bytes" and f["offset"] <= offset < f["offset"] + f.get("count", 0):
+                return f
+            if f["type"] == "matrix" and f["offset"] <= offset < f["offset"] + 64:
                 return f
         return None
 

@@ -200,6 +200,14 @@ pointer once, at the boundary: an `ITC_NATIVE_ENTRY` called by lifted code,
 or a field still in the 360 layout. Types that lifted code still touches
 raw stay `dual` or guest-shaped until that code is rewritten.
 
+A host struct's `bytes` fields keep the guest's byte order; its scalar and
+`matrix` fields are plain C++ values. `matrix` (a schema type for host
+structs) is 16 floats, row by row, a `std::array<float, 16>`: use it for a
+matrix kept as `bytes`. Code reaching it by address (`guest::LoadWords`,
+`matrix_math`) goes on working, as the layout names its words; code that took
+the field's bytes has to change. The cars' world matrix
+(`SceneModelData::matrix`) is the first.
+
 Byte swaps cost more on the compat build (`itc-compat.exe`, SSE2 only) than
 on the others, which is why hot data is swapped once at load.
 

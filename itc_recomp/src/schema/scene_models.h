@@ -52,7 +52,7 @@ struct SceneModelData {
   uint8_t pad_4276[20] = {};
   uint32_t draw_enabled = 0;  // +4296
   uint32_t cockpit_only = 0;  // +4300
-  uint8_t matrix[64] = {};  // +4304, guest order
+  std::array<float, 16> matrix = {};  // +4304, row by row
   uint8_t pad_4368[548] = {};
   float windows_alpha = 0;  // +4916
   uint8_t pad_4920[104] = {};
@@ -83,8 +83,8 @@ struct SceneModelData {
 };
 #pragma pack(pop)
 static_assert(sizeof(SceneModelData) == 5120);
-inline constexpr memory::LayoutField kSceneModelFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {48, 4}, {3728, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3784, 4}, {3788, 4}, {3824, 4}, {3828, 4}, {3924, 4}, {3928, 4}, {3932, 4}, {3936, 4}, {3940, 4}, {3944, 4}, {4068, 4}, {4072, 4}, {4296, 4}, {4300, 4}, {4916, 4}, {5024, 4}, {5028, 4}, {5032, 4}, {5036, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5108, 4}, {5112, 4}, {5116, 4}};
-inline constexpr memory::Layout kSceneModelLayout = {kSceneModelFields, 52};
+inline constexpr memory::LayoutField kSceneModelFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {48, 4}, {3728, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3784, 4}, {3788, 4}, {3824, 4}, {3828, 4}, {3924, 4}, {3928, 4}, {3932, 4}, {3936, 4}, {3940, 4}, {3944, 4}, {4068, 4}, {4072, 4}, {4296, 4}, {4300, 4}, {4304, 4}, {4308, 4}, {4312, 4}, {4316, 4}, {4320, 4}, {4324, 4}, {4328, 4}, {4332, 4}, {4336, 4}, {4340, 4}, {4344, 4}, {4348, 4}, {4352, 4}, {4356, 4}, {4360, 4}, {4364, 4}, {4916, 4}, {5024, 4}, {5028, 4}, {5032, 4}, {5036, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5108, 4}, {5112, 4}, {5116, 4}};
+inline constexpr memory::Layout kSceneModelLayout = {kSceneModelFields, 68};
 
 struct SceneModel : View {
   using View::View;
@@ -312,9 +312,8 @@ struct SceneModel : View {
   void set_cockpit_only_bits(uint32_t v) const { if (auto* d = direct()) { d->cockpit_only = v; return; } if (memory::IsHandle(address + 4300)) memory::OwnerStore(address + 4300, 4, v); else guest::StoreU32(address + 4300, v); }
   uint32_t cockpit_only() const { if (auto* d = direct()) return d->cockpit_only; return uint32_t((memory::IsHandle(address + 4300) ? uint32_t(memory::OwnerLoad(address + 4300, 4)) : guest::LoadU32(address + 4300))); }
   void set_cockpit_only(uint32_t v) const { if (auto* d = direct()) { d->cockpit_only = v; return; } if (memory::IsHandle(address + 4300)) memory::OwnerStore(address + 4300, 4, v); else guest::StoreU32(address + 4300, v); }
-  // the block's +16: the world matrix (SceneModel::Update's accessory placement, CarOverlays::FindModel)
+  // the block's +16: the world matrix, plain floats (SceneModel::Update's accessory placement, CarOverlays::FindModel)
   uint32_t matrix_address() const { return address + 4304; }
-  uint8_t* matrix() const { return memory::IsHandle(address) ? static_cast<uint8_t*>(memory::HandleObject(address)) + 4304 : guest::Pointer(address + 4304); }
   // the block's +628: the *_02 windows' alpha ([0x8200296C] in the front end, else [0x82001FBC], probably 0.1)
   uint32_t windows_alpha_address() const { return address + 4916; }
   uint32_t windows_alpha_bits() const { if (auto* d = direct()) return std::bit_cast<uint32_t>(d->windows_alpha); return uint32_t((memory::IsHandle(address + 4916) ? uint32_t(memory::OwnerLoad(address + 4916, 4)) : guest::LoadU32(address + 4916))); }

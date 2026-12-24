@@ -163,8 +163,8 @@ struct Words {
   uint32_t w[16];
 };
 
-// The host bytes of `count` words at `address` when they lie inside a scene
-// model's matrix (SceneModel +4304, a guest-order bytes field): the host
+// The host floats' bytes of `count` words at `address` when they lie inside a
+// scene model's matrix (SceneModel +4304, in the host's order): the host
 // object the matrix helpers are handed most (~1.4 M reads in 10 s of a race),
 // reached through one handle lookup rather than guest::LoadWords' handle,
 // layout and field-table lookups. nullptr for anything else.
@@ -186,19 +186,16 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
 }
 
 // The guest-order host bytes of `size` bytes at `address`, read and written
-// in place: plain memory (the heap, the image, the physical memory), a blob
+// in place: plain memory (the heap, the image, the physical memory) or a blob
 // (the calling thread's stack among them: the matrices handed here are most
-// often stack frames) or a scene model's matrix. nullptr for anything else
-// (guest::LoadWords and StoreWords then, as before). Checked inline, the
+// often stack frames). nullptr for anything else, a scene model's matrix
+// (host floats) among them (LoadRange and StoreRange then). Checked inline, the
 // blobs through their table: before, every handle (a stack frame too) was
 // described out of line first, then went through guest::LoadWords'
 // out-of-line copies and PlainRangeOther.
 inline uint8_t* RangeBytes(uint32_t address, uint32_t size) {
   if (memory::IsHandle(address)) {
-    if (uint8_t* p = memory::BlobBytes(address, size)) [[likely]] {
-      return p;
-    }
-    return SceneModelMatrixBytes(address, size / 4);
+    return memory::BlobBytes(address, size);
   }
   return guest::PlainRange(address, size);
 }
@@ -213,6 +210,10 @@ inline void LoadRange(uint32_t address, uint32_t count, uint32_t* out) {
     }
     return;
   }
+  if (const uint8_t* p = SceneModelMatrixBytes(address, count)) {
+    std::memcpy(out, p, 4 * count);
+    return;
+  }
   guest::LoadWords(address, count, out);
 }
 // And as guest::StoreWords stores them.
@@ -221,6 +222,10 @@ inline void StoreRange(uint32_t address, uint32_t count, const uint32_t* words) 
     for (uint32_t i = 0; i < count; i++) {
       guest::StoreU32At(p + 4 * i, words[i]);
     }
+    return;
+  }
+  if (uint8_t* p = SceneModelMatrixBytes(address, count)) {
+    std::memcpy(p, words, 4 * count);
     return;
   }
   guest::StoreWords(address, count, words);
@@ -300,7 +305,7 @@ void StoreVector(uint32_t address, simde__m128 v) {
       return p;
     }
     *note = !memory::BlobBytes(address, 1);
-    return SceneModelMatrixBytes(address, size / 4);
+    return nullptr;
   }
   *note = false;
   return guest::PlainRange(address, size);
