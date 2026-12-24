@@ -106,11 +106,16 @@ the places step 1 finds. It takes the world's and gives the camera-relative one.
 - **The course** is placed by its one matrix, once a camera. Its vertices aren't rewritten; their own rounding is
   the same every frame, so it doesn't judder. Its collision is the game's and stays in the world.
 
-Where it goes, as far as known: each car's matrix, in `Car::DrawUpdate` (`car_draw/update.cpp`), which hands the
-draw block to every part's function. As a copy, not over the block's own (`block + 16`): the race overlays compare
-that one byte for byte with the physics' to find a car's model, and other cars' matrices are read while one is
-drawn. Then the course's pass block, and a place each for the lights, the trails and the shadows. Not
-`Model::Draw`, which gets each part's matrix already made.
+Where it goes, as far as known:
+
+- **The cars:** in `CarScene::Draw` (`car_scene_draw/scene_draw.cpp`), which draws all of them: every car's matrix
+  (its draw block's, `block + 16`) is swapped when it starts and the saved ones put back when it ends. Everything
+  that draws a car then sees the relative one, the headlights' code that reads the other cars' too, and the rest
+  of the game only the world's (the race overlays compare it byte for byte with the physics' to find a car's
+  model). To check first: what in there needs the world's. Known: the search for the street lamps near a car
+  (`CarLighting::Gather`) and the cull by the player's height. Not `Model::Draw`, which gets each part's matrix
+  already made.
+- **The course's pass block, the lights, the shadows' matrices and the effects:** a place each, see the inventory.
 
 ## Step 3: what compares two frames
 
@@ -130,9 +135,10 @@ part's move already has the camera's in it, so the old code would count the came
 Only the enhanced, VR and ray tracing renderers get this. The original ones (`vulkan`, `d3d11`, `d3d9`) keep their
 picture and their shaders exactly as they are, the cockpit's judder far from the origin included.
 
-All of them get their frames from the same game code, so what it subtracts is one value, the frame's origin: the
-main camera's place when the renderer asks for it (as `draws::WantCarLights` does for the cars' lamps), 0 when not.
-With 0 the game's code gives what it gives today, and the exact gap of the player's car isn't used either.
+All of them get their frames from the same game code, so the game asks the renderer one question, "supports precise
+vertices?" (a call on `gpu::Backend`, say `SupportsPreciseVertices()`). No, as `vulkan`, `d3d11` and `d3d9` always
+answer: nothing is done, and the game hands over what it does today. Yes: everything it hands over is measured from
+the main camera. The ray tracing and VR renderers answer no until their turn. It isn't a setting for players.
 
 Shaders the three share with `vulkan` that take a world vertex (the course's that aren't their own yet, the light
 glows', the velocity pass's) get a version of their own that subtracts the origin, picked by the renderer. No
@@ -142,17 +148,17 @@ Within a renderer the whole scene switches together. A half-converted scene is w
 every part of it that was still measured from the map's origin needed a workaround.
 
 1. The list (step 1), done: what's missing from it will be drawn in the wrong place.
-2. The game's side: the origin, and everything handed over measured from it, with the origin left at 0. The check:
+2. The game's side: the question, and everything handed over measured from the camera on a yes, with every renderer
+   still answering no. The check:
    the original renderers' frames are the same as before, byte for byte (frame dumps at one tick,
    [testing.md](testing.md)).
 3. The enhanced renderer without FSR: its shaders and what it keeps in the world (the lamps' grid, the shadow maps),
-   then its origin on. FSR, and whatever else compares two frames, may be broken meanwhile. It isn't tested in play
+   then its answer yes. FSR, and whatever else compares two frames, may be broken meanwhile. It isn't tested in play
    or called working until everything drawn is in; nothing gets the origin added back. The check: near the map's
    middle the same picture as before but for edges, then a far spot (x about -9,300 m), with FSR off.
 4. FSR in the enhanced renderer, with the rest of what compares two frames there (step 3): the per-object motion
    blur and the cars' reflections from the last frame. The check: the far spot with FSR on.
-5. Ray tracing and VR last. They may be broken on the branch until then; their origin stays 0 where that costs
-   nothing.
+5. Ray tracing and VR last, answering no until then.
 
 ## What a trial showed
 
