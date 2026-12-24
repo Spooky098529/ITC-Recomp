@@ -1,0 +1,158 @@
+# Possible plan: the renderer only gets camera-relative positions
+
+**Status: a possible plan, not started** (worked out with the user 2026-12-24). This is what engines usually do
+with big maps (camera-relative rendering). It's meant to fix the cockpit's judder far from the map's origin
+([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
+
+## Why
+
+A float world position steps by about 0.5 mm from 4 km from the map's origin and 1 mm from 8 km. The rounding
+comes in at three places, the first two before the renderer:
+
+1. **The physics** stores the car's position. Harmless alone: the whole car is off by the same amount.
+2. **The camera** stores its position. The game knows the eye's place in the car exactly, then adds the car's
+   world position and rounds. The car and the eye round apart, so the distance between them jumps.
+3. **The matrices** (world x view-projection, on the CPU, in the game's draw code): two huge numbers that
+   nearly cancel.
+
+Then whatever compares frames (FSR's motion, for one) works from the rounded world positions and brings the
+error back, however precisely the picture was drawn. So the renderer's own math can't fix it: the unrounded
+values have to come from where the camera is placed.
+
+Moving the world's origin in the game itself was considered and turned down: the course, its collision, the
+physics, the AI's routes, zones, cameras, trails and replays all keep absolute positions, and every one
+would have to move at the same instant. The physics doesn't need it, as far as tested: in a unit test (a made-up
+car on flat ground) the idle shake was the same at 0 and 14 km.
+
+## The design
+
+1. The game keeps its world positions as they are: physics, AI, zones, sound.
+2. Each frame everything drawn gets a position relative to the camera, worked out once from the **unrounded**
+   camera (the car's position, plus the eye's offset from it, which the cockpit camera's update,
+   `View1Update` in `camera_modes/chase.cpp`, has before it adds the two and rounds).
+3. The renderer gets only that set, never a world position. Something missed then shows at once as drawn in
+   the wrong place, not as a faint judder at 9 km.
+4. Movement is this frame's camera-relative place against the last one's, for everything. The dash, still
+   relative to the camera, hasn't moved; the road has moved back by as much as the camera went forward.
+
+The course's vertices stay as they are, in the world: the course gets one offset, the map's origin from the camera.
+
+## Step 1: find every world position in a frame
+
+First, with no code changed: list **every place where a world position in a frame is generated**, followed
+from there to where the renderer reads it. For each one:
+
+| Column | What |
+|---|---|
+| Generated | The function and file that first makes it (the physics, a camera, an effect), not the one that passes it on |
+| Rounded | Where it's first stored as a float, and whether an unrounded value exists there |
+| Handed over | The block, vertex, matrix or packet field that carries it |
+| Read by | Shaders, and CPU code on the render thread (the upscalers' motion, the ray tracing scene, lamps, VR) |
+| Kept | Whether it's cached over frames, or compared with the last frame |
+
+Matrices count when they hold a position: a view, a view-projection, a shadow matrix, and their inverses.
+The list is done when every block and vertex layout in `src/draws/` and every field of `draws::Packet` has been
+gone through and is either in it or noted as having no world position.
+
+### Where to start
+
+Found by a search on 2026-12-24, by where they're **handed over**. Where each is generated is still to be
+traced, and the list isn't complete.
+
+| Handed over | What | Where |
+|---|---|---|
+| Course pass block | View-projection, view, eye | `draws/course.h` (`kViewProjection`, `kView`, `kEye`), filled in `draws/course_frame.cpp` |
+| Course vertices | The course's own places, in the world | `draws/course_meshes.cpp` |
+| Course lights block | To be read: the lights' positions, shadow matrix | `draws/course_frame.cpp` |
+| Car scene block | View, eye, shadow matrix, lights | `draws/cars/car.h` (`kView`, `kEye`, `kShadowMatrix`) |
+| Car object block | World x view-projection, world | `draws/cars/car.h` (`kWvp`, `kWorld`), from `Model::Draw` (`car_draw/car_draw.cpp`) |
+| Shadows and velocity blocks | World x view-projection, the last frame's view-projection | `draws/shadows/contract.h` |
+| Sprites and light trails | Eye; vertices made each frame | `draws/sprites/` |
+| `Packet::car_lights` | Each lamp's position and its car's | `draws/draws.h` (`CarLight`) |
+| `Packet::vr` | The eyes' places in the world | `vr/vr.h` (`View::eye_places`) |
+
+Worked out or kept on the render thread, from the above:
+
+| What | Where |
+|---|---|
+| Street lamps, beams, their shadows, headlights | `native/lamp_*`, `native/headlights.*` |
+| The ray tracing scene: instances, lamps, neon, signs | `native/rt_scene.*` |
+| The last frame's: cameras, parts, reflections' picture | `last_*`, `motion_*` in `rt_scene.h`; `last_*`, `kept_*` in `upscale_scene.h` |
+| The denoiser's and FSR's history | `glsl/rt/denoise.comp`, `glsl/rt/motion.comp`, `glsl/enhanced/motion.glsl` |
+
+And where the camera itself is made: `camera_modes/` (each mode's update), then `CameraPass::Update`
+(`cameras/cameras.cpp`) for every pass, the rear-view mirror's and the reflections' among them.
+
+## Step 2: the shim
+
+In short: each object's world matrix is swapped for its camera-relative one (its world position minus the
+camera's), and the camera's matrix gets the position 0, 0, 0, keeping its turn and the projection. The game
+keeps the camera's world position for the subtraction.
+
+One shared piece of code that every world matrix and position goes through on its way to the renderer, put at
+the places step 1 finds. It takes the world's and gives the camera-relative one.
+
+- **Once an object, before its parts are placed.** A car's own matrix is swapped once a frame, and its wheels,
+  seats, dash and needles are placed from the swapped one. Swapping in each draw is too late: a part with a
+  matrix of its own (a needle, a seat) has by then been placed in the world, and rounded.
+- **Before the matrices are multiplied.** The game's draw code multiplies a part's world matrix by the
+  view-projection on the CPU, and the renderer gets the product, with the rounding already in it. So the shim
+  takes the world matrix first; the product is then made with a view-projection without a translation.
+- **Positions as well as matrices:** lamps, headlights, the eye, the light trails' vertices.
+- **The player's car gets the exact gap** between it and the camera, unrounded (from `View1Update`, above; the direction it looks in too).
+  Subtracting the rounded camera from the rounded car would keep the judder. Everything else just has the
+  camera's position subtracted.
+- **The course** is placed by its one matrix, once a camera. Its vertices aren't rewritten; their own rounding is
+  the same every frame, so it doesn't judder. Its collision is the game's and stays in the world.
+
+Where it goes, as far as known: each car's matrix (its draw block's, `block + 16`) before anything is placed
+from it, the course's pass block, and a place each for the lights, the trails and the shadows. Not
+`Model::Draw`, which gets each part's matrix already made.
+
+## Step 3: what compares two frames
+
+Within one frame nothing else has to change: lighting, reflections, shadows and rays compare places measured
+from the same camera. What compares two frames does, as each frame's places are measured from its own camera:
+FSR's motion, the per-object motion blur, the denoiser, and the reflections from the last frame's picture.
+
+FSR's motion today is the camera's move plus each part's move in the world. With camera-relative places a
+part's move already has the camera's in it, so the old code would count the camera twice. Instead:
+
+- **A car's part:** where its matrices drew it last frame against where they draw it now. Nothing to add.
+- **The course:** the same, with its one matrix of each frame, its change worked out from the unrounded camera.
+- **Kept pictures and light** (the reflections', the denoiser's): moved by how far the camera went.
+
+## The order
+
+One kind of thing at a time, so it can stop after any of them (the cars may be enough: they're where the
+judder was seen):
+
+1. The shim, and the cars through it. Then the course, then the lights, trails, shadows and the rest.
+2. Until everything has moved over, what still expects world places gets the camera's position added back (the
+   lighting's world matrix, for one). Nothing is then measured from the wrong place; it only
+   keeps today's rounding until its turn. Those steps go at the end, and the renderer gets no world positions.
+3. After each: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
+   [testing.md](testing.md)), then a far spot (x about -9,300 m) with FSR on and off, in each renderer.
+
+## What a trial showed
+
+A trial on 2026-12-24, since taken out, did this for the player's cockpit alone, with special cases for FSR:
+
+- Drawing the cockpit from a car matrix relative to the camera, with the view built from the unrounded
+  direction, stopped its judder at x = -9,320 m (seen in play). The game's own camera was off by up to 0.46 mrad
+  and 0.97 mm there.
+- `lift_pod_needles` wasn't needed with it: the needles didn't flicker.
+- With `--renderer=vulkan-rt` and FSR on, the dials still juddered, and not with FSR off: `glsl/rt/motion.comp`
+  worked out each pixel's move from world positions. Measuring it from the eye fixed the dials, but the car
+  itself was still unstable with FSR on. So FSR's motion has to change with the rest (step 3).
+
+## To settle on the way
+
+- **Passes with other cameras** (the mirror, shadow maps, reflections): each from its own camera, or all
+  from the main one. Whatever they share with the main view has to agree with it.
+- **What's cached.** A position that never changed in the world changes every frame relative to the camera.
+  Check the kept draws ([draws.md](draws.md)) and the ray tracing scene's structures: the course's should stay as
+  built and be placed by the one offset.
+- **The game's own shaders' use of world places** other than for lighting (patterns fixed to the world, for
+  one), which would slide with the camera.
+- **The other backends** (D3D11, D3D9): they draw from the same blocks, so they switch too.
