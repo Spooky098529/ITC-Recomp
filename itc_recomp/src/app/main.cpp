@@ -38,6 +38,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <itc_version.h>
+
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -169,7 +171,8 @@ void Fail(const std::string& message, const std::string& details = "") {
   } else {
     WriteErrorFile(line);
   }
-  if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Import Tuner Challenge", message.c_str(),
+  // The main window's title (src/native/app_window.cpp).
+  if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "itc " ITC_VERSION, message.c_str(),
                                 nullptr)) {
     std::fprintf(stderr, "%s\n", message.c_str());
   }
