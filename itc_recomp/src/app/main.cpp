@@ -39,8 +39,10 @@
 #include <SDL3/SDL_main.h>
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <cstdlib>
+#include <ctime>
 #include <deque>
 #include <filesystem>
 #include <memory>
@@ -139,18 +141,73 @@ bool SetUpSdl() {
   return true;
 }
 
+// With logging off (the shipped itc.toml), a start-up error still goes to
+// logs/error.log, so a player has something to send.
+void WriteErrorFile(const std::string& message) {
+  const std::filesystem::path folder = ExecutableFolder() / "logs";
+  std::error_code error;
+  std::filesystem::create_directories(folder, error);
+  std::ofstream out(folder / "error.log", std::ios::app);
+  const std::time_t now = std::time(nullptr);
+  char stamp[32] = {};
+  std::tm local{};
+#ifdef _WIN32
+  localtime_s(&local, &now);
+#else
+  localtime_r(&now, &local);
+#endif
+  std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
+  out << "[" << stamp << "] [error] [itc] " << message << "\n";
+}
+
+// An error the game can't start after: logged, and shown in a message box.
 void Fail(const std::string& message) {
-  ITC_LOG_ERROR("{}", message);
-  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, kName, message.c_str(), nullptr);
+  if (base::LogEnabled(base::LogLevel::kError)) {
+    ITC_LOG_ERROR("{}", message);
+  } else {
+    WriteErrorFile(message);
+  }
+  if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Import Tuner Challenge", message.c_str(),
+                                nullptr)) {
+    std::fprintf(stderr, "%s\n", message.c_str());
+  }
+}
+
+// A path as UTF-8, for SDL.
+std::string Utf8(const std::filesystem::path& path) {
+  const std::u8string text = path.u8string();
+  return std::string(text.begin(), text.end());
 }
 
 // The game's files: the root our file layer reads from (src/game_data/).
+// Files every start needs are looked for (the first one the game opens and
+// the main archives): without them the game aborts with no message, in the
+// Xbox's dirty disc screen.
 bool CheckGameData(const Paths& paths) {
-  if (!std::filesystem::is_directory(paths.game_data)) {
-    Fail("--game_data_root does not exist: " + paths.game_data.string());
+  std::error_code error;
+  if (!std::filesystem::is_directory(paths.game_data, error)) {
+    Fail("The game's folder doesn't exist:\n" + Utf8(paths.game_data) +
+         "\n\nCheck game_data_root in itc.toml.");
     return false;
   }
   game_data::SetRoot(paths.game_data);
+  std::string missing;
+  for (const char* file :
+       {"DATA\\DEBUG\\DEBFONT.XPR", "DATA\\BUILD\\TXR\\BUILD.TOC",
+        "DATA\\BUILD\\TXR\\BUILD.DAT", "DATA\\BUILD\\TXR\\BUILD_CRS.TOC",
+        "DATA\\BUILD\\TXR\\BUILD_CRS.DAT"}) {
+    if (!game_data::Find(file)) {
+      missing += std::string("\n") + file;
+    }
+  }
+  if (!missing.empty()) {
+    Fail("Import Tuner Challenge's files weren't found in:\n" + Utf8(paths.game_data) +
+         "\n\nExtract the game's files from your backup, and put itc's files in the same folder, "
+         "next to the game's DATA folder (or set game_data_root in itc.toml to the folder DATA "
+         "is in).\n\nMissing:" +
+         missing);
+    return false;
+  }
   return true;
 }
 
@@ -319,7 +376,7 @@ int main(int argc, char* argv[]) {
     ITC_LOG_INFO("check_call_targets: {} of {} addresses have no entry", missing, checked);
     return missing ? EXIT_FAILURE : EXIT_SUCCESS;
   }
-  if (!app::SetUpSdl() || !app::CheckGameData(paths)) {
+  if (!app::CheckGameData(paths) || !app::SetUpSdl()) {
     return EXIT_FAILURE;
   }
   // Before guest memory is mapped: making the cache takes a few hundred MB,

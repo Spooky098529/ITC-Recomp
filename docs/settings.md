@@ -24,8 +24,11 @@ which players never need.
 3. If `first_time_launch` is true, `itcconfig` is started in the game's
    place (below).
 4. The game's files are found: `game_data_root` (command line or
-   `itc.toml`), else the executable's folder. A missing folder stops the
-   program with a message box.
+   `itc.toml`), else the executable's folder. A missing folder, or one
+   without the files every start needs (`DATA\DEBUG\DEBFONT.XPR` and the
+   `BUILD` and `BUILD_CRS` archives; `CheckGameData` in `src/app/main.cpp`),
+   stops the program with a message box. The error is logged too, to
+   `logs/error.log` with `log_level = "off"`.
 5. The log opens (unless `log_level = "off"`), and only then are problems
    reported as warnings: unknown flags on the command line, and unknown
    settings or bad values in `itc.toml` (`flags: itc.toml: unknown setting
