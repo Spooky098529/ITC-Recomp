@@ -160,12 +160,14 @@ void WriteErrorFile(const std::string& message) {
   out << "[" << stamp << "] [error] [itc] " << message << "\n";
 }
 
-// An error the game can't start after: logged, and shown in a message box.
-void Fail(const std::string& message) {
+// An error the game can't start after: shown in a message box, and logged
+// with `details`.
+void Fail(const std::string& message, const std::string& details = "") {
+  const std::string line = message + details;
   if (base::LogEnabled(base::LogLevel::kError)) {
-    ITC_LOG_ERROR("{}", message);
+    ITC_LOG_ERROR("{}", line);
   } else {
-    WriteErrorFile(message);
+    WriteErrorFile(line);
   }
   if (!SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Import Tuner Challenge", message.c_str(),
                                 nullptr)) {
@@ -173,7 +175,7 @@ void Fail(const std::string& message) {
   }
 }
 
-// A path as UTF-8, for SDL.
+// A path as UTF-8, for the log.
 std::string Utf8(const std::filesystem::path& path) {
   const std::u8string text = path.u8string();
   return std::string(text.begin(), text.end());
@@ -184,10 +186,10 @@ std::string Utf8(const std::filesystem::path& path) {
 // the main archives): without them the game aborts with no message, in the
 // Xbox's dirty disc screen.
 bool CheckGameData(const Paths& paths) {
+  constexpr const char* kMessage = "Couldn't find the game files.";
   std::error_code error;
   if (!std::filesystem::is_directory(paths.game_data, error)) {
-    Fail("The game's folder doesn't exist:\n" + Utf8(paths.game_data) +
-         "\n\nCheck game_data_root in itc.toml.");
+    Fail(kMessage, " No such folder: " + Utf8(paths.game_data));
     return false;
   }
   game_data::SetRoot(paths.game_data);
@@ -197,15 +199,11 @@ bool CheckGameData(const Paths& paths) {
         "DATA\\BUILD\\TXR\\BUILD.DAT", "DATA\\BUILD\\TXR\\BUILD_CRS.TOC",
         "DATA\\BUILD\\TXR\\BUILD_CRS.DAT"}) {
     if (!game_data::Find(file)) {
-      missing += std::string("\n") + file;
+      missing += std::string(missing.empty() ? "" : ", ") + file;
     }
   }
   if (!missing.empty()) {
-    Fail("Import Tuner Challenge's files weren't found in:\n" + Utf8(paths.game_data) +
-         "\n\nExtract the game's files from your backup, and put itc's files in the same folder, "
-         "next to the game's DATA folder (or set game_data_root in itc.toml to the folder DATA "
-         "is in).\n\nMissing:" +
-         missing);
+    Fail(kMessage, " Missing in " + Utf8(paths.game_data) + ": " + missing);
     return false;
   }
   return true;
