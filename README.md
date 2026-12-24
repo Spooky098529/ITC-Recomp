@@ -2,8 +2,7 @@
 
 A native Linux and Windows port of *Import Tuner Challenge* (Xbox 360, 2006),
 in C++ with its own renderers. It began as a static recompilation made with
-[ReXGlue](https://github.com/rexglue/rexglue-sdk); none of the recompiled code
-or the SDK is left in the build.
+[ReXGlue](https://github.com/rexglue/rexglue-sdk).
 
 Uses AI assistance (Claude Code).
 
