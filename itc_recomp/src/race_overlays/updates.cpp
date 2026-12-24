@@ -1,5 +1,6 @@
 // The car overlays' per-tick updates and two effects' recordings as hand
-// ports of their lifted originals (race_overlays/updates.h). Each body is
+// ports of their lifted originals (race_overlays/updates.h). FindModel is
+// plain C++; every other body is
 // the lifted code's, statement for statement: the same registers, the same
 // calls with the same arguments (every argument register, its return
 // address and r31), the same float modes and operations, and the same
@@ -32,6 +33,7 @@
 #include "memory/host_copy.h"
 #include "race_overlays/race_overlays.h"
 #include "schema/camera_modes.h"
+#include "schema/car_draw.h"
 #include "schema/car_physics.h"
 #include "schema/race_overlays.h"
 #include "schema/scene_models.h"
@@ -42,9 +44,11 @@
 
 #include <simde/x86/sse4.1.h>
 
+#include <array>
 #include <bit>
 #include <climits>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 
@@ -599,11 +603,6 @@ template <class MakeArgs>
 // DebugSwitchOff (sub_825C8388).
 [[gnu::always_inline]] inline void DebugSwitchOff(uint64_t& r3) {
   r3 = uint32_t(vehicle_accessors::DebugSwitchOff());
-}
-// ScenePools::FindModel (sub_820C5D70): r3 = the scene's pools, r4 = a
-// kind, r5 = an index.
-[[gnu::always_inline]] inline void ScenePoolsFindModel(uint64_t& r3, uint64_t r4, uint64_t r5) {
-  r3 = uint32_t(vehicle_accessors::ScenePoolsFindModel(uint32_t(r3), uint32_t(r4), uint32_t(r5)));
 }
 // Vec4::Copy (sub_822940E0): r3 = out, r4 = a vector.
 [[gnu::always_inline]] inline void Vec4Copy(uint64_t r3, uint64_t r4) {
@@ -1845,183 +1844,64 @@ uint32_t OverlaysVtable(uint32_t overlays) {
   return lifted::VtableWord(overlays);
 }
 
-// sub_821253F0 CarOverlays::FindModel: the lifted original's body (the car
-// overlays in r27, its view in slot +128 in r26), with its calls to hand
-// ports made directly and its last call (the overlays' slot 3, their
-// reset) through direct::CallSlot. Run by Update when the model matrix
-// differs from the body's or the racer or vehicle changed.
-lifted::Result FindModel(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, uint64_t r7, uint64_t r8) {
+// A model's world matrix and a rigid body's matrix as their floats' bits (the
+// original compares bytes: -0.0 isn't 0.0, and a NaN equals itself). From the
+// host struct, or through guest.h when the object isn't one.
+using MatrixBits = std::array<uint32_t, 16>;
+MatrixBits ModelMatrixBits(const schema::SceneModel& model) {
+  if (const schema::SceneModelData* d = model.direct()) [[likely]] {
+    return std::bit_cast<MatrixBits>(d->matrix);
+  }
+  MatrixBits bits;
+  guest::LoadWords(model.matrix_address(), 16, bits.data());
+  return bits;
+}
+MatrixBits BodyMatrixBits(const schema::RigidBody& body) {
+  MatrixBits bits;
+  if (const schema::RigidBodyData* d = body.direct()) [[likely]] {
+    std::memcpy(bits.data(),
+                reinterpret_cast<const uint8_t*>(d) + offsetof(schema::RigidBodyData, matrix_m00),
+                sizeof(bits));
+  } else {
+    guest::LoadWords(body.matrix_address(), 16, bits.data());
+  }
+  return bits;
+}
+
+// The scene's car whose world matrix is exactly the body's, looked for among
+// the models of kind 2, then 1, then 3; the first of kind 2 (0 without one)
+// when none matches.
+uint32_t ModelAtBody(const schema::RigidBody& body) {
+  const uint32_t scene = schema::CarDrawGlobals::scene().address;
+  const MatrixBits body_matrix = BodyMatrixBits(body);
+  for (const uint32_t kind : {2u, 1u, 3u}) {
+    for (uint32_t n = 0;; n++) {
+      const uint32_t model = vehicle_accessors::ScenePoolsFindModel(scene, kind, n);
+      if (model == 0) {
+        break;
+      }
+      if (ModelMatrixBits(schema::SceneModel(model)) == body_matrix) {
+        return model;
+      }
+    }
+  }
+  return vehicle_accessors::ScenePoolsFindModel(scene, 2, 0);
+}
+
+// CarOverlays::FindModel (sub_821253F0): binds the overlays' view to the
+// scene model standing where its vehicle's body is, then resets the overlays
+// (their slot 3; CarOverlays is the only class with these slots). `sp` and
+// `r13` are the reset's, for a child's slot it has to call by address. Run by
+// Update when the model's matrix differs from the body's or the racer or
+// vehicle changed.
+void FindModel(uint32_t sp, uint64_t r13, const schema::CarOverlays& overlays,
+               const schema::OverlayView& view) {
   ITC_NATIVE_RUNNING("sub_821253F0 CarOverlays::FindModel");
-  uint64_t r4 = 0, r5 = 0, r9 = 0, r10 = 0, r11 = 0, r12 = 0, r26 = 0, r27 = 0, r28 = 0, r29 = 0, r30 = 0, r31 = 0, ctr = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  lifted::Cr cr0, cr6;
-  uint8_t so = 0;
-  uint32_t ea{};
-  // The candidate model's world matrix (its +4304, plain floats): on the
-  // model's own handle, its bytes read from the host struct in the order each
-  // byte load gives them (a word's highest first); else byte by byte as before.
-  const schema::SceneModelData* model = nullptr;
-  uint32_t model_matrix = 0;
-  // The frame (416 bytes below the caller's stack pointer) translated once.
-  Memory m(r1, 416);
-  m.SetOverlays(uint32_t(r3));
-  r12 = 0;
-  ea = -416 + uint32_t(r1);
-  m.StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  r27 = r3;
-  r4 = m.LoadU32(uint32_t(r27) + 128);
-  direct::View(r3, r4);
-  r26 = r3;
-  m.SetView(uint32_t(r26));
-  r29 = uint64_t(int64_t(0));
-  r10 = uint64_t(int64_t(int64_t(r1) + 80));
-  r9 = uint64_t(int64_t(0));
-  r11 = uint64_t(int64_t(50));
-  ctr = r11;
-loc_82125420:
-  m.StoreU32(uint32_t(r10) + 0, uint32_t(r9));
-  r10 = uint64_t(int64_t(int64_t(r10) + 4));
-  --ctr;
-  if (uint32_t(ctr) != 0) goto loc_82125420;
-  r31 = uint64_t(int64_t(-2106851328));
-  r5 = uint64_t(int64_t(0));
-  r4 = uint64_t(int64_t(2));
-  r30 = uint64_t(int64_t(0));
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (cr0.eq) goto loc_8212548C;
-  r28 = uint64_t(int64_t(int64_t(r1) + 80));
-loc_82125450:
-  r5 = r30;
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(2));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  r11 = m.LoadU32(uint32_t(r31) + 11844);
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  m.StoreU32(uint32_t(r28) + 0, uint32_t(r3));
-  r4 = uint64_t(int64_t(2));
-  r3 = r11;
-  r5 = r30;
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  r28 = uint64_t(int64_t(int64_t(r28) + 4));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (!cr0.eq) goto loc_82125450;
-loc_8212548C:
-  r5 = uint64_t(int64_t(0));
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(1));
-  r30 = uint64_t(int64_t(0));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (cr0.eq) goto loc_821254F0;
-  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
-  r10 = uint64_t(int64_t(int64_t(r1) + 80));
-  r28 = r11 + r10;
-loc_821254B4:
-  r5 = r30;
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(1));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  r11 = m.LoadU32(uint32_t(r31) + 11844);
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  m.StoreU32(uint32_t(r28) + 0, uint32_t(r3));
-  r4 = uint64_t(int64_t(1));
-  r3 = r11;
-  r5 = r30;
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  r28 = uint64_t(int64_t(int64_t(r28) + 4));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (!cr0.eq) goto loc_821254B4;
-loc_821254F0:
-  r5 = uint64_t(int64_t(0));
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(3));
-  r30 = uint64_t(int64_t(0));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (cr0.eq) goto loc_82125550;
-  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
-  r10 = uint64_t(int64_t(int64_t(r1) + 80));
-  r29 = r11 + r10;
-loc_82125518:
-  r5 = r30;
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(3));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  r11 = m.LoadU32(uint32_t(r31) + 11844);
-  r30 = uint64_t(int64_t(int64_t(r30) + 1));
-  m.StoreU32(uint32_t(r29) + 0, uint32_t(r3));
-  r4 = uint64_t(int64_t(3));
-  r3 = r11;
-  r5 = r30;
-  r29 = uint64_t(int64_t(int64_t(r29) + 4));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r3), 0, so);
-  if (!cr0.eq) goto loc_82125518;
-loc_82125550:
-  r11 = m.LoadU32(uint32_t(r1) + 80);
-  r29 = uint64_t(int64_t(0));
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  if (cr6.eq) goto loc_821255CC;
-  r30 = uint64_t(int64_t(int64_t(r1) + 80));
-loc_82125564:
-  r4 = r26;
-  r3 = uint64_t(int64_t(int64_t(r1) + 288));
-  direct::BodyMatrixCopy(r3, r4);
-  r10 = m.LoadU32(uint32_t(r30) + 0);
-  model = schema::SceneModel(uint32_t(r10)).direct();
-  model_matrix = uint32_t(r10) + 4304;
-  r11 = r3;
-  r10 = uint64_t(int64_t(int64_t(r10) + 4304));
-  r9 = uint64_t(int64_t(int64_t(r11) + 64));
-loc_82125580:
-  r8 = m.LoadU8(uint32_t(r11) + 0);
-  r7 = model != nullptr ? reinterpret_cast<const uint8_t*>(
-                              model->matrix.data())[(uint32_t(r10) - model_matrix) ^ 3]
-                        : m.LoadU8(uint32_t(r10) + 0);
-  r8 = r8 - r7;
-  cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);
-  if (!cr0.eq) goto loc_821255A0;
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r9), so);
-  if (!cr6.eq) goto loc_82125580;
-loc_821255A0:
-  r11 = uint64_t(int64_t(int64_t(r8) + 0));
-  r10 = uint64_t(int64_t(int64_t(r1) + 80));
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
-  if (!cr0.eq) goto loc_821255E4;
-  r29 = uint64_t(int64_t(int64_t(r29) + 1));
-  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
-  r30 = r11 + r10;
-  r11 = m.LoadU32(uint32_t(r30) + 0);
-  cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  if (!cr6.eq) goto loc_82125564;
-loc_821255CC:
-  r5 = uint64_t(int64_t(0));
-  r3 = m.LoadU32(uint32_t(r31) + 11844);
-  r4 = uint64_t(int64_t(2));
-  direct::ScenePoolsFindModel(r3, r4, r5);
-  r11 = r3;
-  goto loc_821255EC;
-loc_821255E4:
-  r11 = __builtin_rotateleft64(uint32_t(r29) | (r29 << 32), 2) & 0xFFFFFFFC;
-  r11 = m.LoadU32(uint32_t(r11) + uint32_t(r10));
-loc_821255EC:
-  m.StoreU32(uint32_t(r26) + 8, uint32_t(r11));
-  r3 = r27;
-  r11 = OverlaysVtable(uint32_t(r27));
-  r11 = m.LoadU32(uint32_t(r11) + 12);
-  ctr = r11;
-  direct::CallSlot(uint32_t(ctr), r1, r13, r3, r4, r5, r6, r7, f1, [&] { return LIFTED_ARGS(0x82125604, r31); });
-  r1 = uint64_t(int64_t(int64_t(r1) + 416));
-  return {r3, f1};
+  const schema::RigidBody body(schema::Vehicle(view.vehicle()).body().address);
+  view.set_model(ModelAtBody(body));
+  double f1 = 0.0;
+  race_overlays::CarOverlaysReset(sp, r13, overlays.address, &f1);
+  lifted::ScalarFloatMode();
 }
 
 // sub_82126158 CarOverlays::UpdateEffects: the lifted original's body, its
@@ -2159,8 +2039,7 @@ loc_82126338:
   r11 = uint32_t(r11) & 0xFF;
   cr0 = lifted::Compare<int32_t>(int32_t(r11), 0, so);
   if (cr0.eq) goto loc_82126350;
-  r3 = r31;
-  { const lifted::Result o = FindModel(r1, r13, r3, r6, r7, r8); r3 = o.r3; f1 = o.f1; }
+  FindModel(uint32_t(r1), r13, schema::CarOverlays(uint32_t(r31)), schema::OverlayView(uint32_t(r30)));
   r11 = m.LoadU32(uint32_t(r30) + 4);
   m.StoreU32(uint32_t(r31) + 832, uint32_t(r11));
 loc_82126350:

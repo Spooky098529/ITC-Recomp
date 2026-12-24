@@ -65,8 +65,8 @@ Not writers: `race_update.cpp:538` (wheel spins), `:567` (wheel turns): car-loca
 
 | Reader | Why |
 |---|---|
-| **`race_overlays/race_overlays.cpp:5679` `OverlayView::ModelMatrix`** (spelled `+ 4288 + 16`), called by `CarOverlays::Update` at `race_overlays/updates.cpp:2124` | Update compares the model's matrix BYTE FOR BYTE with the rigid body's (`BodyMatrixCopy`, :2120) each time it gets there; any difference runs `FindModel` (:2162). An in-place swap still in force then makes it search every time |
-| **`race_overlays/updates.cpp:1853` `CarOverlays::FindModel` (:1977-1983)** | The search: the first model whose matrix equals the body's, byte for byte, else the first of type 2. **With a swapped matrix it can bind the effects to the wrong car.** `lifted/batch_006.cpp:5990` is the same comparison lifted |
+| **`race_overlays/race_overlays.cpp:5679` `OverlayView::ModelMatrix`** (spelled `+ 4288 + 16`), called by `CarOverlays::Update` at `race_overlays/updates.cpp:2005` | Update compares the model's matrix BYTE FOR BYTE with the rigid body's (`BodyMatrixCopy`, :2120) each time it gets there; any difference runs `FindModel` (:2162). An in-place swap still in force then makes it search every time |
+| **`race_overlays/updates.cpp:1897` `CarOverlays::FindModel` (`ModelAtBody`, :1874; the lifted `CarOverlays::Init` still calls the lifted copy when a view has no model)** | The search: the first model whose matrix equals the body's, byte for byte, else the first of type 2. **With a swapped matrix it can bind the effects to the wrong car.** `lifted/batch_006.cpp:5990` is the same comparison lifted |
 | `scene_models/scene_models.cpp:548` `ModelUpdate` | Accessory anchor = node x matrix -> `Accessory::SetAnchor`; `accessories/swing.cpp:266` `SwingStep` compares with last frame's anchor. Between TickUpdate and CarScene::Draw |
 | `car_draw/lighting.cpp` ~205-360 `CarLighting::Gather` | Car position against the course's WORLD lights; writes light positions and planar shadow matrices used by the draw |
 | `car_draw/car_draw.cpp` ~283-340 `SceneModelIsNearPlayerHeight` | Car's y against the player's `matrix_3312` y |
