@@ -108,13 +108,15 @@ the places step 1 finds. It takes the world's and gives the camera-relative one.
 
 Where it goes, as far as known:
 
-- **The cars:** in `CarScene::Draw` (`car_scene_draw/scene_draw.cpp`), which draws all of them: every car's matrix
-  (its draw block's, `block + 16`) is swapped when it starts and the saved ones put back when it ends. Everything
-  that draws a car then sees the relative one, the headlights' code that reads the other cars' too, and the rest
-  of the game only the world's (the race overlays compare it byte for byte with the physics' to find a car's
-  model). To check first: what in there needs the world's. Known: the search for the street lamps near a car
-  (`CarLighting::Gather`) and the cull by the player's height. Not `Model::Draw`, which gets each part's matrix
-  already made.
+- **The cars:** two matrices each. The world one (the draw block's, `block + 16`) is never changed; one function
+  makes the camera-relative one from it, once a frame, kept beside it. The code that draws a car asks for the matrix
+  to draw with: the relative one when the renderer supports precise vertices, else the world one. What needs the
+  world (the search for the street lamps near a car, `CarLighting::Gather`; the cull by the player's height; the
+  race overlays, which compare it with the physics' to find a car's model) goes on reading the world one. Every
+  place that places a part has to ask (the inventory's list of parts); one that's missed draws its part kilometers
+  away, so it shows. Not in `Model::Draw`, which gets each part's matrix already made.
+  Turned down: swapping the block's own matrix while the cars are drawn and putting it back after. Fewer places
+  change, but what needs the world one would silently get the wrong one.
 - **The course's pass block, the lights, the shadows' matrices and the effects:** a place each, see the inventory.
 
 ## Step 3: what compares two frames
