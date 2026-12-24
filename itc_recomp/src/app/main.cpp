@@ -73,6 +73,10 @@ namespace {
 
 constexpr const char* kName = "itc";
 
+// The message box when the game's files are missing or can't be read; the log
+// says which and why.
+constexpr const char* kFilesNotFound = "Game files not found";
+
 struct Paths {
   std::filesystem::path game_data;
   std::filesystem::path config;
@@ -203,10 +207,10 @@ std::string Utf8(const std::filesystem::path& path) {
 // the main archives): without them the game aborts with no message, in the
 // Xbox's dirty disc screen.
 bool CheckGameData(const Paths& paths) {
-  constexpr const char* kMessage = "Couldn't find the game files.";
+  constexpr const char* kMessage = kFilesNotFound;
   std::error_code error;
   if (!std::filesystem::is_directory(paths.game_data, error)) {
-    Fail(kMessage, " No such folder: " + Utf8(paths.game_data));
+    Fail(kMessage, ". No such folder: " + Utf8(paths.game_data));
     return false;
   }
   game_data::SetRoot(paths.game_data);
@@ -220,7 +224,7 @@ bool CheckGameData(const Paths& paths) {
     }
   }
   if (!missing.empty()) {
-    Fail(kMessage, " Missing in " + Utf8(paths.game_data) + ": " + missing);
+    Fail(kMessage, ". Missing in " + Utf8(paths.game_data) + ": " + missing);
     return false;
   }
   return true;
@@ -326,14 +330,14 @@ void RequestQuit() {
 }
 
 void StopForReadError(const std::string& details) {
-  static constexpr const char* kMessage = "Couldn't read the game files.";
+  static constexpr const char* kMessage = kFilesNotFound;
   static std::atomic<bool> stopping{false};
   const auto show_and_exit = [] {
     ShowFailure(kMessage);
     std::_Exit(EXIT_FAILURE);
   };
   // Only the first is shown; a later one (another thread's) is logged.
-  LogFailure(std::string(kMessage) + " " + details);
+  LogFailure(std::string(kMessage) + ". " + details);
   if (!stopping.exchange(true)) {
     if (SDL_IsMainThread()) {
       show_and_exit();
