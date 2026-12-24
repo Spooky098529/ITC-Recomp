@@ -126,15 +126,22 @@ part's move already has the camera's in it, so the old code would count the came
 
 ## The order
 
-The whole scene switches together. A half-converted scene is what made the trial below fail: every part of it that
-was still measured from the map's origin needed a workaround.
+The original renderers first (`vulkan`, `d3d11`, `d3d9`); the enhanced, ray tracing and VR ones later. All of them
+get their frames from the same game code, so what's subtracted is one value, the frame's origin: the main camera's
+place for a renderer that has been switched, 0 for one that hasn't, which leaves that one as it is today.
+
+Within a renderer the whole scene switches together. A half-converted scene is what made the trial below fail:
+every part of it that was still measured from the map's origin needed a workaround.
 
 1. The list (step 1) is finished first: what's missing from it will be drawn in the wrong place.
-2. Everything drawn, the cameras and what compares two frames (step 3) switch as one change. It can be built in
-   small commits, but it isn't tested in play or called working until the renderer gets no world positions at all.
-   Nothing gets the camera's position added back.
+2. For the original renderers, everything drawn and the cameras switch as one change. It can be built in small
+   commits, but it isn't tested in play or called working until they get nothing measured from the map's origin but
+   the course's own vertices, which their shaders subtract the origin from. Nothing gets the origin added back.
+   Of what compares two frames (step 3), only the game's own motion blur is in them.
 3. The check: the picture near the map's middle the same as before but for edges (frame dumps at one tick,
-   [testing.md](testing.md)), then a far spot (x about -9,300 m) with FSR on and off, in each renderer.
+   [testing.md](testing.md)), then a far spot (x about -9,300 m), in each of the three.
+4. Later, the enhanced, ray tracing and VR renderers, one at a time: the rest of step 3, and the inventory's "The
+   render thread". Their origin stays 0 until then.
 
 ## What a trial showed
 
