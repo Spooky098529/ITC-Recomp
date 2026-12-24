@@ -7,7 +7,7 @@ Line numbers are of that date, and paths relative to `itc_recomp/src/`.
 | Area | State |
 |---|---|
 | Cars and what's placed from them | Done, below; the main claims checked a second time |
-| Cameras | Not started |
+| Cameras | Done, below; the main claims checked a second time |
 | Course, lights, shadow and projector matrices | Not started |
 | The render thread (upscalers, ray tracing, lamps, VR, shaders) | Not started |
 | Effects, sprites, overlays, UI, post | Not started |
@@ -135,3 +135,191 @@ Swapping block + 16 does not move any of these.
 - `lifted/batch_007.cpp:8109` loads a word at + 4304 of another object (`RaceStates::CarsLoaded`, per `docs/functions/race-states.md:206`), probably not a car matrix.
 - Readers were found by grep (`matrix_address`, `world_address`, `draw_block_address`, `4288`, `4304`, row 3's 4352-4360). `lamps.cpp:100` and `update.cpp:93` name 4288 as a constant; an address handed on under another name could still be missed.
 - Nothing was run: "never seen in play" is from the docs.
+
+## The cameras
+
+Read from the source only (nothing built or run). Paths are relative to `itc_recomp/src/`. "~" before a
+line means the line is approximate. "Rounded" means rounded to a 32-bit float: the ported code rounds after
+every step (`Lfs`/`Stfs`/`Fadds`/`Fsubs`), so a sum in world coordinates is rounded at once.
+Matrices are row-major with row vectors; a translation is row 3.
+
+### 1. Passes, globals, and how a view is made
+
+#### The chain
+
+1. A camera mode writes the viewport object (two, `[0x826C2CE8]`): eye +1600, target +1616, up +1632, look +1648
+   (what the reflections and minimap center on), view 1's target +1664. All but up are world floats.
+2. `ViewportUpdateEntries` (`cameras/cameras.cpp:1126`, called by CameraUpdate, `camera_modes/director.cpp:792-795`)
+   derives 20 entries (eye, target, up) from those.
+3. `FromViewport` (`cameras/cameras.cpp:1029`) copies an entry into a camera pass (21 of 592 bytes at 0x826BAC00).
+   Called by `RefreshCameraPasses` (`course_scenery/collect.cpp:323-342`) and again at draw time by
+   `car_scene_draw/headlights.cpp:105-118` (the same viewport).
+4. `PassUpdate` (`cameras/cameras.cpp:1456`) makes the view and the view-projection.
+
+#### The view's translation (`PassUpdate`)
+
+| Step | Where | Rounding |
+|---|---|---|
+| forward = target − eye, normalized | `cameras/cameras.cpp:1456`-1514 | both ends are already-rounded world floats, so the direction inherits their error |
+| translation = Dot3(−eye, right), Dot3(−eye, up2), Dot3(−eye, forward) | :1514-1516 | single-precision SIMD: large products that nearly cancel; **no unrounded value exists** |
+| view stored, then RotateZ by the roll | :1543-1547 | float |
+| view-projection = view × projection, to pass +144 | :1561 | float |
+
+With an eye of (0,0,0) the same code gives a zero translation; only `forward` still needs target − eye made
+relative. Passes 10-18 and 20 return after the projection: this function makes no view for them.
+
+Pass fields: +16 view, +80 projection, +144 view-projection, +400 eye, +416 target, +432 up, +448 roll,
++464 forward, +480 up again, +588 enabled. (+272 position is the library camera's only.)
+
+#### The passes
+
+| Pass | Entry | Purpose | Eye | Target |
+|---|---|---|---|---|
+| 0 | 0 | main view | viewport eye | viewport target |
+| 1, 2 | 0 of viewport 0, 1 | split screen halves | as pass 0 | as pass 0 |
+| 3 | 1 | rear-view mirror (views 1 and 2) | main eye (:1170) | eye − normalized (T − eye) with y replaced by 0.06 (:1168); T = view 1's target in the cockpit, else the target |
+| 4 | 2 | cars' reflections; cube face 0 in reflection mode 1 | look | main eye (mode 0) or look + 1 in x (mode 1) (:1184-1192) |
+| 5-9 | 3-7 | the other cube faces (mode 1) | look | look ± 1 along an axis, rounded (:1197-1213) |
+| 10, 13, 16 | 8 (second viewport for 16) | headlight projector | see "Not covered" | view and VP written by `car_scene_draw/scene_draw.cpp:602` |
+| 11, 14, 17 | - | shadow map, fit down | - | `scene_draw.cpp:670` |
+| 12, 15, 18 | - | shadow map, fit band | - | `scene_draw.cpp:687` |
+| 19 | 18 | minimap | (look.x, 4000, look.z) | (look.x, 0, look.z), up (0,0,1) |
+| 20 | - | light's shadow map | - | `scene_draw.cpp:440`, :706 |
+
+- The pass numbers of 10-18 and 20 against those four writers are inferred from the car pass table at
+  0x82002DF8 (probably). The shadow fit reads the main pass's view and inverts it to get the camera in the
+  world (`car_scene_draw/texture_projection.cpp:184-219`), so it takes the eye's rounding too.
+- Entries 8-16 look from the main eye along −z (`cameras.cpp:1214-1217`); 17 and 19 copy the main eye.
+- Course scenery pass table 0x82603060 (read from the image data): sky in passes 0, 1, 2; the course in 0, 1, 2 (two lists);
+  mirror 3; reflections 4-9; entry 8's in 10, 13, 16; minimap 19.
+- Enabled by `EnableForView` (`cameras/cameras.cpp:944`): single 0, 10, 11, 12, 19, 20, plus 3 in views 1 and 2,
+  plus 4 (or 4-9 in mode 1); split 1, 2, 13-18, 20 plus reflections. `--reflection_rate=reduced` and VR's bare
+  paint skip the reflections.
+
+#### Globals and objects that carry a camera position
+
+| What | Where | Written by | Read by |
+|---|---|---|---|
+| Viewport eye/target/look | viewport +1600/+1616/+1648 | the camera modes (sections 2-4) | `ViewportUpdateEntries`, area culling (section 5) |
+| Pass eye, target, forward, view, VP | 0x826BAC00 + 592n | `FromViewport`, `PassUpdate` | everything drawn, below |
+| Current view | 0x8265ECA0 | `car_scene_draw/scene_draw.cpp:839-843`, `course_scenery/collect.cpp:518`, `course_scenery/draw.cpp:233`, :280, `minimap/draw.cpp:143`, probably `course_scenery/draw_area.cpp:104` | `draws/course_frame.cpp:301-303` |
+| Current eye | 0x8265ECE0 | `scene_draw.cpp:839-843` (per car pass), `headlights.cpp:273-274`, `camera_modes/chase.cpp:1093` (garage), `location_screen/pages.cpp:157-160` | `draws/course_frame.cpp:301-303` (the course pass block's kEye), `scenery_lists/model_draws.cpp:2835`, 2847, 2887, 3290 (draw blocks' eye) |
+| Previous view-projection | MotionBlur object +8080 current, +8144 previous | `post_effects/record.cpp:354-391` | sent by `draws::shadows::SetOldViewProjection` (:379) |
+| VR eye places | `vr::View::eye_places` | `vr/vr.cpp:299-306` | `native/upscale_scene.cpp:373`, 492 |
+
+The two "current" globals are both start-up defaults elsewhere (`frame_driver/scene_set_up.cpp:46`).
+
+#### Who draws with a pass's eye or VP (other areas' crossings)
+
+| Reader | Uses |
+|---|---|
+| `car_draw/*` (parts, wheels, interior, lamps, shadows, cockpit, traffic, light kit) | pass VP; `car_draw/lamps.cpp:374-378` eye − lamp position |
+| `sprites/world_sprites.cpp:114`, `sprites/billboard_record.cpp:116-152` | VP; eye and target − eye |
+| `race_overlays/race_overlays.cpp:4055-4075` | (sprite − eye)·forward |
+| `race_overlays/race_overlays.cpp:4529`, 4749-4752 | forward; point − eye (`IsBehindCamera`, against the car's position) |
+| `race_overlays/updates.cpp` UpdateMarker ~1560, LightSpriteRecord ~3543, MarkerRecord ~5180 and ~5537 | eye and forward (seen as reads of +400 to +408 and +464; the math not read) |
+| `race_overlays/race_overlays.cpp:483` | the marker keeps a camera position of its own (callers not read) |
+| `material_passes/projector.cpp:146-158` | forward, view |
+| `course_scenery/draw.cpp:224-250` (sky) | world matrix = translate(eye), multiplied by the VP on the CPU: **the eye cancels**, but only after both are rounded. In relative form it is an identity |
+| `front_end_car_draw/garage_stage.cpp:687` | pass 0's VP for the floor |
+
+#### Kept or compared across frames
+
+| What | Where | Matters because |
+|---|---|---|
+| Previous VP | `post_effects/record.cpp:354-391` | absolute; moved on logic passes only, and on render-only passes the two are **lerped element by element** (:369-377). Relative VPs from two frames have different origins: the previous one needs the eye's movement put back |
+| All 21 passes of the last logic pass | `per_frame_logic.cpp:804-816`, 901 | swapped in while overlays are recorded on render-only passes, so an old eye is used beside a new one |
+| Tracker's last position and point | `camera_modes/views.cpp:190-193` | world floats of the last update |
+| Viewport +1760 (last eye, target, up) | `cameras/cameras.cpp:1145-1146` | no reader found |
+| Chase's rotation, speed and pull state | `camera_modes/chase.cpp` `ChaseFollow`, `ChaseUpdate` | relative or scalar, not world |
+| Sound listener's last place | `car_sounds/car_sound_3d.cpp:169-170`, 217 | world, for the velocity |
+| Course pass block | `draws/course_frame.cpp:439-448` | sent again only when its bytes change |
+
+### 2. The race's cameras
+
+Views: 0 chase, 1 cockpit, 2 bumper, 3 intro, 4 TV, 5 cutscene (`camera_modes/director.cpp:607-611`);
+split screen is two view 2 cameras (:615-621).
+
+**What they all start from: `TargetTrack`** (`camera_modes/views.cpp:171-245`): the car's place is row 3 of the
+body matrix, copied (:198-204), so it is the physics' world float and nothing finer exists in the camera code.
+The turn is built again from the body's quaternion (:232-242), **not** taken from the body matrix the car is
+drawn with, so the two can differ by rounding. The point (:213-230) is the mean of two vehicle world vectors.
+
+| Camera | First made at | From | First rounded to world | Unrounded or relative value there |
+|---|---|---|---|---|
+| Chase eye | `ChaseFollow`, `camera_modes/chase.cpp:420` | car body + set offsets | :417 (anchor), :420 (eye = offset + anchor) | **yes**: turned offset base_eye − view1_target at f+128 (:408), before the anchor is added |
+| Chase target | :426 | base_target through turn × translate | :426 | base_target (car-local) |
+| Chase look | :432 | tracker position copied | the physics | none (it is the car's place) |
+| Chase, eye put on the far side (state +380, probably look-back) | :709-735 | target ± direction × constants | :726-734, onto the rounded target | the direction × constants |
+| Shake | `ViewportOffset`, `camera_modes/views.cpp:355`, amounts :436-448 | rand × 0.000175 along the view's axes | added in place to the world **target**, three rounded adds an axis (:336-352) | the offsets; held for render-only passes (:374-418) |
+| Pull back | `ViewportPullBack`, `camera_modes/views.cpp:361` | speed | added in place to the world **eye** (:336-352) | the offsets |
+| Cockpit eye | `View1Update`, `chase.cpp:874` | per-car offsets at 0x82618DC0 (:870-871) | :874 | **yes, exact**: the car-local eye at f+80 |
+| Cockpit target | :875 | same table + 16 | :875 | **yes, exact**: f+112 |
+| Cockpit target after the look stick | :911-912 | unit direction (:908) + eye | :912 | **yes**: the unit direction at f+96, itself from the two rounded points |
+| Cockpit view1_target | :877 | copy of the first target | :875 | as the target |
+| Bumper eye, target, view1_target | `View2Update`, :1011, :1014, :1017 | base offsets from the car's size (`View2Construct`, :959-985) | the same lines | **yes**: base_eye, base_target, base_look (car-local) |
+| Cockpit and bumper look | `LookPoint`, :214-243 | eye + unit direction | there | the direction |
+| Mirror | `cameras.cpp:1168-1170` | main eye and target | the target | the direction (before × −1 and + eye) |
+| VR head | `FollowHead`, `chase.cpp:748-785` | the **already rounded** eye and target, read as doubles, + the head's place | :783 (eye), :784 (target) | the head's move, as doubles; but the base is already rounded |
+| VR reflections' look | `AimReflections`, :792-795 | eye + car's ahead | :795 | the direction |
+| VR eye places | `vr/vr.cpp:299-306` | pass 0's float eye + eye offset × the view's right column | there | the offset; the per-eye matrices work from relative values |
+
+- All go to passes 0-2, then 3-9 and 19 through the entries.
+- `docs/known-issues.md` puts the cockpit's judder at 1 to 4 mm a tick, x about −8,000 to −10,000. The cockpit's target
+  is 1 m from the eye, so the rounded target − eye also turns the view slightly (at −9,320 a step is
+  0.97 mm, so up to about a milliradian). Fixing only the translation would leave that.
+- Render-only passes (`--delta_time`) run the camera again between ticks (`frame_pacing/sim_step.cpp:331`, 350-368).
+- `vr::SeesAround` compares pass 4's VP bit for bit (`vr/vr.cpp:254-260`).
+
+### 3. Intro, TV (replays, attract) and cutscenes
+
+| Camera | First made at | From | First rounded to world | Unrounded or relative value there |
+|---|---|---|---|---|
+| Intro shots | `camera_modes/views.cpp:511` (eye), :514 (target) | offsets from the car's size, through the **body** matrix | the same lines | **yes**: base_eye, base_target |
+| Intro orbit | :699, :704 | an orbit about the car | the same lines | **yes**: the local eye at f+80 |
+| Intro, render-only | `IntroPass`, :1107-1108, :1141-1142 | the same local values | there | yes |
+| TV from a path file | `PathEvaluateIn`, `camera_modes/paths.cpp:1060-1061` (z flipped :1131, :1134) | absolute world keys in the path file, interpolated | in the file | **no**: the file's floats are world positions |
+| TV, placed by the car | `BlendPlaced`, :1004-1023 (called :1073, :1082) | car position + turned offset | there | the turned offset |
+| TV, on the route | `RoutePoint`, :976-994 (used :1087-1115) | route spline point (map data) + offset | there | the offset; the spline point is world |
+| TV to the viewport | `TvStep`, :1414-1415; look = tracker position :1421 | the above | - | - |
+| TV fallback | `TvUpdate`, :1523 | runs the chase camera first; TvStep (:1528) overwrites it when a path covers the car | as chase | as chase |
+| Cutscene | `camera_modes/views.cpp:926-927`, to the viewport :1028 | animation local to a car (`camera_modes/anims.cpp:346`, 386) through the body matrix | :926-927 | **yes**: exact local at frame+160 and +144 |
+| Cutscene, render-only | `CutscenePass`, :1202-1203 | lerp of the local values | there | yes (`g_cutscene` keeps local values) |
+
+- The intro doesn't set the look point, so passes 4-9 and 19 probably use an old one during it.
+- The TV camera's next eye (viewport +1840, `paths.cpp:1466`, 1510): no reader found.
+- For path cameras a relative scene still works (car − eye in doubles), but the eye itself only has the file's precision.
+
+### 4. Menus and garage
+
+| Camera | First made at | From | Notes |
+|---|---|---|---|
+| Garage | `GarageUpdate`, `camera_modes/chase.cpp:1046-1093` (transforms :1087-1088) | orbit, tilt, distance and a translation (constants or presets: `type67_modes/garage_camera.cpp:232-318`, `front_end_car_draw/garage_stage.cpp:315-337`) | near the origin, so rounding is negligible; eye also to 0x8265ECE0 (:1093) |
+| Location screen's 3D course | `location_screen/view.cpp:60-79`, set by `lifted/batch_012.cpp:13665-13731` | camera animation, world map data | **a real course drawn from a world eye**: `Viewport::Set`, then `Scenery::Update` and `Draw`; no relative value; eye also to 0x8265ECE0 (`location_screen/pages.cpp:157-160`) |
+| Upscaler and ray tracing in the garage | `native/upscale_scene.cpp:129`, 152; `native/rt_garage.cpp:174-185` | find the garage camera in the frame's packet | render thread's area; math not read |
+| App camera | `app_start_up/app_camera.cpp:461-463`, `cameras/cameras.cpp:444` | constant (0, −10, −30) | no drawing reader found |
+
+### 5. Readers that must keep the world eye
+
+| Reader | Where | Uses |
+|---|---|---|
+| Sound listener | `car_sounds/car_sound_3d.cpp:195-240` | pass eye as listener (and emitter in the own view), forward as front (:219-224), velocity from last frame's place (:169-170, 217) |
+| Course areas: which are loaded and drawn | `course_scenery/collect.cpp:93-95`, 151-190, 226-317 | viewport eye x/z against the map's corners; far distance :350 |
+| Cars behind the camera | `car_draw/update.cpp:164-185` | position through the VP: works in relative form if both change together |
+| Models by height | `car_draw/update.cpp:186` | the player's height |
+| Car scene's per-frame update | `race_update/race_update.cpp:363-368` | reads pass 0's eye and target, makes a direction **nothing uses**: no change needed |
+| Which car is hidden or shown as cockpit | `race_update/race_update.cpp:441`, 450; `race_hud_object/dashboard.cpp:289-290` | only the view's number, no position |
+| Glow star's angle | `post_effects/record.cpp:698-737` | inverse view, rotation only |
+| TV camera's choice of path | `camera_modes/director.cpp:850-853` | route position, not the eye |
+
+### Not covered / unsure
+
+- Passes 10-18 and 20: how their views are made from the light and the car was only skimmed (the lights' and shadows' area).
+- `SmokeRecord`, `TrailRecord`, `SparksRecord` (`race_overlays/updates.cpp:2957`, 3955, 4578): they come up in a search for camera reads; what they read was not read.
+- The marker's own camera position (`race_overlays.cpp:483`): who sets it was not read.
+- `course_scenery/draw_area.cpp`'s write of 0x8265ECA0: from its comment only.
+- "Look-back" for chase's state +380: the code moves the eye to the other side of the target; what sets the state was not read.
+- "No reader found" (viewport +1760, +1840; chase camera +352; the app camera) comes from searches by name; an access by raw offset in lifted code could be missed.
+- Debug logs that print the eye (`LogCutsceneMotion`, `log_chase_camera`) are left out of the tables.
+- The render thread's own uses of the VP and eye (upscaler, ray tracing) are only noted where met.
+- Nothing was checked by running the game; the size of each error is from the float step at that distance.

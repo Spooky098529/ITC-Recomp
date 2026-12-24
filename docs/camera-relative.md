@@ -154,6 +154,13 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
   from the main one. Probably all from the main one: a car is drawn in up to four passes, and its matrix is then
   swapped once a frame. The mirror's camera has a small position of its own instead of 0, 0, 0. In split screen
   there are two main cameras.
+- **The camera's direction.** The view's turn is worked out from the target minus the eye, both already rounded in
+  the world (`PassUpdate`, `cameras/cameras.cpp`). In the cockpit the target is 1 m away, so far from the origin
+  the view also turns by up to about a milliradian. The target has to be relative too, taken from the unrounded
+  offsets the race's cameras have before they add the car's place. TV cameras on a path have only world positions.
+- **Two eyes in one frame.** With `--delta_time`, passes between ticks record the overlays with the last tick's
+  cameras for the passes that weren't moved (`frame_pacing/per_frame_logic.cpp`): everything still has to be
+  measured from one origin.
 - **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
   floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.
