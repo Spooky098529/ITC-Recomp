@@ -145,12 +145,14 @@ every part of it that was still measured from the map's origin needed a workarou
 2. The game's side: the origin, and everything handed over measured from it, with the origin left at 0. The check:
    the original renderers' frames are the same as before, byte for byte (frame dumps at one tick,
    [testing.md](testing.md)).
-3. The enhanced renderer: its shaders, what it keeps in the world, and what compares two frames (step 3), then its
-   origin on. It isn't tested in play or called working until all of it is in; nothing gets the origin added back.
-   The check: near the map's middle the same picture as before but for edges, then a far spot (x about -9,300 m)
-   with FSR on and off.
-4. VR, which shares nearly all of that, then ray tracing, the same way. Until its turn a renderer's origin stays 0,
-   so it keeps working.
+3. The enhanced renderer without FSR: its shaders and what it keeps in the world (the lamps' grid, the shadow maps),
+   then its origin on. FSR, and whatever else compares two frames, may be broken meanwhile. It isn't tested in play
+   or called working until everything drawn is in; nothing gets the origin added back. The check: near the map's
+   middle the same picture as before but for edges, then a far spot (x about -9,300 m), with FSR off.
+4. FSR in the enhanced renderer, with the rest of what compares two frames there (step 3): the per-object motion
+   blur and the cars' reflections from the last frame. The check: the far spot with FSR on.
+5. Ray tracing and VR last. They may be broken on the branch until then; their origin stays 0 where that costs
+   nothing.
 
 ## What a trial showed
 
