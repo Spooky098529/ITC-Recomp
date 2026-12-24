@@ -112,7 +112,7 @@ run it after changing either, on any branch.
 | `sub_822952D0` | `XShowGamerCardUI` | Lifted | `XamShowGamerCardUIForXUID`. Never called. Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_822952D0`. Not seen in play. Not read. |
 | `sub_822952D8` | `XShowPlayerReviewUI` | Lifted | Never called. Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_822952D8`. Not seen in play. Not read. |
 | `sub_822952E8` | `XShowMessageBoxUI` | | `XamShowMessageBoxUI`, the overlapped from the caller's stack. Never called. |
-| `sub_82295310` | | Lifted | `XamShowDirtyDiscErrorUI`, then `sub_822967E0(0, 0)`. Never called. Lifted by `lift.py` (2026-11-15, `src/lifted/batch_014.cpp`, `--native_lifted_014`). |
+| `sub_82295310` | | Lifted | `XamShowDirtyDiscErrorUI`, then `sub_822967E0(0, 0)`. Its only caller was `sub_8209AC78`, dropped 2026-12-24: nothing calls it now. Lifted by `lift.py` (2026-11-15, `src/lifted/batch_014.cpp`, `--native_lifted_014`). |
 | `sub_822954C8` | | | A wait wrapper: `sub_82296F48` (r4 as a byte), returns 192 when that does, else 0. Not read in detail. The boundary pipeline credited `xstart`'s imports to it until 2026-10-20. |
 | `sub_822967E0` | `XLaunchNewImage` | Lifted | `XamLoaderLaunchTitle`, with flags for the two names at `820228D8`/`820228EC` (probably the dashboard's). Never called. Lifted by `lift.py` (2026-11-15, `src/lifted/batch_014.cpp`, `--native_lifted_014`). |
 | `sub_82296950` | | | The PAL-50 message box (`XamShowMessageBoxUIEx` with an event, waits through `sub_82295C98`). Never called. |
