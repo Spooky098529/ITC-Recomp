@@ -168,6 +168,14 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
   today's does.
 - **Matrices carried into the next frame** (the projectors', `draws/course_frame.cpp`): measured from the last
   frame's camera, so they need the camera's move, or to be made again.
+- **The camera's own world position goes along with each frame.** The renderer keeps the map's fixed things (the
+  course's vertices and ray tracing structures, the lists of lamps and signs) in the world and subtracts it from
+  them each frame, and what compares two frames gets the camera's move from it.
+- **Tests that would go wrong without an error**: the enhanced renderer's lamp grid is packed again only when the eye
+  changes square, cuts are noticed by how far the eye moved, "still" parts by equal world matrices, and the ray
+  tracing's sky by a view-projection without a translation. Each needs the camera's world position, its move or a flag.
+- **Every block with a position in it is sent every frame.** Today one is sent only when it changed.
+- **The garage and menus**: probably measured from 0 (nothing changes for them), the switch to a race counted as a cut.
 - **Absolute heights.** The projections' heights, the cull by the player's height and the garage's mirror and
   floor (at the world's 0) use a world height, not a distance: see the inventory.
 - **What's cached.** A position that never changed in the world changes every frame relative to the camera.

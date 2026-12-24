@@ -9,7 +9,7 @@ Line numbers are of that date, and paths relative to `itc_recomp/src/`.
 | Cars and what's placed from them | Done, below; the main claims checked a second time |
 | Cameras | Done, below; the main claims checked a second time |
 | Course, lights, shadow and projector matrices | Done, below; the main claims checked a second time |
-| The render thread (upscalers, ray tracing, lamps, VR, shaders) | Not started |
+| The render thread (upscalers, ray tracing, lamps, VR, shaders) | Done, below; the main claims checked a second time |
 | Effects, sprites, overlays, UI, post | Not started |
 
 What the renderer can receive, so what the list has to account for: the blocks of `draws/course.h` (pass, lights),
@@ -503,3 +503,141 @@ D3D9 / D3D11 HLSL: the same uses (`native/d3d9_shaders/sm3_scene_course.h:275` h
 - Where DLightDir's table (0x8296B950) is filled beyond `scene_draw.cpp:478-533`: not traced (directions, so no effect).
 - Whether `SetUp`'s matrix is ever set in a race: unknown.
 - The D3D9 and D3D11 sets weren't compared shader by shader.
+
+## The render thread
+
+Paths are under `itc_recomp/src/`. US = `native/upscale_scene.cpp` (the enhanced and VR renderers), RS = `native/rt_scene.cpp` (vulkan-rt).
+**R** = the frame's origin (the main camera's world place); **M** = R now - R last frame.
+Classes: (a) a difference within one frame, safe if everything shifts together; (b) compared with or carried from an earlier frame; (c) built once in world space; (d) fixed to the world or the origin.
+All read in the code unless marked. Nothing was run; what "breaks" is worked out from the code.
+
+### 0. What the render thread needs from the packet
+
+1. **One R per frame for all passes and blocks**, not each pass's own camera at 0. Data crosses passes: the rear-view camera's VP is applied to main-view positions (RS:1218-1236, `native/glsl/rt/car_lit.frag:1147`), and the cars' object blocks, the lights block and `car_lights` are read by lamps, shadow maps and rays. Passes with another camera keep a (small) eye and translation relative to R.
+2. **R itself, exact (doubles or as the game's floats), with every frame.** World-space data stays on this side (section 2), and M can't be recovered from relative values.
+3. **Every block holding a position sent again every frame.** The hand-over sends only blocks its owner changed; `blocks_` keeps the rest (`native/scene_draws.cpp:485-511`, US:107-117, RS:318-326). A block not sent again would keep positions measured from an older R.
+
+Formulas (rel = world - R): a still point's place last frame is `rel_then = rel_now + M`.
+- `to_last = last VP(rel) x translate(M) x inverse(VP(rel))`.
+- An object's own move in the world is `(then_rel - now_rel) - M`.
+- `then_rel x inverse(now_rel)` maps now's space to last frame's and already contains M; for the course the same map is `translate(M)`, no longer identity.
+
+### 1. Compared or carried between frames (b), and the (d) tests in them
+
+#### Enhanced / VR
+
+| What | Where | Data | Kept in | What happens / what it needs |
+|---|---|---|---|---|
+| **"Still" test** `then->world == part.world` skips the part | US:242 | car object block, world | `last_parts_` | (d) **Meaning flips**: parked cars differ each frame, and what moves with the camera (cockpit) compares equal, is skipped and gets the road's motion. Compare after taking out M; better, an exact flag or world matrices compared before the subtraction |
+| Part's `change` = then - now | US:255; used `native/glsl/enhanced/motion.glsl:34-42`, `part_motion.*` | same | `last_parts_` | (b) Added on top of the camera's move, so M would be **counted twice**: subtract M |
+| Match a part to last frame's: same mesh and block, else nearest within 10 m | US:222-241 | same | `last_parts_` | (b)(d) Nearest and the limit are off by M: add M |
+| Wheel spin's shift | US:265-284 | same | `last_parts_` | (b) Rotation safe; the translation difference (:281) needs M |
+| Cut test, eye moved < 30 m | US:345-347 | pass block eye (slot 8) | `last_` | (b)(d) **Never trips with eye = 0**: test the length of M |
+| `to_last`, `last_from_world`, `last_eye` | US:350-356; sky's `last_eye - eye` in `enhanced/motion.comp:27-31` | pass VP, eye | `last_` | (b) Insert M; the sky's change becomes -M |
+| Car reflections: may last frame's picture be used (eye < 30 m, facing) | US:647 | eye | `kept_mirror_`, `kept_facing_`, `mirror_frame_` | (b)(d) As the cut test |
+| Reflections' cars matched to last frame's, 10 m | US:652-666 | car middles | `kept_cars_` | (b)(d) Add M |
+| Reflections' numbers: car now, car then, last eye | US:666-697; `enhanced/car_mirror.glsl:13,28-32` | same | `kept_mirror_` | (b) Shader mixes now's position with last frame's eye and car: "then" values must be in last frame's space throughout, or shifted by -M into now's |
+| Garage projection kept while within 1e-4 | US:181 | WVP, world, view | `garage_projection_` | Projection only: safe, but WVP, world and view must agree on R |
+| Main camera = the pass block most course draws used last frame | US:126-150 | block ids | `pass_blocks_`, `camera_block_` | Ids: safe |
+| Lamp shadow slots | `native/lamp_shadows.cpp:155-200` | lamp index | `slots_` | Keyed by index: safe |
+
+#### Ray tracing
+
+| What | Where | Data | Kept in | What happens / what it needs |
+|---|---|---|---|---|
+| **"Still" test** `then->world == part->world` leaves the move identity | RS:1798 | object block, world | `last_parts_` | (d) **Flips** as above. Identity then also means the wrong thing: a still part's move must be `translate(M)` |
+| Part's move = then x inverse(now), float | RS:1799-1809 | same | `last_parts_` | (b) Right as a map between the two frames' spaces, M included; more exact than now |
+| Match, block or nearest < 10 m | RS:1772-1795 | same | `last_parts_` | (b)(d) Add M |
+| Denoiser: last VP, last to_world, last eye | RS:1724-1770; `rt/denoise.comp:67-107,217-231` | pass VP, eye | `last_projection_`, `last_to_world_`, `last_eye_` | (b) The course's move is identity (`denoise.comp:71-79`): must be `translate(M)`. `last_eye` is in last frame's space |
+| Denoiser STEP 4: `from = back * (last_at - moved)`, but `watcher = number(13)` (last eye) | `denoise.comp:217-231` | same | same | (b) Mixes now's space with last frame's eye: shift the eye by -M |
+| Upscaler: `to_last`, sky change, parts' change | RS:1829-1906; `rt/motion.comp:39-68` | same | `motion_projection_`, `motion_eye_`, `motion_frame_` | (b) `move x p - p` then contains M on top of `to_last`: **counted twice**, subtract M |
+| Cut test 30 m | RS:1885-1888 | eye | `motion_eye_` | (b)(d) **Never trips with eye = 0**: use M |
+
+**Safe:** the denoiser's history textures (`gpu/vulkan-rt/denoise.cpp:135-144`; g, raw, light, moments, change) hold distances, normals, light, instance ids and seeds, no places. FSR (`gpu/vulkan-*/upscale.cpp`) gets near, far, field of view and motion only. `KeepCarMirror`'s pictures hold distances. The renderer's own motion blur works in screen space from the motion above. There are no reservoirs (`--rt_random_lamp` keeps a seed, not a lamp).
+
+The game's own velocity pass applies last frame's VP (block 2) to in_position (`native/glsl/scene/shadows/velocity.vert:16-41`): (b), filled on the game side; covered in docs/camera-relative-inventory.md 1d.
+
+### 2. Built once or kept in world space (c)
+
+Keep these in world and apply R each frame; don't rebuild them.
+
+| What | Where | Source | What it needs |
+|---|---|---|---|
+| **Enhanced lamps' grid buffer** `packed_`: lamps' world places and the squares, repacked only when the eye's 32 m square or the lamp list changes | `native/lamp_light.cpp:58-62,86`; `enhanced/lamp_light.glsl:45-50,62-82` | lamp list, pass eye | (d) **Worst silent break**: with eye = 0 the square never changes, so the lamps freeze round the origin. Take the corner from R, keep the buffer in world, and pass R (or corner - R plus a lamp offset) every frame |
+| RT lamps' grid: corner snapped to 32 m | RS:824-862, `rt/scene.glsl:321-328` | `all_lamps_`, eye | (d) but rewritten every frame. Choose the squares from R in world, then write corner - R and lamp - R |
+| RT lamp list, deduped by 4 m world cells | RS:785-815 (`all_lamps_`) | light files' vertices | (d) Stays in world |
+| RT lamps from light files, listed lamps | RS:328-367 (`lamps_`), `rt_parking_areas.cpp:25-33,67-149` | course vertices, constants | (c) Stay in world. RS:717-781 (LampShown, AddLamps) compare them with the eye and cars: use R + rel, or lamp - R |
+| RT course vertices kept | RS:900-936 (`kept_`) | course vertices | (c) World; used to find panels and signs |
+| RT signs, deduped by `llround(position * 50)` | RS:945-1093 (hash :1011) | course vertices | (d) Stays in world |
+| Signs handed to the shader | RS:1095-1134 | `mesh.signs` | place - R each frame |
+| RT acceleration structures of the course | RS:1387-1416; `gpu/vulkan-rt/trace.cpp:401-510` | course vertices in world | (c) Keep. The instance's transform becomes `translate(-R)` (now identity, RS:1606-1634). The top level is rebuilt each frame anyway (`trace.cpp:512-602`), so no added cost |
+| RT sky's instance, placed at the eye | RS:1625-1632 | eye | (a) Place at eye(rel), 0 for the main camera |
+| Enhanced lamp list, deduped by 1 m cells | `native/lamp_beams.cpp:24-81` | light files | (d) Stays in world |
+| Beams' lamps, eye subtracted in doubles | `lamp_beams.cpp:91-95` | list, eye | Already relative; must subtract R (+ eye rel), not the relative eye alone |
+| Lamp shadow maps' lamps and course boxes | `native/lamp_shadows.cpp:21-42,67-94` | world | (c) Stay in world |
+| Course's lamp shadow maps, drawn once and loaded each frame | `gpu/vulkan-enhanced/lamp_shadows.cpp:239-275` | mesh place - lamp place | Contents are relative to the lamp: **stay valid**. Draw with lamp and vertices both in world |
+| Cars' lamp shadow maps, drawn every frame | `lamp_shadows.cpp:136-148,207` | car world, lamp world | **Mixes** a relative car with a world lamp: lamp - R here |
+| Headlight maps: course pieces with identity transform, `CourseNear` against world boxes | `headlights.cpp:130-132`, `lamp_shadows.cpp:105,110-122`; push at `gpu/vulkan-enhanced/headlights.cpp:215-230` | `car_lights`, world vertices | **Mixes** a relative headlight with world course: transform `translate(-R)`, and test boxes with place + R |
+| Lamp glows' instances (light files) | `enhanced/lamp_glow.vert:39-72` | world vertices, pass eye, VP | (c) As the course's vertices: subtract R in the shader |
+| Course vertices in every shader that passes them on as world | `rt/course_lit.vert:32-37`, `rt/course_lamps.vert:29-34`, `scene/course_vertex_color_world.vert:61`; `scene/course_lit_projected*.vert:66/78` pass `world.xyz` | course vertices | `in_position - R`; VP without R's translation |
+
+Lamp code uses the same lamps in two ways (maps kept in world, cars relative): the safest rule is "lists in world, minus R in doubles when written to a buffer".
+
+### 3. Anything else fixed to the world or the origin (d)
+
+| What | Where | What happens / what it needs |
+|---|---|---|
+| **Sky recognized by a VP with no translation** (`IsSky`: 4th column about 0, no depth test) | RS:556-565, called from BeginBuild :598-607 | **Breaks**: a main-camera VP looks the same once relative. The camera's own block is tested first, but any other block of a camera at R with depth testing off passes. Give the sky a flag in the draw or pass |
+| **Absolute height in ProjectionPos.w** against `position.y` | `rt/scene.glsl:599`, `enhanced/course_lamps.frag:105`, `scene/course_lit_projected.frag:147`, `_bump.frag:163` | Easily missed: a scalar in a "direction" slot. w - R.y (writer: `HeightConstant`, already in the course inventory) |
+| **Garage floor's plane** at world y 0 | `rt_garage.cpp:32,184-197`; `rt/garage_floor.frag:40-44` | Send 0 - R.y. The rest is differences; middle `more.xy` is from `car_places_` (relative) |
+| Garage's fixed lamps round the origin | `rt_garage.cpp:20-30,137-144` | World constants: minus R |
+| Listed parking lamps | `rt_parking_areas.cpp:25-33` | World constants: in the world list (section 2) |
+| Lamp taken only if `y > 0` | RS:745-749 | y is lamp - car: safe with lamp and car in one space |
+| Same part drawn twice, `world ==` / memcmp | US:212, RS:627 (neon), RS:650 | In one frame: holds only if every copy gets the identical subtraction. Subtract once per car part before copying |
+| Parts grouped to a car by equal matrix, then nearest 1.75 m | US:565-630, RS:665-715 | In one frame: same condition. Better precision than now |
+| Car light's owner within 1 m | RS:1251 | `car_lights` must use the same R |
+| Headlight's own car: exact `std::equal` on `l.car`; body part > 1 m | `headlights.cpp:134-139,168` | Same |
+| LED strip told by equal ends | `rt/scene.glsl:625` | Safe while both ends get the same math |
+
+**No noise, hash or pattern by world position exists.** Every `fract`, `floor`, `mod`, `hash` in the live GLSL (`rt/`, `enhanced/`, `scene/`) was listed: they use `gl_FragCoord`, pixel plus frame, a ray's index or UI pixels. The two lamp grids are the only world cells in shaders.
+
+#### Within one frame (a), safe if all share R
+
+| What | Where |
+|---|---|
+| Near and far from the VP and eye | US:323-335, RS:1829-1906 |
+| Occlusion (camera space) | US:429-450, `enhanced/occlusion*.comp` |
+| to_world and eye for rays, debug, lamp shadows; `camera_ray` | RS:1918-1933, `rt/scene.glsl:1093-1148` |
+| Point lights, mask and projector matrices, car lights, neon | RS:499-533,1238-1271,1418-1453; `rt/scene.glsl:219-247,595-739` |
+| Lighting in the plain, car and enhanced shaders: eye - position, light - position | `scene/cars/lit.frag:374-382`, `scene/course_lit_projected.frag:166,197`, `enhanced/car_lamps.frag:894-1030`, `enhanced/headlights.glsl` |
+| Beams and headlight beams (already from the eye) | `native/headlights.cpp:209-218`, `enhanced/lamp_beams.*`, `headlight_beams.*` |
+| Billboards: eye - position, distance limit | `scene/sprites/billboard.vert:49-70` (kEye must use R too) |
+| `WithoutProjections` zeroes directions and colors only | RS:1946-1981 |
+
+Rays' own offsets (`first_free`, face normals) use mat3 parts and distances: they improve with small numbers.
+
+### 4. VR and the plain backends
+
+| What | Where | Class |
+|---|---|---|
+| `FrameView.eye_places` = pass eye + offset, "in the world" | made `vr/vr.cpp:301-307` (game thread), field `vr/vr.h:44`; read US:373,492 | (a) From R; the float sum gets exact |
+| `SeesAround` memcmp of a pass's VP with pass 4's | `vr/vr.cpp:253-260` (game thread) | (d) In one frame. Passes that differ only by position could compare equal if each were at its own 0; right with one R |
+| Eye, panel and around matrices; per-eye draws and scissors | `vr/vr.cpp:334-395`, `native/scene_draws.cpp:1343-1420`, `native/passes.cpp:2170-2186`, `gpu/vulkan-vr/eye_matrix.cpp` | Clip or head space: safe |
+| OpenXR poses | `vr/openxr.cpp:138-147,446-569` | Room space: safe |
+| `vr/garage_cabin.cpp`, `gpu/vulkan-vr/panel.cpp` | grep only | No eye or world places found |
+| vulkan-vr's lamp_shadows, headlights, lamp_light, lamp_beams | diffed with enhanced's | Same for positions; only eye halves and bindings differ |
+| vulkan-enhanced motion, car_mirror, lamp_light, headlights, lamp_beams .cpp | read in part | Copy the numbers through: safe |
+| Vulkan, D3D11, D3D9 | grep | None reads positions out of blocks |
+| D3D9's "position fix" | `gpu/d3d9/backend.cpp:2591-2611` | Viewport and half pixel, clip space: safe |
+| D3D9 sends only constants that changed | `backend.cpp:2442-2466` | Safe; blocks changing each frame mean more uploads |
+| HLSL headers (D3D11, D3D9 SM3) | not read here | Same math as the GLSL; must get the same R (course inventory, section 5) |
+
+### Not covered / unsure
+
+- `native/passes.cpp`: grepped and read in parts only; no world position found.
+- `native/scene_draws.cpp`: read around blocks and VR draws; the rest grepped.
+- `rt/car_lit.frag`, `enhanced/car_lamps.frag`: long material sections skimmed; the pattern search covers them.
+- `gpu/vulkan-enhanced/motion_blur.cpp`, `occlusion.cpp`, vulkan-vr's `motion`/`occlusion`: not read (their shaders were).
+- `rt_checks.cpp`: grepped; material blocks only. FSR's own shaders: not read.
+- Whether any course draw other than the sky meets `IsSky` in a real frame once relative: not checked (needs a run).
+- Whether garage and menu draws would get their own R or R = 0: undecided. R = 0 there would leave all garage constants as they are, but the switch must then count as a cut.
