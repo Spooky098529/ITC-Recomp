@@ -1,5 +1,6 @@
 #include <format>
 #include "renderer.h"
+#include "draws/camera_relative.h"
 #include "draws/draws.h"
 #include "debug/render_phases.h"
 #include "debug/slow_frames.h"
@@ -560,6 +561,9 @@ bool Renderer::Init() {
   if (!OpenWindow() || !backend_->Init()) {
     return false;
   }
+#if defined(ITC_ENHANCED_RENDERING)
+  draws::camera_relative::SetPreciseVertices(backend_->SupportsPreciseVertices());
+#endif
   // The driver's own count of the GPU memory in use and its budget, once
   // at start (always: one line), then with each memory line (LogStats).
   if (std::string budget = backend_->DescribeMemoryBudget(); !budget.empty()) {

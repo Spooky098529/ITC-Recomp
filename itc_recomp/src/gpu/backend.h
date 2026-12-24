@@ -153,6 +153,9 @@ class Backend {
     bool shadows = false;     // how open each place is too, for --rt_ambient_shadows
   };
   virtual void Denoise(const DenoiseRun& run) { (void)run; }
+  // Whether it draws from places measured from the main camera (docs/camera-relative.md): the game
+  // then hands those over in place of the world's. The answer doesn't change while it runs.
+  virtual bool SupportsPreciseVertices() const { return false; }
   // The 3D view drawn smaller, made the frame's size (docs/ray-tracing.md, step 17). Outside a
   // pass, after the view's draws: its picture upscaled (a float image in its sampled use, the
   // backend's own), null if it can't be.
