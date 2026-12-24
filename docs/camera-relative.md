@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: a possible plan; step 1, the list, done ([camera-relative-inventory.md](camera-relative-inventory.md)), no code changed** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The list ([camera-relative-inventory.md](camera-relative-inventory.md)), the question to the renderer (all answer no), the shared function and the second camera are done; nothing draws with them yet** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -130,6 +130,24 @@ Where it goes, as far as known:
   Turned down: swapping the block's own matrix while the cars are drawn and putting it back after. Fewer places
   change, but what needs the world one would silently get the wrong one.
 - **The course's pass block, the lights, the shadows' matrices and the effects:** a place each, see the inventory.
+
+### The camera
+
+Built: `cameras/precise_places.h`. A camera mode places its eye and target by putting an offset through the car's
+matrix, and stores floats. Beside each stored point the mode **notes** the same point worked out in doubles
+(`NoteTransformed`, `Note`); the stored one isn't touched. The notes are found again by the stored floats, so a point
+the game copies on (to the viewport's entries, the camera passes, back from last tick's passes) still finds its
+unrounded one. A note further from its stored point than rounding puts it is refused.
+
+- `Main()`: the main camera's (pass 0's) unrounded place, taken at the end of its update.
+- `RelativeView(pass)`: a pass's second view and view-projection, measured from it. The direction is the unrounded one
+  when both its eye and target were noted, else the game's.
+- Noted: the cockpit, in-car and chase views, their shake and pull back, the intro and cutscene shots placed by a car,
+  the look point (the reflections' camera) and the mirror. Not: the TV cameras (only world positions exist), the
+  chase camera's one-frame move when its state is set, and VR's head (`FollowHead`), to do with VR.
+- Without a renderer that supports precise vertices nothing is noted. `--log_precise_camera=true` does it anyway, compares
+  the second cameras with the game's and logs the differences every 5 s: at 2.3 km from the middle they're off by
+  up to about 0.5 mm and 0.17 mrad, the rounding expected there.
 
 ## Step 3: what compares two frames
 

@@ -17,6 +17,7 @@
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
 #include "data_tables/data_tables.h"
 #include "frame_pacing/game_messages.h"
 #include "frame_pacing/time_step.h"
@@ -333,6 +334,17 @@ void ViewMove(uint32_t viewport, uint32_t moved, double amount, uint32_t offset,
   Stvx(sp - 32, v0);
   // The moved point (at `moved`) plus the offset along the three axes.
   const uint32_t m = moved;
+  // (The same, unrounded, noted once it's moved.)
+  namespace precise = cameras::precise;
+  precise::Double3 exact{};
+  if (precise::Wanted()) {
+    const precise::Double3 ahead =
+        precise::Unit(precise::Between(vp.eye_address(), vp.target_address()));
+    const precise::Double3 right = precise::Unit(precise::Cross(ahead, {0.0, 1.0, 0.0}));
+    exact = precise::AddScaled(precise::Exact(m), right, ox);
+    exact = precise::AddScaled(exact, precise::Cross(right, ahead), oy);
+    exact = precise::AddScaled(exact, ahead, oz);
+  }
   Stfs(m + 0, Fadds(from, Fmuls(Lfs(sp - 16), ox)));
   {
     const double f10 = Lfs(m + 4);
@@ -349,6 +361,9 @@ void ViewMove(uint32_t viewport, uint32_t moved, double amount, uint32_t offset,
   for (uint32_t i = 0; i < 3; i++) {
     const double f0 = Fmuls(Lfs(sp - 32 + 4 * i), oz);
     Stfs(m + 4 * i, Fadds(Lfs(m + 4 * i), f0));
+  }
+  if (precise::Wanted()) {
+    precise::Note(m, exact);
   }
 }
 
@@ -510,8 +525,12 @@ uint32_t IntroStepShot(uint32_t shot, uint32_t frame) {
   }
   matrix_math::Vec4Transform(schema::Viewport(viewport).eye_address(), frame + 80,
                              frame + 160);
+  cameras::precise::NoteTransformed(schema::Viewport(viewport).eye_address(), frame + 80,
+                             frame + 160);
   viewport = s.viewport().address;
   matrix_math::Vec4Transform(schema::Viewport(viewport).target_address(), frame + 80,
+                             frame + 144);
+  cameras::precise::NoteTransformed(schema::Viewport(viewport).target_address(), frame + 80,
                              frame + 144);
   viewport = s.viewport().address;
   CopyWords(schema::Viewport(viewport).up_address(),
@@ -697,11 +716,13 @@ void IntroUpdate(uint32_t camera, uint32_t frame) {
     CopyDoublewords(f + 176, body_matrix, 8);
     CopyWords(f + 112, f + 176, 16);
     matrix_math::Vec4Transform(cam.viewport().eye_address(), f + 112, f + 80);
+    cameras::precise::NoteTransformed(cam.viewport().eye_address(), f + 112, f + 80);
     Stfs(f + 80, zero);
     Stfs(f + 84, f25);
     Stfs(f + 88, zero);
     Stfs(f + 92, one);
     matrix_math::Vec4Transform(cam.viewport().target_address(), f + 112, f + 80);
+    cameras::precise::NoteTransformed(cam.viewport().target_address(), f + 112, f + 80);
     if (int32_t(cam.phase()) == 1 && !(t < one)) {
       cam.set_phase(2);
       const uint32_t flags = G::race_data() + 0x59AE4;
@@ -924,7 +945,9 @@ uint32_t CutsceneStep(uint32_t shot, uint32_t out, uint32_t frame,
   matrix_math::Vec3SwapXZ(frame + 160);
   matrix_math::Vec3SwapXZ(frame + 144);
   matrix_math::Vec4Transform(o.eye_address(), frame + 80, frame + 160);
+  cameras::precise::NoteTransformed(o.eye_address(), frame + 80, frame + 160);
   matrix_math::Vec4Transform(o.target_address(), frame + 80, frame + 144);
+  cameras::precise::NoteTransformed(o.target_address(), frame + 80, frame + 144);
   o.set_roll(float(Fmuls(Lfs(frame + 176), Lfs(0x82002948))));
   CopyWord(o.zoom_address(), frame + 180);
   // The cues (the list at +12, its count +84).
@@ -1105,7 +1128,9 @@ bool IntroPass(uint32_t camera, double fraction, uint32_t frame) {
     CopyBodyMatrix(frame + 176, s.vehicle());
     const schema::Viewport vp(viewport);
     matrix_math::Vec4Transform(vp.eye_address(), frame + 176, vp.base_eye_address());
+    cameras::precise::NoteTransformed(vp.eye_address(), frame + 176, vp.base_eye_address());
     matrix_math::Vec4Transform(vp.target_address(), frame + 176, vp.base_target_address());
+    cameras::precise::NoteTransformed(vp.target_address(), frame + 176, vp.base_target_address());
     cameras::ViewportUpdate(viewport);
     return true;
   }
@@ -1139,7 +1164,9 @@ bool IntroPass(uint32_t camera, double fraction, uint32_t frame) {
   StoreVec4(frame + 80, eye);
   StoreVec4(frame + 96, target);
   matrix_math::Vec4Transform(cam.viewport().eye_address(), frame + 176, frame + 80);
+  cameras::precise::NoteTransformed(cam.viewport().eye_address(), frame + 176, frame + 80);
   matrix_math::Vec4Transform(cam.viewport().target_address(), frame + 176, frame + 96);
+  cameras::precise::NoteTransformed(cam.viewport().target_address(), frame + 176, frame + 96);
   cameras::ViewportUpdate(viewport);
   return true;
 }
@@ -1200,7 +1227,9 @@ bool CutscenePass(uint32_t cutscene, double fraction, uint32_t frame) {
   StoreVec4(frame + 96, target);
   const schema::Viewport vp(viewport);
   matrix_math::Vec4Transform(vp.eye_address(), frame + 192, frame + 80);
+  cameras::precise::NoteTransformed(vp.eye_address(), frame + 192, frame + 80);
   matrix_math::Vec4Transform(vp.target_address(), frame + 192, frame + 96);
+  cameras::precise::NoteTransformed(vp.target_address(), frame + 192, frame + 96);
   // Cutscene::Step's zoom, near plane and roll, in its order (the near
   // plane's ratio read after the zoom is set, as CutsceneTick does).
   cameras::ViewportSetZoom(viewport, zoom);

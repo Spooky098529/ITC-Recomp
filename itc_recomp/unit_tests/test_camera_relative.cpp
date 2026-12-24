@@ -1,5 +1,6 @@
 // draws/camera_relative.h: places measured from the camera.
 
+#include "cameras/precise_places.h"
 #include "draws/camera_relative.h"
 #include "framework.h"
 
@@ -36,6 +37,36 @@ TEST(camera_relative_camera_at_zero_changes_nothing) {
   const Point p = Relative(world, Camera{});
   for (int i = 0; i < 3; i++) {
     CHECK_EQ_BITS(p[i], world[i], "place");
+  }
+}
+
+TEST(camera_relative_notes_find_the_unrounded_place) {
+  using namespace cameras::precise;
+  // A car's matrix 9.3 km out, turned a quarter; the eye half a meter off its middle.
+  const std::array<float, 16> car = {0, 0, -1, 0, 0, 1, 0, 0, 1, 0, 0, 0, -9320.125f, 3.0f, 4100.0f, 1};
+  const Double3 exact = Through(car, {0.1234567, 1.0, -0.5});
+  CHECK_NEAR(exact[0], -9320.625, 1e-9, "x");
+  CHECK_NEAR(exact[2], 4099.8765433, 1e-9, "z");
+  const auto words = [](const Double3& at) {
+    return Words3{std::bit_cast<uint32_t>(float(at[0])), std::bit_cast<uint32_t>(float(at[1])),
+                  std::bit_cast<uint32_t>(float(at[2]))};
+  };
+  Notes notes;
+  CHECK(notes.Find(words(exact)) == nullptr, "nothing noted");
+  notes.Add(words(exact), exact);
+  CHECK(notes.Find(words(exact)) && *notes.Find(words(exact)) == exact, "found");
+  // A note that isn't the stored point's is refused.
+  notes.Add(words({1.0, 2.0, 3.0}), {1.0, 2.5, 3.0});
+  CHECK(notes.Find(words({1.0, 2.0, 3.0})) == nullptr && notes.refused() == 1, "refused");
+}
+
+TEST(camera_relative_view_looks_ahead) {
+  using namespace cameras::precise;
+  // Along z, up y: the axes as they are, the eye taken off.
+  const Matrix m = ViewMatrix({1.0, 2.0, 3.0}, {0.0, 0.0, 5.0}, {0.0, 1.0, 0.0});
+  const Matrix want = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -1, -2, -3, 1};
+  for (int i = 0; i < 16; i++) {
+    CHECK_NEAR(double(m[i]), double(want[i]), 1e-7, "view");
   }
 }
 

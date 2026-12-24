@@ -1,4 +1,5 @@
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
 #include "base/fmadds.h"
 
 #include "guest.h"
@@ -28,6 +29,7 @@
 #include <simde/x86/avx.h>
 #include <simde/x86/sse4.1.h>
 
+#include <algorithm>
 #include <bit>
 #include <chrono>
 #include <climits>
@@ -49,6 +51,10 @@ ITC_FLAG_STRING(reflection_rate, "full", "ITC",
                 "drawn with --delta_time: full (every frame) or reduced (only on frames that "
                 "run a logic tick, 30 a second as the 360 drew them; the other frames keep the "
                 "last reflection image). The same without --delta_time");
+
+ITC_FLAG_BOOL(log_precise_camera, false, "Debug",
+              "Work out the camera-relative cameras whatever the renderer, compare them with the "
+              "game's own and log the differences every 5 s");
 
 namespace cameras {
 
@@ -1167,6 +1173,13 @@ uint32_t ViewportUpdateEntries(uint32_t viewport) {
   for (uint32_t i = 0; i < 12; i += 4) {
     Stfs(t1 + i, Fadds(Lfs(t1 + i), Lfs(vp.eye_address() + i)));
   }
+  if (precise::Wanted()) {
+    // (The same, unrounded.)
+    precise::Double3 along = precise::Between(vp.eye_address(), from);
+    along[1] = double(std::bit_cast<float>(kEntry1TargetY));
+    precise::Note(t1, precise::AddScaled(precise::Exact(vp.eye_address()), precise::Unit(along),
+                                         scale));
+  }
   copy4(E(e1).eye_address(), vp.eye_address());
   copy4(E(e1).up_address(), vp.up_address());
   // The rest: one, zero.
@@ -1453,6 +1466,88 @@ void RecordEnds(base::FunctionRef<void(uint32_t pass)> record) {
   }
 }
 
+precise::PassView precise::RelativeView(uint32_t pass) {
+  const Cam p(pass);
+  PassView out;
+  const Double3 eye =
+      Sub(Exact(p.eye_x_address()), Double3{g_main.x, g_main.y, g_main.z});
+  const Double3 forward = Between(p.eye_x_address(), p.target_x_address(), &out.exact_turn);
+  vl::Mat4 view = std::bit_cast<vl::Mat4>(
+      ViewMatrix(eye, forward, Rounded(LoadPoint(p.up_x_address()))));
+  vl::Mat4 turn, product;
+  matrix_math::RotateZ(view, view, guest::LoadFloat(p.roll_address()), turn, {0, 0, 0});
+  matrix_math::Multiply(product, view, LoadMatrix(p.projection_address()));
+  out.view = std::bit_cast<Matrix>(view);
+  out.view_projection = std::bit_cast<Matrix>(product);
+  return out;
+}
+
+namespace {
+
+// --log_precise_camera: how far the relative views are from the game's.
+void CheckPass(uint32_t pass) {
+  static struct {
+    uint32_t views = 0, exact = 0;
+    double turn = 0, place = 0, far_out = 0;
+  } passes[21];
+  static auto logged = std::chrono::steady_clock::now();
+  const Cam p(pass);
+  const uint32_t index = (pass - Pass(0)) / Cam::kSize;
+  if (index >= 21) {
+    return;
+  }
+  auto& s = passes[index];
+  const precise::PassView relative = precise::RelativeView(pass);
+  const auto view = std::bit_cast<precise::Matrix>(LoadMatrix(p.view_address()));
+  const auto stored = precise::Rounded(precise::LoadPoint(p.eye_x_address()));
+  // The main camera's place through the relative view and the same place through the game's.
+  const auto& main = precise::Main();
+  s.views++;
+  s.exact += relative.exact_turn;
+  for (int i = 0; i < 3; i++) {
+    for (int r = 0; r < 3; r++) {
+      s.turn = std::max(s.turn, std::abs(double(view[4 * r + i]) - double(relative.view[4 * r + i])));
+    }
+    const double there = main.x * view[i] + main.y * view[4 + i] + main.z * view[8 + i] + view[12 + i];
+    s.place = std::max(s.place, std::abs(there - double(relative.view[12 + i])));
+    s.far_out = std::max(s.far_out, std::abs(stored[i]));
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now - logged < std::chrono::seconds(5)) {
+    return;
+  }
+  logged = now;
+  for (uint32_t i = 0; i < 21; i++) {
+    if (passes[i].views != 0) {
+      ITC_LOG_INFO("precise camera: pass {} views {} unrounded {}: turn off by {:.6f}, place by "
+                   "{:.6f} m, furthest from the middle {:.0f} m",
+                   i, passes[i].views, passes[i].exact, passes[i].turn, passes[i].place,
+                   passes[i].far_out);
+      passes[i] = {};
+    }
+  }
+  ITC_LOG_INFO("precise camera: notes refused {}", precise::g_notes.refused());
+}
+
+// The end of a pass's update: the main camera's place kept, unrounded.
+void NotePass(uint32_t pass) {
+  if (ITC_FLAG(log_precise_camera)) [[unlikely]] {
+    precise::g_checking = true;
+  }
+  if (!precise::Wanted()) {
+    return;
+  }
+  if (pass == Pass(0)) {
+    const precise::Double3 eye = precise::Exact(Cam(pass).eye_x_address());
+    precise::g_main = {eye[0], eye[1], eye[2]};
+  }
+  if (precise::g_checking) [[unlikely]] {
+    CheckPass(pass);
+  }
+}
+
+}  // namespace
+
 bool PassUpdate(uint32_t pass, uint32_t frame,
                 base::FunctionRef<void(uint32_t key)> record_viewport) {
   ITC_NATIVE_RUNNING("sub_820A3978 CameraPass::Update");
@@ -1559,6 +1654,7 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   vl::Mat4 product;
   matrix_math::Multiply(product, view, projection);
   StoreMatrix(p.view_projection_address() & ~0xFu, product);
+  NotePass(pass);
   return true;
 }
 

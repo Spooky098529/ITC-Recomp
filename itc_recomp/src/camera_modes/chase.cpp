@@ -16,6 +16,7 @@
 #include "base/log.h"
 #include "c_runtime/math.h"
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
 #include "car_physics/car_physics.h"
 #include "frame_pacing/time_step.h"
 #include "vehicle/vehicle.h"
@@ -240,6 +241,14 @@ void LookPoint(uint32_t camera, uint32_t f, double one) {
           float(Fadds(double(schema::Viewport(viewport).eye_z()), Lfs(f + 88))));
   viewport = c.viewport().address;
   schema::Viewport(viewport).set_look_w(float(one));
+  if (cameras::precise::Wanted()) {
+    namespace precise = cameras::precise;
+    const schema::Viewport vp(viewport);
+    precise::Note(vp.look_address(),
+                  precise::AddScaled(
+                      precise::Exact(vp.eye_address()),
+                      precise::Unit(precise::Between(vp.eye_address(), vp.target_address())), 1.0));
+  }
 }
 
 // The nearest human car's body (Racers::NearestHumanVehicle(the tracker's
@@ -420,16 +429,30 @@ void ChaseFollow(uint32_t camera, double rate, double least, uint32_t frame,
     Stfs(schema::Viewport(viewport).eye_address() + 4 * i,
          Fadds(Lfs(f + 128 + 4 * i), Lfs(f + 144 + 4 * i)));
   }
+  if (cameras::precise::Wanted()) {
+    namespace precise = cameras::precise;
+    precise::NoteTransformed(f + 144, f + 160, c.viewport().view1_target_address());
+    precise::Note(schema::Viewport(viewport).eye_address(),
+                  precise::AddScaled(precise::Exact(f + 144),
+                                     precise::Rounded(precise::LoadPoint(f + 128)), 1.0));
+  }
   Stfs(c.viewport().eye_w_address(), one);
   car_physics::MatrixMultiplyTranslation(f + 160, turn, point, f - 192);
   viewport = c.viewport().address;
   matrix_math::Vec4Transform(schema::Viewport(viewport).target_address(), f + 160,
                              schema::Viewport(viewport).base_target_address());
+  cameras::precise::NoteTransformed(schema::Viewport(viewport).target_address(), f + 160,
+                                    schema::Viewport(viewport).base_target_address());
   viewport = c.viewport().address;
   CopyWords(schema::Viewport(viewport).up_address(),
             schema::Viewport(viewport).base_up_address(), 4);
   viewport = c.viewport().address;
   CopyWords(schema::Viewport(viewport).look_address(), tracker, 4);
+  if (cameras::precise::Wanted()) {
+    // (The car's own place: exact as stored.)
+    const uint32_t look = schema::Viewport(viewport).look_address();
+    cameras::precise::Note(look, cameras::precise::Rounded(cameras::precise::LoadPoint(look)));
+  }
 }
 
 uint32_t ChaseConstruct(uint32_t camera, uint32_t viewport, uint32_t vehicle,
@@ -873,6 +896,11 @@ void View1Update(uint32_t camera, uint32_t frame,
   car_physics::MatrixMultiplyTranslation(f + 208, turn, tracker, f - 192);
   matrix_math::Vec4Transform(c.viewport().eye_address(), f + 208, f + 80);
   matrix_math::Vec4Transform(c.viewport().target_address(), f + 208, f + 112);
+  cameras::precise::NoteTransformed(c.viewport().eye_address(), f + 208, f + 80);
+  cameras::precise::NoteTransformed(c.viewport().target_address(), f + 208, f + 112);
+  // (From the eye to the target, unrounded, for the turned look below.)
+  const cameras::precise::Double3 ahead =
+      cameras::precise::Between(c.viewport().eye_address(), c.viewport().target_address());
   uint32_t viewport = c.viewport().address;
   CopyWords(schema::Viewport(viewport).view1_target_address(),
             schema::Viewport(viewport).target_address(), 4);
@@ -911,6 +939,16 @@ void View1Update(uint32_t camera, uint32_t frame,
     Stfs(schema::Viewport(viewport).target_address() + 4 * i,
          Fadds(Lfs(schema::Viewport(viewport).eye_address() + 4 * i),
                Lfs(f + 96 + 4 * i)));
+  }
+  if (cameras::precise::Wanted()) {
+    namespace precise = cameras::precise;
+    std::array<uint32_t, 16> look;  // the turn alone: its place is 0
+    guest::LoadWords(f + 144, 16, look.data());
+    precise::Note(schema::Viewport(viewport).target_address(),
+                  precise::AddScaled(precise::Exact(schema::Viewport(viewport).eye_address()),
+                                     precise::Through(std::bit_cast<std::array<float, 16>>(look),
+                                                      precise::Unit(ahead)),
+                                     1.0));
   }
 #if defined(ITC_ENHANCED_RENDERING)
   std::array<double, 3> car_ahead{};
@@ -1016,6 +1054,13 @@ void View2Update(uint32_t camera, uint32_t frame,
   viewport = c.viewport().address;
   matrix_math::Vec4Transform(schema::Viewport(viewport).view1_target_address(), f + 112,
                              schema::Viewport(viewport).base_look_address());
+  {
+    using cameras::precise::NoteTransformed;
+    const schema::Viewport vp = c.viewport();
+    NoteTransformed(vp.eye_address(), f + 112, vp.base_eye_address());
+    NoteTransformed(vp.target_address(), f + 112, vp.base_target_address());
+    NoteTransformed(vp.view1_target_address(), f + 112, vp.base_look_address());
+  }
   viewport = c.viewport().address;
   matrix_math::Vec4Transform(schema::Viewport(viewport).up_address(), turn,
                              schema::Viewport(viewport).base_up_address());
