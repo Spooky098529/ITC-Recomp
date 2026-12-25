@@ -395,7 +395,7 @@ bool OnGoNative(uint32_t machine, uint32_t frame) {
   return type == 3 || type == 2 || StartRouteNative(machine, frame - 496);
 }
 
-void OnGo(uint32_t machine, uint32_t frame) {
+void RaceGo_Original(uint32_t machine, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82164458 RaceStates::OnGo");
   const Machine m(machine);
   const int32_t type = int32_t(m.progress().stage_type());

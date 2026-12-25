@@ -41,8 +41,29 @@ using unit_tests::Reached;
 
 namespace ai_drivers {
 void AiLoadSkill_Original(uint32_t) { Reached("ai_drivers::AiLoadSkill_Original"); }
+struct DriveCall;
+void AiDriveCar_Original(uint32_t, uint32_t, uint32_t, const DriveCall*) { Reached("ai_drivers::AiDriveCar_Original"); }
 }  // namespace ai_drivers
+namespace camera_modes {
+struct ChaseCall;
+void ChaseCameraUpdate_Original(uint32_t, const ChaseCall*) { Reached("camera_modes::ChaseCameraUpdate_Original"); }
+}  // namespace camera_modes
+namespace career {
+struct NextDayCall;
+uint32_t CareerNextDay_Original(uint32_t, const NextDayCall*) { Reached("career::CareerNextDay_Original"); return 0; }
+}  // namespace career
+namespace race_event {
+struct Guest;
+uint32_t OpponentAvailable_Original(uint32_t, const Guest*) { Reached("race_event::OpponentAvailable_Original"); return 0; }
+uint32_t ConditionMet_Original(uint32_t, uint32_t, const Guest*) { Reached("race_event::ConditionMet_Original"); return 0; }
+}  // namespace race_event
+namespace race_states {
+struct RaceEndCall;
+void RaceGo_Original(uint32_t, uint32_t) { Reached("race_states::RaceGo_Original"); }
+uint64_t RaceEnd_Original(uint64_t, const RaceEndCall*) { Reached("race_states::RaceEnd_Original"); return 0; }
+}  // namespace race_states
 namespace race_hud_machine {
+void RacePrize_Original(uint32_t, uint32_t) { Reached("race_hud_machine::RacePrize_Original"); }
 uint32_t OpponentPrize_Original(uint32_t) { Reached("race_hud_machine::OpponentPrize_Original"); return 0; }
 uint32_t OpponentBonus_Original(uint32_t) { Reached("race_hud_machine::OpponentBonus_Original"); return 0; }
 }  // namespace race_hud_machine

@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "race_event/race_event.h"
+#include "mods/mod_table.h"
 
 namespace career {
 
@@ -268,8 +269,17 @@ uint32_t StatsCloseDay(uint32_t stats, uint32_t sp);
 // (the day % 7). Returns Stats::StartDay's.
 constexpr uint32_t kNextDayFrame = 112;
 using PickNextCall = void (*)(void* user, uint32_t save);
-uint32_t CareerNextDay(uint32_t save, uint32_t sp, PickNextCall pick_next,
-                       void* user);
+// (Moddable: mods/mod_table.h.)
+struct NextDayCall {
+  uint32_t sp;
+  PickNextCall pick_next;
+  void* user;
+};
+uint32_t CareerNextDay_Original(uint32_t save, const NextDayCall* call);
+inline uint32_t CareerNextDay(uint32_t save, uint32_t sp, PickNextCall pick_next, void* user) {
+  const NextDayCall call{sp, pick_next, user};
+  return ITC_MODDABLE(CareerNextDay)(save, &call);
+}
 
 // --- The race event's refreshes (docs/functions/race-event.md) ---
 

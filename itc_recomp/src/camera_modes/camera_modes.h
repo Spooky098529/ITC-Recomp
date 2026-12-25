@@ -22,6 +22,7 @@
 #include "archive/archive.h"
 #include "c_runtime/exit.h"
 #include "schema/camera_modes.h"
+#include "mods/mod_table.h"
 
 namespace camera_modes {
 
@@ -637,8 +638,20 @@ uint32_t ChaseConstruct(uint32_t camera, uint32_t viewport, uint32_t vehicle,
 // Viewport::PullBack by (0, 0, it); with +380 set, the eye moved along the
 // view's line (by 0x820093B0's and 0x82002CAC's floats) and +380 = 0; +352
 // = the eye. `frame`: 144 bytes.
-void ChaseUpdate(uint32_t camera, uint32_t frame,
-                 const VideoOutputCall& video_output);
+// (Moddable: mods/mod_table.h.)
+struct ChaseCall {
+  uint32_t frame;
+  const VideoOutputCall* video_output;
+};
+void ChaseCameraUpdate_Original(uint32_t camera, const ChaseCall* call);
+inline void ChaseUpdate(uint32_t camera, uint32_t frame, const VideoOutputCall& video_output) {
+  const ChaseCall call{frame, &video_output};
+  ITC_MODDABLE(ChaseCameraUpdate)(camera, &call);
+}
+// The chase camera's field of view, in degrees, and changing it for a frame
+// already placed (the near plane stays).
+float ChaseFov(uint32_t camera);
+void SetChaseFov(uint32_t camera, float degrees);
 // sub_82154A48 ViewCamera1::ViewCamera1: +16, +20 = 0, the tracker's w
 // words 1.0, vtable 0x82006B2C, +1100 = 1.0; four statics (guard
 // 0x826D8270, bits 1 to 8: 0x826D8260 = (0x820093B8's, 1, 0x82002A00's, 1),

@@ -5869,8 +5869,8 @@ void UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame
   *r3 = Drive(driver, input, frame - 160, f1);
 }
 
-void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
-              const PathCalls& calls, uint64_t* r3, double* f1) {
+void AiDriveCar_Original(uint32_t input, uint32_t index, uint32_t flag, const DriveCall* call) {
+  const uint32_t frame = call->frame;
   ITC_NATIVE_RUNNING("sub_8215F678 AiDriver::DriveCar");
   const uint32_t vehicle = vehicle_accessors::VehicleGet(index);
   const uint32_t identity = vehicle_accessors::VehicleIdentity(vehicle);
@@ -5889,8 +5889,8 @@ void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
   CarInput(input).set_kind(2);
   const uint32_t driver = uint32_t(Of(frame + 80));
   uint64_t ignored = 0;
-  UpdateDriver(driver, input, frame + 84, frame - 112, calls, &ignored, f1);
-  *r3 = input;
+  UpdateDriver(driver, input, frame + 84, frame - 112, *call->calls, &ignored, call->f1);
+  *call->r3 = input;
 }
 
 uint64_t UpdateIdle(uint32_t driver, uint32_t frame, const PathCalls& calls) {

@@ -973,8 +973,19 @@ void UpdateDriver(uint32_t driver, uint32_t input, uint32_t flag, uint32_t frame
 // +17 = 2, then the racer's driver (AiDriver::Of, the index at frame + 80)
 // updated into it (UpdateDriver, the flag at frame + 84). `r3` the record,
 // `f1` Drive's.
-void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
-              const PathCalls& calls, uint64_t* r3, double* f1);
+// (Moddable: mods/mod_table.h.)
+struct DriveCall {
+  uint32_t frame;
+  const PathCalls* calls;
+  uint64_t* r3;
+  double* f1;
+};
+void AiDriveCar_Original(uint32_t input, uint32_t index, uint32_t flag, const DriveCall* call);
+inline void DriveCar(uint32_t input, uint32_t index, uint32_t flag, uint32_t frame,
+                     const PathCalls& calls, uint64_t* r3, double* f1) {
+  const DriveCall call{frame, &calls, r3, f1};
+  ITC_MODDABLE(AiDriveCar)(input, index, flag, &call);
+}
 // AiDriver::UpdateIdle (sub_821399A8): with +16 bit 1 set ResetToMode0, then
 // AiPath::Update on the path, +6120, +6124, +6128 = 0.0 and the byte +6132 =
 // 0. `frame` 96 bytes down. Returns AiPath::Update's r3.

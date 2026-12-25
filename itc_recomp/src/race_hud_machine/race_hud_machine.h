@@ -280,6 +280,12 @@ uint64_t OnRaceEnd(uint64_t r3, uint32_t sp, const Calls& callees);
 // and Word808, OpponentPrize and ItemBonus their plain C++; memset done
 // here. AfterRaceMenu::Open's r3.
 uint64_t AwardPrize(uint64_t r3, uint32_t sp, const Calls& callees);
+// Its first part, the payout worked out into the 168-byte block at `block` (its words:
+// the row in docs/functions/race-hud-machine.md). (Moddable: mods/mod_table.h.)
+void RacePrize_Original(uint32_t machine, uint32_t block);
+inline void RacePrize(uint32_t machine, uint32_t block) {
+  ITC_MODDABLE(RacePrize)(machine, block);
+}
 
 // --- The helpers (handlers.cpp) ---
 

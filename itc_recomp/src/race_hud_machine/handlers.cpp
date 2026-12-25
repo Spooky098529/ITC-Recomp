@@ -881,6 +881,126 @@ uint64_t OnRaceEnd(uint64_t r3, uint32_t sp, const Calls& callees) {
   return last;
 }
 
+// AwardPrize's first part: the payout, worked out into its 168-byte block.
+void RacePrize_Original(uint32_t machine, uint32_t block) {
+  using namespace camera_modes::steps;
+  const uint32_t frame = block - 96;  // (its conversions at +80 and +84)
+  auto store = [&](uint32_t offset, uint32_t value) { guest::StoreU32(block + offset, value); };
+  auto word = [&](uint32_t offset) { return Load(block + offset); };
+  const uint32_t result =
+      vehicle_accessors::RacerRecordsAt(G::race_data().results_address(), 0xFFFFFFFFu);
+  const uint32_t save =
+      int32_t(Machine(machine).kind()) == 1 ? vehicle_accessors::SaveDataOf(0) : 0;
+  // memset(block, 0, 168).
+  for (uint32_t i = 0; i < 168; i++) {
+    guest::StoreU8(block + i, 0);
+  }
+  const int32_t outcome = int32_t(Result(result).outcome());
+  if (outcome == 1) {
+    const int32_t place = int32_t(Result(result).finish());
+    if (place == 1) {
+      store(0, 0);
+    } else if (place == 2) {
+      store(0, 2);
+    } else if (place == 3) {
+      store(0, 1);
+    }
+    if (int32_t(Result(result).finish()) == 1) {
+      store(8, 0);
+      store(4, 0);
+      store(20, 0);
+      const double f0 = Fmuls(Lfs(Result(result).e0_route_distance_address()), Lfs(G::prize_distance_scale_address()));
+      guest::StoreU32(frame + 80, uint32_t(Fctiwz(f0)));
+      store(8, uint32_t(int32_t(Load(frame + 80)) / 1000));
+      if (int32_t(Result(result).count()) > 1) {
+        int32_t i = 1;
+        uint32_t at = Result(result).e1_item_address();
+        do {
+          const uint32_t prize = OpponentPrize(Load(at));
+          store(4, prize + word(4));
+          const uint32_t bonus = ItemBonus(Load(at));
+          i++;
+          at += 972;
+          store(20, bonus + word(20));
+        } while (i < int32_t(Result(result).count()));
+      }
+    }
+  } else if (outcome == 3) {
+    store(4, 0);
+    store(8, 0);
+    store(0, 2);
+  }
+  const double f30 = Lfs(G::one_address());
+  const double f31 = Lfs(G::zero_address());
+  double factor = f31;
+  if (save != 0) {
+    const uint32_t day = schema::CareerStats(Save(save).stats_address()).day_address();
+    // DayBlock::WinStreak again before each test, as the original.
+    auto streak = [&] { return int32_t(int16_t(career::DayBlockWinStreak(day))); };
+    if (streak() >= 20) {
+      factor = Lfs(G::streak_factor_20_address());
+    } else if (streak() >= 15) {
+      factor = Lfs(G::streak_factor_15_address());
+    } else if (streak() >= 10) {
+      factor = Lfs(G::streak_factor_10_address());
+    } else if (streak() >= 7) {
+      factor = Lfs(G::streak_factor_7_address());
+    } else if (streak() >= 5) {
+      factor = Lfs(G::streak_factor_5_address());
+    } else if (streak() >= 3) {
+      factor = Lfs(G::streak_factor_3_address());
+    } else {
+      factor = f30;
+    }
+  }
+  Stfs(block + 12, factor);
+  {
+    // (+4 + +8) as a doubleword at the frame's +80 (fcfid), times it.
+    const int64_t sum = int32_t(word(8) + word(4));
+    guest::StoreU32(frame + 80, uint32_t(uint64_t(sum) >> 32));
+    guest::StoreU32(frame + 84, uint32_t(sum));
+    store(16, uint32_t(Fctiwz(Fmuls(Single(double(sum)), factor))));
+  }
+  double f0;
+  if (Result(result).e0_split_count() == 0) {
+    f0 = f31;
+    Stfs(block + 24, f0);
+  } else {
+    f0 = Lfs(Result(result).e0_split_0_address());
+    Stfs(block + 24, f0);
+    if (f0 == f31) {
+      f0 = f30;
+      Stfs(block + 24, f0);
+    }
+  }
+  const double scale = Lfs(G::split_scale_address());
+  store(28, uint32_t(Fctiwz(Fmuls(f0, scale))));
+  if (int32_t(int16_t(Result(result).e0_split_count())) > 1) {
+    int32_t k = 1;
+    uint32_t at = Result(result).e0_split_1_address();
+    do {
+      double value = Lfs(at);
+      Stfs(frame + 80, value);
+      if (value == f31) {
+        value = f30;
+        Stfs(frame + 80, value);
+      }
+      const uint32_t n = word(160);
+      const double product = Fmuls(value, scale);
+      store(160, n + 1);
+      k++;
+      at += 8;
+      guest::StoreU32(frame + 84, uint32_t(Fctiwz(product)));
+      // The doubleword at the frame's +80 (the float, the int) copied as
+      // one (ld, std).
+      const uint32_t high = Load(frame + 80), low = Load(frame + 84);
+      const uint32_t pair = block + 32 + (n << 3);
+      guest::StoreU32(pair, high);
+      guest::StoreU32(pair + 4, low);
+    } while (k < int32_t(int16_t(Result(result).e0_split_count())));
+  }
+}
+
 uint64_t AwardPrize(uint64_t r3, uint32_t sp, const Calls& callees) {
   ITC_NATIVE_RUNNING("sub_8216E150 RaceHudMachine::AwardPrize");
   using namespace camera_modes::steps;
@@ -896,114 +1016,7 @@ uint64_t AwardPrize(uint64_t r3, uint32_t sp, const Calls& callees) {
     save = vehicle_accessors::SaveDataOf(0);
   }
   if (!ReplayBit(Holder(machine))) {
-    // memset(block, 0, 168).
-    for (uint32_t i = 0; i < 168; i++) {
-      guest::StoreU8(block + i, 0);
-    }
-    const int32_t outcome = int32_t(Result(result).outcome());
-    if (outcome == 1) {
-      const int32_t place = int32_t(Result(result).finish());
-      if (place == 1) {
-        store(0, 0);
-      } else if (place == 2) {
-        store(0, 2);
-      } else if (place == 3) {
-        store(0, 1);
-      }
-      if (int32_t(Result(result).finish()) == 1) {
-        store(8, 0);
-        store(4, 0);
-        store(20, 0);
-        const double f0 = Fmuls(Lfs(Result(result).e0_route_distance_address()), Lfs(G::prize_distance_scale_address()));
-        guest::StoreU32(frame + 80, uint32_t(Fctiwz(f0)));
-        store(8, uint32_t(int32_t(Load(frame + 80)) / 1000));
-        if (int32_t(Result(result).count()) > 1) {
-          int32_t i = 1;
-          uint32_t at = Result(result).e1_item_address();
-          do {
-            const uint32_t prize = OpponentPrize(Load(at));
-            store(4, prize + word(4));
-            const uint32_t bonus = ItemBonus(Load(at));
-            i++;
-            at += 972;
-            store(20, bonus + word(20));
-          } while (i < int32_t(Result(result).count()));
-        }
-      }
-    } else if (outcome == 3) {
-      store(4, 0);
-      store(8, 0);
-      store(0, 2);
-    }
-    const double f30 = Lfs(G::one_address());
-    const double f31 = Lfs(G::zero_address());
-    double factor = f31;
-    if (save != 0) {
-      const uint32_t day = schema::CareerStats(Save(save).stats_address()).day_address();
-      // DayBlock::WinStreak again before each test, as the original.
-      auto streak = [&] { return int32_t(int16_t(career::DayBlockWinStreak(day))); };
-      if (streak() >= 20) {
-        factor = Lfs(G::streak_factor_20_address());
-      } else if (streak() >= 15) {
-        factor = Lfs(G::streak_factor_15_address());
-      } else if (streak() >= 10) {
-        factor = Lfs(G::streak_factor_10_address());
-      } else if (streak() >= 7) {
-        factor = Lfs(G::streak_factor_7_address());
-      } else if (streak() >= 5) {
-        factor = Lfs(G::streak_factor_5_address());
-      } else if (streak() >= 3) {
-        factor = Lfs(G::streak_factor_3_address());
-      } else {
-        factor = f30;
-      }
-    }
-    Stfs(block + 12, factor);
-    {
-      // (+4 + +8) as a doubleword at the frame's +80 (fcfid), times it.
-      const int64_t sum = int32_t(word(8) + word(4));
-      guest::StoreU32(frame + 80, uint32_t(uint64_t(sum) >> 32));
-      guest::StoreU32(frame + 84, uint32_t(sum));
-      store(16, uint32_t(Fctiwz(Fmuls(Single(double(sum)), factor))));
-    }
-    double f0;
-    if (Result(result).e0_split_count() == 0) {
-      f0 = f31;
-      Stfs(block + 24, f0);
-    } else {
-      f0 = Lfs(Result(result).e0_split_0_address());
-      Stfs(block + 24, f0);
-      if (f0 == f31) {
-        f0 = f30;
-        Stfs(block + 24, f0);
-      }
-    }
-    const double scale = Lfs(G::split_scale_address());
-    store(28, uint32_t(Fctiwz(Fmuls(f0, scale))));
-    if (int32_t(int16_t(Result(result).e0_split_count())) > 1) {
-      int32_t k = 1;
-      uint32_t at = Result(result).e0_split_1_address();
-      do {
-        double value = Lfs(at);
-        Stfs(frame + 80, value);
-        if (value == f31) {
-          value = f30;
-          Stfs(frame + 80, value);
-        }
-        const uint32_t n = word(160);
-        const double product = Fmuls(value, scale);
-        store(160, n + 1);
-        k++;
-        at += 8;
-        guest::StoreU32(frame + 84, uint32_t(Fctiwz(product)));
-        // The doubleword at the frame's +80 (the float, the int) copied as
-        // one (ld, std).
-        const uint32_t high = Load(frame + 80), low = Load(frame + 84);
-        const uint32_t pair = frame + 128 + (n << 3);
-        guest::StoreU32(pair, high);
-        guest::StoreU32(pair + 4, low);
-      } while (k < int32_t(int16_t(Result(result).e0_split_count())));
-    }
+    RacePrize(machine, block);
     store(164, Save(save).money());
     callees.Call(kCareerResultsOpen, frame, 0x8216E4A4, Screens(Holder(machine)).career_results().address,
                  block);

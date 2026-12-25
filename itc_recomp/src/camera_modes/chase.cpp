@@ -641,15 +641,35 @@ uint32_t TvConstruct(uint32_t camera, uint32_t viewport, uint32_t vehicle,
   return camera;
 }
 
-void ChaseUpdate(uint32_t camera, uint32_t frame,
-                 const VideoOutputCall& video_output) {
+// The zoom goes with the half angle's tangent (Camera::ZoomFromFov), and Follow sets
+// it from kFollowDegrees each frame, kept here with what was asked for since.
+namespace {
+float g_chase_fov = 0;
+double HalfTangent(double degrees) { return std::tan(degrees * 0.00872664625997); }
+}  // namespace
+
+float ChaseFov(uint32_t) { return g_chase_fov; }
+
+void SetChaseFov(uint32_t camera, float degrees) {
+  if (!(degrees >= 1.0f && degrees <= 170.0f) || g_chase_fov == 0) {
+    return;
+  }
+  const uint32_t viewport = schema::ChaseCamera(camera).viewport().address;
+  SetLens(camera,
+          double(schema::Viewport(viewport).zoom()) * HalfTangent(degrees) / HalfTangent(g_chase_fov),
+          Lfs(kZero));
+  g_chase_fov = degrees;
+}
+
+void ChaseCameraUpdate_Original(uint32_t camera, const ChaseCall* call) {
   ITC_NATIVE_RUNNING("sub_82154808 ChaseCamera::Update");
   const schema::ChaseCamera c(camera);
   constexpr uint32_t kSpeed = G::last_speed_address();  // the speed last seen
   constexpr uint32_t kPull = G::pull_back_address();    // the pull back
-  const uint32_t f = frame;
+  const uint32_t f = call->frame;
   const double least = Lfs(0x82001FBC);
-  ChaseFollow(camera, Lfs(0x82002CBC), least, f - 320, video_output);
+  ChaseFollow(camera, Lfs(0x82002CBC), least, f - 320, *call->video_output);
+  g_chase_fov = float(Lfs(kFollowDegrees));
   Shake(camera, f - 96);
   // The pull back follows the speed's change, clamped. Under delta time the
   // pass covers `share` of a tick: the change is compared as a per-tick rate,

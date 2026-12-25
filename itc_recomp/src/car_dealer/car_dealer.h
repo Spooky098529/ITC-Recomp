@@ -22,6 +22,7 @@
 #include <cstdint>
 
 #include "race_hud_object/race_hud_object.h"
+#include "mods/mod_table.h"
 
 namespace car_dealer {
 
@@ -156,6 +157,13 @@ uint64_t StartFirstRace(uint32_t sp, const Calls& calls);
 // car id 0 to 71 marked in the save's bit set, added to a list by the spec's
 // byte +771 or freed. The last call's r3. 128-byte frame.
 uint64_t BuildLists(uint32_t sp, const Calls& calls);
+// What the dealer asks for a car, `price` its entry's (+744): not a function of the
+// original's, which reads the entry at each use. (Moddable: mods/mod_table.h.)
+inline uint32_t CarPrice_Original(uint32_t /*car*/, uint32_t price) { return price; }
+inline uint32_t CarPrice(uint32_t car, uint32_t price) {
+  return ITC_MODDABLE(CarPrice)(car, price);
+}
+
 // sub_82182E68 CarDealer::Buy: the money less the price; a garage car on
 // the frame (GarageCar::Reset, Car::SetModelAndClass) with the color,
 // Garage::Add; the stats' cars bought; the new car's +1780 from

@@ -114,7 +114,7 @@ uint64_t ShowCarInfo(uint64_t index, uint32_t sp, const Calls& calls) {
   Store(frame + 100, entry.unknown_660());
   SetSpecTexts(frame + 80, frame, calls);
   SetNameTexts(entry.car_id(), entry.maker(), frame, calls);
-  return SetPriceTexts(entry.price(), frame, calls);
+  return SetPriceTexts(CarPrice(entry.car_id(), entry.price()), frame, calls);
 }
 
 uint64_t SetSwatchColor(uint32_t node, uint32_t record, uint32_t sp) {

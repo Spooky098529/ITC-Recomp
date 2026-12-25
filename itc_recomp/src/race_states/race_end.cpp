@@ -203,8 +203,10 @@ void CourseRecordsSave(uint32_t records, uint32_t race, uint32_t sp,
   }
 }
 
-uint64_t OnRaceEnd(uint64_t machine_r3, uint32_t frame, const GuestCall& call,
-                   bool keep_native) {
+uint64_t RaceEnd_Original(uint64_t machine_r3, const RaceEndCall* end) {
+  const uint32_t frame = end->frame;
+  const GuestCall& call = *end->call;
+  const bool keep_native = end->keep_native;
   ITC_NATIVE_RUNNING("sub_821644D8 RaceStates::OnRaceEnd");
   const uint32_t machine = uint32_t(machine_r3);
   const Machine m(machine);

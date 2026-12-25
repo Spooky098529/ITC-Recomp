@@ -167,7 +167,7 @@ uint64_t Buy(uint32_t sp, const Calls& calls) {
   {
     const Entry entry = SelectedEntry();
     const uint32_t money = first.money();
-    const int32_t left = int32_t(money - entry.price());
+    const int32_t left = int32_t(money - CarPrice(entry.car_id(), entry.price()));
     first.set_money(left < 0 ? 0 : uint32_t(left));
   }
   const Save save(vehicle_accessors::SaveDataOf(0));
@@ -244,7 +244,7 @@ uint64_t OnYes(uint64_t r3, uint32_t sp, const Calls& calls) {
   }
   const uint32_t movie = FindMovie(4, frame + 80);
   const Entry entry = SelectedEntry();
-  data.set_money(data.money() - entry.price());
+  data.set_money(data.money() - CarPrice(entry.car_id(), entry.price()));
   return calls.Call(kSetNumberText, frame, 0x821819F4, movie, 15, 9, G::data().money());
 }
 

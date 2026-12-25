@@ -884,7 +884,7 @@ uint64_t CategoryMask(uint32_t level, uint32_t location, uint32_t modes) {
   return mask;
 }
 
-uint32_t ConditionMet(uint32_t condition, uint32_t level, const Guest& guest) {
+uint32_t ConditionMet_Original(uint32_t condition, uint32_t level, const Guest* guest) {
   ITC_NATIVE_RUNNING("sub_82142820 EventCondition::Met");
   const uint32_t kind = uint32_t(int32_t(Cond(condition).kind()));
   if (kind > 67 || kind == 0) {
@@ -943,7 +943,7 @@ uint32_t ConditionMet(uint32_t condition, uint32_t level, const Guest& guest) {
     case 38: r3 = CarFloat(condition); break;
     case 39: r3 = Save4908(condition); break;
     case 40:  // EventCondition::Power: the recompiled test (Guest)
-      r3 = guest.test(guest.user, 0x82141668, condition, level, guest.depth + 96);
+      r3 = guest->test(guest->user, 0x82141668, condition, level, guest->depth + 96);
       break;
     case 41: r3 = StockParts(); break;
     case 42: r3 = PartsAtLeast(condition); break;
@@ -1105,13 +1105,13 @@ uint32_t HasSectionCondition(uint32_t block) {
   return 0;
 }
 
-uint32_t ItemsAvailable(uint32_t id, const Guest& guest) {
+uint32_t OpponentAvailable_Original(uint32_t id, const Guest* guest) {
   ITC_NATIVE_RUNNING("sub_821435C8 Items::Available");
   const ItemV item(Item(id));
   if (item.listed() == 2) {
     return 0;
   }
-  return ConditionMet(item.available_address(), item.level_address(), guest.Down(96));
+  return ConditionMet(item.available_address(), item.level_address(), guest->Down(96));
 }
 
 }  // namespace race_event

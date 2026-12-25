@@ -136,7 +136,8 @@ uint64_t Page2(uint32_t mode, uint32_t sp, const Calls& calls) {
     return Sound(calls, frame, 0x82183AC0, 4);
   }
   if (int32_t(uint32_t(calls.Call(kListAccepted, frame, 0x8218366C, list))) != 0) {
-    const uint32_t price = SelectedEntry().price();
+    const Entry entry = SelectedEntry();
+    const uint32_t price = CarPrice(entry.car_id(), entry.price());
     const uint32_t movie = FindMovie(19, frame + 80);
     Sound(calls, frame, 0x821836C0, 0);
     const uint64_t selection =

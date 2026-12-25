@@ -33,6 +33,10 @@ typedef struct ItcParkingAreaPage ItcParkingAreaPage;
 /* An AI driver, by its address in the game's memory: for the api's functions. */
 typedef uint32_t ItcAiDriver;
 
+/* What a function was called with that a mod has no use for: only passed on to the
+ * previous function. */
+typedef struct ItcGameCall ItcGameCall;
+
 /* --- The functions a mod can replace ---------------------------------------
  *
  * ITC_MOD_FUNCTIONS(X) runs X(returns, name, (parameters), (arguments)) on
@@ -62,17 +66,38 @@ typedef uint32_t ItcAiDriver;
  *   shown (not while it changes to another). Without a call of the previous
  *   function the menu doesn't react.
  *
- * The career's, after a race that's won. Rivals are known by number. Prizes are in
- * thousands, and go into the player's save: they stay there without the mod.
+ * The career's. Rivals are known by number, and money is in thousands. What these
+ * change goes into the player's save, and stays there without the mod.
  *
- * OpponentPrize: the prize for one of the rivals beaten.
+ * OpponentPrize: the prize for one of the rivals beaten in a race.
  * OpponentBonus: the bonus for the first win against it (0 for most).
+ * RacePrize: works out a race's whole payout (with the two above) into `prize`,
+ *   before it's shown and paid. Call the previous function, then change what it
+ *   worked out with get_race_prize and set_race_prize.
+ * OpponentAvailable: 1 when a rival can appear now, else 0.
+ * ConditionMet: 1 when a condition is met, else 0: for rivals to appear (from
+ *   OpponentAvailable) and for unlocks. get_condition reads it.
+ * CarPrice: what the dealer asks for a car, by its number; `price` is the game's.
+ * CareerNextDay: the change to the next day. After the previous function, get_day is
+ *   the new day.
+ *
+ * Races':
+ *
+ * RaceGo: the end of the countdown, for each stage of a race. get_race says what it
+ *   is.
+ * RaceEnd: the end of a race. get_race has its results.
+ * ChaseCameraUpdate: places the camera behind the car, each frame. Call the previous
+ *   function, then move it with get_camera and set_camera: the next frame starts
+ *   from the game's own again. It also runs, unseen, under the replays' cameras.
  *
  * The AI drivers':
  *
  * AiLoadSkill: sets a driver's skill as it starts to race (every tick for the car
  *   the AI drives in the player's place). Call the previous function, then change
- *   what it set with get_ai_skill and set_ai_skill. */
+ *   what it set with get_ai_skill and set_ai_skill.
+ * AiDriveCar: works out a driver's throttle, brake and steering into `input`, each
+ *   step. `racer` is its number in the race. Call the previous function, then change
+ *   them with get_input and set_input. */
 #define ITC_MOD_FUNCTIONS(X)                                                      \
   X(double, VehicleEngineTorque, (ItcVehicle * vehicle, double x), (vehicle, x))  \
   X(double, VehicleSetThrottle, (ItcVehicle * vehicle, double value), (vehicle, value))  \
@@ -87,7 +112,18 @@ typedef uint32_t ItcAiDriver;
   X(void, ParkingAreaInput, (const ItcParkingAreaPage* page), (page))             \
   X(uint32_t, OpponentPrize, (uint32_t rival), (rival))                           \
   X(uint32_t, OpponentBonus, (uint32_t rival), (rival))                           \
-  X(void, AiLoadSkill, (ItcAiDriver driver), (driver))
+  X(void, RacePrize, (uint32_t machine, uint32_t prize), (machine, prize))        \
+  X(uint32_t, OpponentAvailable, (uint32_t rival, const ItcGameCall* call), (rival, call)) \
+  X(uint32_t, ConditionMet, (uint32_t condition, uint32_t level, const ItcGameCall* call), \
+    (condition, level, call))                                                     \
+  X(uint32_t, CarPrice, (uint32_t car, uint32_t price), (car, price))             \
+  X(uint32_t, CareerNextDay, (uint32_t save, const ItcGameCall* call), (save, call)) \
+  X(void, RaceGo, (uint32_t race, uint32_t call), (race, call))                   \
+  X(uint64_t, RaceEnd, (uint64_t race, const ItcGameCall* call), (race, call))    \
+  X(void, AiLoadSkill, (ItcAiDriver driver), (driver))                            \
+  X(void, AiDriveCar, (uint32_t input, uint32_t racer, uint32_t flag, const ItcGameCall* call), \
+    (input, racer, flag, call))                                                   \
+  X(void, ChaseCameraUpdate, (uint32_t camera, const ItcGameCall* call), (camera, call))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;
@@ -132,6 +168,61 @@ typedef struct ItcMatrix {
   float z[4];
   float place[4];
 } ItcMatrix;
+
+/* A race's payout, in thousands. The total isn't here: it's worked out from these,
+ * for the results screen and for what's paid. */
+#define ITC_MOST_PRIZE_EXTRAS 17
+typedef struct ItcRacePrize {
+  uint32_t opponents;   /* for the rivals beaten */
+  uint32_t distance;    /* for the distance raced */
+  float streak_factor;  /* multiplies the two above: grows with wins in a row */
+  uint32_t first_wins;  /* for the first wins */
+  uint32_t extra_count; /* the results screen's further lines (don't change it) */
+  uint32_t extras[ITC_MOST_PRIZE_EXTRAS];
+} ItcRacePrize;
+
+/* A condition: met when the test of its kind answers what's wanted. Kinds known: 0
+ * always, 1 the day is at least the arguments, 2 it's one of these weekdays, 10 the
+ * money is at least the arguments, 67 never (docs/functions/race-event.md has more). */
+typedef struct ItcCondition {
+  int32_t kind;
+  int32_t wanted;
+  int32_t arguments[4]; /* -1: unused */
+} ItcCondition;
+
+#define ITC_MOST_RACERS 4
+typedef struct ItcRacer {
+  int32_t rival;   /* its number; -1 the player's, or a car without one */
+  uint32_t place;  /* from 0, the leader */
+  float seconds;   /* raced */
+  int32_t sp;      /* the SP it has left */
+  float top_speed; /* km/h */
+  uint32_t wall_hits;
+  uint32_t car_hits;
+  float distance; /* along the route */
+} ItcRacer;
+
+typedef struct ItcRace {
+  uint32_t kind;   /* 0 the title screen's demo, 1 the career, others the other modes */
+  uint32_t replay; /* 1: a replay of one */
+  uint32_t finish; /* 1 won, 2 lost, 3 probably a draw, 0 none */
+  uint32_t racer_count;
+  ItcRacer racers[ITC_MOST_RACERS]; /* the player's first */
+} ItcRace;
+
+/* A car's controls. */
+typedef struct ItcInput {
+  float throttle;  /* 0 to 1 */
+  float brake;     /* 0 to 1 */
+  float steering;  /* -1 to 1 */
+  float handbrake; /* 0 to 1 */
+} ItcInput;
+
+typedef struct ItcCamera {
+  float eye[3];    /* x, y (up), z in the world, in meters */
+  float target[3]; /* what it looks at */
+  float fov;       /* the field of view's angle in degrees, 1 to 170; the game's is 30 */
+} ItcCamera;
 
 /* How an AI driver drives. */
 typedef struct ItcAiSkill {
@@ -199,6 +290,30 @@ struct ItcModApi {
   /* Where the scene's cars are, in races, parking areas and the garage, at most
    * `most` of them: how many. Not the traffic. */
   uint32_t (*get_cars)(const ItcModApi* api, ItcMatrix* cars, uint32_t most);
+
+  /* The career's money, in thousands. add_money's `amount` can be negative; what's
+   * left is kept from 0 to 9,999,999 and returned. It's in the player's save. A
+   * screen that's already open shows the old amount. */
+  uint32_t (*get_money)(const ItcModApi* api);
+  uint32_t (*add_money)(const ItcModApi* api, int32_t amount);
+  /* The career's day, from 1. */
+  uint32_t (*get_day)(const ItcModApi* api);
+
+  /* What the replaced functions work on: `prize`, `condition`, `race`, `input` and
+   * `camera` are their arguments of that name, and mean nothing outside them. */
+  void (*get_race_prize)(const ItcModApi* api, uint32_t prize, ItcRacePrize* values);
+  void (*set_race_prize)(const ItcModApi* api, uint32_t prize, const ItcRacePrize* values);
+  void (*get_condition)(const ItcModApi* api, uint32_t condition, ItcCondition* values);
+  void (*get_race)(const ItcModApi* api, uint64_t race, ItcRace* values);
+  void (*get_input)(const ItcModApi* api, uint32_t input, ItcInput* values);
+  void (*set_input)(const ItcModApi* api, uint32_t input, const ItcInput* values);
+  void (*get_camera)(const ItcModApi* api, uint32_t camera, ItcCamera* values);
+  void (*set_camera)(const ItcModApi* api, uint32_t camera, const ItcCamera* values);
+
+  /* A racer's car and AI driver, by its number in the race. Null and 0 when there's
+   * none. */
+  ItcVehicle* (*racer_vehicle)(const ItcModApi* api, uint32_t racer);
+  ItcAiDriver (*racer_driver)(const ItcModApi* api, uint32_t racer);
 
   /* An AI driver's skill (AiLoadSkill). It lasts until the driver's next start. */
   void (*get_ai_skill)(const ItcModApi* api, ItcAiDriver driver, ItcAiSkill* skill);

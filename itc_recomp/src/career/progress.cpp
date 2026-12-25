@@ -417,8 +417,7 @@ uint32_t StatsCloseDay(uint32_t stats, uint32_t sp) {
   return s.mean_day_ratio_address();
 }
 
-uint32_t CareerNextDay(uint32_t save, uint32_t sp, PickNextCall pick_next,
-                       void* user) {
+uint32_t CareerNextDay_Original(uint32_t save, const NextDayCall* call) {
   ITC_NATIVE_RUNNING("sub_82116AF0 Career::NextDay");
   const CareerSave sv(save);
   sv.set_day(sv.day() + 1);
@@ -438,9 +437,9 @@ uint32_t CareerNextDay(uint32_t save, uint32_t sp, PickNextCall pick_next,
   const uint32_t stats = sv.stats_address();
   // (The original's 112-byte frame is left out, E5 step 6: Stats::CloseDay
   // no longer makes one, and Career::PickNext's adapter makes its own.)
-  StatsCloseDay(stats, sp);
+  StatsCloseDay(stats, call->sp);
   if (!PickNextSkips(save)) {
-    pick_next(user, save);
+    call->pick_next(call->user, save);
   }
   const int32_t day = int32_t(sv.day());
   return StatsStartDay(stats, uint32_t(day % 7));

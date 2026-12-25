@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "mods/mod_table.h"
+
 namespace race_event {
 
 constexpr uint32_t kEvent = 0x826C6078;  // the race event (a pointer)
@@ -42,7 +44,11 @@ struct Guest {
 // a condition (20 bytes), `level` = &the item's level (passed to the tests).
 // 1 when the kind's answer is the wanted one (+0), kind 0 and kinds outside
 // 0 to 67 always, 67 never.
-uint32_t ConditionMet(uint32_t condition, uint32_t level, const Guest& guest);
+// (Moddable: mods/mod_table.h.)
+uint32_t ConditionMet_Original(uint32_t condition, uint32_t level, const Guest* guest);
+inline uint32_t ConditionMet(uint32_t condition, uint32_t level, const Guest& guest) {
+  return ITC_MODDABLE(ConditionMet)(condition, level, &guest);
+}
 // sub_82142C00 EventCondition::State: 1 met; else 2 for the kinds that can
 // still be met (6 to 21, 23, 24, 65), 1 for 67, else 0.
 uint32_t ConditionState(uint32_t condition, uint32_t level, const Guest& guest);
@@ -66,7 +72,11 @@ uint64_t CategoryMask(uint32_t level, uint32_t location, uint32_t modes);
 uint32_t FloatAtLeast(uint32_t condition, float value);
 // sub_821435C8 Items::Available: 0 for an item whose +46 is 2, else its
 // availability condition (+100) with its level (+42).
-uint32_t ItemsAvailable(uint32_t id, const Guest& guest);
+// (Moddable, as OpponentAvailable.)
+uint32_t OpponentAvailable_Original(uint32_t id, const Guest* guest);
+inline uint32_t ItemsAvailable(uint32_t id, const Guest& guest) {
+  return ITC_MODDABLE(OpponentAvailable)(id, &guest);
+}
 
 // --- The event ---
 

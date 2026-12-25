@@ -23,6 +23,7 @@
 #include <optional>
 
 #include "race_world/race_world.h"
+#include "mods/mod_table.h"
 
 namespace lifted {
 struct Regs;
@@ -143,7 +144,9 @@ uint32_t FollowRoute(uint32_t out, uint32_t progress, uint32_t index,
 // 80, its frame `frame` - 240). `frame`: its 112 bytes. OnGoNative says
 // first whether StartRoute's copies, when it runs, are native.
 bool OnGoNative(uint32_t machine, uint32_t frame);
-void OnGo(uint32_t machine, uint32_t frame);
+// (Moddable, as RaceGo.)
+void RaceGo_Original(uint32_t machine, uint32_t frame);
+inline void OnGo(uint32_t machine, uint32_t frame) { ITC_MODDABLE(RaceGo)(machine, frame); }
 // Whether RaceStates::RaceTick runs natively: not with +7220's 0x8
 // (sub_821653E8, never seen in play), nor with +7224's 0x4 where CheckLap's
 // copies of the course route aren't native (CheckLapNative at `frame` -
@@ -364,8 +367,18 @@ void CourseRecordsSave(uint32_t records, uint32_t race, uint32_t sp,
 // their plain C++ refuses (Replay::Keep's unless `keep_native`, memcpy's
 // plain C++ there). Returns r3 as the original leaves it (`machine_r3` in
 // a replay, else Replay::Keep's).
-uint64_t OnRaceEnd(uint64_t machine_r3, uint32_t frame, const GuestCall& call,
-                   bool keep_native);
+// (Moddable, as RaceEnd.)
+struct RaceEndCall {
+  uint32_t frame;
+  const GuestCall* call;
+  bool keep_native;
+};
+uint64_t RaceEnd_Original(uint64_t machine_r3, const RaceEndCall* end);
+inline uint64_t OnRaceEnd(uint64_t machine_r3, uint32_t frame, const GuestCall& call,
+                          bool keep_native) {
+  const RaceEndCall end{frame, &call, keep_native};
+  return ITC_MODDABLE(RaceEnd)(machine_r3, &end);
+}
 
 // RaceStates::DemoTick (sub_82169030, the attract and demo races' state
 // (34, 0) tick; its lifted body in C++, on the caller's registers, for

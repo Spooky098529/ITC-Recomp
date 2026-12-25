@@ -1,19 +1,26 @@
 #include "mods/api_functions.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 #include <string_view>
 
 #include "base/log.h"
+#include "camera_modes/camera_modes.h"
+#include "cameras/precise_places.h"
+#include "car_physics/vehicle_host.h"
 #include "guest.h"
 #include "input/xinput.h"
 #include "mods/mod_table.h"
 #include "mods/scene.h"
 #include "mods/ui.h"
 #include "schema/ai_drivers.h"
+#include "schema/camera_modes.h"
 #include "schema/car_draw.h"
 #include "schema/car_physics.h"
+#include "schema/career.h"
+#include "schema/race_states.h"
 #include "schema/scene_models.h"
 #include "ui_movies/game.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -141,6 +148,145 @@ uint32_t GetCars(const ItcModApi*, ItcMatrix* cars, uint32_t most) {
   return found;
 }
 
+constexpr uint32_t kMostMoney = 9999999;
+
+// The career's save is player 0's.
+uint32_t GetMoney(const ItcModApi*) {
+  return schema::CareerSave(vehicle_accessors::SaveDataOf(0)).money();
+}
+uint32_t AddMoney(const ItcModApi*, int32_t amount) {
+  const schema::CareerSave save(vehicle_accessors::SaveDataOf(0));
+  save.set_money(uint32_t(std::clamp<int64_t>(int64_t(save.money()) + amount, 0, kMostMoney)));
+  return save.money();
+}
+uint32_t GetDay(const ItcModApi*) {
+  return schema::CareerSave(vehicle_accessors::SaveDataOf(0)).day();
+}
+
+// AwardPrize's block: the opponents' +4, the distance's +8, the factor +12, their
+// product +16, the first wins' +20, then the further lines, the first at +28 and +160
+// more, 8 bytes apart from +36.
+uint32_t PrizeExtra(uint32_t block, uint32_t i) { return block + (i == 0 ? 28 : 28 + 8 * i); }
+
+void GetRacePrize(const ItcModApi*, uint32_t block, ItcRacePrize* prize) {
+  *prize = {};
+  prize->opponents = guest::LoadU32(block + 4);
+  prize->distance = guest::LoadU32(block + 8);
+  prize->streak_factor = guest::LoadFloat(block + 12);
+  prize->first_wins = guest::LoadU32(block + 20);
+  prize->extra_count = std::min(1 + guest::LoadU32(block + 160), uint32_t(ITC_MOST_PRIZE_EXTRAS));
+  for (uint32_t i = 0; i < prize->extra_count; i++) {
+    prize->extras[i] = guest::LoadU32(PrizeExtra(block, i));
+  }
+}
+
+void SetRacePrize(const ItcModApi*, uint32_t block, const ItcRacePrize* prize) {
+  const auto store = [&](uint32_t at, uint32_t value) {
+    guest::StoreU32(at, std::min(value, kMostMoney));
+  };
+  store(block + 4, prize->opponents);
+  store(block + 8, prize->distance);
+  guest::StoreFloat(block + 12, prize->streak_factor);
+  // (As the game: cut to a whole number. One that isn't a number gives 0.)
+  const float sum = float(guest::LoadU32(block + 4) + guest::LoadU32(block + 8)) * prize->streak_factor;
+  store(block + 16, sum > 0 ? uint32_t(std::min(sum, float(kMostMoney))) : 0);
+  store(block + 20, prize->first_wins);
+  const uint32_t count = std::min(1 + guest::LoadU32(block + 160), uint32_t(ITC_MOST_PRIZE_EXTRAS));
+  for (uint32_t i = 0; i < count; i++) {
+    store(PrizeExtra(block, i), prize->extras[i]);
+  }
+}
+
+void GetCondition(const ItcModApi*, uint32_t condition, ItcCondition* values) {
+  values->wanted = int16_t(guest::LoadU16(condition));
+  values->kind = int16_t(guest::LoadU16(condition + 2));
+  for (uint32_t i = 0; i < 4; i++) {
+    values->arguments[i] = int32_t(guest::LoadU32(condition + 4 + 4 * i));
+  }
+}
+
+void GetRace(const ItcModApi*, uint64_t machine, ItcRace* race) {
+  *race = {};
+  const schema::RaceData data = schema::RaceStatesGlobals::race_data();
+  const uint32_t results = schema::RaceStates(uint32_t(machine)).progress().results_address();
+  race->kind = data.kind();
+  race->replay = (data.flags() & 0x80) != 0;
+  // (The results record: its count, 972-byte entries, the outcome +3920 and finish +3924.)
+  if (guest::LoadU32(results + 3920) == 1) {
+    race->finish = guest::LoadU32(results + 3924);
+  }
+  race->racer_count = std::min(guest::LoadU32(results), uint32_t(ITC_MOST_RACERS));
+  for (uint32_t i = 0; i < race->racer_count; i++) {
+    const uint32_t entry = results + 4 + 972 * i;
+    race->racers[i] = {int32_t(guest::LoadU32(entry + 4)),
+                       guest::LoadU32(entry + 8),
+                       float(guest::LoadU32(entry + 12)) / 30.0f,
+                       int32_t(guest::LoadU32(entry + 784)),
+                       guest::LoadFloat(entry + 800),
+                       guest::LoadU32(entry + 808),
+                       guest::LoadU32(entry + 812),
+                       guest::LoadFloat(entry + 824)};
+  }
+}
+
+void GetInput(const ItcModApi*, uint32_t input, ItcInput* values) {
+  const schema::CarInput from(input);
+  const auto read = [](uint16_t value) { return float(int16_t(value)) / 32767.0f; };
+  *values = {read(from.throttle()), read(from.brake()), read(from.steering()),
+             read(from.handbrake())};
+}
+
+void SetInput(const ItcModApi*, uint32_t input, const ItcInput* values) {
+  const schema::CarInput to(input);
+  const auto write = [](float value, float least) {
+    // (What isn't a number is 0.)
+    return uint16_t(value == value ? std::lround(std::clamp(value, least, 1.0f) * 32767.0f) : 0);
+  };
+  to.set_throttle(write(values->throttle, 0.0f));
+  to.set_brake(write(values->brake, 0.0f));
+  to.set_steering(write(values->steering, -1.0f));
+  to.set_handbrake(write(values->handbrake, 0.0f));
+}
+
+void GetCamera(const ItcModApi*, uint32_t camera, ItcCamera* values) {
+  const schema::Viewport viewport = schema::ChaseCamera(camera).viewport();
+  for (uint32_t i = 0; i < 3; i++) {
+    values->eye[i] = guest::LoadFloat(viewport.eye_address() + 4 * i);
+    values->target[i] = guest::LoadFloat(viewport.target_address() + 4 * i);
+  }
+  values->fov = camera_modes::ChaseFov(camera);
+}
+
+void SetCamera(const ItcModApi*, uint32_t camera, const ItcCamera* values) {
+  const schema::Viewport viewport = schema::ChaseCamera(camera).viewport();
+  const auto place = [](uint32_t to, const float (&point)[3]) {
+    bool same = true;
+    for (uint32_t i = 0; i < 3; i++) {
+      same = same && guest::LoadFloat(to + 4 * i) == point[i];
+      guest::StoreFloat(to + 4 * i, point[i]);
+    }
+    if (!same && cameras::precise::Wanted()) {
+      namespace precise = cameras::precise;
+      precise::Note(to, precise::Rounded(precise::LoadPoint(to)));
+    }
+  };
+  place(viewport.eye_address(), values->eye);
+  place(viewport.target_address(), values->target);
+  if (values->fov != camera_modes::ChaseFov(camera)) {
+    camera_modes::SetChaseFov(camera, values->fov);
+  }
+}
+
+ItcVehicle* RacerVehicle(const ItcModApi*, uint32_t racer) {
+  const uint32_t vehicle = vehicle_accessors::VehicleGet(racer);
+  return vehicle ? reinterpret_cast<ItcVehicle*>(car_physics::HVehicle(vehicle)) : nullptr;
+}
+
+ItcAiDriver RacerDriver(const ItcModApi*, uint32_t racer) {
+  const uint32_t drivers = schema::AiDriversGlobals::drivers().address;
+  return drivers && racer < 7 ? drivers + 6160 * racer : 0;
+}
+
 void GetAiSkill(const ItcModApi*, ItcAiDriver address, ItcAiSkill* skill) {
   const schema::AiDriver driver(address);
   const schema::AiSkill from(driver.skill_address());
@@ -225,6 +371,19 @@ constexpr ItcModApi kApi = {
     .keep_scene = KeepScene,
     .get_scene = GetScene,
     .get_cars = GetCars,
+    .get_money = GetMoney,
+    .add_money = AddMoney,
+    .get_day = GetDay,
+    .get_race_prize = GetRacePrize,
+    .set_race_prize = SetRacePrize,
+    .get_condition = GetCondition,
+    .get_race = GetRace,
+    .get_input = GetInput,
+    .set_input = SetInput,
+    .get_camera = GetCamera,
+    .set_camera = SetCamera,
+    .racer_vehicle = RacerVehicle,
+    .racer_driver = RacerDriver,
     .get_ai_skill = GetAiSkill,
     .set_ai_skill = SetAiSkill,
     .option_checkbox = OptionCheckbox,

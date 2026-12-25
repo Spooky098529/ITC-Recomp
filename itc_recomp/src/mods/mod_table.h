@@ -22,9 +22,24 @@ namespace schema {
 struct VehicleData;
 }  // namespace schema
 
+namespace ai_drivers {
+struct DriveCall;
+}  // namespace ai_drivers
+namespace camera_modes {
+struct ChaseCall;
+}  // namespace camera_modes
+namespace career {
+struct NextDayCall;
+}  // namespace career
 namespace location_screen {
 struct PageInput;
 }  // namespace location_screen
+namespace race_event {
+struct Guest;
+}  // namespace race_event
+namespace race_states {
+struct RaceEndCall;
+}  // namespace race_states
 
 // X(returns, name, (parameters)). In the order of ITC_MOD_FUNCTIONS.
 #define ITC_MODDABLE_FUNCTIONS(X)                                    \
@@ -41,7 +56,16 @@ struct PageInput;
   X(void, ParkingAreaInput, (const location_screen::PageInput*))     \
   X(uint32_t, OpponentPrize, (uint32_t))                             \
   X(uint32_t, OpponentBonus, (uint32_t))                             \
-  X(void, AiLoadSkill, (uint32_t))
+  X(void, RacePrize, (uint32_t, uint32_t))                           \
+  X(uint32_t, OpponentAvailable, (uint32_t, const race_event::Guest*)) \
+  X(uint32_t, ConditionMet, (uint32_t, uint32_t, const race_event::Guest*)) \
+  X(uint32_t, CarPrice, (uint32_t, uint32_t))                        \
+  X(uint32_t, CareerNextDay, (uint32_t, const career::NextDayCall*)) \
+  X(void, RaceGo, (uint32_t, uint32_t))                              \
+  X(uint64_t, RaceEnd, (uint64_t, const race_states::RaceEndCall*))  \
+  X(void, AiLoadSkill, (uint32_t))                                   \
+  X(void, AiDriveCar, (uint32_t, uint32_t, uint32_t, const ai_drivers::DriveCall*)) \
+  X(void, ChaseCameraUpdate, (uint32_t, const camera_modes::ChaseCall*))
 
 namespace mods {
 
