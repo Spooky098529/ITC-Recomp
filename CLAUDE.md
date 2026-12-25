@@ -41,6 +41,7 @@ anything, and keep it up to date as you learn things.
 | `docs/audio.md`, `docs/movies.md` | Sound (our output, XMA through FFmpeg, XAudio/XACT translated) and the movies |
 | `docs/building.md` | Building from source, for others (the README links to it) |
 | `docs/config.md` | The list of settings for players (the README links to it): a new, changed or removed setting in `itc.toml` changes here too |
+| `docs/logic-mods.md` | Logic mods: using them, making them (`mod_sdk/`), what they can replace, and making another function replaceable |
 | `docs/input.md`, `docs/settings.md` | Input (pads, keyboard, hotkeys, boot and attract) and every setting in `itc.toml` and `itcconfig` |
 | `docs/testing.md` | Checking the game without the user: attract races, digests, frame dumps, profiles |
 | `docs/performance.md` | SIMD per build, LTO, what shapes the code's speed, how to measure |

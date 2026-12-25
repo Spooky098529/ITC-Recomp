@@ -172,6 +172,8 @@ window's **Mods** tab opens it), then check it in that tab.
 
 A mod's own options are in the window F2 opens in the game. They're kept in `mods/<mod>.cfg`.
 
+[logic-mods.md](logic-mods.md) has more, and how to make one.
+
 ## Keys
 
 Each key setting takes one or more key names, separated by commas (`"Up, W"`), or `""` for none.
