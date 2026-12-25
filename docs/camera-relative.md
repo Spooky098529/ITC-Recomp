@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, still to be driven there with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -233,8 +233,8 @@ to 0.13 pixels, which is what the game's rounded camera is off by there (0.14 mr
 
 ## Step 3: what compares two frames
 
-In the enhanced renderer: built (`UpscaleScene::MeasureFrom`, above), still to be driven far from the middle with FSR on.
-Checked 2 km out, each frame's motion against the one from the world's places: the camera's within 0.02 pixels as a rule
+In the enhanced renderer: built (`UpscaleScene::MeasureFrom`, above). In play with FSR, 8 to 10 km from the
+middle: the dials, the needles and the car steady. Checked 2 km out, each frame's motion against the one from the world's places: the camera's within 0.02 pixels as a rule
 (at most 0.5) of some 22; the parts' within 0.14 in the outside view, and in the cockpit, 0.3 m from the eye, off by a
 fraction of a millimeter (at most 2 mm, 6.6 pixels), about what the world's rounding gives. The per-object blur looks the
 same. A part whose place changed by less than 0.1 mm in a frame counts as still, as last frame's is rounded twice.
