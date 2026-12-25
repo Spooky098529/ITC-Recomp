@@ -341,6 +341,8 @@ first. Then:
    address that doesn't end in it.
 5. Raise `ITC_MOD_API_VERSION` (once for each release of the game that adds something) and
    run `itc_recomp/tools/mod_api_lock.py`.
+6. Tag its row in `docs/functions/` **Moddable**, and run
+   `itc_recomp/tools/check_function_statuses.py --mods`.
 
 Tiny functions in hot loops stay out: a call through the table can't be inlined.
 

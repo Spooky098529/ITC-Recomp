@@ -60,6 +60,10 @@ every file of the tables, against `src/` (an override marked Native, a
 status with no override, an override with no row, a row in two files);
 run it after changing either, on any branch.
 
+**Moddable** at the start of a row's notes isn't a status: logic mods can
+replace the function, under the name given ([logic-mods.md](../logic-mods.md)).
+The checker compares these tags with the mods' table (`--mods` checks only them).
+
 The table is being split by subsystem into `docs/functions/`, one file
 per area, each with the same columns, one function a row, and these
 status definitions copied at its top (change them in every file).

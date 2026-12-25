@@ -4,7 +4,7 @@ docs/functions/) against the code in itc_recomp/src, so the statuses stay
 true on every branch (definitions at the top of each file).
 Reports only; changes nothing.
 
-usage: check_function_statuses.py [repo root]   (default: this repo)
+usage: check_function_statuses.py [--mods] [repo root]   (default: this repo)
 
 For each table row, every sub_XXXXXXXX in its first column is checked:
   error    Native, Merged or Host, but an override (extern "C" REX_FUNC(sub_X),
@@ -27,6 +27,11 @@ For each table row, every sub_XXXXXXXX in its first column is checked:
            file but left behind too); rows naming several
            functions may repeat one within a file
 Then lists overrides in src/ that no row's first column names.
+
+The **Moddable** tags at the start of rows' notes are checked against the mods' table
+(ITC_MODDABLE_FUNCTIONS, src/mods/mod_table.h; --mods: only this, which is quick):
+  error    a function in the table that no row's tag names, or two rows' do
+  error    a tag naming a function that isn't in the table
 Exits 1 if there are errors.
 """
 
@@ -34,7 +39,8 @@ import os
 import re
 import sys
 
-ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else
+ARGUMENTS = [a for a in sys.argv[1:] if a != "--mods"]
+ROOT = os.path.abspath(ARGUMENTS[0] if ARGUMENTS else
                        os.path.join(os.path.dirname(__file__), "..", ".."))
 DOCS = os.path.join(ROOT, "docs", "functions")
 SRC = os.path.join(ROOT, "itc_recomp", "src")
@@ -155,7 +161,36 @@ def rows():
                 yield f"{table}:{number}", SUB.findall(cells[0]), cells[2]
 
 
+def check_mods():
+    """The Moddable tags against the mods' table; the number of errors."""
+    with open(os.path.join(SRC, "mods", "mod_table.h")) as f:
+        text = f.read()
+    table = re.search(r"#define ITC_MODDABLE_FUNCTIONS\(X\)((?:.*\\\n)*.*)", text).group(1)
+    names = re.findall(r"\bX\(\w+, (\w+),", table)
+    tagged = {}  # name -> the places of the rows whose tag names it
+    for file in tables():
+        with open(os.path.join(DOCS, file)) as f:
+            for number, line in enumerate(f, 1):
+                tag = re.match(r"\| `sub_[^|]*\|[^|]*\|[^|]*\| \*\*Moddable\*\* \((.*?)\)\. ", line)
+                for name in re.findall(r"`(\w+)`", tag.group(1)) if tag else []:
+                    tagged.setdefault(name, []).append(f"{file}:{number}")
+    errors = 0
+    for name in names:
+        if len(tagged.get(name, [])) != 1:
+            places = ", ".join(tagged.get(name, [])) or "no row"
+            print(f"error  {name}: moddable, tagged in {places}")
+            errors += 1
+    for name in sorted(set(tagged) - set(names)):
+        print(f"error  {', '.join(tagged[name])}: {name} is tagged Moddable, but isn't in the mods' table")
+        errors += 1
+    print(f"{errors} errors in the Moddable tags ({len(names)} functions)")
+    return errors
+
+
 def main():
+    mod_errors = check_mods()
+    if "--mods" in sys.argv[1:]:
+        return 1 if mod_errors else 0
     found = overrides()
     named = {}  # sub_X -> where its first row is
     errors = checks = notes = 0
@@ -199,7 +234,7 @@ def main():
         print(f"no row {sub}: overridden in {found[sub][0]}")
     print(f"{errors} errors, {checks} to check, {notes} notes, {len(unnamed)} overrides "
           f"without a row ({len(found)} overrides in src/)")
-    return 1 if errors else 0
+    return 1 if errors or mod_errors else 0
 
 
 if __name__ == "__main__":
