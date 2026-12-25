@@ -83,9 +83,8 @@ you saw, and attach the newest file from the `logs` folder.
 - [ReXGlue](https://github.com/rexglue/rexglue-sdk): the static recompilation
   this port began as
 - [SBX-PC](https://github.com/ludusregard/SBX-PC): a companion project
-  based on the Japanese version, used as a reference for game file formats and
-  code
-
+  based on the Japanese version, used as a reference for file formats
+  
 Libraries:
 
 - [FFmpeg](https://github.com/FFmpeg/FFmpeg): music and movies
