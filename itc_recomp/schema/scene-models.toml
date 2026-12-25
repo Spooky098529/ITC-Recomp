@@ -103,6 +103,8 @@ fields = [
   { name = "second_wheels", offset = 5108, type = "u32", note = "a second pool 5 object (SceneModel::AddSecondWheels)" },
   { name = "second_wheels_ready", offset = 5112, type = "u32", note = "the second wheels' finisher answer: once 1 they replace +5100" },
   { name = "scene", offset = 5116, type = "ptr", to = "CarScene" },
+  { name = "relative_matrix", offset = 5120, type = "matrix", note = "ours, past the original's 5120 bytes: the world matrix measured from the main camera (docs/camera-relative.md)" },
+  { name = "active_matrix", offset = 5184, type = "u32", note = "ours: the address of the matrix the car is drawn with: matrix's, or relative_matrix's when the renderer supports precise vertices" },
 ]
 
 # The 3,696-byte car record (docs/known-data.md "scene model record" +16,

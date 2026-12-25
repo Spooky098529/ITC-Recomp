@@ -72,7 +72,7 @@ Not writers: `race_update.cpp:538` (wheel spins), `:567` (wheel turns): car-loca
 | `car_draw/car_draw.cpp` ~283-340 `SceneModelIsNearPlayerHeight` | Car's y against the player's `matrix_3312` y |
 | `car_draw/update.cpp:173` `Car::DrawUpdate` | Behind-the-camera cull: matrix x view-projection; right in either space if both are swapped |
 | `car_scene_draw/scene_draw.cpp:404, 557, 650, 941`; `car_scene_draw/car_lights.cpp:85`; `course_scenery/headlights.cpp:178-179` | Light and projector set-up, section 5 |
-| `car_draw/wheels.cpp:56-59` `LogRimLooks`, `hooks/cockpit_dials.cpp` | Logs |
+| `car_draw/wheels.cpp:56-59` `LogRimLooks`, `car_draw/needles.cpp` | Logs |
 
 Not a reader, though `docs/functions/camera-modes.md:197` reads that way: `ViewCamera1::Update` (`camera_modes/chase.cpp:867-877`) uses the found model only for its block number (offset table); its pose is the camera tracker's.
 
@@ -95,7 +95,7 @@ All are float products of a car-local matrix with block + 16, frame-local unless
 | Pop-up headlights | `parts.cpp:680,706,728,731` | STORED at + 3120, read by `PartsDrawHeadlights`. Same |
 | Wheels, rims, brakes | `car_draw/wheels.cpp:159-173` `Chain`; tires 254-429, rims 520-809, brakes 905-965 | S x R x T x world |
 | Seats | `interior.cpp` ~267-340 | |
-| **Dial needles** | `hooks/cockpit_dials.cpp` `InputsFor`/`DrawNeedle` | **Keeps the car's WORLD matrix across passes (`g_cars[].world_now/world_before`)**; without delta time render-only passes draw with the kept one. A kept relative matrix would be stale against a moved camera |
+| **Dial needles** | `car_draw/needles.cpp` | needle on the dash x the car's active matrix; nothing kept across passes |
 | Lamp glows (billboards) | `lamps.cpp` ~365-879 `TowardEye`, `TailGlows`, `PartsDrawHeadlights`, `TrafficDrawHeadlights` | node x world; ALSO read the pass's eye and view: the eye must be in the same space |
 | Car shadows | `car_draw/shadows.cpp:126,139` `PartsDrawShadows`, `:238,246` `SceneTrafficDraw` | world x Gather's planar matrices x shadow cameras' view-projection |
 | Mirror/spoiler shadowed, tire depth | `parts.cpp:739-782`; `wheels.cpp:220-248` | shadow cameras' view-projection: must be in the same space |

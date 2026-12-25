@@ -8,6 +8,7 @@
 // the originals' calls.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -162,7 +163,7 @@ Left PartsDrawFrontBumperLights(const Calls& calls, uint32_t stack,
                                 uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DE1C8 PartsPoints::DrawFrontBumperLights");
   const uint32_t frame = Frame(stack, kPartsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto draw = [&](uint32_t record, uint32_t lr) {
     return Part(calls, frame, group + record, vp, world, 0, caller_r24, r6, lr);
   };
@@ -185,7 +186,7 @@ Left PartsDrawRearBumperLights(const Calls& calls, uint32_t stack, uint32_t grou
                                uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DE3C0 PartsPoints::DrawRearBumperLights");
   const uint32_t frame = Frame(stack, kPartsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto draw = [&](uint32_t record, uint32_t lr) {
     return Part(calls, frame, group + record, vp, world, 0, caller_r24, block, lr);
   };
@@ -209,7 +210,7 @@ Left PartsDrawFenderLights(const Calls& calls, uint32_t stack, uint32_t group,
                            uint32_t block, uint32_t pass, uint32_t r6, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DEDD8 PartsPoints::DrawFenderLights");
   const uint32_t frame = Frame(stack, kPartsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto draw = [&](uint32_t record, uint32_t lr) {
     return Part(calls, frame, group + record, vp, world, 0, caller_r24, r6, lr);
   };
@@ -240,7 +241,7 @@ Left PartsDrawDoorPanel(const Calls& calls, bool right, uint32_t stack,
   if (Owned(points.record0_model_address()) == 0) {
     return left;
   }
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = points.door_matrix_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = points.door_matrix_address();
   left = Part(calls, frame, group + Record(6), vp, world, 0, caller_r24, block,
               right ? 0x820DE908 : 0x820DE720);
   if ((Bits(block) & (right ? 0x4u : 0x2u)) == 0) {
@@ -272,7 +273,7 @@ Left PartsDrawDoorWindows(const Calls& calls, bool first, uint32_t stack,
                                : Block(block).window_alpha_02_address();
   WindowAlpha(group + a, alpha, frame);
   WindowAlpha(group + b, alpha, frame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = points.door_matrix_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = points.door_matrix_address();
   Part(calls, frame, group + a, vp, world, 0, caller_r24, 0,
        first ? 0x820DE9AC : 0x820DE7C4);
   return Part(calls, frame, group + b, vp, world, 0, caller_r24, 0,
@@ -283,7 +284,7 @@ Left PartsDrawDoorsBody(const Calls& calls, uint32_t stack, uint32_t group,
                         uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DEA88 PartsPoints::DrawDoorsBody");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left = Part(calls, frame, group + Record(11), vp, world, 0, caller_r24, 0,
                    0x820DEAB8);
   const uint32_t k =
@@ -301,7 +302,7 @@ Left PartsDrawDoorsWindows(const Calls& calls, uint32_t stack, uint32_t group,
   const uint32_t frame = Frame(stack, kPartsFrame);
   WindowAlpha(group + Record(0), Block(block).window_alpha_01_address(), frame);
   WindowAlpha(group + Record(1), Block(block).window_alpha_01_address(), frame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto draw = [&](uint32_t record, uint32_t lr) {
     return Part(calls, frame, group + record, vp, world, 0, caller_r24, block, lr);
   };
@@ -327,7 +328,7 @@ Left PartsDrawFendersBody(const Calls& calls, uint32_t stack, uint32_t group,
                           uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DED88 PartsPoints::DrawFendersBody");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Part(calls, frame, group + Record(5), vp, world, 0, caller_r24, 0, 0x820DEDB8);
   return Part(calls, frame, group + Record(6), vp, world, 0, caller_r24, 0, 0x820DEDD0);
 }
@@ -336,7 +337,7 @@ Left PartsDrawCabinWindow02(const Calls& calls, uint32_t stack, uint32_t group,
                             uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DEF38 PartsPoints::DrawCabinWindow02");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   if (Bits(block) & 0x8) {
     Part(calls, frame, group + Record(0), vp, world, 0, caller_r24, 0, 0x820DEF74);
   }
@@ -349,7 +350,7 @@ Left PartsDrawCabinWindow01(const Calls& calls, uint32_t stack, uint32_t group,
   ITC_NATIVE_RUNNING("sub_820DEFA8 PartsPoints::DrawCabinWindow01");
   const uint32_t frame = Frame(stack, kPartsFrame);
   WindowAlpha(group + Record(2), Block(block).window_alpha_01_address(), frame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left =
       Part(calls, frame, group + Record(2), vp, world, 0, caller_r24, vp, 0x820DEFF0);
   if (Bits(block) & 0x8) {
@@ -362,7 +363,7 @@ Left PartsDrawEngine(const Calls& calls, uint32_t stack, uint32_t group,
                      uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DF070 PartsPoints::DrawEngine");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Part(calls, frame, group + Record(0), vp, world, 0, caller_r24, 0, 0x820DF09C);
   return Part(calls, frame, group + Record(1), vp, world, 0, caller_r24, 0, 0x820DF0B4);
 }
@@ -409,7 +410,7 @@ Left PartsDrawFrontBumper(const Calls& calls, uint32_t stack, uint32_t group,
                           uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DF308 PartsPoints::DrawFrontBumper");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left =
       Part(calls, frame, group + Record(7), vp, world, 0, caller_r24, 0, 0x820DF338);
   const Points points(group);
@@ -437,7 +438,7 @@ Left PartsDrawRearBumper(const Calls& calls, uint32_t stack, uint32_t group,
                          uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820DF458 PartsPoints::DrawRearBumper");
   const uint32_t frame = Frame(stack, kPartsSmallFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Part(calls, frame, group + Record(5), vp, world, 0, caller_r24, 0, 0x820DF488);
   // Unlike the front's, with no plate model (+1444 0) this still writes
   // guest words 456 and 432, as the original.
@@ -467,7 +468,7 @@ Left PartsDrawBonnet(const Calls& calls, uint32_t stack, uint32_t group,
   if (Owned(Points(group).record0_model_address()) == 0) {
     return left;
   }
-  uint32_t world = block + 16;
+  uint32_t world = ActiveMatrix(block);
   if (int32_t(G::scene().model_set()) == 0) {
     // The front end: the bonnet opened about its hinge.
     double angle = double(Block(block).bonnet_angle());
@@ -511,11 +512,11 @@ Left PartsDrawBonnet(const Calls& calls, uint32_t stack, uint32_t group,
     multiply(frame + 224, frame + 96, frame + 416, 0x820E0AD8);
     copy(frame + 160, frame + 224, 0x820E0AE4);
     ws(frame + 288);
-    multiply(frame + 288, frame + 160, block + 16, 0x820E0B04);
+    multiply(frame + 288, frame + 160, ActiveMatrix(block), 0x820E0B04);
     copy(frame + 160, frame + 288, 0x820E0B10);
     world = frame + 160;
   }
-  return Part(calls, frame, group + Record(1), schema::CameraPass(pass).view_projection_address(), world, 0, caller_r24, 0,
+  return Part(calls, frame, group + Record(1), cameras::precise::ActiveViewProjection(pass), world, 0, caller_r24, 0,
               0x820E0B30);
 }
 
@@ -646,11 +647,11 @@ Left PartsDrawDoor(const Calls& calls, bool right, uint32_t stack,
   const uint32_t door = points.door_matrix_address();
   NotedCopy(door, product, sites.copy);
   Ws(frame + 224, Lfs(kOne));
-  NotedMultiply(frame + 224, door, block + 16, sites.multiply);
+  NotedMultiply(frame + 224, door, ActiveMatrix(block), sites.multiply);
   NotedCopy(door, frame + 224, sites.copy_back);
   // The handle, the normal or scissor door, and the panel's design k (below
   // 11, signed). r28 is the pass here.
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass);
   Part(calls, frame, group + Record(11), vp, door, 0, caller_r24, pass, sites.draws[0]);
   const bool lambo = int32_t(Load(Owned(points.door_car_record_address()) + 3688)) != 0;
   left = Part(calls, frame, group + (lambo ? Record(13) : Record(12)), vp, door, 0,
@@ -703,7 +704,7 @@ Left PartsDrawHeadlightBody(const Calls& calls, uint32_t stack, uint32_t group,
     NotedMultiply(frame + 288, frame + 96, frame + 672, 0x820E1518);
     NotedCopy(popup, frame + 288, 0x820E1528);
     Ws(frame + 416, one);
-    NotedMultiply(frame + 416, popup, block + 16, 0x820E1548);
+    NotedMultiply(frame + 416, popup, ActiveMatrix(block), 0x820E1548);
     product = frame + 416;
   } else {
     // Up (+3184) while the lights are off, down (0.0) with the low or high
@@ -725,12 +726,12 @@ Left PartsDrawHeadlightBody(const Calls& calls, uint32_t stack, uint32_t group,
     NotedMultiply(frame + 160, frame + 352, frame + 544, 0x820E1630);
     NotedCopy(popup, frame + 160, 0x820E1640);
     Ws(frame + 224, one);
-    NotedMultiply(frame + 224, popup, block + 16, 0x820E1660);
+    NotedMultiply(frame + 224, popup, ActiveMatrix(block), 0x820E1660);
     product = frame + 224;
   }
   NotedCopy(popup, product, 0x820E166C);
   // hlmg**_shape with it; r28 is the pass here.
-  return Part(calls, frame, group + Record(12), schema::CameraPass(pass).view_projection_address(), popup, 0, caller_r24, pass,
+  return Part(calls, frame, group + Record(12), cameras::precise::ActiveViewProjection(pass), popup, 0, caller_r24, pass,
               0x820E1684);
 }
 
@@ -750,7 +751,7 @@ Left PartsDrawShadowed(const Calls& calls, bool mirror, uint32_t stack,
   constexpr Sites kShadow{0x820E1288, 0x820E12FC, 0x820E1324, 0x820E1330, 0x820E136C};
   const Sites& sites = mirror ? kMirror : kShadow;
   const uint32_t frame = Frame(stack, kPartsShadowFrame);
-  Left left = Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(), world, 0, caller_r24, world,
+  Left left = Part(calls, frame, record, cameras::precise::ActiveViewProjection(pass), world, 0, caller_r24, world,
                    sites.draw);
   const schema::CarScene scene = G::scene();
   const uint32_t camera = kCameraPasses + scene.pass_parts_shadow_camera() * schema::CameraPass::kSize;
@@ -760,7 +761,7 @@ Left PartsDrawShadowed(const Calls& calls, bool mirror, uint32_t stack,
   if ((scene.pass_mask() & 0x100) == 0) {
     return left;
   }
-  Memcpy(calls, frame + 144, schema::CameraPass(camera).view_projection_address(), 64, frame, sites.memcpy);
+  Memcpy(calls, frame + 144, cameras::precise::ActiveViewProjection(camera), 64, frame, sites.memcpy);
   const double one = Lfs(kOne);
   for (uint32_t at = 92; at < 144; at += 16) {
     Stfs(frame + at, one);
@@ -803,12 +804,12 @@ Left PartsDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
   const uint32_t frame = Frame(stack, kPartsFrontEndFrame);
   const PartsScope parts_scope(points);  // the records' owner, found once
   // Camera pass 0, whatever the scene's pass; r28 the block's world.
-  const uint32_t pass = kCameraPasses, world = block + 16;
+  const uint32_t pass = kCameraPasses, world = ActiveMatrix(block);
   const Points block_points(points);
   const Block view(block);
   uint32_t r24 = caller_r24;
   auto part = [&](uint32_t at, uint32_t lr) {
-    return Part(calls, frame, points + at, schema::CameraPass(pass).view_projection_address(), world, 0, r24, world, lr);
+    return Part(calls, frame, points + at, cameras::precise::ActiveViewProjection(pass), world, 0, r24, world, lr);
   };
   part(kCooling, 0x820E2480);
   PartsDrawEngine(calls, frame, points + kEngine, block, pass, r24);
@@ -886,10 +887,10 @@ Left PartsDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   const Points block_points(points);
   (void)Load(PointsTail(block_points).scene_model_record());
   PartsDrawShadows(calls, frame, points + kShadows, block);
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   uint32_t r24 = caller_r24;
   auto part = [&](uint32_t at, uint32_t lr) {
-    return Part(calls, frame, points + at, schema::CameraPass(pass).view_projection_address(), world, 0, r24, world, lr);
+    return Part(calls, frame, points + at, cameras::precise::ActiveViewProjection(pass), world, 0, r24, world, lr);
   };
   part(kCooling, 0x820E27F4);
   PartsDrawEngine(calls, frame, points + kEngine, block, pass, r24);

@@ -30,6 +30,7 @@
 #include <simde/x86/sse4.1.h>
 
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <climits>
@@ -1484,6 +1485,62 @@ precise::PassView precise::RelativeView(uint32_t pass) {
 
 namespace {
 
+// Each pass's view-projection as its update left it: one that differs was
+// written since by something else.
+std::array<precise::Matrix, 21> g_updated{};
+
+// The relative views and view-projections handed out by address, and what
+// they were made from.
+struct RelativePass {
+  std::array<uint32_t, 16> view, view_projection;
+  std::array<uint32_t, 8> eye_and_target;
+  uint32_t roll = 0;
+  draws::camera_relative::Camera main;
+  bool made = false;
+};
+std::array<RelativePass, 21> g_relative_from{};
+uint32_t g_relative = 0;  // a blob: a view and a view-projection a pass
+
+uint32_t RelativePassAddress(uint32_t pass) {
+  const uint32_t index = (pass - Pass(0)) / Cam::kSize;
+  if (index >= g_relative_from.size()) {
+    return 0;
+  }
+  if (g_relative == 0) {
+    g_relative = memory::NewBlob(128 * uint32_t(g_relative_from.size()), "relative camera passes");
+  }
+  const uint32_t at = g_relative + 128 * index;
+  const Cam p(pass);
+  RelativePass now;
+  guest::LoadWords(p.view_address(), 16, now.view.data());
+  guest::LoadWords(p.view_projection_address(), 16, now.view_projection.data());
+  guest::LoadWords(p.eye_x_address(), 8, now.eye_and_target.data());
+  now.roll = guest::LoadU32(p.roll_address());
+  now.main = precise::Main();
+  RelativePass& last = g_relative_from[index];
+  if (last.made && last.view == now.view && last.view_projection == now.view_projection &&
+      last.eye_and_target == now.eye_and_target && last.roll == now.roll &&
+      last.main.x == now.main.x && last.main.y == now.main.y && last.main.z == now.main.z) {
+    return at;
+  }
+  const precise::Double3 main{now.main.x, now.main.y, now.main.z};
+  const auto stored = std::bit_cast<precise::Matrix>(now.view_projection);
+  precise::Matrix view, view_projection;
+  if (stored == g_updated[index]) {
+    const precise::PassView relative = precise::RelativeView(pass);
+    view = relative.view;
+    view_projection = relative.view_projection;
+  } else {
+    view = precise::MovedTo(std::bit_cast<precise::Matrix>(now.view), main);
+    view_projection = precise::MovedTo(stored, main);
+  }
+  guest::StoreWords(at, 16, std::bit_cast<std::array<uint32_t, 16>>(view).data());
+  guest::StoreWords(at + 64, 16, std::bit_cast<std::array<uint32_t, 16>>(view_projection).data());
+  now.made = true;
+  last = now;
+  return at;
+}
+
 // --log_precise_camera: how far the relative views are from the game's.
 void CheckPass(uint32_t pass) {
   static struct {
@@ -1537,6 +1594,9 @@ void NotePass(uint32_t pass) {
   if (!precise::Wanted()) {
     return;
   }
+  if (const uint32_t index = (pass - Pass(0)) / Cam::kSize; index < g_updated.size()) {
+    g_updated[index] = std::bit_cast<precise::Matrix>(LoadMatrix(Cam(pass).view_projection_address()));
+  }
   if (pass == Pass(0)) {
     const precise::Double3 eye = precise::Exact(Cam(pass).eye_x_address());
     precise::g_main = {eye[0], eye[1], eye[2]};
@@ -1547,6 +1607,16 @@ void NotePass(uint32_t pass) {
 }
 
 }  // namespace
+
+// (A disabled pass is handed over as 0: its own fields' addresses then, as without the relative ones.)
+uint32_t precise::RelativeViewAddress(uint32_t pass) {
+  const uint32_t at = RelativePassAddress(pass);
+  return at != 0 ? at : Cam(pass).view_address();
+}
+uint32_t precise::RelativeViewProjectionAddress(uint32_t pass) {
+  const uint32_t at = RelativePassAddress(pass);
+  return at != 0 ? at + 64 : Cam(pass).view_projection_address();
+}
 
 bool PassUpdate(uint32_t pass, uint32_t frame,
                 base::FunctionRef<void(uint32_t key)> record_viewport) {

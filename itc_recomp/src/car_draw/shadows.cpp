@@ -5,6 +5,7 @@
 // originals' calls.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -136,7 +137,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
   if (model == 0 || words.Load(points.record3_model_address()) == 0) {
     return left;
   }
-  left = Memcpy(calls, frame + 80, block + 16, 64, frame, 0x820E1E1C);
+  left = Memcpy(calls, frame + 80, ActiveMatrix(block), 64, frame, 0x820E1E1C);
   const uint32_t world = frame + 80;
   // Each set under its key: the keys saved to d +76 and +80, both set to
   // it, put back after; `saved` the depth key the original keeps in r27.
@@ -176,7 +177,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
   // at +976, key d +32.
   if (EnabledPass(d.pass_shadow_camera_a()) != 0 && (d.pass_mask() & 0x4) != 0) {
     const uint32_t camera = EnabledPass(d.pass_shadow_camera_a());
-    left = Memcpy(calls, frame + 976, schema::CameraPass(camera).view_projection_address(), 64, frame, 0x820E1E90);
+    left = Memcpy(calls, frame + 976, cameras::precise::ActiveViewProjection(camera), 64, frame, 0x820E1E90);
     saved = G::depth_key();
     draws(&Scene::pass_shadow_key_a, frame + 976, 0,
           SetSites{{0, 0, 0, 0}, {0x820E1ECC, 0x820E1EEC, 0x820E1F0C, 0x820E1F2C}});
@@ -188,7 +189,7 @@ Left PartsDrawShadows(const Calls& calls, uint32_t stack, uint32_t group,
     return left;
   }
   const uint32_t camera = EnabledPass(d.pass_shadow_camera_b());
-  left = Memcpy(calls, frame + 144, schema::CameraPass(camera).view_projection_address(), 64, frame, 0x820E1F98);
+  left = Memcpy(calls, frame + 144, cameras::precise::ActiveViewProjection(camera), 64, frame, 0x820E1F98);
   // Set 2 (bit 0x10, key d +36): the block's world.
   if ((d.pass_mask() & 0x10) != 0) {
     draws(&Scene::pass_shadow_key_b, frame + 144, 0,
@@ -243,7 +244,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
   // scene model), in place.
   {
     const BlockMatrices m(block);
-    MultiplyMatrices(m, frame + 144, frame + 144, block + 16);
+    MultiplyMatrices(m, frame + 144, frame + 144, ActiveMatrix(block));
   }
   left = Left{false, frame + 144};
   const uint32_t world = frame + 144;
@@ -298,7 +299,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
       // +400, groups 0 and 1, key d +32.
       if (EnabledPass(d.pass_shadow_camera_a()) != 0 && (d.pass_mask() & 0x4) != 0) {
         const uint32_t camera = EnabledPass(d.pass_shadow_camera_a());
-        left = Memcpy(calls, frame + 400, schema::CameraPass(camera).view_projection_address(), 64, frame, 0x820E6BB8);
+        left = Memcpy(calls, frame + 400, cameras::precise::ActiveViewProjection(camera), 64, frame, 0x820E6BB8);
         keys(&Scene::pass_shadow_key_a);
         left = ShapeDepth(calls, frame, part_model(m), frame + 400, world, shape, 0,
                           0x820E6BF0);
@@ -311,7 +312,7 @@ Left SceneTrafficDraw(const Calls& calls, uint32_t stack, uint32_t traffic,
       if (camera == 0) {
         continue;
       }
-      left = Memcpy(calls, frame + 336, schema::CameraPass(camera).view_projection_address(), 64, frame, 0x820E6C74);
+      left = Memcpy(calls, frame + 336, cameras::precise::ActiveViewProjection(camera), 64, frame, 0x820E6C74);
       // Bit 0x10, key d +36: the block's world.
       if ((d.pass_mask() & 0x10) != 0) {
         keys(&Scene::pass_shadow_key_b);

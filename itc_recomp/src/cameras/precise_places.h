@@ -13,6 +13,7 @@
 
 #include "draws/camera_relative.h"
 #include "guest.h"
+#include "schema/cameras.h"
 
 #include <array>
 #include <bit>
@@ -49,6 +50,16 @@ inline Double3 Through(const std::array<float, 16>& m, const Double3& v) {
   for (int i = 0; i < 3; i++) {
     out[i] = v[0] * double(m[i]) + v[1] * double(m[4 + i]) + v[2] * double(m[8 + i]) +
              double(m[12 + i]);
+  }
+  return out;
+}
+
+// A view or view-projection that takes world places, made to take places
+// measured from `main` (its last row moved).
+inline Matrix MovedTo(const Matrix& m, const Double3& main) {
+  Matrix out = m;
+  for (int c = 0; c < 4; c++) {
+    out[12 + c] = float(main[0] * m[c] + main[1] * m[4 + c] + main[2] * m[8 + c] + double(m[12 + c]));
   }
   return out;
 }
@@ -173,5 +184,29 @@ struct PassView {
   bool exact_turn = false;
 };
 PassView RelativeView(uint32_t pass);
+
+// The addresses of the view and view-projection a pass draws with: the pass's
+// own, or, when the renderer supports precise vertices, the relative ones,
+// worked out again when the pass's or the main camera changed. The partners of
+// SceneModel::active_matrix. A pass given another view-projection than its
+// update made (the car shadows') gets that one, moved to the main camera.
+uint32_t RelativeViewAddress(uint32_t pass);
+uint32_t RelativeViewProjectionAddress(uint32_t pass);
+// The pass's eye, measured as what's drawn is.
+inline Double3 ActiveEye(uint32_t pass) {
+  const uint32_t eye = schema::CameraPass(pass).eye_x_address();
+  return draws::camera_relative::PreciseVertices()
+             ? Sub(Exact(eye), Double3{g_main.x, g_main.y, g_main.z})
+             : Rounded(LoadPoint(eye));
+}
+inline uint32_t ActiveView(uint32_t pass) {
+  return draws::camera_relative::PreciseVertices() ? RelativeViewAddress(pass)
+                                                   : schema::CameraPass(pass).view_address();
+}
+inline uint32_t ActiveViewProjection(uint32_t pass) {
+  return draws::camera_relative::PreciseVertices()
+             ? RelativeViewProjectionAddress(pass)
+             : schema::CameraPass(pass).view_projection_address();
+}
 
 }  // namespace cameras::precise

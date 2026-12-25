@@ -6,6 +6,7 @@
 // to double to single.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/fmadds.h"
 #include "base/log.h"
@@ -351,7 +352,7 @@ Left SceneLightsDraw(const Calls& calls, uint32_t stack, uint32_t kit,
     // The front end: camera pass 0's view-projection, the copy's world y
     // (+68) the float at 0x820029D8, its world the identity first with the
     // block's +724 set.
-    matrix_math::Copy(view_projection, schema::CameraPass(kCameraPasses).view_projection_address());
+    matrix_math::Copy(view_projection, cameras::precise::ActiveViewProjection(kCameraPasses));
     const double y = Lfs(kFrontEndY);
     Stfs(frame + 276, y);
     if (int32_t(Load(frame + 932)) != 0) {
@@ -368,7 +369,14 @@ Left SceneLightsDraw(const Calls& calls, uint32_t stack, uint32_t kit,
     if (pass == 0 || int32_t(schema::CameraPass(pass).enabled()) == 0) {
       pass = 0;
     }
-    matrix_math::Copy(view_projection, schema::CameraPass(pass).view_projection_address());
+    matrix_math::Copy(view_projection, cameras::precise::ActiveViewProjection(pass));
+  }
+  if (draws::camera_relative::PreciseVertices()) {
+    // The copy isn't in a scene model: its own matrix is the one drawn with.
+    draws::camera_relative::Matrix world;
+    guest::LoadWords(local + 16, 16, reinterpret_cast<uint32_t*>(world.data()));
+    world = draws::camera_relative::Relative(world, cameras::precise::Main());
+    guest::StoreWords(local + 16, 16, reinterpret_cast<const uint32_t*>(world.data()));
   }
   if (int32_t(schema::SceneLightKit(kit).scene().blink_timers_held()) == 0 &&
       advance_blink) {

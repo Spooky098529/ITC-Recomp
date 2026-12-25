@@ -8,6 +8,7 @@
 // wrappers note the originals' calls.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "camera_modes/steps.h"
@@ -38,8 +39,6 @@ constexpr uint32_t kOne = 0x82000A30;  // 1.0
 constexpr uint32_t kOneBits = 0x3F800000;
 constexpr uint32_t kCarPartDraw = 0x820D06F0;
 constexpr uint32_t kModelDraw = 0x820D04E8;
-constexpr uint32_t kPoseTachometer = 0x820E42E8;
-constexpr uint32_t kPoseDials = 0x820E45A8;
 constexpr uint32_t kAccessoryDraw = 0x820EFA78;
 using G = schema::CarDrawGlobals;
 
@@ -91,7 +90,7 @@ Left InteriorDrawDialFaces(const Calls& calls, uint32_t stack, uint32_t group,
                            uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E3170 InteriorDials::DrawFaces");
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
-  const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t world = ActiveMatrix(block), vp = cameras::precise::ActiveViewProjection(pass);
   const schema::InteriorDials dials(group);
   const uint32_t speed = dials.record().speedometer() == 0 ? Record(4) : Record(5);
   Left left = Part(calls, frame, group + speed, vp, world, caller_r24, caller_r28,
@@ -127,7 +126,7 @@ Left InteriorDrawDigitalSpeed(const Calls& calls, uint32_t stack, uint32_t group
                               int32_t(dials.tens_shape()), frame);
   material_passes::SetTexture(model, uint32_t(tens_tens),
                               int32_t(dials.hundreds_shape()), frame);
-  const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t world = ActiveMatrix(block), vp = cameras::precise::ActiveViewProjection(pass);
   // r28 the view-projection from here on.
   Part(calls, frame, group + Record(9), vp, world, caller_r24, vp, 0x820E3A9C);
   Part(calls, frame, group + Record(10), vp, world, caller_r24, vp, 0x820E3AB4);
@@ -146,11 +145,7 @@ Left InteriorDrawReadouts(const Calls& calls, uint32_t stack, uint64_t group64,
   Left left{false, group64};
   const schema::InteriorDials dials(group);
   if (dials.tachometer_model() != 0) {
-    // Dash::PoseTachometer (src/hooks/cockpit_dials.cpp: the needles posed
-    // from the tick).
-    const uint64_t regs[3] = {group64, block, pass};
-    calls.call_r24_r28(kPoseTachometer, regs, 3, frame, 0x820E51F8, caller_r24, caller_r28);
-    left = Left{true, 0};
+    left = DrawTachometerNeedles(calls, frame, group, block, pass);
   }
   if (dials.digits_model() != 0) {
     left = InteriorDrawDigitalSpeed(calls, frame, group, block, pass, caller_r24);
@@ -182,7 +177,7 @@ Left InteriorDrawMeterFaces(const Calls& calls, uint32_t stack, uint64_t group64
   ITC_NATIVE_RUNNING("sub_820E3AD8 InteriorMeters::DrawFaces");
   const uint32_t frame = Frame(stack, kInteriorMetersFrame);
   const uint32_t group = uint32_t(group64);
-  const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t world = ActiveMatrix(block), vp = cameras::precise::ActiveViewProjection(pass);
   Left left{false, group64};
   uint32_t r28 = 0;
   for (uint32_t i = 0; i < 7; i++) {
@@ -220,7 +215,7 @@ Left InteriorDrawRollCage(const Calls& calls, uint32_t stack, uint32_t group,
                           uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E3548 InteriorPoints::DrawRollCage");
   const uint32_t frame = Frame(stack, kInteriorSmallFrame);
-  const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t world = ActiveMatrix(block), vp = cameras::precise::ActiveViewProjection(pass);
   const schema::InteriorRecord first(OwnerWord(group));
   const int32_t cage = int32_t(OwnerWord(first.roll_cage_address()));
   if (cage == 1 || cage == 2) {
@@ -289,7 +284,7 @@ Left InteriorDrawSeats(const Calls& calls, uint32_t stack, uint32_t group,
   for (uint32_t at : {156u, 172u, 188u, 204u}) {
     Stfs(frame + at, one);
   }
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   // The group's words (+0 the record, +4 the seats' positions, +8 the seat
   // model): only matrix math runs until the first draw.
   const Fields words(group, 12);
@@ -297,7 +292,7 @@ Left InteriorDrawSeats(const Calls& calls, uint32_t stack, uint32_t group,
             0x820E3DC8);
   SeatWorld(frame, frame + 144, frame + 400, words.U32(group + 4) + 16, world, one,
             0x820E3E58, 0x820E3E64);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass);
   if (const schema::InteriorRecord seats(words.U32(group));
       int32_t(OwnerWord(seats.seat_model_address())) == 0) {
     // The stock seats, with the block's world (the seat worlds unused).
@@ -358,7 +353,7 @@ constexpr uint32_t kRollCage = 10464;
 // `frame` returning to `lr`: its plain C++, else its original.
 Left Body(const Calls& calls, uint32_t frame, uint32_t points,
           schema::CarScene scene, uint32_t block, uint32_t pass, uint32_t r24, uint32_t lr) {
-  const uint32_t world = block + 16, vp = schema::CameraPass(pass).view_projection_address();
+  const uint32_t world = ActiveMatrix(block), vp = cameras::precise::ActiveViewProjection(pass);
   const uint32_t r6 =
       (scene.pass_mask() & 0x2) != 0 ? BlockWord(block, 12) : 0;
   const auto draw = CarPartDraw(calls, frame, points, vp, world, r6, 0, r24, world);
@@ -386,15 +381,15 @@ Left Steering(const Calls& calls, uint32_t frame, uint32_t points, uint32_t bloc
   // In VR: the garage's wheel (the model `instead`) through the same record.
   if (const uint32_t cockpit = instead ? schema::CarPart(record).model() : 0) {
     second_set::ModelPointFindShape(record, instead, frame);
-    const Left left = Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(),
-                           block + 16, r24, block + 16, lr);
+    const Left left = Part(calls, frame, record, cameras::precise::ActiveViewProjection(pass),
+                           ActiveMatrix(block), r24, ActiveMatrix(block), lr);
     second_set::ModelPointFindShape(record, cockpit, frame);
     return left;
   }
 #else
   (void)instead;
 #endif
-  return Part(calls, frame, record, schema::CameraPass(pass).view_projection_address(), block + 16, r24, block + 16, lr);
+  return Part(calls, frame, record, cameras::precise::ActiveViewProjection(pass), ActiveMatrix(block), r24, ActiveMatrix(block), lr);
 }
 
 // The scene's current camera pass: 0x826BAC00 + 592 x [scene + 5072], or 0
@@ -414,7 +409,7 @@ Left InteriorDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
   ITC_NATIVE_RUNNING("sub_820E4078 InteriorPoints::DrawFrontEnd");
   const uint32_t frame = Frame(stack, kInteriorFrontEndFrame);
   // Camera pass 0, whatever the scene's pass; r28 the block's world.
-  const uint32_t pass = kCameraPasses, world = block + 16;
+  const uint32_t pass = kCameraPasses, world = ActiveMatrix(block);
   const uint32_t r24 = caller_r24;
   Body(calls, frame, points, G::scene(), block, pass, r24, 0x820E40C8);
   InteriorDrawDialFaces(calls, frame, points + kDials, block, pass, r24, world);
@@ -431,7 +426,7 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   // The scene's current camera pass (0 when disabled: its view-projection
   // read from address 144, as the original); r28 the block's world.
   const schema::CarScene scene = G::scene();
-  const uint32_t pass = CurrentPass(scene), world = block + 16;
+  const uint32_t pass = CurrentPass(scene), world = ActiveMatrix(block);
   const uint32_t r24 = caller_r24;
 #if defined(ITC_ENHANCED_RENDERING)
   // In VR: the garage's cabin first, through the same record, seen where the cockpit's has nothing.
@@ -446,9 +441,7 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
   InteriorDrawDialFaces(calls, frame, points + kDials, block, pass, r24, world);
   InteriorDrawMeterFaces(calls, frame, points + kMeters, block, pass, r24);
   InteriorDrawReadouts(calls, frame, points + kDials, block, pass, r24, world);
-  // Dash::PoseDials (src/hooks/cockpit_dials.cpp: the meters' needles).
-  const uint64_t regs[3] = {points + kMeters, block, pass};
-  calls.call_r24_r28(kPoseDials, regs, 3, frame, 0x820E52E0, r24, world);
+  DrawGaugeNeedles(calls, frame, points + kMeters, block, pass);
   // (Not in the cockpit's interior, but in VR.)
   bool steering = int32_t(OwnerWord(points + 11452)) == 0;
 #if defined(ITC_ENHANCED_RENDERING)

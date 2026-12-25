@@ -84,7 +84,7 @@ Files with ARM branches:
 | `src/base/float_mode.h` | the game's float mode in FPCR instead of MXCSR (below) |
 | `src/base/fma.cpp`, `src/base/fmadds.h` | fused multiply-add is always there (no `cpuid` check) |
 | `src/guest.h`, `src/native/textures.cpp` | byte swaps with `vrev16q_u8`/`vrev32q_u8`; all-equal checks with `vceqq_u8` + `vminvq_u8` |
-| `src/hooks/lights.cpp`, `src/hooks/cockpit_dials.cpp`, `src/input/input_processor.cpp` | hand-written NEON where they used `__m128` beside simde |
+| `src/hooks/lights.cpp`, `src/input/input_processor.cpp` | hand-written NEON where they used `__m128` beside simde |
 | `src/draws/cars/cars.cpp`, `src/draws/ui/ui.cpp` | NEON byte swaps (`vrev`) in the skinned cars' conversion and the UI quads' reads |
 | `src/threads/spin_locks.cpp`, `src/xaudio/engine.cpp` | `__yield()` in place of `_mm_pause` |
 | `src/xaudio/ppc_float.h` | the `"+w"` asm constraint in place of x86's `"+x"` |

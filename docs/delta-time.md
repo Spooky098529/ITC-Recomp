@@ -293,13 +293,10 @@ their own. Each is behind `DeltaTimeOn()`:
   frame count. For a cutscene it blends between the shot's animation at its
   time and at time + 1. No shot, cut, timer, fade cue or script advances on
   render-only passes, and the rival logo is unchanged.
-- **The cockpit dials** (`hooks/cockpit_dials.cpp`, `--native_cockpit_dials`,
-  on by default; the needles' native pose update): with delta time the
-  gauges (car +696 to +720) are read on every pass, because
-  `Car::TickUpdate` writes them every pass. The needles are placed on the
-  car's pose now. Without delta time they read the logic pass's gauges and
-  step once a tick, as on the 360. `--lift_pod_needles` (on) and
-  `--check_native_cockpit_dials` (off) are the dials' own options.
+- **The cockpit dials** (`car_draw/needles.cpp`): the gauges (car +696 to
+  +720) and the car's pose are read on every pass, because with delta time
+  `Car::TickUpdate` writes them every pass. Without it every pass is a
+  tick's, as on the 360. `--lift_pod_needles` (on) is their own option.
 - **The interior accessory's swing** (`accessories::StepDelta`, from
   `SceneModel::Update` in `hooks/scene_models.cpp`): stepped by
   `SimStep_PassDelta()`, the time the race simulated on that pass. That's 0

@@ -8,6 +8,7 @@
 // -ffp-model=strict (CMakeLists.txt).
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -43,7 +44,7 @@ uint32_t Frame(uint32_t stack, uint32_t bytes) {
 // sets it before its first draw.
 Left Part(const Calls& calls, uint32_t frame, uint32_t part, uint32_t block,
           uint32_t pass, uint32_t r24, uint32_t lr) {
-  return PartsDrawRecord(calls, frame, part, schema::CameraPass(pass).view_projection_address(), block + 16, 0, r24, block + 16,
+  return PartsDrawRecord(calls, frame, part, cameras::precise::ActiveViewProjection(pass), ActiveMatrix(block), 0, r24, ActiveMatrix(block),
                          lr);
 }
 
@@ -152,8 +153,8 @@ Left SceneCockpitDrawBody(const Calls& calls, uint32_t stack, uint32_t cockpit,
   if (vr::CockpitView() && vr::GarageInterior()) {
     for (const vr::GaragePart& part : vr::GarageBody(schema::SceneCockpit(cockpit).body())) {
       if (part.model) {
-        ModelDraw(calls, frame, part.model, schema::CameraPass(kCameraPasses).view_projection_address(),
-                  block + 16, part.shape, 0, caller_r24);
+        ModelDraw(calls, frame, part.model, cameras::precise::ActiveViewProjection(kCameraPasses),
+                  ActiveMatrix(block), part.shape, 0, caller_r24);
       }
     }
   }

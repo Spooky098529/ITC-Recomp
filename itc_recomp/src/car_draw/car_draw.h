@@ -672,10 +672,8 @@ Left ScenePartsDraw(const Calls& calls, uint32_t stack, uint64_t parts,
 // SceneInterior::Draw over them with the accessory. Every record through
 // CarPart::Draw's plain C++ (its original from the same frame and return
 // address where it declines), the aftermarket seats through Model::Draw's,
-// PartModel::SetTexture's and Accessory::SetTexture's plain C++; the
-// cockpit dials' needles (Dash::PoseTachometer sub_820E42E8 and
-// Dash::PoseDials sub_820E45A8, src/hooks/cockpit_dials.cpp) and
-// Accessory::Draw (not seen in play) guest calls from the original's frame.
+// PartModel::SetTexture's and Accessory::SetTexture's plain C++;
+// Accessory::Draw (not seen in play) a guest call from the original's frame.
 // `caller_r24` and `caller_r28` are r24 and r28 at entry (CarPart::Draw's
 // recorder contexts; each function's own changes to them are applied).
 
@@ -706,8 +704,14 @@ Left InteriorDrawRollCage(const Calls& calls, uint32_t stack, uint32_t group,
 // the +48 put back.
 Left InteriorDrawDigitalSpeed(const Calls& calls, uint32_t stack, uint32_t group,
                               uint32_t block, uint32_t pass, uint32_t caller_r24);
-// InteriorDials::DrawReadouts (sub_820E51D0, 112): Dash::PoseTachometer
-// (a guest call, returning to 0x820E51F8) when [group + 20] is set, then
+// The needles (needles.cpp), drawn where the car's active matrix puts them:
+// the speedometer's and tachometer's (the dials' group) and the seven small
+// gauges' (the meters' group).
+Left DrawTachometerNeedles(const Calls& calls, uint32_t frame, uint32_t group,
+                           uint32_t block, uint32_t pass);
+void DrawGaugeNeedles(const Calls& calls, uint32_t frame, uint32_t group, uint32_t block,
+                      uint32_t pass);
+// InteriorDials::DrawReadouts (sub_820E51D0, 112): DrawTachometerNeedles when [group + 20] is set, then
 // DrawDigitalSpeed when [group + 2180] is. r3 the group (`group64`, all 64
 // bits) when neither.
 Left InteriorDrawReadouts(const Calls& calls, uint32_t stack, uint64_t group64,
@@ -742,8 +746,7 @@ Left InteriorDrawFrontEnd(const Calls& calls, uint32_t stack, uint32_t points,
                           uint32_t block, uint32_t caller_r24);
 // InteriorPoints::DrawRace (sub_820E5220, 144): as DrawFrontEnd with the
 // scene's current camera pass ([[0x826C2E44] + 5072], 0 when disabled), the
-// readouts (DrawReadouts) and Dash::PoseDials (sub_820E45A8, a guest call
-// returning to 0x820E52E0) after the faces, and no steering wheel when the
+// readouts (DrawReadouts) and DrawGaugeNeedles after the faces, and no steering wheel when the
 // point block's +11452 is set.
 Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
                       uint32_t block, uint32_t caller_r24);
@@ -856,6 +859,14 @@ struct BlockMatrices {
 // (one handle lookup instead of a raw access through the handle) when the
 // block is a host scene model's, else by address (lamps.cpp).
 uint32_t BlockWord(uint32_t block, uint32_t offset);
+// The address of the matrix to draw the block's car with (its scene model's
+// active_matrix): the car's world matrix, or the one measured from the main
+// camera. Goes with cameras::precise::ActiveViewProjection. Whatever needs
+// the car's place in the world reads the block's +16 instead.
+uint32_t ActiveMatrix(uint32_t block);
+// Fills the model's relative matrix when the renderer supports precise
+// vertices, and sets which of the two is active: at the start of each draw.
+void SetActiveMatrix(uint32_t model);
 inline float BlockFloat(uint32_t block, uint32_t offset) {
   return std::bit_cast<float>(BlockWord(block, offset));
 }

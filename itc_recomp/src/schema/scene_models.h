@@ -80,11 +80,13 @@ struct SceneModelData {
   uint32_t second_wheels = 0;  // +5108
   uint32_t second_wheels_ready = 0;  // +5112
   uint32_t scene = 0;  // +5116
+  std::array<float, 16> relative_matrix = {};  // +5120, row by row
+  uint32_t active_matrix = 0;  // +5184
 };
 #pragma pack(pop)
-static_assert(sizeof(SceneModelData) == 5120);
-inline constexpr memory::LayoutField kSceneModelFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {48, 4}, {3728, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3784, 4}, {3788, 4}, {3824, 4}, {3828, 4}, {3924, 4}, {3928, 4}, {3932, 4}, {3936, 4}, {3940, 4}, {3944, 4}, {4068, 4}, {4072, 4}, {4296, 4}, {4300, 4}, {4304, 4}, {4308, 4}, {4312, 4}, {4316, 4}, {4320, 4}, {4324, 4}, {4328, 4}, {4332, 4}, {4336, 4}, {4340, 4}, {4344, 4}, {4348, 4}, {4352, 4}, {4356, 4}, {4360, 4}, {4364, 4}, {4916, 4}, {5024, 4}, {5028, 4}, {5032, 4}, {5036, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5108, 4}, {5112, 4}, {5116, 4}};
-inline constexpr memory::Layout kSceneModelLayout = {kSceneModelFields, 68};
+static_assert(sizeof(SceneModelData) == 5188);
+inline constexpr memory::LayoutField kSceneModelFields[] = {{0, 4}, {4, 4}, {8, 4}, {12, 4}, {16, 4}, {20, 4}, {32, 4}, {48, 4}, {3728, 4}, {3764, 4}, {3768, 4}, {3772, 4}, {3776, 4}, {3784, 4}, {3788, 4}, {3824, 4}, {3828, 4}, {3924, 4}, {3928, 4}, {3932, 4}, {3936, 4}, {3940, 4}, {3944, 4}, {4068, 4}, {4072, 4}, {4296, 4}, {4300, 4}, {4304, 4}, {4308, 4}, {4312, 4}, {4316, 4}, {4320, 4}, {4324, 4}, {4328, 4}, {4332, 4}, {4336, 4}, {4340, 4}, {4344, 4}, {4348, 4}, {4352, 4}, {4356, 4}, {4360, 4}, {4364, 4}, {4916, 4}, {5024, 4}, {5028, 4}, {5032, 4}, {5036, 4}, {5040, 4}, {5044, 4}, {5048, 4}, {5052, 4}, {5056, 4}, {5060, 4}, {5064, 4}, {5068, 4}, {5072, 4}, {5076, 4}, {5080, 4}, {5084, 4}, {5088, 4}, {5092, 4}, {5096, 4}, {5100, 4}, {5104, 4}, {5108, 4}, {5112, 4}, {5116, 4}, {5120, 4}, {5124, 4}, {5128, 4}, {5132, 4}, {5136, 4}, {5140, 4}, {5144, 4}, {5148, 4}, {5152, 4}, {5156, 4}, {5160, 4}, {5164, 4}, {5168, 4}, {5172, 4}, {5176, 4}, {5180, 4}, {5184, 4}};
+inline constexpr memory::Layout kSceneModelLayout = {kSceneModelFields, 85};
 
 struct SceneModel : View {
   using View::View;
@@ -465,6 +467,14 @@ struct SceneModel : View {
   T scene() const { return T(scene_bits()); }
   void set_scene(const View& w) const { set_scene_bits(w.address); }
   void set_scene(uint32_t v) const { set_scene_bits(v); }
+  // ours, past the original's 5120 bytes: the world matrix measured from the main camera (docs/camera-relative.md)
+  uint32_t relative_matrix_address() const { return address + 5120; }
+  // ours: the address of the matrix the car is drawn with: matrix's, or relative_matrix's when the renderer supports precise vertices
+  uint32_t active_matrix_address() const { return address + 5184; }
+  uint32_t active_matrix_bits() const { if (auto* d = direct()) return d->active_matrix; return uint32_t((memory::IsHandle(address + 5184) ? uint32_t(memory::OwnerLoad(address + 5184, 4)) : guest::LoadU32(address + 5184))); }
+  void set_active_matrix_bits(uint32_t v) const { if (auto* d = direct()) { d->active_matrix = v; return; } if (memory::IsHandle(address + 5184)) memory::OwnerStore(address + 5184, 4, v); else guest::StoreU32(address + 5184, v); }
+  uint32_t active_matrix() const { if (auto* d = direct()) return d->active_matrix; return uint32_t((memory::IsHandle(address + 5184) ? uint32_t(memory::OwnerLoad(address + 5184, 4)) : guest::LoadU32(address + 5184))); }
+  void set_active_matrix(uint32_t v) const { if (auto* d = direct()) { d->active_matrix = v; return; } if (memory::IsHandle(address + 5184)) memory::OwnerStore(address + 5184, 4, v); else guest::StoreU32(address + 5184, v); }
 };
 
 // embedded; measure: CarRecord::Copy.r4, sub_820D45B0.r3, CarRecord::Copy.r3, CarRecord::Reset.r3, SceneModelRecord@+16, SceneModelRecord::FromCar.r3@+16@+3632, WheelPoints::SetUpTire.r3.+4, WheelPoints::DrawTireMorphed.r3.+4

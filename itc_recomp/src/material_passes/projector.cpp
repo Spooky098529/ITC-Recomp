@@ -8,6 +8,7 @@
 // the originals' calls.
 
 #include "material_passes/material_passes.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
@@ -149,7 +150,7 @@ std::optional<uint32_t> ProjectorMatrices(const ProjectorArgs& a, uint32_t sp) {
   if (!(facing > zero)) {
     return 0;
   }
-  const uint32_t world = schema::CameraPass(a.object).view_address();
+  const uint32_t world = cameras::precise::ActiveView(a.object);  // (the point is as the car is drawn)
   for (uint32_t at : {316u, 332u, 348u, 364u, 252u, 268u, 284u, 300u, 380u, 396u, 412u, 428u,
                       108u}) {
     Stfs(f + at, one);

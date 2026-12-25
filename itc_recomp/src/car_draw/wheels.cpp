@@ -12,6 +12,7 @@
 // wheels' draws; the rims and brakes build their sides the same way.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -152,14 +153,14 @@ void Translate(uint32_t block, uint32_t row, simde__m128 w, uint32_t side) {
 
 // The product chain factors[0] x factors[1] x ... into outs[0], outs[1], ...
 // (each with its 1.0 w's written first, noted returning to lrs[i]); the last
-// product's address. The last factor is always the block's world (block +
-// 16): the block's matrices among the factors (its turns, spins and world)
+// product's address. The last factor is always the matrix the block's
+// car is drawn with (ActiveMatrix): the block's matrices among the factors (its turns, spins and world)
 // are read typed from its scene model (BlockMatrices), the frame's by
 // address.
-uint32_t Chain(std::initializer_list<uint32_t> factors, const uint32_t* outs,
+uint32_t Chain(uint32_t block_address, std::initializer_list<uint32_t> factors, const uint32_t* outs,
                const uint32_t* lrs, double one) {
   const uint32_t* f = factors.begin();
-  const BlockMatrices block(f[factors.size() - 1] - 16);
+  const BlockMatrices block(block_address);
   uint32_t left = f[0];
   for (size_t i = 1; i < factors.size(); i++) {
     const uint32_t out = outs[i - 1];
@@ -229,7 +230,7 @@ Left TireDepth(const Calls& calls, uint32_t frame, uint32_t group,
   if (camera == 0 || (description.pass_mask() & 0x4) == 0) {
     return left;
   }
-  Memcpy(calls, copy, schema::CameraPass(camera).view_projection_address(), 64, frame, sites.memcpy);
+  Memcpy(calls, copy, cameras::precise::ActiveViewProjection(camera), 64, frame, sites.memcpy);
   const uint32_t key = description.pass_shadow_key_a();
   description.set_pass_saved_depth_key(G::depth_key());
   description.set_pass_saved_other_key(G::other_key());
@@ -264,27 +265,27 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
   const bool front = int32_t(schema::SecondSetWheelPoints(group).tire_front()) != 0;
   const double milli = Lfs(kMilli), three = Lfs(kThree), shift = Lfs(kShift);
   const double one = Lfs(kOne);
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   if (front) {
     static constexpr uint32_t kLrs[] = {0x820E8C8C, 0x820E8CAC, 0x820E8CD0};
     const uint32_t outs[] = {frame + 992, frame + 480, frame + 1504};
-    NotedCopy(main, Chain({block + 336, block + 80, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 336, block + 80, t, world}, outs, kLrs, one),
               0x820E8DF8);
   } else {
     static constexpr uint32_t kLrs[] = {0x820E8D04, 0x820E8D24, 0x820E8D48};
     const uint32_t outs[] = {frame + 608, frame + 1248, frame + 736};
-    NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 464, block + 208, t, world}, outs, kLrs, one),
               0x820E8D54);
     if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820E8DAC, 0x820E8DCC, 0x820E8DEC};
       const uint32_t second_outs[] = {frame + 1696, frame + 864, frame + 1376};
       NotedCopy(second,
-                Chain({block + 464, block + 208, t, world}, second_outs, kSecondLrs, one),
+                Chain(block, {block + 464, block + 208, t, world}, second_outs, kSecondLrs, one),
                 0x820E8DF8);
     }
   }
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record = schema::SecondSetWheelPoints(group).tire_records_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera), record = schema::SecondSetWheelPoints(group).tire_records_address();
   const uint64_t r24 = record, r28 = block;
   Left left = PartsDrawRecord(calls, frame, record, vp, main, 0, r24, r28, 0x820E8E18);
   if (int32_t(BlockWord(block, 592)) != 0) {
@@ -309,13 +310,13 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
     static constexpr uint32_t kLrs[] = {0x820E9028, 0x820E9048, 0x820E9068, 0x820E9088};
     const uint32_t outs[] = {frame + 352, frame + 1632, frame + 1120, frame + 416};
     NotedCopy(main,
-              Chain({turned, block + 400, block + 144, t, world}, outs, kLrs, one),
+              Chain(block, {turned, block + 400, block + 144, t, world}, outs, kLrs, one),
               0x820E91E8);
   } else {
     static constexpr uint32_t kLrs[] = {0x820E90B4, 0x820E90D8, 0x820E90F8, 0x820E9118};
     const uint32_t outs[] = {frame + 544, frame + 672, frame + 800, frame + 928};
     NotedCopy(main,
-              Chain({turned, block + 528, block + 272, t, world}, outs, kLrs, one),
+              Chain(block, {turned, block + 528, block + 272, t, world}, outs, kLrs, one),
               0x820E9124);
     if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
@@ -323,7 +324,7 @@ Left WheelsDrawTire(const Calls& calls, uint32_t stack, uint32_t group,
                                                 0x820E91DC};
       const uint32_t second_outs[] = {frame + 1184, frame + 1312, frame + 1440, frame + 1568};
       NotedCopy(second,
-          Chain({turned, block + 528, block + 272, t, world}, second_outs, kSecondLrs, one),
+          Chain(block, {turned, block + 528, block + 272, t, world}, second_outs, kSecondLrs, one),
           0x820E91E8);
     }
   }
@@ -376,19 +377,19 @@ Left WheelsDrawTireMorphed(const Calls& calls, uint32_t stack, uint32_t group,
   }
   Translate(block, t + 48, VectorOf(0, 0, 0, kOneBits), schema::SecondSetWheelPoints(group).tire_rows_address());
   const double one = Lfs(kOne);
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   if (int32_t(schema::SecondSetWheelPoints(group).tire_front()) != 0) {
     static constexpr uint32_t kLrs[] = {0x820E9540, 0x820E9560, 0x820E9584};
     const uint32_t outs[] = {frame + 1072, frame + 432, frame + 944};
-    NotedCopy(main, Chain({block + 336, block + 80, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 336, block + 80, t, world}, outs, kLrs, one),
               0x820E95FC);
   } else {
     static constexpr uint32_t kLrs[] = {0x820E95AC, 0x820E95CC, 0x820E95F0};
     const uint32_t outs[] = {frame + 560, frame + 1136, frame + 688};
-    NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 464, block + 208, t, world}, outs, kLrs, one),
               0x820E95FC);
   }
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record = schema::SecondSetWheelPoints(group).tire_records_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera), record = schema::SecondSetWheelPoints(group).tire_records_address();
   // r24 the block's world from the matrices on; r28 the caller's at the
   // first draw, then lis's sign-extended 0x82970000.
   const uint64_t r24 = world;
@@ -414,13 +415,13 @@ Left WheelsDrawTireMorphed(const Calls& calls, uint32_t stack, uint32_t group,
     static constexpr uint32_t kLrs[] = {0x820E97E4, 0x820E9804, 0x820E9824, 0x820E9844};
     const uint32_t outs[] = {frame + 304, frame + 816, frame + 1008, frame + 368};
     NotedCopy(main,
-              Chain({turned, block + 400, block + 144, t, world}, outs, kLrs, one),
+              Chain(block, {turned, block + 400, block + 144, t, world}, outs, kLrs, one),
               0x820E98D4);
   } else {
     static constexpr uint32_t kLrs[] = {0x820E9868, 0x820E9888, 0x820E98A8, 0x820E98C8};
     const uint32_t outs[] = {frame + 496, frame + 624, frame + 752, frame + 880};
     NotedCopy(main,
-              Chain({turned, block + 528, block + 272, t, world}, outs, kLrs, one),
+              Chain(block, {turned, block + 528, block + 272, t, world}, outs, kLrs, one),
               0x820E98D4);
   }
   left = PartsDrawRecord(calls, frame, record, vp, main, 0, r24, r28, 0x820E98EC);
@@ -519,7 +520,7 @@ void RimAIdentities(uint32_t frame, uint32_t scratch) {
 // Both sides of a set a rim, from the world copy on (see car_draw.h).
 Left RimASides(const Calls& calls, uint32_t frame, uint32_t group,
                uint32_t camera, uint32_t block, uint64_t caller_r24, const RimALayout& l) {
-  const uint32_t t = frame + 240, main = frame + 176, world = block + 16;
+  const uint32_t t = frame + 240, main = frame + 176, world = ActiveMatrix(block);
   NotedCopy(BlockMatrices(block), main, world, l.world_copy_lr);
   Translate(block, t + 48, VectorOf(0, 0, 0, kOneBits), schema::SecondSetWheelPoints(group).rim_rows_address());
   const bool front = int32_t(schema::SecondSetWheelPoints(group).word_12()) != 0;
@@ -531,15 +532,15 @@ Left RimASides(const Calls& calls, uint32_t frame, uint32_t group,
   uint32_t outs[4];
   if (front) {
     for (int i = 0; i < 3; i++) outs[i] = frame + l.front_outs[i];
-    NotedCopy(main, Chain({block + 336, block + 80, t, world}, outs, l.front_lrs, one),
+    NotedCopy(main, Chain(block, {block + 336, block + 80, t, world}, outs, l.front_lrs, one),
               l.side1_copy_lr);
   } else {
     for (int i = 0; i < 3; i++) outs[i] = frame + l.rear_outs[i];
-    NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, l.rear_lrs, one),
+    NotedCopy(main, Chain(block, {block + 464, block + 208, t, world}, outs, l.rear_lrs, one),
               l.side1_copy_lr);
   }
   // Records 2, 4, 5, 6, then 0; r24 the caller's until record 6's is loaded.
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera);
   const uint32_t records[5] = {512, 992, 1232, 1472, 32};
   const uint64_t r24s[5] = {caller_r24, caller_r24, caller_r24, group + 1472, group + 1472};
   Left left;
@@ -578,10 +579,10 @@ Left RimASides(const Calls& calls, uint32_t frame, uint32_t group,
   const uint32_t* turned_outs = front2 ? l.turned_front_outs : l.turned_rear_outs;
   const uint32_t* turned_lrs = front2 ? l.turned_front_lrs : l.turned_rear_lrs;
   for (int i = 0; i < 4; i++) outs[i] = frame + mirror_outs[i];
-  NotedCopy(main, Chain({mirror, s, r, t, world}, outs, mirror_lrs, one),
+  NotedCopy(main, Chain(block, {mirror, s, r, t, world}, outs, mirror_lrs, one),
             front2 ? l.mirror_front_copy_lr : l.mirror_rear_copy_lr);
   for (int i = 0; i < 4; i++) outs[i] = frame + turned_outs[i];
-  NotedCopy(turned_world, Chain({turned, s, r, t, world}, outs, turned_lrs, one),
+  NotedCopy(turned_world, Chain(block, {turned, s, r, t, world}, outs, turned_lrs, one),
             l.turned_copy_lr);
   // Records 2, 4, 5, 6 mirrored between two flips of the rim model's
   // culling, then record 0 turned; r28 the side's R from here on.
@@ -666,7 +667,7 @@ Left RimBDraws(const Calls& calls, uint32_t frame, uint32_t group,
   const uint32_t which = BlockWord(block, look - block);  // the block's guest-order bytes
   const int site = which == 1 ? 1 : which == 2 ? 2 : 0;
   const uint32_t chosen = group + (which == 1 ? 512 : which == 2 ? 992 : 32);
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address(), record6 = group + 1472, second = frame + 352;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera), record6 = group + 1472, second = frame + 352;
   if (int32_t(BlockWord(block, 592)) != 0) {
     PartsDrawRecord(calls, frame, record6, vp, main, 0, r24, r28,
                     sites.first_second[site]);
@@ -702,7 +703,7 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
   }
   const uint32_t frame = Frame(stack, kWheelsRimBFrame);
   const uint32_t t = frame + 224, main = frame + 288, second = frame + 352;
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   // T, the side's world and the second matrix, all identities.
   FreshIdentity(frame + 96, t);
   FreshIdentity(frame + 96, main);
@@ -722,20 +723,20 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
     r24 = 0;
     static constexpr uint32_t kLrs[] = {0x820EAB3C, 0x820EAB5C, 0x820EAB80};
     const uint32_t outs[] = {frame + 1248, frame + 1888, frame + 608};
-    NotedCopy(main, Chain({block + 336, block + 80, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 336, block + 80, t, world}, outs, kLrs, one),
               0x820EACAC);
   } else {
     r24 = 1;
     static constexpr uint32_t kLrs[] = {0x820EABB8, 0x820EABD8, 0x820EABFC};
     const uint32_t outs[] = {frame + 1504, frame + 736, frame + 2144};
-    NotedCopy(main, Chain({block + 464, block + 208, t, world}, outs, kLrs, one),
+    NotedCopy(main, Chain(block, {block + 464, block + 208, t, world}, outs, kLrs, one),
               0x820EAC08);
     if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820EAC60, 0x820EAC80, 0x820EACA0};
       const uint32_t second_outs[] = {frame + 864, frame + 1632, frame + 992};
       NotedCopy(second,
-                Chain({block + 464, block + 208, t, world}, second_outs, kSecondLrs, one),
+                Chain(block, {block + 464, block + 208, t, world}, second_outs, kSecondLrs, one),
                 0x820EACAC);
     }
   }
@@ -771,29 +772,29 @@ Left WheelsDrawRimB(const Calls& calls, uint32_t stack, uint32_t group,
     const uint32_t r = block + 144;
     static constexpr uint32_t kMirrorLrs[] = {0x820EAF50, 0x820EAF74, 0x820EAF94, 0x820EAFB4};
     const uint32_t mirror_outs[] = {frame + 2016, frame + 1120, frame + 1760, frame + 416};
-    NotedCopy(main, Chain({mirror, s, r, t, world}, mirror_outs, kMirrorLrs, one),
+    NotedCopy(main, Chain(block, {mirror, s, r, t, world}, mirror_outs, kMirrorLrs, one),
               0x820EAFC0);
     static constexpr uint32_t kTurnedLrs[] = {0x820EAFE0, 0x820EB000, 0x820EB020, 0x820EB040};
     const uint32_t turned_outs[] = {frame + 2272, frame + 1376, frame + 480, frame + 544};
     NotedCopy(turned_world,
-              Chain({turned, s, r, t, world}, turned_outs, kTurnedLrs, one), 0x820EB22C);
+              Chain(block, {turned, s, r, t, world}, turned_outs, kTurnedLrs, one), 0x820EB22C);
   } else {
     s = block + 528;
     const uint32_t r = block + 272;
     static constexpr uint32_t kMirrorLrs[] = {0x820EB06C, 0x820EB090, 0x820EB0B0, 0x820EB0D0};
     const uint32_t mirror_outs[] = {frame + 672, frame + 800, frame + 928, frame + 1056};
-    NotedCopy(main, Chain({mirror, s, r, t, world}, mirror_outs, kMirrorLrs, one),
+    NotedCopy(main, Chain(block, {mirror, s, r, t, world}, mirror_outs, kMirrorLrs, one),
               0x820EB0DC);
     static constexpr uint32_t kTurnedLrs[] = {0x820EB0FC, 0x820EB11C, 0x820EB13C, 0x820EB15C};
     const uint32_t turned_outs[] = {frame + 1184, frame + 1312, frame + 1440, frame + 1568};
     NotedCopy(turned_world,
-              Chain({turned, s, r, t, world}, turned_outs, kTurnedLrs, one), 0x820EB168);
+              Chain(block, {turned, s, r, t, world}, turned_outs, kTurnedLrs, one), 0x820EB168);
     if (int32_t(BlockWord(block, 592)) != 0) {
       ShiftX(frame, group, t + 48, shift, three, milli);
       static constexpr uint32_t kSecondLrs[] = {0x820EB1C0, 0x820EB1E0, 0x820EB200, 0x820EB220};
       const uint32_t second_outs[] = {frame + 1824, frame + 1952, frame + 2080, frame + 2208};
       NotedCopy(second,
-                Chain({turned, s, r, t, world}, second_outs, kSecondLrs, one),
+                Chain(block, {turned, s, r, t, world}, second_outs, kSecondLrs, one),
                 0x820EB22C);
     }
   }
@@ -902,16 +903,16 @@ constexpr BrakesLayout kBrakesMorphed = {
 
 // One side's products from Z (the frame's +96) into the layout's spinning
 // and still matrices.
-void BrakesSide(uint32_t frame, uint32_t s, uint32_t r, uint32_t t,
+void BrakesSide(uint32_t frame, uint32_t block, uint32_t s, uint32_t r, uint32_t t,
                 uint32_t world, uint32_t spin, uint32_t still, const BrakesChains& c,
                 double one) {
   const uint32_t z = frame + 96;
   uint32_t outs[4];
   for (int i = 0; i < 4; i++) outs[i] = frame + c.spin_outs[i];
-  NotedCopy(frame + spin, Chain({z, s, r, t, world}, outs, c.spin_lrs, one),
+  NotedCopy(frame + spin, Chain(block, {z, s, r, t, world}, outs, c.spin_lrs, one),
             c.spin_copy_lr);
   for (int i = 0; i < 3; i++) outs[i] = frame + c.still_outs[i];
-  NotedCopy(frame + still, Chain({z, r, t, world}, outs, c.still_lrs, one),
+  NotedCopy(frame + still, Chain(block, {z, r, t, world}, outs, c.still_lrs, one),
             c.still_copy_lr);
 }
 
@@ -925,7 +926,7 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
     FreshIdentity(frame + 96, frame + to);
   }
   FreshIdentity(frame + 160, frame + 96);
-  const uint32_t t = frame + 224, t2 = frame + 288, world = block + 16;
+  const uint32_t t = frame + 224, t2 = frame + 288, world = ActiveMatrix(block);
   const simde__m128 w = VectorOf(0, 0, 0, kOneBits);
   Translate(block, t + 48, w, schema::SecondSetWheelPoints(group).brake_rows_address());
   Translate(block, t2 + 48, w, schema::SecondSetWheelPoints(group).brake_rows_address() + 16);
@@ -945,9 +946,9 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
   matrix_math::RotateZ(z, z, angle, turn);
   const double one = Lfs(kOne);
   if (front) {
-    BrakesSide(frame, block + 336, block + 80, t, world, l.spin1, l.still1, l.front1, one);
+    BrakesSide(frame, block, block + 336, block + 80, t, world, l.spin1, l.still1, l.front1, one);
   } else {
-    BrakesSide(frame, block + 464, block + 208, t, world, l.spin1, l.still1, l.rear1, one);
+    BrakesSide(frame, block, block + 464, block + 208, t, world, l.spin1, l.still1, l.rear1, one);
   }
   FreshIdentity(frame + 160, z);
   Stfs(angle, Lfs(kPi));
@@ -958,9 +959,9 @@ void BrakesMatrices(uint32_t frame, uint32_t group, uint32_t block,
   }
   matrix_math::RotateZ(z, z, angle, turn);
   if (front) {
-    BrakesSide(frame, block + 400, block + 144, t2, world, l.spin2, l.still2, l.front2, one);
+    BrakesSide(frame, block, block + 400, block + 144, t2, world, l.spin2, l.still2, l.front2, one);
   } else {
-    BrakesSide(frame, block + 528, block + 272, t2, world, l.spin2, l.still2, l.rear2, one);
+    BrakesSide(frame, block, block + 528, block + 272, t2, world, l.spin2, l.still2, l.rear2, one);
   }
 }
 
@@ -1031,7 +1032,7 @@ Left WheelsDrawBrakes(const Calls& calls, uint32_t stack, uint32_t group,
   }
   // r24 the caller's, r28 the block at every draw; record 10's materials'
   // alpha by the block's +612 + 8 x rear (side 2 +616) before it's drawn.
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera);
   const schema::SecondSetWheelPoints points(group);
   const uint32_t rear =
       int32_t(Fields(group, kBrakesSpan).U32(points.word_12_address())) != 0 ? 0 : 8;
@@ -1106,7 +1107,7 @@ Left WheelsDrawBrakesMorphed(const Calls& calls, uint32_t stack, uint32_t group,
   }
   // r24 the caller's, r28 the side 1 R (the block's +80 front, +208 rear)
   // at every draw; no record 10, no SetAlpha.
-  const uint32_t vp = schema::CameraPass(camera).view_projection_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(camera);
   const uint64_t r24 = caller_r24, r28 = block + (front ? 80 : 208);
   static constexpr uint32_t kSide1[] = {0x820EC910, 0x820EC948, 0x820EC97C};
   static constexpr uint32_t kSide2[] = {0x820EC9A8, 0x820EC9E0, 0x820ECA14};

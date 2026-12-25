@@ -8,6 +8,7 @@
 // originals' calls.
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "camera_modes/steps.h"
@@ -105,6 +106,8 @@ static_assert(offsetof(schema::SceneModelData, pad_4368) == kBlockInModel + 80);
 static_assert(sizeof(schema::SceneModelData::pad_4368) == 548);
 static_assert(offsetof(schema::SceneModelData, windows_alpha) == kBlockInModel + 628);
 constexpr uint32_t kWorld = 16;
+constexpr uint32_t kRelative = 832;  // past the block, in the model
+static_assert(offsetof(schema::SceneModelData, relative_matrix) == kBlockInModel + kRelative);
 constexpr uint32_t kGuestOrderStart = kWorld + 64;
 constexpr uint32_t kGuestOrderEnd = 628;
 
@@ -140,9 +143,24 @@ uint32_t BlockWord(uint32_t block, uint32_t offset) {
   return guest::LoadU32(block + offset);
 }
 
+uint32_t ActiveMatrix(uint32_t block) {
+  return schema::SceneModel(block - kBlockInModel).active_matrix();
+}
+
+void SetActiveMatrix(uint32_t model) {
+  const schema::SceneModel m(model);
+  schema::SceneModelData* d = m.direct();
+  if (!draws::camera_relative::PreciseVertices() || !d) {
+    m.set_active_matrix(m.matrix_address());
+    return;
+  }
+  d->relative_matrix = draws::camera_relative::Relative(d->matrix, cameras::precise::Main());
+  d->active_matrix = m.relative_matrix_address();
+}
+
 void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   const uint32_t offset = address - block;
-  if (bytes && offset == kWorld) {
+  if (bytes && (offset == kWorld || offset == kRelative)) {
     std::memcpy(out, bytes + offset, 64);
     return;
   }
@@ -319,7 +337,7 @@ Left CoverAlpha(uint32_t record, uint32_t block, uint32_t frame) {
 // (r3 its out, left as the call set it), else its original.
 Left ViewTransposed(const Calls& calls, uint32_t frame, uint32_t pass,
                     uint32_t lr) {
-  const uint32_t out = frame + 656, view = schema::CameraPass(pass).view_address();
+  const uint32_t out = frame + 656, view = cameras::precise::ActiveView(pass);
   if (material_passes::TransposeRotation(out, view, frame)) {
     return Left{false, out};
   }
@@ -371,17 +389,18 @@ uint32_t Project(const Calls& calls, uint32_t frame, uint32_t pass, uint32_t sca
 // The unit vector from +384 (the matrix at +336's last row) to the pass's
 // eye (+400) at +160 (+172 1.0), an identity at +272 copied to +1232, the
 // 1.0 w's at `ones`, +448 += +160 (vaddfp) and +160's 16 bytes copied to
-// +1280 (+460 1.0 between): a translation the original builds and then
-// draws nothing with.
+// +1280 (+460 1.0 between). The translation at +1232 draws nothing; the one
+// at +448 places the glow, a meter toward the eye.
 void TowardEye(uint32_t frame, uint32_t pass,
                std::initializer_list<uint32_t> ones) {
   const double one = Lfs(kOne);
+  const cameras::precise::Double3 eye = cameras::precise::ActiveEye(pass);
   double f12 = Lfs(frame + 392);
-  double f0 = Fsubs(double(schema::CameraPass(pass).eye_z()), f12);
+  double f0 = Fsubs(eye[2], f12);
   f12 = Lfs(frame + 388);
-  double f13 = Fsubs(double(schema::CameraPass(pass).eye_y()), f12);
+  double f13 = Fsubs(eye[1], f12);
   const double f11 = Lfs(frame + 384);
-  f12 = Fsubs(double(schema::CameraPass(pass).eye_x()), f11);
+  f12 = Fsubs(eye[0], f11);
   Stfs(frame + 172, one);
   Identity(frame + 272);
   double length = Fmuls(f0, f0);
@@ -455,7 +474,7 @@ constexpr TailSites kTrafficTailSites = {
 // 0x40 (`any_with_0x40`).
 Left TailGlows(const Calls& calls, uint32_t frame, uint32_t group, uint32_t block,
                uint32_t pass, bool any_with_0x40, const TailSites& sites) {
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left;
   // The 1.0 w's of the view's transposed rotation and of the matrix at +336.
   const double one = Lfs(kOne);
@@ -582,7 +601,7 @@ Left PartsDrawTailLights(const Calls& calls, uint32_t stack, uint32_t group,
                          uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820DF8B0 PartsPoints::DrawTailLights");
   const uint32_t frame = Frame(stack, kPartsTailLightsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto lamp = [&](uint32_t record, uint32_t lr) {
     return PartsDrawRecord(calls, frame, group + record, vp, world, 0, caller_r24,
                            caller_r28, lr);
@@ -613,7 +632,7 @@ Left TrafficDrawTailLights(const Calls& calls, uint32_t stack, uint32_t group,
                            uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E5B08 TrafficPoints::DrawTailLights");
   const uint32_t frame = Frame(stack, kTrafficTailLightsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   auto lamp = [&](uint32_t record, uint32_t lr) {
     return PartsDrawRecord(calls, frame, group + record, vp, world, 0, caller_r24,
                            caller_r28, lr);
@@ -644,7 +663,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   }
   // The lamps with the pop-up's matrix (+3120): low, high, the winkers; the
   // cover. r28 is the pass here.
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), popup = points.headlights_popup_matrix_address();
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), popup = points.headlights_popup_matrix_address();
   auto lamp = [&](uint32_t record, uint32_t lr) {
     return PartsDrawRecord(calls, frame, group + record, vp, popup, 0, caller_r24, pass,
                            lr);
@@ -705,7 +724,7 @@ Left PartsDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
   left = GlowColor(calls, frame, model, 160, 0x820E18F0, 0x820E1914);
   const int32_t shapes = int32_t(scene.glow_model_shapes());
   const double zero = Lfs(kZero);
-  const uint32_t world = block + 16;
+  const uint32_t world = ActiveMatrix(block);
   const BlockMatrices blk(block);  // the world read typed
   for (uint32_t node = 1; node < 7; node++) {
     const schema::CarPart record(group + 240 * node);
@@ -775,7 +794,7 @@ Left TrafficDrawHeadlights(const Calls& calls, uint32_t stack, uint32_t group,
                            uint32_t caller_r28) {
   ITC_NATIVE_RUNNING("sub_820E61D8 TrafficPoints::DrawHeadlights");
   const uint32_t frame = Frame(stack, kTrafficHeadlightsFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   // hl00add_low with bit 0x1 (r28 the caller's), then the cover with its
   // alpha (r28 the block's world from here on).
   if (Bits(block) & 0x1) {

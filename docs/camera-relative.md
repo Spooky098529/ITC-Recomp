@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The list ([camera-relative-inventory.md](camera-relative-inventory.md)), the question to the renderer (all answer no), the shared function and the second camera are done; nothing draws with them yet** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The list ([camera-relative-inventory.md](camera-relative-inventory.md)), the question to the renderer (all answer no), the shared function, the second camera and the cars' second matrix are done; no renderer uses them yet** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -148,6 +148,22 @@ unrounded one. A note further from its stored point than rounding puts it is ref
 - Without a renderer that supports precise vertices nothing is noted. `--log_precise_camera=true` does it anyway, compares
   the second cameras with the game's and logs the differences every 5 s: at 2.3 km from the middle they're off by
   up to about 0.5 mm and 0.17 mrad, the rounding expected there.
+
+### The cars
+
+Built. A car's struct (`SceneModel`) holds its world `matrix`, a `relative_matrix` measured from the main camera, and
+`active_matrix`, the address of the one to draw with. `car_draw::SetActiveMatrix` sets it at the start of each car's
+draw: the world one when the renderer's answer is no, else the relative one, filled there.
+
+- **The car drawing code** (`car_draw/`: body, parts, wheels, lamps, interior, needles) reads `ActiveMatrix(block)`,
+  always with its partner, `cameras::precise::ActiveViewProjection(pass)` (`ActiveView`, `ActiveEye` for the lamps'
+  glows, which face the eye). One without the other puts the thing drawn off the screen or in the wrong place.
+- **A pass given another view-projection** after its update (the car shadows') has that one moved to the main camera.
+- **Still on the world matrix on purpose:** what asks where the car is (lighting's gather, culling, the overlays,
+  accessory anchors), the garage's floor, and the lamp grid's data.
+- **Not yet:** the light positions, shadow and headlight matrices, and the eye in the cars' scene block.
+- `--force_precise_vertices=true` (a debug flag) treats the answer as yes on any renderer, to test the game's side: a
+  car should look the same but for its lighting, until those are done.
 
 ## Step 3: what compares two frames
 

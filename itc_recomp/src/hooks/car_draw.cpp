@@ -73,14 +73,14 @@ ITC_FLAG_BOOL(native_car_draw, true, "ITC",
               "only it calls them; the parts' draws above as plain C++), the interior's "
               "draws InteriorDials::DrawFaces sub_820E3170, InteriorPoints::DrawRollCage "
               "sub_820E3548, InteriorDials::DrawDigitalSpeed sub_820E39F8, DrawReadouts "
-              "sub_820E51D0 (the cockpit dials' Dash::PoseTachometer a guest call), "
+              "sub_820E51D0, "
               "InteriorMeters::DrawFaces sub_820E3AD8 and InteriorPoints::DrawSeats "
               "sub_820E3CF0 (no adapters: the interior's lists call them; PartModel::SetTexture, "
               "Model::Draw and the matrix functions as plain C++), and the interior's top SceneInterior::Draw sub_820E53F0 (inside the "
               "diagnostics' wrap; Accessory::SetTexture and the accessories' set as plain C++ "
               "with --native_accessories and --native_scene_models, Accessory::Draw a guest "
               "call) with InteriorPoints::DrawFrontEnd sub_820E4078 and DrawRace sub_820E5220 "
-              "(no adapters: only it calls them; Dash::PoseDials a guest call)), and the cockpit's "
+              "(no adapters: only it calls them)), and the cockpit's "
               "top SceneCockpit::Draw sub_820DC498 (inside the diagnostics' wrap) with "
               "SceneCockpit::DrawBody sub_820DC350 (CarLighting::Gather and SceneInterior::Draw "
               "as plain C++), CockpitPoints::Draw sub_820DBD38, DrawFenders sub_820DB8C8, "
@@ -457,8 +457,7 @@ void CarDrawDirect(lifted::Regs& ctx, Draw draw) {
     hooks::step(ctx);                                 \
   }
 
-// CarPart::Draw's adapter is also what the native cockpit dials call
-// (src/hooks/cockpit_dials.cpp). No adapter: Matrix::Shadow sub_82597FE0
+// No adapter: Matrix::Shadow sub_82597FE0
 // (2026-11-01; its only caller, CarLighting::Gather, calls the plain C++),
 // WorkMem::AllocVertexBuffer sub_8258A9E8 and Model::QueueJobRelease
 // sub_82594E88 (2026-11-03; their caller in play, Model::MorphShape, calls
@@ -511,6 +510,18 @@ ITC_CAR_DRAW_DIRECT(820DD0B0, LightPointsDrawNeon(calls, car_draw::LightGroup::k
                                                   ctx.r4.u64, r5, r6, 0, 0))
 ITC_CAR_DRAW_DIRECT(820DD5C0, LightPointsDrawNeon(calls, car_draw::LightGroup::kRear, r1, r3,
                                                   ctx.r4.u64, r5, r6, 0, 0))
+// The cockpit's needles.
+ITC_DIRECT_ENTRY(820E42E8) {
+  hooks::CarDrawDirect(ctx, [&](const car_draw::Calls& calls) {
+    return car_draw::DrawTachometerNeedles(calls, ctx.r1.u32, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+  });
+}
+ITC_DIRECT_ENTRY(820E45A8) {
+  hooks::CarDrawDirect(ctx, [&](const car_draw::Calls& calls) {
+    car_draw::DrawGaugeNeedles(calls, ctx.r1.u32, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32);
+    return car_draw::Left{};
+  });
+}
 // The parts' small draws, the lamps and the shadows.
 ITC_CAR_DRAW_DIRECT(820DE1C8, PartsDrawFrontBumperLights(calls, r1, r3, r4, r5, r6, 0))
 ITC_CAR_DRAW_DIRECT(820DE3C0, PartsDrawRearBumperLights(calls, r1, r3, r4, r5, 0))

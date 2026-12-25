@@ -156,6 +156,7 @@ Left CarDrawUpdate(const Calls& calls, load_poll::Calls& poll,
   if (int32_t(m.draw_enabled()) == 0 || int32_t(m.release_pending()) != 0) {
     return left;
   }
+  SetActiveMatrix(model);
   const float zero = guest::LoadFloat(kZero);
   const uint32_t block = m.draw_block_address();
 

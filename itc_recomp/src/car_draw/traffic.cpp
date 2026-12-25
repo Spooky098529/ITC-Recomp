@@ -5,6 +5,7 @@
 // where it declines). Built with -ffp-model=strict (CMakeLists.txt).
 
 #include "car_draw/car_draw.h"
+#include "cameras/precise_places.h"
 
 #include "base/log.h"
 #include "guest.h"
@@ -37,7 +38,7 @@ Left TrafficDrawBody(const Calls& calls, uint32_t stack, uint32_t records,
                      uint32_t block, uint32_t pass, uint32_t caller_r24) {
   ITC_NATIVE_RUNNING("sub_820E55A0 TrafficPoints::DrawBody");
   const uint32_t frame = Frame(stack, kTrafficBodyFrame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left;
   for (uint32_t k = 0; k < 4; k++) {
     if (k < 2) {
@@ -86,7 +87,7 @@ Left TrafficDrawWindow(const Calls& calls, uint32_t stack, uint32_t records,
   const double alpha = double(BlockFloat(block, 632));
   const uint32_t model = words.Load(body.record5_model_address());
   material_passes::SetPair1002Alpha(model, shape, alpha, frame);
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   Left left;
   for (uint32_t record : {960u, 1200u}) {
     left = PartsDrawRecord(calls, frame, records + record, vp, world, 0, caller_r24, world,
@@ -112,7 +113,7 @@ Left TrafficPointsDraw(const Calls& calls, uint32_t stack, uint32_t points,
     pass = 0;
   }
   const uint32_t records = points + 16;  // r28 from here on
-  const uint32_t vp = schema::CameraPass(pass).view_projection_address(), world = block + 16;
+  const uint32_t vp = cameras::precise::ActiveViewProjection(pass), world = ActiveMatrix(block);
   TrafficDrawBody(calls, frame, records, block, pass, caller_r24);
   PartsDrawRecord(calls, frame, points + 2432, vp, world, 0, caller_r24, records,
                   0x820E6898);

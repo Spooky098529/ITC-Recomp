@@ -86,7 +86,6 @@ set(ITC_SOURCES
     src/hooks/start_place.cpp
     src/hooks/create_file.cpp
     src/hooks/lights.cpp
-    src/hooks/cockpit_dials.cpp
     src/hooks/input.cpp
     src/hooks/input_update.cpp
     src/hooks/input_manager.cpp
@@ -190,6 +189,7 @@ set(ITC_SOURCES
     src/hooks/load_poll.cpp
     src/load_poll/load_poll.cpp
     src/hooks/car_draw.cpp
+    src/car_draw/needles.cpp
     src/car_draw/car_draw.cpp
     src/car_draw/lighting.cpp
     src/car_draw/blink.cpp

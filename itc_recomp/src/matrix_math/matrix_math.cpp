@@ -164,11 +164,12 @@ struct Words {
 };
 
 // The host floats' bytes of `count` words at `address` when they lie inside a
-// scene model's matrix (SceneModel +4304, in the host's order): the host
+// scene model's matrix (SceneModel +4304, or the camera-relative one at
+// +5120, in the host's order): the host
 // object the matrix helpers are handed most (~1.4 M reads in 10 s of a race),
 // reached through one handle lookup rather than guest::LoadWords' handle,
 // layout and field-table lookups. nullptr for anything else.
-constexpr uint32_t kSceneModelMatrix = 4304;
+constexpr uint32_t kSceneModelMatrix = 4304, kSceneModelRelativeMatrix = 5120;
 uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
   if (!memory::IsHandle(address)) [[likely]] {
     return nullptr;
@@ -178,8 +179,11 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
     return nullptr;
   }
   const uint32_t inside = info.offset % info.element;
-  if (uint64_t(info.offset) + 4 * count > info.size || inside < kSceneModelMatrix ||
-      inside + 4 * count > kSceneModelMatrix + 64) {
+  const auto in = [&](uint32_t matrix) {
+    return inside >= matrix && inside + 4 * count <= matrix + 64;
+  };
+  if (uint64_t(info.offset) + 4 * count > info.size ||
+      !(in(kSceneModelMatrix) || in(kSceneModelRelativeMatrix))) {
     return nullptr;
   }
   return static_cast<uint8_t*>(info.object) + info.offset;

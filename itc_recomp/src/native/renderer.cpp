@@ -57,6 +57,11 @@
 #include "base/flags.h"
 #include "memory/mapping.h"
 
+#if defined(ITC_ENHANCED_RENDERING)
+ITC_FLAG_BOOL(force_precise_vertices, false, "Debug",
+              "Hand over places measured from the camera whatever the renderer answers (a test of "
+              "the game's side: what isn't switched yet is drawn wrong)");
+#endif
 ITC_FLAG_BOOL(log_gpu_memory, false, "ITC",
               "Log every 5 s the GPU memory the native renderer holds, by what it's for, "
               "and its counts of views, samplers, descriptor pools and pipelines (to find "
@@ -562,7 +567,8 @@ bool Renderer::Init() {
     return false;
   }
 #if defined(ITC_ENHANCED_RENDERING)
-  draws::camera_relative::SetPreciseVertices(backend_->SupportsPreciseVertices());
+  draws::camera_relative::SetPreciseVertices(backend_->SupportsPreciseVertices() ||
+                                             ITC_FLAG(force_precise_vertices));
 #endif
   // The driver's own count of the GPU memory in use and its budget, once
   // at start (always: one line), then with each memory line (LogStats).
