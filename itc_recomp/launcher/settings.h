@@ -173,7 +173,7 @@ struct CheckSpec {
   const char* key;
   const char* label;
 };
-// The enhanced and ray tracing renderers', on their panel in the game too, changing at once: places measured from the
+// The enhanced and ray tracing renderers', on their panel in the game too (and on the VR one's), changing at once: places measured from the
 // camera (src/draws/camera_relative.h). On by default.
 inline constexpr CheckSpec kPreciseCheck = {"precise_vertices", "Enhanced vertex precision"};
 // The VR renderer's, on its panel in the game too: the steering wheel, which the game leaves out of the

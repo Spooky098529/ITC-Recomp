@@ -66,7 +66,7 @@ With the Vulkan Enhanced and Vulkan RT renderers.
 | `upscaler` | `"off"` | `"off"` or `"fsr"` (AMD FSR 3.1): the 3D view drawn smaller and upscaled, which is faster and a little softer. |
 | `upscaler_quality` | `"quality"` | The size it's drawn at, of each side: `"native"` (100%), `"quality"` (67%), `"balanced"` (59%), `"performance"` (50%) or `"ultra_performance"` (33%). |
 | `upscaler_sharpness` | `0` | How much the result is sharpened, in percent (0 to 100). |
-| `precise_vertices` | `true` | Enhanced vertex precision (Vulkan Enhanced and RT; not an upscaling setting, but beside it in the launcher): the cockpit, its needles and the cars stay steady far from the map's middle, where they judder in the original. |
+| `precise_vertices` | `true` | Enhanced vertex precision (Vulkan Enhanced, RT and VR; not an upscaling setting, but beside it in the launcher; for VR only here and on the F1 panel): the cockpit, its needles and the cars stay steady far from the map's middle, where they judder in the original. |
 
 ## Vulkan Enhanced
 

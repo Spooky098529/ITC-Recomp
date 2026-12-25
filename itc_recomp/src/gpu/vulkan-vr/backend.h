@@ -115,6 +115,7 @@ class Backend final : public gpu::Backend {
   uint32_t MaxImageSize() const override { return max_image_size_; }
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
+  bool SupportsPreciseVertices() const override { return true; }
   bool KnowsView() const override { return true; }
   void SetEye(const float matrix[16]) override;
   void ShowFlat(const float rects[2][4]) override;

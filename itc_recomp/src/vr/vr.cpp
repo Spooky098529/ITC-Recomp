@@ -9,6 +9,7 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "cameras/precise_places.h"
 #include "game_state/game_state.h"
 #include "guest.h"
 #include "input/xinput.h"
@@ -254,9 +255,17 @@ bool SeesAround(const uint32_t view_projection[16]) {
   if (!CockpitView() || game_state::g_state.mode != game_state::Mode::kRace) {
     return false;
   }
-  uint32_t own[16];
-  guest::LoadWords(ReflectionPass().view_projection_address(), 16, own);
-  return std::memcmp(own, view_projection, sizeof(own)) == 0;
+  // (The one it draws with, and the game's own, which some shapes are tested with.)
+  const uint32_t pass = ReflectionPass().address;
+  for (const uint32_t matrix : {cameras::precise::ActiveViewProjection(pass),
+                                ReflectionPass().view_projection_address()}) {
+    uint32_t own[16];
+    guest::LoadWords(matrix, 16, own);
+    if (std::memcmp(own, view_projection, sizeof(own)) == 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 bool PaintBare() {
@@ -296,20 +305,23 @@ View FrameView() {
   view.tracked = g_looked.tracked;
   view.pose = g_looked.pose;
   view.on = view.across > 0.0f && view.along > 0.0f && view.add != 0.0f && at(2, 3) == 1.0f;
-  const uint32_t looks = schema::CameraPass(schema::CamerasGlobals::passes_address()).view_address();
-  const uint32_t place = schema::CamerasGlobals::passes_address();
+  // (Measured as what's drawn is: with precise vertices the camera's at 0, 0, 0.)
+  const uint32_t main = schema::CamerasGlobals::passes_address();
+  const uint32_t looks = cameras::precise::ActiveView(main);
+  const cameras::precise::Double3 place = cameras::precise::ActiveEye(main);
   for (int eye = 0; eye < 2; eye++) {
     for (int i = 0; i < 3; i++) {
       view.eye_places[eye][i] =
-          guest::LoadFloat(schema::CameraPass(place).eye_x_address() + 4 * i) +
+          float(place[i]) +
           view.eyes[eye].x * guest::LoadFloat(looks + 16 * i);
     }
   }
   const schema::CameraPass around = ReflectionPass();
+  const uint32_t around_view = cameras::precise::ActiveView(around.address);
   auto of = [](uint32_t m, int row, int column) { return guest::LoadFloat(m + 16 * row + 4 * column); };
   for (int axis = 0; axis < 3; axis++) {
     for (int i = 0; i < 3; i++) {
-      view.around_axes[axis][i] = of(around.view_address(), i, axis);
+      view.around_axes[axis][i] = of(around_view, i, axis);
     }
   }
   view.around_across = of(around.projection_address(), 0, 0);

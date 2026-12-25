@@ -797,9 +797,16 @@ std::array<double, 3> FollowHead(uint32_t viewport) {
     const double size = std::sqrt(dot(a, a));
     return Vector{a[0] / size, a[1] / size, a[2] / size};
   };
+  namespace precise = cameras::precise;
   const Vector eye = load(v.eye_address()), up = unit(load(v.up_address()));
-  const Vector before = sum(load(v.view1_target_address()), 1.0, eye, -1.0, eye, 0.0),
-               looked = sum(load(v.target_address()), 1.0, eye, -1.0, eye, 0.0);
+  // (With precise vertices the ways it looks are the unrounded ones, or the head's turn would
+  // tremble far from the map's middle; the unrounded eye is moved as the stored one.)
+  const bool exactly = draws::camera_relative::PreciseVertices();
+  const Vector exact_eye = precise::Exact(v.eye_address());
+  const Vector before = exactly ? precise::Between(v.eye_address(), v.view1_target_address())
+                                : sum(load(v.view1_target_address()), 1.0, eye, -1.0, eye, 0.0),
+               looked = exactly ? precise::Between(v.eye_address(), v.target_address())
+                                : sum(load(v.target_address()), 1.0, eye, -1.0, eye, 0.0);
   const Vector ahead = unit(sum(before, 1.0, up, -dot(before, up), up, 0.0));
   // (The game's right, as its view matrix has it: up x ahead.)
   const Vector right{up[1] * ahead[2] - up[2] * ahead[1], up[2] * ahead[0] - up[0] * ahead[2],
@@ -821,6 +828,9 @@ std::array<double, 3> FollowHead(uint32_t viewport) {
     Stfs(v.target_address() + 4 * i, at + facing[i]);
     Stfs(v.up_address() + 4 * i, top[i]);
   }
+  const Vector exact_at = precise::AddScaled(exact_eye, moved, 1.0);
+  precise::Note(v.eye_address(), exact_at);
+  precise::Note(v.target_address(), precise::AddScaled(exact_at, facing, 1.0));
   return unit(before);
 }
 
@@ -831,6 +841,8 @@ void AimReflections(uint32_t viewport, const std::array<double, 3>& ahead) {
   for (uint32_t i = 0; i < 3; i++) {
     Stfs(v.look_address() + 4 * i, Lfs(v.eye_address() + 4 * i) + ahead[i]);
   }
+  namespace precise = cameras::precise;
+  precise::Note(v.look_address(), precise::AddScaled(precise::Exact(v.eye_address()), ahead, 1.0));
 }
 }  // namespace
 #endif

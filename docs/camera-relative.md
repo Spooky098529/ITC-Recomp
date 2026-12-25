@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. The ray tracing one (`vulkan-rt`) does too, looks good in play as far out, with FSR and the denoiser. VR answers no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. The ray tracing one (`vulkan-rt`) does too, looks good in play as far out, with FSR and the denoiser. The VR one (`vulkan-vr`) does too, checked 2 km out without a headset, still to be tried in one and far out. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -144,7 +144,14 @@ unrounded one. A note further from its stored point than rounding puts it is ref
   when both its eye and target were noted, else the game's.
 - Noted: the cockpit, in-car and chase views, their shake and pull back, the intro and cutscene shots placed by a car,
   the look point (the reflections' camera) and the mirror. Not: the TV cameras (only world positions exist), the
-  chase camera's one-frame move when its state is set, and VR's head (`FollowHead`), to do with VR.
+  chase camera's one-frame move when its state is set.
+- VR's head (`FollowHead`, `camera_modes/chase.cpp`): its move is added to the unrounded eye as to the stored one, and
+  noted; the ways the camera looks, which the head's turn starts from, are the unrounded ones with the setting on. The
+  eyes' places (`vr::View::eye_places`) and the reflections' axes are taken from the views the frame is drawn with, and
+  `vr::SeesAround` knows the reflections' pass by either of its matrices. An eye's own matrix works on clip space, so
+  it needs nothing, and the shaders with a second version get it added as the others do (`gpu/vulkan-vr/eye_matrix.cpp`).
+  Checked against the build before: off, the same picture bit for bit; on, the same to the eye, looking ahead, 60 degrees
+  right and leaned with the garage's interior, and 35 left with the lamps' light and full reflections; the garage too.
 - Without a renderer that supports precise vertices nothing is noted. `--log_precise_camera=true` does it anyway, compares
   the second cameras with the game's and logs the differences every 5 s: at 2.3 km from the middle they're off by
   up to about 0.5 mm and 0.17 mrad, the rounding expected there.
@@ -280,7 +287,7 @@ picture and their shaders exactly as they are, the cockpit's judder far from the
 All of them get their frames from the same game code, so the game asks the renderer one question, "supports precise
 vertices?" (a call on `gpu::Backend`, say `SupportsPreciseVertices()`). No, as `vulkan`, `d3d11` and `d3d9` always
 answer: nothing is done, and the game hands over what it does today. Yes: everything it hands over is measured from
-the main camera. The VR renderer answers no until its turn. The player's setting turns it off and on (`precise_vertices`).
+the main camera. The player's setting turns it off and on (`precise_vertices`).
 
 Shaders the three share with `vulkan` that take a world vertex (the course's that aren't their own yet, the light
 glows', the velocity pass's) get a version of their own that subtracts the origin, picked by the renderer. No
@@ -300,7 +307,7 @@ every part of it that was still measured from the map's origin needed a workarou
    middle the same picture as before but for edges, then a far spot (x about -9,300 m), with FSR off.
 4. FSR in the enhanced renderer, with the rest of what compares two frames there (step 3): the per-object motion
    blur and the cars' reflections from the last frame. The check: the far spot with FSR on.
-5. Ray tracing and VR last, answering no until then.
+5. Ray tracing, then VR, answering no until then.
 
 ## What a trial showed
 

@@ -41,7 +41,7 @@ struct View {
   Pose pose;
   // Its projection: clip x = across * x, y = along * y, z = slope * w + add, w the distance ahead.
   float across = 1.0f, along = 1.0f, slope = 0.0f, add = 1.0f;
-  float eye_places[2][3] = {};  // in the world
+  float eye_places[2][3] = {};  // measured as the packet's draws are (draws::Packet::from)
   // The reflections' camera (pass 4): `around` with one to draw all around, its right, up and ahead
   // in the world, its projection.
   bool around = false;

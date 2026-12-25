@@ -42,8 +42,8 @@ some oddities are the original's.
   out there (2^-8 m is a float step at that distance). Smoothing the offset
   across ticks would make head movement lag the car, so it's left as is.
   Not looked at again since delta time.
-  Fixed in the enhanced and ray tracing renderers (`vulkan-enhanced`, `vulkan-rt`), which draw from places measured from the
-  camera ([camera-relative.md](camera-relative.md)). VR is to follow; `vulkan`,
+  Fixed in the enhanced, ray tracing and VR renderers (`vulkan-enhanced`, `vulkan-rt`, `vulkan-vr`; VR not yet tried out there), which draw from places measured from the
+  camera ([camera-relative.md](camera-relative.md)). `vulkan`,
   `d3d11` and `d3d9` keep it.
 - **The saved volumes after a boot (the original's bug).** The music and
   effects volumes are saved with the options, but after a boot the music
