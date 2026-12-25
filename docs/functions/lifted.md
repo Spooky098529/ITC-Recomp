@@ -1651,8 +1651,8 @@ Status:
 | `sub_825892B8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_030.cpp`, `--native_lifted_030`). Calls nothing. Not seen in play. Not read. |
 | `sub_82589480` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_020.cpp`, `--native_lifted_020`). Calls `sub_825A70E8`. Not seen in play. Not read. |
 | `sub_82589650` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_020.cpp`, `--native_lifted_020`). Calls `sub_8258E410`. Not seen in play. Not read. |
-| `sub_82589AB0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_020.cpp`, `--native_lifted_020`). Calls `sub_8258E580`, `sub_8258E5B8`, `sub_825A1318`. Not seen in play. Not read. |
-| `sub_8258AB18` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_030.cpp`, `--native_lifted_030`). Calls `sub_82589AB0`. Not seen in play. Not read. |
+| `sub_82589AB0` | | Merged | Allocates that many 64-byte matrices from work memory. Not read in detail. One reused block in `accessories::Draw` instead. |
+| `sub_8258AB18` | `Skeleton::SkinMatrices` (probably) | Merged | r3 = the nodes' matrices, r4 = their rest matrices, r5 = the count: each rest × node, transposed, into work memory (`sub_82589AB0`). In `accessories::Draw`. |
 | `sub_8258AC58` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_030.cpp`, `--native_lifted_030`). Calls nothing. Not seen in play. Not read. |
 | `sub_8258ADA0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_030.cpp`, `--native_lifted_030`). Calls nothing. Not seen in play. Not read. |
 | `sub_8258AF80` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_030.cpp`, `--native_lifted_030`). Calls nothing. Not seen in play. Not read. |
