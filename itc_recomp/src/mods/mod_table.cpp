@@ -6,6 +6,7 @@
 #include "car_physics/car_physics.h"
 #include "career/career.h"
 #include "location_screen/location_screen.h"
+#include "garage_screen/garage_screen.h"
 #include "race_event/race_event.h"
 #include "race_hud_machine/race_hud_machine.h"
 #include "race_states/race_states.h"
@@ -29,6 +30,8 @@ using race_states::RaceEnd_Original;
 using race_states::RaceGo_Original;
 using save_data::CareerNewGame_Original;
 using save_data::CareerRestart_Original;
+using car_dealer::CarDealerOpen_Original;
+using garage_screen::SalePrice_Original;
 
 constinit Table g_table = {
 #define ITC_MOD_ORIGINAL(returns, name, parameters) name##_Original,

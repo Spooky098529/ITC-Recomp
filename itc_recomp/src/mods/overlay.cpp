@@ -22,7 +22,7 @@ namespace {
 using Clock = std::chrono::steady_clock;
 
 std::vector<Mod*> g_mods;  // set before the threads start
-std::atomic<bool> g_open{false}, g_just_opened{false};
+std::atomic<bool> g_open{false}, g_just_opened{false}, g_typing{false};
 std::atomic<uint64_t> g_frame_size{0};  // width << 32 | height
 
 // The mouse, from SDL's thread: places as parts of the window's size.
@@ -35,6 +35,42 @@ struct Mouse {
 };
 std::mutex g_mouse_mutex;
 std::vector<Mouse> g_mouse;
+// The keys for a number's field, under the mouse's lock.
+struct Key {
+  ImGuiKey key = ImGuiKey_None;  // one that edits, else
+  char letter = 0;               // one that's typed
+  bool down = false;
+};
+std::vector<Key> g_keys;
+
+bool ToKey(const SDL_KeyboardEvent& event, Key* key) {
+  key->down = event.down;
+  switch (event.scancode) {
+    case SDL_SCANCODE_BACKSPACE: key->key = ImGuiKey_Backspace; return true;
+    case SDL_SCANCODE_DELETE: key->key = ImGuiKey_Delete; return true;
+    case SDL_SCANCODE_LEFT: key->key = ImGuiKey_LeftArrow; return true;
+    case SDL_SCANCODE_RIGHT: key->key = ImGuiKey_RightArrow; return true;
+    case SDL_SCANCODE_HOME: key->key = ImGuiKey_Home; return true;
+    case SDL_SCANCODE_END: key->key = ImGuiKey_End; return true;
+    case SDL_SCANCODE_RETURN: key->key = ImGuiKey_Enter; return true;
+    case SDL_SCANCODE_KP_ENTER: key->key = ImGuiKey_KeypadEnter; return true;
+    case SDL_SCANCODE_ESCAPE: key->key = ImGuiKey_Escape; return true;
+    case SDL_SCANCODE_KP_0: key->letter = '0'; return event.down;
+    case SDL_SCANCODE_KP_MINUS: key->letter = '-'; return event.down;
+    default: break;
+  }
+  if (event.scancode >= SDL_SCANCODE_KP_1 && event.scancode <= SDL_SCANCODE_KP_9) {
+    key->letter = char('1' + (event.scancode - SDL_SCANCODE_KP_1));
+    return event.down;
+  }
+  // By the player's layout, with Shift (digits need it on some).
+  const SDL_Keycode code = SDL_GetKeyFromScancode(event.scancode, event.mod, false);
+  if (!event.down || !((code >= '0' && code <= '9') || code == '-')) {
+    return false;
+  }
+  key->letter = char(code);
+  return true;
+}
 
 std::mutex g_picture_mutex;
 std::shared_ptr<const Picture> g_picture;
@@ -42,6 +78,15 @@ Texture g_texture;  // made before the first picture
 
 bool SDLCALL OnEvent(void*, SDL_Event* event) {
   if (!g_open) {
+    return true;
+  }
+  if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
+    // (Let go of, it's always taken: a key held as the typing ended.)
+    Key key;
+    if ((g_typing || !event->key.down) && ToKey(event->key, &key)) {
+      std::lock_guard lock(g_mouse_mutex);
+      g_keys.push_back(key);
+    }
     return true;
   }
   Mouse m{};
@@ -106,6 +151,18 @@ void TakeMouse(ImGuiIO& io) {
   g_mouse.clear();
 }
 
+void TakeKeys(ImGuiIO& io) {
+  std::lock_guard lock(g_mouse_mutex);
+  for (const Key& k : g_keys) {
+    if (k.letter) {
+      io.AddInputCharacter(static_cast<unsigned char>(k.letter));
+    } else {
+      io.AddKeyEvent(k.key, k.down);
+    }
+  }
+  g_keys.clear();
+}
+
 void Make(float scale) {
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -148,6 +205,17 @@ bool Control(Option& o) {
     case Option::Kind::kWholeSlider:
       ImGui::SliderInt(o.label.c_str(), o.whole, int(o.least), int(o.most), "%d", kSlider);
       return ImGui::IsItemDeactivatedAfterEdit();
+    case Option::Kind::kNumber: {
+      ImGui::InputInt(o.label.c_str(), &o.typed, 0, 0, ImGuiInputTextFlags_AutoSelectAll);
+      const bool done = ImGui::IsItemDeactivatedAfterEdit();
+      if (done) {
+        o.Set(float(o.typed));
+      }
+      if (!ImGui::IsItemActive()) {
+        o.typed = *o.whole;
+      }
+      return done;
+    }
     case Option::Kind::kChoice: {
       bool changed = false;
       const size_t at = size_t(std::clamp(*o.whole, 0, int32_t(o.choices.size()) - 1));
@@ -294,11 +362,20 @@ void Toggle() {
   ITC_LOG_INFO("mods: options {}", open ? "open" : "closed");
 }
 
+bool Typing() { return g_open && g_typing; }
+
 void Update() {
   static bool showing = false;
+  static float scale = 0.0f;
   if (!g_open) {
     if (showing) {
       showing = false;
+      // Once more unseen, with nothing held: a number being typed is done with.
+      ImGui::NewFrame();
+      ImGui::SetWindowFocus(nullptr);
+      Window(scale);
+      ImGui::EndFrame();
+      g_typing = false;
       Show(nullptr);
     }
     return;
@@ -308,7 +385,6 @@ void Update() {
   if (!width || !height) {
     return;  // nothing shown yet
   }
-  static float scale = 0.0f;
   static Clock::time_point last = Clock::now();
   if (scale == 0.0f) {
     scale = std::clamp(float(height) / 900.0f, 1.0f, 3.0f);
@@ -321,11 +397,14 @@ void Update() {
   io.DisplaySize = {float(width), float(height)};
   if (g_just_opened.exchange(false)) {
     io.ClearInputMouse();  // (a button let go of while it was closed)
+    io.ClearInputKeys();
   }
   TakeMouse(io);
+  TakeKeys(io);
   ImGui::NewFrame();
   Window(scale);
   ImGui::Render();
+  g_typing = io.WantTextInput;
   Show(Copy(*ImGui::GetDrawData()));
   showing = true;
 }

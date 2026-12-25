@@ -10,6 +10,7 @@
 #include "camera_modes/camera_modes.h"
 #include "cameras/precise_places.h"
 #include "car_physics/vehicle_host.h"
+#include "car_specs/car_specs.h"
 #include "guest.h"
 #include "input/xinput.h"
 #include "mods/mod_table.h"
@@ -183,6 +184,11 @@ void UnlockCar(const ItcModApi* api, uint32_t save, uint32_t car, int unlocked) 
   guest::StoreU32(word, unlocked ? bits | bit : bits & ~bit);
 }
 
+uint32_t CarSpec(const ItcModApi*, uint32_t car) {
+  const uint32_t params = guest::LoadU32(0x826C2E48);  // (made at boot: Params::Init)
+  return car < kCars && params ? car_specs::GetCarSpec(car) : 0;
+}
+
 // AwardPrize's block: the opponents' +4, the distance's +8, the factor +12, their
 // product +16, the first wins' +20, then the further lines, the first at +28 and +160
 // more, 8 bytes apart from +36.
@@ -348,6 +354,15 @@ int OptionSlider(const ItcModApi* api, const char* label, float* value, float le
   return AddIfOpen(api, label, std::move(o));
 }
 
+int OptionNumber(const ItcModApi* api, const char* label, int32_t* value, int32_t least,
+                 int32_t most) {
+  Option o{Option::Kind::kNumber};
+  o.whole = value;
+  o.least = float(least);
+  o.most = float(most);
+  return AddIfOpen(api, label, std::move(o));
+}
+
 int OptionSliderWhole(const ItcModApi* api, const char* label, int32_t* value, int32_t least,
                       int32_t most) {
   Option o{Option::Kind::kWholeSlider};
@@ -396,6 +411,7 @@ constexpr ItcModApi kApi = {
     .get_day = GetDay,
     .car_unlocked = CarUnlocked,
     .unlock_car = UnlockCar,
+    .car_spec = CarSpec,
     .get_race_prize = GetRacePrize,
     .set_race_prize = SetRacePrize,
     .get_condition = GetCondition,
@@ -411,6 +427,7 @@ constexpr ItcModApi kApi = {
     .option_checkbox = OptionCheckbox,
     .option_slider = OptionSlider,
     .option_slider_whole = OptionSliderWhole,
+    .option_number = OptionNumber,
     .option_choice = OptionChoice,
     .option_button = OptionButton,
 };

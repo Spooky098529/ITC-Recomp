@@ -12,12 +12,13 @@
 namespace mods {
 
 struct Option {
-  enum class Kind : uint8_t { kCheckbox, kSlider, kWholeSlider, kChoice, kButton };
+  enum class Kind : uint8_t { kCheckbox, kSlider, kWholeSlider, kNumber, kChoice, kButton };
   Kind kind;
   std::string label;
   // The mod's own variable, by the kind: a float for kSlider, else an int32_t.
   float* number = nullptr;
   int32_t* whole = nullptr;
+  int32_t typed = 0;  // kNumber: what's in its field, the mod's once it's done with
   float least = 0.0f, most = 1.0f, fallback = 0.0f;  // (the fallback: its value when registered)
   std::vector<std::string> choices;
   void (*pressed)() = nullptr;

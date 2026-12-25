@@ -77,7 +77,11 @@ typedef struct ItcGameCall ItcGameCall;
  * OpponentAvailable: 1 when a rival can appear now, else 0.
  * ConditionMet: 1 when a condition is met, else 0: for rivals to appear (from
  *   OpponentAvailable) and for unlocks. get_condition reads it.
- * CarPrice: what the dealer asks for a car, by its number; `price` is the game's.
+ * CarPrice: what the dealer asks for a car, by its number; `price` is the game's. For
+ *   a price that holds everywhere, change it in car_spec's record.
+ * CarDealerOpen: the dealer lists the cars it has, as it's opened. It copies them from
+ *   car_spec's records: change those before calling the previous function.
+ * SalePrice: what one of the player's cars sells for; load_u32(car + 12) is its number.
  * CareerNextDay: the change to the next day. After the previous function, get_day is
  *   the new day.
  * CareerNewGame: sets a save up for a new career. Also runs at start-up, on the
@@ -129,7 +133,9 @@ typedef struct ItcGameCall ItcGameCall;
     (input, racer, flag, call))                                                   \
   X(void, ChaseCameraUpdate, (uint32_t camera, const ItcGameCall* call), (camera, call)) \
   X(uint32_t, CareerNewGame, (uint32_t save), (save))                             \
-  X(void, CareerRestart, (uint32_t save), (save))
+  X(void, CareerRestart, (uint32_t save), (save))                                 \
+  X(uint64_t, CarDealerOpen, (const ItcGameCall* call), (call))                   \
+  X(uint32_t, SalePrice, (uint32_t car, uint32_t call), (car, call))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;
@@ -239,6 +245,9 @@ typedef struct ItcAiSkill {
   int32_t pace;           /* -100 to 100, raises or lowers the speed it aims for */
 } ItcAiSkill;
 
+/* Where the price is in car_spec's record: a u32. */
+#define ITC_CAR_SPEC_PRICE 744
+
 typedef struct ItcTriangle {
   float corners[3][3]; /* x, y (up), z, in meters */
 } ItcTriangle;
@@ -308,6 +317,11 @@ struct ItcModApi {
    * `save` is the argument of that name. It's kept in the player's save. */
   int (*car_unlocked)(const ItcModApi* api, uint32_t save, uint32_t car);
   void (*unlock_car)(const ItcModApi* api, uint32_t save, uint32_t car, int unlocked);
+  /* The address of a car's record (by its number, 0 to 71) in the table the game loads
+   * from its files, for load_... and store_...; 0 for no such car. A change lasts until
+   * the game ends. A car keeps the price it was bought at, which its parts' prices come
+   * from. */
+  uint32_t (*car_spec)(const ItcModApi* api, uint32_t car);
 
   /* What the replaced functions work on: `prize`, `condition`, `race`, `input` and
    * `camera` are their arguments of that name, and mean nothing outside them. */
@@ -339,6 +353,10 @@ struct ItcModApi {
                        float most);
   int (*option_slider_whole)(const ItcModApi* api, const char* label, int32_t* value,
                              int32_t least, int32_t most);
+  /* A field the player types a whole number into; the mod's variable changes once they're
+   * done (Enter, or a click elsewhere). The range within 16777216 either way. */
+  int (*option_number)(const ItcModApi* api, const char* label, int32_t* value, int32_t least,
+                       int32_t most);
   /* `value`: which of the `count` names, from 0. */
   int (*option_choice)(const ItcModApi* api, const char* label, int32_t* value,
                        const char* const* names, uint32_t count);

@@ -156,7 +156,16 @@ uint64_t StartFirstRace(uint32_t sp, const Calls& calls);
 // words, then an 8,448-byte entry (VirtualAlloc, the spec memcpy'd) for each
 // car id 0 to 71 marked in the save's bit set, added to a list by the spec's
 // byte +771 or freed. The last call's r3. 128-byte frame.
-uint64_t BuildLists(uint32_t sp, const Calls& calls);
+// (Moddable, as CarDealerOpen: mods/mod_table.h.)
+struct OpenCall {
+  uint32_t sp;
+  const Calls* calls;
+};
+uint64_t CarDealerOpen_Original(const OpenCall* call);
+inline uint64_t BuildLists(uint32_t sp, const Calls& calls) {
+  const OpenCall call{sp, &calls};
+  return ITC_MODDABLE(CarDealerOpen)(&call);
+}
 // What the dealer asks for a car, `price` its entry's (+744): not a function of the
 // original's, which reads the entry at each use. (Moddable: mods/mod_table.h.)
 inline uint32_t CarPrice_Original(uint32_t /*car*/, uint32_t price) { return price; }

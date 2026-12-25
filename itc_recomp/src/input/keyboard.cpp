@@ -9,6 +9,7 @@
 #include "base/flags.h"
 #include "app/hotkeys.h"
 #include "base/log.h"
+#include "mods/overlay.h"
 
 #include <SDL3/SDL.h>
 
@@ -173,6 +174,10 @@ bool OnEvent(void*, SDL_Event* event) {
       }
       // A hotkey's press (Alt+Return, say) isn't also the game's.
       if (event->key.down && app::Hotkeys_Match(event->key)) {
+        break;
+      }
+      // Nor is what's typed in the mods' options.
+      if (event->key.down && mods::overlay::Typing()) {
         break;
       }
       {

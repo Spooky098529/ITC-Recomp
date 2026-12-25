@@ -30,6 +30,9 @@ struct ChaseCall;
 }  // namespace camera_modes
 namespace career {
 struct NextDayCall;
+}
+namespace car_dealer {
+struct OpenCall;
 }  // namespace career
 namespace location_screen {
 struct PageInput;
@@ -67,7 +70,9 @@ struct RaceEndCall;
   X(void, AiDriveCar, (uint32_t, uint32_t, uint32_t, const ai_drivers::DriveCall*)) \
   X(void, ChaseCameraUpdate, (uint32_t, const camera_modes::ChaseCall*)) \
   X(uint32_t, CareerNewGame, (uint32_t))                             \
-  X(void, CareerRestart, (uint32_t))
+  X(void, CareerRestart, (uint32_t))                                 \
+  X(uint64_t, CarDealerOpen, (const car_dealer::OpenCall*))          \
+  X(uint32_t, SalePrice, (uint32_t, uint32_t))
 
 namespace mods {
 

@@ -110,7 +110,9 @@ uint64_t StartFirstRace(uint32_t sp, const Calls& calls) {
                     0xFFFFFFFFFFFFFFFFull);
 }
 
-uint64_t BuildLists(uint32_t sp, const Calls& calls) {
+uint64_t CarDealerOpen_Original(const OpenCall* call) {
+  const uint32_t sp = call->sp;
+  const Calls& calls = *call->calls;
   ITC_NATIVE_RUNNING("sub_821813B0 CarDealer::BuildLists");
   const uint32_t frame = Frame(sp, 128);
   const Save save(vehicle_accessors::SaveDataOf(0));

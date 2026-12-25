@@ -66,7 +66,7 @@ double CarValue(uint32_t car, uint32_t sp) {
   return f1;
 }
 
-uint64_t SalePrice(uint32_t car, uint32_t sp) {
+uint32_t SalePrice_Original(uint32_t car, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82192690 GarageScreen::SalePrice");
   const uint32_t frame = Frame(sp, 112);
   const schema::GarageCar garage_car(car);

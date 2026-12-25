@@ -1,10 +1,10 @@
 // The mods' options over the game: a Dear ImGui window hotkeys.mod_options (F2)
 // opens and closes, with a section a mod. Apart from the enhanced renderers' own
 // panel (F1): this one is part of the frame, drawn the same way by every backend
-// (native/overlay_draw.h). It's used with the mouse alone; the keyboard and the pad
-// stay the game's.
+// (native/overlay_draw.h). It's used with the mouse; the keyboard is its own only
+// while a number is typed in it, and the pad stays the game's.
 //
-// Threads: SDL's gives it the mouse, the game's main thread makes the window
+// Threads: SDL's gives it the mouse and keys, the game's main thread makes the window
 // between ticks (so a mod's values never change in the middle of one), and the
 // render thread draws the last one made.
 
@@ -49,6 +49,8 @@ void AddMod(Mod* mod);
 bool Available();
 // SDL's thread: opens or closes it.
 void Toggle();
+// Any thread: whether the player is typing in it, so the keys aren't the game's.
+bool Typing();
 
 // The main thread, once a pass, between ticks.
 void Update();

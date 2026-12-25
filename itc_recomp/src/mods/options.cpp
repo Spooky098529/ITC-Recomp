@@ -75,6 +75,11 @@ bool AddOption(Mod& mod, Option option) {
   if (!(option.least < option.most) && option.kind != Option::Kind::kChoice) {
     return refuse("its least isn't below its most");
   }
+  // (Values go through floats, which hold every whole number up to this.)
+  if (option.kind == Option::Kind::kNumber &&
+      (option.least < -16777216.0f || option.most > 16777216.0f)) {
+    return refuse("its range goes past 16777216");
+  }
   option.fallback = option.Get();
   if (float value; Kept(mod.options_file, option.label, &value)) {
     option.Set(value);
@@ -94,7 +99,7 @@ void SaveOptions(const Mod& mod) {
         continue;
       }
       char value[32];
-      std::snprintf(value, sizeof(value), "%.6g", double(o.Get()));
+      std::snprintf(value, sizeof(value), o.number ? "%.6g" : "%.0f", double(o.Get()));
       file << o.label << kBetween << value << '\n';
     }
     file.flush();

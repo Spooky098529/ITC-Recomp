@@ -225,3 +225,10 @@ uint32_t __wrap__ZN15track_collision28TrackCollisionGroundCallbackERNS_16HostGro
 void __wrap__ZN15track_collision19TrackPositionUpdateERKNS_3PosEj(const Pos&, uint32_t) {}
 
 }  // extern "C"
+namespace car_dealer {
+struct OpenCall;
+uint64_t CarDealerOpen_Original(const OpenCall*) { Reached("car_dealer::CarDealerOpen_Original"); return 0; }
+}  // namespace car_dealer
+namespace garage_screen {
+uint32_t SalePrice_Original(uint32_t, uint32_t) { Reached("garage_screen::SalePrice_Original"); return 0; }
+}  // namespace garage_screen

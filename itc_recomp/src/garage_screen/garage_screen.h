@@ -27,6 +27,7 @@
 #include <cstdint>
 
 #include "race_hud_object/race_hud_object.h"
+#include "mods/mod_table.h"
 
 namespace garage_screen {
 
@@ -428,7 +429,9 @@ double CarValue(uint32_t car, uint32_t sp);
 // sub_82192690 GarageScreen::SalePrice (r3 a garage car): (CarValue x
 // [0x82002208] + +1900 x [0x8200A348]) x the factor by the float +1892's
 // threshold, truncated, at least 50. r3. 112-byte frame.
-uint64_t SalePrice(uint32_t car, uint32_t sp);
+// (Moddable: mods/mod_table.h.)
+uint32_t SalePrice_Original(uint32_t car, uint32_t sp);
+inline uint32_t SalePrice(uint32_t car, uint32_t sp) { return ITC_MODDABLE(SalePrice)(car, sp); }
 
 // --- The machine's set-up (init.cpp) ---
 //
