@@ -15,6 +15,7 @@
 #include "guest.h"
 #include "schema/cameras.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -72,9 +73,15 @@ class Notes {
   // `exact` for the point stored as `stored`; not taken when they're further
   // apart than rounding puts them (a mistake: the stored one is used then).
   void Add(const Words3& stored, const Double3& exact) {
+    // (By the largest of the three: a place along a direction worked out from
+    // one large rounded coordinate is off by its rounding in all of them.)
+    double largest = 0.0;
+    for (const uint32_t word : stored) {
+      largest = std::max(largest, std::abs(double(std::bit_cast<float>(word))));
+    }
     for (int i = 0; i < 3; i++) {
       const double at = double(std::bit_cast<float>(stored[i]));
-      if (!(std::abs(at - exact[i]) <= 1e-4 + std::abs(at) * 1e-6)) {
+      if (!(std::abs(at - exact[i]) <= 1e-4 + largest * 1e-6)) {
         refused_++;
         return;
       }

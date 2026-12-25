@@ -58,6 +58,10 @@ TEST(camera_relative_notes_find_the_unrounded_place) {
   // A note that isn't the stored point's is refused.
   notes.Add(words({1.0, 2.0, 3.0}), {1.0, 2.5, 3.0});
   CHECK(notes.Find(words({1.0, 2.0, 3.0})) == nullptr && notes.refused() == 1, "refused");
+  // Far out along x and near 0 along z, z is off by x's rounding: not a mistake.
+  const Double3 near_axis = {-9796.3809 + 0.0009, 64.3293, 8.4725 - 0.0002};
+  notes.Add(words({-9796.3809, 64.3293, 8.4725}), near_axis);
+  CHECK(notes.Find(words({-9796.3809, 64.3293, 8.4725})) && notes.refused() == 1, "near an axis");
 }
 
 TEST(camera_relative_view_looks_ahead) {

@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; still to be driven far from the map's middle, and to be checked with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, still to be checked with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -228,8 +228,8 @@ camera's place off.
 
 Checked at 2 km from the middle: plain Vulkan's pictures and digest the same as before; with `--force_precise_vertices`
 and with the enhanced renderer (lamp light, beams, headlights, reflections; no FSR) the same picture but for a shift of up
-to 0.13 pixels, which is what the game's rounded camera is off by there (0.14 mrad, `--log_precise_camera`). Not checked:
-the minimap, which attract races don't show.
+to 0.13 pixels, which is what the game's rounded camera is off by there (0.14 mrad, `--log_precise_camera`). In play at
+9.8 km from the middle (FSR off): the cockpit and needles steady, shadows, headlights and minimap in place.
 
 ## Step 3: what compares two frames
 
