@@ -109,12 +109,15 @@ std::filesystem::path ModsFolder(const std::filesystem::path& folder) {
   return path;
 }
 
+std::string ModFile(const ModEntry& mod) {
+  return std::string(mods::kFolder) + "/" + mod.name + mods::kExtension;
+}
+
 std::string ModDetails(const ModEntry& mod) {
-  const std::string file = std::string(mods::kFolder) + "/" + mod.name + mods::kExtension;
   if (mod.missing) {
-    return "Its file, " + file + ", is missing. Uncheck it, or put the file back.";
+    return "Its file, " + ModFile(mod) + ", is missing. Uncheck it, or put the file back.";
   }
-  return (mod.description.empty() ? "" : mod.description + "\n") + "File: " + file;
+  return mod.description;
 }
 
 }  // namespace launcher

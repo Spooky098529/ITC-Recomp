@@ -328,6 +328,26 @@ class Window {
     return DefWindowProcW(hwnd, message, wparam, lparam);
   }
 
+  // The mods' list draws itself, with its files (the last column) in italics.
+  static LRESULT DrawModsList(const NMLVCUSTOMDRAW* draw) {
+    static const HFONT italic = [] {
+      LOGFONTW font = {};
+      GetObjectW(g_font, sizeof(font), &font);
+      font.lfItalic = TRUE;
+      return CreateFontIndirectW(&font);
+    }();
+    switch (draw->nmcd.dwDrawStage) {
+      case CDDS_PREPAINT:
+        return CDRF_NOTIFYITEMDRAW;
+      case CDDS_ITEMPREPAINT:
+        return CDRF_NOTIFYSUBITEMDRAW;
+      case CDDS_ITEMPREPAINT | CDDS_SUBITEM:
+        SelectObject(draw->nmcd.hdc, draw->iSubItem == kModsFileColumn ? italic : g_font);
+        return CDRF_NEWFONT;
+    }
+    return CDRF_DODEFAULT;
+  }
+
   // The pages pass their controls' commands up, and paint them on their own
   // background (the tab control's area).
   static LRESULT CALLBACK PageProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam) {
@@ -346,6 +366,10 @@ class Window {
         const auto* header = reinterpret_cast<NMHDR*>(lparam);
         if (self && header->code == LVN_ITEMCHANGED) {
           self->OnCommand(int(header->idFrom), 0);
+        }
+        if (self && self->mods_list_ && header->hwndFrom == self->mods_list_ &&
+            header->code == NM_CUSTOMDRAW) {
+          return DrawModsList(reinterpret_cast<const NMLVCUSTOMDRAW*>(lparam));
         }
         return 0;
       }
@@ -1088,14 +1112,14 @@ class Window {
     int y = kMargin;
     HWND enable = Check(page, "enable_mods", "Enable mods", false, x, y);
     y += kRow;
-    Make(L"STATIC", Widen(kModsTrust), SS_LEFT, x, y, width, 20, page);
-    y += 26;
-    const int list_height = 280;
+    const int list_height = 326;
     HWND list = Make(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
                          LVS_NOSORTHEADER | WS_TABSTOP,
                      x, y, width, list_height, page, NextId(), WS_EX_CLIENTEDGE);
     SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
-    const std::pair<const wchar_t*, int> columns[] = {{L"Mod", 410}, {L"Version", 80}, {L"Author", 170}};
+    const std::pair<const wchar_t*, int> columns[] = {
+        {L"Load order", 80}, {L"Mod", 220}, {L"Version", 60}, {L"Author", 110}, {L"File", 190}};
+    mods_list_ = list;
     for (int i = 0; i < int(std::size(columns)); i++) {
       LVCOLUMNW column = {};
       column.mask = LVCF_TEXT | LVCF_WIDTH;
@@ -1113,8 +1137,6 @@ class Window {
     HWND down = button(L"Move down", x + 106, 100);
     HWND refresh = button(L"Refresh", x + width - 256, 100);
     HWND open = button(L"Open mods folder", x + width - 150, 150);
-    y += 36;
-    Make(L"STATIC", Widen(kModsOrder), SS_LEFT, x, y, width, 20, page);
 
     // While the rows are put in, their changes aren't the player's.
     auto filling = std::make_shared<bool>(false);
@@ -1141,8 +1163,9 @@ class Window {
       SendMessageW(list, LVM_DELETEALLITEMS, 0, 0);
       for (int i = 0; i < int(mods_.size()); i++) {
         const ModEntry& mod = mods_[size_t(i)];
-        const std::wstring texts[] = {Widen(mod.title) + (mod.missing ? L" (missing)" : L""),
-                                      Widen(mod.version), Widen(mod.author)};
+        const std::wstring texts[] = {std::to_wstring(i + 1),
+                                      Widen(mod.title) + (mod.missing ? L" (missing)" : L""),
+                                      Widen(mod.version), Widen(mod.author), Widen(ModFile(mod))};
         for (int k = 0; k < int(std::size(texts)); k++) {
           LVITEMW item = {};
           item.mask = LVIF_TEXT;
@@ -1347,6 +1370,8 @@ class Window {
   int next_id_ = 1000;
   // Each control's command handler, by id.
   std::map<int, std::function<void(int)>> handlers_;
+  static constexpr int kModsFileColumn = 4;
+  HWND mods_list_ = nullptr;
   // Each setting's write into config_, run by SaveAndLaunch.
   std::vector<std::function<void()>> saves_;
 };

@@ -25,14 +25,11 @@ std::vector<ModEntry> ListMods(const std::filesystem::path& folder, const std::s
 std::string ModsSetting(const std::vector<ModEntry>& mods);
 // Where they go, made if it isn't there.
 std::filesystem::path ModsFolder(const std::filesystem::path& folder);
+// Its file, as the list shows it: "mods/<name>.so".
+std::string ModFile(const ModEntry& mod);
 // The lines under the list for one of them.
 std::string ModDetails(const ModEntry& mod);
 
-inline constexpr char kModsTrust[] =
-    "Mods are programs, and can do anything on this PC that you can. Only use ones you trust.";
-inline constexpr char kModsOrder[] =
-    "Mods load from top to bottom. Where two change the same thing, the lower one has the last word.";
-inline constexpr char kModsNone[] =
-    "There are no mods here yet. Put them in the mods folder, then press Refresh.";
+inline constexpr char kModsNone[] = "There are no mods here yet.";
 
 }  // namespace launcher

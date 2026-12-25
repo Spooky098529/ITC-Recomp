@@ -24,7 +24,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QListWidget>
+#include <QHeaderView>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
@@ -32,6 +32,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -621,20 +622,20 @@ class Window : public QWidget {
     auto* layout = new QVBoxLayout(page);
     QCheckBox* enable = Check("enable_mods", "Enable mods", false);
     layout->addWidget(enable);
-    const auto note = [layout](const char* text) {
-      auto* label = new QLabel(text);
-      label->setWordWrap(true);
-      layout->addWidget(label);
-    };
-    note(kModsTrust);
-    auto* list = new QListWidget;
+    enum Column { kOrder, kTitle, kVersion, kAuthor, kFile };
+    auto* list = new QTreeWidget;
+    list->setHeaderLabels({"Load order", "Mod", "Version", "Author", "File"});
+    list->setRootIsDecorated(false);
+    list->setUniformRowHeights(true);
+    list->setAllColumnsShowFocus(true);
+    list->header()->setSectionsMovable(false);
     list->setDragDropMode(QAbstractItemView::InternalMove);
     layout->addWidget(list, 1);
     auto* details = new QLabel;
     details->setWordWrap(true);
     details->setTextFormat(Qt::PlainText);  // (a mod's own words)
     details->setAlignment(Qt::AlignTop);
-    details->setMinimumHeight(3 * details->fontMetrics().lineSpacing());
+    details->setMinimumHeight(2 * details->fontMetrics().lineSpacing());
     layout->addWidget(details);
     auto* buttons = new QHBoxLayout;
     auto* up = new QPushButton("Move up");
@@ -647,65 +648,74 @@ class Window : public QWidget {
     buttons->addWidget(refresh);
     buttons->addWidget(open);
     layout->addLayout(buttons);
-    note(kModsOrder);
 
     // Each row holds its mod's file name and its details.
     constexpr int kName = Qt::UserRole, kDetails = Qt::UserRole + 1;
     const auto setting = [list] {
       std::vector<ModEntry> mods;
-      for (int i = 0; i < list->count(); i++) {
-        const QListWidgetItem* item = list->item(i);
+      for (int i = 0; i < list->topLevelItemCount(); i++) {
+        const QTreeWidgetItem* item = list->topLevelItem(i);
         ModEntry& mod = mods.emplace_back();
-        mod.name = item->data(kName).toString().toStdString();
-        mod.enabled = item->checkState() == Qt::Checked;
+        mod.name = item->data(0, kName).toString().toStdString();
+        mod.enabled = item->checkState(kOrder) == Qt::Checked;
       }
       return ModsSetting(mods);
     };
     const auto show = [=] {
-      const int row = list->currentRow();
+      const int row = list->indexOfTopLevelItem(list->currentItem()), count = list->topLevelItemCount();
       const bool on = enable->isChecked();
+      for (int i = 0; i < count; i++) {
+        list->topLevelItem(i)->setText(kOrder, QString::number(i + 1));
+      }
       list->setEnabled(on);
       up->setEnabled(on && row > 0);
-      down->setEnabled(on && row >= 0 && row < list->count() - 1);
-      details->setText(row >= 0 ? list->item(row)->data(kDetails).toString()
-                                : QString(list->count() ? "" : kModsNone));
+      down->setEnabled(on && row >= 0 && row < count - 1);
+      details->setText(row >= 0 ? list->topLevelItem(row)->data(0, kDetails).toString()
+                                : QString(count ? "" : kModsNone));
     };
     const auto fill = [=, this](const std::string& enabled) {
       const QString selected =
-          list->currentItem() ? list->currentItem()->data(kName).toString() : QString();
+          list->currentItem() ? list->currentItem()->data(0, kName).toString() : QString();
       list->clear();
       for (const ModEntry& mod : ListMods(folder_, enabled)) {
-        QString text = FromStd(mod.title);
-        if (!mod.version.empty()) text += " " + FromStd(mod.version);
-        if (!mod.author.empty()) text += ", by " + FromStd(mod.author);
-        if (mod.missing) text += " (missing)";
-        auto* item = new QListWidgetItem(text, list);
+        auto* item = new QTreeWidgetItem(list);
+        item->setText(kTitle, FromStd(mod.title) + (mod.missing ? " (missing)" : ""));
+        item->setText(kVersion, FromStd(mod.version));
+        item->setText(kAuthor, FromStd(mod.author));
+        item->setText(kFile, FromStd(ModFile(mod)));
+        QFont italic = list->font();
+        italic.setItalic(true);
+        item->setFont(kFile, italic);
         // (Dropped between the rows, not on one.)
         item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
-        item->setCheckState(mod.enabled ? Qt::Checked : Qt::Unchecked);
-        item->setData(kName, FromStd(mod.name));
-        item->setData(kDetails, FromStd(ModDetails(mod)));
+        item->setCheckState(kOrder, mod.enabled ? Qt::Checked : Qt::Unchecked);
+        item->setData(0, kName, FromStd(mod.name));
+        item->setData(0, kDetails, FromStd(ModDetails(mod)));
         if (FromStd(mod.name) == selected) {
           list->setCurrentItem(item);
         }
       }
-      if (!list->currentItem() && list->count()) {
-        list->setCurrentRow(0);
+      if (!list->currentItem() && list->topLevelItemCount()) {
+        list->setCurrentItem(list->topLevelItem(0));
       }
       show();
+      for (int i = 0; i < list->columnCount(); i++) {
+        list->resizeColumnToContents(i);
+      }
     };
     const auto move = [=](int by) {
-      const int row = list->currentRow();
-      if (row >= 0 && row + by >= 0 && row + by < list->count()) {
-        QListWidgetItem* item = list->takeItem(row);
-        list->insertItem(row + by, item);
-        list->setCurrentRow(row + by);
+      const int row = list->indexOfTopLevelItem(list->currentItem());
+      if (row >= 0 && row + by >= 0 && row + by < list->topLevelItemCount()) {
+        QTreeWidgetItem* item = list->takeTopLevelItem(row);
+        list->insertTopLevelItem(row + by, item);
+        list->setCurrentItem(item);
       }
     };
     fill(GetString("", "mods", ""));
     connect(enable, &QCheckBox::toggled, this, show);
-    connect(list, &QListWidget::currentRowChanged, this, show);
-    connect(list->model(), &QAbstractItemModel::rowsMoved, this, show);
+    connect(list, &QTreeWidget::currentItemChanged, this, show);
+    // (A row dragged is taken out and put back in: the numbers wait until that's done.)
+    connect(list->model(), &QAbstractItemModel::rowsInserted, this, show, Qt::QueuedConnection);
     connect(up, &QPushButton::clicked, this, [move] { move(-1); });
     connect(down, &QPushButton::clicked, this, [move] { move(1); });
     connect(refresh, &QPushButton::clicked, this, [fill, setting] { fill(setting()); });
