@@ -259,9 +259,11 @@ so renaming one loses what the player had set.
   of them many times a frame. Don't wait, read files or log on every call.
 - **Don't keep pointers.** An `ItcVehicle*` or an address is good while the race it came
   from goes on. The game reuses them for other cars later.
-- **Versions.** A mod works only with the version of the API it was built for
-  (`ITC_MOD_API_VERSION`), and the game refuses others. When that changes, get the new
-  headers and compile again.
+- **Versions.** A mod keeps working in later versions of the game without being compiled
+  again. An older game than the headers you built it with refuses it, so use the headers
+  of the oldest version you want it to work in. Two things have no such promise: the game's
+  memory by address (`load_...` and `store_...`), and fields named `unknown_...`, which get
+  a proper name once it's known what they are.
 
 ## Finding problems
 
@@ -278,7 +280,8 @@ mods: 1 of 1 loaded
 |---|---|
 | `there's no mods/...` | The name in `mods` isn't a file in the folder |
 | `not a mod (no ITC_MOD_INIT)` | It's some other library |
-| `built for mod API version ...` | Compile it again with this version's headers |
+| `it needs a newer version of the game` | It was built with newer headers than the game's |
+| `too old: it needs an update from its author` | The game no longer has something it relies on. Compile it again with the new headers |
 | `built for another kind of Windows program` | It's a 32-bit library |
 | `it refused to start` | Its `ITC_MOD_INIT` returned 0: often a replacement that failed, on the line above |
 | `an access at ..., in no block` | A `load_...` or `store_...` with a bad address. The game stops there |
@@ -336,9 +339,29 @@ first. Then:
    position, the caller's callbacks) goes in one opaque `call` argument.
 4. Check that nothing gets around the name: another copy of the logic, or a call by
    address that doesn't end in it.
-5. Raise `ITC_MOD_API_VERSION` once a version with mods has been released.
+5. Raise `ITC_MOD_API_VERSION` (once for each release of the game that adds something) and
+   run `itc_recomp/tools/mod_api_lock.py`.
 
 Tiny functions in hot loops stay out: a call through the table can't be inlined.
+
+### Keeping old mods working
+
+A mod built for an earlier version has to keep working, so what's been released only
+gets added to:
+
+- New functions in `ItcModApi` go at its end.
+- A replaceable function keeps its name, parameters and meaning. The table's order can
+  change: mods find functions by name.
+- The structs keep their size and their fields' places. Something more to report gets a
+  new struct and a new function.
+- What has to change gets a new name, and the old one stays, made from the new.
+
+`src/mods/api_lock.inc` holds all of that as a list the compiler checks, so a change that
+breaks a rule doesn't build. `itc_recomp/tools/mod_api_lock.py` adds what's new to it and
+never changes what's there. It can't check that a function still means the same.
+
+If something really must go, take its lines out of the list and raise `kOldestApiVersion`
+(`src/mods/api_functions.h`): the game then refuses the mods built before it, and says so.
 
 `itc_mod_structs.h` is written from our own structs by `itc_recomp/tools/mod_structs.py`.
 The api stays general: something to get a scene, not to walk around a parking area.

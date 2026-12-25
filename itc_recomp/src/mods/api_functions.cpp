@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <iterator>
 #include <string_view>
+#include <type_traits>
 
 #include "base/log.h"
 #include "camera_modes/camera_modes.h"
@@ -30,6 +32,7 @@ namespace mods {
 namespace {
 
 // What mods are built against is what we have.
+#include "mods/api_lock.inc"
 static_assert(sizeof(ItcVehicle) == sizeof(schema::VehicleData));
 static_assert(sizeof(ItcVehicleWheel) == sizeof(schema::VehicleWheelData));
 static_assert(sizeof(ItcVehicleAxle) == sizeof(schema::VehicleAxleData));

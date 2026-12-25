@@ -97,9 +97,13 @@ bool LoadOne(const std::filesystem::path& folder, const std::string& name) {
     Close(library);
     return false;
   }
-  if (const uint32_t built_for = version(); built_for != ITC_MOD_API_VERSION) {
-    ITC_LOG_ERROR("mods: {} not loaded: built for mod API version {}, this is {}", name, built_for,
-                  ITC_MOD_API_VERSION);
+  if (const uint32_t built_for = version();
+      built_for < kOldestApiVersion || built_for > ITC_MOD_API_VERSION) {
+    ITC_LOG_ERROR("mods: {} not loaded: built for mod API version {}, {} (this has {}, and takes {} on)",
+                  name, built_for,
+                  built_for > ITC_MOD_API_VERSION ? "it needs a newer version of the game"
+                                                  : "too old: it needs an update from its author",
+                  ITC_MOD_API_VERSION, kOldestApiVersion);
     Close(library);
     return false;
   }

@@ -22,8 +22,9 @@
 
 #include "itc_mod_structs.h"
 
-/* Raised when anything here or in itc_mod_structs.h changes. The game refuses
- * a mod built for another version. */
+/* The version of all this, which goes into a mod as it's built. It's raised when
+ * something is added; nothing already here changes or moves, so a mod keeps working in
+ * later versions of the game. An older game refuses it. */
 #define ITC_MOD_API_VERSION 2
 
 /* What the menu page's input was called with: only passed on to the previous
