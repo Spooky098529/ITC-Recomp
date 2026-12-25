@@ -164,6 +164,8 @@ set(ITC_SOURCES
     src/vehicle_accessors/vectors.cpp
     src/hooks/matrix_math.cpp
     src/matrix_math/matrix_math.cpp
+    src/mods/loader.cpp
+    src/mods/mod_table.cpp
     src/hooks/car_physics.cpp
     src/car_physics/rigid_body.cpp
     src/car_physics/vehicle_step.cpp
@@ -1240,6 +1242,22 @@ if(WIN32)
             "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include ${CMAKE_SOURCE_DIR}/src/base/simd_compat.h>")
     endif()
 endif()
+
+# The example logic mods (docs/logic-mods.md), into mods/ next to the game: built
+# from mod_sdk/ alone, as anyone's are.
+foreach(mod engine_torque parking_walk)
+    add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
+    set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
+        C_VISIBILITY_PRESET hidden
+        LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods"
+        RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods")
+    target_include_directories(mod_${mod} PRIVATE mod_sdk)
+    if(UNIX)
+        target_link_libraries(mod_${mod} PRIVATE m)
+    endif()
+    add_custom_command(TARGET mod_${mod} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/mod_sdk/examples/${mod}/${mod}.toml" "$<TARGET_FILE_DIR:mod_${mod}>")
+endforeach()
 
 # The asset cache's progress window on Linux (docs/asset-cache.md): Qt 6, in a
 # library itc loads when it needs it, so itc itself doesn't depend on Qt.

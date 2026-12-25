@@ -60,6 +60,7 @@ set(ITC_UNIT_SUPPORT_SOURCES
     ${ITC_SRC}/c_runtime/arrays.cpp
     ${ITC_SRC}/vehicle_accessors/vehicle_accessors.cpp
     ${ITC_SRC}/vehicle_accessors/vectors.cpp
+    ${ITC_SRC}/mods/mod_table.cpp
     ${ITC_SRC}/base/flags.cpp
     ${ITC_SRC}/base/log.cpp
     ${ITC_SRC}/base/os_memory.cpp

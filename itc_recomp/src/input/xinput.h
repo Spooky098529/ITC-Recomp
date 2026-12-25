@@ -55,4 +55,8 @@ uint32_t XInput_SetState(uint32_t user, uint16_t left_motor, uint16_t right_moto
 // (the game's own reads are the input then).
 bool XInput_PeekGamepad(uint32_t user, XInputGamepad* gamepad);
 
+// The gamepad XInput_GetState last gave for `user` (the game's input, played-back
+// input too), for mods. False when it wasn't connected. The same thread.
+bool XInput_LastRead(uint32_t user, XInputGamepad* gamepad);
+
 }  // namespace input

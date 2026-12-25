@@ -110,16 +110,28 @@ XInputGamepad FromKeys(const KeyboardPad& keys) {
 
 namespace {
 uint32_t GetStateLive(uint32_t user, XInputState* state);
+
+// XInput_LastRead's.
+struct LastRead {
+  bool connected;
+  XInputGamepad gamepad;
+};
+LastRead g_last_reads[kGamepadSlots] = {};
 }  // namespace
 
 uint32_t XInput_GetState(uint32_t user, XInputState* state) {
   user = User(user, 0);
-  if (PadTicks_Playing()) {
-    return PadTicks_Next(user, state);
-  }
   XInputState read{};
-  uint32_t result = GetStateLive(user, &read);
-  PadTicks_Record(user, result, read);
+  uint32_t result;
+  if (PadTicks_Playing()) {
+    result = PadTicks_Next(user, &read);
+  } else {
+    result = GetStateLive(user, &read);
+    PadTicks_Record(user, result, read);
+  }
+  if (user < kGamepadSlots) {
+    g_last_reads[user] = {result == kXInputSuccess, read.gamepad};
+  }
   if (state) {
     *state = read;
   }
@@ -165,6 +177,14 @@ uint32_t GetStateLive(uint32_t user, XInputState* state) {
   return kXInputSuccess;
 }
 }  // namespace
+
+bool XInput_LastRead(uint32_t user, XInputGamepad* gamepad) {
+  if (user >= kGamepadSlots || !g_last_reads[user].connected) {
+    return false;
+  }
+  *gamepad = g_last_reads[user].gamepad;
+  return true;
+}
 
 bool XInput_PeekGamepad(uint32_t user, XInputGamepad* gamepad) {
   if (PadTicks_Playing()) {

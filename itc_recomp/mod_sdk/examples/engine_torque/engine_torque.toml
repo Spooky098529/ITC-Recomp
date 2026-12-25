@@ -1,0 +1,4 @@
+name = "More engine torque"
+author = "ITC-Recomp"
+version = "1.0"
+description = "Example: twice the engine torque for every car, opponents included."

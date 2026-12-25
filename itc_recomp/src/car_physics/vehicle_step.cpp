@@ -160,7 +160,7 @@ double VehicleSurfaceValue16(schema::VehicleData* h, uint32_t w) {
 
 // The original's frame (+80 to +140) is host locals: no reader outside the
 // function (its 16-byte temporaries are written and read here only).
-void VehicleAccumulateTireForces(schema::VehicleData* h, [[maybe_unused]] uint32_t frame) {
+void VehicleAccumulateTireForces_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B0908 Vehicle::AccumulateTireForces");
   for (uint32_t w = 0; w < 4; w++) {
     vl::Vector t80, t96, t112, t128;
@@ -195,7 +195,7 @@ void VehicleAccumulateTireForces(schema::VehicleData* h, [[maybe_unused]] uint32
   }
 }
 
-void VehicleRollingResistance(schema::VehicleData* h) {
+void VehicleRollingResistance_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B2748 Vehicle::RollingResistance");
   if (h->wheels_on_ground == 0) {
     return;
@@ -299,7 +299,7 @@ void VehicleTurnWheels(schema::VehicleData* h, [[maybe_unused]] uint32_t frame) 
   }
 }
 
-void VehicleBrakeTorques(schema::VehicleData* h) {
+void VehicleBrakeTorques_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B0838 Vehicle::BrakeTorques");
   for (uint32_t w = 0; w < 4; w++) {
     schema::VehicleWheelData* hw = HWheelOf(h, w);
@@ -336,7 +336,7 @@ void VehicleBrakeTorques(schema::VehicleData* h) {
   }
 }
 
-void VehicleAntiLock(schema::VehicleData* h) {
+void VehicleAntiLock_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B0718 Vehicle::AntiLock");
   h->abs_active = uint8_t(0);
   for (uint32_t w = 0; w < 4; w++) {
@@ -382,8 +382,8 @@ void VehicleAntiLock(schema::VehicleData* h) {
 
 // The original's frame temporaries (+80 to +172) are host locals, the torque
 // at +112 too (handed to RigidBody::AddTorqueAt's host overload; nothing reads
-// the frame after). `frame` is kept for the entry's signature.
-uint32_t VehicleSuspensionTorques(schema::VehicleData* h, [[maybe_unused]] uint32_t frame) {
+// the frame after).
+uint32_t VehicleSuspensionTorques_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820AFBD8 Vehicle::SuspensionTorques");
   const double zero = kZeroValue;
   // +80: (0.0, 1.0, 0.0, 0.0), the .rdata constants' bits.
@@ -431,7 +431,7 @@ uint32_t VehicleSuspensionTorques(schema::VehicleData* h, [[maybe_unused]] uint3
   return r3;
 }
 
-double VehicleEngineTorque(schema::VehicleData* h, double x) {
+double VehicleEngineTorque_Original(schema::VehicleData* h, double x) {
   ITC_NATIVE_RUNNING("sub_820B00C8 Vehicle::EngineTorque");
   const uint32_t data = h->car_data;
   const schema::CarDataData* cd = HCarData(data);
@@ -499,7 +499,7 @@ double TireMagicFormula(uint32_t coefficients, double x) {
   return Fmuls(double(c.F(8)), double(float(s)));
 }
 
-void VehicleSetGearValues(schema::VehicleData* h) {
+void VehicleSetGearValues_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B3C90 Vehicle::SetGearValues");
   uint32_t gear = uint32_t(h->gear);
   if (gear == 0xFFFFFFFFu) {
@@ -639,17 +639,17 @@ double ClampInto(schema::VehicleData* h, double value, uint32_t field) {
 
 }  // namespace
 
-double VehicleSetBrake(schema::VehicleData* h, double value) {
+double VehicleSetBrake_Original(schema::VehicleData* h, double value) {
   ITC_NATIVE_RUNNING("sub_820B3E08 Vehicle::SetBrake");
   return ClampInto(h, value, 292);
 }
 
-double VehicleSetHandbrake(schema::VehicleData* h, double value) {
+double VehicleSetHandbrake_Original(schema::VehicleData* h, double value) {
   ITC_NATIVE_RUNNING("sub_820B3E38 Vehicle::SetHandbrake");
   return ClampInto(h, value, 296);
 }
 
-double VehicleSetThrottle(schema::VehicleData* h, double value) {
+double VehicleSetThrottle_Original(schema::VehicleData* h, double value) {
   ITC_NATIVE_RUNNING("sub_820B3E68 Vehicle::SetThrottle");
   return ClampInto(h, value, 284);
 }

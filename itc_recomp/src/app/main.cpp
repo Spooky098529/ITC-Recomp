@@ -23,6 +23,7 @@
 #include "memory/kernel_variables.h"
 #include "image/image.h"
 #include "memory/mapping.h"
+#include "mods/loader.h"
 
 #include "audio/native_audio.h"
 #include "base/crash_log.h"
@@ -446,6 +447,8 @@ int main(int argc, char* argv[]) {
   image::CopyInto();
   memory::BindKernelVariables();
   native_audio::Start();
+  // Before the game runs anything: mods change its functions only here.
+  mods::Load(exe_dir);
   // The game's main thread: one of our threads (E1, src/threads/) running
   // our start-up (src/app/start_up.cpp) with the image's stack size.
   if (!threads::Enabled()) {

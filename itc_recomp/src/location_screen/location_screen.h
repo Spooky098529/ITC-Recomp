@@ -146,6 +146,18 @@ struct PageCall {
   void (*call)(void* user, uint32_t handler, uint32_t dispatcher, uint32_t machine,
                uint32_t frame_bytes, uint32_t lr);
 };
+// The page's input as UpdatePage calls it, through the mods' table
+// (docs/logic-mods.md): a mod may leave it out.
+struct PageInput {
+  const PageCall& call;
+  uint32_t handler;
+  uint32_t dispatcher;
+  uint32_t machine;
+};
+inline void ParkingAreaInput_Original(const PageInput* input) {
+  input->call.call(input->call.user, input->handler, input->dispatcher, input->machine, 240,
+                   0x8222ED08);
+}
 // sub_8222EC08 LocationScreen::UpdatePage (r3 = the machine, r4 = the
 // dispatcher): unless the page is -1 the page's handler (the original's
 // 16-word table at its 240-byte frame's +80, a table in C++ since E5 step

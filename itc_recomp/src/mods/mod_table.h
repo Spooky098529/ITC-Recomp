@@ -1,0 +1,47 @@
+// The table of the functions logic mods can replace (docs/logic-mods.md): a
+// typed pointer for each, ours until the loader (loader.h) puts a mod's there.
+// Every call to one goes through it: its name is a forwarder to the table, and
+// our own body is <name>_Original. The table is written only before the game's
+// thread starts.
+//
+// To make another function moddable: add it to ITC_MODDABLE_FUNCTIONS and to
+// ITC_MOD_FUNCTIONS (mod_sdk/itc_mod.h, with its version raised), rename its
+// body to <name>_Original, and make its name a forwarder.
+
+#pragma once
+
+#include <cstdint>
+
+namespace schema {
+struct VehicleData;
+}  // namespace schema
+
+namespace location_screen {
+struct PageInput;
+}  // namespace location_screen
+
+// X(returns, name, (parameters)). In the order of ITC_MOD_FUNCTIONS.
+#define ITC_MODDABLE_FUNCTIONS(X)                                    \
+  X(double, VehicleEngineTorque, (schema::VehicleData*, double))     \
+  X(double, VehicleSetThrottle, (schema::VehicleData*, double))      \
+  X(double, VehicleSetBrake, (schema::VehicleData*, double))         \
+  X(double, VehicleSetHandbrake, (schema::VehicleData*, double))     \
+  X(void, VehicleSetGearValues, (schema::VehicleData*))              \
+  X(uint32_t, VehicleSuspensionTorques, (schema::VehicleData*))      \
+  X(void, VehicleAntiLock, (schema::VehicleData*))                   \
+  X(void, VehicleBrakeTorques, (schema::VehicleData*))               \
+  X(void, VehicleAccumulateTireForces, (schema::VehicleData*))       \
+  X(void, VehicleRollingResistance, (schema::VehicleData*))          \
+  X(void, ParkingAreaInput, (const location_screen::PageInput*))
+
+namespace mods {
+
+struct Table {
+#define ITC_MOD_SLOT(returns, name, parameters) returns(*name) parameters;
+  ITC_MODDABLE_FUNCTIONS(ITC_MOD_SLOT)
+#undef ITC_MOD_SLOT
+};
+
+extern Table g_table;
+
+}  // namespace mods

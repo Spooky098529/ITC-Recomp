@@ -5,6 +5,7 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "mods/mod_table.h"
 #include "schema/location_screen.h"
 #include "schema/menu_helpers.h"
 
@@ -149,7 +150,8 @@ void UpdatePage(uint32_t sp, uint32_t machine, uint32_t dispatcher,
     const uint32_t handler = start < kPageHandlers.size()
                                  ? kPageHandlers[start]
                                  : guest::LoadU32(frame + 80 + (start << 2));
-    call.call(call.user, handler, dispatcher, machine, 240, 0x8222ED08);
+    const PageInput input{call, handler, dispatcher, machine};
+    mods::g_table.ParkingAreaInput(&input);
   }
   const schema::LocationScreen screen = Screen();
   const schema::LocationScreenView view(screen.view_address());
