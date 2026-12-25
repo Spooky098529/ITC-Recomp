@@ -1,0 +1,4 @@
+name = "Parking area camera"
+author = "ITC-Recomp"
+version = "1.0"
+description = "Example: press Y in a parking area to fly the camera around, and Y again to go back."

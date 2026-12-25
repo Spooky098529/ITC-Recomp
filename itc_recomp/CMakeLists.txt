@@ -1245,7 +1245,7 @@ endif()
 
 # The example logic mods (docs/logic-mods.md), into mods/ next to the game: built
 # from mod_sdk/ alone, as anyone's are.
-foreach(mod engine_torque parking_walk)
+foreach(mod engine_torque parking_camera)
     add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
     set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
         C_VISIBILITY_PRESET hidden
