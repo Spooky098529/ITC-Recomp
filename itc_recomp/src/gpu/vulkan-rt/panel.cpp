@@ -167,8 +167,8 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
   choice("upscaler", "off");
   choice("upscaler_quality", "quality");
   slider(launcher::kSharpnessSlider);
+  check(launcher::kPreciseCheck.key, true);
   if (!g_device.rays) {
-    check(launcher::kPreciseCheck.key, true);
     check("motion_blur", true);
     choice("motion_blur_style", "original");
     slider(launcher::kMotionBlurSlider);
@@ -259,7 +259,7 @@ void Window(float scale) {
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
       Slider(launcher::kSharpnessSlider);
     }
-    if (!g_device.rays && ImGui::CollapsingHeader("Tweaks", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader("Tweaks", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check(launcher::kPreciseCheck.key, launcher::kPreciseCheck.label);
     }
     if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {

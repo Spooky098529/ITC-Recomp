@@ -623,6 +623,11 @@ class Window {
       pick(upscaler_quality_, kUpscalerQualityChoices, "quality");
       ShowForRenderer();
     });
+    y += kRow + 20;
+    Group(page, L"Tweaks", x, y, width, kRow + 28);
+    y += 22;
+    HWND precise = Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, y);
+    resets_.push_back([precise] { SendMessageW(precise, BM_SETCHECK, BST_CHECKED, 0); });
     upscaling_only_.clear();
     for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
       upscaling_only_.push_back(child);
@@ -631,12 +636,8 @@ class Window {
     // (Where the rays' group is, which isn't shown with it.)
     int row = y + 22;
     const size_t resets = resets_.size();
-    Group(page, L"Tweaks", x, y, width, kRow + 28);
-    Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, row);
-    row += kRow + 20;
-    Group(page, L"Ambient occlusion", x, row, width,
+    Group(page, L"Ambient occlusion", x, y, width,
           int(1 + std::size(kOcclusionSliders)) * kRow + 28);
-    row += 22;
     Check(page, "ao", "Enabled", false, x + 206, row);
     for (const SliderSpec& spec : kOcclusionSliders) {
       row += kRow;

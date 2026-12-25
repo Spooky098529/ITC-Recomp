@@ -175,7 +175,6 @@ class Window : public QWidget {
       }
       occlusion_->setVisible(enhanced);
       lighting_->setVisible(enhanced);
-      tweaks_->setVisible(enhanced);
       blur_->setVisible(enhanced);
       motion_blur_->setVisible(!enhanced);
       motion_blur_mode_->setVisible(enhanced);
@@ -311,10 +310,12 @@ class Window : public QWidget {
       upscaler_quality_->setCurrentIndex(upscaler_quality_->findData("quality"));
     });
     layout->addWidget(upscaling);
-    tweaks_ = new QGroupBox("Tweaks");
-    form = new QFormLayout(tweaks_);
-    form->addRow("", Check(kPreciseCheck.key, kPreciseCheck.label, true));
-    layout->addWidget(tweaks_);
+    auto* tweaks = new QGroupBox("Tweaks");
+    form = new QFormLayout(tweaks);
+    QCheckBox* precise = Check(kPreciseCheck.key, kPreciseCheck.label, true);
+    form->addRow("", precise);
+    slider_resets_.push_back([precise] { precise->setChecked(true); });
+    layout->addWidget(tweaks);
     occlusion_ = new QGroupBox("Ambient occlusion");
     form = new QFormLayout(occlusion_);
     const size_t resets = slider_resets_.size();
@@ -707,7 +708,6 @@ class Window : public QWidget {
   std::vector<QWidget*> replaced_by_rays_;
   std::vector<QWidget*> rays_only_;  // of the ray tracing tab
   QGroupBox* lighting_ = nullptr;
-  QGroupBox* tweaks_ = nullptr;
   QGroupBox* occlusion_ = nullptr;   // there with the enhanced renderer only
   QGroupBox* blur_ = nullptr;        // this too
   QCheckBox* motion_blur_ = nullptr;

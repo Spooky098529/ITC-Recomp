@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. The ray tracing one (`vulkan-rt`) does too, checked near the middle, still to be driven far from it. VR answers no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -247,6 +247,18 @@ middle: the dials, the needles and the car steady. Checked 2 km out, each frame'
 fraction of a millimeter (at most 2 mm, 6.6 pixels), about what the world's rounding gives. The per-object blur looks the
 same. A part whose place changed by less than 0.1 mm in a frame counts as still, as last frame's is rounded twice.
 
+In the ray tracing renderer: built (`RtScene::MeasureFrom`, `native/rt_scene.cpp`), the same way: the last frame's cameras
+and parts are moved to be measured from this frame's camera, so the denoiser's and the motion's shaders are as they were.
+What's made once stays in the world: the course's shapes for the rays (each one's instance is moved by the camera's place,
+nothing rebuilt), the lamps and the signs (chosen in the world, `Measured` as they're written for the shaders), the garage
+floor's height. The sky is known by a camera at 0, 0, 0, which the main one is too: a block with a place to take off isn't
+the sky's. Of the shaders only `rt/course_lit.vert` has a second version. Checked near the middle against the build before:
+with the setting off the same picture bit for bit; on, races from two views, the garage and two parking areas look the same,
+with the denoiser and FSR and without, and the motion too (fewer of the cockpit's edges taken for the road).
+
+The parking areas (Shibuya and Tatsumi seen, enhanced and ray tracing) have menu cameras nothing notes, so theirs are the
+rounded places: near 0, 0, 0 that's far too small to see.
+
 Within one frame nothing else has to change: lighting, reflections, shadows and rays compare places measured
 from the same camera. What compares two frames does, as each frame's places are measured from its own camera:
 FSR's motion, the per-object motion blur, the denoiser, and the reflections from the last frame's picture.
@@ -266,7 +278,7 @@ picture and their shaders exactly as they are, the cockpit's judder far from the
 All of them get their frames from the same game code, so the game asks the renderer one question, "supports precise
 vertices?" (a call on `gpu::Backend`, say `SupportsPreciseVertices()`). No, as `vulkan`, `d3d11` and `d3d9` always
 answer: nothing is done, and the game hands over what it does today. Yes: everything it hands over is measured from
-the main camera. The ray tracing and VR renderers answer no until their turn. It isn't a setting for players.
+the main camera. The VR renderer answers no until its turn. The player's setting turns it off and on (`precise_vertices`).
 
 Shaders the three share with `vulkan` that take a world vertex (the course's that aren't their own yet, the light
 glows', the velocity pass's) get a version of their own that subtracts the origin, picked by the renderer. No

@@ -34,7 +34,7 @@
 
 #if defined(ITC_ENHANCED_RENDERING)
 ITC_FLAG_BOOL(precise_vertices, true, "ITC",
-              "With --renderer=vulkan-enhanced: places measured from the camera, so nothing judders "
+              "With --renderer=vulkan-enhanced or vulkan-rt: places measured from the camera, so nothing judders "
               "far from the map's middle. false: from the map's middle, as the original");
 #endif
 ITC_FLAG_BOOL(log_uploads, false, "ITC",
