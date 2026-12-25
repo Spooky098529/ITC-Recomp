@@ -1,4 +1,4 @@
-name = "More engine torque"
+name = "Double torque"
 author = "ITC-Recomp"
 version = "1.0"
-description = "Example: twice the engine torque for every car, opponents included."
+description = "Doubles engine torque for every car, rivals included."

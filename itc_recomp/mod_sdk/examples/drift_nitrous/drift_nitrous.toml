@@ -1,4 +1,4 @@
-name = "Drifting refills nitrous"
+name = "Drift nitrous"
 author = "ITC-Recomp"
 version = "1.0"
-description = "Example: sliding the car refills the player's nitrous, on a car that has it. Works with any handling."
+description = "Drifting refills your nitrous."

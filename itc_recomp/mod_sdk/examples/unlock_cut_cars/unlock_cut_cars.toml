@@ -1,4 +1,4 @@
-name = "Unlock the cut cars"
+name = "Unlock cut cars"
 author = "ITC-Recomp"
 version = "1.0"
-description = "Example: four cars cut from the game are at the dealer in a new career. They stay in that career's save. Their prices are options (F2)."
+description = "Adds four cut cars to the dealer. New game required."
