@@ -9,7 +9,9 @@
 #include "base/flags.h"
 #include "app/hotkeys.h"
 #include "base/log.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/overlay.h"
+#endif
 
 #include <SDL3/SDL.h>
 
@@ -176,10 +178,12 @@ bool OnEvent(void*, SDL_Event* event) {
       if (event->key.down && app::Hotkeys_Match(event->key)) {
         break;
       }
+#if defined(ITC_MODDING_ENABLED)
       // Nor is what's typed in the mods' options.
       if (event->key.down && mods::overlay::Typing()) {
         break;
       }
+#endif
       {
         std::lock_guard lock(g_mutex);
         g_held[event->key.scancode] = event->key.down;
