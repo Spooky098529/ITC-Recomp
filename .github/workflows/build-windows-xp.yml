@@ -94,6 +94,8 @@ jobs:
           cp $B/itc.exe "$D/"
           # The settings window (plain Win32; Direct3D 9 its only renderer here).
           cp $B/itcconfig.exe "$D/"
+          # The libraries' licenses.
+          itc_recomp/tools/package_licenses.sh "$D" --basic --crlf
           # Direct3D 9, the build's only renderer; Windows line endings, as
           # XP's Notepad shows LF-only files as one line.
           # Without the ray tracing and enhanced renderers' settings, which this build doesn't have.
@@ -113,7 +115,7 @@ jobs:
           # Nothing XP lacks: 32-bit, subsystem 5.01, XP's DLLs, no Vista calls.
           python3 -I itc_recomp/tools/check_xp_imports.py "$D"/*.exe
 
-          (cd "$D" && zip -9 "../${name}.zip" *)
+          (cd "$D" && zip -9 -r "../${name}.zip" *)
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: sccache stats

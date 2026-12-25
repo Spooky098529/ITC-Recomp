@@ -45,7 +45,9 @@ The settings behind the tab are `enable_mods` and `mods` ([config.md](config.md#
 
 You need a C or C++ compiler for 64-bit programs, and two files: `itc_mod.h` and
 `itc_mod_structs.h`. They're in the game's `mods/sdk` folder, with this guide and the
-examples' code (in the repo, `itc_recomp/mod_sdk/`). You don't need to build the game.
+examples' code (in the repo, `itc_recomp/mod_sdk/`). You don't need to build the game. The headers and
+examples are under the MIT license (`LICENSE.txt` beside them), so your mod can have any
+license you like.
 
 Put this in `my_mod.c`, next to those two files:
 

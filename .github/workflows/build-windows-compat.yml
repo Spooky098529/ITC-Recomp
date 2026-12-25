@@ -96,6 +96,8 @@ jobs:
           cp $B/itc-compat.exe "$D/itc.exe"
           # The settings window (docs/archived_docs/launcher.md; plain Win32, Windows 7 on).
           cp $B/itcconfig.exe "$D/"
+          # The libraries' licenses.
+          itc_recomp/tools/package_licenses.sh "$D" --basic --crlf
           # Windows line endings: older Notepads show LF-only files as one line.
           # Without the ray tracing and enhanced renderers' settings, which this build doesn't have.
           sed -e '/^# Ray tracing (renderer/,/^$/d' -e 's/ On Linux$//' \
@@ -113,7 +115,7 @@ jobs:
           # The D3D shader compiler D3D11 loads (Windows 7 has none of its own).
           python3 -I itc_recomp/tools/fetch_d3dcompiler.py "$D"
 
-          (cd "$D" && zip -9 "../${name}.zip" *)
+          (cd "$D" && zip -9 -r "../${name}.zip" *)
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: sccache stats

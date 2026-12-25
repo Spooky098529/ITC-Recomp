@@ -1,6 +1,7 @@
 /* What a logic mod is built against (docs/logic-mods.md): a library in the
  * game's mods folder that replaces some of its functions with its own. This
- * header and itc_mod_structs.h are all it needs, in C or C++.
+ * header and itc_mod_structs.h are all it needs, in C or C++. Both, and the
+ * examples, are under the MIT license (LICENSE.txt).
  *
  *   #include "itc_mod.h"
  *

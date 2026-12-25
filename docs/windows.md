@@ -260,7 +260,7 @@ built. Their settings are the `itc.toml` block that starts with "# Logic mods:" 
 name=itc-<label>-win-amd64; D=itc_recomp/out/dist/$name; B=itc_recomp/out/build/win-amd64-cross-release
 rm -rf $D $D.zip; mkdir -p $D
 cp $B/itc.exe $B/itcconfig.exe $B/openxr_loader.dll $D/
-cp itc_recomp/thirdparty/OpenXR-SDK/LICENSES/Apache-2.0.txt $D/openxr_loader-LICENSE.txt
+itc_recomp/tools/package_licenses.sh $D --crlf
 sed 's/$/\r/' itc_recomp/itc.toml > $D/itc.toml
 python3 -I itc_recomp/tools/fetch_d3dcompiler.py $D
 (cd $D && python3 -I -m zipfile -c ../$name.zip *)
