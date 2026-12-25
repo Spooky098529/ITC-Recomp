@@ -216,15 +216,7 @@ ITC_REGS_STEP(SceneModelUpdate) {
     ctx.r1.u64 = stack;
     return ctx.r3.u64;
   };
-  // The accessory's branch, never seen in play: guest calls, Matrix::Multiply
-  // through its override (frame interpolation's note), SetAnchor and Step
-  // the originals.
-  calls.multiply = [&](uint32_t out, uint32_t a, uint32_t b, uint32_t frame) {
-    call(0x8209BD50, {out, a, b}, frame, 0x820DA2E8);
-  };
-  calls.set_anchor = [&](uint32_t accessory, uint32_t matrix, uint32_t frame) {
-    call(0x820EF418, {accessory, matrix}, frame, 0x820DA2F4);
-  };
+  // The accessory's swing, never seen in play: the original.
   calls.step = [&](uint32_t accessory, uint32_t frame) -> uint64_t {
     // Delta time: SceneModel::Update runs once a Draw (CarScene::Update from
     // Race::DrawStep or the garage stage's draw), so on every pass, after

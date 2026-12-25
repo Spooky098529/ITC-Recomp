@@ -39,7 +39,7 @@ constexpr uint32_t kOne = 0x82000A30;  // 1.0
 constexpr uint32_t kOneBits = 0x3F800000;
 constexpr uint32_t kCarPartDraw = 0x820D06F0;
 constexpr uint32_t kModelDraw = 0x820D04E8;
-constexpr uint32_t kAccessoryDraw = 0x820EFA78;
+constexpr uint32_t kSkinShape = 0x82594FD0;  // Model::SkinShape
 using G = schema::CarDrawGlobals;
 
 constexpr uint32_t kCameraPasses = schema::CamerasGlobals::passes_address();
@@ -507,10 +507,14 @@ Left SceneInteriorDraw(const Calls& calls, uint32_t stack, uint64_t interior64,
   } else {
     return left;
   }
-  // Accessory::Draw (not seen in play) with the scene's current camera pass.
-  const uint64_t regs[2] = {accessory, CurrentPass(G::scene())};
-  calls.call_r24_r28(kAccessoryDraw, regs, 2, frame, 0x820E54DC, caller_r24, caller_r28);
-  return Left{true, 0};
+  // The accessory (not seen in play), with the scene's current camera pass.
+  const auto draw = accessories::Draw(
+      calls.draw, frame, accessory, CurrentPass(G::scene()),
+      [&](uint32_t model, uint32_t matrices, uint32_t count, uint32_t shape) {
+        const uint64_t regs[4] = {model, matrices, count, shape};
+        calls.call(kSkinShape, regs, 4, frame, 0x820EF4CC);
+      });
+  return Left{draw.queued, draw.r3};
 }
 
 }  // namespace car_draw

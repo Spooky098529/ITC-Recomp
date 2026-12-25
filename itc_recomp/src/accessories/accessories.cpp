@@ -7,6 +7,7 @@
 #include "archive/archive.h"
 #include "base/log.h"
 #include "c_runtime/math.h"
+#include "cameras/precise_places.h"
 #include "c_runtime/strings.h"
 #include "game_data/data_file.h"
 #include "guest.h"
@@ -15,6 +16,7 @@
 #include "lifted/names.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/c_runtime_heap.h"
+#include "memory/handles.h"
 #include "memory/heap.h"
 #include "model_animation/model_animation.h"
 #include "models/memory_blocks.h"
@@ -833,6 +835,87 @@ uint32_t SetAcquire(
            Accessories(set).scale_xy_address());
   }
   return accessory;
+}
+
+// --- Where it hangs, and drawing it ---
+
+void SetAnchor(uint32_t accessory, uint32_t matrix) {
+  ITC_NATIVE_RUNNING("sub_820EF418 Accessory::SetAnchor");
+  const Accessory a(accessory);
+  const AccessorySkeleton s(a.skeleton_address());
+  matrix_math::Copy(s.matrix_address(), matrix);
+  if (s.stepped() == 0) {
+    // Not swung yet: it hasn't moved.
+    matrix_math::Copy(s.last_matrix_address(), matrix);
+    constexpr float kNone[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    for (uint32_t i = 0; i < 4; i++) {
+      guest::StoreFloat(s.movement_x_address() + 4 * i, kNone[i]);
+    }
+  }
+  Copy16(a.anchor_xy_address(), AccessoryMatrix(matrix).translation_xy_address());
+}
+
+namespace {
+
+// Each node's matrix on what it was modeled at, a column to a row as the
+// skinning takes them, in one block reused by every draw: the skinning reads
+// it before the next.
+uint32_t SkinMatrices(const Accessory& a, uint32_t count) {
+  static uint32_t block = 0, room = 0;
+  if (count > room) {
+    if (block != 0) {
+      memory::FreePages(block);
+    }
+    block = memory::NewBlob(64 * count, "an accessory's skin matrices");
+    room = count;
+  }
+  const uint32_t nodes = a.skeleton_node_matrices().address, rest = a.skeleton_unknown_108();
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t from_rest[16], node[16], product[16], turned[16];
+    guest::LoadWords(rest + 64 * i, 16, from_rest);
+    guest::LoadWords(nodes + 64 * i, 16, node);
+    matrix_math::MultiplyWords(product, from_rest, node);
+    for (uint32_t w = 0; w < 16; w++) {
+      turned[w] = product[4 * (w % 4) + w / 4];
+    }
+    guest::StoreWords(block + 64 * i, 16, turned);
+  }
+  return block;
+}
+
+}  // namespace
+
+scenery_lists::SceneryDraw Draw(const scenery_lists::DrawCalls& calls, uint32_t stack,
+                                uint32_t accessory, uint32_t pass, const SkinShape& skin_shape) {
+  ITC_NATIVE_RUNNING("sub_820EFA78 Accessory::Draw");
+  // (The original waited for the skeleton's job here: it's always stepped in
+  // place, with no worker pool.)
+  const Accessory a(accessory);
+  if ((a.visible() & 1) == 0) {
+    return {};
+  }
+  static const uint32_t world = memory::NewBlob(64, "an accessory's matrix");
+  FromScaleRotationTranslation(world, a.angle_x_address(), a.anchor_xy_address(),
+                               a.scale_xy_address(), stack);
+  if (draws::camera_relative::PreciseVertices()) {
+    namespace precise = cameras::precise;
+    const auto& main = precise::Main();
+    const precise::Double3 place = precise::Exact(a.anchor_xy_address());
+    const double from_camera[3] = {place[0] - main.x, place[1] - main.y, place[2] - main.z};
+    for (uint32_t i = 0; i < 3; i++) {
+      guest::StoreFloat(world + 48 + 4 * i, float(from_camera[i]));
+    }
+  }
+  const uint32_t nodes = a.skeleton_node_file().node_count();
+  const uint32_t matrices = SkinMatrices(a, nodes);
+  for (uint32_t shape = 0; int32_t(shape) < int32_t(a.shape_count()); shape++) {
+    if (schema::AccessoryShape(a.shapes().address + 544 * shape).skinned() == 1) {
+      skin_shape(accessory, matrices, nodes, shape);
+    }
+  }
+  return scenery_lists::AccessoryDrawShapes(calls, stack, accessory,
+                                            cameras::precise::ActiveViewProjection(pass), world,
+                                            0, 0, 0, -1);
 }
 
 // --- The swing on delta time ---

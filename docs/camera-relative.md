@@ -158,6 +158,8 @@ draw: the world one when the renderer's answer is no, else the relative one, fil
 - **The car drawing code** (`car_draw/`: body, parts, wheels, lamps, interior, needles) reads `ActiveMatrix(block)`,
   always with its partner, `cameras::precise::ActiveViewProjection(pass)` (`ActiveView`, `ActiveEye` for the lamps'
   glows, which face the eye). One without the other puts the thing drawn off the screen or in the wrong place.
+- **The interior's accessory** (`accessories::Draw`) hangs at a point of the car, noted unrounded when it's placed
+  (`ModelUpdate`), and makes its own matrix from the camera.
 - **A pass given another view-projection** after its update (the car shadows') has that one moved to the main camera.
 - **Still on the world matrix on purpose:** what asks where the car is (lighting's gather, culling, the overlays,
   accessory anchors), the garage's floor, and the lamp grid's data.

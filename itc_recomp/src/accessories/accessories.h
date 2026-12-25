@@ -14,6 +14,7 @@
 
 #include "archive/archive.h"
 #include "models/model_load.h"
+#include "scenery_lists/scenery_lists.h"
 
 namespace accessories {
 
@@ -286,6 +287,26 @@ uint32_t SetAcquire(
     const archive::LoadCall& load,
     const std::function<uint64_t(uint32_t provider, uint32_t frame)>& texture_set);
 
+// --- Where it hangs, and drawing it ---
+
+// The accessory hung at a car's node for this pass: `matrix` (the node times
+// the car's world matrix) for its skeleton, which swings by how far it moved
+// since the last step, and its translation as the anchor. (Once
+// Accessory::SetAnchor sub_820EF418 and AccessorySkeleton::Move sub_820EFCF8.)
+void SetAnchor(uint32_t accessory, uint32_t matrix);
+
+// A shape of `model` skinned by the `count` matrices at `matrices`
+// (Model::SkinShape, whose blend is still lifted).
+using SkinShape = std::function<void(uint32_t model, uint32_t matrices, uint32_t count,
+                                     uint32_t shape)>;
+// The accessory drawn at its anchor through camera pass `pass`: its skinned
+// shapes bent by the skeleton's nodes, then every shape. Placed from the main
+// camera when the renderer supports precise vertices. `stack` is free guest
+// stack. Returns the last shape's draw. (Once Accessory::Draw sub_820EFA78
+// and BindSkin sub_820EF468.)
+scenery_lists::SceneryDraw Draw(const scenery_lists::DrawCalls& calls, uint32_t stack,
+                                uint32_t accessory, uint32_t pass, const SkinShape& skin_shape);
+
 // --- The swing on delta time (swing.h) ---
 
 // Accessory::Step (sub_820EF250, with no worker pool as SceneModel::Update
@@ -296,8 +317,7 @@ uint32_t SetAcquire(
 // swing by SwingStep at the share dt x 30 of the tick. At dt = 1/30 it
 // stores what the original does. The swing takes the anchor's movement since
 // the last step (+288 against +352, left by the previous step), so `dt` is the
-// time since the last StepDelta and Accessory::SetAnchor (unchanged: it only
-// copies the matrix) runs before it with the anchor at the step's end.
+// time since the last StepDelta and SetAnchor runs before it with the anchor at the step's end.
 void StepDelta(uint32_t accessory, double dt, uint64_t sp, uint64_t r13);
 
 }  // namespace accessories

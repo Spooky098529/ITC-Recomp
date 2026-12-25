@@ -672,8 +672,8 @@ Left ScenePartsDraw(const Calls& calls, uint32_t stack, uint64_t parts,
 // SceneInterior::Draw over them with the accessory. Every record through
 // CarPart::Draw's plain C++ (its original from the same frame and return
 // address where it declines), the aftermarket seats through Model::Draw's,
-// PartModel::SetTexture's and Accessory::SetTexture's plain C++;
-// Accessory::Draw (not seen in play) a guest call from the original's frame.
+// PartModel::SetTexture's, Accessory::SetTexture's and accessories::Draw's
+// (not seen in play) plain C++.
 // `caller_r24` and `caller_r28` are r24 and r28 at entry (CarPart::Draw's
 // recorder contexts; each function's own changes to them are applied).
 
@@ -756,8 +756,7 @@ Left InteriorDrawRace(const Calls& calls, uint32_t stack, uint32_t points,
 // 3), its +48 (0 for an entry of 0). By the scene's (+11668) +4: 0 the
 // front end's list (+160), then with an accessory Accessory::SetTexture(it,
 // +156, -1) when its +1040 isn't +156; 1 the race's; then with an accessory
-// Accessory::Draw (a guest call returning to 0x820E54DC) with the scene's
-// current camera pass; above 1 nothing (r3 the set with +11616, else as it
+// accessories::Draw with the scene's current camera pass; above 1 nothing (r3 the set with +11616, else as it
 // came).
 Left SceneInteriorDraw(const Calls& calls, uint32_t stack, uint64_t interior,
                        uint32_t block, uint32_t caller_r24, uint32_t caller_r28);

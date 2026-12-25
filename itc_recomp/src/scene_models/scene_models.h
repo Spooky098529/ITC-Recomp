@@ -134,15 +134,12 @@ uint32_t AllocPages(uint32_t out, uint32_t size);
 // else the cockpit (+5076): Accessory([[+5068] + 36]). When that gives one
 // (never in play), identity with row 3 the car model's accessory node
 // ([[+5048] + 24] + 7216) in its 240-byte frame's +144, `multiply(out, a,
-// b, frame)` (Matrix::Multiply(+144, +144, the model's +4304)),
-// `set_anchor(accessory, matrix, frame)` and `step(accessory, frame)`
-// (Accessory::SetAnchor and Step, guest calls to the originals: never seen
-// in play). `sp` the guest r1 at entry. Returns the r3 it leaves: the last
-// call's, or nullopt (r3 as given) where nothing was called.
+// b)` (matrix_math's), accessories::SetAnchor and `step(accessory, frame)`
+// (Accessory::Step, the original: never seen in play). `sp` the guest r1 at
+// entry. Returns the r3 it leaves: the last call's, or nullopt (r3 as given)
+// where nothing was called.
 struct ModelUpdateCalls {
   std::function<uint64_t(uint32_t model, uint32_t frame)> build;
-  std::function<void(uint32_t out, uint32_t a, uint32_t b, uint32_t frame)> multiply;
-  std::function<void(uint32_t accessory, uint32_t matrix, uint32_t frame)> set_anchor;
   std::function<uint64_t(uint32_t accessory, uint32_t frame)> step;
 };
 std::optional<uint64_t> ModelUpdate(uint32_t model, uint32_t sp,

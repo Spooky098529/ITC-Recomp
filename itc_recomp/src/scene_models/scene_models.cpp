@@ -2,10 +2,13 @@
 // scene_models.h.
 
 #include "scene_models/scene_models.h"
+#include "accessories/accessories.h"
 
 #include "base/log.h"
 #include "c_runtime/strings.h"
+#include "cameras/precise_places.h"
 #include "guest.h"
+#include "matrix_math/matrix_math.h"
 #include "memory/heap.h"
 #include "schema/accessories.h"
 #include "schema/car_draw.h"
@@ -545,8 +548,10 @@ std::optional<uint64_t> ModelUpdate(uint32_t model, uint32_t sp,
   for (uint32_t w = 0; w < 4; w++) {
     guest::StoreU32(frame + 192 + 4 * w, guest::LoadU32(node + 4 * w));
   }
-  calls.multiply(frame + 144, frame + 144, m.matrix_address(), frame);
-  calls.set_anchor(accessory, frame + 144, frame);
+  matrix_math::Multiply(frame + 144, frame + 144, m.matrix_address());
+  accessories::SetAnchor(accessory, frame + 144);
+  cameras::precise::NoteTransformed(schema::Accessory(accessory).anchor_xy_address(),
+                                    m.matrix_address(), node);
   return calls.step(accessory, frame);
 }
 
