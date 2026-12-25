@@ -1,0 +1,4 @@
+name = "Alternate handling"
+author = "ITC-Recomp"
+version = "1.0"
+description = "Example: handling closer to a racing simulator's, with less grip, tires that slide, and a body that leans."
