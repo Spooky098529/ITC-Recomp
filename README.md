@@ -15,6 +15,8 @@ Uses AI assistance (Claude Code).
 - **VR Support:** races from the cockpit in a VR headset via OpenXR
   (SteamVR, Monado), played with a gamepad (experimental)
 - **Unlocked FPS:** races can run above 30 fps
+- **Mods:** change how the game plays, or make your own
+  ([docs/logic-mods.md](docs/logic-mods.md)); not in the `compat` and `xp` zips
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
 
 ## Requirements
@@ -75,3 +77,27 @@ you saw, and attach the newest file from the `logs` folder.
 - [docs/](docs/): how the port works, a page for each part; start with
   [docs/code-layout.md](docs/code-layout.md).
 - [docs/known-issues.md](docs/known-issues.md): known issues.
+
+## Credits
+
+- [ReXGlue](https://github.com/rexglue/rexglue-sdk): the static recompilation
+  this port began as
+- [SBX-PC](https://github.com/ludusregard/SBX-PC): a companion project
+  based on the Japanese version, used as a reference for game file formats and
+  code
+
+Libraries:
+
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg): music and movies
+- [SDL](https://github.com/libsdl-org/SDL): windows, input and sound
+- [AMD FidelityFX](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK):
+  FSR and other effects
+- [Dear ImGui](https://github.com/ocornut/imgui): the in-game settings windows
+- [OpenXR](https://github.com/KhronosGroup/OpenXR-SDK): VR
+- [stb](https://github.com/nothings/stb),
+  [xxHash](https://github.com/Cyan4973/xxHash),
+  [SIMDe](https://github.com/simd-everywhere/simde) and
+  [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)
+
+*Import Tuner Challenge* was made by Genki. This is an unofficial fan project,
+with no connection to its makers or publisher.
