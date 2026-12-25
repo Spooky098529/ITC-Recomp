@@ -135,6 +135,7 @@ inline Matrix ViewMatrix(const Double3& eye, const Double3& forward, const Doubl
 
 // --- The game's points, by address ---
 
+#if defined(ITC_ENHANCED_RENDERING)
 // Whether the notes are made: a renderer that supports precise vertices (with the setting off
 // too, so that it can be turned on at any frame), or
 // --log_precise_camera (cameras.cpp).
@@ -242,5 +243,34 @@ inline uint32_t ActiveViewProjection(uint32_t pass) {
              ? RelativeViewProjectionAddress(pass)
              : schema::CameraPass(pass).view_projection_address();
 }
+
+#else
+// The builds without the enhanced renderers (compat and 32-bit): nothing noted, no second values;
+// every question answered with the game's own. All of it folds away.
+constexpr bool Wanted() { return false; }
+inline Words3 LoadPoint(uint32_t address) {
+  Words3 w;
+  guest::LoadWords(address, 3, w.data());
+  return w;
+}
+inline Double3 Rounded(const Words3& w) {
+  return {double(std::bit_cast<float>(w[0])), double(std::bit_cast<float>(w[1])),
+          double(std::bit_cast<float>(w[2]))};
+}
+inline Double3 Exact(uint32_t address) { return Rounded(LoadPoint(address)); }
+inline Double3 Between(uint32_t from, uint32_t to) { return Sub(Exact(to), Exact(from)); }
+inline void Note(uint32_t, const Double3&) {}
+inline void NoteTransformed(uint32_t, uint32_t, uint32_t) {}
+inline constexpr draws::camera_relative::Camera kMiddle{};
+constexpr const draws::camera_relative::Camera& Main() { return kMiddle; }
+constexpr draws::camera_relative::Camera MeasuredFrom() { return {}; }
+inline void SetRelativeViewProjection(uint32_t, uint32_t) {}
+inline void StoreRelative(uint32_t, uint32_t) {}
+inline Double3 ActiveEye(uint32_t pass) { return Exact(schema::CameraPass(pass).eye_x_address()); }
+inline uint32_t ActiveView(uint32_t pass) { return schema::CameraPass(pass).view_address(); }
+inline uint32_t ActiveViewProjection(uint32_t pass) {
+  return schema::CameraPass(pass).view_projection_address();
+}
+#endif
 
 }  // namespace cameras::precise

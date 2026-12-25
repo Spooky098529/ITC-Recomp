@@ -862,10 +862,15 @@ uint32_t BlockWord(uint32_t block, uint32_t offset);
 // active_matrix): the car's world matrix, or the one measured from the main
 // camera. Goes with cameras::precise::ActiveViewProjection. Whatever needs
 // the car's place in the world reads the block's +16 instead.
+#if defined(ITC_ENHANCED_RENDERING)
 uint32_t ActiveMatrix(uint32_t block);
 // Fills the model's relative matrix when the renderer supports precise
 // vertices, and sets which of the two is active: at the start of each draw.
 void SetActiveMatrix(uint32_t model);
+#else
+inline uint32_t ActiveMatrix(uint32_t block) { return block + 16; }  // (always the world's)
+inline void SetActiveMatrix(uint32_t) {}
+#endif
 inline float BlockFloat(uint32_t block, uint32_t offset) {
   return std::bit_cast<float>(BlockWord(block, offset));
 }

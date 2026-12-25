@@ -2980,11 +2980,14 @@ const float* SceneLightsValuesCached() {
   static uint8_t saved[kBytes];
   static bool valid = false;
   const uint8_t* at[std::size(sources)];
+  bool same = valid;
+#if defined(ITC_ENHANCED_RENDERING)
   // The places among them are measured from the main camera, if from anything.
   static draws::camera_relative::Camera from;
   const draws::camera_relative::Camera main = cameras::precise::MeasuredFrom();
-  bool same = valid && from.x == main.x && from.y == main.y && from.z == main.z;
+  same = same && from.x == main.x && from.y == main.y && from.z == main.z;
   from = main;
+#endif
   size_t offset = 0;
   for (size_t i = 0; i < std::size(sources); i++) {
     at[i] = guest::PlainRange(sources[i].address, sources[i].size);

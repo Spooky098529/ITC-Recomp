@@ -462,7 +462,9 @@ uint32_t SceneModelConstruct(uint32_t object, uint32_t list, uint32_t stack) {
   SceneModelBlockConstruct(m.draw_block_address());
   scene_models::SceneModelRecordReset(m.record_address());
   SceneModelBlockReset(m.draw_block_address(), stack);
+#if defined(ITC_ENHANCED_RENDERING)
   m.set_active_matrix(m.matrix_address());
+#endif
   m.set_set_up(0);
   m.set_release_pending(0);
   m.set_second_wheels_claimed(0);

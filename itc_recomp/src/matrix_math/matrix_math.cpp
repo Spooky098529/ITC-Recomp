@@ -169,7 +169,10 @@ struct Words {
 // object the matrix helpers are handed most (~1.4 M reads in 10 s of a race),
 // reached through one handle lookup rather than guest::LoadWords' handle,
 // layout and field-table lookups. nullptr for anything else.
-constexpr uint32_t kSceneModelMatrix = 4304, kSceneModelRelativeMatrix = 5120;
+constexpr uint32_t kSceneModelMatrix = 4304;
+#if defined(ITC_ENHANCED_RENDERING)
+constexpr uint32_t kSceneModelRelativeMatrix = 5120;
+#endif
 uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
   if (!memory::IsHandle(address)) [[likely]] {
     return nullptr;
@@ -182,8 +185,11 @@ uint8_t* SceneModelMatrixBytes(uint32_t address, uint32_t count) {
   const auto in = [&](uint32_t matrix) {
     return inside >= matrix && inside + 4 * count <= matrix + 64;
   };
-  if (uint64_t(info.offset) + 4 * count > info.size ||
-      !(in(kSceneModelMatrix) || in(kSceneModelRelativeMatrix))) {
+  bool found = in(kSceneModelMatrix);
+#if defined(ITC_ENHANCED_RENDERING)
+  found = found || in(kSceneModelRelativeMatrix);
+#endif
+  if (uint64_t(info.offset) + 4 * count > info.size || !found) {
     return nullptr;
   }
   return static_cast<uint8_t*>(info.object) + info.offset;

@@ -53,9 +53,11 @@ ITC_FLAG_STRING(reflection_rate, "full", "ITC",
                 "run a logic tick, 30 a second as the 360 drew them; the other frames keep the "
                 "last reflection image). The same without --delta_time");
 
+#if defined(ITC_ENHANCED_RENDERING)
 ITC_FLAG_BOOL(log_precise_camera, false, "Debug",
               "Work out the camera-relative cameras whatever the renderer, compare them with the "
               "game's own and log the differences every 5 s");
+#endif
 
 namespace cameras {
 
@@ -1467,6 +1469,7 @@ void RecordEnds(base::FunctionRef<void(uint32_t pass)> record) {
   }
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
 precise::PassView precise::RelativeView(uint32_t pass) {
   const Cam p(pass);
   PassView out;
@@ -1657,6 +1660,7 @@ uint32_t precise::RelativeViewProjectionAddress(uint32_t pass) {
   const uint32_t at = RelativePassAddress(pass);
   return at != 0 ? at + 64 : Cam(pass).view_projection_address();
 }
+#endif
 
 bool PassUpdate(uint32_t pass, uint32_t frame,
                 base::FunctionRef<void(uint32_t key)> record_viewport) {
@@ -1764,7 +1768,9 @@ bool PassUpdate(uint32_t pass, uint32_t frame,
   vl::Mat4 product;
   matrix_math::Multiply(product, view, projection);
   StoreMatrix(p.view_projection_address() & ~0xFu, product);
+#if defined(ITC_ENHANCED_RENDERING)
   NotePass(pass);
+#endif
   return true;
 }
 

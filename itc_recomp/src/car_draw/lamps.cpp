@@ -106,8 +106,10 @@ static_assert(offsetof(schema::SceneModelData, pad_4368) == kBlockInModel + 80);
 static_assert(sizeof(schema::SceneModelData::pad_4368) == 548);
 static_assert(offsetof(schema::SceneModelData, windows_alpha) == kBlockInModel + 628);
 constexpr uint32_t kWorld = 16;
+#if defined(ITC_ENHANCED_RENDERING)
 constexpr uint32_t kRelative = 832;  // past the block, in the model
 static_assert(offsetof(schema::SceneModelData, relative_matrix) == kBlockInModel + kRelative);
+#endif
 constexpr uint32_t kGuestOrderStart = kWorld + 64;
 constexpr uint32_t kGuestOrderEnd = 628;
 
@@ -143,6 +145,7 @@ uint32_t BlockWord(uint32_t block, uint32_t offset) {
   return guest::LoadU32(block + offset);
 }
 
+#if defined(ITC_ENHANCED_RENDERING)
 uint32_t ActiveMatrix(uint32_t block) {
   return schema::SceneModel(block - kBlockInModel).active_matrix();
 }
@@ -157,10 +160,15 @@ void SetActiveMatrix(uint32_t model) {
   d->relative_matrix = draws::camera_relative::Relative(d->matrix, cameras::precise::Main());
   d->active_matrix = m.relative_matrix_address();
 }
+#endif
 
 void BlockMatrices::Load(uint32_t address, uint32_t out[16]) const {
   const uint32_t offset = address - block;
-  if (bytes && (offset == kWorld || offset == kRelative)) {
+  bool host = offset == kWorld;
+#if defined(ITC_ENHANCED_RENDERING)
+  host = host || offset == kRelative;
+#endif
+  if (bytes && host) {
     std::memcpy(out, bytes + offset, 64);
     return;
   }

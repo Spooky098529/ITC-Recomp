@@ -170,6 +170,9 @@ draw: the world one when the renderer's answer is no, else the relative one, fil
   measured from one place throughout. `Supported()` is the renderer's answer and picks its shaders once;
   `PreciseVertices()` is that and the setting, for the game's side. Off, the shaders take 0, 0, 0 off each vertex and
   the unrounded notes are still made, so the next frame can switch back.
+- **The compat and 32-bit builds have none of it** (`ITC_ENHANCED_RENDERING` off): `PreciseVertices()` is a constant
+  false, `cameras::precise` answers with the game's own values and `ActiveMatrix` is the block's world matrix. Only the
+  scene model's three unused fields' 68 bytes are left (the schema has no conditions).
 - `--force_precise_vertices=true` (a debug flag) treats the answer as yes on any renderer, to test the game's side: the
   cars should look the same but for their edges, in a race and in the garage.
 
