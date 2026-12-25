@@ -11,6 +11,7 @@
 #include "mods/mod_table.h"
 #include "mods/scene.h"
 #include "mods/ui.h"
+#include "schema/ai_drivers.h"
 #include "schema/car_draw.h"
 #include "schema/car_physics.h"
 #include "schema/scene_models.h"
@@ -140,6 +141,23 @@ uint32_t GetCars(const ItcModApi*, ItcMatrix* cars, uint32_t most) {
   return found;
 }
 
+void GetAiSkill(const ItcModApi*, ItcAiDriver address, ItcAiSkill* skill) {
+  const schema::AiDriver driver(address);
+  const schema::AiSkill from(driver.skill_address());
+  const uint32_t profile = driver.profile().address;
+  *skill = {profile ? int32_t(schema::AiProfile(profile).key()) : -1, int16_t(from.speed()),
+            int16_t(from.throttle_cap()), int16_t(from.corner()), int16_t(from.speed_scale())};
+}
+
+void SetAiSkill(const ItcModApi*, ItcAiDriver address, const ItcAiSkill* skill) {
+  const schema::AiSkill to(schema::AiDriver(address).skill_address());
+  const auto halfword = [](int32_t value) { return uint16_t(std::clamp(value, -32768, 32767)); };
+  to.set_speed(halfword(skill->top_speed));
+  to.set_throttle_cap(halfword(skill->throttle_limit));
+  to.set_corner(halfword(skill->cornering));
+  to.set_speed_scale(halfword(skill->pace));
+}
+
 int AddIfOpen(const ItcModApi* api, const char* label, Option option) {
   if (!g_hooks_open) {
     ITC_LOG_ERROR("mods: {}: options are added only in ITC_MOD_INIT", NameOf(api));
@@ -207,6 +225,8 @@ constexpr ItcModApi kApi = {
     .keep_scene = KeepScene,
     .get_scene = GetScene,
     .get_cars = GetCars,
+    .get_ai_skill = GetAiSkill,
+    .set_ai_skill = SetAiSkill,
     .option_checkbox = OptionCheckbox,
     .option_slider = OptionSlider,
     .option_slider_whole = OptionSliderWhole,

@@ -38,7 +38,10 @@ struct PageInput;
   X(void, VehicleBrakeTorques, (schema::VehicleData*))               \
   X(void, VehicleAccumulateTireForces, (schema::VehicleData*))       \
   X(void, VehicleRollingResistance, (schema::VehicleData*))          \
-  X(void, ParkingAreaInput, (const location_screen::PageInput*))
+  X(void, ParkingAreaInput, (const location_screen::PageInput*))     \
+  X(uint32_t, OpponentPrize, (uint32_t))                             \
+  X(uint32_t, OpponentBonus, (uint32_t))                             \
+  X(void, AiLoadSkill, (uint32_t))
 
 namespace mods {
 

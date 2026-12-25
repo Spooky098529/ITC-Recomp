@@ -37,6 +37,16 @@ void Reached(const char* what) {
 
 using unit_tests::Reached;
 
+// --- The mod table's functions outside the physics (src/mods/mod_table.cpp) ---
+
+namespace ai_drivers {
+void AiLoadSkill_Original(uint32_t) { Reached("ai_drivers::AiLoadSkill_Original"); }
+}  // namespace ai_drivers
+namespace race_hud_machine {
+uint32_t OpponentPrize_Original(uint32_t) { Reached("race_hud_machine::OpponentPrize_Original"); return 0; }
+uint32_t OpponentBonus_Original(uint32_t) { Reached("race_hud_machine::OpponentBonus_Original"); return 0; }
+}  // namespace race_hud_machine
+
 // --- The lifted code and the dispatch table ---
 
 namespace lifted {

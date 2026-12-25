@@ -474,11 +474,11 @@ ITC_REGS_STEP(RaceHudMachineIsFirstDay) {
 }
 
 ITC_REGS_STEP(RaceHudMachineOpponentPrize) {
-  ctx.r3.u64 = rhm::OpponentPrize(ctx.r4.u32, ctx.r1.u32);
+  ctx.r3.u64 = rhm::OpponentPrize(ctx.r4.u32);
 }
 
 ITC_REGS_STEP(RaceHudMachineItemBonus) {
-  ctx.r3.u64 = rhm::ItemBonus(ctx.r4.u32, ctx.r1.u32);
+  ctx.r3.u64 = rhm::ItemBonus(ctx.r4.u32);
 }
 
 ITC_REGS_STEP(RaceHudMachineOpenPause) {

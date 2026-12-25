@@ -21,6 +21,7 @@
 #pragma once
 
 #include "race_hud_object/race_hud_object.h"
+#include "mods/mod_table.h"
 
 #include <cstdint>
 #include <optional>
@@ -287,10 +288,14 @@ uint64_t AwardPrize(uint64_t r3, uint32_t sp, const Calls& callees);
 uint32_t IsFirstDay(uint32_t sp);
 // sub_8216C820 RaceHudMachine::OpponentPrize (probably): the prize for an
 // opponent's item `id` (-1: 0).
-uint32_t OpponentPrize(uint32_t id, uint32_t sp);
+// (Moddable: mods/mod_table.h.)
+uint32_t OpponentPrize_Original(uint32_t id);
+inline uint32_t OpponentPrize(uint32_t id) { return ITC_MODDABLE(OpponentPrize)(id); }
 // sub_8216C938 RaceHudMachine::ItemBonus (probably), with sub_8216C9B8 (its
 // jump table's ids 376 to 378) merged: the bonus for item `id` when player
 // 0's save data's record of it has the halfword +2 1, else 0 (-1: 0).
-uint32_t ItemBonus(uint32_t id, uint32_t sp);
+// (Moddable, as OpponentBonus.)
+uint32_t OpponentBonus_Original(uint32_t id);
+inline uint32_t ItemBonus(uint32_t id) { return ITC_MODDABLE(OpponentBonus)(id); }
 
 }  // namespace race_hud_machine

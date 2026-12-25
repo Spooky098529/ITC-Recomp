@@ -484,7 +484,8 @@ void SetSkillSource(uint32_t skill, uint32_t source) {
   }
 }
 
-void LoadSkill(uint32_t skill) {
+void AiLoadSkill_Original(uint32_t driver) {
+  const uint32_t skill = AiDriver(driver).skill_address();
   ITC_NATIVE_RUNNING("sub_8213F730 AiSkill::Load");
   if (AiSkill(skill).source().address != 0) {
     for (uint32_t i = 0; i < 14; i += 2) {
@@ -895,7 +896,7 @@ void SetParams(uint32_t driver, uint32_t object) {
 
 void SetSkill(uint32_t driver, uint32_t word) {
   ITC_NATIVE_RUNNING("sub_821393D8 AiDriver::SetSkill");
-  LoadSkill(driver + 6048);
+  LoadSkill(driver);
   const uint32_t value = Load(word);
   const uint32_t vehicle = AiDriver(driver).vehicle().address;
   AiDriver(driver).set_skill_flag(value);

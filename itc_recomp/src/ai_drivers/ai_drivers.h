@@ -15,6 +15,8 @@
 
 #include <cstdint>
 
+#include "mods/mod_table.h"
+
 namespace ai_drivers {
 
 // The drivers' table.
@@ -95,10 +97,12 @@ void ClearSkill(uint32_t skill);
 // +36 = 0, +0 = the source (seven halfwords, or 0), ResetSkill again with
 // one.
 void SetSkillSource(uint32_t skill, uint32_t source);
-// AiSkill::Load (sub_8213F730): with a source, its seven halfwords into +4
+// AiSkill::Load (sub_8213F730) on `driver`'s skill (+6048): with a source, its seven halfwords into +4
 // to +16 and the triggers cleared; with none, ResetSkill, +6 = 100 and, when
 // the race data's word +0xA3AF0 is 0, +10 = -5. Then +20 = 100.0.
-void LoadSkill(uint32_t skill);
+// (Moddable: mods/mod_table.h.)
+void AiLoadSkill_Original(uint32_t driver);
+inline void LoadSkill(uint32_t driver) { ITC_MODDABLE(AiLoadSkill)(driver); }
 
 // --- Speeds and steering ---
 

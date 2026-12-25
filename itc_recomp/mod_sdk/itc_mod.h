@@ -24,11 +24,14 @@
 
 /* Raised when anything here or in itc_mod_structs.h changes. The game refuses
  * a mod built for another version. */
-#define ITC_MOD_API_VERSION 1
+#define ITC_MOD_API_VERSION 2
 
 /* What the menu page's input was called with: only passed on to the previous
  * function. */
 typedef struct ItcParkingAreaPage ItcParkingAreaPage;
+
+/* An AI driver, by its address in the game's memory: for the api's functions. */
+typedef uint32_t ItcAiDriver;
 
 /* --- The functions a mod can replace ---------------------------------------
  *
@@ -57,7 +60,19 @@ typedef struct ItcParkingAreaPage ItcParkingAreaPage;
  *
  * ParkingAreaInput: the menu page's input, 30 times a second while a page is
  *   shown (not while it changes to another). Without a call of the previous
- *   function the menu doesn't react. */
+ *   function the menu doesn't react.
+ *
+ * The career's, after a race that's won. Rivals are known by number. Prizes are in
+ * thousands, and go into the player's save: they stay there without the mod.
+ *
+ * OpponentPrize: the prize for one of the rivals beaten.
+ * OpponentBonus: the bonus for the first win against it (0 for most).
+ *
+ * The AI drivers':
+ *
+ * AiLoadSkill: sets a driver's skill as it starts to race (every tick for the car
+ *   the AI drives in the player's place). Call the previous function, then change
+ *   what it set with get_ai_skill and set_ai_skill. */
 #define ITC_MOD_FUNCTIONS(X)                                                      \
   X(double, VehicleEngineTorque, (ItcVehicle * vehicle, double x), (vehicle, x))  \
   X(double, VehicleSetThrottle, (ItcVehicle * vehicle, double value), (vehicle, value))  \
@@ -69,7 +84,10 @@ typedef struct ItcParkingAreaPage ItcParkingAreaPage;
   X(void, VehicleBrakeTorques, (ItcVehicle * vehicle), (vehicle))                 \
   X(void, VehicleAccumulateTireForces, (ItcVehicle * vehicle), (vehicle))         \
   X(void, VehicleRollingResistance, (ItcVehicle * vehicle), (vehicle))            \
-  X(void, ParkingAreaInput, (const ItcParkingAreaPage* page), (page))
+  X(void, ParkingAreaInput, (const ItcParkingAreaPage* page), (page))             \
+  X(uint32_t, OpponentPrize, (uint32_t rival), (rival))                           \
+  X(uint32_t, OpponentBonus, (uint32_t rival), (rival))                           \
+  X(void, AiLoadSkill, (ItcAiDriver driver), (driver))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;
@@ -114,6 +132,15 @@ typedef struct ItcMatrix {
   float z[4];
   float place[4];
 } ItcMatrix;
+
+/* How an AI driver drives. */
+typedef struct ItcAiSkill {
+  int32_t rival;          /* its number, -1 without one (don't change it) */
+  int32_t top_speed;      /* the most it aims for, in km/h; 500 is no limit */
+  int32_t throttle_limit; /* percent, 0 to 100 */
+  int32_t cornering;      /* -100 to 100, for the speed it takes corners at */
+  int32_t pace;           /* -100 to 100, raises or lowers the speed it aims for */
+} ItcAiSkill;
 
 typedef struct ItcTriangle {
   float corners[3][3]; /* x, y (up), z, in meters */
@@ -172,6 +199,10 @@ struct ItcModApi {
   /* Where the scene's cars are, in races, parking areas and the garage, at most
    * `most` of them: how many. Not the traffic. */
   uint32_t (*get_cars)(const ItcModApi* api, ItcMatrix* cars, uint32_t most);
+
+  /* An AI driver's skill (AiLoadSkill). It lasts until the driver's next start. */
+  void (*get_ai_skill)(const ItcModApi* api, ItcAiDriver driver, ItcAiSkill* skill);
+  void (*set_ai_skill)(const ItcModApi* api, ItcAiDriver driver, const ItcAiSkill* skill);
 
   /* Options for the player, in the window F2 opens over the game: only in
    * ITC_MOD_INIT. Each changes a variable of the mod's, which must stay where it is;

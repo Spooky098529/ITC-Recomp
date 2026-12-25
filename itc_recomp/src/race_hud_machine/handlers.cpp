@@ -770,9 +770,8 @@ uint32_t IsFirstDay(uint32_t sp) {
   return day <= 999 && day == 1 ? 1 : 0;
 }
 
-uint32_t OpponentPrize(uint32_t id, uint32_t sp) {
+uint32_t OpponentPrize_Original(uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8216C820 RaceHudMachine::OpponentPrize");
-  Frame(sp, 112);
   if (int32_t(id) == -1) {
     return 0;
   }
@@ -805,9 +804,8 @@ uint32_t OpponentPrize(uint32_t id, uint32_t sp) {
   return uint32_t(int32_t(value) / 1000);
 }
 
-uint32_t ItemBonus(uint32_t id, uint32_t sp) {
+uint32_t OpponentBonus_Original(uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8216C938 RaceHudMachine::ItemBonus");
-  Frame(sp, 96);
   if (int32_t(id) == -1) {
     return 0;
   }
@@ -923,9 +921,9 @@ uint64_t AwardPrize(uint64_t r3, uint32_t sp, const Calls& callees) {
           int32_t i = 1;
           uint32_t at = Result(result).e1_item_address();
           do {
-            const uint32_t prize = OpponentPrize(Load(at), frame);
+            const uint32_t prize = OpponentPrize(Load(at));
             store(4, prize + word(4));
-            const uint32_t bonus = ItemBonus(Load(at), frame);
+            const uint32_t bonus = ItemBonus(Load(at));
             i++;
             at += 972;
             store(20, bonus + word(20));
