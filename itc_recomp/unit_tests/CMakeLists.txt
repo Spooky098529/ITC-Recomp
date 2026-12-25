@@ -87,7 +87,8 @@ endif()
 # "unit_tests/..." from itc_recomp/, the game's headers from src/.
 target_include_directories(itc_unit_tests PRIVATE ${ITC_SRC} ${ITC_ROOT} ${ITC_ROOT}/thirdparty)
 target_include_directories(itc_unit_tests SYSTEM PRIVATE ${ITC_ROOT}/thirdparty/simde)
-target_compile_definitions(itc_unit_tests PRIVATE ITC_NO_HARNESSES ITC_UNIT_TESTS)
+target_compile_definitions(itc_unit_tests PRIVATE ITC_NO_HARNESSES ITC_UNIT_TESTS
+    ITC_MODDING_ENABLED=1)
 # The game's CPU flags (CMakePresets.json's -march=x86-64-v2, itc's
 # -msse4.1), so the physics' arithmetic is the game's.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")

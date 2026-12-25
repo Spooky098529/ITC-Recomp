@@ -329,6 +329,15 @@ xbox_gamma = "off"
 # can be deleted.
 asset_cache = false
 
+# Logic mods: small programs that change how the game plays, in the mods folder
+# next to itc. They can do anything on this PC that you can, so only use ones
+# you trust. "mods" lists the ones to load, in order: their file names without
+# .dll or .so, separated by commas ("engine_torque, parking_walk"). Where two
+# change the same thing, the later one has the last word. The settings window's
+# Mods tab sets both, and F2 opens the mods' own options in the game.
+enable_mods = false
+mods = ""
+
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.
 log_level = "off"
@@ -387,4 +396,5 @@ pause = "Escape, P"
 # exactly those held.
 [hotkeys]
 quit = "Ctrl+Q"
+mod_options = "F2"  # the mods' options over the game (with a mod loaded)
 rt_panel = "F1"  # the ray tracing, upscaling and ambient occlusion settings over the game, or VR's ("vulkan-rt", "vulkan-enhanced" and "vulkan-vr" only)

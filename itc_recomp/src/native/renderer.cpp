@@ -7,7 +7,9 @@
 #include <optional>
 #include "render/state.h"
 #include "frame_costs.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/overlay.h"
+#endif
 #include "base/log.h"
 
 #include "buffers.h"
@@ -675,7 +677,9 @@ void Renderer::EndFrame() {
                                     SequenceName(std::format("tick_{}", debug::RaceTicks()).c_str()),
                                     false)
       : passes_.EndFrame(ITC_FLAG(native_renderer_show_resolve), false);
+#if defined(ITC_MODDING_ENABLED)
   mods::overlay::SetFrameSize(source.width, source.height);
+#endif
   // Shown, after the frame's uploads.
   if (g_window_resized.exchange(false)) {
     backend_->WindowResized();

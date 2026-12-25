@@ -2,13 +2,19 @@
 // typed pointer for each, ours until the loader (loader.h) puts a mod's there.
 // Every call to one goes through it: its name is a forwarder to the table, and
 // our own body is <name>_Original. The table is written only before the game's
-// thread starts.
+// thread starts. Built without ITC_MODDING_ENABLED (the compat and 32-bit builds)
+// there's no table, and the names call our own bodies.
 //
 // To make another function moddable: add it to ITC_MODDABLE_FUNCTIONS and to
 // ITC_MOD_FUNCTIONS (mod_sdk/itc_mod.h, with its version raised), rename its
-// body to <name>_Original, and make its name a forwarder.
+// body to <name>_Original, and make its name a forwarder (ITC_MODDABLE(<name>)(...)).
 
 #pragma once
+
+#if !defined(ITC_MODDING_ENABLED)
+#define ITC_MODDABLE(name) name##_Original
+#else
+#define ITC_MODDABLE(name) ::mods::g_table.name
 
 #include <cstdint>
 
@@ -45,3 +51,5 @@ struct Table {
 extern Table g_table;
 
 }  // namespace mods
+
+#endif  // ITC_MODDING_ENABLED

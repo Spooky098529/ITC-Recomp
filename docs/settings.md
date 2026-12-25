@@ -122,6 +122,16 @@ Changes to the game's own behavior, each named for what it fixes:
 | `still_parked_rims` | false | Parked cars in the parking areas are drawn with the blurred fast-spinning rim look (the game's behavior); true draws them still |
 | `replay_filters` | true | The attract mode's and replays' random black-and-white, sepia or bright filter over each TV camera shot; false leaves the picture unfiltered (test runs always pass false) |
 
+### Mods
+
+Not in the Windows compat and 32-bit builds (`ITC_MODDING_ENABLED`,
+[windows.md](windows.md)).
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `enable_mods` | false | Loads the logic mods `mods` lists |
+| `mods` | `""` | File names in `mods/` (next to `itc`) without their extension, separated by commas, in load order: the last has the last word. The loader logs each it loads or refuses, and why (`src/mods/loader.cpp`) |
+
 ### Logging
 
 | Setting | Default | Meaning |
@@ -135,7 +145,7 @@ Changes to the game's own behavior, each named for what it fixes:
 | `input_type` | `"gamepad"` | `"gamepad"`, or `"keyboard"`: player 1 plays with the keyboard alone, by the bindings below |
 | `[keyboard_menu]` | (17 actions) | Keys for the menus' actions (`up` ... `move_right`); they press the pad controls the menus read |
 | `[keyboard_race]` | (15 actions) | Keys for the race's actions (`steer_left` ... `pause`), followed whatever buttons the game's options give them |
-| `[hotkeys]` | `quit = "Ctrl+Q"`, `rt_panel = "F1"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
+| `[hotkeys]` | `quit = "Ctrl+Q"`, `mod_options = "F2"`, `rt_panel = "F1"` | PC hotkeys, with either input type; a key may take `Ctrl+`, `Alt+`, `Shift+` and then needs exactly those held |
 
 Key names are SDL's ("Return", "Left Shift", "Keypad 8"), comma-separated,
 `""` for none. The full tables with defaults are in `docs/input.md`.
@@ -212,6 +222,11 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
   [asset-cache.md](asset-cache.md)).
+- **Mods**: `enable_mods`, and the libraries in `mods/` with a check box each: the
+  enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
+  order is the order they load in. A name, version, author and description come from
+  `<mod>.toml` beside the library; the launcher never loads a mod. One that's enabled
+  but gone is shown as missing.
 
 **Save config and launch** writes every setting, sets
 `first_time_launch = false`, and starts `itc`. Closing the window saves
@@ -246,6 +261,7 @@ usual set.
 | `--log_verbose` | false | Trace-level logging when `log_level` is info |
 | `--log_flags` | false | Every flag's value at start-up |
 | `--video_driver=<name>` | `""` | SDL video driver (`wayland`, `x11`) |
+| `--mod_options` | false | The mods' options (F2) open from the start |
 | `--audio_mute` | false | Mute the audio output (test launches use it in the build folder's `itc.toml`) |
 | `--audio_maxqframes=<n>` | 8 | Audio frames buffered (4-64; `docs/audio.md`) |
 | `--check_call_targets=<file>` | `""` | Look up a list of addresses (from `itc_recomp/tools/call_targets.py`) in the dispatch table, log those missing, exit (`docs/code-layout.md`) |

@@ -43,6 +43,16 @@ endif()
 if(ITC_ENHANCED_RENDERING)
     add_compile_definitions(ITC_ENHANCED_RENDERING=1)
 endif()
+# Logic mods (docs/logic-mods.md) and their options over the game: never in the builds
+# for old PCs either. Their parts of the shared code are under
+# `#if defined(ITC_MODDING_ENABLED)`.
+option(ITC_MODDING_ENABLED "Build the logic mods' loader, API and options" ON)
+if(ITC_COMPAT_CPU OR ITC_WIN_X86)
+    set(ITC_MODDING_ENABLED OFF)
+endif()
+if(ITC_MODDING_ENABLED)
+    add_compile_definitions(ITC_MODDING_ENABLED=1)
+endif()
 # ITC_NATIVE_RUNNING's "native running" log lines (base/log.h): on in debug
 # builds, compiled out of release ones unless this is on (for drive checks).
 option(ITC_NATIVE_RUNNING_LOG "Log each native function's first run in release builds" OFF)
@@ -164,13 +174,6 @@ set(ITC_SOURCES
     src/vehicle_accessors/vectors.cpp
     src/hooks/matrix_math.cpp
     src/matrix_math/matrix_math.cpp
-    src/mods/api_functions.cpp
-    src/mods/loader.cpp
-    src/mods/mod_table.cpp
-    src/mods/options.cpp
-    src/mods/overlay.cpp
-    src/native/overlay_draw.cpp
-    src/mods/scene.cpp
     src/hooks/car_physics.cpp
     src/car_physics/rigid_body.cpp
     src/car_physics/vehicle_step.cpp
@@ -1183,20 +1186,32 @@ if(ITC_ENHANCED_RENDERING)
 endif()
 # Dear ImGui: the mods' options (src/mods/overlay.cpp), and the enhanced renderers'
 # settings panel (src/gpu/vulkan-rt/panel.cpp).
-set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
-add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
-    ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp src/mods/imgui_context.cpp)
-target_include_directories(itc_imgui PRIVATE src)
-target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
-target_compile_definitions(itc_imgui PUBLIC "IMGUI_USER_CONFIG=\"mods/imgui_config.h\"")
-set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
-if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-    target_compile_options(itc_imgui PRIVATE -mcmodel=large)
+if(ITC_MODDING_ENABLED OR ITC_ENHANCED_RENDERING)
+    set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
+    add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
+        ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp src/mods/imgui_context.cpp)
+    target_include_directories(itc_imgui PRIVATE src)
+    target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
+    target_compile_definitions(itc_imgui PUBLIC "IMGUI_USER_CONFIG=\"mods/imgui_config.h\"")
+    set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
+    if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        target_compile_options(itc_imgui PRIVATE -mcmodel=large)
+    endif()
+    if(ITC_ENHANCED_RENDERING)
+        target_sources(itc_imgui PRIVATE ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
+        target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
+        target_link_libraries(itc_imgui PRIVATE itc_vulkan_headers)
+    endif()
 endif()
-if(ITC_ENHANCED_RENDERING)
-    target_sources(itc_imgui PRIVATE ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
-    target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
-    target_link_libraries(itc_imgui PRIVATE itc_vulkan_headers)
+if(ITC_MODDING_ENABLED)
+    list(APPEND ITC_SOURCES
+        src/mods/api_functions.cpp
+        src/mods/loader.cpp
+        src/mods/mod_table.cpp
+        src/mods/options.cpp
+        src/mods/overlay.cpp
+        src/native/overlay_draw.cpp
+        src/mods/scene.cpp)
 endif()
 if(WIN32 AND NOT ITC_WIN_X86)
     # The Direct3D 11 backend (docs/d3d11-backend.md, step 5); not in the
@@ -1209,7 +1224,9 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
-target_link_libraries(itc PRIVATE itc_imgui)
+if(TARGET itc_imgui)
+    target_link_libraries(itc PRIVATE itc_imgui)
+endif()
 if(ITC_ENHANCED_RENDERING)
     target_link_libraries(itc PRIVATE itc_fsr itc_openxr_headers)
     if(WIN32)
@@ -1255,19 +1272,21 @@ endif()
 
 # The example logic mods (docs/logic-mods.md), into mods/ next to the game: built
 # from mod_sdk/ alone, as anyone's are.
-foreach(mod engine_torque parking_camera parking_walk)
-    add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
-    set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
-        C_VISIBILITY_PRESET hidden
-        LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods"
-        RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods")
-    target_include_directories(mod_${mod} PRIVATE mod_sdk)
-    if(UNIX)
-        target_link_libraries(mod_${mod} PRIVATE m)
-    endif()
-    add_custom_command(TARGET mod_${mod} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/mod_sdk/examples/${mod}/${mod}.toml" "$<TARGET_FILE_DIR:mod_${mod}>")
-endforeach()
+if(ITC_MODDING_ENABLED)
+    foreach(mod engine_torque parking_camera parking_walk)
+        add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
+        set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
+            C_VISIBILITY_PRESET hidden
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods"
+            RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods")
+        target_include_directories(mod_${mod} PRIVATE mod_sdk)
+        if(UNIX)
+            target_link_libraries(mod_${mod} PRIVATE m)
+        endif()
+        add_custom_command(TARGET mod_${mod} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/mod_sdk/examples/${mod}/${mod}.toml" "$<TARGET_FILE_DIR:mod_${mod}>")
+    endforeach()
+endif()
 
 # The asset cache's progress window on Linux (docs/asset-cache.md): Qt 6, in a
 # library itc loads when it needs it, so itc itself doesn't depend on Qt.
@@ -1291,6 +1310,9 @@ endif()
 # Widgets, built when Qt 6 is found; on Windows in plain Win32 (Windows 7
 # and later). SDL only for its key names.
 set(ITC_LAUNCHER_SOURCES launcher/config_file.cpp launcher/key_names.cpp)
+if(ITC_MODDING_ENABLED)
+    list(APPEND ITC_LAUNCHER_SOURCES launcher/mod_list.cpp)
+endif()
 if(WIN32)
     # The manifest (themed controls, dpi-aware, Windows 7 to 11, no
     # elevation) is embedded as written by itcconfig.rc, with the linker's
@@ -1324,7 +1346,8 @@ endif()
 if(TARGET itcconfig)
     # key_names.cpp includes SDL's tables of the system's key codes; the shim
     # stands in for the internal header they need.
-    target_include_directories(itcconfig PRIVATE launcher/sdl_shim ${ITC_THIRDPARTY}/SDL/src)
+    # (src: mods/mod_names.h, the mods' file names, shared with itc.)
+    target_include_directories(itcconfig PRIVATE src launcher/sdl_shim ${ITC_THIRDPARTY}/SDL/src)
 endif()
 
 # The coverage build (itc_coverage: which recompiled functions ran in play,

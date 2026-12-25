@@ -1,6 +1,8 @@
 #include <format>
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/overlay.h"
 #include "native/overlay_draw.h"
+#endif
 #include "passes.h"
 #include "native/scene/frame.h"
 #include "base/round.h"
@@ -362,7 +364,9 @@ struct Passes::State {
   gpu::Backend* backend = nullptr;
   std::unique_ptr<SceneDraws> scene;  // our own draws (scene_draws.h)
   uint32_t frames_in_flight = 0;
+#if defined(ITC_MODDING_ENABLED)
   OverlayDraw options;  // the mods', over the frame
+#endif
 
   // Resolution scaling (see "Resolution" in docs/archived_docs/native-renderer.md): every
   // target and resolve destination is this many times its guest size, and
@@ -1925,11 +1929,15 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
   }
 #endif
   // The mods' options go over a copy of the frame: the game may read its own again.
+#if defined(ITC_MODDING_ENABLED)
   std::shared_ptr<const mods::overlay::Picture> options = mods::overlay::Shown();
 #if defined(ITC_ENHANCED_RENDERING)
   if (s.in_vr) {
     options = nullptr;  // (the frame is both eyes' pictures)
   }
+#endif
+#else
+  constexpr bool options = false;
 #endif
   if (!show_resolved && front && front->samples == 1 && !s.gamma_values && !dump && !options) {
     // The frame's target shown as it is (the backend fits it into the
@@ -2018,9 +2026,11 @@ gpu::Extent2D Passes::EndFrame(int32_t show_resolve, bool dump,
       ITC_LOG_ERROR("native renderer: --xbox_gamma: couldn't make the gamma pass");
     }
   }
+#if defined(ITC_MODDING_ENABLED)
   if (options) {
     s.options.Draw(*s.backend, s.shown, kShownFormat, extent, s.frame, s.frames_in_flight, *options);
   }
+#endif
   s.backend->Use(s.shown, gpu::Usage::kCopySource);
   if (dump) {
     s.RecordDump(extent, dump_prefix, dump_resolves);
@@ -2199,9 +2209,10 @@ bool Passes::State::EnsureShownImage() {
   desc.format = kShownFormat;
   desc.width = shown_extent.width;
   desc.height = shown_extent.height;
-  desc.usage = gpu::kImageCopySource | gpu::kImageCopyDest |
-               (gamma_values ? gpu::kImageStorage : 0) |
-               (mods::overlay::Available() ? gpu::kImageColorTarget : 0);
+  desc.usage = gpu::kImageCopySource | gpu::kImageCopyDest | (gamma_values ? gpu::kImageStorage : 0);
+#if defined(ITC_MODDING_ENABLED)
+  desc.usage |= mods::overlay::Available() ? gpu::kImageColorTarget : 0;
+#endif
   shown = NewImage(desc);
   if (!shown) {
     shown_failed = true;

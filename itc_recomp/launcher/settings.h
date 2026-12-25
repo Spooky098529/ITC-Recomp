@@ -61,6 +61,9 @@ inline constexpr BindingSpec kHotkeyBindings[] = {
 #if defined(ITC_ENHANCED_RENDERING)
     {"rt_panel", "Graphics settings over the game", "F1"},
 #endif
+#if defined(ITC_MODDING_ENABLED)
+    {"mod_options", "Mods' options over the game", "F2"},
+#endif
 };
 
 // Each binding shows this many keys (the file may list more: kept).

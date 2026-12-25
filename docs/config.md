@@ -8,13 +8,13 @@ Settings are in `itc.toml`, next to `itc`. There are three ways to change them:
 - **The command line**, which wins over the file: `./itc --max_fps=0`.
 
 With the Vulkan RT, Vulkan Enhanced and Vulkan VR renderers, F1 opens a panel in the game that
-changes their settings as you play.
+changes their settings as you play. With mods loaded, F2 opens the mods' options.
 
 By default the game runs in a 1280x720 window at 30 fps, as on the console. Screens and windows that
 aren't 16:9 get black bars.
 
 The Windows compat and Windows XP builds don't have the Vulkan RT, Vulkan Enhanced and Vulkan VR
-renderers or their settings. The XP build has Direct3D 9 alone.
+renderers or their settings, and don't load mods. The XP build has Direct3D 9 alone.
 
 ## Frame rate and window
 
@@ -159,6 +159,19 @@ races with it.
 | `log_level` | `"off"` | `"info"` writes logs to `logs/`, for reporting problems (also `"warn"` and `"debug"`). |
 | `input_type` | `"gamepad"` | `"gamepad"`, or `"keyboard"` for player 1 to play with the keyboard alone. |
 
+## Mods
+
+Mods are small programs that change how the game plays. They can do anything on your PC that you can,
+so only use ones you trust. Put a mod's files in the `mods` folder next to the game (the settings
+window's **Mods** tab opens it), then check it in that tab.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `enable_mods` | `false` | Loads mods. |
+| `mods` | `""` | The mods to load, in order: their file names without `.dll` or `.so`, separated by commas (`"engine_torque, parking_walk"`). Where two change the same thing, the later one has the last word. |
+
+A mod's own options are in the window F2 opens in the game. They're kept in `mods/<mod>.cfg`.
+
 ## Keys
 
 Each key setting takes one or more key names, separated by commas (`"Up, W"`), or `""` for none.
@@ -201,6 +214,7 @@ Hotkeys, `[hotkeys]`, with a gamepad too. These can take Ctrl, Alt or Shift in f
 | Setting | Default | Action |
 |---|---|---|
 | `quit` | `Ctrl+Q` | Quit the game |
+| `mod_options` | `F2` | The mods' options, with a mod loaded |
 | `rt_panel` | `F1` | The Vulkan RT, Vulkan Enhanced and Vulkan VR renderers' settings panel |
 
 ## Skipping the intro

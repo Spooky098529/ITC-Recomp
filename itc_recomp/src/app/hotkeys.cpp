@@ -8,7 +8,9 @@
 #include "app/app.h"
 #include "base/flags.h"
 #include "base/log.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/overlay.h"
+#endif
 #if defined(ITC_ENHANCED_RENDERING)
 #include "gpu/vulkan-rt/panel.h"
 #include "gpu/vulkan-vr/panel.h"
@@ -52,7 +54,9 @@ bool HasPanel() { return gpu::vulkan_vr::Panel_Available() || gpu::vulkan_rt::Pa
 #endif
 
 constexpr Hotkey kHotkeys[] = {
+#if defined(ITC_MODDING_ENABLED)
     {"mod_options", "F2", mods::overlay::Toggle, mods::overlay::Available},
+#endif
     {"quit", "Ctrl+Q", Quit},
 #if defined(ITC_ENHANCED_RENDERING)
     {"rt_panel", "F1", TogglePanel, HasPanel},

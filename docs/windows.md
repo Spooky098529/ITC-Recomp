@@ -248,6 +248,12 @@ settings. New code for them in a shared file goes under
 `itc.toml` too, or each would be logged as unknown: they're all in the block that
 starts with "# Ray tracing (renderer", up to its first empty line.
 
+Logic mods are left out of the same builds, the same way (`ITC_MODDING_ENABLED`, `src/mods/`
+and the launcher's Mods tab): the functions mods can replace call our own directly there
+(`ITC_MODDABLE`, `src/mods/mod_table.h`), and with no F1 panel either, Dear ImGui isn't
+built. Their settings are the `itc.toml` block that starts with "# Logic mods:" and
+`mod_options`.
+
 ## Test zips
 
 ```sh

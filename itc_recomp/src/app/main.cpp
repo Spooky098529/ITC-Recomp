@@ -23,7 +23,9 @@
 #include "memory/kernel_variables.h"
 #include "image/image.h"
 #include "memory/mapping.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/loader.h"
+#endif
 
 #include "audio/native_audio.h"
 #include "base/crash_log.h"
@@ -448,7 +450,9 @@ int main(int argc, char* argv[]) {
   memory::BindKernelVariables();
   native_audio::Start();
   // Before the game runs anything: mods change its functions only here.
+#if defined(ITC_MODDING_ENABLED)
   mods::Load(exe_dir);
+#endif
   // The game's main thread: one of our threads (E1, src/threads/) running
   // our start-up (src/app/start_up.cpp) with the image's stack size.
   if (!threads::Enabled()) {

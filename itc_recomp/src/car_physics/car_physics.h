@@ -12,7 +12,7 @@
 // src/matrix_math/matrix_math.h). Built with -ffp-model=strict and
 // -ffp-contract=off (CMakeLists.txt). Adapters: src/hooks/car_physics.cpp.
 //
-// The functions that forward to mods::g_table are the ones logic mods can
+// The functions that forward through ITC_MODDABLE are the ones logic mods can
 // replace (docs/logic-mods.md); ours are their _Original.
 
 #pragma once
@@ -205,14 +205,14 @@ double VehicleSurfaceValue16(schema::VehicleData* h, uint32_t w);
 // +2592 in r3 (its adapter's). `frame`: 192 bytes.
 void VehicleAccumulateTireForces_Original(schema::VehicleData* h);
 inline void VehicleAccumulateTireForces(schema::VehicleData* h, uint32_t /*frame*/) {
-  mods::g_table.VehicleAccumulateTireForces(h);
+  ITC_MODDABLE(VehicleAccumulateTireForces)(h);
 }
 // Vehicle::RollingResistance (sub_820B2748): each wheel on the ground's
 // spin +248 moves toward 0.0 (not past it) by +2364 / (wheel record 2 +108
 // x 0.5) x |radius x load x the float at 0x82002A18|.
 void VehicleRollingResistance_Original(schema::VehicleData* h);
 inline void VehicleRollingResistance(schema::VehicleData* h) {
-  mods::g_table.VehicleRollingResistance(h);
+  ITC_MODDABLE(VehicleRollingResistance)(h);
 }
 // sub_820AFDA8 (the name ours: Vehicle::TurnWheels): each wheel's angle +28
 // moves by -(spin +248 x dt) (reshaped past 0x820029B4 and 0x820029BC),
@@ -225,7 +225,7 @@ void VehicleTurnWheels(schema::VehicleData* h, uint32_t frame);
 // the handbrake added and +216 the brake's share.
 void VehicleBrakeTorques_Original(schema::VehicleData* h);
 inline void VehicleBrakeTorques(schema::VehicleData* h) {
-  mods::g_table.VehicleBrakeTorques(h);
+  ITC_MODDABLE(VehicleBrakeTorques)(h);
 }
 // sub_820B0718 (the name ours: Vehicle::AntiLock): byte +2401 = 0; each
 // wheel's brake +200 = +292; with ABS (byte +2386) above the speed
@@ -234,7 +234,7 @@ inline void VehicleBrakeTorques(schema::VehicleData* h) {
 // gets 0.0 and its count +204 up.
 void VehicleAntiLock_Original(schema::VehicleData* h);
 inline void VehicleAntiLock(schema::VehicleData* h) {
-  mods::g_table.VehicleAntiLock(h);
+  ITC_MODDABLE(VehicleAntiLock)(h);
 }
 // sub_820AFBD8 (the name ours: Vehicle::SuspensionTorques): per wheel on
 // the ground, v = +284 scaled by the car data's (+1824 or +1828 rear; front
@@ -245,7 +245,7 @@ inline void VehicleAntiLock(schema::VehicleData* h) {
 // VehicleR3). `frame`: 256 bytes.
 uint32_t VehicleSuspensionTorques_Original(schema::VehicleData* h);
 inline uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t /*frame*/) {
-  return mods::g_table.VehicleSuspensionTorques(h);
+  return ITC_MODDABLE(VehicleSuspensionTorques)(h);
 }
 
 // Vehicle::EngineTorque (sub_820B00C8): x = the rpm normalized to 0-1; 0.0
@@ -256,7 +256,7 @@ inline uint32_t VehicleSuspensionTorques(schema::VehicleData* h, uint32_t /*fram
 // r1 - 16, a red zone word nothing reads after: held in a register here.)
 double VehicleEngineTorque_Original(schema::VehicleData* h, double x);
 inline double VehicleEngineTorque(schema::VehicleData* h, double x) {
-  return mods::g_table.VehicleEngineTorque(h, x);
+  return ITC_MODDABLE(VehicleEngineTorque)(h, x);
 }
 // Tire::MagicFormula (sub_820B09C8): D sin(C atan(B x - E (B x - atan(B
 // x)))), the coefficients B, C, D, E at +0 to +12; atan and sin are the C
@@ -268,7 +268,7 @@ double TireMagicFormula(uint32_t coefficients, double x);
 // car data +1544.
 void VehicleSetGearValues_Original(schema::VehicleData* h);
 inline void VehicleSetGearValues(schema::VehicleData* h) {
-  mods::g_table.VehicleSetGearValues(h);
+  ITC_MODDABLE(VehicleSetGearValues)(h);
 }
 // Vehicle::AxleReactionTorque (sub_820B3130): for the axle's two wheels
 // (from `first`), +352 = (-sign(spin) |brake +300| - +308) x the radius;
@@ -283,15 +283,15 @@ void VehicleUpdateFreeAxle(schema::VehicleData* h, uint32_t first);
 // [0.0, 1.0] into +292, +296 or +284; returned (the original's f1).
 double VehicleSetBrake_Original(schema::VehicleData* h, double value);
 inline double VehicleSetBrake(schema::VehicleData* h, double value) {
-  return mods::g_table.VehicleSetBrake(h, value);
+  return ITC_MODDABLE(VehicleSetBrake)(h, value);
 }
 double VehicleSetHandbrake_Original(schema::VehicleData* h, double value);
 inline double VehicleSetHandbrake(schema::VehicleData* h, double value) {
-  return mods::g_table.VehicleSetHandbrake(h, value);
+  return ITC_MODDABLE(VehicleSetHandbrake)(h, value);
 }
 double VehicleSetThrottle_Original(schema::VehicleData* h, double value);
 inline double VehicleSetThrottle(schema::VehicleData* h, double value) {
-  return mods::g_table.VehicleSetThrottle(h, value);
+  return ITC_MODDABLE(VehicleSetThrottle)(h, value);
 }
 // sub_820B0478 and sub_820B04C0 (the names ours, probably:
 // Vehicle::RampReverseThrottle, RampHandbrake): while the byte `on` is

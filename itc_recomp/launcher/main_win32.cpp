@@ -7,6 +7,9 @@
 
 #include "config_file.h"
 #include "key_names.h"
+#if defined(ITC_MODDING_ENABLED)
+#include "mod_list.h"
+#endif
 #include "settings.h"
 
 #define NOMINMAX
@@ -253,6 +256,9 @@ class Window {
     AddTab(1, L"Input", 1);
     AddTab(2, L"Keybinding", 2);
     AddTab(3, L"Game options", 3);
+#if defined(ITC_MODDING_ENABLED)
+    AddTab(4, L"Mods", kModsPage);
+#endif
     // The pages over the tab control's display area.
     RECT area;
     GetClientRect(tab_, &area);
@@ -270,8 +276,11 @@ class Window {
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
 #if defined(ITC_ENHANCED_RENDERING)
-    RayTracingPage(pages_[4]);
+    RayTracingPage(pages_[kRayTracingPage]);
     ShowForRenderer();
+#endif
+#if defined(ITC_MODDING_ENABLED)
+    ModsPage(pages_[kModsPage]);
 #endif
     for (HWND page : pages_) {
       SetUpScroll(page);
@@ -333,6 +342,13 @@ class Window {
           self->OnCommand(LOWORD(wparam), HIWORD(wparam));
         }
         return 0;
+      case WM_NOTIFY: {  // the mods' list's
+        const auto* header = reinterpret_cast<NMHDR*>(lparam);
+        if (self && header->code == LVN_ITEMCHANGED) {
+          self->OnCommand(int(header->idFrom), 0);
+        }
+        return 0;
+      }
       case WM_HSCROLL:  // a slider's
         if (self && lparam) {
           self->OnCommand(GetDlgCtrlID(reinterpret_cast<HWND>(lparam)), LOWORD(wparam));
@@ -736,10 +752,10 @@ class Window {
   // what it replaces only without. (What's hidden keeps its value.)
   void ShowForRenderer() {
     const bool on = Picked(renderer_, kRendererChoices, kRayTracingRenderer);
-    const bool has_tab = tab_pages_.size() == size_t(kPages);
+    const bool has_tab = std::find(tab_pages_.begin(), tab_pages_.end(), kRayTracingPage) != tab_pages_.end();
     const bool enhanced = Picked(renderer_, kRendererChoices, kEnhancedRenderer);
     if ((on || enhanced) && !has_tab) {
-      AddTab(1, L"Ray tracing", 4);
+      AddTab(1, L"Ray tracing", kRayTracingPage);
     } else if (!on && !enhanced && has_tab) {
       SendMessageW(tab_, TCM_DELETEITEM, 1, 0);
       tab_pages_.erase(tab_pages_.begin() + 1);
@@ -749,7 +765,7 @@ class Window {
       item.mask = TCIF_TEXT;
       item.pszText = const_cast<wchar_t*>(enhanced ? L"Enhancements" : L"Ray tracing");
       SendMessageW(tab_, TCM_SETITEMW, 1, reinterpret_cast<LPARAM>(&item));
-      HWND page = pages_[4];
+      HWND page = pages_[kRayTracingPage];
       ScrollTo(page, 0);
       for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
         const bool shown = Among(upscaling_only_, child) || on != Among(occlusion_only_, child);
@@ -1067,6 +1083,146 @@ class Window {
     Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
   }
 
+#if defined(ITC_MODDING_ENABLED)
+  // The logic mods (mod_list.h): the list's order is the load order.
+  void ModsPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
+    HWND enable = Check(page, "enable_mods", "Enable mods", false, x, y);
+    y += kRow;
+    Make(L"STATIC", Widen(kModsTrust), SS_LEFT, x, y, width, 20, page);
+    y += 26;
+    const int list_height = 280;
+    HWND list = Make(WC_LISTVIEWW, L"", LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS |
+                         LVS_NOSORTHEADER | WS_TABSTOP,
+                     x, y, width, list_height, page, NextId(), WS_EX_CLIENTEDGE);
+    SendMessageW(list, LVM_SETEXTENDEDLISTVIEWSTYLE, 0, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT);
+    const std::pair<const wchar_t*, int> columns[] = {{L"Mod", 410}, {L"Version", 80}, {L"Author", 170}};
+    for (int i = 0; i < int(std::size(columns)); i++) {
+      LVCOLUMNW column = {};
+      column.mask = LVCF_TEXT | LVCF_WIDTH;
+      column.pszText = const_cast<wchar_t*>(columns[i].first);
+      column.cx = Scale(columns[i].second);
+      SendMessageW(list, LVM_INSERTCOLUMNW, i, reinterpret_cast<LPARAM>(&column));
+    }
+    y += list_height + 6;
+    HWND details = Make(L"STATIC", L"", SS_LEFT | SS_NOPREFIX, x, y, width, 52, page);
+    y += 58;
+    const auto button = [&](const wchar_t* text, int at, int wide) {
+      return Make(L"BUTTON", text, BS_PUSHBUTTON | WS_TABSTOP, at, y, wide, 28, page, NextId());
+    };
+    HWND up = button(L"Move up", x, 100);
+    HWND down = button(L"Move down", x + 106, 100);
+    HWND refresh = button(L"Refresh", x + width - 256, 100);
+    HWND open = button(L"Open mods folder", x + width - 150, 150);
+    y += 36;
+    Make(L"STATIC", Widen(kModsOrder), SS_LEFT, x, y, width, 20, page);
+
+    // While the rows are put in, their changes aren't the player's.
+    auto filling = std::make_shared<bool>(false);
+    const auto selected = [list] {
+      return int(SendMessageW(list, LVM_GETNEXTITEM, WPARAM(-1), LVNI_SELECTED));
+    };
+    const auto show = [=, this] {
+      const int row = selected(), count = int(mods_.size());
+      const bool on = SendMessageW(enable, BM_GETCHECK, 0, 0) == BST_CHECKED;
+      EnableWindow(list, on);
+      EnableWindow(up, on && row > 0);
+      EnableWindow(down, on && row >= 0 && row < count - 1);
+      const std::wstring text = row >= 0 && row < count ? Widen(ModDetails(mods_[size_t(row)]))
+                                                        : count ? L"" : Widen(kModsNone);
+      // (Set only when it changes, or it flickers.)
+      wchar_t now[1024];
+      GetWindowTextW(details, now, int(std::size(now)));
+      if (text != now) {
+        SetWindowTextW(details, text.c_str());
+      }
+    };
+    const auto fill = [=, this](int row) {
+      *filling = true;
+      SendMessageW(list, LVM_DELETEALLITEMS, 0, 0);
+      for (int i = 0; i < int(mods_.size()); i++) {
+        const ModEntry& mod = mods_[size_t(i)];
+        const std::wstring texts[] = {Widen(mod.title) + (mod.missing ? L" (missing)" : L""),
+                                      Widen(mod.version), Widen(mod.author)};
+        for (int k = 0; k < int(std::size(texts)); k++) {
+          LVITEMW item = {};
+          item.mask = LVIF_TEXT;
+          item.iItem = i;
+          item.iSubItem = k;
+          item.pszText = const_cast<wchar_t*>(texts[k].c_str());
+          SendMessageW(list, k ? LVM_SETITEMW : LVM_INSERTITEMW, 0, reinterpret_cast<LPARAM>(&item));
+        }
+        LVITEMW state = {};
+        state.stateMask = LVIS_STATEIMAGEMASK | LVIS_SELECTED | LVIS_FOCUSED;
+        state.state = INDEXTOSTATEIMAGEMASK(mod.enabled ? 2 : 1) |
+                      (i == row ? LVIS_SELECTED | LVIS_FOCUSED : 0);
+        SendMessageW(list, LVM_SETITEMSTATE, WPARAM(i), reinterpret_cast<LPARAM>(&state));
+      }
+      if (row >= 0) {
+        SendMessageW(list, LVM_ENSUREVISIBLE, WPARAM(row), FALSE);
+      }
+      *filling = false;
+      show();
+    };
+    handlers_[GetDlgCtrlID(list)] = [=, this](int) {
+      if (*filling) {
+        return;
+      }
+      for (size_t i = 0; i < mods_.size(); i++) {
+        const LRESULT state = SendMessageW(list, LVM_GETITEMSTATE, i, LVIS_STATEIMAGEMASK);
+        mods_[i].enabled = (state & LVIS_STATEIMAGEMASK) == INDEXTOSTATEIMAGEMASK(2);
+      }
+      show();
+    };
+    handlers_[GetDlgCtrlID(enable)] = [show](int code) {
+      if (code == BN_CLICKED) {
+        show();
+      }
+    };
+    const auto move = [=, this](int by) {
+      const int row = selected(), to = row + by;
+      if (row >= 0 && to >= 0 && to < int(mods_.size())) {
+        std::swap(mods_[size_t(row)], mods_[size_t(to)]);
+        fill(to);
+      }
+    };
+    handlers_[GetDlgCtrlID(up)] = [move](int code) {
+      if (code == BN_CLICKED) {
+        move(-1);
+      }
+    };
+    handlers_[GetDlgCtrlID(down)] = [move](int code) {
+      if (code == BN_CLICKED) {
+        move(1);
+      }
+    };
+    handlers_[GetDlgCtrlID(refresh)] = [=, this](int code) {
+      if (code == BN_CLICKED) {
+        const int row = selected();
+        const std::string name = row >= 0 ? mods_[size_t(row)].name : "";
+        mods_ = ListMods(folder_, ModsSetting(mods_));
+        int at = mods_.empty() ? -1 : 0;
+        for (size_t i = 0; i < mods_.size(); i++) {
+          if (mods_[i].name == name) {
+            at = int(i);
+          }
+        }
+        fill(at);
+      }
+    };
+    handlers_[GetDlgCtrlID(open)] = [this](int code) {
+      if (code == BN_CLICKED) {
+        ShellExecuteW(hwnd_, L"open", ModsFolder(folder_).wstring().c_str(), nullptr, nullptr,
+                      SW_SHOWNORMAL);
+      }
+    };
+    mods_ = ListMods(folder_, GetString("", "mods", ""));
+    fill(mods_.empty() ? -1 : 0);
+    saves_.push_back([this] { config_.SetString("", "mods", ModsSetting(mods_)); });
+  }
+#endif
+
   void InputPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
@@ -1168,7 +1324,7 @@ class Window {
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
 #if defined(ITC_ENHANCED_RENDERING)
-  static constexpr int kPages = 5;  // the last: ray tracing's
+  static constexpr int kRayTracingPage = 4, kModsPage = 5;
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
   HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:
   HWND motion_blur_label_ = nullptr, motion_blur_mode_ = nullptr;
@@ -1180,7 +1336,13 @@ class Window {
   std::vector<std::pair<HWND, RECT>> video_places_;
   std::vector<std::function<void()>> resets_;
 #else
-  static constexpr int kPages = 4;
+  static constexpr int kModsPage = 4;
+#endif
+#if defined(ITC_MODDING_ENABLED)
+  static constexpr int kPages = kModsPage + 1;
+  std::vector<ModEntry> mods_;  // the list's rows
+#else
+  static constexpr int kPages = kModsPage;
 #endif
   HWND pages_[kPages] = {};
   std::vector<int> tab_pages_;  // each tab's page
@@ -1223,7 +1385,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int) {
   using namespace launcher;
   g_instance = instance;
   INITCOMMONCONTROLSEX controls = {sizeof(controls),
-                                   ICC_TAB_CLASSES | ICC_UPDOWN_CLASS | ICC_BAR_CLASSES | ICC_STANDARD_CLASSES};
+                                   ICC_TAB_CLASSES | ICC_UPDOWN_CLASS | ICC_BAR_CLASSES | ICC_LISTVIEW_CLASSES |
+                                       ICC_STANDARD_CLASSES};
   InitCommonControlsEx(&controls);
 
   // The screen's dpi (the manifest declares the program dpi-aware) and the

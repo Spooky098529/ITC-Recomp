@@ -7,12 +7,16 @@
 
 #include "config_file.h"
 #include "key_names.h"
+#if defined(ITC_MODDING_ENABLED)
+#include "mod_list.h"
+#endif
 #include "settings.h"
 
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QFormLayout>
@@ -20,6 +24,7 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QListWidget>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
@@ -27,6 +32,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QTabWidget>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -159,6 +165,9 @@ class Window : public QWidget {
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
+#if defined(ITC_MODDING_ENABLED)
+    tabs->addTab(ModsTab(), "Mods");
+#endif
 
 #if defined(ITC_ENHANCED_RENDERING)
     // The ray tracing renderer's tab only with it (the upscaling and
@@ -605,6 +614,109 @@ class Window : public QWidget {
     layout->addStretch();
     return page;
   }
+
+#if defined(ITC_MODDING_ENABLED)
+  // The logic mods (mod_list.h): the list's order is the load order.
+  QWidget* ModsTab() {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    QCheckBox* enable = Check("enable_mods", "Enable mods", false);
+    layout->addWidget(enable);
+    const auto note = [layout](const char* text) {
+      auto* label = new QLabel(text);
+      label->setWordWrap(true);
+      layout->addWidget(label);
+    };
+    note(kModsTrust);
+    auto* list = new QListWidget;
+    list->setDragDropMode(QAbstractItemView::InternalMove);
+    layout->addWidget(list, 1);
+    auto* details = new QLabel;
+    details->setWordWrap(true);
+    details->setTextFormat(Qt::PlainText);  // (a mod's own words)
+    details->setAlignment(Qt::AlignTop);
+    details->setMinimumHeight(3 * details->fontMetrics().lineSpacing());
+    layout->addWidget(details);
+    auto* buttons = new QHBoxLayout;
+    auto* up = new QPushButton("Move up");
+    auto* down = new QPushButton("Move down");
+    auto* refresh = new QPushButton("Refresh");
+    auto* open = new QPushButton("Open mods folder");
+    buttons->addWidget(up);
+    buttons->addWidget(down);
+    buttons->addStretch();
+    buttons->addWidget(refresh);
+    buttons->addWidget(open);
+    layout->addLayout(buttons);
+    note(kModsOrder);
+
+    // Each row holds its mod's file name and its details.
+    constexpr int kName = Qt::UserRole, kDetails = Qt::UserRole + 1;
+    const auto setting = [list] {
+      std::vector<ModEntry> mods;
+      for (int i = 0; i < list->count(); i++) {
+        const QListWidgetItem* item = list->item(i);
+        ModEntry& mod = mods.emplace_back();
+        mod.name = item->data(kName).toString().toStdString();
+        mod.enabled = item->checkState() == Qt::Checked;
+      }
+      return ModsSetting(mods);
+    };
+    const auto show = [=] {
+      const int row = list->currentRow();
+      const bool on = enable->isChecked();
+      list->setEnabled(on);
+      up->setEnabled(on && row > 0);
+      down->setEnabled(on && row >= 0 && row < list->count() - 1);
+      details->setText(row >= 0 ? list->item(row)->data(kDetails).toString()
+                                : QString(list->count() ? "" : kModsNone));
+    };
+    const auto fill = [=, this](const std::string& enabled) {
+      const QString selected =
+          list->currentItem() ? list->currentItem()->data(kName).toString() : QString();
+      list->clear();
+      for (const ModEntry& mod : ListMods(folder_, enabled)) {
+        QString text = FromStd(mod.title);
+        if (!mod.version.empty()) text += " " + FromStd(mod.version);
+        if (!mod.author.empty()) text += ", by " + FromStd(mod.author);
+        if (mod.missing) text += " (missing)";
+        auto* item = new QListWidgetItem(text, list);
+        // (Dropped between the rows, not on one.)
+        item->setFlags((item->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsDropEnabled);
+        item->setCheckState(mod.enabled ? Qt::Checked : Qt::Unchecked);
+        item->setData(kName, FromStd(mod.name));
+        item->setData(kDetails, FromStd(ModDetails(mod)));
+        if (FromStd(mod.name) == selected) {
+          list->setCurrentItem(item);
+        }
+      }
+      if (!list->currentItem() && list->count()) {
+        list->setCurrentRow(0);
+      }
+      show();
+    };
+    const auto move = [=](int by) {
+      const int row = list->currentRow();
+      if (row >= 0 && row + by >= 0 && row + by < list->count()) {
+        QListWidgetItem* item = list->takeItem(row);
+        list->insertItem(row + by, item);
+        list->setCurrentRow(row + by);
+      }
+    };
+    fill(GetString("", "mods", ""));
+    connect(enable, &QCheckBox::toggled, this, show);
+    connect(list, &QListWidget::currentRowChanged, this, show);
+    connect(list->model(), &QAbstractItemModel::rowsMoved, this, show);
+    connect(up, &QPushButton::clicked, this, [move] { move(-1); });
+    connect(down, &QPushButton::clicked, this, [move] { move(1); });
+    connect(refresh, &QPushButton::clicked, this, [fill, setting] { fill(setting()); });
+    connect(open, &QPushButton::clicked, this, [this] {
+      QDesktopServices::openUrl(QUrl::fromLocalFile(FromStd(ModsFolder(folder_).string())));
+    });
+    saves_.push_back([this, setting] { config_.SetString("", "mods", setting()); });
+    return page;
+  }
+#endif
 
   QWidget* InputTab() {
     auto* page = new QWidget;

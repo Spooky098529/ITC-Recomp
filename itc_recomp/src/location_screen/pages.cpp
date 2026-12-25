@@ -151,7 +151,7 @@ void UpdatePage(uint32_t sp, uint32_t machine, uint32_t dispatcher,
                                  ? kPageHandlers[start]
                                  : guest::LoadU32(frame + 80 + (start << 2));
     const PageInput input{call, handler, dispatcher, machine};
-    mods::g_table.ParkingAreaInput(&input);
+    ITC_MODDABLE(ParkingAreaInput)(&input);
   }
   const schema::LocationScreen screen = Screen();
   const schema::LocationScreenView view(screen.view_address());

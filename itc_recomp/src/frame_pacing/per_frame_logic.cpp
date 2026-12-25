@@ -29,7 +29,9 @@
 #include "hooks/race_hud.h"
 #include "hooks/ui_movies.h"
 #include "memory/handles.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/ui.h"
+#endif
 #include "race_overlays/race_overlays.h"
 #include "race_overlays/updates.h"
 #include "schema/game_modes.h"
@@ -423,10 +425,12 @@ void frame_pacing::UiMovieUpdate(lifted::Regs& ctx) {
   if (ui_movies_hooks::UpdateCalleeStoodIn(0x8211D2F8, ctx)) {
     return;
   }
+#if defined(ITC_MODDING_ENABLED)
   if (!mods::g_hidden_ui_movies.empty() && mods::UiMovieHidden(ctx.r3.u32)) {
     ctx.r3.u64 = 0;  // no animation running
     return;
   }
+#endif
   uint32_t movie = ctx.r3.u32, r4 = ctx.r4.u32, caller = uint32_t(ctx.lr);
   uint32_t movie_before = g_ui_movie;
   std::vector<AddedTarget>* added_before = g_added;

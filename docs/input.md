@@ -173,6 +173,7 @@ input type:
 | Hotkey | Default | Does |
 | --- | --- | --- |
 | `quit` | Ctrl+Q | Ends the program as closing the window does (`app::RequestQuit`) |
+| `mod_options` | F2 | Opens and closes the mods' options over the game (`src/mods/overlay.h`), used with the mouse. Only with a mod loaded; otherwise the key is the game's. Not in the Windows compat and 32-bit builds |
 | `rt_panel` | F1 | Opens and closes the ray tracing settings over the game, or the upscaling's and ambient occlusion's with `renderer = "vulkan-enhanced"`. Only with those two renderers; otherwise the key is the game's. Not in the Windows compat and 32-bit builds |
 
 A binding is an SDL key name with any of `Ctrl+`, `Alt+`, `Shift+` in front

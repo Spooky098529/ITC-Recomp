@@ -15,7 +15,9 @@
 #include "draws/course.h"
 #include "draws/draws.h"
 #include "guest.h"
+#if defined(ITC_MODDING_ENABLED)
 #include "mods/scene.h"
+#endif
 #include "native/texture_layers.h"
 
 ITC_FLAG_DECLARE(bool, log_memory_use);
@@ -305,7 +307,9 @@ void detail::FlushPending() {
       }
       m.mesh = 0;
       m.released = true;
+#if defined(ITC_MODDING_ENABLED)
       mods::scene::Drop(&m);
+#endif
       continue;
     }
     // A mesh released before it was made (its release later in the list)
@@ -316,7 +320,9 @@ void detail::FlushPending() {
     m.vertex_count = uint32_t(p.vertices.size() / VertexBytes());
     m.mesh = draws::MakeMesh(p.vertices, V::kBaseStride, p.indices,
                              native::TextureLayers_Merging() ? V::WordsAt(m.vertex_count) : 0);
+#if defined(ITC_MODDING_ENABLED)
     mods::scene::Keep(&m, p.vertices, V::kBaseStride, m.vertex_count, p.indices);
+#endif
     p.vertices = {};  // the packet holds them now
   }
 }

@@ -60,6 +60,7 @@ Infrastructure:
 | `user/` | Hardcoded answers about the signed-in user, the profile and the network. |
 | `display/` | The display's answers to the game, and gamma. |
 | `schema/` | The views `tools/schema_gen.py` generates from `itc_recomp/schema/` (`view.h`, `types.h`, one header per area). Don't edit them by hand. |
+| `mods/` | Logic mods: the table of functions they can replace (`mod_table.h`), the loader, the API's functions (`api_functions.cpp`), their options and the window for them (`options.*`, `overlay.*`; drawn by `native/overlay_draw.*`). What mods are built against is `itc_recomp/mod_sdk/`, with the examples. |
 | `debug/` | Diagnostics behind flags: the state digest, frame state diffs, render phases, slow frames, thread CPU use, profile samples, image dumps. |
 | `harnesses/` | The old per-function harnesses. Still in the tree but **not built** (`ITC_NO_HARNESSES`). |
 
@@ -244,7 +245,7 @@ Defined in `.gitmodules` and built by `cmake/thirdparty.cmake` and
 | `simde` | SIMD intrinsics on every target (SSE on ARM, SSE2 fallbacks). |
 | `FFmpeg` | Built with only what we need: the `xma2` decoder for sounds, and the movies' decoding. |
 | `xxHash` | `base::Hash64`. |
-| `imgui` | Dear ImGui v1.93.1 (MIT), for the ray tracing settings over the game ([ray-tracing.md](ray-tracing.md), step 20): its core and its Vulkan backend, built as `itc_imgui` in `CMakeLists.txt`. |
+| `imgui` | Dear ImGui v1.93.1 (MIT), for the mods' options (`src/mods/overlay.cpp`) and the ray tracing settings over the game ([ray-tracing.md](ray-tracing.md), step 20): its core and its Vulkan backend, built as `itc_imgui` in `CMakeLists.txt`. |
 | `FidelityFX-SDK` | AMD's, v1.1.4 (MIT), for FSR 3.1's upscaler alone: six of its files, unchanged, built as `itc_fsr` in `CMakeLists.txt` ([ray-tracing.md](ray-tracing.md), step 17). Its shaders are compiled ahead by `tools/compile_fsr.py` into `src/native/generated_rt_fsr.h`. |
 
 `thirdparty/stb/stb_dxt.h` (v1.13, public domain or MIT) is a plain file, not a
