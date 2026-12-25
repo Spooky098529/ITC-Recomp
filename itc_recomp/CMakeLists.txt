@@ -1273,7 +1273,7 @@ endif()
 # The example logic mods (docs/logic-mods.md), into mods/ next to the game: built
 # from mod_sdk/ alone, as anyone's are.
 if(ITC_MODDING_ENABLED)
-    foreach(mod engine_torque parking_camera parking_walk unlock_cut_cars alternate_handling drift_nitrous)
+    foreach(mod engine_torque parking_walk unlock_cut_cars alternate_handling drift_nitrous)
         add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
         set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
             C_VISIBILITY_PRESET hidden
