@@ -259,7 +259,7 @@ void Window(float scale) {
       Choice("upscaler_quality", "Quality", launcher::kUpscalerQualityChoices);
       Slider(launcher::kSharpnessSlider);
     }
-    if (!g_device.rays && ImGui::CollapsingHeader("Precision", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!g_device.rays && ImGui::CollapsingHeader("Tweaks", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check(launcher::kPreciseCheck.key, launcher::kPreciseCheck.label);
     }
     if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {

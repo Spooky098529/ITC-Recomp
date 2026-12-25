@@ -631,7 +631,7 @@ class Window {
     // (Where the rays' group is, which isn't shown with it.)
     int row = y + 22;
     const size_t resets = resets_.size();
-    Group(page, L"Precision", x, y, width, kRow + 28);
+    Group(page, L"Tweaks", x, y, width, kRow + 28);
     Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, row);
     row += kRow + 20;
     Group(page, L"Ambient occlusion", x, row, width,
