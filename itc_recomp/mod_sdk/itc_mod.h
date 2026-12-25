@@ -106,10 +106,23 @@ typedef struct ItcPad {
   float right_trigger;
 } ItcPad;
 
+/* Where a thing is and how it's turned: its x, y (up) and z axes and its place in
+ * the world, each a row (x, y, z and a fourth to ignore). */
+typedef struct ItcMatrix {
+  float x[4];
+  float y[4];
+  float z[4];
+  float place[4];
+} ItcMatrix;
+
+typedef struct ItcTriangle {
+  float corners[3][3]; /* x, y (up), z, in meters */
+} ItcTriangle;
+
 /* --- The game's side --------------------------------------------------------
  *
- * Every function takes the api it's called through. hook works only in
- * ITC_MOD_INIT; the others only in the replaced functions, once the game runs
+ * Every function takes the api it's called through. hook and keep_scene work only
+ * in ITC_MOD_INIT; the others only in the replaced functions, once the game runs
  * (log in both). */
 typedef struct ItcModApi ItcModApi;
 struct ItcModApi {
@@ -142,6 +155,23 @@ struct ItcModApi {
   /* Hides one of the game's UI movies (menus and overlays, by their number), or
    * shows it again. A hidden one stands still. */
   void (*hide_ui_movie)(const ItcModApi* api, uint32_t number, int hidden);
+
+  /* Asks for the scene's geometry to be kept, for get_scene: only in
+   * ITC_MOD_INIT. It takes memory (a race's course is large), so only mods that
+   * use it should. */
+  void (*keep_scene)(const ItcModApi* api);
+
+  /* The scene's geometry near a place, to collide with: the triangles whose bounds
+   * touch the box from `low` to `high`, at most `most` of them: how many. It's the
+   * scenery the game has loaded, in races and parking areas (the garage's stage
+   * isn't scenery): what's drawn, with either side out and some of it twice, and
+   * without the cars. None without keep_scene. */
+  uint32_t (*get_scene)(const ItcModApi* api, const float low[3], const float high[3],
+                        ItcTriangle* triangles, uint32_t most);
+
+  /* Where the scene's cars are, in races, parking areas and the garage, at most
+   * `most` of them: how many. Not the traffic. */
+  uint32_t (*get_cars)(const ItcModApi* api, ItcMatrix* cars, uint32_t most);
 };
 
 /* --- The mod's side --------------------------------------------------------- */

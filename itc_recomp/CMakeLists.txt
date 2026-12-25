@@ -164,8 +164,10 @@ set(ITC_SOURCES
     src/vehicle_accessors/vectors.cpp
     src/hooks/matrix_math.cpp
     src/matrix_math/matrix_math.cpp
+    src/mods/api_functions.cpp
     src/mods/loader.cpp
     src/mods/mod_table.cpp
+    src/mods/scene.cpp
     src/hooks/car_physics.cpp
     src/car_physics/rigid_body.cpp
     src/car_physics/vehicle_step.cpp
@@ -1245,7 +1247,7 @@ endif()
 
 # The example logic mods (docs/logic-mods.md), into mods/ next to the game: built
 # from mod_sdk/ alone, as anyone's are.
-foreach(mod engine_torque parking_camera)
+foreach(mod engine_torque parking_camera parking_walk)
     add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
     set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
         C_VISIBILITY_PRESET hidden

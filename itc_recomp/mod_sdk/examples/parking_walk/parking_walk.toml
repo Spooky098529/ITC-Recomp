@@ -1,0 +1,4 @@
+name = "Walk around parking areas"
+author = "ITC-Recomp"
+version = "1.0"
+description = "Example: press Y in a parking area to walk around it, and Y again to go back."
