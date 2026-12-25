@@ -133,11 +133,12 @@ bool TextureProjectionFitDeclines(uint32_t pass);
 // storage, freed, or out). False, with nothing written, where
 // Matrix::Perspective would decline: the original then runs. Leaves
 // flush-to-zero off (the original leaves it on, Matrix::Multiply's last
-// step: the adapter turns it on).
+// step: the adapter turns it on). `view`: the view to use instead of the
+// pass's own (one measured from the main camera, the heights then too).
 bool TextureProjectionFit(uint32_t out, uint32_t pass, uint32_t direction,
                           double high, double low, double far_cut, double min_distance,
                           double distance_scale, uint32_t stack, const PushBackCall& push_back,
-                          uint32_t* r3);
+                          uint32_t* r3, uint32_t view = 0);
 
 // --- The root's leaves (lights.cpp) ---
 

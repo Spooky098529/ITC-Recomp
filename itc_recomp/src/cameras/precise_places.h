@@ -192,12 +192,24 @@ PassView RelativeView(uint32_t pass);
 // update made (the car shadows') gets that one, moved to the main camera.
 uint32_t RelativeViewAddress(uint32_t pass);
 uint32_t RelativeViewProjectionAddress(uint32_t pass);
+// The relative partner of the view-projection just stored in `pass` (a shadow
+// map's or a headlight's), at `matrix`: handed out while that one is there.
+void SetRelativeViewProjection(uint32_t pass, uint32_t matrix);
 // The pass's eye, measured as what's drawn is.
 inline Double3 ActiveEye(uint32_t pass) {
   const uint32_t eye = schema::CameraPass(pass).eye_x_address();
   return draws::camera_relative::PreciseVertices()
              ? Sub(Exact(eye), Double3{g_main.x, g_main.y, g_main.z})
              : Rounded(LoadPoint(eye));
+}
+// The point (x, y, z, w) at `from` measured from the main camera, at `to`.
+// For one nothing noted: map data, or a place whose own rounding doesn't show.
+inline void StoreRelative(uint32_t to, uint32_t from) {
+  const Double3 place = Sub(Rounded(LoadPoint(from)), Double3{g_main.x, g_main.y, g_main.z});
+  for (uint32_t i = 0; i < 3; i++) {
+    guest::StoreFloat(to + 4 * i, float(place[i]));
+  }
+  guest::StoreU32(to + 12, guest::LoadU32(from + 12));
 }
 inline uint32_t ActiveView(uint32_t pass) {
   return draws::camera_relative::PreciseVertices() ? RelativeViewAddress(pass)

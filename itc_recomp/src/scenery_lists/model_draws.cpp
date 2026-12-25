@@ -21,6 +21,7 @@
 #include "debug/tick_parts.h"
 #include "guest.h"
 #include "c_runtime/strings.h"
+#include "cameras/precise_places.h"
 #include "car_physics/car_physics.h"
 #include "matrix_math/matrix_math.h"
 #include "memory/owner_fields.h"
@@ -2825,6 +2826,18 @@ std::optional<uint32_t> PointListDraw(const DrawCalls& calls, uint32_t frame,
 // --- Our car draws' values, nothing recorded (docs/archived_docs/shader-rework.md, step 5;
 // draws/cars/cars.h) ---
 
+// The scene's eye, measured as what's drawn is.
+static void EyeInto(float out[4]) {
+  guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(out));
+  if (draws::camera_relative::PreciseVertices()) {
+    const auto& main = cameras::precise::Main();
+    const auto eye = cameras::precise::Exact(G::camera_position_address());
+    out[0] = float(eye[0] - main.x);
+    out[1] = float(eye[1] - main.y);
+    out[2] = float(eye[2] - main.z);
+  }
+}
+
 void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]) {
   // RecordObject's c0-c8, its steps on host matrices (no interpolation notes).
   vector_library::Mat4 copy, product;
@@ -2832,7 +2845,7 @@ void ObjectValues(uint32_t view_projection, uint32_t world, float out[36]) {
   matrix_math::Multiply(product, copy, MatrixAt(view_projection));
   std::memcpy(out, &product, 64);
   std::memcpy(out + 16, &copy, 64);
-  guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(out + 32));
+  EyeInto(out + 32);
 }
 
 void SceneLightsValues(float out[252]) {
@@ -2844,7 +2857,7 @@ void SceneLightsValues(float out[252]) {
     std::memcpy(out, &copy, 64);
   }
   uint32_t* const w = reinterpret_cast<uint32_t*>(out);
-  guest::LoadWords(G::camera_position_address(), 4, w + 16);
+  EyeInto(out + 16);
   uint8_t* const bytes = reinterpret_cast<uint8_t*>(out);
   auto normalize = [&](uint32_t to_float, uint32_t from, uint32_t count) {
     const uint8_t* in = guest::PlainRange(from, 16 * count);
@@ -2856,6 +2869,18 @@ void SceneLightsValues(float out[252]) {
   };
   normalize(20, G::light_directions_address(), 3);
   guest::LoadWords(G::headlight_eyes_address(), 32, w + 32);
+  if (draws::camera_relative::PreciseVertices()) {
+    // The second values of what has a place: the view and the lights.
+    const auto& main = cameras::precise::Main();
+    draws::camera_relative::Matrix view;
+    std::memcpy(view.data(), out, 64);
+    view = cameras::precise::MovedTo(view, {main.x, main.y, main.z});
+    std::memcpy(out, view.data(), 64);
+    for (uint32_t i = 0; i < 8; i++) {
+      const auto place = draws::camera_relative::Relative(out + 32 + 4 * i, main);
+      std::memcpy(out + 32 + 4 * i, place.data(), 12);
+    }
+  }
   guest::LoadWords(G::headlight_shapes_address(), 32, w + 64);
   normalize(96, G::headlight_directions_address(), 8);
   guest::LoadWords(G::headlight_extras_address(), 32, w + 128);
@@ -2902,7 +2927,11 @@ const float* SceneLightsValuesCached() {
   static uint8_t saved[kBytes];
   static bool valid = false;
   const uint8_t* at[std::size(sources)];
-  bool same = valid;
+  // The places among them are measured from the main camera, if from anything.
+  static draws::camera_relative::Camera from;
+  const draws::camera_relative::Camera main = cameras::precise::Main();
+  bool same = valid && from.x == main.x && from.y == main.y && from.z == main.z;
+  from = main;
   size_t offset = 0;
   for (size_t i = 0; i < std::size(sources); i++) {
     at[i] = guest::PlainRange(sources[i].address, sources[i].size);
@@ -3287,7 +3316,7 @@ PartSeen VisiblePartDraws(const DrawCalls& calls, uint32_t frame, uint32_t model
     std::memcpy(object, &mx.product, 64);
     std::memcpy(object + 16, mx.world, 64);
   }
-  guest::LoadWords(G::camera_position_address(), 4, reinterpret_cast<uint32_t*>(object + 32));
+  EyeInto(object + 32);
   *draws = PartDrawsWith(calls, frame, model, shape, words);
   return *draws ? PartSeen::kSeen : PartSeen::kRefused;
 }

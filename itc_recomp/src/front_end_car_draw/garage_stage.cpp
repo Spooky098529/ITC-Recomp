@@ -12,6 +12,7 @@
 #include "load_poll/load_poll.h"
 #include "menu_sounds/menu_sounds.h"
 #include "native/buffers.h"
+#include "cameras/precise_places.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
 #include "schema/front_end_car_draw.h"
@@ -684,8 +685,16 @@ uint64_t FloorDraw(const Calls& calls, uint32_t scene, uint32_t matrix,
   Store(matrix + 60, w3);
   const int32_t count = floor_scene.floor_shape_count();
   const uint32_t model = scene + 4160;
+  if (draws::camera_relative::PreciseVertices()) {
+    // `matrix` is the caller's copy to draw with: the world's middle from the camera.
+    const auto& main = cameras::precise::Main();
+    const double place[3] = {-main.x, -main.y, -main.z};
+    for (uint32_t i = 0; i < 3; i++) {
+      guest::StoreFloat(matrix + 48 + 4 * i, float(place[i]));
+    }
+  }
   const uint32_t view_projection =
-      schema::CameraPass(schema::CamerasGlobals::passes_address()).view_projection_address();
+      cameras::precise::ActiveViewProjection(schema::CamerasGlobals::passes_address());
   for (int32_t i = 0; i < count; i++) {
     // Its back chain first (as its adapter: the plain C++ writes into the
     // frame), put back where it declines.

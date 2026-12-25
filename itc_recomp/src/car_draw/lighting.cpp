@@ -9,9 +9,11 @@
 
 #include "base/log.h"
 #include "c_runtime/math.h"
+#include "cameras/precise_places.h"
 #include "debug/frame_state_diff.h"
 #include "guest.h"
 #include "hooks/lights.h"
+#include "memory/handles.h"
 #include "schema/car_draw.h"
 #include "schema/car_scene_draw.h"
 #include "schema/course_scenery.h"
@@ -318,7 +320,15 @@ uint64_t CarLightingGather([[maybe_unused]] const Calls& calls, uint32_t stack, 
             Stfs(frame + 184, f29);
             Stfs(frame + 188, f29);
             r3 = out_r3 + 64 * i + 48;
-            MatrixShadow(r3, entry, frame + 112, frame + 176, frame);
+            uint32_t light = entry, point = frame + 112;
+            if (draws::camera_relative::PreciseVertices()) {
+              // It flattens what's drawn: the lamp and the car from the camera too.
+              static const uint32_t relative = memory::NewBlob(32, "a lamp and a car's place");
+              cameras::precise::StoreRelative(relative, light);
+              cameras::precise::StoreRelative(relative + 16, point);
+              light = relative, point = relative + 16;
+            }
+            MatrixShadow(r3, light, point, frame + 176, frame);
           }
         }
         scene = G::scene();

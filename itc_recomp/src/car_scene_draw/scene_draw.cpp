@@ -20,6 +20,8 @@
 
 #include "base/log.h"
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
+#include "memory/handles.h"
 #include "debug/frame_state_diff.h"
 #include "draws/cars/cars.h"
 #include "draws/course_frame.h"
@@ -53,6 +55,7 @@ using Record = schema::CarSceneDrawRecord;
 using Description = schema::ScenePass;
 using CameraPass = schema::CameraPass;
 using SceneModel = schema::SceneModel;
+namespace precise = cameras::precise;
 
 // Record r of the three at 0x82002D40.
 Record RecordAt(uint32_t r) {
@@ -253,6 +256,32 @@ class SceneDraw {
   // The pass's size (+504, +508) as floats, 0.0, 0.0 (through `temp` and
   // the frame's +240 and +256, as fcfid's), into `words` (host order).
   void SizeConstant(uint32_t* words, uint32_t pass, uint32_t temp);
+  // A projector's view-projection stored in its pass and, when what's drawn is
+  // measured from the main camera, `make(out)`: the same one made from places
+  // measured so.
+  template <typename Make>
+  void StoreProjector(uint32_t pass, uint32_t matrix, uint32_t lr, Make make) {
+    CopyMatrix(CameraPass(pass).view_projection_address(), matrix, lr);
+    if (draws::camera_relative::PreciseVertices()) {
+      static const uint32_t relative = memory::NewBlob(64, "a relative projector");
+      for (uint32_t i = 12; i < 64; i += 16) {
+        Stfs(relative + i, one_);
+      }
+      if (make(relative)) {
+        precise::SetRelativeViewProjection(pass, relative);
+      }
+      FlushOff();
+    }
+  }
+  // Fit from the pass's relative view, the heights measured from the main camera.
+  bool RelativeFit(uint32_t out, uint32_t pass, uint32_t direction, double high, double low,
+                   double far_cut, double min_distance, double distance_scale) {
+    const double eye = precise::Main().y;
+    uint32_t r3 = 0;
+    return TextureProjectionFit(out, pass, direction, Frsp(high - eye), Frsp(low - eye), far_cut,
+                                min_distance, distance_scale, f_, calls_.push_back, &r3,
+                                precise::ActiveView(pass));
+  }
   // The direction at +304 (0, 1, 0) with w = the height at `height`.
   void HeightConstant(uint32_t* words, uint32_t height);
 
@@ -437,9 +466,19 @@ uint64_t SceneDraw::FirstPath() {
         return uint64_t(out);
       });
       const uint32_t light_pass = Pass(record.light_pass());  // w4
-      CopyMatrix(CameraPass(light_pass).view_projection_address(), out, 0x820C6108);
+      StoreProjector(light_pass, out, 0x820C6108, [&](uint32_t to) {
+        static const uint32_t places = memory::NewBlob(32, "a relative projector's places");
+        precise::StoreRelative(places + 16, target);
+        const double toward[3] = {dx, dy, dz};
+        for (uint32_t i = 0; i < 3; i++) {
+          Stfs(places + 4 * i, Fadds(toward[i], Lfs(places + 16 + 4 * i)));
+        }
+        Stfs(places + 12, one_);
+        ProjectorBuildOrtho(to, places, places + 16, up, size, size, zero_, far_plane, f_);
+        return true;
+      });
       r24 = ProjectionChunk(
-          14, out, 7, 0, record.light_target(), true, 77,
+          14, precise::ActiveViewProjection(light_pass), 7, 0, record.light_target(), true, 77,
           [&](uint32_t* w) { SizeConstant(w, light_pass, f_ + 144); },
           record.light_key());
     }
@@ -599,7 +638,15 @@ void SceneDraw::HeadlightProjector(uint32_t record, uint32_t model) {
   }
   const Record rec(record);
   const uint32_t pass = Pass(rec.headlight_pass());  // w1
-  CopyMatrix(CameraPass(pass).view_projection_address(), out, 0x820C6A48);
+  StoreProjector(pass, out, 0x820C6A48, [&](uint32_t to) {
+    static const uint32_t places = memory::NewBlob(32, "a relative headlight's places");
+    precise::StoreRelative(places, eye);
+    for (uint32_t i = 0; i < 12; i += 4) {
+      Stfs(places + 16 + i, Fsubs(Lfs(places + i), Lfs(f_ + 112 + i)));
+    }
+    Stfs(places + 28, one_);
+    return ProjectorBuild(to, places, places + 16, up, fov, one_, one_, far_plane, f_);
+  });
   ProjectionChunk(
       87, out, 8, 0, rec.headlight_target(), true, 77,
       [&](uint32_t* w) { SizeConstant(w, pass, f_ + 208); }, rec.headlight_key());
@@ -667,8 +714,9 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     const double least = Fmuls(ratio, band);
     const double cut = Fmuls(ratio, cut1);
     Fit(f_ + 752, pass, f_ + 304, high, low, cut, least, far1, 0x820C7174);
-    CopyMatrix(CameraPass(Pass(rec.fit_down_pass())).view_projection_address(),
-               f_ + 752, 0x820C7190);
+    StoreProjector(Pass(rec.fit_down_pass()), f_ + 752, 0x820C7190, [&](uint32_t to) {
+      return RelativeFit(to, pass, f_ + 304, high, low, cut, least, far1);
+    });
     ProjectionChunk(
         70, f_ + 752, 9, 1, rec.fit_down_target(), true, 68,
         [&](uint32_t* w) { HeightConstant(w, f_ + 356); }, rec.fit_down_key());
@@ -684,8 +732,9 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     const double low = Fsubs(height, band);
     const double high = Fadds(height, band);
     Fit(f_ + 944, pass, f_ + 304, high, low, cut, least, far2, 0x820C7558);
-    CopyMatrix(CameraPass(Pass(rec.fit_band_pass())).view_projection_address(),
-               f_ + 944, 0x820C7574);
+    StoreProjector(Pass(rec.fit_band_pass()), f_ + 944, 0x820C7574, [&](uint32_t to) {
+      return RelativeFit(to, pass, f_ + 304, high, low, cut, least, far2);
+    });
     ProjectionChunk(
         74, f_ + 944, 10, 1, rec.fit_band_target(), true, 69,
         [&](uint32_t* w) { HeightConstant(w, f_ + 324); }, rec.fit_band_key());
@@ -703,10 +752,12 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
     const double low = Fsubs(height, band);
     const double high = Fadds(height, band);
     Fit(f_ + 880, pass, f_ + 176, high, low, cut, least, far3, 0x820C7950);
-    CopyMatrix(CameraPass(Pass(rec.light_pass())).view_projection_address(),
-               f_ + 880, 0x820C796C);
+    const uint32_t light_pass = Pass(rec.light_pass());
+    StoreProjector(light_pass, f_ + 880, 0x820C796C, [&](uint32_t to) {
+      return RelativeFit(to, pass, f_ + 176, high, low, cut, least, far3);
+    });
     return ProjectionChunk(
-        14, f_ + 880, 7, 0, rec.light_target(), false, 0, [](uint32_t*) {},
+        14, precise::ActiveViewProjection(light_pass), 7, 0, rec.light_target(), false, 0, [](uint32_t*) {},
         rec.light_key());
   }
 }

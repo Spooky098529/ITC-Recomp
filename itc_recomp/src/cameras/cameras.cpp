@@ -1499,6 +1499,12 @@ struct RelativePass {
   bool made = false;
 };
 std::array<RelativePass, 21> g_relative_from{};
+// SetRelativeViewProjection's: a view-projection and its relative partner.
+struct GivenPass {
+  std::array<uint32_t, 16> stored, relative;
+  bool given = false;
+};
+std::array<GivenPass, 21> g_given{};
 uint32_t g_relative = 0;  // a blob: a view and a view-projection a pass
 
 uint32_t RelativePassAddress(uint32_t pass) {
@@ -1531,8 +1537,11 @@ uint32_t RelativePassAddress(uint32_t pass) {
     view = relative.view;
     view_projection = relative.view_projection;
   } else {
+    const GivenPass& given = g_given[index];
     view = precise::MovedTo(std::bit_cast<precise::Matrix>(now.view), main);
-    view_projection = precise::MovedTo(stored, main);
+    view_projection = given.given && given.stored == now.view_projection
+                          ? std::bit_cast<precise::Matrix>(given.relative)
+                          : precise::MovedTo(stored, main);
   }
   guest::StoreWords(at, 16, std::bit_cast<std::array<uint32_t, 16>>(view).data());
   guest::StoreWords(at + 64, 16, std::bit_cast<std::array<uint32_t, 16>>(view_projection).data());
@@ -1612,6 +1621,17 @@ void NotePass(uint32_t pass) {
 uint32_t precise::RelativeViewAddress(uint32_t pass) {
   const uint32_t at = RelativePassAddress(pass);
   return at != 0 ? at : Cam(pass).view_address();
+}
+void precise::SetRelativeViewProjection(uint32_t pass, uint32_t matrix) {
+  const uint32_t index = (pass - Pass(0)) / Cam::kSize;
+  if (index >= g_given.size()) {
+    return;
+  }
+  GivenPass& given = g_given[index];
+  guest::LoadWords(Cam(pass).view_projection_address(), 16, given.stored.data());
+  guest::LoadWords(matrix, 16, given.relative.data());
+  given.given = true;
+  g_relative_from[index].made = false;
 }
 uint32_t precise::RelativeViewProjectionAddress(uint32_t pass) {
   const uint32_t at = RelativePassAddress(pass);

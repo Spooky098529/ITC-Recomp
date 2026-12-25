@@ -163,9 +163,25 @@ draw: the world one when the renderer's answer is no, else the relative one, fil
 - **A pass given another view-projection** after its update (the car shadows') has that one moved to the main camera.
 - **Still on the world matrix on purpose:** what asks where the car is (lighting's gather, culling, the overlays,
   accessory anchors), the garage's floor, and the lamp grid's data.
-- **Not yet:** the light positions, shadow and headlight matrices, and the eye in the cars' scene block.
-- `--force_precise_vertices=true` (a debug flag) treats the answer as yes on any renderer, to test the game's side: a
-  car should look the same but for its lighting, until those are done.
+- **Not yet:** the course's own blocks (its lights, projectors, headlight masks and `ProjectionPos.w`): they switch with
+  its shaders. Course models drawn with the cars' programs still get a world matrix but the relative eye and lights.
+- `--force_precise_vertices=true` (a debug flag) treats the answer as yes on any renderer, to test the game's side: the
+  cars should look the same but for their edges, in a race and in the garage.
+
+### The cars' lights and shadows
+
+Built. The game's own values stay in the world; the second ones are made where they're handed over.
+
+- **The cars' scene block** (`SceneLightsValues`, `ObjectValues`, `scenery_lists/model_draws.cpp`): the view, the eye
+  (unrounded when noted) and the 8 light positions, measured from the main camera. The block's cache also compares the
+  camera's place.
+- **Shadow map and headlight matrices** (`car_scene_draw/scene_draw.cpp`, `StoreProjector`): the pass keeps the world one
+  and `cameras::precise::SetRelativeViewProjection` its partner, built again from relative places by the same code.
+  `TextureProjectionFit` takes the relative view, with its two heights less the camera's.
+- **Shadows cast by street lamps** (`CarLightingGather`): `MatrixShadow` gets the lamp and the car from the camera. The
+  search for the lamps stays in the world.
+- **The garage:** the mirrored car needs nothing of its own (pass 0's mirrored view-projection is moved to the camera);
+  the floor is placed at 0 less the camera (`FloorDraw`).
 
 ## Step 3: what compares two frames
 

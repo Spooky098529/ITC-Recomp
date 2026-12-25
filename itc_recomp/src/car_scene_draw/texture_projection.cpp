@@ -168,7 +168,7 @@ bool TextureProjectionFitDeclines(uint32_t pass) {
 bool TextureProjectionFit(uint32_t out, uint32_t pass, uint32_t direction,
                           double high, double low, double far_cut, double min_distance,
                           double distance_scale, uint32_t stack,
-                          const PushBackCall& push_back, uint32_t* r3) {
+                          const PushBackCall& push_back, uint32_t* r3, uint32_t view) {
   if (TextureProjectionFitDeclines(pass)) {
     return false;
   }
@@ -181,7 +181,7 @@ bool TextureProjectionFit(uint32_t out, uint32_t pass, uint32_t direction,
   const simde__m128 dir = VNormalized(dir_in, VDot3(dir_in, dir_in));
   Stvx(sp + 336, dir);
   // The pass's view (+560) and projection (+656).
-  Copy64(sp + 560, CameraPass(pass).view_address());
+  Copy64(sp + 560, view != 0 ? view : CameraPass(pass).view_address());
   Copy64(sp + 656, CameraPass(pass).projection_address());
   // Its near and far ordered, the far cut to far_cut.
   double far_plane = Lfs(CameraPass(pass).far_address());   // f20
