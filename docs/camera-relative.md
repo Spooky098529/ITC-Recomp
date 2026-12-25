@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, still to be checked with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, still to be driven there with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -224,7 +224,7 @@ camera's place off.
   (`car_lights.cpp`) come relative.
 - **What's kept from the last frame** (`UpscaleScene::MeasureFrom`: its camera, parts, reflections) is moved to this
   frame's camera at the frame's start, so what compares the two didn't have to change. FSR's motion and the per-object
-  blur go through it too, but haven't been checked.
+  blur go through it too.
 
 Checked at 2 km from the middle: plain Vulkan's pictures and digest the same as before; with `--force_precise_vertices`
 and with the enhanced renderer (lamp light, beams, headlights, reflections; no FSR) the same picture but for a shift of up
@@ -232,6 +232,12 @@ to 0.13 pixels, which is what the game's rounded camera is off by there (0.14 mr
 9.8 km from the middle (FSR off): the cockpit and needles steady, shadows, headlights and minimap in place.
 
 ## Step 3: what compares two frames
+
+In the enhanced renderer: built (`UpscaleScene::MeasureFrom`, above), still to be driven far from the middle with FSR on.
+Checked 2 km out, each frame's motion against the one from the world's places: the camera's within 0.02 pixels as a rule
+(at most 0.5) of some 22; the parts' within 0.14 in the outside view, and in the cockpit, 0.3 m from the eye, off by a
+fraction of a millimeter (at most 2 mm, 6.6 pixels), about what the world's rounding gives. The per-object blur looks the
+same. A part whose place changed by less than 0.1 mm in a frame counts as still, as last frame's is rounded twice.
 
 Within one frame nothing else has to change: lighting, reflections, shadows and rays compare places measured
 from the same camera. What compares two frames does, as each frame's places are measured from its own camera:
