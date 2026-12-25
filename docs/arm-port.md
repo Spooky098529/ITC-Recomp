@@ -59,7 +59,7 @@ CI builds `linux-arm64-release` natively inside an `ubuntu:22.04`
 container on `ubuntu-24.04-arm`, with clang 20 (`clang-20` by name). It runs
 on pushes to `main`, `v*` tags, pull requests and by hand. The package step
 fails if `itc` needs a library the zip doesn't carry. Zips from `v*` tags
-are fully stripped. The zip holds `itc`, `itcconfig`, `itcprogress.so` and `itc.toml`.
+are fully stripped. The zip holds `itc`, `itcconfig`, `itcprogress.so`, `itc.toml` and `mods/`.
 `itcconfig` and `itcprogress.so` need the system's Qt 6. The game itself needs only SDL's
 system dependencies and a Vulkan driver, and `itc.toml` can be edited by
 hand.

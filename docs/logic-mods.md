@@ -43,9 +43,9 @@ The settings behind the tab are `enable_mods` and `mods` ([config.md](config.md#
 
 ## Making your first mod
 
-You need a C or C++ compiler for 64-bit programs, and two files from this repo's
-`itc_recomp/mod_sdk/` folder: `itc_mod.h` and `itc_mod_structs.h`. You don't need to
-build the game.
+You need a C or C++ compiler for 64-bit programs, and two files: `itc_mod.h` and
+`itc_mod_structs.h`. They're in the game's `mods/sdk` folder, with this guide and the
+examples' code (in the repo, `itc_recomp/mod_sdk/`). You don't need to build the game.
 
 Put this in `my_mod.c`, next to those two files:
 
@@ -293,7 +293,15 @@ These start the game somewhere useful for testing, from a terminal in the game's
 
 ## The examples
 
-They're in `itc_recomp/mod_sdk/examples/`, and are built with the game.
+Their code is in `mods/sdk/examples` (in the repo, `itc_recomp/mod_sdk/examples/`). All
+but `engine_torque` come with the game, ready to turn on. To build one yourself, from
+its folder, tell the compiler where the headers are:
+
+```sh
+gcc -shared -fPIC -O2 -I../.. -o drift_nitrous.so drift_nitrous.c -lm
+```
+
+With `cl` that's `/I..\..`, and with clang on Windows `-I../..`.
 
 | Mod | What it does | What it shows |
 |---|---|---|
@@ -334,6 +342,9 @@ Tiny functions in hot loops stay out: a call through the table can't be inlined.
 
 `itc_mod_structs.h` is written from our own structs by `itc_recomp/tools/mod_structs.py`.
 The api stays general: something to get a scene, not to walk around a parking area.
+
+`itc_recomp/tools/package_mods.sh` makes the zips' `mods` folder, for the release
+workflows. A new example goes in CMake's list, and then it's packaged too.
 
 **`ITC_MODDING_ENABLED`** (CMake, on by default) turns all of it off, which the compat
 and 32-bit builds do. The names then call the game's own functions directly.

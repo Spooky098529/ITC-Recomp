@@ -102,13 +102,15 @@ jobs:
           cp itc_recomp/out/build/linux-amd64-release/itcprogress.so "dist/${name}/"
           # Players' settings, with comments (the scripts stay for testing).
           cp itc_recomp/itc.toml "dist/${name}/"
+          # The example mods, off until the player turns one on, and what making one takes.
+          itc_recomp/tools/package_mods.sh itc_recomp/out/build/linux-amd64-release "dist/${name}"
 
           # Release zips (v* tags) without debug info or symbol tables, so a
           # debugger has nothing to go on (only the dynamic symbols the
           # library needs to load stay). It doesn't change speed. Other
           # runs' artifacts and local builds keep both for debugging.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig" "dist/${name}/itcprogress.so"
+            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig" "dist/${name}/itcprogress.so" "dist/${name}"/mods/*.so
           fi
 
           # Fail if the game needs a library the zip doesn't carry (itcconfig
@@ -118,7 +120,7 @@ jobs:
             echo "Missing libraries:"; echo "$missing"; exit 1
           fi
 
-          (cd "dist/${name}" && zip -9 "../${name}.zip" itc itcconfig itcprogress.so itc.toml)
+          (cd "dist/${name}" && zip -9 -r "../${name}.zip" itc itcconfig itcprogress.so itc.toml mods)
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
       - name: sccache stats
