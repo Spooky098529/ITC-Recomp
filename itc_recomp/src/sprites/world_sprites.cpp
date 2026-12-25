@@ -3,6 +3,7 @@
 #include "sprites/world_sprites.h"
 
 #include "guest.h"
+#include "cameras/precise_places.h"
 #include "schema/cameras.h"
 #include "schema/device_shaders.h"
 #include "schema/race_overlays.h"
@@ -113,6 +114,13 @@ uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t cam
   guest::LoadWords(object, 16, a);
   guest::LoadWords(schema::CameraPass(camera).view_projection_address(), 16, b);
   matrix_math::MultiplyWords(product, a, b);
+  // (The order among the layer's other draws stays the world matrix's.)
+  const double key = -double(std::bit_cast<float>(product[14]));
+  if (draws::camera_relative::PreciseVertices()) {
+    // OurVertex's places are measured from the main camera then.
+    guest::LoadWords(cameras::precise::ActiveViewProjection(camera), 16, b);
+    matrix_math::MultiplyWords(product, a, b);
+  }
   lifted::VectorFloatMode();
   draws::sprites::Sprite sprite;
   sprite.transform = reinterpret_cast<const float*>(product);
@@ -147,14 +155,22 @@ uint64_t SubmitOurs(Recorder& r, uint32_t object, uint32_t texture, uint32_t cam
   const uint32_t header = draws::sprites::RecordMarker(list);
   const uint32_t queue = G::render_queue();
   const uint32_t submit = schema::RenderQueue(queue).vtable().add();
-  return r.Submit(submit, queue, header, layer, -double(std::bit_cast<float>(product[14])));
+  return r.Submit(submit, queue, header, layer, key);
 }
 
 // A vertex for our draws: x, y, z from `position` (360 order), the packed
-// color, u and v (as Vertex moves them).
+// color, u and v (as Vertex moves them). The effects keep their places in the
+// world; for a renderer that supports precise vertices the vertex is measured
+// from the main camera (the object's own matrix is always the identity).
 draws::sprites::Vertex OurVertex(uint32_t position, uint32_t color, double u, double v) {
   uint32_t p[3];
   guest::LoadWords(position, 3, p);
+  if (draws::camera_relative::PreciseVertices()) {
+    const float world[3] = {std::bit_cast<float>(p[0]), std::bit_cast<float>(p[1]),
+                            std::bit_cast<float>(p[2])};
+    const auto at = draws::camera_relative::Relative(world, cameras::precise::Main());
+    return {at[0], at[1], at[2], color, float(u), float(v)};
+  }
   auto moved = [](uint32_t bits) { return float(double(std::bit_cast<float>(bits))); };
   return {moved(p[0]), moved(p[1]), moved(p[2]), color, float(u), float(v)};
 }

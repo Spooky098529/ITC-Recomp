@@ -183,6 +183,23 @@ Built. The game's own values stay in the world; the second ones are made where t
 - **The garage:** the mirrored car needs nothing of its own (pass 0's mirrored view-projection is moved to the camera);
   the floor is placed at 0 less the camera (`FloorDraw`).
 
+### The effects
+
+Built. Smoke, sparks, the skid and red light trails, light sprites and the marker above opponents keep their places in
+the world, some for hundreds of ticks. They all reach the renderer through `sprites/world_sprites.cpp`: `OurVertex`
+measures each finished corner from the main camera, `SubmitOurs` draws with the pass's relative view-projection. Their
+order in the layer still comes from the world one.
+
+The corners are worked out in the world first, so each keeps up to one rounding of it (about 0.5 mm at 9 km), as the
+stored places themselves do. Turned down for that: subtracting in each of the seven recorders, before the corners.
+
+Checked over attract races, 2.8 km out, with and without `--delta_time`: each corner on the screen against the world's
+way, on average within 0.03 pixels, at worst about 1 (corners about a meter from the camera). Which effects were drawn
+wasn't identified, beyond two kinds drawn all the time and light sprites; sparks need a collision.
+
+Not switched here: the street lamps' glows (their vertex shader subtracts, with the course's), the minimap (its own
+camera, all of it stays in the world), and the motion blur's previous view-projection (step 3).
+
 ## Step 3: what compares two frames
 
 Within one frame nothing else has to change: lighting, reflections, shadows and rays compare places measured

@@ -74,6 +74,7 @@ the standard ones.
   camera, 1 the cockpit, 2 the view with no car in it, 4 the TV cameras (`src/camera_modes/director.cpp`).
 - `--attract_look_back=<n>`, with `--attract_view=0`: holds the look-back button from the n-th logic
   step of the race on (0, the default: never).
+  The steps count from the program's start, loading included, so runs only compare picture for picture with 1.
 - `--camera_shake_test=<percent>`: the chase camera shakes at this much of its most, at any speed (-1,
   the default: the game's own, by the speed). For smearing in a picture kept from frame to frame.
 - `--attract_seed=<n>` (default -1, off) sets the game's random seed before
