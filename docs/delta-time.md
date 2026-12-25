@@ -296,7 +296,7 @@ their own. Each is behind `DeltaTimeOn()`:
 - **The cockpit dials** (`car_draw/needles.cpp`): the gauges (car +696 to
   +720) and the car's pose are read on every pass, because with delta time
   `Car::TickUpdate` writes them every pass. Without it every pass is a
-  tick's, as on the 360. `--lift_pod_needles` (on) is their own option.
+  tick's, as on the 360.
 - **The interior accessory's swing** (`accessories::StepDelta`, from
   `SceneModel::Update` in `hooks/scene_models.cpp`): stepped by
   `SimStep_PassDelta()`, the time the race simulated on that pass. That's 0

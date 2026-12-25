@@ -25,10 +25,6 @@
 #include <format>
 #include <string>
 
-ITC_FLAG_BOOL(lift_pod_needles, true, "ITC",
-              "Draw the gauge pod's three needles (the dash's gauges 4 to 6) 0.3 mm off "
-              "their dials, along their spin axis: the game's needle model grazes the dial "
-              "at the shaft's root, and they flicker there (the 360 too)");
 ITC_FLAG_BOOL(log_cockpit_needles, false, "ITC",
               "Log every 2 s each of the dash's needles drawn (its gauge, angle, pose on the "
               "dash and the matrix it's drawn with), to find where the needles sit (a "
@@ -146,19 +142,6 @@ float TachometerAngle(uint32_t record, float revs) {
                     : Between(revs, mid, high, mid_angle, high_angle);
 }
 
-// `on_dash` moved `distance` along the needle's spin axis (its place's z
-// row), toward the driver.
-Matrix Lifted(Matrix on_dash, const Place& place, float distance) {
-  const float x = place.on_dash[8], y = place.on_dash[9], z = place.on_dash[10];
-  const float length = std::sqrt(x * x + y * y + z * z);
-  if (length > 0.0f) {
-    on_dash[12] += distance * x / length;
-    on_dash[13] += distance * y / length;
-    on_dash[14] += distance * z / length;
-  }
-  return on_dash;
-}
-
 // The needle's part drawn where the car puts it. (The part draws take a
 // matrix by address, read before they return: one place for all of them.)
 Left DrawNeedle(const Calls& calls, uint32_t frame, uint32_t part, uint32_t view_projection,
@@ -218,8 +201,7 @@ void DrawGaugeNeedles(const Calls& calls, uint32_t frame, uint32_t group, uint32
   // last three are the gauge pod's.
   constexpr std::array<uint32_t, 7> kFaces = {7, 8, 11, 12, 15, 16, 17};
   constexpr std::array<uint32_t, 7> kNeedles = {9, 10, 13, 14, 18, 19, 20};
-  constexpr uint32_t kFirstPodGauge = 4, kTurboGauge = 1, kTurboMode = 5;
-  constexpr float kPodLift = 0.0003f;  // meters
+  constexpr uint32_t kTurboGauge = 1, kTurboMode = 5;
 
   const schema::Dash dash(group);
   const Matrix car = Load(ActiveMatrix(block));
@@ -240,12 +222,7 @@ void DrawGaugeNeedles(const Calls& calls, uint32_t frame, uint32_t group, uint32
               : GaugeAngle(guest::LoadU32(dash.gauge0_angle_address() + 4 * i),
                            guest::LoadU32(entry + 4), block);
     const Place place(group + PlaceAt(i));
-    Matrix on_dash = place.Turned(angle);
-    // The pod's needle model rises from 0 at its root to 0.3 mm at its tip:
-    // the root grazes the dial and flickers as the needle jitters at idle.
-    if (i >= kFirstPodGauge && ITC_FLAG(lift_pod_needles)) {
-      on_dash = Lifted(on_dash, place, kPodLift);
-    }
+    const Matrix on_dash = place.Turned(angle);
     const Matrix world = Multiply(on_dash, car);
     if (log) [[unlikely]] {
       ITC_LOG_INFO("cockpit needles: gauge {} angle {:.9g} on dash {} drawn {}", i, angle,

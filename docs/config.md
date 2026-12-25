@@ -147,7 +147,6 @@ races with it.
 |---|---|---|
 | `smooth_chase_camera` | `false` | Smooths out the chase camera moving in and out at high speed. |
 | `apply_saved_volumes` | `false` | Sets your saved music and effects volumes as soon as the save loads. The original waits until you open the options. |
-| `lift_pod_needles` | `true` | Keeps the cockpit's three small gauge needles from flickering into their dials. |
 | `still_parked_rims` | `false` | Draws the parked cars' rims in parking areas still instead of motion-blurred. |
 
 ## Other

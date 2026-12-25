@@ -118,7 +118,6 @@ Changes to the game's own behavior, each named for what it fixes:
 | --- | --- | --- |
 | `smooth_chase_camera` | false | The chase camera moves in and out with tiny per-tick speed wobbles at high speed (the game's behavior); true smooths that out, real braking and accelerating still move it |
 | `apply_saved_volumes` | false | The game applies the saved music and effects volumes only when the options screen opens, so music plays at full volume after a boot; true applies them as the save loads |
-| `lift_pod_needles` | true | The three small gauges left of the cockpit dash: needles drawn 0.3 mm off their dials so they don't flicker into them |
 | `still_parked_rims` | false | Parked cars in the parking areas are drawn with the blurred fast-spinning rim look (the game's behavior); true draws them still |
 | `replay_filters` | true | The attract mode's and replays' random black-and-white, sepia or bright filter over each TV camera shot; false leaves the picture unfiltered (test runs always pass false) |
 

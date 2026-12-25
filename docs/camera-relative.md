@@ -316,7 +316,8 @@ A trial on 2026-12-24, since taken out, did this for the player's cockpit alone,
 - Drawing the cockpit from a car matrix relative to the camera, with the view built from the unrounded
   direction, stopped its judder at x = -9,320 m (seen in play). The game's own camera was off by up to 0.46 mrad
   and 0.97 mm there.
-- `lift_pod_needles` wasn't needed with it: the needles didn't flicker.
+- The gauge pod's needles didn't flicker with it, so `lift_pod_needles` (they were drawn 0.3 mm off their
+  dials) was removed, for every renderer.
 - With `--renderer=vulkan-rt` and FSR on, the dials still juddered, and not with FSR off: `glsl/rt/motion.comp`
   worked out each pixel's move from world positions. Measuring it from the eye fixed the dials, but the car
   itself was still unstable with FSR on. So FSR's motion has to change with the rest (step 3).
