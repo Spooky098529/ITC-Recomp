@@ -83,6 +83,8 @@ mods hook the same function.
 | `hook(name, function, previous)` | Puts a function in the table. False if there's no such name. |
 | `log(text)` | Writes to the game's log, with the mod's name. |
 | Loads and stores | Read and write the game's memory by its 32-bit addresses, over `src/guest.h`. |
+| Pad input | The sticks and buttons (for the second example mod). |
+| UI movies | Show or hide one of the game's UI movies (for the second example mod). |
 
 A mod is built against one header, which holds this struct, the moddable
 functions' signatures and the structs they take. It needs nothing else of ours.
@@ -143,6 +145,53 @@ Car physics, from `src/car_physics/car_physics.h`. All of these take a
 say they've never been seen in play. `TireMagicFormula` (the tires' grip curve)
 would be useful for handling mods, but it takes its coefficients by address.
 
+## The second example: walking around a parking area
+
+The player leaves the menu and walks around the parking area in first person. It
+comes after the engine torque mod, which tests the loader with almost no game code.
+From reading the code; nothing tried.
+
+**How the parking area works now**
+([location-screen.md](functions/location-screen.md)):
+
+- The screen's object, at `[0x82814E50]`, holds the camera's position (+592), its
+  target (+608), its roll (+664) and its zoom (+668). `CourseView::Draw`
+  (`sub_822282E8`) gives them to the viewport each frame.
+- `Scenery::Update` picks the scenery to draw from that viewport, so it should follow
+  a camera the mod moves.
+- The scenery is probably in meters: the ray tracing renderer's ceiling lamps are at
+  3.3 to 3.6 (`src/native/rt_parking_areas.cpp`). The eye would be about 1.7 up.
+
+**The mod:**
+
+1. It hooks `LocationScreen::UpdatePage` (a hand port, `src/location_screen/`), which
+   runs the menu page's input. A button starts and stops walking. While walking, the
+   original isn't called, so the sticks don't move the menu.
+2. The left stick moves the position and the right stick turns the view, written to
+   +592 and +608.
+3. The menu (UI movie 21) is hidden while walking. Stopping puts the camera and the
+   menu back as they were.
+
+**Collision** is the hard part: the track's is loaded only for races
+(`TrackCollision::Load`). In stages:
+
+1. None: a free camera, to see what the scenery looks like from everywhere.
+2. A flat floor, boundary boxes made by hand for each of the six areas, and a box
+   around each parked car.
+3. Later, the scenery's triangles, for ramps and pillars. The ray tracing renderer
+   keeps a copy of them on the CPU (`kept_`, `src/native/rt_scene.h`); the other
+   renderers would need one too.
+
+**Limits:**
+
+- 30 fps, like the rest of the parking area.
+- First person only. No walking character's model is known in the docs or the code;
+  the archives weren't searched.
+- Scenery may be missing or one-sided where the game's camera never looks.
+
+`--parking_area=<n>` starts in one of the six areas ([testing.md](testing.md)). A later
+idea: walk up to a car and press a button to open that rival's race menu.
+
 ## Steps
 
 1. The table, the forwarders and the loader, with `VehicleEngineTorque` only.
@@ -151,8 +200,9 @@ would be useful for handling mods, but it takes its coefficients by address.
    ([testing.md](testing.md)).
 3. The rest of the first functions, and the structs they need in the mod header.
 4. The version check, the setting and the load order.
-5. A guide for people making mods, with the example as its start.
-6. More functions as mods need them.
+5. The second example: walking around a parking area, starting as a free camera.
+6. A guide for people making mods, with the examples as its start.
+7. More functions as mods need them.
 
 ## To check first
 
@@ -166,6 +216,10 @@ would be useful for handling mods, but it takes its coefficients by address.
   and `src/vehicle/vehicle.cpp`): what the second one uses the torque for.
 - That the ThinLTO builds keep the table and the loader's calls into a library
   working.
+
+- For the parking area: whether anything else writes the camera while a page is
+  shown (the page transitions do; `UpdatePage` doesn't run a page during one), and how
+  to hide movie 21, which the lifted `LocationScreen::Update` runs.
 
 ## Open
 
