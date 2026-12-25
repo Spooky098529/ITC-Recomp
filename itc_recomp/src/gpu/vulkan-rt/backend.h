@@ -35,6 +35,7 @@ struct ShaderObject {
   std::vector<VkVertexInputBindingDescription> bindings;
   std::vector<VkVertexInputAttributeDescription> attributes;
   bool rays = false;  // ShaderDesc::traces_rays
+  bool coarse = false;  // ShaderDesc::coarse
 };
 
 // A pipeline as this backend holds it (behind gpu::Pipeline), with its
@@ -129,6 +130,8 @@ class Backend final : public gpu::Backend {
   void SetRayConstants(const void* data, uint32_t bytes) override;
   void CountPixels(bool count) override;
   bool PrepareDenoiser(Extent2D size, bool* kept) override;
+  Image* MakeShadingRates(const RatesRun& run, Extent2D* shown) override;
+  Image* UpscaleMotion() const override;
   uint32_t DenoisedTexture() const override { return MaxTraceTextures() - 1; }
   void Denoise(const DenoiseRun& run) override;
   bool CanUpscale() const override { return can_upscale_; }
@@ -348,8 +351,15 @@ class Backend final : public gpu::Backend {
   // --log_gpu_frame_time: two timestamps a frame slot, around its command
   // buffer (not the uploads submitted before it).
   VkQueryPool timestamps_ = VK_NULL_HANDLE;
-  // --rt_vrs_test, where the device can: the ray tracing shaders run once for 2 x 2 pixels.
-  bool coarse_rays_ = false;
+  // Variable rate shading (rates.cpp): a tile's side in pixels, 0 where the device can't.
+  uint32_t rate_tile_ = 0;
+  uint64_t frames_begun_ = 0;
+  struct Rates;
+  Rates* rates_ = nullptr;
+  bool MakeRates();
+  bool SizeRates(Extent2D size);
+  // The last frame's rates, for a target that size; null for none.
+  VkImageView ShadingRates(Extent2D size) const;
   // --rt_count_pixels: kPixelCounts a frame slot, one a run of draws.
   static constexpr uint32_t kPixelCounts = 256;
   VkQueryPool pixel_counts_ = VK_NULL_HANDLE;

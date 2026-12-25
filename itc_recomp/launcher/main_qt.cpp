@@ -315,6 +315,14 @@ class Window : public QWidget {
     QCheckBox* precise = Check(kPreciseCheck.key, kPreciseCheck.label, true);
     form->addRow("", precise);
     slider_resets_.push_back([precise] { precise->setChecked(true); });
+    QCheckBox* rate = Check(kRateCheck.key, kRateCheck.label, false);
+    form->addRow("", rate);
+    rays_only_.push_back(rate);
+    slider_resets_.push_back([rate] { rate->setChecked(false); });
+    AddSlider(form, kRateSlider);
+    for (const auto role : {QFormLayout::LabelRole, QFormLayout::FieldRole}) {
+      rays_only_.push_back(form->itemAt(form->rowCount() - 1, role)->widget());
+    }
     layout->addWidget(tweaks);
     occlusion_ = new QGroupBox("Ambient occlusion");
     form = new QFormLayout(occlusion_);

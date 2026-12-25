@@ -124,6 +124,15 @@ ITC_FLAG_INT32(rt_reflection_resolution, 100, "ITC",
 ITC_FLAG_BOOL(rt_cheap_bounce, false, "ITC",
               "Where a bounce lands, one shadow ray for all the lamps and cars' lights instead of one "
               "for each: faster, less exact");
+ITC_FLAG_BOOL(rt_vrs, false, "ITC",
+              "With --renderer=vulkan-rt: variable rate shading: the course and the cars are lit once "
+              "for 2 or 4 pixels where the picture has little detail or moves fast (faster, a little "
+              "softer; needs a GPU that can)");
+ITC_FLAG_INT32(rt_vrs_strength, 100, "ITC",
+               "With --rt_vrs: how much detail may be lost to it, in percent (50 to 1000)");
+ITC_FLAG_BOOL(rt_vrs_debug, false, "ITC",
+              "Debugging, with --rt_vrs: show in a corner how the 3D view is lit: red each pixel, "
+              "yellow 2 at once, green 4");
 ITC_FLAG_BOOL(rt_random_lamp, false, "ITC",
               "With --rt_denoise: where a bounce or the road's reflection lands, one shadow ray to a lamp picked at "
               "random by its brightness there, in place of one for each lamp: faster, more noise. The cheap ways, "
@@ -1248,6 +1257,7 @@ bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>&
         desc.textures = textures;
         desc.samplers = samplers;
         desc.traces_rays = true;
+        desc.coarse = opaque;
         it->second = backend_.CreateShader(desc);
       }
     }
@@ -1363,6 +1373,7 @@ gpu::Shader* RtScene::RayShader(const draws::Draw& d, const std::vector<gpu::Ima
         desc.textures = textures;
         desc.samplers = samplers;
         desc.traces_rays = true;
+        desc.coarse = opaque;
         it->second = backend_.CreateShader(desc);
         if (!it->second) {
           ITC_LOG_ERROR("rt scene: the car program {}'s ray shader wasn't made", number);

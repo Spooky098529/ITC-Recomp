@@ -187,7 +187,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   lamp per bounce (`rt_random_lamp`, off) and the cheaper light (`rt_cheap_bounce`, `rt_cheap_reflections`, off), "Cars reflect scenery"
   (`rt_reflect_scenery`, off), the upscaler (`upscaler`, off), its sharpening (`upscaler_sharpness`, 0) and its size (`upscaler_quality`; with an
   upscaler on, `msaa` is hidden on the Video tab and keeps its value),
-  a slider for each of the other `rt_` settings in `itc.toml`, "Enhanced vertex precision" under "Tweaks" (`precise_vertices`, on) and "Reset to defaults". They're listed in `launcher/settings.h`
+  a slider for each of the other `rt_` settings in `itc.toml`, "Enhanced vertex precision" (`precise_vertices`, on) and variable rate shading (`rt_vrs`, off, and `rt_vrs_strength`; only with the ray tracing renderer) under "Tweaks" and "Reset to defaults". They're listed in `launcher/settings.h`
   (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
   until it's moved.

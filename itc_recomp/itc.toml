@@ -277,6 +277,12 @@ tail_light_brightness = 40
 #   motion_blur_strength  how long the per-object blur is, in percent (0 to 200)
 motion_blur_style = "original"
 motion_blur_strength = 100
+# Variable rate shading: the course and the cars are lit once for 2 or 4 pixels
+# where the picture has little detail or moves fast. Faster, a little
+# softer; needs a GPU that can, and upscaler = "fsr" ("native" quality is enough).
+#   rt_vrs_strength  how much detail may be lost to it, in percent (50 to 1000)
+rt_vrs = false
+rt_vrs_strength = 100
 # One lamp picked at random lights each bounce and each thing the road
 # reflects, with rt_denoise. Faster, a little noisier; right on average.
 rt_random_lamp = false

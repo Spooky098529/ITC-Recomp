@@ -1,0 +1,81 @@
+#version 460
+// How coarsely the next frame's ray tracing shaders run in each tile of the 3D view (--rt_vrs,
+// docs/ray-tracing.md, step 22): once for 1, 2 or 4 pixels, by how little their brightness differs.
+// AMD FidelityFX Variable Shading's method (ffx_variable_shading.h, MIT license, (c) Advanced Micro
+// Devices), a tile an invocation: theirs, for tiles of 8 pixels, mixes the samples of 4 tiles.
+// Compiled by hand into native/generated_rt_rates_comp.h:
+//   glslc -O --target-env=vulkan1.3 -mfmt=c rates.comp -o -
+// Only the vulkan-rt backend's.
+
+layout(local_size_x = 8, local_size_y = 8) in;
+layout(push_constant) uniform Push {
+  ivec2 size;    // the view's, in pixels
+  int tile;      // a tile's side
+  uint flags;    // 1: there's motion, 2: all at full rate, 4: show
+  float scale;   // the picture's brightness for the screen's
+  float cutoff;  // how much brightness may differ in pixels shaded as one
+  float motion_factor;  // how much more for each pixel moved in a frame
+};
+
+layout(binding = 0) uniform sampler2D color;
+layout(binding = 1) uniform sampler2D motion;  // then minus now, in pixels
+layout(binding = 2, r8ui) uniform writeonly uimage2D rates;
+layout(binding = 3, rgba16f) uniform writeonly image2D shown;
+
+vec2 moved;
+
+// The view's brightness where what will be at `pixel` is now, if it goes on as it moved.
+float brightness(ivec2 pixel) {
+  ivec2 at = clamp(pixel + ivec2(round(moved)), ivec2(0), size - 1);
+  return min(dot(max(texelFetch(color, at, 0).rgb, 0.0) * scale, vec3(0.30, 0.59, 0.11)), 1.0);
+}
+
+void main() {
+  ivec2 place = ivec2(gl_GlobalInvocationID.xy);
+  if (any(greaterThanEqual(place * tile, size))) return;
+  if ((flags & 2u) != 0u) {
+    imageStore(rates, place, uvec4(0u));
+    return;
+  }
+  const int kMost = 10;  // a 16 pixel tile's blocks of 2 x 2, and one more all around
+  float low[kMost * kMost], high[kMost * kMost];
+  vec2 along[kMost * kMost];  // the most two neighbors differ, across and down
+  int side = min(tile / 2, 8) + 2;
+  moved = (flags & 1u) != 0u ? texelFetch(motion, min(place * tile + tile / 2, size - 1), 0).xy : vec2(0.0);
+  float mean = 0.0;
+  for (int i = 0; i < side * side; i++) {
+    ivec2 from = place * tile + 2 * (ivec2(i % side, i / side) - 1);
+    float a = brightness(from), b = brightness(from + ivec2(1, 0)), c = brightness(from + ivec2(0, 1)),
+          d = brightness(from + 1);
+    low[i] = min(min(a, b), min(c, d));
+    high[i] = max(max(a, b), max(c, d));
+    along[i] = vec2(max(abs(a - b), abs(c - d)), max(abs(a - c), abs(b - d)));
+    mean += a;
+  }
+  // What was shaded as one has no differences left: its neighbors' tell instead.
+  vec3 most = vec3(0.0);
+  for (int y = 1; y < side - 1; y++) {
+    for (int x = 1; x < side - 1; x++) {
+      int i = y * side + x;
+      float lowest = min(min(low[i - 1], low[i + 1]), min(low[i - side], low[i + side]));
+      float highest = max(max(high[i - 1], high[i + 1]), max(high[i - side], high[i + side]));
+      float around = max(low[i] - lowest, 0.0) + max(highest - high[i], 0.0);
+      most = max(most, vec3(along[i], high[i] - low[i]) + around);
+    }
+  }
+  float allowed = cutoff + length(moved) * motion_factor;
+  // Vulkan's numbers: the width's power of 2 times 4, and the height's.
+  uint rate = 0u;
+  if (most.z < allowed) {
+    rate = 5u;
+  } else if (most.x > most.y) {
+    rate = most.y < allowed ? 1u : 0u;
+  } else {
+    rate = most.x < allowed ? 4u : 0u;
+  }
+  imageStore(rates, place, uvec4(rate));
+  if ((flags & 4u) != 0u) {
+    vec3 tint = rate == 5u ? vec3(0.1, 0.9, 0.2) : rate == 0u ? vec3(0.9, 0.1, 0.1) : vec3(0.9, 0.8, 0.1);
+    imageStore(shown, place, vec4(tint * (0.25 + mean / float(side * side)), 1.0));
+  }
+}

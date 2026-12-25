@@ -92,6 +92,11 @@ ITC_FLAG_BOOL(lamp_beams, false, "ITC",
 ITC_FLAG_INT32(lamp_beams_strength, 100, "ITC",
                "With --lamp_beams: how bright the beams are, in percent (0 to 300)");
 ITC_FLAG_DECLARE(bool, motion_blur);
+#if defined(ITC_ENHANCED_RENDERING)
+ITC_FLAG_DECLARE(bool, rt_vrs);
+ITC_FLAG_DECLARE(int32_t, rt_vrs_strength);
+ITC_FLAG_DECLARE(bool, rt_vrs_debug);
+#endif
 ITC_FLAG_STRING(motion_blur_style, "original", "ITC",
                 "With --motion_blur and --renderer=vulkan-enhanced: original (the game's), or "
                 "per_object (each thing blurred by its own motion, wheels included)");
@@ -390,6 +395,10 @@ struct Passes::State {
   void FollowUpscalerSettings();
   void NextJitter();
   bool UpscaleInto(Target& source, Target& dest, uint32_t width, uint32_t height, float exposure);
+  // --rt_vrs: from this frame's 3D view (`color`, one sample), how coarsely the next one's is
+  // shaded. --rt_vrs_debug shows it in a corner of `dest`.
+  void MakeShadingRates(gpu::Image* color, gpu::Extent2D size, float exposure, gpu::Image* motion,
+                        bool reset, Target& dest);
 #endif
   // What's shown, scaled.
   gpu::Extent2D shown_extent{kShownWidth, kShownHeight};
@@ -1244,6 +1253,10 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
   // source has, as a resolve between the two formats would.)
   const bool drawn = backend->DrawResolve(draw);
 #if defined(ITC_ENHANCED_RENDERING)
+  if (drawn && scene->rt_scene() && scene->rt_scene()->IsMainView(source.object) &&
+      source.extent.width == dest.extent.width && source.extent.height == dest.extent.height) {
+    MakeShadingRates(dest.image, dest.extent, 1.0f, nullptr, false, dest);
+  }
   if (drawn) {
     KeepCarMirror(source, dest, {width, height}, exposure);
   }
@@ -1357,6 +1370,33 @@ void Passes::State::NextJitter() {
   rays->Jitter(jitter[0], jitter[1]);
 }
 
+void Passes::State::MakeShadingRates(gpu::Image* color, gpu::Extent2D size, float exposure,
+                                     gpu::Image* motion, bool reset, Target& dest) {
+  if (!ITC_FLAG(rt_vrs) || !scene->rt_scene()) {
+    return;
+  }
+  gpu::Backend::RatesRun run;
+  run.color = color;
+  run.motion = motion;
+  run.size = size;
+  run.scale = exposure;
+  // (100%: AMD's sample's numbers, the backend's defaults.)
+  const float strength = float(std::clamp(ITC_FLAG(rt_vrs_strength), 50, 1000)) / 100.0f;
+  run.cutoff *= strength;
+  run.motion_factor *= strength;
+  run.reset = reset;
+  run.show = ITC_FLAG(rt_vrs_debug);
+  gpu::Extent2D tiles;
+  gpu::Image* shown = backend->MakeShadingRates(run, &tiles);
+  if (!shown) {
+    return;
+  }
+  backend->Use(shown, gpu::Usage::kCopySource);
+  backend->Use(dest.image, gpu::Usage::kCopyDest);
+  backend->BlitImage(shown, {0, 0, tiles.width, tiles.height}, dest.image,
+                     {0, 0, dest.extent.width / 2, dest.extent.height / 2}, gpu::Filter::kNearest);
+}
+
 // The 3D view into the frame, upscaled; stretched where it can't be (no race, or a failure).
 bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, uint32_t height,
                                 float exposure) {
@@ -1365,6 +1405,7 @@ bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, ui
   Target* depth = depth_object ? GetTarget(depth_object, true) : nullptr;
   gpu::Image* picture = nullptr;
   const bool debug = ITC_FLAG(upscaler_debug);
+  bool cut = false;
   if (rays && rays->Upscaling() && depth && depth->view) {
     const Clock::time_point now = Clock::now();
     gpu::Backend::UpscaleRun run;
@@ -1379,6 +1420,7 @@ bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, ui
     last_upscale = now;
     rays->DescribeCamera(run);
     run.reset |= std::exchange(upscaler_reset, false);
+    cut = run.reset;
     picture = backend->Upscale(run);
   }
   if (picture && !debug) {
@@ -1388,7 +1430,9 @@ bool Passes::State::UpscaleInto(Target& source, Target& dest, uint32_t width, ui
     draw.dest = dest.image;
     draw.area = {0, 0, width, height};
     draw.scale = exposure;
-    return backend->DrawResolve(draw);
+    const bool drawn = backend->DrawResolve(draw);
+    MakeShadingRates(source.image, source.extent, exposure, backend->UpscaleMotion(), cut, dest);
+    return drawn;
   }
   gpu::Image* from = picture ? picture : source.image;
   backend->Use(from, gpu::Usage::kCopySource);

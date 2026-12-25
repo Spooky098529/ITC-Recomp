@@ -1118,6 +1118,7 @@ if(ITC_ENHANCED_RENDERING)
         src/gpu/vulkan-rt/compiles.cpp src/gpu/vulkan-rt/panel.cpp launcher/config_file.cpp
         src/gpu/vulkan-rt/backend.cpp src/gpu/vulkan-rt/functions.cpp
         src/gpu/vulkan-rt/trace.cpp src/gpu/vulkan-rt/denoise.cpp
+        src/gpu/vulkan-rt/rates.cpp
         src/gpu/vulkan-rt/upscale.cpp src/gpu/vulkan-rt/fsr/glue.cpp)
     # The enhanced Vulkan backend: that copy without the rays
     # (docs/vulkan-enhanced.md).

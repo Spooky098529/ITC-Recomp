@@ -461,9 +461,10 @@ class Window {
   }
 
   // A group box behind the controls in its rectangle.
-  void Group(HWND page, const wchar_t* title, int x, int y, int width, int height) {
+  HWND Group(HWND page, const wchar_t* title, int x, int y, int width, int height) {
     HWND box = Make(L"BUTTON", title, BS_GROUPBOX | WS_CLIPSIBLINGS, x, y, width, height, page);
     SetWindowPos(box, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+    return box;
   }
 
   HWND Label(HWND page, const char* text, int x, int y, int width = 130) {
@@ -624,14 +625,17 @@ class Window {
       ShowForRenderer();
     });
     y += kRow + 20;
-    Group(page, L"Tweaks", x, y, width, kRow + 28);
-    y += 22;
-    HWND precise = Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, y);
-    resets_.push_back([precise] { SendMessageW(precise, BM_SETCHECK, BST_CHECKED, 0); });
     upscaling_only_.clear();
     for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
       upscaling_only_.push_back(child);
     }
+    // (Two in one place: the ray tracing's has two rows more.)
+    Group(page, L"Tweaks", x, y, width, kRow + 28);
+    HWND ray_tweaks = Group(page, L"Tweaks", x, y, width, 3 * kRow + 28);
+    y += 22;
+    HWND precise = Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, y);
+    resets_.push_back([precise] { SendMessageW(precise, BM_SETCHECK, BST_CHECKED, 0); });
+    upscaling_only_.push_back(precise);
     y += kRow + 20;
     // (Where the rays' group is, which isn't shown with it.)
     int row = y + 22;
@@ -661,10 +665,13 @@ class Window {
     resets_.resize(resets);  // (the button is the ray tracing's)
     occlusion_only_.clear();
     for (HWND child = GetWindow(page, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) {
-      if (!Among(upscaling_only_, child)) {
+      if (child != ray_tweaks && !Among(upscaling_only_, child)) {
         occlusion_only_.push_back(child);
       }
     }
+    AddRayCheck(page, kRateCheck, false, x, y - 20);
+    AddSlider(page, kRateSlider, x, y - 20 + kRow);
+    y += 2 * kRow;
     Group(page, L"Rays (more: smoother, and slower)", x, y, width,
           int(3 + std::size(kRayCountSliders) + std::size(kRayCheapChecks)) * kRow + 28);
     y += 22;

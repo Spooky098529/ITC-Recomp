@@ -178,6 +178,10 @@ bool Backend::SizeUpscaler(Extent2D render, Extent2D output) {
   return true;
 }
 
+Image* Backend::UpscaleMotion() const {
+  return upscaler_ && !upscaler_->failed ? upscaler_->motion : nullptr;
+}
+
 Image* Backend::Upscale(const UpscaleRun& run) {
   if (!upscaler_) {
     upscaler_ = new Upscaler;  // for the backend's life, as its other objects

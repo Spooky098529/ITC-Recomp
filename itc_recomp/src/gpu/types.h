@@ -315,6 +315,8 @@ struct ShaderDesc {
   // A pixel shader that traces rays (a backend that TracesRays): it takes the
   // rays' scene at set 0 and Backend::SetRayConstants' values.
   bool traces_rays = false;
+  // Of those, one that rejects no pixels: variable rate shading may run it once for several.
+  bool coarse = false;
   // A pixel shader that reads the lamps near the camera (Backend::SetLamps), at set 0.
   bool reads_lamps = false;
   // Its constant 0 (SPIR-V's constant_id), with reads_lamps.

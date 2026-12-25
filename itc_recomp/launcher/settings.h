@@ -176,6 +176,9 @@ struct CheckSpec {
 // The enhanced and ray tracing renderers', on their panel in the game too (and on the VR one's), changing at once: places measured from the
 // camera (src/draws/camera_relative.h). On by default.
 inline constexpr CheckSpec kPreciseCheck = {"precise_vertices", "Enhanced vertex precision"};
+// The ray tracing renderer's, under it (src/gpu/vulkan-rt/rates.cpp). It needs the upscaler on.
+inline constexpr CheckSpec kRateCheck = {"rt_vrs", "Variable rate shading (needs FSR on)"};
+inline constexpr SliderSpec kRateSlider = {"rt_vrs_strength", "Shading strength", 100, 50, 1000, 50, "%"};
 // The VR renderer's, on its panel in the game too: the steering wheel, which the game leaves out of the
 // cockpit (on by default), and the garage's car around the cockpit's (src/vr/garage_cabin.h).
 inline constexpr CheckSpec kSteeringWheelCheck = {"vr_steering_wheel", "Steering wheel"};

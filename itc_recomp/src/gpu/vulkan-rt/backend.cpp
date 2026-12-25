@@ -134,9 +134,6 @@ void ForgetBindings() {
 ITC_FLAG_BOOL(rt_count_pixels, false, "ITC",
               "Debugging, with --renderer=vulkan-rt: log how many pixels of the course the ray tracing "
               "shaders run for each frame, those covered later by something nearer too");
-ITC_FLAG_BOOL(rt_vrs_test, false, "ITC",
-              "Debugging, with --renderer=vulkan-rt: the course's and the cars' ray tracing shaders run "
-              "once for every 2 x 2 pixels (the most variable rate shading could ever save)");
 
 namespace gpu::vulkan_rt {
 
@@ -527,26 +524,38 @@ bool Backend::CreateDevice() {
   enabled_structures.pNext = &enabled_queries;
   enabled12.pNext = &enabled_structures;
   enabled13.pNext = &enabled12;
-  // --rt_vrs_test: 2 x 2 is a size every device with the feature has.
+  // Variable rate shading (rates.cpp), where the device can, for --rt_vrs at any time.
   VkPhysicalDeviceFragmentShadingRateFeaturesKHR enabled_rates{
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
-  if (ITC_FLAG(rt_vrs_test)) {
-    if (std::any_of(device_extensions.begin(), device_extensions.end(),
-                    [](const VkExtensionProperties& e) {
-                      return std::strcmp(e.extensionName,
-                                         VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME) == 0;
-                    })) {
-      VkPhysicalDeviceFeatures2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
-      query.pNext = &enabled_rates;
-      vk::vkGetPhysicalDeviceFeatures2(physical_device_, &query);
-      enabled_rates.primitiveFragmentShadingRate = VK_FALSE;
-      enabled_rates.attachmentFragmentShadingRate = VK_FALSE;
-      coarse_rays_ = enabled_rates.pipelineFragmentShadingRate;
+  if (std::any_of(device_extensions.begin(), device_extensions.end(),
+                  [](const VkExtensionProperties& e) {
+                    return std::strcmp(e.extensionName, VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME) == 0;
+                  })) {
+    VkPhysicalDeviceFeatures2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+    query.pNext = &enabled_rates;
+    vk::vkGetPhysicalDeviceFeatures2(physical_device_, &query);
+    enabled_rates.primitiveFragmentShadingRate = VK_FALSE;
+    VkPhysicalDeviceFragmentShadingRatePropertiesKHR sizes{
+        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_PROPERTIES_KHR};
+    VkPhysicalDeviceProperties2 asked{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2};
+    asked.pNext = &sizes;
+    vk::vkGetPhysicalDeviceProperties2(physical_device_, &asked);
+    const VkExtent2D least = sizes.minFragmentShadingRateAttachmentTexelSize,
+                     most = sizes.maxFragmentShadingRateAttachmentTexelSize;
+    // (rates.comp's tiles: 8 or 16 pixels each way.)
+    if (enabled_rates.pipelineFragmentShadingRate && enabled_rates.attachmentFragmentShadingRate &&
+        supported.features.shaderStorageImageExtendedFormats) {
+      for (const uint32_t tile : {16u, 8u}) {
+        if (std::max(least.width, least.height) <= tile && std::min(most.width, most.height) >= tile) {
+          rate_tile_ = tile;
+        }
+      }
     }
-    if (coarse_rays_) {
-      enabled_queries.pNext = &enabled_rates;
-    }
-    ITC_LOG_INFO("native renderer: rt vrs test: {}", coarse_rays_ ? "2 x 2" : "not supported");
+  }
+  if (rate_tile_) {
+    enabled_queries.pNext = &enabled_rates;
+  } else {
+    ITC_LOG_INFO("native renderer: no variable rate shading on this GPU");
   }
   VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
   enabled.pNext = &enabled13;
@@ -594,7 +603,7 @@ bool Backend::CreateDevice() {
   }
   std::vector<const char*> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
   extensions.insert(extensions.end(), std::begin(kRayExtensions), std::end(kRayExtensions));
-  if (coarse_rays_) {
+  if (rate_tile_) {
     extensions.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
   }
   if (memory_budget_) {
@@ -909,6 +918,7 @@ void Backend::DestroySwapchain() {
 }
 
 uint32_t Backend::BeginFrame() {
+  frames_begun_++;
   Frame& frame = frames_[frame_index_];
   {
     vk::vkWaitForFences(device_, 1, &frame.done, VK_TRUE, UINT64_MAX);
@@ -1695,6 +1705,7 @@ Shader* Backend::CreateShader(const ShaderDesc& desc) {
   }
   o.textures = layout;
   o.rays = desc.traces_rays;
+  o.coarse = desc.coarse;
   for (const VertexBinding& b : desc.bindings) {
     o.bindings.push_back({b.binding, b.stride,
                           b.per_instance ? VK_VERTEX_INPUT_RATE_INSTANCE
@@ -1861,9 +1872,17 @@ VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule
   info.pNext = &rendering;
   VkPipelineFragmentShadingRateStateCreateInfoKHR rate{
       VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR};
-  rate.fragmentSize = {2, 2};  // (the combiners' 0 is KEEP)
-  if (coarse_rays_ && key.pixel && Object(key.pixel).rays) {
-    rendering.pNext = &rate;
+  if (rate_tile_) {
+    // (Every pipeline drawn with in a pass that has the rates must say so; only the ray tracing
+    // ones go by them, and not where 4 pixels rejected as one would show, or what's seen through
+    // moves unlike what's drawn.)
+    info.flags |= VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
+    if (key.pixel && Object(key.pixel).coarse && !key.blend_enable) {
+      rate.fragmentSize = {1, 1};
+      rate.combinerOps[0] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_KEEP_KHR;
+      rate.combinerOps[1] = VK_FRAGMENT_SHADING_RATE_COMBINER_OP_REPLACE_KHR;
+      rendering.pNext = &rate;
+    }
   }
   info.stageCount = stage_count;
   info.pStages = stages;
@@ -2094,6 +2113,18 @@ void Backend::BeginPass(const PassTarget& color, const PassTarget& depth, const 
     info.pDepthAttachment = &depth_attachment;
     if (Object(depth.image).aspects & VK_IMAGE_ASPECT_STENCIL_BIT) {
       info.pStencilAttachment = &depth_attachment;
+    }
+  }
+  // --rt_vrs: a pass over a picture of the 3D view's size.
+  VkRenderingFragmentShadingRateAttachmentInfoKHR rates{
+      VK_STRUCTURE_TYPE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR};
+  if (color.image) {
+    const ImageDesc& desc = Object(color.image).desc;
+    if (const VkImageView view = ShadingRates({desc.width, desc.height})) {
+      rates.imageView = view;
+      rates.imageLayout = VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR;
+      rates.shadingRateAttachmentTexelSize = {rate_tile_, rate_tile_};
+      info.pNext = &rates;
     }
   }
   {
@@ -2596,6 +2627,9 @@ VkPipeline Backend::MakeFullscreenPipeline(VkShaderModule pixel, VkPipelineLayou
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
   info.pDepthStencilState = &depth_state;
   info.pNext = &rendering;
+  if (rate_tile_) {
+    info.flags |= VK_PIPELINE_CREATE_RENDERING_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
+  }
   info.stageCount = 2;
   info.pStages = stages;
   info.pVertexInputState = &vertex_input;

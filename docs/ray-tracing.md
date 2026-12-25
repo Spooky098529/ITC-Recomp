@@ -700,6 +700,26 @@ processor's): the course's and cars', the lamps' shadows', the garage's floor an
   (`MESA_SHADER_CACHE_DIR` with Mesa).
 - The game's own shaders and FSR's are still compiled as they're first used: they're quick.
 
+## Step 22: variable rate shading
+
+**`--rt_vrs`** (off) and **`--rt_vrs_strength`** (percent, 100; 50 to 1000), under "Tweaks" in the panel and the
+launcher: the course's and the cars' pixel shaders run once for 2 or 4 pixels, their rays with them, where the last
+frame's picture had little contrast or moved fast. Depth and edges stay at every pixel. `--rt_vrs_debug` shows it in a
+corner: red each pixel, yellow 2 at once, green 4.
+
+- **The rates** (`glsl/rt/rates.comp`, `gpu/vulkan-rt/rates.cpp`): made once the 3D view is finished, from its picture
+  and FSR's motion, for the next frame, whose passes of that size have them as their shading rate attachment
+  (`BeginPass`). A tile is 8 or 16 pixels, the smallest the GPU has. After a cut everything is at full rate.
+- **AMD FidelityFX Variable Shading's method**, not its shader: theirs, for tiles of 8 pixels, mixes the samples of 4
+  tiles. 100% is their sample's cutoff (0.015) and motion factor (0.01).
+- **Always at full rate:** what has holes (`ShaderDesc::coarse` isn't set) or is see-through. Leaves' edges were
+  blocky, and stickers on windows, which are judged by the motion of what's behind them.
+- **It needs the upscaler on** (native is enough): motion is only worked out for it. Without, only contrast counts, and
+  the road's texture has too much: 0.4% fewer pixels shaded. Parking areas and the garage have no rates at all then.
+- **Not touched:** the bounced light, the sky's and the road's reflections, which the denoiser traces.
+- **Needs** `VK_KHR_fragment_shading_rate` with attachments; without it the setting does nothing (the log says so).
+- **Checked:** stills of attract races, chase view. No validation layer installed there. Gains: `rt-speedup.md`.
+
 ## Later steps
 
 - **Speed:** many rays a pixel now (lamps, signs, this).
@@ -793,6 +813,7 @@ Each step ends with a build, an attract race and a commit.
 | T (built) | The bounced light's resolution, a limit on the lamps checked | built |
 | S (built) | The bounce count, the ambient shadows' strength, the road's reflections' resolution | built |
 | R (built) | The road's reflections through it; the cheaper light as settings | the user likes how it looks in motion |
+| X (built) | Variable rate shading (a setting, off) | built |
 | F | Settings, `itc.toml`, `itcconfig`, these docs | players can turn it on and set it |
 | Last | The Windows build, once the rest is done | it runs there |
 

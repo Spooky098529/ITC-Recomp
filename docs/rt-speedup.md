@@ -52,6 +52,13 @@ much each would light it with no shadow, and its one shadow ray stands for all o
 Only in the denoiser's ray step (`RANDOM_LAMP`, `denoise.comp`'s `STEP` 4): the few pixels the denoiser doesn't have keep a
 ray for each lamp. The cheap ways, where on, are used instead of it. Not measured by itself in a tunnel.
 
+**Variable rate shading (`--rt_vrs`, off by default):** built (`ray-tracing.md`, step 22). Attract races at 1080p, FSR at
+native, one run each: open road (`--attract_seed=1`, 302 frames) 95.4 ms a frame without, 79.7 with (16%); a course
+with a tunnel (`--attract_seed=3`, 308 frames) 97.2 and 74.2 (24%). With nearly everything at 2 x 2
+(`--rt_vrs_strength=1000`, before draws with holes and see-through ones were left out of it) open road gained 30%: the
+rest is the denoiser's rays, which it doesn't touch. (Time only a build whose shaders are compiled: a first run leaves
+draws out and looks far faster.)
+
 **The car in view (`--rt_car_rays`, percent, 100; "Car extra rays" in the panel and the launcher):** with the chase camera
 (`--attract_view=0`, 1080p, `--rt_random_lamp`, 148 frames, one run each) a frame takes 65.3 ms. Turned down one at a
 time: no sky and bounce rays on the cars -13.0, 1 soft shadow ray near them, not 4, -7.5, no signs' light -3.3 (the course's too), the game's

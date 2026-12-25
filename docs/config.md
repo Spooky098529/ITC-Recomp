@@ -123,6 +123,8 @@ races with it.
 | `rt_wing_mirrors` | `"rt"` | What the wing mirrors show: `"rt"` (what's beside and behind each, ray traced) or `"original"` (the game's rear-view picture, the same in both). |
 | `rt_distance` | `150` | How far the cars' reflections are traced, in meters. |
 | `rt_reflect_scenery` | `false` | Past that, the cars reflect the real sky and far buildings instead of the game's own picture. |
+| `rt_vrs` | `false` | Variable rate shading: the course and the cars are lit once for 2 or 4 pixels where the picture has little detail or moves fast. Faster, a little softer. Needs a GPU that can, and `upscaler = "fsr"` (at any quality, `"native"` too). |
+| `rt_vrs_strength` | `100` | How much detail may be lost to it, in percent (50 to 1000). Higher is faster. |
 | `rt_random_lamp` | `false` | With `rt_denoise`: one lamp, picked at random, lights each bounce and each thing the road reflects. Faster, a little noisier. |
 | `rt_cheap_bounce` | `false` | Faster, less exact shadows in bounced light. |
 | `rt_cheap_reflections` | `false` | Faster, less exact light in the road's reflections. |

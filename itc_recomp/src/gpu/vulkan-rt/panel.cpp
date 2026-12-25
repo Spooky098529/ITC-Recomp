@@ -178,6 +178,8 @@ void EachSetting(SliderF slider, CheckF check, ChoiceF choice) {
     for (const auto& spec : launcher::kLightingSliders) slider(spec);
     return;
   }
+  check(launcher::kRateCheck.key, false);
+  slider(launcher::kRateSlider);
   check("rt_denoise", true);
   choice("rt_car_reflections", "rt");
   choice("rt_wing_mirrors", "rt");
@@ -261,6 +263,10 @@ void Window(float scale) {
     }
     if (ImGui::CollapsingHeader("Tweaks", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check(launcher::kPreciseCheck.key, launcher::kPreciseCheck.label);
+      if (g_device.rays) {
+        Check(launcher::kRateCheck.key, launcher::kRateCheck.label);
+        Slider(launcher::kRateSlider);
+      }
     }
     if (!g_device.rays && ImGui::CollapsingHeader("Motion blur", ImGuiTreeNodeFlags_DefaultOpen)) {
       Check("motion_blur", "Motion blur");
@@ -295,6 +301,7 @@ void Window(float scale) {
         Check("rt_lamp_shadows", "Cars' shadows from the lamps");
         Check("rt_neon", "Neon's light");
         Check("rt_signs", "Signs' light");
+        Check("rt_vrs_debug", "Show variable rate shading");
       }
       Check("upscaler_debug", "Show motion (with an upscaler)");
       if (!g_device.rays) {

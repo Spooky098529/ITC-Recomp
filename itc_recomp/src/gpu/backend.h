@@ -201,6 +201,25 @@ class Backend {
     (void)run;
     return nullptr;
   }
+  // Variable rate shading (docs/ray-tracing.md, step 22): outside a pass, after the 3D view's draws
+  // and Upscale, how coarsely the next frame's ray tracing shaders run in each part of it. The
+  // rates as a picture with `show` (to copy from, `shown` its size), else null.
+  struct RatesRun {
+    Image* color = nullptr;   // the view's, one sample
+    Image* motion = nullptr;  // UpscaleMotion's, or null
+    Extent2D size{};
+    float scale = 1.0f;          // its brightness for the screen's
+    float cutoff = 0.015f;       // how much pixels shaded as one may differ
+    float motion_factor = 0.01f; // how much more for each pixel moved in a frame
+    bool reset = false;          // the last frame says nothing of the next: all at full rate
+    bool show = false;
+  };
+  virtual Image* MakeShadingRates(const RatesRun& run, Extent2D* shown) {
+    (void)run, (void)shown;
+    return nullptr;
+  }
+  // The last Upscale's motion, null for none.
+  virtual Image* UpscaleMotion() const { return nullptr; }
   // Ambient occlusion (docs/vulkan-enhanced.md): outside a pass, the view's color darkened by how
   // closed in each place is, from its depth. False if it couldn't be.
   struct OcclusionRun {
