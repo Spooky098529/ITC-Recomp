@@ -91,15 +91,50 @@ functions' signatures and the structs they take. It needs nothing else of ours.
 
 ## The loader
 
-- It loads the libraries in `mods/`, next to the executable, in the order that
-  `itc.toml` lists them. That order is also the order of the hooks: the last one
-  loaded runs first.
+- It loads the enabled libraries in `mods/`, next to the executable, in the order
+  that `itc.toml` lists them (below). That order is also the order of the hooks: the
+  last one loaded runs first, so it has the last word.
 - It runs in `main` after the settings are read and before the game's thread
   starts. The table never changes after that, so it needs no lock.
 - It logs each mod, each hook, and every mod it refuses, with the reason. A mod
   that fails to load is skipped, and the game starts without it.
-- Mods are off by default, with a setting to turn them on. The setting goes in
-  `itc.toml`, `docs/config.md` and `docs/settings.md`.
+- A library in `mods/` that `itc.toml` doesn't list isn't loaded.
+
+The settings, in `itc.toml` (and in `docs/config.md` and `docs/settings.md`):
+
+| Setting | Default | What |
+|---|---|---|
+| `enable_mods` | `false` | Loads mods at all. |
+| `mods` | `""` | The enabled mods in load order: file names without their extension, separated by commas (`"engine_torque, parking_walk"`). |
+
+`mods` is one string, as the key bindings' lists are.
+
+## The launcher's tab
+
+`itcconfig` gets a "Mods" tab, so nobody has to edit `itc.toml` by hand:
+
+- An "Enable mods" checkbox (`enable_mods`), with a line saying that mods are
+  programs and to use only ones you trust.
+- A list of the libraries in `mods/`, each with a checkbox to enable it. The enabled
+  ones come first, in load order. "Move up" and "Move down" change the order, and a
+  note says that where two mods change the same thing, the lower one has the last
+  word.
+- A mod just dropped in the folder shows up disabled.
+- An enabled mod whose file is gone is shown as missing, and can be unchecked.
+- "Open mods folder" (made if it isn't there) and "Refresh".
+
+It saves with the other settings, and takes effect when the game next starts.
+
+**The launcher never loads a mod**: that would run its code before the player enabled
+it. It lists file names. A mod can come with a text file of the same name
+(`engine_torque.toml`: its name, author, version and description), and the tab shows
+those instead.
+
+There are two launchers, so the tab is written twice: Qt on Linux
+(`itc_recomp/launcher/main_qt.cpp`) and Win32 on Windows (`main_win32.cpp`). Listing
+the folder, reading the text files and the `mods` setting go in a shared file. The
+Win32 one places its tabs by number (the ray tracing tab is put in at 1 and taken
+out), so the new one goes after "Game options".
 
 ## What needs care
 
@@ -121,7 +156,7 @@ functions' signatures and the structs they take. It needs nothing else of ours.
   physics mod must scale by the time step or it behaves differently at higher
   frame rates ([delta-time.md](delta-time.md)).
 - **Trust.** A mod is native code and can do anything the player can on their PC.
-  The docs for players must say so.
+  The docs for players and the launcher's tab must say so.
 
 ## The first functions
 
@@ -199,10 +234,11 @@ idea: walk up to a car and press a button to open that rival's race menu.
    car, and that with no mods an attract race's digest matches the one from before
    ([testing.md](testing.md)).
 3. The rest of the first functions, and the structs they need in the mod header.
-4. The version check, the setting and the load order.
-5. The second example: walking around a parking area, starting as a free camera.
-6. A guide for people making mods, with the examples as its start.
-7. More functions as mods need them.
+4. The version check, the settings and the load order.
+5. The launcher's tab, on Linux and Windows.
+6. The second example: walking around a parking area, starting as a free camera.
+7. A guide for people making mods, with the examples as its start.
+8. More functions as mods need them.
 
 ## To check first
 
