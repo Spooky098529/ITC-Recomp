@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. The ray tracing one (`vulkan-rt`) does too, checked near the middle, still to be driven far from it. VR answers no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; steady in play 9.8 km from the map's middle, with FSR and without. The ray tracing one (`vulkan-rt`) does too, looks good in play as far out, with FSR and the denoiser. VR answers no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -256,8 +256,10 @@ the sky's. Of the shaders only `rt/course_lit.vert` has a second version. Checke
 with the setting off the same picture bit for bit; on, races from two views, the garage and two parking areas look the same,
 with the denoiser and FSR and without, and the motion too (fewer of the cockpit's edges taken for the road).
 
-The parking areas (Shibuya and Tatsumi seen, enhanced and ray tracing) have menu cameras nothing notes, so theirs are the
-rounded places: near 0, 0, 0 that's far too small to see.
+The parking areas have menu cameras nothing notes, so theirs are the game's rounded places. Shiodome, Kyobashi and Shibuya
+are near 0, 0, 0; Tatsumi, Shibaura and Yoyogi are at their places on the map, about 4.5, 4.5 and 7.3 km out, where a
+camera's place is a fraction of a millimeter off, and everything drawn with it by the same. All six seen in stills with the
+setting on (Shibuya and Tatsumi against it off); Yoyogi looked good in play with ray tracing.
 
 Within one frame nothing else has to change: lighting, reflections, shadows and rays compare places measured
 from the same camera. What compares two frames does, as each frame's places are measured from its own camera:
