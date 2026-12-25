@@ -282,7 +282,7 @@ class SceneDraw {
                                 min_distance, distance_scale, f_, calls_.push_back, &r3,
                                 precise::ActiveView(pass));
   }
-  // The direction at +304 (0, 1, 0) with w = the height at `height`.
+  // The direction at +304 (0, 1, 0) with w = the height at `height`, measured as what's drawn is.
   void HeightConstant(uint32_t* words, uint32_t height);
 
   // --- The second path's records ---
@@ -353,7 +353,8 @@ void SceneDraw::HeightConstant(uint32_t* words, uint32_t height) {
   words[0] = Load(f_ + 304);
   words[1] = Load(f_ + 308);
   words[2] = Load(f_ + 312);
-  const float w = float(Lfs(height));
+  const float w = float(draws::camera_relative::PreciseVertices() ? Lfs(height) - precise::Main().y
+                                                                 : Lfs(height));
   std::memcpy(&words[3], &w, 4);
 }
 
@@ -648,7 +649,7 @@ void SceneDraw::HeadlightProjector(uint32_t record, uint32_t model) {
     return ProjectorBuild(to, places, places + 16, up, fov, one_, one_, far_plane, f_);
   });
   ProjectionChunk(
-      87, out, 8, 0, rec.headlight_target(), true, 77,
+      87, precise::ActiveViewProjection(pass), 8, 0, rec.headlight_target(), true, 77,
       [&](uint32_t* w) { SizeConstant(w, pass, f_ + 208); }, rec.headlight_key());
 }
 
@@ -718,7 +719,7 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
       return RelativeFit(to, pass, f_ + 304, high, low, cut, least, far1);
     });
     ProjectionChunk(
-        70, f_ + 752, 9, 1, rec.fit_down_target(), true, 68,
+        70, precise::ActiveViewProjection(Pass(rec.fit_down_pass())), 9, 1, rec.fit_down_target(), true, 68,
         [&](uint32_t* w) { HeightConstant(w, f_ + 356); }, rec.fit_down_key());
   }
   // (4) Between the height ± [0x820021F4] into pass w3.
@@ -736,7 +737,7 @@ uint32_t SceneDraw::Projections(uint32_t record, uint32_t model, uint32_t pass) 
       return RelativeFit(to, pass, f_ + 304, high, low, cut, least, far2);
     });
     ProjectionChunk(
-        74, f_ + 944, 10, 1, rec.fit_band_target(), true, 69,
+        74, precise::ActiveViewProjection(Pass(rec.fit_band_pass())), 10, 1, rec.fit_band_target(), true, 69,
         [&](uint32_t* w) { HeightConstant(w, f_ + 324); }, rec.fit_band_key());
   }
   // (5) Along the light (+176) into pass w4, the description's light set

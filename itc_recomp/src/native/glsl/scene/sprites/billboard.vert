@@ -46,7 +46,13 @@ void main() {
   float right_sign = (corner == 0 || corner == 3) ? 1.0 : -1.0;
   float up_sign = corner < 2 ? 1.0 : -1.0;
 
+#ifdef CAMERA_RELATIVE
+  // (native/generated_camera_relative.h: the block's values are measured from there too.)
+  vec3 position = in_position.xyz - vec3(billboard_slots[kRight].w, billboard_slots[kUp].w,
+                                         billboard_slots[kForward].w);
+#else
   vec3 position = in_position.xyz;
+#endif
   vec3 eye = billboard_slots[kEye].xyz;
   vec3 offset = eye - position;
   // The look direction is flattened in y; so is the direction to the light.

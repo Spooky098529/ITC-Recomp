@@ -69,8 +69,17 @@ vec3 unit(vec3 v) {
   return length_squared > 0.0 ? v * inversesqrt(length_squared) : vec3(0.0);
 }
 
+// The vertex's place in the world or, with CAMERA_RELATIVE (native/generated_camera_relative.h),
+// measured from the main camera: its place is in two parts, as one float is too coarse far from
+// the map's middle.
+#ifdef CAMERA_RELATIVE
+#define PLACE ((in_position.xyz - pass_slots[10].yzw) - pass_slots[11].yzw)
+#else
+#define PLACE in_position.xyz
+#endif
+
 void main() {
-  vec4 world = vec4(in_position.xyz, 1.0);
+  vec4 world = vec4(PLACE, 1.0);
   vec4 clip = block_matrix(kViewProjection, false) * world;
   // Vulkan's y points down; the HLSL flips it back.
   gl_Position = vec4(clip.x, -clip.y, clip.z, clip.w);

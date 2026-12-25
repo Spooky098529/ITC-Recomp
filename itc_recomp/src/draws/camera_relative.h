@@ -27,6 +27,18 @@ inline Point Relative(const float world[3], const Camera& camera) {
           float(double(world[2]) - camera.z)};
 }
 
+// The camera's place as two floats a coordinate, for a shader: the nearest
+// float, then what it leaves.
+struct TwoFloats {
+  Point coarse, rest;
+};
+inline TwoFloats Split(const Camera& c) {
+  const Point coarse = {float(c.x), float(c.y), float(c.z)};
+  return {coarse,
+          {float(c.x - double(coarse[0])), float(c.y - double(coarse[1])),
+           float(c.z - double(coarse[2]))}};
+}
+
 // An object's world matrix, placed from the camera; its turn and scale as they are.
 inline Matrix Relative(const Matrix& world, const Camera& camera) {
   Matrix out = world;

@@ -81,7 +81,10 @@ bool MatchesCurrentWords(const uint32_t view_projection[16]);
 // slots `world_view_projection` (16 floats, the game's rows: world x
 // view-projection) and the range `range` (VS c86). This frame's (blocks
 // reused frame to frame in the order asked, sent when their bytes differ).
-uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4]);
+// `in_world`: with PreciseVertices, the vertices are in the world, and
+// `world_view_projection` takes them measured from the main camera.
+uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4],
+                        bool in_world = false);
 // The current pass's lights block, or an empty one (no pass set up).
 uint32_t LightsBlockOrEmpty();
 

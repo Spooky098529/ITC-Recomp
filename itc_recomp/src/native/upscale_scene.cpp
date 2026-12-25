@@ -239,7 +239,12 @@ void UpscaleScene::AddMoves(const Camera& camera, const Find& find) {
         then = &other;
       }
     }
-    if (!then || then->world == part.world) {
+    // (A still one's last place, measured from this frame's camera, is rounded a second time.)
+    const bool still = then && std::equal(part.world.begin(), part.world.begin() + 12,
+                                          then->world.begin()) &&
+                       DistanceSquared(&then->world[12], &part.world[12]) <=
+                           (draws::camera_relative::PreciseVertices() ? 1e-8f : 0.0f);
+    if (!then || still) {
       continue;  // (the camera's move is all there is)
     }
     gpu::Backend::UpscalePart to = find(part.draw);
@@ -361,16 +366,43 @@ void UpscaleScene::SetCamera(const Camera& camera, const double back[16]) {
   numbers_.turned[0] = turned ? 1.0f : 0.0f;
 }
 
+void UpscaleScene::MeasureFrom(const draws::camera_relative::Camera& from) {
+  const double moved[3] = {from.x - from_.x, from.y - from_.y, from.z - from_.z};
+  from_ = from;
+  if (moved[0] == 0.0 && moved[1] == 0.0 && moved[2] == 0.0) {
+    return;
+  }
+  auto move = [&moved](float place[3]) {
+    for (int i = 0; i < 3; i++) {
+      place[i] = float(double(place[i]) - moved[i]);
+    }
+  };
+  float* const view = last_.view_projection;
+  for (int r = 0; r < 4; r++) {
+    view[12 + r] = float(double(view[12 + r]) + moved[0] * view[r] + moved[1] * view[4 + r] +
+                         moved[2] * view[8 + r]);
+  }
+  move(last_.eye);
+  for (Part& part : last_parts_) {
+    move(&part.world[12]);
+  }
+  move(kept_mirror_.eye);
+  for (Car& car : kept_cars_) {
+    move(car.middle);
+  }
+}
+
 void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
   frame_++;
   ready_ = has_camera_ = has_motion_ = lit_ = mirrored_ = false;
   std::swap(parts_, last_parts_);
   parts_.clear();
+  MeasureFrom(packet.from);
   moved_.clear();
   spins_.clear();
   around_ = false;
   if (vr::Shown().around && !(race_ && want_light_)) {
-    light_.Build(beams_, shadows_, heads_, vr::Shown().eye_places[0], false, EyePlaces());
+    light_.Build(beams_, shadows_, heads_, vr::Shown().eye_places[0], from_, false, EyePlaces());
     around_ = light_.Given();
   }
   if ((!upscale_ && !want_camera_ && !want_motion_ && !want_beams_ && !want_light_ && !want_head_beams_ &&
@@ -406,7 +438,7 @@ void UpscaleScene::Build(const draws::Packet& packet, const Find& find) {
     const LampLight::Mirror with = vr::Shown().around ? EyePlaces()
                                    : mirror           ? BuildMirror()
                                                       : LampLight::Mirror{};
-    lit_ = light_.Build(beams_, shadows_, heads_, camera.eye, want_light_, with);
+    lit_ = light_.Build(beams_, shadows_, heads_, camera.eye, from_, want_light_, with);
     mirrored_ = with.eye[3] > 0.0f && light_.Given();
     around_ = vr::Shown().around && light_.Given();
   }
@@ -483,7 +515,7 @@ void UpscaleScene::BuildShadows(const draws::Packet& packet, const Camera& camer
       casters_.push_back(to);
     }
   }
-  shadows_.Build(beams_, camera.eye, casters_, find);
+  shadows_.Build(beams_, camera.eye, from_, casters_, find);
 }
 
 LampLight::Mirror UpscaleScene::EyePlaces() const {
@@ -724,7 +756,8 @@ bool UpscaleScene::DescribeBeams(gpu::Backend::BeamRun& run) {
   }
   double eye[3];
   ClipFromEye(eye, run.to_clip);
-  const bool lamps = want_beams_ && beams_.Describe(eye, shadows_, run);
+  const double in_world[3] = {eye[0] + from_.x, eye[1] + from_.y, eye[2] + from_.z};
+  const bool lamps = want_beams_ && beams_.Describe(in_world, shadows_, run);
   if (want_head_beams_) {
     heads_.Describe(eye, run);
   }

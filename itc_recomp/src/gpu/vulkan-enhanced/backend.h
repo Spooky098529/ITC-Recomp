@@ -112,6 +112,7 @@ class Backend final : public gpu::Backend {
   uint32_t MaxImageSize() const override { return max_image_size_; }
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
+  bool SupportsPreciseVertices() const override { return true; }
   bool CanUpscale() const override { return can_upscale_; }
   Image* Upscale(const UpscaleRun& run) override;  // upscale.cpp
   bool DrawOcclusion(const OcclusionRun& run) override;  // occlusion.cpp

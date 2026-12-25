@@ -6,9 +6,11 @@
 
 #include "car_scene_draw/car_lights.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
 #include "car_draw/car_draw.h"
 #include "draws/draws.h"
 #include "guest.h"
@@ -85,6 +87,10 @@ void HandOverCarLights(uint32_t count, const std::function<uint32_t(uint32_t)>& 
       car_draw::BlockMatrices(block).Load(block + 16, words);
       for (int k = 0; k < 16; k++) {
         world[k] = std::bit_cast<float>(words[k]);
+      }
+      if (draws::camera_relative::PreciseVertices()) {  // (cars out of view have no active matrix)
+        const auto place = draws::camera_relative::Relative(world + 12, cameras::precise::Main());
+        std::copy(place.begin(), place.end(), world + 12);
       }
     }
     draws::CarLight light{};

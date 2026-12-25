@@ -58,6 +58,7 @@ read by the build (`CMakeLists.txt` and `cmake/` don't mention it).
 | `generated_scene_shadows*.h` | `scene/shadows/depth.*`, `velocity.*` | `scene/shadows.cpp` | Shadow and projection depth passes, the motion blur's velocity pass: 2 programs |
 | `generated_scene_sprites*.h` | `scene/sprites/sprite.*` | `scene/sprites.cpp` | World-space sprites, race overlays, minimap markers, power graph lines: 2 programs |
 | `generated_scene_ui*.h` | `scene/ui/ui.*` | `scene/ui.cpp` | HUD, UI movies, font: 8 programs |
+| `generated_camera_relative.h` | `scene/course_*.vert`, `scene/sprites/billboard.vert`, `enhanced/course_lamps.vert`, `enhanced/lamp_glow.vert`, with `-DCAMERA_RELATIVE` | `scene_programs.cpp`, `scene/sprites.cpp`, `lamp_light.cpp`, `lamp_beams.cpp` | The vertices measured from the main camera, for renderers that support precise vertices (docs/camera-relative.md). By hand; a change to one of these sources goes here too |
 | `generated_scene_post*.h` | `scene/post/*` | `scene/post.cpp` | Post effects and screen rectangles: 12 programs |
 | `generated_scene_test_{vert,frag}*.h` | `scene/test.*` | `scene_draws.cpp` | `--scene_test_draw` (default `false`): a colored quad that checks the draw path |
 | `generated_resolve_vert*.h`, `generated_resolve_frag*.h` | `resolve.vert`, `resolve.frag` | both backends | Resolves (copies between render targets) |

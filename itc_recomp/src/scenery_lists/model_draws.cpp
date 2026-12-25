@@ -1307,6 +1307,36 @@ struct LooseView {
   uint32_t keys[2] = {};  // the groups' queue keys (a loose view's)
 };
 
+// With draws::camera_relative::PreciseVertices: a world matrix and a camera
+// pass's view-projection (host words, the game's own) as their partners
+// measured from the main camera; none for a view-projection no pass has (one
+// already measured so, as the cars' callers give).
+struct RelativeMatrices {
+  draws::camera_relative::Matrix world, view_projection;
+};
+std::optional<RelativeMatrices> RelativeOf(const uint32_t world[16],
+                                           const uint32_t view_projection[16]) {
+  if (!draws::camera_relative::PreciseVertices()) {
+    return std::nullopt;
+  }
+  for (uint32_t n = 0; n < draws::course_frame::kCameraPasses; n++) {
+    const uint32_t pass =
+        schema::CamerasGlobals::passes_address() + n * schema::CameraPass::kSize;
+    uint32_t words[16];
+    guest::LoadWords(schema::CameraPass(pass).view_projection_address(), 16, words);
+    if (std::memcmp(words, view_projection, sizeof(words)) != 0) {
+      continue;
+    }
+    RelativeMatrices out;
+    std::memcpy(out.world.data(), world, 64);
+    out.world = draws::camera_relative::Relative(out.world, cameras::precise::Main());
+    guest::LoadWords(cameras::precise::ActiveViewProjection(pass), 16,
+                     reinterpret_cast<uint32_t*>(out.view_projection.data()));
+    return out;
+  }
+  return std::nullopt;
+}
+
 // The pass block for a draw with these matrices and range (a guest address;
 // 0: VS c86 as the recorders leave it), or the current pass's (`view` left
 // as it is) when it's a course pass's own.
@@ -1320,6 +1350,17 @@ LooseView LooseViewOf(const ShapeMatrices& m, uint32_t range) {
   float wvp[16];
   static_assert(sizeof(m.product) == sizeof(wvp));
   std::memcpy(wvp, &m.product, sizeof(wvp));
+  bool in_world = false;
+  if (const std::optional<RelativeMatrices> relative = RelativeOf(m.world, m.view_projection)) {
+    // Measured from the main camera: the world's vertices by their shader, a
+    // model's by its world matrix.
+    in_world = m.identity;
+    vector_library::Mat4 world, view_projection, product;
+    std::memcpy(&view_projection, relative->view_projection.data(), 64);
+    std::memcpy(&world, relative->world.data(), 64);
+    matrix_math::Multiply(product, world, view_projection);
+    std::memcpy(wvp, m.identity ? static_cast<const void*>(&view_projection) : &product, 64);
+  }
   // VS c86 as the recorders set it from the range (near, far, 1 / (far -
   // near), 0), else as they put it back.
   float c86[4];
@@ -1338,7 +1379,7 @@ LooseView LooseViewOf(const ShapeMatrices& m, uint32_t range) {
     guest::LoadWords(G::range_after_address(), 4, words);
     std::memcpy(c86, words, sizeof(c86));
   }
-  view.pass_block = draws::course_frame::LoosePassBlock(wvp, c86);
+  view.pass_block = draws::course_frame::LoosePassBlock(wvp, c86, in_world);
   view.lights_block = draws::course_frame::LightsBlockOrEmpty();
   view.keys[0] = guest::LoadU32(G::group0_key_address());
   view.keys[1] = guest::LoadU32(G::group1_key_address());
@@ -2267,6 +2308,18 @@ std::optional<SceneryDraw> ModelDrawAsPart(const DrawCalls& calls, uint32_t fram
   }
   float object[36];
   ObjectValues(view_projection, world, object);
+  {
+    uint32_t w[16], v[16];
+    guest::LoadWords(world, 16, w);
+    guest::LoadWords(view_projection, 16, v);
+    if (const std::optional<RelativeMatrices> relative = RelativeOf(w, v)) {
+      static const uint32_t at = memory::NewBlob(128, "a relative model's matrices");
+      guest::StoreWords(at, 16, reinterpret_cast<const uint32_t*>(relative->world.data()));
+      guest::StoreWords(at + 64, 16,
+                        reinterpret_cast<const uint32_t*>(relative->view_projection.data()));
+      ObjectValues(at + 64, at, object);
+    }
+  }
   const float* const lights = SceneLightsValuesCached();
   const double depth = double(object[14]);  // the recorded constants' +72
   const bool negate[2] = {true, false};

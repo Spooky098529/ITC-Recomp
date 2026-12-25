@@ -26,12 +26,15 @@ class LampShadows {
   void MeshDropped(uint32_t mesh);
   // A solid course draw of this frame's.
   void AddCourse(const draws::Draw& draw);
-  // This frame's maps, before anything that reads them. `cars`: their parts, `to_clip` to the world.
+  // This frame's maps, before anything that reads them. `cars`: their parts, `to_clip` to the world
+  // measured from `from`, as `eye` is.
   using Find = std::function<gpu::Backend::UpscalePart(const draws::Draw& draw)>;
-  void Build(LampBeams& lamps, const float eye[3], const std::vector<gpu::Backend::UpscalePart>& cars,
+  void Build(LampBeams& lamps, const float eye[3], const draws::camera_relative::Camera& from,
+             const std::vector<gpu::Backend::UpscalePart>& cars,
              const Find& find);
-  // The course's pieces within `reach` of a place, for a headlight's map: added to `to`.
-  void CourseNear(const float place[3], float reach, const Find& find,
+  // The course's pieces within `reach` of a place, for a headlight's map: added to `to`, placed
+  // from `from` as `place` is.
+  void CourseNear(const float place[3], const draws::camera_relative::Camera& from, float reach, const Find& find,
                   std::vector<gpu::Backend::UpscalePart>& to) const;
   // None this frame: all's lit.
   void Skip() { maps_.clear(); }

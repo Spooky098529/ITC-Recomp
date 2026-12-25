@@ -107,21 +107,26 @@ bool LampShadows::AddPiece(const Piece& piece, const Find& find,
   return true;
 }
 
-void LampShadows::CourseNear(const float place[3], float reach, const Find& find,
+void LampShadows::CourseNear(const float from_camera[3], const draws::camera_relative::Camera& from,
+                             float reach, const Find& find,
                              std::vector<gpu::Backend::UpscalePart>& to) const {
+  const float place[3] = {float(from_camera[0] + from.x), float(from_camera[1] + from.y),
+                          float(from_camera[2] + from.z)};
   for (const auto& [key, piece] : pieces_) {
     float distance2 = 0.0f;
     for (int i = 0; i < 3; i++) {
       const float off = place[i] - std::clamp(place[i], piece.low[i], std::max(piece.low[i], piece.high[i]));
       distance2 += off * off;
     }
-    if (distance2 < reach * reach) {
-      AddPiece(piece, find, to);
+    if (distance2 < reach * reach && AddPiece(piece, find, to)) {
+      float* const at = &to.back().to_clip[12];
+      at[0] = float(-from.x), at[1] = float(-from.y), at[2] = float(-from.z);
     }
   }
 }
 
 void LampShadows::Build(LampBeams& all, const float eye[3],
+                        const draws::camera_relative::Camera& from,
                         const std::vector<gpu::Backend::UpscalePart>& cars, const Find& find) {
   using Backend = gpu::Backend;
   const std::vector<LampBeams::Lamp>& lamps = all.Lamps();
@@ -133,8 +138,8 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
   near_.clear();
   near_cars_.clear();
   for (uint32_t n = 0; n < lamps.size(); n++) {
-    const float x = lamps[n].position[0] - eye[0], y = lamps[n].position[1] - eye[1],
-                z = lamps[n].position[2] - eye[2], distance2 = x * x + y * y + z * z;
+    const auto lamp = draws::camera_relative::Relative(lamps[n].position, from);
+    const float x = lamp[0] - eye[0], y = lamp[1] - eye[1], z = lamp[2] - eye[2], distance2 = x * x + y * y + z * z;
     if (distance2 >= kFarthest * kFarthest) {
       continue;
     }
@@ -143,8 +148,7 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
     }
     const float reach = lamps[n].tunnel ? kNearCarTunnel : kNearCar;
     if (std::any_of(cars.begin(), cars.end(), [&](const Backend::UpscalePart& part) {
-          const float dx = part.to_clip[12] - lamps[n].position[0],
-                      dz = part.to_clip[14] - lamps[n].position[2];
+          const float dx = part.to_clip[12] - lamp[0], dz = part.to_clip[14] - lamp[2];
           return dx * dx + dz * dz < reach * reach;
         })) {
       near_cars_.emplace_back(distance2, n);
@@ -189,7 +193,7 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
         }
         AddPiece(piece, find, to);
       }
-      const float* at = lamps[n].position;
+      const float* at = lamps[n].position;  // (the world's, as the course's vertices)
       course.push_back({{at[0], at[1], at[2]}, uint32_t(slot - slots_), to.data(), uint32_t(to.size())});
       slot->drawn = true;
       slot->stale = false;
@@ -202,7 +206,7 @@ void LampShadows::Build(LampBeams& all, const float eye[3],
   std::sort(near_cars_.begin(), near_cars_.end());
   near_cars_.resize(std::min(near_cars_.size(), size_t(Backend::kCarMaps)));
   for (const auto& [distance2, n] : near_cars_) {
-    const float* at = lamps[n].position;
+    const auto at = draws::camera_relative::Relative(lamps[n].position, from);  // (as the cars)
     const uint32_t layer = uint32_t(car_maps.size());
     car_maps.push_back({{at[0], at[1], at[2]}, layer, cars.data(), uint32_t(cars.size())});
     maps_[n] += 256.0f * float(layer + 1);

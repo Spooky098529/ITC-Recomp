@@ -2,6 +2,8 @@
 
 #include "draws/draws.h"
 
+#include "cameras/precise_places.h"
+
 #include "draws/course_draws.h"
 #include "draws/course_frame.h"
 #include "draws/course_meshes.h"
@@ -380,6 +382,7 @@ void HandOver() {
   Packet& p = Open();  // an empty packet too: one a frame
 #if defined(ITC_ENHANCED_RENDERING)
   p.vr = vr::FrameView();
+  p.from = camera_relative::PreciseVertices() ? cameras::precise::Main() : camera_relative::Camera{};
 #endif
   std::lock_guard lock(g_mutex);
   g_handed.push_back(std::move(g_open));

@@ -5,6 +5,8 @@
 #include <atomic>
 #include <cstddef>
 
+#include "draws/camera_relative.h"
+#include "native/generated_camera_relative.h"
 #include "native/generated_scene_course.h"
 #include "native/texture_layers.h"
 #include "native/generated_scene_course_hlsl.h"
@@ -91,6 +93,30 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   vs.stage = gpu::ShaderStage::kVertex;
   vs.spirv = p->vertex_spirv;
   vs.spirv_words = p->vertex_words;
+  if (draws::camera_relative::PreciseVertices()) {
+    // The same, the vertices measured from the main camera.
+    const bool two = (program.variant & course::variant::kTwoTextures) != 0;
+    auto use = [&](const auto& words) {
+      vs.spirv = words;
+      vs.spirv_words = std::size(words);
+    };
+    namespace c = camera_relative;
+    switch (program.kind) {
+      case course::Kind::kVertexColor:
+        two ? use(c::k_vertex_color_two_vert) : use(c::k_vertex_color_one_vert);
+        break;
+      case course::Kind::kVertexColorWorld:
+        two ? use(c::k_vertex_color_world_two_vert) : use(c::k_vertex_color_world_one_vert);
+        break;
+      case course::Kind::kLitProjected:
+        two ? use(c::k_lit_projected_two_vert) : use(c::k_lit_projected_one_vert);
+        break;
+      case course::Kind::kLitProjectedBump:
+        two ? use(c::k_lit_projected_bump_two_vert) : use(c::k_lit_projected_bump_one_vert);
+        break;
+      default: use(c::k_fog_vert); break;
+    }
+  }
   // Both bindings always (SceneDraws binds both regions of a course mesh),
   // whichever attributes the program reads. Without merging (Direct3D 9)
   // the meshes have no words region and the SM3 shaders read none of it.

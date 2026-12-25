@@ -1,6 +1,6 @@
 # Possible plan: the renderer only gets camera-relative positions
 
-**Status: begun. The list ([camera-relative-inventory.md](camera-relative-inventory.md)), the question to the renderer (all answer no), the shared function, the second camera and the cars' second matrix are done; no renderer uses them yet** (worked out with the user 2026-12-24). This is what engines usually do
+**Status: begun. The enhanced renderer (`vulkan-enhanced`) draws everything so and answers yes; still to be driven far from the map's middle, and to be checked with FSR. Ray tracing and VR answer no. The list of positions is [camera-relative-inventory.md](camera-relative-inventory.md)** (worked out with the user 2026-12-24). This is what engines usually do
 with big maps (camera-relative rendering). **Only for the enhanced, VR and ray tracing renderers**: the original ones
 (`vulkan`, `d3d11`, `d3d9`) stay as they are, as the course's shaders have to change for it. It's meant to fix the cockpit's judder far from the map's origin
 ([known-issues.md](known-issues.md)) at its source, for the picture and for what's worked out from it.
@@ -197,8 +197,39 @@ Checked over attract races, 2.8 km out, with and without `--delta_time`: each co
 way, on average within 0.03 pixels, at worst about 1 (corners about a meter from the camera). Which effects were drawn
 wasn't identified, beyond two kinds drawn all the time and light sprites; sparks need a collision.
 
-Not switched here: the street lamps' glows (their vertex shader subtracts, with the course's), the minimap (its own
-camera, all of it stays in the world), and the motion blur's previous view-projection (step 3).
+Not switched: the game's own velocity pass (the original motion blur's), whose vertices and both view-projections
+stay in the world.
+
+### The course and the lamps
+
+Built. The course's vertices and the lamps' glows are stored on the GPU in the world, so their vertex shaders take the
+camera's place off.
+
+- **The shaders** (`native/generated_camera_relative.h`, compiled by hand from the plain ones' sources with
+  `-DCAMERA_RELATIVE`): picked where the plain ones are (`scene_programs.cpp`, `scene/sprites.cpp`, `lamp_light.cpp`,
+  `lamp_beams.cpp`). The pixel shaders are the same ones.
+- **The camera's place** is two floats a coordinate, the nearest one and the rest (`camera_relative::Split`): in y, z, w
+  of the course's pass block's `kFlags` and `kColorScale`. The glows' block has room for the first alone, so the rest of
+  that block is measured from the rounded place.
+- **The course's blocks** (`draws/course_frame.cpp`, `OnPass`): view-projection, view, eye and lights are the relative
+  ones. The world's view-projection is kept beside them, as the game's draws are recognized by it. Projections no pass
+  sets again in a frame are moved to that frame's camera (`HandOver`).
+- **Projections** (`scene_draw.cpp`, `course_scenery/headlights.cpp`): the relative partners, and `ProjectionPos`'s
+  height less the camera's.
+- **Models with a world matrix of their own** (the point lists, the sky, the minimap's map; `RelativeOf`,
+  `model_draws.cpp`): the matrix and the pass's view-projection as their relative partners; nothing left for the shader to
+  take off, except from a model that is in the world.
+- **The render thread** gets the camera's place with each frame (`Packet::from`). The lamps' lists, their grid and the
+  course's shadow maps stay in the world; what's written for the shaders each frame has it taken off. The cars' lights
+  (`car_lights.cpp`) come relative.
+- **What's kept from the last frame** (`UpscaleScene::MeasureFrom`: its camera, parts, reflections) is moved to this
+  frame's camera at the frame's start, so what compares the two didn't have to change. FSR's motion and the per-object
+  blur go through it too, but haven't been checked.
+
+Checked at 2 km from the middle: plain Vulkan's pictures and digest the same as before; with `--force_precise_vertices`
+and with the enhanced renderer (lamp light, beams, headlights, reflections; no FSR) the same picture but for a shift of up
+to 0.13 pixels, which is what the game's rounded camera is off by there (0.14 mrad, `--log_precise_camera`). Not checked:
+the minimap, which attract races don't show.
 
 ## Step 3: what compares two frames
 

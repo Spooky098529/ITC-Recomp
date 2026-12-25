@@ -24,10 +24,10 @@ class LampLight {
   struct Mirror {
     float eye[4] = {}, to_clip[16] = {}, cars[16][3][4] = {};
   };
-  // This frame's lamps around `eye` (`lamps_lit`), and the picture its cars reflect. False with no
+  // This frame's lamps around `eye`, a place measured from `from` as the draws' are (`lamps_lit`), and the picture its cars reflect. False with no
   // lamps, or without the shaders' buffer.
   bool Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
-             const float eye[3], bool lamps_lit, const Mirror& mirror);
+             const float eye[3], const draws::camera_relative::Camera& from, bool lamps_lit, const Mirror& mirror);
   // Whether the shaders can be drawn with this frame.
   bool Given() const { return given_; }
   static bool Mirrors(const draws::Draw& draw);  // a car's paint or glass, with reflections
@@ -46,7 +46,7 @@ class LampLight {
                      const std::vector<gpu::ImageType>& textures, uint32_t samplers);
 
   gpu::Backend& backend_;
-  // What the shaders read (glsl/enhanced/lamp_light.glsl's Lamps), made again only when the grid
+  // What the shaders read (glsl/enhanced/lamp_light.glsl's Lamps), its lists made again only when the grid
   // moves or the lamps change.
   std::vector<uint32_t> packed_;
   std::vector<size_t> numbers_;  // each packed lamp's in LampBeams::Lamps

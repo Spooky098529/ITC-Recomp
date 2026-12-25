@@ -3,7 +3,9 @@
 // draws' Draw::variant to their shaders, from native/generated_scene_sprites.h
 // (compile_scene.py sprites), with the vertex input of draws/sprites/sprites.h.
 
+#include "draws/camera_relative.h"
 #include "draws/sprites/sprites.h"
+#include "native/generated_camera_relative.h"
 #include "native/generated_scene_sprites.h"
 #include "native/generated_scene_sprites_hlsl.h"
 #if defined(_WIN32)
@@ -43,6 +45,10 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
         {instance::kSize, gpu::Format::kR32G32Float},            // 2
     };
     const bool billboard = variant == draws::sprites::kProgramBillboard;
+    if (billboard && draws::camera_relative::PreciseVertices()) {
+      program.vertex.spirv = camera_relative::k_billboard_vert;
+      program.vertex.spirv_words = std::size(camera_relative::k_billboard_vert);
+    }
     program.vertex.bindings = {
         {0, billboard ? instance::kStride : vertex::kStride, billboard}};
     const Attribute* attributes = billboard ? kInstanceAttributes : kAttributes;

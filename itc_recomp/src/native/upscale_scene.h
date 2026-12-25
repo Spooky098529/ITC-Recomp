@@ -109,6 +109,10 @@ class UpscaleScene : public MainView {
   void ClipFromEye(double eye[3], float to_clip[16]) const;
   LampLight::Mirror BuildMirror();
   void SetCamera(const Camera& camera, const double back[16]);
+  // This frame's places are measured from `from` (Packet::from), the last one's were from from_:
+  // what's kept of it, measured from there too.
+  void MeasureFrom(const draws::camera_relative::Camera& from);
+  draws::camera_relative::Camera from_;
 
   std::unordered_map<uint32_t, std::vector<float>> blocks_;
   std::unordered_map<uint32_t, uint32_t> pass_blocks_;  // block -> the last frame's draws with it

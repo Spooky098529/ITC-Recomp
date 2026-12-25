@@ -17,9 +17,11 @@
 
 #include "base/log.h"
 #include "cameras/cameras.h"
+#include "cameras/precise_places.h"
 #include "draws/course_frame.h"
 #include "debug/frame_state_diff.h"
 #include "matrix_math/matrix_math.h"
+#include "memory/handles.h"
 #include "native/buffers.h"
 #include "schema/cameras.h"
 #include "schema/car_draw.h"
@@ -259,8 +261,27 @@ uint64_t Recorder::Run(uint32_t description) {
       // straight to our course draws (draws/course_frame.h), nothing
       // recorded (step 5, docs/archived_docs/shader-rework.md).
       {
+        uint32_t matrix = out;
+        if (draws::camera_relative::PreciseVertices() && !car_scene_draw::PerspectiveDeclines(fov)) {
+          // The same projector from places measured from the main camera.
+          static const uint32_t relative = memory::NewBlob(96, "a relative headlight's mask");
+          const uint32_t from = relative + 64, to = relative + 80;
+          cameras::precise::StoreRelative(from, eye);
+          for (uint32_t i = 0; i < 12; i += 4) {
+            Stfs(to + i, Fsubs(Lfs(from + i), Lfs(f + 96 + i)));
+          }
+          Stfs(to + 12, one);
+          for (uint32_t i = 12; i < 64; i += 16) {
+            Stfs(relative + i, one);
+          }
+          if (car_scene_draw::ProjectorBuild(relative, from, to, up, fov, one, near_plane,
+                                             far_plane, f)) {
+            matrix = relative;
+          }
+          FlushOff();
+        }
         float fs[16];
-        guest::LoadWords(out, 16, reinterpret_cast<uint32_t*>(fs));
+        guest::LoadWords(matrix, 16, reinterpret_cast<uint32_t*>(fs));
         draws::course_frame::OnVertexChunk(desc.camera_pass() == 2 ? 371u : 150u,
                                            0x77 + 4 * uint32_t(slot), fs, 4);
       }

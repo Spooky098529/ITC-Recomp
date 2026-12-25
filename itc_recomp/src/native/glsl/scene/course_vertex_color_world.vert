@@ -48,17 +48,30 @@ layout(location = 2) out vec4 out_uvs;     // xy texture 0's, zw texture 1's
 layout(location = 3) out vec4 out_color;
 layout(location = 4) flat out uvec2 out_layers;
 
+// The vertex's place in the world or, with CAMERA_RELATIVE (native/generated_camera_relative.h),
+// measured from the main camera: its place is in two parts, as one float is too coarse far from
+// the map's middle.
+#ifdef CAMERA_RELATIVE
+#define PLACE ((in_position.xyz - pass_block.slots[10].yzw) - pass_block.slots[11].yzw)
+#else
+#define PLACE in_position.xyz
+#endif
+
 void main() {
   mat4 view_projection = mat4(pass_block.slots[kPassViewProjection + 0],
                               pass_block.slots[kPassViewProjection + 1],
                               pass_block.slots[kPassViewProjection + 2],
                               pass_block.slots[kPassViewProjection + 3]);
+#ifdef CAMERA_RELATIVE
+  vec4 clip = view_projection * vec4(PLACE, 1.0);
+#else
   vec4 clip = view_projection * in_position;
+#endif
   // D3D's clip space has y up; Vulkan's down. The HLSL build flips it back
   // (spirv-cross --flip-vert-y).
   gl_Position = vec4(clip.x, -clip.y, clip.z, clip.w);
 
-  out_world_position = in_position.xyz;
+  out_world_position = PLACE;
   out_normal = in_normal.xyz;
   // A material drawn alone: its own textures (layer 0) and offsets (its
   // vertices' words aren't its own).

@@ -11,6 +11,7 @@
 
 #include "car_scene_draw/car_scene_draw.h"
 #include "car_scene_draw/ops.h"
+#include "cameras/precise_places.h"
 #include "guest.h"
 #include "schema/cameras.h"
 #include "schema/sprites.h"
@@ -152,6 +153,23 @@ void ComputePassValues(const schema::CameraPass& camera_pass, PassValues& out) {
   slot(billboard::kEye, eye_x, eye_y, eye_z, G::size_scale());
   slot(billboard::kLook, look_x, distance * distance, look_z, 0.0f);
   std::memcpy(out.transform, product_words, sizeof(out.transform));
+  if (draws::camera_relative::PreciseVertices()) {
+    // The lights are in the world: the shader takes the main camera's place off, as floats (in the
+    // directions' w), so the rest here is measured from that rounded place.
+    namespace precise = cameras::precise;
+    const auto place = draws::camera_relative::Split(precise::Main());
+    draws::camera_relative::Matrix transform;
+    guest::LoadWords(precise::ActiveViewProjection(pass_address), 16,
+                     reinterpret_cast<uint32_t*>(transform.data()));
+    transform = precise::MovedTo(
+        transform, {-double(place.rest[0]), -double(place.rest[1]), -double(place.rest[2])});
+    std::memcpy(out.transform, transform.data(), sizeof(out.transform));
+    const precise::Double3 eye = precise::ActiveEye(pass_address);
+    for (uint32_t i = 0; i < 3; i++) {
+      camera[4 * i + 3] = place.coarse[i];
+      camera[4 * billboard::kEye + i] = float(eye[i] + double(place.rest[i]));
+    }
+  }
   FlushOff();
 }
 

@@ -129,7 +129,7 @@ void Headlights::Build(const draws::Packet& packet, const float eye[3], const La
     for (int k = 0; k < 3; k++) {
       middle[k] = light.place[k] + light.ahead[k] * shadowed;
     }
-    course.CourseNear(middle, shadowed + 5.0f, find, parts[2 * i]);
+    course.CourseNear(middle, packet.from, shadowed + 5.0f, find, parts[2 * i]);
     for (const Backend::UpscalePart& part : cars) {
       const float own[3] = {part.to_clip[12] - place[0], part.to_clip[13] - place[1],
                             part.to_clip[14] - place[2]};

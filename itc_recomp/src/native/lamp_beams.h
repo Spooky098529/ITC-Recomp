@@ -30,6 +30,7 @@ class LampBeams {
   const std::vector<Lamp>& Lamps();
   uint32_t version() const { return version_; }
   // `run`'s lamps, those in reach of `eye`; its camera is the caller's. False with none.
+  // (`eye`: in the world.)
   bool Describe(const double eye[3], const LampShadows& shadows, gpu::Backend::BeamRun& run);
   // The vertex shader that draws a glow's billboards with the beams on; null for another draw.
   gpu::Shader* GlowShader(const draws::Draw& draw);

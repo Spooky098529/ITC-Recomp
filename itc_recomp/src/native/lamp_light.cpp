@@ -9,6 +9,7 @@
 #include "base/log.h"
 #include "draws/cars/car.h"
 #include "draws/course.h"
+#include "native/generated_camera_relative.h"
 #include "native/generated_enhanced_lamp_light.h"
 #include "native/generated_vr_car_cube.h"
 
@@ -43,7 +44,8 @@ constexpr uint32_t kUntested = 1u << 31, kOwnLight = 1u << 30;  // the shaders' 
 }  // namespace
 
 bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headlights& heads,
-                      const float eye[3], bool lamps_lit, const Mirror& mirror) {
+                      const float eye[3], const draws::camera_relative::Camera& from,
+                      bool lamps_lit, const Mirror& mirror) {
   given_ = false;
   if (!lamps_lit) {
     if (packed_.empty()) {
@@ -55,8 +57,11 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
   }
   const std::vector<LampBeams::Lamp>& all = lamps.Lamps();
   constexpr float kHalf = kSquare * kSquares / 2;
-  const float corner[2] = {std::floor(eye[0] / kSquare) * kSquare - kHalf,
-                           std::floor(eye[2] / kSquare) * kSquare - kHalf};
+  // (The grid is the world's, made again as the eye gets to another square of it; the places in
+  // it are written each frame, measured as the draws' are.)
+  const float corner[2] = {
+      float(std::floor((from.x + eye[0]) / kSquare) * kSquare - kHalf),
+      float(std::floor((from.z + eye[2]) / kSquare) * kSquare - kHalf)};
   if (!gridded_ || version_ != lamps.version() || corner[0] != corner_[0] ||
       corner[1] != corner_[1]) {
     gridded_ = true;
@@ -83,7 +88,6 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
       }
       auto& to = head.lamps[count_];
       for (int i = 0; i < 3; i++) {
-        to.place[i] = lamp.position[i];
         to.color[i] = lamp.color[i] * kBrightness * (lamp.tunnel ? kTunnelShare : 1.0f);
       }
       numbers_.push_back(size_t(&lamp - all.data()));
@@ -117,7 +121,7 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
   head.mirror = mirror;
   const float fill = float(std::clamp(ITC_FLAG(lamp_light_fill), 0, 400)) / 100.0f;
   const float settings[12] = {
-      corner[0], corner[1], kSquare, float(kSquares), kSky[0] * fill, kSky[1] * fill, kSky[2] * fill,
+      float(corner[0] - from.x), float(corner[1] - from.z), kSquare, float(kSquares), kSky[0] * fill, kSky[1] * fill, kSky[2] * fill,
       float(std::clamp(ITC_FLAG(lamp_light_baked), 0, 100)) / 100.0f, kCity[0] * fill,
       kCity[1] * fill, kCity[2] * fill,
       float(std::clamp(ITC_FLAG(lamp_light_brightness), 0, 400)) / 100.0f};
@@ -127,6 +131,8 @@ bool LampLight::Build(LampBeams& lamps, const LampShadows& shadows, const Headli
   head.more[2] = heads.On() ? 1.0f : 0.0f;
   std::copy(heads.Lights().begin(), heads.Lights().end(), head.heads);
   for (uint32_t n = 0; n < count_; n++) {
+    const auto place = draws::camera_relative::Relative(all[numbers_[n]].position, from);
+    std::copy(place.begin(), place.end(), head.lamps[n].place);
     head.lamps[n].color[3] = shadows.Maps(numbers_[n]);
   }
   given_ = backend_.SetLamps(packed_.data(), uint32_t(packed_.size() * 4));
@@ -152,6 +158,10 @@ bool LampLight::Shaders(const draws::Draw& d, bool untested, bool own_light,
     desc.stage = gpu::ShaderStage::kVertex;
     desc.spirv = lamp_light::k_vert;
     desc.spirv_words = std::size(lamp_light::k_vert);
+    if (draws::camera_relative::PreciseVertices()) {
+      desc.spirv = camera_relative::k_course_lamps_vert;
+      desc.spirv_words = std::size(camera_relative::k_course_lamps_vert);
+    }
     desc.bindings = {{0, v::kBaseStride, false}, {1, v::kWordStride, false}};
     desc.attributes = {{0, 0, Format::kR32G32B32A32Float, v::kPosition},
                        {1, 0, Format::kR16G16B16A16Float, v::kNormal},

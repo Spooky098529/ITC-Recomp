@@ -13,9 +13,12 @@
 #include <vector>
 
 #include "base/log.h"
+#include "cameras/precise_places.h"
+#include "draws/camera_relative.h"
 #include "draws/course.h"
 #include "draws/draws.h"
 #include "guest.h"
+#include "schema/cameras.h"
 #include "schema/course_scenery.h"
 #include "schema/frame_passes.h"
 #include "schema/scenery_lists.h"
@@ -83,10 +86,24 @@ struct Event {
   Vec4 value;
 };
 
+// The first of each projection's matrix among the keyed values, and of the two heights.
+constexpr uint32_t kKeyedMatrices[] = {0, 4, 8, 12, 16, 20, 24};
+constexpr uint32_t kKeyedHeights = light_slots::kProjectionPos - kKeyedFirst;
+
+// The main camera's place where the vertex shaders look for it (draws/course.h, kFlags).
+void SetCameraPlace(Vec4* pass, const camera_relative::Camera& camera) {
+  const camera_relative::TwoFloats place = camera_relative::Split(camera);
+  for (uint32_t i = 0; i < 3; i++) {
+    pass[pass_slots::kFlags][1 + i] = place.coarse[i];
+    pass[pass_slots::kColorScale][1 + i] = place.rest[i];
+  }
+}
+
 struct PassData {
   uint32_t pass_block = 0, lights_block = 0;
   bool seen = false;  // set up this frame
   uint32_t key_a = 0, key_b = 0;
+  Vec4 view_projection[4] = {};  // the world's, as the game has it
   Vec4 pass[pass_slots::kSlots] = {};
   Vec4 lights[light_slots::kSlots] = {};
   bool sent = false;  // the blocks' first updates made
@@ -103,6 +120,9 @@ bool g_last_event_set = false;
 Keyed g_end;  // after every chunk of the frames handed over
 bool g_logged_differed = false, g_logged_keys = false;
 bool g_handed_over = false;  // HandOver has run (frames are known)
+camera_relative::Camera g_end_from;  // where g_end's places are measured from
+camera_relative::Camera g_from;      // and this frame's, at its first pass
+bool g_from_set = false;
 
 void ResetLastEvents() {
   std::fill(std::begin(g_last_event), std::end(g_last_event), -1);
@@ -212,7 +232,8 @@ uint32_t g_loose_used = 0;
 uint32_t g_empty_lights = 0;
 }  // namespace
 
-uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4]) {
+uint32_t LoosePassBlock(const float world_view_projection[16], const float range[4],
+                        bool in_world) {
   Vec4 slots[pass_slots::kSlots] = {};
   if (g_current < kCameraPasses) {
     std::copy(std::begin(g_passes[g_current].pass), std::end(g_passes[g_current].pass), slots);
@@ -226,6 +247,9 @@ uint32_t LoosePassBlock(const float world_view_projection[16], const float range
               slots[pass_slots::kViewProjection + row].begin());
   }
   std::copy(range, range + 4, slots[pass_slots::kRange].begin());
+  if (camera_relative::PreciseVertices()) {
+    SetCameraPlace(slots, in_world ? cameras::precise::Main() : camera_relative::Camera{});
+  }
   if (g_loose_used == g_loose.size()) {
     g_loose.emplace_back();
     g_loose.back().block = draws::NewBlock();
@@ -259,7 +283,7 @@ bool MatchesCurrent(uint32_t view_projection) {
   }
   Vec4 m[4];
   LoadVec4s(view_projection, 4, m);
-  return std::memcmp(m, &g_passes[g_current].pass[pass_slots::kViewProjection], sizeof(m)) == 0;
+  return std::memcmp(m, g_passes[g_current].view_projection, sizeof(m)) == 0;
 }
 
 bool MatchesCurrentWords(const uint32_t view_projection[16]) {
@@ -267,8 +291,7 @@ bool MatchesCurrentWords(const uint32_t view_projection[16]) {
     return false;
   }
   static_assert(sizeof(Vec4) * 4 == 64);
-  return std::memcmp(view_projection, &g_passes[g_current].pass[pass_slots::kViewProjection],
-                     64) == 0;
+  return std::memcmp(view_projection, g_passes[g_current].view_projection, 64) == 0;
 }
 
 const ProjectionTexture* ProjectionTextures(uint32_t camera_pass) {
@@ -324,6 +347,34 @@ void OnPass(uint32_t description, uint32_t view_projection) {
   LoadVec4s(G::projector_rows_b_address(), 3, at(44));
   LoadVec4s(G::headlight_colors_a_address(), 8, at(47));
   LoadVec4s(G::headlight_colors_b_address(), 8, at(55));
+
+  LoadVec4s(view_projection, 4, p.view_projection);
+  if (camera_relative::PreciseVertices()) {
+    // The second values: measured from the main camera, as the shaders place the vertices.
+    namespace precise = cameras::precise;
+    const camera_relative::Camera& main = precise::Main();
+    const uint32_t camera =
+        schema::CamerasGlobals::passes_address() + n * schema::CameraPass::kSize;
+    LoadVec4s(precise::ActiveViewProjection(camera), 4, &pass[pass_slots::kViewProjection]);
+    LoadVec4s(precise::ActiveView(camera), 4, &pass[pass_slots::kView]);
+    const precise::Double3 eye = precise::ActiveEye(camera);
+    for (uint32_t i = 0; i < 3; i++) {
+      pass[pass_slots::kEye][i] = float(eye[i]);
+    }
+    for (Vec4* light = at(8); light != at(16); light++) {
+      const camera_relative::Point place = camera_relative::Relative(light->data(), main);
+      std::copy(place.begin(), place.end(), light->begin());
+    }
+    SetCameraPlace(pass, main);
+    // Everything in a frame has to be measured from one place.
+    static bool logged = false;
+    if (g_from_set && !logged && (g_from.x != main.x || g_from.y != main.y || g_from.z != main.z)) {
+      logged = true;
+      ITC_LOG_WARN("course_frame: the main camera moved between a frame's passes");
+    }
+    g_from = main;
+    g_from_set = true;
+  }
 
   // A pass is set up once for each visible area (Scenery::DrawArea), and
   // RecordHeadlightProjectors depends only on the pass, so its values should
@@ -410,6 +461,23 @@ void HandOver() {
     return;  // only for our course draws
   }
   SortEvents();
+  g_from_set = false;
+  if (camera_relative::PreciseVertices()) {
+    // What no chunk sets anew this frame was measured from an earlier frame's camera.
+    const camera_relative::Camera& main = cameras::precise::Main();
+    const cameras::precise::Double3 moved = {main.x - g_end_from.x, main.y - g_end_from.y,
+                                             main.z - g_end_from.z};
+    for (const uint32_t first : kKeyedMatrices) {
+      camera_relative::Matrix m;
+      std::memcpy(m.data(), &g_end.slots[first], sizeof(m));
+      m = cameras::precise::MovedTo(m, moved);
+      std::memcpy(&g_end.slots[first], m.data(), sizeof(m));
+    }
+    for (uint32_t i = 0; i < 2; i++) {
+      g_end.slots[kKeyedHeights + i][3] -= float(moved[1]);
+    }
+    g_end_from = main;
+  }
   for (uint32_t n = 0; n < kCameraPasses; n++) {
     PassData& p = g_passes[n];
     if (!p.seen) {
@@ -429,7 +497,7 @@ void HandOver() {
       }
     }
     std::copy(k.slots, k.slots + kKeyedSlots, p.lights + kKeyedFirst);
-    p.pass[pass_slots::kFlags] = k.slots[kUseProjTex];
+    p.pass[pass_slots::kFlags][0] = k.slots[kUseProjTex][0];
     for (uint32_t i = 0; i < kProjectionSamplers; i++) {
       uint32_t words[4];
       std::memcpy(words, k.slots[kTextureFirst + i].data(), 16);

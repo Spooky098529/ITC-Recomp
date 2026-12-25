@@ -21,6 +21,7 @@
 #include <memory>
 #include <vector>
 
+#include "draws/camera_relative.h"
 #include "draws/course.h"
 #if defined(ITC_ENHANCED_RENDERING)
 #include "vr/vr.h"
@@ -279,6 +280,9 @@ struct Packet {
   std::vector<Place> places;
 #if defined(ITC_ENHANCED_RENDERING)
   std::vector<CarLight> car_lights;
+  // The main camera's place, with camera_relative::PreciseVertices: what every
+  // place in the packet is measured from (else 0, the map's middle).
+  camera_relative::Camera from;
   uint32_t mirror_picture = 0;  // the rear-view camera's (a game texture), with car_lights
   // The motion blur's quad isn't drawn: the renderer has its own (MarkObjectBlur).
   bool object_blur = false;

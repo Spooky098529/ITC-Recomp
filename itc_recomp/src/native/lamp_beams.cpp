@@ -7,6 +7,7 @@
 
 #include "base/log.h"
 #include "draws/sprites/sprites.h"
+#include "native/generated_camera_relative.h"
 #include "native/generated_enhanced_lamp_beams.h"
 #include "native/lamp_shadows.h"
 
@@ -122,6 +123,10 @@ gpu::Shader* LampBeams::GlowShader(const draws::Draw& draw) {
     desc.stage = gpu::ShaderStage::kVertex;
     desc.spirv = k_enhanced_lamp_glow_vert;
     desc.spirv_words = std::size(k_enhanced_lamp_glow_vert);
+    if (draws::camera_relative::PreciseVertices()) {
+      desc.spirv = camera_relative::k_lamp_glow_vert;
+      desc.spirv_words = std::size(camera_relative::k_lamp_glow_vert);
+    }
     desc.bindings = {{0, light::kStride, true}};
     desc.attributes = {{0, 0, Format::kR32G32B32A32Float, light::kPosition},
                        {1, 0, Format::kR32G32B32A32Float, light::kColor},
