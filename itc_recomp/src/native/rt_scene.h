@@ -20,6 +20,7 @@
 
 #include "game_state/game_state.h"
 #include "gpu/backend.h"
+#include "draws/camera_relative.h"
 #include "draws/draws.h"
 #include "native/main_view.h"
 
@@ -163,6 +164,17 @@ class RtScene : public MainView {
   struct Lamp;
   // Where the camera is (x, y, z), null when its pass block isn't there.
   const float* CameraEye() const;
+  // What's handed over is measured from the packet's `from` (docs/camera-relative.md), and so is
+  // what the rays meet; the lists made once (lamps, signs, the course's shapes) stay in the world.
+  // The last frame's places moved to be measured from this frame's.
+  void MeasureFrom(const draws::camera_relative::Camera& from);
+  // A place measured so in the world, to compare with those lists.
+  std::array<float, 3> InWorld(const float at[3]) const;
+  // And one of theirs measured so.
+  std::array<float, 3> Measured(const float at[3]) const {
+    return draws::camera_relative::Relative(at, from_);
+  }
+  draws::camera_relative::Camera from_;
   // --rt_light_distance: how much of a lamp's light is left that far from the camera, 0 to 1.
   static float LampShown(const Lamp& lamp, const float* eye);
   // --rt_lamps: each car's nearest street lamps in the frame's table.
@@ -268,7 +280,7 @@ class RtScene : public MainView {
   uint32_t garage_floor_ = 0;
   bool garage_dark_ = false;
   std::vector<std::pair<const Sign*, uint32_t>> signs_;  // the frame's, and their geometry
-  float corner_[2] = {};  // the grid's
+  float corner_[2] = {};  // the grid's, in the world
   uint32_t signs_lit_ = 0, walls_lit_ = 0;
   std::vector<uint32_t> sky_images_;  // the frame's, in textures_
   std::vector<std::vector<uint32_t>> lamp_squares_;  // the grid's: the lamps that reach each

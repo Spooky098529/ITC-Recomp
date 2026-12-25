@@ -112,6 +112,7 @@ class Backend final : public gpu::Backend {
   uint32_t MaxArrayLayers() const override { return max_array_layers_; }
   std::string DescribeMemoryBudget() override;
   bool TracesRays() const override { return true; }
+  bool SupportsPreciseVertices() const override { return true; }
   // Rays (trace.cpp).
   TraceSizes SizeTriangles(const TraceTriangles* geometries, uint32_t count) const override;
   TraceMesh* CreateTraceMesh(const TraceTriangles* geometries, uint32_t count) override;

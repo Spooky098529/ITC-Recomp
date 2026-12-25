@@ -24,6 +24,15 @@ layout(location = 3) out vec4 v_uv;
 layout(location = 4) out vec4 v_color;
 layout(location = 5) flat out uvec2 v_layers;
 
+// The vertex's place in the world or, with CAMERA_RELATIVE (native/generated_camera_relative.h),
+// measured from the main camera: its place is in two parts, as one float is too coarse far from
+// the map's middle.
+#ifdef CAMERA_RELATIVE
+#define PLACE ((in_position.xyz - pass_slots[10].yzw) - pass_slots[11].yzw)
+#else
+#define PLACE in_position.xyz
+#endif
+
 vec3 unit(vec3 v) {
   float length_squared = dot(v, v);
   return length_squared > 0.0 ? v * inversesqrt(length_squared) : vec3(0.0);
@@ -31,9 +40,9 @@ vec3 unit(vec3 v) {
 
 void main() {
   mat4 view_projection = mat4(pass_slots[0], pass_slots[1], pass_slots[2], pass_slots[3]);
-  vec4 clip = view_projection * vec4(in_position.xyz, 1.0);
+  vec4 clip = view_projection * vec4(PLACE, 1.0);
   gl_Position = vec4(clip.x, -clip.y, clip.z, clip.w);
-  v_world = in_position.xyz;
+  v_world = PLACE;
   v_normal = unit(in_normal.xyz);
   v_tangent = vec4(unit(in_tangent.xyz), in_tangent.w);
   bool alone = material_slots[9].x != 0.0;

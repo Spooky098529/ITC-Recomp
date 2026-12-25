@@ -193,7 +193,7 @@ void RtScene::AddGarageFloor() {
               sizeof(projection));
   Shift(projection);
   lights_.insert(lights_.end(), projection, projection + 16);
-  lights_.insert(lights_.end(), {kFloorHeight, kFloorReach, kFloorReflects, kFloorColor,
+  lights_.insert(lights_.end(), {float(kFloorHeight - from_.y), kFloorReach, kFloorReflects, kFloorColor,
                                  car_places_[0].at[0], car_places_[0].at[2], kFloorRough, 0.0f});
 }
 

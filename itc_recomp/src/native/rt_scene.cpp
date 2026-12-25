@@ -11,9 +11,11 @@
 
 #include "base/flags.h"
 #include "base/log.h"
+#include "cameras/precise_places.h"
 #include "draws/cars/car.h"
 #include "draws/course.h"
 #include "draws/sprites/sprites.h"
+#include "native/generated_camera_relative.h"
 #include "native/generated_rt_car_lit_frag.h"
 #include "native/generated_rt_course_lit.h"
 
@@ -560,6 +562,11 @@ bool RtScene::IsSky(const draws::Draw& d) const {
       pass->second.size() < 4 * draws::course::pass::kSlots) {
     return false;
   }
+  // (Not so what's measured from the main camera: its block has the place taken off.)
+  const float* place = pass->second.data() + 4 * draws::course::pass::kFlags;
+  if (draws::camera_relative::Supported() && (place[1] != 0.0f || place[3] != 0.0f)) {
+    return false;
+  }
   const float* last = pass->second.data() + 4 * (draws::course::pass::kViewProjection + 3);
   return std::abs(last[0]) < 0.01f && std::abs(last[1]) < 0.01f && std::abs(last[3]) < 0.01f;
 }
@@ -588,8 +595,44 @@ uint32_t RtScene::Camera() const {
   return block;
 }
 
+void RtScene::MeasureFrom(const draws::camera_relative::Camera& from) {
+  const cameras::precise::Double3 moved = {from.x - from_.x, from.y - from_.y, from.z - from_.z};
+  from_ = from;
+  if (moved[0] == 0.0 && moved[1] == 0.0 && moved[2] == 0.0) {
+    return;
+  }
+  auto move = [&moved](float place[3]) {
+    for (int i = 0; i < 3; i++) {
+      place[i] = float(double(place[i]) - moved[i]);
+    }
+  };
+  for (float* projection : {last_projection_, motion_projection_}) {
+    draws::camera_relative::Matrix m;
+    std::copy_n(projection, 16, m.begin());
+    m = cameras::precise::MovedTo(m, moved);
+    std::copy(m.begin(), m.end(), projection);
+  }
+  for (int c = 0; c < 4; c++) {
+    for (int i = 0; i < 3; i++) {
+      float& to = last_to_world_[c * 4 + i];
+      to = float(double(to) - moved[i] * double(last_to_world_[c * 4 + 3]));
+    }
+  }
+  move(last_eye_);
+  move(motion_eye_);
+  for (Instance& part : last_parts_) {
+    move(&part.world[12]);
+  }
+}
+
+std::array<float, 3> RtScene::InWorld(const float at[3]) const {
+  return {float(double(at[0]) + from_.x), float(double(at[1]) + from_.y),
+          float(double(at[2]) + from_.z)};
+}
+
 void RtScene::BeginBuild(const draws::Packet& packet) {
   frame_++;
+  MeasureFrom(packet.from);
   BeginGarage(packet);
   // The course: what the last frame's main view drew with the camera's own
   // block.
@@ -736,14 +779,17 @@ void RtScene::AddLamps() {
   }
   const float brightness = kLampStrength * float(std::max(ITC_FLAG(rt_lamp_brightness), 0)) / 100.0f *
                            ParkingAreaFileLamps();
-  const float* eye = CameraEye();
+  const float* seen_from = CameraEye();
+  const std::array<float, 3> world_eye = seen_from ? InWorld(seen_from) : std::array<float, 3>{};
+  const float* eye = seen_from ? world_eye.data() : nullptr;
   std::vector<std::pair<float, const Lamp*>> near;
   for (CarPlace& car : car_places_) {
     near.clear();
+    const std::array<float, 3> at = InWorld(car.at);
     for (const auto& [mesh, lamps] : lamps_) {
       for (const Lamp& lamp : lamps) {
-        const float x = lamp.position[0] - car.at[0], y = lamp.position[1] - car.at[1],
-                    z = lamp.position[2] - car.at[2];
+        const float x = lamp.position[0] - at[0], y = lamp.position[1] - at[1],
+                    z = lamp.position[2] - at[2];
         const float distance2 = x * x + y * y + z * z;
         if (y > 0.0f && distance2 < lamp.reach() * lamp.reach() && LampShown(lamp, eye) > 0.0f) {
           near.emplace_back(distance2, &lamp);
@@ -768,7 +814,8 @@ void RtScene::AddLamps() {
       taken.push_back(lamp);
       car.lamp_count++;
       const float shown = brightness * LampShown(*lamp, eye);
-      lights_.insert(lights_.end(), {lamp->position[0], lamp->position[1], lamp->position[2], 0.0f,
+      const std::array<float, 3> place = Measured(lamp->position);
+      lights_.insert(lights_.end(), {place[0], place[1], place[2], 0.0f,
                                      lamp->color[0] * shown, lamp->color[1] * shown,
                                      lamp->color[2] * shown, 0.0f});
     }
@@ -816,10 +863,12 @@ void RtScene::AddCourseLamps() {
     }
   }
   // The grid, the camera in its middle; the lamps that reach one of its squares.
-  const float* eye = CameraEye();
-  if (!eye) {
+  const float* seen_from = CameraEye();
+  if (!seen_from) {
     return;
   }
+  const std::array<float, 3> world_eye = InWorld(seen_from);
+  const float* eye = world_eye.data();
   constexpr float kHalf = kLampSquare * kLampSquares / 2;
   const float corner[2] = {(std::floor(eye[0] / kLampSquare)) * kLampSquare - kHalf,
                            (std::floor(eye[2] / kLampSquare)) * kLampSquare - kHalf};
@@ -832,7 +881,8 @@ void RtScene::AddCourseLamps() {
   const Lamp* left_out = nullptr;
   auto add = [&](const Lamp& lamp, float strength) {
     reaches.push_back({lamp.position[0], lamp.position[2], lamp.reach()});
-    lights_.insert(lights_.end(), {lamp.position[0], lamp.position[1], lamp.position[2], lamp.tunnel ? 1.0f : 0.0f,
+    const std::array<float, 3> place = Measured(lamp.position);
+    lights_.insert(lights_.end(), {place[0], place[1], place[2], lamp.tunnel ? 1.0f : 0.0f,
                                    lamp.color[0] * strength, lamp.color[1] * strength,
                                    lamp.color[2] * strength, 0.0f});
   };
@@ -856,8 +906,8 @@ void RtScene::AddCourseLamps() {
   lights_[6] = float(first);
   lights_[7] = float(course_lamps_);
   lights_[8] = float(std::max(ITC_FLAG(rt_baked_light), 0)) / 100.0f;
-  lights_[9] = corner[0];
-  lights_[10] = corner[1];
+  lights_[9] = float(double(corner[0]) - from_.x);
+  lights_[10] = float(double(corner[1]) - from_.z);
   lights_[11] = float(grid);
 }
 
@@ -1112,7 +1162,7 @@ void RtScene::AddSigns() {
     const float size = std::sqrt(sign->right[0] * sign->right[0] + sign->right[2] * sign->right[2]);
     reaches.push_back({sign->middle[0], sign->middle[2],
                        std::min(std::sqrt(light / 0.02f), kSignReach) + size});
-    const float* m = sign->middle;
+    const std::array<float, 3> m = Measured(sign->middle);
     const float* r = sign->right;
     const float* u = sign->up;
     lights_.insert(lights_.end(),
@@ -1158,6 +1208,10 @@ bool RtScene::RayCourse(const draws::Draw& d, const std::vector<gpu::ImageType>&
       desc.stage = gpu::ShaderStage::kVertex;
       desc.spirv = rt_course_lit::k_vert;
       desc.spirv_words = std::size(rt_course_lit::k_vert);
+      if (draws::camera_relative::Supported()) {
+        desc.spirv = camera_relative::k_rt_course_lit_vert;
+        desc.spirv_words = std::size(camera_relative::k_rt_course_lit_vert);
+      }
       desc.bindings = {{0, v::kBaseStride, false}, {1, v::kWordStride, false}};
       desc.attributes = {{0, 0, Format::kR32G32B32A32Float, v::kPosition},
                          {1, 0, Format::kR16G16B16A16Float, v::kNormal},
@@ -1602,7 +1656,10 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
   missing_textures_ = 0;
   beam_picture_ = -1;
   uint32_t course = 0;
-  // A mesh placed by `world` (columns; null: in the world already).
+  // The course's shapes are in the world: moved to where the rest is measured from.
+  const std::array<float, 3> middle = Measured(std::array<float, 3>{}.data());
+  const float course_place[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, middle[0], middle[1], middle[2], 1};
+  // A mesh placed by `world` (columns).
   auto place = [&](uint32_t id, const Mesh& mesh, const float* world, uint32_t scene_block,
                    uint8_t mask) {
     for (int both = 0; both < 2; both++) {
@@ -1613,7 +1670,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
       to.mesh = mesh.traced[both];
       to.both_sides = both != 0;
       to.mask = mask;
-      for (int r = 0; world && r < 3; r++) {
+      for (int r = 0; r < 3; r++) {
         for (int c = 0; c < 4; c++) {
           to.transform[r * 4 + c] = world[c * 4 + r];
         }
@@ -1631,7 +1688,7 @@ void RtScene::EndBuild(const draws::Packet& packet, const Find& find, const Reso
         place(id, mesh, world, 0, kCourseMask);
       }
     } else if (mesh.course) {
-      place(id, mesh, nullptr, 0, kCourseMask);
+      place(id, mesh, course_place, 0, kCourseMask);
     }
   }
   const uint32_t cars_first = uint32_t(instances_.size());
@@ -1795,7 +1852,14 @@ void RtScene::AddMoves() {
     }
     float back[16];
     float move[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
-    if (then && then->world == part->world) {
+    // (A still one's last place, measured from this frame's camera, is rounded a second time.)
+    float gone = 0.0f;
+    for (int i = 12; then && i < 15; i++) {
+      gone += (then->world[i] - part->world[i]) * (then->world[i] - part->world[i]);
+    }
+    const float least = from_.x != 0.0 || from_.z != 0.0 ? 1e-8f : 0.0f;
+    if (then && gone <= least &&
+        std::equal(part->world.begin(), part->world.begin() + 12, then->world.begin())) {
       // (Still: exactly so, for the upscaler.)
     } else if (then && Invert(part->world.data(), back)) {
       for (int r = 0; r < 3; r++) {
