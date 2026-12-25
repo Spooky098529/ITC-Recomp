@@ -19,6 +19,7 @@
 
 #include <bit>
 #include <cstring>
+#include <vector>
 
 namespace save_data {
 
@@ -257,7 +258,7 @@ bool SetDefaultsNative(uint32_t save) {
                               schema::SaveDataGlobals::defaults_50e4_address(), 28);
 }
 
-uint32_t ProgressSetDefaults(uint32_t s) {
+uint32_t CareerNewGame_Original(uint32_t s) {
   ITC_NATIVE_RUNNING("sub_82113E60 Progress::SetDefaults");
   const schema::CareerSave sv(s);
   ProgressClear(s);
@@ -307,6 +308,40 @@ uint32_t ProgressSetDefaults(uint32_t s) {
   }
   sv.set_play_time_mark(schema::SaveDataGlobals::play_time_frames());
   return unlocks;
+}
+
+void CareerRestart_Original(uint32_t s) {
+  ITC_NATIVE_RUNNING("sub_82114128 Progress::Restart");
+  const schema::CareerSave sv(s);
+  // What's kept, as its bytes in the save.
+  struct Kept {
+    uint32_t address;
+    std::vector<uint8_t> bytes;
+  };
+  Kept kept[] = {
+      {sv.garage_address(), std::vector<uint8_t>(0x18134)},  // (to +0x1991C, its size: not kept)
+      {sv.money_address(), std::vector<uint8_t>(4)},
+      {sv.reward_cars_address(), std::vector<uint8_t>(12)},
+      {sv.unlock_set_address(), std::vector<uint8_t>(60)},
+      {sv.reward_set_40_address(), std::vector<uint8_t>(28)},
+      {sv.reward_set_41_address(), std::vector<uint8_t>(28)},
+  };
+  for (Kept& part : kept) {
+    guest::ForEachHostPart(part.address, uint32_t(part.bytes.size()),
+                           [&](const uint8_t* host, uint32_t offset, uint32_t size) {
+                             std::memcpy(part.bytes.data() + offset, host, size);
+                           });
+  }
+  // (The original calls Progress::Clear first: SetDefaults starts with it too.)
+  ProgressSetDefaults(s);
+  sv.set_unknown_4(1);
+  for (const Kept& part : kept) {
+    guest::ForEachHostPart(part.address, uint32_t(part.bytes.size()),
+                           [&](uint8_t* host, uint32_t offset, uint32_t size) {
+                             std::memcpy(host, part.bytes.data() + offset, size);
+                           });
+  }
+  sv.set_unknown_109848(sv.unknown_109848() | 0xF);  // +0x1AD18
 }
 
 void ControlMapSetDefault(uint32_t map) {

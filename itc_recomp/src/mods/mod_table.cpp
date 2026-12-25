@@ -9,6 +9,7 @@
 #include "race_event/race_event.h"
 #include "race_hud_machine/race_hud_machine.h"
 #include "race_states/race_states.h"
+#include "save_data/save_data.h"
 
 namespace mods {
 
@@ -26,6 +27,8 @@ using race_hud_machine::OpponentPrize_Original;
 using race_hud_machine::RacePrize_Original;
 using race_states::RaceEnd_Original;
 using race_states::RaceGo_Original;
+using save_data::CareerNewGame_Original;
+using save_data::CareerRestart_Original;
 
 constinit Table g_table = {
 #define ITC_MOD_ORIGINAL(returns, name, parameters) name##_Original,

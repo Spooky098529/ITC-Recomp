@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "mods/mod_table.h"
+
 namespace save_data {
 
 // The save data's parts.
@@ -48,7 +50,15 @@ void BitSet400SetAll(uint32_t set);
 // original from the start). Returns r3 as the original leaves it: the
 // unlock set (+0x1ACE4).
 bool SetDefaultsNative(uint32_t save);
-uint32_t ProgressSetDefaults(uint32_t save);
+// (Moddable, as CareerNewGame: mods/mod_table.h.)
+uint32_t CareerNewGame_Original(uint32_t save);
+inline uint32_t ProgressSetDefaults(uint32_t save) { return ITC_MODDABLE(CareerNewGame)(save); }
+
+// sub_82114128 Progress::Restart: a new career that keeps the last one's garage, money
+// and unlocks: Progress::SetDefaults with those put back after it, +4 = 1 and
+// +0x1AD18's bits 0 to 3 set. (Moddable, as CareerRestart: mods/mod_table.h.)
+void CareerRestart_Original(uint32_t save);
+inline void ProgressRestart(uint32_t save) { ITC_MODDABLE(CareerRestart)(save); }
 
 // sub_821058A8 ControlMap::SetDefault: the 15 default control numbers.
 void ControlMapSetDefault(uint32_t map);

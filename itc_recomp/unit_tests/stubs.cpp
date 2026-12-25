@@ -62,6 +62,10 @@ struct RaceEndCall;
 void RaceGo_Original(uint32_t, uint32_t) { Reached("race_states::RaceGo_Original"); }
 uint64_t RaceEnd_Original(uint64_t, const RaceEndCall*) { Reached("race_states::RaceEnd_Original"); return 0; }
 }  // namespace race_states
+namespace save_data {
+uint32_t CareerNewGame_Original(uint32_t) { Reached("save_data::CareerNewGame_Original"); return 0; }
+void CareerRestart_Original(uint32_t) { Reached("save_data::CareerRestart_Original"); }
+}  // namespace save_data
 namespace race_hud_machine {
 void RacePrize_Original(uint32_t, uint32_t) { Reached("race_hud_machine::RacePrize_Original"); }
 uint32_t OpponentPrize_Original(uint32_t) { Reached("race_hud_machine::OpponentPrize_Original"); return 0; }

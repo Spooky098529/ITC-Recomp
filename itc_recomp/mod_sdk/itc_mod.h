@@ -80,6 +80,10 @@ typedef struct ItcGameCall ItcGameCall;
  * CarPrice: what the dealer asks for a car, by its number; `price` is the game's.
  * CareerNextDay: the change to the next day. After the previous function, get_day is
  *   the new day.
+ * CareerNewGame: sets a save up for a new career. Also runs at start-up, on the
+ *   empty saves.
+ * CareerRestart: a new career that keeps the last one's garage, money and unlocks. It
+ *   calls CareerNewGame, then puts those back.
  *
  * Races':
  *
@@ -123,7 +127,9 @@ typedef struct ItcGameCall ItcGameCall;
   X(void, AiLoadSkill, (ItcAiDriver driver), (driver))                            \
   X(void, AiDriveCar, (uint32_t input, uint32_t racer, uint32_t flag, const ItcGameCall* call), \
     (input, racer, flag, call))                                                   \
-  X(void, ChaseCameraUpdate, (uint32_t camera, const ItcGameCall* call), (camera, call))
+  X(void, ChaseCameraUpdate, (uint32_t camera, const ItcGameCall* call), (camera, call)) \
+  X(uint32_t, CareerNewGame, (uint32_t save), (save))                             \
+  X(void, CareerRestart, (uint32_t save), (save))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;
@@ -298,6 +304,10 @@ struct ItcModApi {
   uint32_t (*add_money)(const ItcModApi* api, int32_t amount);
   /* The career's day, from 1. */
   uint32_t (*get_day)(const ItcModApi* api);
+  /* Whether the dealer has a car (by its number, 0 to 71) in a save, and changing it:
+   * `save` is the argument of that name. It's kept in the player's save. */
+  int (*car_unlocked)(const ItcModApi* api, uint32_t save, uint32_t car);
+  void (*unlock_car)(const ItcModApi* api, uint32_t save, uint32_t car, int unlocked);
 
   /* What the replaced functions work on: `prize`, `condition`, `race`, `input` and
    * `camera` are their arguments of that name, and mean nothing outside them. */

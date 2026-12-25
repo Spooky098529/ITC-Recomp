@@ -163,6 +163,26 @@ uint32_t GetDay(const ItcModApi*) {
   return schema::CareerSave(vehicle_accessors::SaveDataOf(0)).day();
 }
 
+constexpr uint32_t kCars = 72;  // the dealer's (CarDealer::BuildLists)
+
+int CarUnlocked(const ItcModApi*, uint32_t save, uint32_t car) {
+  if (car >= kCars) {
+    return 0;
+  }
+  const uint32_t word = schema::CareerSave(save).reward_cars_address() + 4 * (car / 32);
+  return int((guest::LoadU32(word) >> (car % 32)) & 1);
+}
+void UnlockCar(const ItcModApi* api, uint32_t save, uint32_t car, int unlocked) {
+  if (car >= kCars) {
+    ITC_LOG_ERROR("mods: {}: unlock_car: there's no car {}", NameOf(api), car);
+    return;
+  }
+  const uint32_t word = schema::CareerSave(save).reward_cars_address() + 4 * (car / 32);
+  const uint32_t bit = 1u << (car % 32);
+  const uint32_t bits = guest::LoadU32(word);
+  guest::StoreU32(word, unlocked ? bits | bit : bits & ~bit);
+}
+
 // AwardPrize's block: the opponents' +4, the distance's +8, the factor +12, their
 // product +16, the first wins' +20, then the further lines, the first at +28 and +160
 // more, 8 bytes apart from +36.
@@ -374,6 +394,8 @@ constexpr ItcModApi kApi = {
     .get_money = GetMoney,
     .add_money = AddMoney,
     .get_day = GetDay,
+    .car_unlocked = CarUnlocked,
+    .unlock_car = UnlockCar,
     .get_race_prize = GetRacePrize,
     .set_race_prize = SetRacePrize,
     .get_condition = GetCondition,

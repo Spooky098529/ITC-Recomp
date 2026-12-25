@@ -65,7 +65,9 @@ struct RaceEndCall;
   X(uint64_t, RaceEnd, (uint64_t, const race_states::RaceEndCall*))  \
   X(void, AiLoadSkill, (uint32_t))                                   \
   X(void, AiDriveCar, (uint32_t, uint32_t, uint32_t, const ai_drivers::DriveCall*)) \
-  X(void, ChaseCameraUpdate, (uint32_t, const camera_modes::ChaseCall*))
+  X(void, ChaseCameraUpdate, (uint32_t, const camera_modes::ChaseCall*)) \
+  X(uint32_t, CareerNewGame, (uint32_t))                             \
+  X(void, CareerRestart, (uint32_t))
 
 namespace mods {
 

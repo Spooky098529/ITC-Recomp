@@ -5,6 +5,7 @@
 
 #include "base/log.h"
 #include "race_screens/race_screens.h"
+#include "save_data/save_data.h"
 #include "title_screen/internal.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 
@@ -21,7 +22,6 @@ constexpr uint32_t kMenuStep = 0x82186568;
 constexpr uint32_t kMenuPressed = 0x821864C8;
 constexpr uint32_t kProgressClear = 0x82113BD8;
 constexpr uint32_t kProgressSetDefaults = 0x82113E60;
-constexpr uint32_t kProgressRestart = 0x82114128;
 constexpr uint32_t kPlayTimeMark = 0x82111628;
 constexpr uint32_t kCareerPickFromCar = 0x82115CC0;
 constexpr uint32_t kCareerNextDay = 0x82116AF0;
@@ -155,7 +155,7 @@ uint64_t CareerMenu(uint32_t sp, const Calls& calls) {
       Through(8, 5);
     } else {
       const uint32_t save = vehicle_accessors::SaveDataOf(0);
-      calls.Call(kProgressRestart, frame, 0x82221BDC, save);
+      save_data::ProgressRestart(save);
       calls.Call(kCareerPickFromCar, frame, 0x82221BE4, save);
       calls.Call(kCareerNextDay, frame, 0x82221BEC, save);
       Through(8, 5);
