@@ -1,6 +1,6 @@
 // The car overlays' per-tick updates and two effects' recordings as hand
 // ports of their lifted originals (race_overlays/updates.h). FindModel is
-// plain C++; every other body is
+// plain C++, and so is Update's test for it; every other body is
 // the lifted code's, statement for statement: the same registers, the same
 // calls with the same arguments (every argument register, its return
 // address and r31), the same float modes and operations, and the same
@@ -451,18 +451,6 @@ using lifted::ScalarFloatMode;
   ScalarFloatMode();
   r3 = out;
   f1 = f;
-}
-// OverlayView::ModelMatrix (sub_821270E8): r3 = out, r4 = the view; the
-// original where the port declines.
-template <class MakeArgs>
-[[gnu::always_inline]] inline void ModelMatrix(uint64_t& r3, uint64_t r4, double& f1,
-                                               MakeArgs&& args) {
-  ScalarFloatMode();
-  if (!race_overlays::ModelMatrix(uint32_t(r3), uint32_t(r4))) {
-    const lifted::Result o = lifted::original::e821270E8(args());
-    r3 = o.r3;
-    f1 = o.f1;
-  }
 }
 // ModelSprite::PlaceHidden (sub_82121560): r3 = the sprite, r4 = a position.
 [[gnu::always_inline]] inline void ModelSpritePlaceHidden(uint64_t r3, uint64_t r4) {
@@ -1996,33 +1984,14 @@ loc_82126294:
   r11 = m.LoadU32(uint32_t(r30) + 8);
   cr6 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
   if (cr6.eq) goto loc_82126490;
-  r4 = r30;
-  r3 = uint64_t(int64_t(int64_t(r1) + 96));
-  direct::BodyMatrixCopy(r3, r4);
-  r29 = r3;
-  r4 = r30;
-  r3 = uint64_t(int64_t(int64_t(r1) + 160));
-  direct::ModelMatrix(r3, r4, f1, [&] { return LIFTED_ARGS(0x821262C8, r31); });
-  r11 = r3;
-  r10 = r29;
-  r9 = uint64_t(int64_t(int64_t(r11) + 64));
-loc_821262D4:
-  r8 = m.LoadU8(uint32_t(r11) + 0);
-  r7 = m.LoadU8(uint32_t(r10) + 0);
-  r8 = r8 - r7;
-  cr0 = lifted::Compare<int32_t>(int32_t(r8), 0, so);
-  if (!cr0.eq) goto loc_821262F4;
-  r11 = uint64_t(int64_t(int64_t(r11) + 1));
-  r10 = uint64_t(int64_t(int64_t(r10) + 1));
-  cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r9), so);
-  if (!cr6.eq) goto loc_821262D4;
-loc_821262F4:
-  r11 = r8 - r28;
-  r11 = uint32_t(r11) == 0 ? 32 : __builtin_clz(uint32_t(r11));
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 27) & 0x1;
-  r11 = r11 ^ 1;
-  cr0 = lifted::Compare<uint32_t>(uint32_t(r11), 0, so);
-  if (!cr0.eq) goto loc_82126334;
+  // The model isn't the one standing where the vehicle's body is.
+  {
+    const schema::OverlayView view{uint32_t(r30)};
+    if (ModelMatrixBits(schema::SceneModel(view.model())) !=
+        BodyMatrixBits(schema::RigidBody(schema::Vehicle(view.vehicle()).body().address))) {
+      goto loc_82126334;
+    }
+  }
   r3 = r30;
   direct::RacerId(r3);
   r11 = m.LoadU32(uint32_t(r31) + 836);
