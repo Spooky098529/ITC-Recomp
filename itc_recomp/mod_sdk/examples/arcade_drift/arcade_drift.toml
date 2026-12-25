@@ -1,0 +1,4 @@
+name = "Arcade drifting"
+author = "ITC-Recomp"
+version = "1.0"
+description = "Example: Ridge Racer 7 style handling for the player. Steer and let go of the throttle to drift, then get back on it. Not together with Sim handling."
