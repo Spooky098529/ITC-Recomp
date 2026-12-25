@@ -167,6 +167,9 @@ set(ITC_SOURCES
     src/mods/api_functions.cpp
     src/mods/loader.cpp
     src/mods/mod_table.cpp
+    src/mods/options.cpp
+    src/mods/overlay.cpp
+    src/native/overlay_draw.cpp
     src/mods/scene.cpp
     src/hooks/car_physics.cpp
     src/car_physics/rigid_body.cpp
@@ -1177,18 +1180,22 @@ if(ITC_ENHANCED_RENDERING)
         endif()
     endif()
     target_link_libraries(itc_fsr PRIVATE itc_vulkan_headers)
-    # Dear ImGui, the settings panel's (src/gpu/vulkan-rt/panel.cpp).
-    set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
-    add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
-        ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp
-        ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
-    target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
-    target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES
-        IMGUI_DISABLE_DEMO_WINDOWS IMGUI_DISABLE_DEBUG_TOOLS)
-    set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
-    if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
-        target_compile_options(itc_imgui PRIVATE -mcmodel=large)
-    endif()
+endif()
+# Dear ImGui: the mods' options (src/mods/overlay.cpp), and the enhanced renderers'
+# settings panel (src/gpu/vulkan-rt/panel.cpp).
+set(ITC_IMGUI "${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/imgui")
+add_library(itc_imgui STATIC ${ITC_IMGUI}/imgui.cpp ${ITC_IMGUI}/imgui_draw.cpp
+    ${ITC_IMGUI}/imgui_tables.cpp ${ITC_IMGUI}/imgui_widgets.cpp src/mods/imgui_context.cpp)
+target_include_directories(itc_imgui PRIVATE src)
+target_include_directories(itc_imgui SYSTEM PUBLIC ${ITC_IMGUI})
+target_compile_definitions(itc_imgui PUBLIC "IMGUI_USER_CONFIG=\"mods/imgui_config.h\"")
+set_target_properties(itc_imgui PROPERTIES CXX_STANDARD 20)
+if(NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+    target_compile_options(itc_imgui PRIVATE -mcmodel=large)
+endif()
+if(ITC_ENHANCED_RENDERING)
+    target_sources(itc_imgui PRIVATE ${ITC_IMGUI}/backends/imgui_impl_vulkan.cpp)
+    target_compile_definitions(itc_imgui PUBLIC IMGUI_IMPL_VULKAN_NO_PROTOTYPES)
     target_link_libraries(itc_imgui PRIVATE itc_vulkan_headers)
 endif()
 if(WIN32 AND NOT ITC_WIN_X86)
@@ -1202,8 +1209,9 @@ if(WIN32)
 endif()
 
 itc_add_executable(itc ${ITC_SOURCES})
+target_link_libraries(itc PRIVATE itc_imgui)
 if(ITC_ENHANCED_RENDERING)
-    target_link_libraries(itc PRIVATE itc_fsr itc_imgui itc_openxr_headers)
+    target_link_libraries(itc PRIVATE itc_fsr itc_openxr_headers)
     if(WIN32)
         add_dependencies(itc openxr_loader)  # (opened at run time, src/vr/openxr.cpp)
     endif()

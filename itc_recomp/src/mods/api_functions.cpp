@@ -140,6 +140,56 @@ uint32_t GetCars(const ItcModApi*, ItcMatrix* cars, uint32_t most) {
   return found;
 }
 
+int AddIfOpen(const ItcModApi* api, const char* label, Option option) {
+  if (!g_hooks_open) {
+    ITC_LOG_ERROR("mods: {}: options are added only in ITC_MOD_INIT", NameOf(api));
+    return 0;
+  }
+  option.label = label ? label : "";
+  // (Every api is its mod's first member, and the mod isn't const.)
+  return AddOption(*reinterpret_cast<Mod*>(const_cast<ItcModApi*>(api)), std::move(option));
+}
+
+int OptionCheckbox(const ItcModApi* api, const char* label, int32_t* value) {
+  Option o{Option::Kind::kCheckbox};
+  o.whole = value;
+  return AddIfOpen(api, label, std::move(o));
+}
+
+int OptionSlider(const ItcModApi* api, const char* label, float* value, float least, float most) {
+  Option o{Option::Kind::kSlider};
+  o.number = value;
+  o.least = least;
+  o.most = most;
+  return AddIfOpen(api, label, std::move(o));
+}
+
+int OptionSliderWhole(const ItcModApi* api, const char* label, int32_t* value, int32_t least,
+                      int32_t most) {
+  Option o{Option::Kind::kWholeSlider};
+  o.whole = value;
+  o.least = float(least);
+  o.most = float(most);
+  return AddIfOpen(api, label, std::move(o));
+}
+
+int OptionChoice(const ItcModApi* api, const char* label, int32_t* value, const char* const* names,
+                 uint32_t count) {
+  Option o{Option::Kind::kChoice};
+  o.whole = names && count ? value : nullptr;
+  for (uint32_t i = 0; o.whole && i < count; i++) {
+    o.choices.emplace_back(names[i] ? names[i] : "");
+  }
+  o.most = count ? float(count - 1) : 0.0f;
+  return AddIfOpen(api, label, std::move(o));
+}
+
+int OptionButton(const ItcModApi* api, const char* label, void (*pressed)(void)) {
+  Option o{Option::Kind::kButton};
+  o.pressed = pressed;
+  return AddIfOpen(api, label, std::move(o));
+}
+
 constexpr ItcModApi kApi = {
     .version = ITC_MOD_API_VERSION,
     .hook = Hook,
@@ -157,6 +207,11 @@ constexpr ItcModApi kApi = {
     .keep_scene = KeepScene,
     .get_scene = GetScene,
     .get_cars = GetCars,
+    .option_checkbox = OptionCheckbox,
+    .option_slider = OptionSlider,
+    .option_slider_whole = OptionSliderWhole,
+    .option_choice = OptionChoice,
+    .option_button = OptionButton,
 };
 
 }  // namespace

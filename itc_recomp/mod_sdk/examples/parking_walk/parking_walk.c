@@ -6,6 +6,8 @@
  *   RB held               run
  *   A                     jump
  *
+ * F2 has its speeds, eye height and head bob.
+ *
  * The walker is a cylinder on the scene's triangles (get_scene): walls and cars
  * push it out sideways, and it stands on what's under its middle. */
 
@@ -27,18 +29,13 @@
 #define TICK (1.0f / 30.0f) /* parking areas run at 30 */
 
 /* Meters and seconds. */
-#define EYE_HEIGHT 1.65f
 #define RADIUS 0.3f
 #define STEP 0.35f /* the highest step walked up, or down without falling */
-#define WALK 2.2f
-#define RUN 5.0f
 #define SPEED_UP 12.0f /* how fast the speed reaches the stick's, a second */
 #define GRAVITY 9.8f
 #define JUMP 3.2f
-#define TURN 2.6f /* radians */
 #define DEAD_ZONE 0.2f
 #define MOST_PITCH 1.4f
-#define BOB 0.025f       /* the head's, up and down */
 #define STRIDE 1.5f      /* a bob's length */
 #define SMOOTH 12.0f     /* how fast the eye follows a step */
 
@@ -46,6 +43,11 @@
 #define CAR_LENGTH 2.25f
 #define CAR_WIDTH 0.9f
 #define CAR_HEIGHT 1.3f
+
+/* The player's to change (F2): meters, and radians a second; the head's bob in
+ * centimeters up and down. */
+static float eye_height = 1.65f, walk_speed = 2.2f, run_speed = 5.0f, turn_speed = 2.6f;
+static float head_bob = 2.5f;
 
 #define MOST_TRIANGLES 4096
 #define MOST_CARS 16
@@ -189,7 +191,7 @@ static void PushOutOfCars(float* place) {
   for (uint32_t i = 0; i < car_count; i++) {
     const ItcMatrix* car = &cars[i];
     const float from[3] = {place[0] - car->place[0], 0.0f, place[2] - car->place[2]};
-    if (place[1] > car->place[1] + CAR_HEIGHT || place[1] + EYE_HEIGHT < car->place[1]) {
+    if (place[1] > car->place[1] + CAR_HEIGHT || place[1] + eye_height < car->place[1]) {
       continue;
     }
     const float along = Dot(from, car->x), across = Dot(from, car->z);
@@ -277,10 +279,10 @@ static void Walk(uint32_t screen, const ItcPad* pad) {
   Stick(&turn, &tilt);
   turn = Clamp(turn * fabsf(turn) + Keys(pad->buttons, ITC_PAD_LEFT, ITC_PAD_RIGHT), -1.0f, 1.0f);
   tilt = Clamp(tilt * fabsf(tilt) + Keys(pad->buttons, ITC_PAD_DOWN, ITC_PAD_UP), -1.0f, 1.0f);
-  yaw += turn * TURN * TICK;
-  pitch = Clamp(pitch + tilt * TURN * 0.7f * TICK, -MOST_PITCH, MOST_PITCH);
+  yaw += turn * turn_speed * TICK;
+  pitch = Clamp(pitch + tilt * turn_speed * 0.7f * TICK, -MOST_PITCH, MOST_PITCH);
 
-  const float fast = pad->buttons & ITC_PAD_RB ? RUN : WALK;
+  const float fast = pad->buttons & ITC_PAD_RB ? run_speed : walk_speed;
   const float wanted_x = (sinf(yaw) * ahead + cosf(yaw) * side) * fast;
   const float wanted_z = (cosf(yaw) * ahead - sinf(yaw) * side) * fast;
   /* Less say in the air. */
@@ -307,11 +309,11 @@ static void Walk(uint32_t screen, const ItcPad* pad) {
   speed[2] = z / TICK;
 
   walked += grounded ? went : 0.0f;
-  const float full = grounded ? Clamp(went / (WALK * TICK), 0.0f, 1.0f) : 0.0f;
+  const float full = grounded ? Clamp(went / (walk_speed * TICK), 0.0f, 1.0f) : 0.0f;
   bob += (full - bob) * 0.2f;
   eye_lag -= eye_lag * Clamp(SMOOTH * TICK, 0.0f, 1.0f);
   const float eye[3] = {feet[0],
-                        feet[1] + EYE_HEIGHT + eye_lag + bob * BOB * sinf(walked / STRIDE * 6.2832f),
+                        feet[1] + eye_height + eye_lag + bob * head_bob * 0.01f * sinf(walked / STRIDE * 6.2832f),
                         feet[2]};
   const float target[3] = {eye[0] + sinf(yaw) * cosf(pitch), eye[1] + sinf(pitch),
                            eye[2] + cosf(yaw) * cosf(pitch)};
@@ -402,5 +404,10 @@ static void Input(const ItcParkingAreaPage* page) {
 ITC_MOD_INIT(api) {
   game = api;
   api->keep_scene(api);
+  api->option_slider(api, "Walking speed", &walk_speed, 0.5f, 6.0f);
+  api->option_slider(api, "Running speed", &run_speed, 1.0f, 15.0f);
+  api->option_slider(api, "Turning speed", &turn_speed, 0.5f, 6.0f);
+  api->option_slider(api, "Eye height", &eye_height, 0.5f, 2.5f);
+  api->option_slider(api, "Head bob", &head_bob, 0.0f, 10.0f);
   return ITC_HOOK(api, ParkingAreaInput, Input, &previous);
 }

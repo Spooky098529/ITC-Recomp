@@ -31,6 +31,7 @@
 #include "debug/state_capture.h"
 #include "time_step.h"
 #include "game_messages.h"
+#include "mods/overlay.h"
 #include "guest.h"
 #include "hooks/frame_driver.h"
 #include "hooks/title_screen.h"
@@ -259,6 +260,7 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
   }
   debug::ImageDump_OnPass();
   std::optional<debug::tick_parts::Scope> hand_over(std::in_place, "handing over the draws");
+  mods::overlay::Update();
   draws::HandOver();  // our own draws' packet, with the list (draws/draws.h)
   native::Renderer_OnListHandedOver(!frame_pacing::GameMessages_IsRenderOnlyPass());
   hand_over.reset();

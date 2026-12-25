@@ -172,6 +172,21 @@ struct ItcModApi {
   /* Where the scene's cars are, in races, parking areas and the garage, at most
    * `most` of them: how many. Not the traffic. */
   uint32_t (*get_cars)(const ItcModApi* api, ItcMatrix* cars, uint32_t most);
+
+  /* Options for the player, in the window F2 opens over the game: only in
+   * ITC_MOD_INIT. Each changes a variable of the mod's, which must stay where it is;
+   * its value then is the default. Changes are kept in mods/<mod>.cfg by the label,
+   * and what was kept is in the variable when these return. They're made between
+   * ticks, on the thread the hooks run on. 1 if added, else 0 (the log says why). */
+  int (*option_checkbox)(const ItcModApi* api, const char* label, int32_t* value);
+  int (*option_slider)(const ItcModApi* api, const char* label, float* value, float least,
+                       float most);
+  int (*option_slider_whole)(const ItcModApi* api, const char* label, int32_t* value,
+                             int32_t least, int32_t most);
+  /* `value`: which of the `count` names, from 0. */
+  int (*option_choice)(const ItcModApi* api, const char* label, int32_t* value,
+                       const char* const* names, uint32_t count);
+  int (*option_button)(const ItcModApi* api, const char* label, void (*pressed)(void));
 };
 
 /* --- The mod's side --------------------------------------------------------- */

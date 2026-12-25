@@ -4,9 +4,12 @@
 
 #pragma once
 
+#include <filesystem>
 #include <string>
+#include <vector>
 
 #include "../mod_sdk/itc_mod.h"
+#include "mods/options.h"
 
 namespace mods {
 
@@ -14,6 +17,8 @@ namespace mods {
 struct Mod {
   ItcModApi api;
   std::string name;
+  std::filesystem::path options_file;  // mods/<name>.cfg
+  std::vector<Option> options;
 };
 
 // What a new mod's api is.

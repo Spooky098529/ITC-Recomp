@@ -17,6 +17,7 @@
 #include "mods/api_functions.h"
 #include "mods/mod_names.h"
 #include "mods/mod_table.h"
+#include "mods/overlay.h"
 
 ITC_FLAG_BOOL(enable_mods, false, "ITC",
               "Load the logic mods the mods setting lists (docs/logic-mods.md)");
@@ -102,7 +103,7 @@ bool LoadOne(const std::filesystem::path& folder, const std::string& name) {
     Close(library);
     return false;
   }
-  auto mod = std::make_unique<Mod>(Mod{ApiFunctions(), name});
+  auto mod = std::make_unique<Mod>(Mod{ApiFunctions(), name, folder / std::filesystem::path(std::u8string(name.begin(), name.end()) + u8".cfg"), {}});
   const Table before = g_table;
   g_hooks_open = true;
   const bool started = init(&mod->api) != 0;
@@ -114,6 +115,7 @@ bool LoadOne(const std::filesystem::path& folder, const std::string& name) {
     return false;
   }
   ITC_LOG_INFO("mods: loaded {}", name);
+  overlay::AddMod(mod.get());
   loaded.push_back(std::move(mod));
   return true;
 }
