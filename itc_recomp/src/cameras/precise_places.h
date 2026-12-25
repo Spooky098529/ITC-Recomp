@@ -19,6 +19,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <source_location>
 
 namespace cameras::precise {
 
@@ -160,17 +161,26 @@ inline Double3 Between(uint32_t from, uint32_t to, bool* exact = nullptr) {
   }
   return ea && eb ? Sub(*eb, *ea) : Sub(Rounded(b), Rounded(a));
 }
-inline void Note(uint32_t address, const Double3& exact) {
-  g_notes.Add(LoadPoint(address), exact);
+// (`from`: the caller, for --log_precise_camera, which says whose notes are refused.)
+void LogRefused(const Words3& stored, const Double3& exact, const std::source_location& from);
+inline void Note(uint32_t address, const Double3& exact,
+                 const std::source_location& from = std::source_location::current()) {
+  const Words3 stored = LoadPoint(address);
+  const uint64_t refused = g_notes.refused();
+  g_notes.Add(stored, exact);
+  if (g_checking && g_notes.refused() != refused) [[unlikely]] {
+    LogRefused(stored, exact, from);
+  }
 }
 // After Vec4::Transform(out, matrix, point): what `out` was before it was rounded.
-inline void NoteTransformed(uint32_t out, uint32_t matrix, uint32_t point) {
+inline void NoteTransformed(uint32_t out, uint32_t matrix, uint32_t point,
+                            const std::source_location& from = std::source_location::current()) {
   if (!Wanted()) {
     return;
   }
   std::array<uint32_t, 16> w;
   guest::LoadWords(matrix, 16, w.data());
-  Note(out, Through(std::bit_cast<std::array<float, 16>>(w), Rounded(LoadPoint(point))));
+  Note(out, Through(std::bit_cast<std::array<float, 16>>(w), Rounded(LoadPoint(point))), from);
 }
 
 // The main camera (pass 0) as last updated: what everything drawn is measured from.

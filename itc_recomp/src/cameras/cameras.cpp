@@ -1617,6 +1617,26 @@ void NotePass(uint32_t pass) {
 
 }  // namespace
 
+void precise::LogRefused(const Words3& stored, const Double3& exact,
+                         const std::source_location& from) {
+  // The first of each caller's, then every 100th.
+  static std::array<std::pair<uint32_t, uint64_t>, 32> seen{};
+  for (auto& [line, count] : seen) {
+    if (count != 0 && line != from.line()) {
+      continue;
+    }
+    line = from.line();
+    if (count++ % 100 == 0) {
+      const Double3 at = Rounded(stored);
+      ITC_LOG_INFO("precise camera: refused at {}:{} ({} so far): stored {:.4f} {:.4f} {:.4f}, "
+                   "unrounded {:+.4f} {:+.4f} {:+.4f} from it",
+                   from.function_name(), from.line(), count, at[0], at[1], at[2], exact[0] - at[0],
+                   exact[1] - at[1], exact[2] - at[2]);
+    }
+    return;
+  }
+}
+
 // (A disabled pass is handed over as 0: its own fields' addresses then, as without the relative ones.)
 uint32_t precise::RelativeViewAddress(uint32_t pass) {
   const uint32_t at = RelativePassAddress(pass);
