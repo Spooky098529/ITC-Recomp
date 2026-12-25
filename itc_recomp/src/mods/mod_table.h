@@ -28,11 +28,14 @@ struct DriveCall;
 namespace camera_modes {
 struct ChaseCall;
 }  // namespace camera_modes
-namespace career {
-struct NextDayCall;
-}
 namespace car_dealer {
 struct OpenCall;
+}  // namespace car_dealer
+namespace car_physics {
+struct StepCall;
+}  // namespace car_physics
+namespace career {
+struct NextDayCall;
 }  // namespace career
 namespace location_screen {
 struct PageInput;
@@ -72,7 +75,17 @@ struct RaceEndCall;
   X(uint32_t, CareerNewGame, (uint32_t))                             \
   X(void, CareerRestart, (uint32_t))                                 \
   X(uint64_t, CarDealerOpen, (const car_dealer::OpenCall*))          \
-  X(uint32_t, SalePrice, (uint32_t, uint32_t))
+  X(uint32_t, SalePrice, (uint32_t, uint32_t)) \
+  X(void, VehicleUpdateTireGrip, (schema::VehicleData*)) \
+  X(uint32_t, VehicleUpdateSteering, (schema::VehicleData*, uint32_t)) \
+  X(uint32_t, VehicleUpdateTireForces, (schema::VehicleData*, uint32_t)) \
+  X(uint32_t, VehicleUpdateAero, (schema::VehicleData*)) \
+  X(uint32_t, VehicleApplyForces, (schema::VehicleData*, uint32_t)) \
+  X(double, VehicleSetSteering, (schema::VehicleData*, double)) \
+  X(uint32_t, VehicleSteerTowards, (schema::VehicleData*, double, double, double, uint32_t, uint32_t, double*)) \
+  X(double, VehicleSuspensionSpring, (schema::VehicleData*, uint32_t, double, float*)) \
+  X(void, VehicleUpdateDrivetrain, (schema::VehicleData*, uint32_t)) \
+  X(uint32_t, VehiclePhysicsStep, (schema::VehicleData*, double, const car_physics::StepCall*))
 
 namespace mods {
 

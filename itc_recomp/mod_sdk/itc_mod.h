@@ -55,6 +55,29 @@ typedef struct ItcGameCall ItcGameCall;
  * VehicleAntiLock, VehicleBrakeTorques: the brakes, in this order.
  * VehicleAccumulateTireForces: the tires' forces added to the step's.
  * VehicleRollingResistance: the wheels' rolling resistance.
+ * VehicleSteerTowards: the player's steering: moves the vehicle's steering_input (-1 to
+ *   1) toward `target` over `dt`, faster with a higher `rate`; `left` or `right` set
+ *   means all the way. Return 1.
+ * VehicleSetSteering: an AI driver's, straight into steering_input. Return what the
+ *   previous function returns, or 0 without calling it.
+ * VehicleUpdateSteering: the front wheels' angles from steering_input, the speed and
+ *   the car's rotation. Return 1.
+ * VehicleSuspensionSpring: one wheel's (0 to 3) spring and damper. Returns its force;
+ *   `speed`, the wheel's vertical speed, is updated.
+ * VehicleUpdateTireGrip: each wheel's grip and force_limit, from its load.
+ * VehicleUpdateTireForces: each wheel's slip, lateral_force and longitudinal_force.
+ * VehicleUpdateDrivetrain: the engine's torque to the wheels, and their spin.
+ * VehicleUpdateAero: the drag and downforce.
+ * VehicleApplyForces: all the step's forces given to the body, which then moves.
+ * VehiclePhysicsStep: a car's whole step of `dt` seconds: it runs the ones above but
+ *   the inputs. Once a step and car: the place for what a mod does each step.
+ *   (VehicleUpdateTireForces, UpdateAero, ApplyForces and PhysicsStep: return what the previous function returns,
+ *   or 0 without calling it.)
+ *
+ * In a step, VehicleAntiLock, VehicleBrakeTorques, VehicleUpdateTireForces,
+ * VehicleAccumulateTireForces, VehicleRollingResistance and VehicleUpdateDrivetrain run
+ * substep_count times, in that order, each for substep_dt; the others once, for dt
+ * (VehicleSuspensionSpring once a wheel).
  *
  * With "Unlock FPS" the physics steps every frame, not 30 times a second:
  * scale what builds up over time by the vehicle's dt (the step's time) or
@@ -135,7 +158,27 @@ typedef struct ItcGameCall ItcGameCall;
   X(uint32_t, CareerNewGame, (uint32_t save), (save))                             \
   X(void, CareerRestart, (uint32_t save), (save))                                 \
   X(uint64_t, CarDealerOpen, (const ItcGameCall* call), (call))                   \
-  X(uint32_t, SalePrice, (uint32_t car, uint32_t call), (car, call))
+  X(uint32_t, SalePrice, (uint32_t car, uint32_t call), (car, call)) \
+  X(void, VehicleUpdateTireGrip, (ItcVehicle * vehicle), \
+    (vehicle)) \
+  X(uint32_t, VehicleUpdateSteering, (ItcVehicle * vehicle, uint32_t call), \
+    (vehicle, call)) \
+  X(uint32_t, VehicleUpdateTireForces, (ItcVehicle * vehicle, uint32_t call), \
+    (vehicle, call)) \
+  X(uint32_t, VehicleUpdateAero, (ItcVehicle * vehicle), \
+    (vehicle)) \
+  X(uint32_t, VehicleApplyForces, (ItcVehicle * vehicle, uint32_t call), \
+    (vehicle, call)) \
+  X(double, VehicleSetSteering, (ItcVehicle * vehicle, double steering), \
+    (vehicle, steering)) \
+  X(uint32_t, VehicleSteerTowards, (ItcVehicle * vehicle, double target, double dt, double rate, uint32_t left, uint32_t right, double* call), \
+    (vehicle, target, dt, rate, left, right, call)) \
+  X(double, VehicleSuspensionSpring, (ItcVehicle * vehicle, uint32_t wheel, double change, float* speed), \
+    (vehicle, wheel, change, speed)) \
+  X(void, VehicleUpdateDrivetrain, (ItcVehicle * vehicle, uint32_t call), \
+    (vehicle, call)) \
+  X(uint32_t, VehiclePhysicsStep, (ItcVehicle * vehicle, double dt, const ItcGameCall* call), \
+    (vehicle, dt, call))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;

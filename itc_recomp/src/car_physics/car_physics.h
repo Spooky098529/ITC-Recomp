@@ -358,7 +358,10 @@ void VehicleTractionControl(schema::VehicleData* h, uint32_t frame);
 // force limit +316 from the load (Tire::MagicFormula with the coefficients
 // at 0x82600D20), the camber's loss and the surface (SurfaceValue12); 0.0
 // off the ground.
-void VehicleUpdateTireGrip(schema::VehicleData* h);
+void VehicleUpdateTireGrip_Original(schema::VehicleData* h);
+inline void VehicleUpdateTireGrip(schema::VehicleData* h) {
+  ITC_MODDABLE(VehicleUpdateTireGrip)(h);
+}
 // Vehicle::UpdateEngineTorque (sub_820B22D8): the throttle used (+2516,
 // after the rev limiter and the clutch), the engine's torque (EngineTorque)
 // with nitrous and engine braking into +2240 and +2236.
@@ -385,7 +388,10 @@ void VehicleUpdateTireWear(schema::VehicleData* h, uint32_t frame);
 // (the original's 160-byte frame) for the dot product. False, with only
 // that temporary written, where the original's tan would take its _except1
 // path (an infinite or NaN steering, never in play): then the original runs.
-bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame);
+uint32_t VehicleUpdateSteering_Original(schema::VehicleData* h, uint32_t frame);
+inline bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame) {
+  return ITC_MODDABLE(VehicleUpdateSteering)(h, frame) != 0;
+}
 // Vehicle::UpdateTorqueSplit (sub_820B2100): the axles' torque shares
 // +1988 and +2116 by the four-wheel drive's mode +2376; mode 2 in a
 // forward gear (seen in attract races) through the axle table
@@ -404,7 +410,10 @@ void VehicleUpdateTurbo(schema::VehicleData* h);
 // 159 (the original's 272-byte frame). Returns what the original leaves in
 // r3 (the vehicle, VehicleR3, or `frame` + 112 when the last wheel didn't
 // slip).
-uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame);
+uint32_t VehicleUpdateTireForces_Original(schema::VehicleData* h, uint32_t frame);
+inline uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame) {
+  return ITC_MODDABLE(VehicleUpdateTireForces)(h, frame);
+}
 // Vehicle::UpdateAtRest (sub_820B2808): the at-rest byte +2928, and when
 // set the gear to 0, the wheels' spin and forces zeroed and the body's
 // horizontal velocity and its spin stopped (RigidBody::SetVelocity,
@@ -417,7 +426,10 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame);
 // the engine's shake (+2340, +2344) into the front wheels'. Its frame's
 // temporaries are host values. Returns what the original leaves in r3
 // (inside the vehicle: VehicleR3).
-uint32_t VehicleUpdateAero(schema::VehicleData* h);
+uint32_t VehicleUpdateAero_Original(schema::VehicleData* h);
+inline uint32_t VehicleUpdateAero(schema::VehicleData* h) {
+  return ITC_MODDABLE(VehicleUpdateAero)(h);
+}
 // Vehicle::ApplyForces (sub_820B2CC0): the speed squared (+2440), the
 // center of mass by byte +3132, the wheels' accumulators (+2544) summed in
 // the ground frame into +368 and given to the body at their contact
@@ -426,7 +438,10 @@ uint32_t VehicleUpdateAero(schema::VehicleData* h);
 // horizontal part cancelled) and torque (+2480), RigidBody::Integrate by
 // +2352, and the body's +516 bits. `frame`: the original's 352 bytes (its
 // callees' below). Returns what the original leaves in r3 (Integrate's).
-uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame);
+uint32_t VehicleApplyForces_Original(schema::VehicleData* h, uint32_t frame);
+inline uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
+  return ITC_MODDABLE(VehicleApplyForces)(h, frame);
+}
 // Vehicle::UpdateWheelAxes (sub_820B1B00): per wheel the toe +36 and the
 // axes +144 and +128 (the vehicle's +112 and +128 turned by toe and
 // steering; those two also into +2080 and +2064), +324 = +320, the contact's
@@ -472,7 +487,10 @@ void VehicleSetUpGearing(uint32_t vehicle, uint32_t frame);
 // Vehicle::SetSteering (sub_820B3D10): byte +276 = 1, +280 = the input
 // clamped to [-1, 1], +3108 from the steering's sine ratio and the front
 // wheels. Returns what the original leaves in f1 (the second sin's).
-double VehicleSetSteering(schema::VehicleData* h, double steer);
+double VehicleSetSteering_Original(schema::VehicleData* h, double steer);
+inline double VehicleSetSteering(schema::VehicleData* h, double steer) {
+  return ITC_MODDABLE(VehicleSetSteering)(h, steer);
+}
 // sub_820B0668 (the name ours: SteerRecord::Fill): the 36-byte record at
 // `out` (vehicle +2988) from the front axle data `record` and f1, f2, f3.
 void SteerRecordFill(schema::SteerRecordData* out, uint32_t record, double f1, double f2,
@@ -488,8 +506,12 @@ bool SteerRecordCurve(schema::SteerRecordData* record, double angle, double* res
 // +3108 (SteerRecord::Curve of the front wheels' mean slip). False, with
 // nothing done, where the curve's tan would fail: then the original runs.
 // `f1` gets what the original leaves there (the curve).
-bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, double f3,
+uint32_t VehicleSteerTowards_Original(schema::VehicleData* h, double target, double dt, double f3,
                          uint32_t left, uint32_t right, double* f1);
+inline bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, double f3,
+                         uint32_t left, uint32_t right, double* f1) {
+  return ITC_MODDABLE(VehicleSteerTowards)(h, target, dt, f3, left, right, f1) != 0;
+}
 
 // sub_820B0198 (the name ours: Vehicle::SuspensionSpring): wheel w's spring
 // and damper (the suspension at its wheel data +96, the axle partner's
@@ -497,8 +519,12 @@ bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, doubl
 // velocity (a host float, updated: the original's float in its caller's
 // frame); wheel +0 = the travel. Returns the force (the change of speed x
 // -1 / dt x the mass), or -R32 when the wheel leaves the ground.
-double VehicleSuspensionSpring(schema::VehicleData* h, uint32_t w, double change,
-                               float& velocity);
+double VehicleSuspensionSpring_Original(schema::VehicleData* h, uint32_t w, double change,
+                                        float* velocity);
+inline double VehicleSuspensionSpring(schema::VehicleData* h, uint32_t w, double change,
+                               float& velocity) {
+  return ITC_MODDABLE(VehicleSuspensionSpring)(h, w, change, &velocity);
+}
 // Vehicle::UpdateWheelSuspension (sub_820B5588): byte wheel +16 = 0; the
 // vertical speed at the mount (RigidBody::PointVelocity, dotted with +160,
 // negated; the original's frame + 96 and + 80, host values now: `frame`, its
@@ -528,7 +554,10 @@ void VehicleUpdateDrivenAxle(schema::VehicleData* h, uint32_t first, double driv
 // axle term (twice for four-wheel drive); the engine's momentum +2208, rpm
 // +2228, +2220, +2212, +2224. `frame`: the original's 176 bytes (the axles'
 // half inertias at +80, +84 with both driven).
-void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame);
+void VehicleUpdateDrivetrain_Original(schema::VehicleData* h, uint32_t frame);
+inline void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame) {
+  ITC_MODDABLE(VehicleUpdateDrivetrain)(h, frame);
+}
 
 // Vehicle::UpdateGearbox (sub_820B4CF0): with one gear (probably a CVT)
 // its ratio +2288 and the gear values; the clutch +2264, the shift timer
@@ -865,8 +894,16 @@ uint32_t VehicleRefreshFromBody(schema::VehicleData* h, uint32_t frame);
 // would. Only where the callback is the ground's. Returns the original's
 // r3 (Unflip's: VehicleR3). `original` is a reference to the caller's callable (no
 // std::function made per step).
-uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
-                            base::FunctionRef<void(uint32_t address)> original);
+struct StepCall {
+  uint32_t frame;
+  base::FunctionRef<void(uint32_t address)> original;
+};
+uint32_t VehiclePhysicsStep_Original(schema::VehicleData* h, double dt, const StepCall* call);
+inline uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
+                            base::FunctionRef<void(uint32_t address)> original) {
+  const StepCall call{frame, original};
+  return ITC_MODDABLE(VehiclePhysicsStep)(h, dt, &call);
+}
 // Vehicle::SetUpPhysics (sub_820B5670) and Vehicle::ResetPhysics
 // (sub_820B5B08): the vehicle's physics set up from its car data (their
 // rows): Vehicle::Reset, the wheels cleared, the wheels' pointers, the

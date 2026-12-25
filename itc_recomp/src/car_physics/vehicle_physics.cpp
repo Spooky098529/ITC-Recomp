@@ -447,10 +447,10 @@ constexpr double kTravelLimitValue = RdataFloat(0x447A0000u);
 
 }  // namespace
 
-uint32_t VehiclePhysicsStep(schema::VehicleData* h, double dt, uint32_t frame,
-                            base::FunctionRef<void(uint32_t address)> original) {
+uint32_t VehiclePhysicsStep_Original(schema::VehicleData* h, double dt, const StepCall* call) {
   ITC_NATIVE_RUNNING("sub_820B6498 Vehicle::PhysicsStep");
-  const uint32_t f = frame;
+  const uint32_t f = call->frame;
+  const auto& original = call->original;
   double f1 = 0.0;
   VehicleBeginStep(h, dt);
   h->unknown_2456 = uint8_t(1);

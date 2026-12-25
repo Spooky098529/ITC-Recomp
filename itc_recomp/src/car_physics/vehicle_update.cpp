@@ -218,7 +218,7 @@ void VehicleTractionControl(schema::VehicleData* h, uint32_t frame) {
   }
 }
 
-void VehicleUpdateTireGrip(schema::VehicleData* h) {
+void VehicleUpdateTireGrip_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B1FB8 Vehicle::UpdateTireGrip");
   const double low = rdata::Float(0x82002A00);
   const double high = rdata::Float(0x8200296C);
@@ -635,7 +635,7 @@ void VehicleUpdateTireWear(schema::VehicleData* h, uint32_t frame) {
   }
 }
 
-bool VehicleUpdateSteering(schema::VehicleData* h, uint32_t frame) {
+uint32_t VehicleUpdateSteering_Original(schema::VehicleData* h, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B18B8 Vehicle::UpdateSteering");
   (void)frame;
   const uint32_t data = h->car_data;
@@ -1028,7 +1028,7 @@ void VehicleUpdateTurbo(schema::VehicleData* h) {
   }
 }
 
-uint32_t VehicleUpdateTireForces(schema::VehicleData* h, uint32_t frame) {
+uint32_t VehicleUpdateTireForces_Original(schema::VehicleData* h, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B3F80 Vehicle::UpdateTireForces");
   const uint32_t f = frame;
   const double one = kOneValue;
@@ -1329,7 +1329,7 @@ uint32_t VehicleUpdateAtRest(schema::VehicleData* h, uint32_t frame) {
   return schema::RigidBody(body).angular_velocity_address();
 }
 
-uint32_t VehicleUpdateAero(schema::VehicleData* h) {
+uint32_t VehicleUpdateAero_Original(schema::VehicleData* h) {
   ITC_NATIVE_RUNNING("sub_820B2A48 Vehicle::UpdateAero");
   const uint32_t data = h->car_data;
   const double zero = kZeroValue;
@@ -1566,7 +1566,7 @@ uint32_t VehicleUpdateWheelAxes(schema::VehicleData* h, uint32_t frame) {
   return kR3Vehicle + 416 + 3 * kWheelBytes + 48;
 }
 
-uint32_t VehicleApplyForces(schema::VehicleData* h, uint32_t frame) {
+uint32_t VehicleApplyForces_Original(schema::VehicleData* h, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B2CC0 Vehicle::ApplyForces");
   const uint32_t f = frame;
   // The speed squared.

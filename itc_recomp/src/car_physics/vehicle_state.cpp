@@ -513,7 +513,7 @@ void VehicleSetUpGearing(uint32_t vehicle, uint32_t frame) {
   schema::Vehicle(v).set_unknown_2292(float(Fmadds(Lfs(data_view.idle_rpm_address()), rdata::Float(0x82002A64), scaled)));
 }
 
-double VehicleSetSteering(schema::VehicleData* h, double steer) {
+double VehicleSetSteering_Original(schema::VehicleData* h, double steer) {
   ITC_NATIVE_RUNNING("sub_820B3D10 Vehicle::SetSteering");
   double clamped = rdata::Float(0x82001BE0);
   const double one = kOneValue;
@@ -611,7 +611,7 @@ bool SteerRecordCurve(schema::SteerRecordData* record, double angle, double* res
   return true;
 }
 
-bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, double f3,
+uint32_t VehicleSteerTowards_Original(schema::VehicleData* h, double target, double dt, double f3,
                          uint32_t left, uint32_t right, double* f1) {
   ITC_NATIVE_RUNNING("sub_820B5FD8 Vehicle::SteerTowards");
   const double half = rdata::Float(0x82001BE4);
@@ -685,8 +685,9 @@ bool VehicleSteerTowards(schema::VehicleData* h, double target, double dt, doubl
   return true;
 }
 
-double VehicleSuspensionSpring(schema::VehicleData* h, uint32_t w, double change,
-                               float& velocity) {
+double VehicleSuspensionSpring_Original(schema::VehicleData* h, uint32_t w, double change,
+                                        float* velocity_at) {
+  float& velocity = *velocity_at;
   ITC_NATIVE_RUNNING("sub_820B0198 Vehicle::SuspensionSpring");
   schema::VehicleWheelData* hw = HWheelOf(h, w);
   // The suspension: the car data axle's +96 to +135 (lone f32 fields).
@@ -1019,7 +1020,7 @@ void VehicleUpdateDrivenAxle(schema::VehicleData* h, uint32_t first, double driv
   vw.SetF(kDrivenAxleSpin, float(Fmuls(next, half)));
 }
 
-void VehicleUpdateDrivetrain(schema::VehicleData* h, uint32_t frame) {
+void VehicleUpdateDrivetrain_Original(schema::VehicleData* h, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_820B4778 Vehicle::UpdateDrivetrain");
   const uint32_t f = frame;
   // The vehicle and its car data (the engine) found once each
