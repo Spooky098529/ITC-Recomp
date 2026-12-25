@@ -24,7 +24,7 @@ constexpr uint32_t kView = 4;            // 4 slots: the view (PS c0-c3)
 constexpr uint32_t kEye = 8;             // 1 slot: the eye (VS c8, PS c4 EyePos), 0x8265ECE0
 constexpr uint32_t kRange = 9;           // 1 slot: VS c86 (near, far, 1/(far-near), 0)
 constexpr uint32_t kFlags = 10;          // 1 slot: x UseProjTex (PS b0) as 0 or 1
-// (With draws::camera_relative::PreciseVertices, y, z, w of kFlags and of
+// (With draws::camera_relative::Supported, y, z, w of kFlags and of
 // kColorScale: the main camera's place in two parts, which the vertex shaders
 // take off the vertices; the rest of both blocks is measured from there.)
 // A factor on the color (x): 1, or 0 for --scene_course_draws_black.

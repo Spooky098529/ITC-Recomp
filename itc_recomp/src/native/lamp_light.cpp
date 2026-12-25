@@ -158,7 +158,7 @@ bool LampLight::Shaders(const draws::Draw& d, bool untested, bool own_light,
     desc.stage = gpu::ShaderStage::kVertex;
     desc.spirv = lamp_light::k_vert;
     desc.spirv_words = std::size(lamp_light::k_vert);
-    if (draws::camera_relative::PreciseVertices()) {
+    if (draws::camera_relative::Supported()) {
       desc.spirv = camera_relative::k_course_lamps_vert;
       desc.spirv_words = std::size(camera_relative::k_course_lamps_vert);
     }

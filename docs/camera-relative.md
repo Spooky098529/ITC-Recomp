@@ -165,6 +165,11 @@ draw: the world one when the renderer's answer is no, else the relative one, fil
   accessory anchors), the garage's floor, and the lamp grid's data.
 - **Not yet:** the course's own blocks (its lights, projectors, headlight masks and `ProjectionPos.w`): they switch with
   its shaders. Course models drawn with the cars' programs still get a world matrix but the relative eye and lights.
+- **The setting** "Enhanced vertex precision" (`precise_vertices`, on by default; the enhanced renderer's tab in the
+  launcher and its F1 panel) turns it off and on in play. `draws::HandOver` takes it between two frames, so a frame is
+  measured from one place throughout. `Supported()` is the renderer's answer and picks its shaders once;
+  `PreciseVertices()` is that and the setting, for the game's side. Off, the shaders take 0, 0, 0 off each vertex and
+  the unrounded notes are still made, so the next frame can switch back.
 - `--force_precise_vertices=true` (a debug flag) treats the answer as yes on any renderer, to test the game's side: the
   cars should look the same but for their edges, in a race and in the garage.
 

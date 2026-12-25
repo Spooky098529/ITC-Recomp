@@ -84,6 +84,7 @@ With `renderer = "vulkan-enhanced"`. All of these are off or as the original by 
 | `headlight_distance` | `30` | How far the headlights and their cones reach, in meters (20 to 200). |
 | `headlight_width`, `headlight_height` | `100`, `100` | The size of the headlights' light and cones, in percent (25 to 300). |
 | `tail_light_brightness` | `40` | How bright the light from the tail and brake lights is, in percent (0 to 300). |
+| `precise_vertices` | `true` | Enhanced vertex precision: the cockpit, its needles and the cars stay steady far from the map's middle, where they judder in the original. |
 | `car_screen_reflections` | `false` | Enhanced car reflections: the paint and windows reflect what's on the screen. |
 | `motion_blur_style` | `"original"` | With `motion_blur`: `"original"`, or `"per_object"`, each thing blurred by its own motion. |
 | `motion_blur_strength` | `100` | How long the per-object blur is, in percent (0 to 200). |

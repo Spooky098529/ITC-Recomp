@@ -50,14 +50,22 @@ inline Matrix Relative(const Matrix& world, const Camera& camera) {
 #if defined(ITC_ENHANCED_RENDERING)
 namespace internal {
 inline std::atomic<bool> supported{false};
+inline bool on = false;  // (the game's thread's)
 }
-// The renderer's answer, given once when it starts.
-inline void SetPreciseVertices(bool supports) {
+// The renderer's answer, given once when it starts. Its shaders go by it: they take the camera's
+// place off each vertex, and with the setting off that place is given as 0, 0, 0.
+inline void SetSupported(bool supports) {
   internal::supported.store(supports, std::memory_order_relaxed);
 }
+inline bool Supported() { return internal::supported.load(std::memory_order_relaxed); }
+// The player's setting (--precise_vertices), taken between two frames (draws::HandOver): a
+// frame is measured from one place throughout.
+inline void SetWanted(bool wanted) { internal::on = wanted && Supported(); }
 // Whether what's handed over is measured from the camera; false: from the map's middle, as ever.
-inline bool PreciseVertices() { return internal::supported.load(std::memory_order_relaxed); }
+// For the game's side; the renderer's asks Supported or the packet's `from`.
+inline bool PreciseVertices() { return internal::on; }
 #else
+constexpr bool Supported() { return false; }
 constexpr bool PreciseVertices() { return false; }
 #endif
 

@@ -123,7 +123,7 @@ gpu::Shader* LampBeams::GlowShader(const draws::Draw& draw) {
     desc.stage = gpu::ShaderStage::kVertex;
     desc.spirv = k_enhanced_lamp_glow_vert;
     desc.spirv_words = std::size(k_enhanced_lamp_glow_vert);
-    if (draws::camera_relative::PreciseVertices()) {
+    if (draws::camera_relative::Supported()) {
       desc.spirv = camera_relative::k_lamp_glow_vert;
       desc.spirv_words = std::size(camera_relative::k_lamp_glow_vert);
     }

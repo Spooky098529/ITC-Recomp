@@ -237,6 +237,10 @@ vr_steering_wheel = true
 upscaler = "off"
 upscaler_quality = "quality"
 upscaler_sharpness = 0
+# Enhanced vertex precision (renderer = "vulkan-enhanced" only): keeps the cockpit, its needles and the
+# cars steady far from the map's middle, where they judder in the original. Also on the panel in the
+# game (F1).
+precise_vertices = true
 # Ambient occlusion (renderer = "vulkan-enhanced" only): soft shadows in corners, at the foot of
 # walls and under cars, which the original doesn't have.
 #   ao_strength  how dark, in percent (0 to 200)

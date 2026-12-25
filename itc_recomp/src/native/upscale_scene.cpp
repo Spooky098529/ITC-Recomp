@@ -243,7 +243,7 @@ void UpscaleScene::AddMoves(const Camera& camera, const Find& find) {
     const bool still = then && std::equal(part.world.begin(), part.world.begin() + 12,
                                           then->world.begin()) &&
                        DistanceSquared(&then->world[12], &part.world[12]) <=
-                           (draws::camera_relative::PreciseVertices() ? 1e-8f : 0.0f);
+                           (from_.x != 0.0 || from_.z != 0.0 ? 1e-8f : 0.0f);
     if (!then || still) {
       continue;  // (the camera's move is all there is)
     }

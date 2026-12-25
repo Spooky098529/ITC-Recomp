@@ -93,7 +93,7 @@ bool Describe(course::Program program, gpu::ShaderDesc& vs, gpu::ShaderDesc& ps)
   vs.stage = gpu::ShaderStage::kVertex;
   vs.spirv = p->vertex_spirv;
   vs.spirv_words = p->vertex_words;
-  if (draws::camera_relative::PreciseVertices()) {
+  if (draws::camera_relative::Supported()) {
     // The same, the vertices measured from the main camera.
     const bool two = (program.variant & course::variant::kTwoTextures) != 0;
     auto use = [&](const auto& words) {

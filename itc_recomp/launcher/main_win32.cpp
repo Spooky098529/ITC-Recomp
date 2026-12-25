@@ -631,8 +631,12 @@ class Window {
     // (Where the rays' group is, which isn't shown with it.)
     int row = y + 22;
     const size_t resets = resets_.size();
-    Group(page, L"Ambient occlusion", x, y, width,
+    Group(page, L"Precision", x, y, width, kRow + 28);
+    Check(page, kPreciseCheck.key, kPreciseCheck.label, true, x + 206, row);
+    row += kRow + 20;
+    Group(page, L"Ambient occlusion", x, row, width,
           int(1 + std::size(kOcclusionSliders)) * kRow + 28);
+    row += 22;
     Check(page, "ao", "Enabled", false, x + 206, row);
     for (const SliderSpec& spec : kOcclusionSliders) {
       row += kRow;

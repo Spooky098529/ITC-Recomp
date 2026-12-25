@@ -45,7 +45,7 @@ bool Describe(uint32_t variant, FamilyProgram& program) {
         {instance::kSize, gpu::Format::kR32G32Float},            // 2
     };
     const bool billboard = variant == draws::sprites::kProgramBillboard;
-    if (billboard && draws::camera_relative::PreciseVertices()) {
+    if (billboard && draws::camera_relative::Supported()) {
       program.vertex.spirv = camera_relative::k_billboard_vert;
       program.vertex.spirv_words = std::size(camera_relative::k_billboard_vert);
     }

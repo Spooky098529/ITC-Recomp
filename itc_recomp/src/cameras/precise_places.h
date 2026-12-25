@@ -135,10 +135,11 @@ inline Matrix ViewMatrix(const Double3& eye, const Double3& forward, const Doubl
 
 // --- The game's points, by address ---
 
-// Whether the notes are made: a renderer that supports precise vertices, or
+// Whether the notes are made: a renderer that supports precise vertices (with the setting off
+// too, so that it can be turned on at any frame), or
 // --log_precise_camera (cameras.cpp).
 inline bool g_checking = false;
-inline bool Wanted() { return draws::camera_relative::PreciseVertices() || g_checking; }
+inline bool Wanted() { return draws::camera_relative::Supported() || g_checking; }
 
 inline Notes g_notes;
 
@@ -193,6 +194,10 @@ inline void NoteTransformed(uint32_t out, uint32_t matrix, uint32_t point,
 // The main camera (pass 0) as last updated: what everything drawn is measured from.
 inline draws::camera_relative::Camera g_main;
 inline const draws::camera_relative::Camera& Main() { return g_main; }
+// What this frame's places are measured from: the main camera, or with the setting off nothing.
+inline draws::camera_relative::Camera MeasuredFrom() {
+  return draws::camera_relative::PreciseVertices() ? g_main : draws::camera_relative::Camera{};
+}
 
 // A pass's second view and view-projection, measured from the main camera
 // (cameras.cpp). `exact_turn`: its direction came from noted points.

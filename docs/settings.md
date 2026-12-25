@@ -191,7 +191,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   (`kRayCountSliders`, `kRayLightSliders`); a default changes there, in `itc.toml` and in the
   flag (`native/rt_scene.cpp`). A value of the file's between or past a slider's steps stays
   until it's moved.
-  With Vulkan Enhanced the tab is "Enhancements": the upscaler, and ambient occlusion (`ao`, off,
+  With Vulkan Enhanced the tab is "Enhancements": the upscaler, "Enhanced vertex precision"
+  (`precise_vertices`, on; `kPreciseCheck`; [camera-relative.md](camera-relative.md)), and ambient occlusion (`ao`, off,
   `ao_strength`, `ao_radius`; `kOcclusionSliders`), the per-object motion blur's strength
   (`motion_blur_strength`, 100), the lighting's: enhanced dynamic lighting
   (`lamp_light`, off), street lamp cones (`lamp_beams`, off) and headlight cones (`headlight_beams`, off), enhanced car reflections (`car_screen_reflections`, off;

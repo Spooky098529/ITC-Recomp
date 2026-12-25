@@ -567,8 +567,8 @@ bool Renderer::Init() {
     return false;
   }
 #if defined(ITC_ENHANCED_RENDERING)
-  draws::camera_relative::SetPreciseVertices(backend_->SupportsPreciseVertices() ||
-                                             ITC_FLAG(force_precise_vertices));
+  draws::camera_relative::SetSupported(backend_->SupportsPreciseVertices() ||
+                                       ITC_FLAG(force_precise_vertices));
 #endif
   // The driver's own count of the GPU memory in use and its budget, once
   // at start (always: one line), then with each memory line (LogStats).

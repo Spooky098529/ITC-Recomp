@@ -247,8 +247,8 @@ uint32_t LoosePassBlock(const float world_view_projection[16], const float range
               slots[pass_slots::kViewProjection + row].begin());
   }
   std::copy(range, range + 4, slots[pass_slots::kRange].begin());
-  if (camera_relative::PreciseVertices()) {
-    SetCameraPlace(slots, in_world ? cameras::precise::Main() : camera_relative::Camera{});
+  if (camera_relative::Supported()) {
+    SetCameraPlace(slots, in_world ? cameras::precise::MeasuredFrom() : camera_relative::Camera{});
   }
   if (g_loose_used == g_loose.size()) {
     g_loose.emplace_back();
@@ -374,6 +374,8 @@ void OnPass(uint32_t description, uint32_t view_projection) {
     }
     g_from = main;
     g_from_set = true;
+  } else if (camera_relative::Supported()) {
+    SetCameraPlace(pass, {});  // (the shaders take it off all the same)
   }
 
   // A pass is set up once for each visible area (Scenery::DrawArea), and
@@ -462,9 +464,10 @@ void HandOver() {
   }
   SortEvents();
   g_from_set = false;
-  if (camera_relative::PreciseVertices()) {
-    // What no chunk sets anew this frame was measured from an earlier frame's camera.
-    const camera_relative::Camera& main = cameras::precise::Main();
+  if (camera_relative::Supported()) {
+    // What no chunk sets anew this frame was measured from an earlier frame's camera (or, with
+    // the setting just changed, from the map's middle).
+    const camera_relative::Camera main = cameras::precise::MeasuredFrom();
     const cameras::precise::Double3 moved = {main.x - g_end_from.x, main.y - g_end_from.y,
                                              main.z - g_end_from.z};
     for (const uint32_t first : kKeyedMatrices) {

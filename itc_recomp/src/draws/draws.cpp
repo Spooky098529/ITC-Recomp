@@ -32,6 +32,11 @@
 #include <mutex>
 #include <unordered_map>
 
+#if defined(ITC_ENHANCED_RENDERING)
+ITC_FLAG_BOOL(precise_vertices, true, "ITC",
+              "With --renderer=vulkan-enhanced: places measured from the camera, so nothing judders "
+              "far from the map's middle. false: from the map's middle, as the original");
+#endif
 ITC_FLAG_BOOL(log_uploads, false, "ITC",
               "Log what the game thread sends the GPU through draws:: (docs/archived_docs/shader-rework.md, "
               "step 6): every 150 frames, a frame's block updates (and those whose bytes match "
@@ -382,7 +387,8 @@ void HandOver() {
   Packet& p = Open();  // an empty packet too: one a frame
 #if defined(ITC_ENHANCED_RENDERING)
   p.vr = vr::FrameView();
-  p.from = camera_relative::PreciseVertices() ? cameras::precise::Main() : camera_relative::Camera{};
+  p.from = cameras::precise::MeasuredFrom();
+  camera_relative::SetWanted(ITC_FLAG(precise_vertices));  // (from the next frame on)
 #endif
   std::lock_guard lock(g_mutex);
   g_handed.push_back(std::move(g_open));

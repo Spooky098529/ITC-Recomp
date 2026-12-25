@@ -2982,7 +2982,7 @@ const float* SceneLightsValuesCached() {
   const uint8_t* at[std::size(sources)];
   // The places among them are measured from the main camera, if from anything.
   static draws::camera_relative::Camera from;
-  const draws::camera_relative::Camera main = cameras::precise::Main();
+  const draws::camera_relative::Camera main = cameras::precise::MeasuredFrom();
   bool same = valid && from.x == main.x && from.y == main.y && from.z == main.z;
   from = main;
   size_t offset = 0;
