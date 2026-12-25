@@ -731,6 +731,12 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
   // A state (+380): the eye moved once off the view's line, then cleared.
   if (c.state() != 0) {
     const uint32_t viewport = c.viewport().address;
+    cameras::precise::Double3 line{};  // (from the target to the eye, unrounded)
+    if (cameras::precise::Wanted()) {
+      line = cameras::precise::Unit(
+          cameras::precise::Between(schema::Viewport(viewport).target_address(),
+                                    schema::Viewport(viewport).eye_address()));
+    }
     Stfs(f + 92, one);
     for (uint32_t i = 0; i < 3; i++) {
       Stfs(f + 80 + 4 * i,
@@ -755,6 +761,14 @@ void ChaseUpdate(uint32_t camera, uint32_t frame,
     const double dz = Fneg(Lfs(f + 88));
     const double tz = double(schema::Viewport(viewport).target_z());
     schema::Viewport(viewport).set_eye_z(float(Fadds(tz, Fmuls(dz, side))));
+    if (cameras::precise::Wanted()) {
+      // The same, unrounded.
+      namespace precise = cameras::precise;
+      const precise::Double3 moved = {-line[0] * side, line[1] * Lfs(0x82002CAC), -line[2] * side};
+      precise::Note(schema::Viewport(viewport).eye_address(),
+                    precise::AddScaled(precise::Exact(schema::Viewport(viewport).target_address()),
+                                       moved, 1.0));
+    }
     c.set_state(0);
   }
   CopyWords(c.eye_address(), c.viewport().eye_address(), 4);

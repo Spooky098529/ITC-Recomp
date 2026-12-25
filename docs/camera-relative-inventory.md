@@ -274,7 +274,7 @@ drawn with, so the two can differ by rounding. The point (:213-230) is the mean 
 | Chase eye | `ChaseFollow`, `camera_modes/chase.cpp:420` | car body + set offsets | :417 (anchor), :420 (eye = offset + anchor) | **yes**: turned offset base_eye − view1_target at f+128 (:408), before the anchor is added |
 | Chase target | :426 | base_target through turn × translate | :426 | base_target (car-local) |
 | Chase look | :432 | tracker position copied | the physics | none (it is the car's place) |
-| Chase, eye put on the far side (state +380, probably look-back) | :709-735 | target ± direction × constants | :726-734, onto the rounded target | the direction × constants |
+| Chase, eye put on the far side (state +380, look-back; noted unrounded since 2026-12-25) | :709-735 | target ± direction × constants | :726-734, onto the rounded target | the direction × constants |
 | Shake | `ViewportOffset`, `camera_modes/views.cpp:355`, amounts :436-448 | rand × 0.000175 along the view's axes | added in place to the world **target**, three rounded adds an axis (:336-352) | the offsets; held for render-only passes (:374-418) |
 | Pull back | `ViewportPullBack`, `camera_modes/views.cpp:361` | speed | added in place to the world **eye** (:336-352) | the offsets |
 | Cockpit eye | `View1Update`, `chase.cpp:874` | per-car offsets at 0x82618DC0 (:870-871) | :874 | **yes, exact**: the car-local eye at f+80 |
