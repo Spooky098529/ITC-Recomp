@@ -31,6 +31,7 @@ ITC_FLAG_STRING(rt_car_reflections, "rt", "ITC",
 ITC_FLAG_STRING(rt_wing_mirrors, "rt", "ITC",
                 "With --renderer=vulkan-rt: what the wing mirrors show: rt (what's beside and behind each, traced) "
                 "or original (the game's rear-view picture, the same in both)");
+ITC_FLAG_DECLARE(bool, log_gpu_frame_time);
 ITC_FLAG_BOOL(rt_reflect_scenery, false, "ITC",
               "With --rt_car_reflections=rt: the cars reflect the far buildings and the sky that are really "
               "there too, not the game's picture past --rt_distance (the wing mirrors stay)");
@@ -900,6 +901,17 @@ void RtScene::AddCourseLamps() {
   }
   if (reaches.empty() && left_out) {
     add(*left_out, 0.0f);  // (with no lamps at all the course would get its baked light back)
+  }
+  if (ITC_FLAG(log_gpu_frame_time)) [[unlikely]] {
+    // (Which of the log's seconds are in a tunnel.)
+    static uint32_t frames = 0;
+    if (frames++ % 30 == 0) {
+      const auto near = std::count_if(all_lamps_.begin(), all_lamps_.end(), [eye](const Lamp& lamp) {
+        return lamp.tunnel &&
+               std::hypot(lamp.position[0] - eye[0], lamp.position[1] - eye[1], lamp.position[2] - eye[2]) < 40.0f;
+      });
+      ITC_LOG_INFO("rt lamps: {} in the table, {} tunnel lamps within 40 m", reaches.size(), near);
+    }
   }
   course_lamps_ = uint32_t(reaches.size());
   const uint32_t grid = AddGrid(reaches);

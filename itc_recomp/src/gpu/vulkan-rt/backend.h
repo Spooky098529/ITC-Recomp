@@ -348,6 +348,8 @@ class Backend final : public gpu::Backend {
   // --log_gpu_frame_time: two timestamps a frame slot, around its command
   // buffer (not the uploads submitted before it).
   VkQueryPool timestamps_ = VK_NULL_HANDLE;
+  // --rt_vrs_test, where the device can: the ray tracing shaders run once for 2 x 2 pixels.
+  bool coarse_rays_ = false;
   // --rt_count_pixels: kPixelCounts a frame slot, one a run of draws.
   static constexpr uint32_t kPixelCounts = 256;
   VkQueryPool pixel_counts_ = VK_NULL_HANDLE;

@@ -134,6 +134,9 @@ void ForgetBindings() {
 ITC_FLAG_BOOL(rt_count_pixels, false, "ITC",
               "Debugging, with --renderer=vulkan-rt: log how many pixels of the course the ray tracing "
               "shaders run for each frame, those covered later by something nearer too");
+ITC_FLAG_BOOL(rt_vrs_test, false, "ITC",
+              "Debugging, with --renderer=vulkan-rt: the course's and the cars' ray tracing shaders run "
+              "once for every 2 x 2 pixels (the most variable rate shading could ever save)");
 
 namespace gpu::vulkan_rt {
 
@@ -524,6 +527,27 @@ bool Backend::CreateDevice() {
   enabled_structures.pNext = &enabled_queries;
   enabled12.pNext = &enabled_structures;
   enabled13.pNext = &enabled12;
+  // --rt_vrs_test: 2 x 2 is a size every device with the feature has.
+  VkPhysicalDeviceFragmentShadingRateFeaturesKHR enabled_rates{
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADING_RATE_FEATURES_KHR};
+  if (ITC_FLAG(rt_vrs_test)) {
+    if (std::any_of(device_extensions.begin(), device_extensions.end(),
+                    [](const VkExtensionProperties& e) {
+                      return std::strcmp(e.extensionName,
+                                         VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME) == 0;
+                    })) {
+      VkPhysicalDeviceFeatures2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+      query.pNext = &enabled_rates;
+      vk::vkGetPhysicalDeviceFeatures2(physical_device_, &query);
+      enabled_rates.primitiveFragmentShadingRate = VK_FALSE;
+      enabled_rates.attachmentFragmentShadingRate = VK_FALSE;
+      coarse_rays_ = enabled_rates.pipelineFragmentShadingRate;
+    }
+    if (coarse_rays_) {
+      enabled_queries.pNext = &enabled_rates;
+    }
+    ITC_LOG_INFO("native renderer: rt vrs test: {}", coarse_rays_ ? "2 x 2" : "not supported");
+  }
   VkPhysicalDeviceFeatures2 enabled{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
   enabled.pNext = &enabled13;
   enabled.features.shaderClipDistance = supported.features.shaderClipDistance;
@@ -570,6 +594,9 @@ bool Backend::CreateDevice() {
   }
   std::vector<const char*> extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
   extensions.insert(extensions.end(), std::begin(kRayExtensions), std::end(kRayExtensions));
+  if (coarse_rays_) {
+    extensions.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
+  }
   if (memory_budget_) {
     extensions.push_back(VK_EXT_MEMORY_BUDGET_EXTENSION_NAME);
   }
@@ -1832,6 +1859,12 @@ VkPipeline Backend::MakeGraphicsPipeline(const PipelineDesc& key, VkShaderModule
 
   VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
   info.pNext = &rendering;
+  VkPipelineFragmentShadingRateStateCreateInfoKHR rate{
+      VK_STRUCTURE_TYPE_PIPELINE_FRAGMENT_SHADING_RATE_STATE_CREATE_INFO_KHR};
+  rate.fragmentSize = {2, 2};  // (the combiners' 0 is KEEP)
+  if (coarse_rays_ && key.pixel && Object(key.pixel).rays) {
+    rendering.pNext = &rate;
+  }
   info.stageCount = stage_count;
   info.pStages = stages;
   info.pVertexInputState = &vertex_input;
