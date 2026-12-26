@@ -15,7 +15,7 @@ Uses AI assistance (Claude Code).
 - **VR Support:** races from the cockpit in a VR headset via OpenXR
   (SteamVR, Monado), played with a gamepad (experimental)
 - **Unlocked FPS:** races can run above 30 fps
-- **Mods:** Game logic can be modified
+- **Mods:** Game logic can be modified using a small SDK
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
 
 ## Requirements
