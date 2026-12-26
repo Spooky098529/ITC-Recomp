@@ -23,6 +23,9 @@
 #include "game_data/game_data.h"
 #include "hooks/app_start_up.h"
 #include "hooks/archive.h"
+#if defined(ITC_MODDING_ENABLED)
+#include "mods/loader.h"
+#endif
 #include "schema/archive.h"
 #include "schema/c_runtime_core.h"
 #include "schema/files_and_saves.h"
@@ -332,6 +335,9 @@ ITC_NATIVE_ENTRY_ALWAYS(8209E210) {
     }
   }
   archive::AssetCache_Open();
+#if defined(ITC_MODDING_ENABLED)
+  mods::ApplyFiles();
+#endif
   // The loader thread's start (a tail call): object->vtable[1](object, the
   // parameters, 1).
   ctx.r3.u64 = object;

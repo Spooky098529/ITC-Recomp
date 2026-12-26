@@ -526,6 +526,10 @@ bool CourseRoutesGet(uint64_t out, uint32_t index, uint32_t frame,
   return native::Buffers_Memcpy(uint32_t(*result), *source, kRouteBytes, kMemcpyReturn);
 }
 
+#if defined(ITC_MODDING_ENABLED)
+void CourseRoute_Original(uint32_t, CoursePlaces*) {}
+#endif
+
 namespace {
 
 // A caller's copy of course route `index`: CourseRoutes::Get into the
@@ -544,6 +548,17 @@ uint32_t CopyRoute(uint32_t frame, uint32_t out, uint32_t index, uint32_t caller
     ITC_LOG_ERROR("race_setup: a route's copy at {:08X} (route {}) not made natively", frame,
                   index);
   }
+#if defined(ITC_MODDING_ENABLED)
+  CoursePlaces places;
+  for (uint32_t i = 0; i < 5; i++) {
+    places.places[i] = {guest::LoadU16(frame + to + 4 * i), guest::LoadU16(frame + to + 4 * i + 2)};
+  }
+  CourseRoute(index, &places);
+  for (uint32_t i = 0; i < 5; i++) {
+    guest::StoreU16(frame + to + 4 * i, places.places[i].section);
+    guest::StoreU16(frame + to + 4 * i + 2, places.places[i].slice);
+  }
+#endif
   return guest::LoadU32(frame + to);
 }
 

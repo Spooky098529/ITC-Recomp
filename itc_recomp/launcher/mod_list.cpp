@@ -4,18 +4,13 @@
 #include <system_error>
 
 #include "mods/mod_names.h"
-#include "config_file.h"
+#include "mods/mod_xml.h"
 
 namespace launcher {
 namespace {
 
-std::filesystem::path FromUtf8(const std::string& text) {
-  return std::filesystem::path(std::u8string(text.begin(), text.end()));
-}
-std::string ToUtf8(const std::filesystem::path& path) {
-  const std::u8string text = path.u8string();
-  return std::string(text.begin(), text.end());
-}
+using mods::FromUtf8;
+using mods::ToUtf8;
 
 std::string Lower(std::string text) {
   for (char& c : text) {
@@ -26,27 +21,43 @@ std::string Lower(std::string text) {
   return text;
 }
 
-bool IsLibrary(const std::filesystem::path& path) {
-#ifdef _WIN32
-  return Lower(ToUtf8(path.extension())) == mods::kExtension;
-#else
-  return path.extension() == mods::kExtension;
-#endif
+bool IsMod(const std::filesystem::path& mods_folder, const std::string& name) {
+  return mods::IsName(name) &&
+         !mods::FileIn(mods_folder / FromUtf8(name), mods::kManifestFile).empty();
 }
 
 ModEntry Describe(const std::filesystem::path& mods_folder, const std::string& name) {
   ModEntry mod;
-  mod.name = name;
-  ConfigFile text;
-  std::string ignored;
-  text.Load(mods_folder / FromUtf8(name + ".toml"), &ignored);
-  mod.title = text.Get("", "name").value_or("");
-  if (mod.title.empty()) {
-    mod.title = name;
+  mod.name = mod.title = name;
+  if (!IsMod(mods_folder, name)) {
+    mod.missing = true;
+    return mod;
   }
-  mod.version = text.Get("", "version").value_or("");
-  mod.author = text.Get("", "author").value_or("");
-  mod.description = text.Get("", "description").value_or("");
+  const std::filesystem::path folder = mods_folder / FromUtf8(name);
+  std::string text;
+  std::vector<std::string> errors;
+  mods::xml::ReadFile(mods::FileIn(folder, mods::kManifestFile), &text);
+  const mods::Manifest manifest = mods::ParseManifest(text, &errors);
+  if (!manifest.name.empty()) {
+    mod.title = manifest.name;
+  }
+  mod.version = manifest.version;
+  mod.author = manifest.author;
+  mod.description = manifest.description;
+  mod.code = manifest.code;
+  mod.unknown_game = manifest.UnknownGame();
+  if (!manifest.library.empty() && mods::FileIn(folder, manifest.library).empty()) {
+    errors.push_back("its code, " + manifest.library + ", isn't there");
+  }
+  if (!errors.empty()) {
+    mod.problems = "Won't load: " + mods::List(errors) + ".";
+  } else if (!manifest.unsupported.empty()) {
+    mod.problems = "This version doesn't load its " + mods::List(manifest.unsupported) + ".";
+  }
+  if (mod.unknown_game) {
+    mod.problems += std::string(mod.problems.empty() ? "" : " ") +
+                    "Unknown game: if it was made for Shutokou Battle X, it may replace the wrong files.";
+  }
   return mod;
 }
 
@@ -58,10 +69,8 @@ std::vector<ModEntry> ListMods(const std::filesystem::path& folder, const std::s
   std::error_code error;
   for (std::filesystem::directory_iterator it(mods_folder, error), end; !error && it != end;
        it.increment(error)) {
-    std::error_code ignored;
-    const std::string name = ToUtf8(it->path().stem());
     // (A name the setting can't hold can't be enabled.)
-    if (IsLibrary(it->path()) && it->is_regular_file(ignored) && mods::IsName(name)) {
+    if (const std::string name = ToUtf8(it->path().filename()); IsMod(mods_folder, name)) {
       found.push_back(name);
     }
   }
@@ -76,13 +85,9 @@ std::vector<ModEntry> ListMods(const std::filesystem::path& folder, const std::s
     const auto at = std::find(found.begin(), found.end(), name);
     if (at != found.end()) {
       found.erase(at);
-    } else {
-      std::error_code ignored;  // (Windows: a file whose name's case differs is still it)
-      mod.missing = !mods::IsName(name) ||
-                    !std::filesystem::exists(mods_folder / FromUtf8(name + mods::kExtension), ignored);
-      if (!mod.missing) {
-        std::erase_if(found, [&](const std::string& other) { return Lower(other) == Lower(name); });
-      }
+    } else if (!mod.missing) {
+      // (Windows: a folder whose name's case differs is still it)
+      std::erase_if(found, [&](const std::string& other) { return Lower(other) == Lower(name); });
     }
     list.push_back(std::move(mod));
   }
@@ -110,14 +115,15 @@ std::filesystem::path ModsFolder(const std::filesystem::path& folder) {
 }
 
 std::string ModFile(const ModEntry& mod) {
-  return std::string(mods::kFolder) + "/" + mod.name + mods::kExtension;
+  return std::string(mods::kFolder) + "/" + mod.name + "/" + (mod.code ? " (has code)" : "");
 }
 
 std::string ModDetails(const ModEntry& mod) {
   if (mod.missing) {
-    return "Its file, " + ModFile(mod) + ", is missing. Uncheck it, or put the file back.";
+    return "Its folder, " + ModFile(mod) + ", is missing or has no MOD.xml. Uncheck it, or put it back.";
   }
-  return mod.description;
+  return mod.problems + (mod.problems.empty() || mod.description.empty() ? "" : " ") +
+         mod.description;
 }
 
 }  // namespace launcher

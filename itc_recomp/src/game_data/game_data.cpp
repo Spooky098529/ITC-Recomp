@@ -1,9 +1,11 @@
 #include "game_data.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -18,9 +20,16 @@ namespace game_data {
 namespace {
 
 std::filesystem::path g_root;
+#if defined(ITC_MODDING_ENABLED)
+std::filesystem::path g_mods_root;
+MakeFile g_make_file = nullptr;
+#endif
 
 struct File {
   std::FILE* file = nullptr;
+#if defined(ITC_MODDING_ENABLED)
+  std::vector<uint8_t> made;  // its bytes, when `file` is null (SetMakeFile)
+#endif
   uint64_t size = 0;
   uint64_t position = 0;
   std::string name;  // the relative path it was opened by
@@ -58,6 +67,33 @@ bool SeekFile(std::FILE* file, uint64_t offset) {
 #endif
 }
 
+#if defined(ITC_MODDING_ENABLED)
+// Bytes of a file made in memory.
+uint32_t CopyMade(const File& file, uint64_t offset, uint8_t* out, uint32_t size) {
+  if (offset >= file.made.size()) {
+    return 0;
+  }
+  const uint32_t bytes = uint32_t(std::min<uint64_t>(size, file.made.size() - offset));
+  std::memcpy(out, file.made.data() + offset, bytes);
+  return bytes;
+}
+#endif
+
+// `file` in the table; nothing when it's full.
+std::optional<uint32_t> Add(std::unique_ptr<File> file) {
+  std::lock_guard lock(g_table_mutex);
+  for (uint32_t i = 0; i < kHandleCount; i++) {
+    if (!g_files[i]) {
+      g_files[i] = std::move(file);
+      return kFirstHandle + i;
+    }
+  }
+  if (file->file) {
+    std::fclose(file->file);
+  }
+  return std::nullopt;
+}
+
 File* Lookup(uint32_t handle) {
   if (!IsHandle(handle)) {
     return nullptr;
@@ -71,6 +107,16 @@ File* Lookup(uint32_t handle) {
 void SetRoot(const std::filesystem::path& root) {
   g_root = root;
 }
+
+#if defined(ITC_MODDING_ENABLED)
+void SetModsRoot(const std::filesystem::path& root) {
+  g_mods_root = root;
+}
+
+void SetMakeFile(MakeFile make) {
+  g_make_file = make;
+}
+#endif
 
 std::optional<std::string_view> RelativePath(std::string_view game_path) {
   size_t colon = game_path.find(':');
@@ -92,7 +138,14 @@ std::optional<std::filesystem::path> Find(std::string_view relative_path) {
     return std::nullopt;
   }
   // The parts, without empty ones, "." or ".." (nothing outside the root).
-  std::filesystem::path exact = g_root;
+#if defined(ITC_MODDING_ENABLED)
+  const std::string_view first = relative_path.substr(0, relative_path.find_first_of("\\/"));
+  const std::filesystem::path& root =
+      !g_mods_root.empty() && Lower(first) == "mods" ? g_mods_root : g_root;
+#else
+  const std::filesystem::path& root = g_root;
+#endif
+  std::filesystem::path exact = root;
   std::string key;
   std::vector<std::string> parts;
   size_t start = 0;
@@ -126,7 +179,7 @@ std::optional<std::filesystem::path> Find(std::string_view relative_path) {
     }
   }
   // Each part matched against its folder's entries whatever their case.
-  std::filesystem::path path = g_root;
+  std::filesystem::path path = root;
   for (const std::string& part : parts) {
     std::filesystem::path next = path / part;
     if (!std::filesystem::exists(next, error)) {
@@ -153,6 +206,17 @@ std::optional<std::filesystem::path> Find(std::string_view relative_path) {
 }
 
 std::optional<uint32_t> Open(std::string_view relative_path) {
+#if defined(ITC_MODDING_ENABLED)
+  if (g_make_file) {
+    if (auto made = g_make_file(relative_path)) {
+      auto file = std::make_unique<File>();
+      file->size = made->size();
+      file->made = std::move(*made);
+      file->name = relative_path;
+      return Add(std::move(file));
+    }
+  }
+#endif
   auto path = Find(relative_path);
   if (!path) {
     return std::nullopt;
@@ -166,18 +230,11 @@ std::optional<uint32_t> Open(std::string_view relative_path) {
   if (!file) {
     return std::nullopt;
   }
-  std::lock_guard lock(g_table_mutex);
-  for (uint32_t i = 0; i < kHandleCount; i++) {
-    if (!g_files[i]) {
-      g_files[i] = std::make_unique<File>();
-      g_files[i]->file = file;
-      g_files[i]->size = size;
-      g_files[i]->name = relative_path;
-      return kFirstHandle + i;
-    }
-  }
-  std::fclose(file);
-  return std::nullopt;
+  auto opened = std::make_unique<File>();
+  opened->file = file;
+  opened->size = size;
+  opened->name = relative_path;
+  return Add(std::move(opened));
 }
 
 bool Close(uint32_t handle) {
@@ -193,7 +250,9 @@ bool Close(uint32_t handle) {
     return false;
   }
   std::lock_guard lock(file->mutex);
-  std::fclose(file->file);
+  if (file->file) {
+    std::fclose(file->file);
+  }
   return true;
 }
 
@@ -216,6 +275,13 @@ std::optional<uint32_t> Read(uint32_t handle, uint8_t* out, uint32_t size) {
     return std::nullopt;
   }
   std::lock_guard lock(file->mutex);
+#if defined(ITC_MODDING_ENABLED)
+  if (!file->file) {
+    const uint32_t bytes = CopyMade(*file, file->position, out, size);
+    file->position += bytes;
+    return bytes;
+  }
+#endif
   if (!SeekFile(file->file, file->position)) {
     return std::nullopt;
   }
@@ -241,6 +307,11 @@ std::optional<uint32_t> ReadAt(uint32_t handle, uint64_t offset, uint8_t* out, u
     return std::nullopt;
   }
   std::lock_guard lock(file->mutex);
+#if defined(ITC_MODDING_ENABLED)
+  if (!file->file) {
+    return CopyMade(*file, offset, out, size);
+  }
+#endif
   if (!SeekFile(file->file, offset)) {
     return std::nullopt;
   }

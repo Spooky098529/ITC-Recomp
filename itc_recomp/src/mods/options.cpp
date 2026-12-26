@@ -14,13 +14,22 @@ namespace {
 
 constexpr char kBetween[] = " = ";
 
-// The file's value for a label. (The last " = " divides: a label may have one.)
-bool Kept(const std::filesystem::path& path, const std::string& label, float* value) {
+// A label as a TOML key.
+std::string Key(const std::string& label) {
+  std::string key = "\"";
+  for (const char c : label) {
+    key += c == '"' || c == '\\' ? std::string("\\") + c : std::string(1, c);
+  }
+  return key + "\"";
+}
+
+// The file's value for a key. (The last " = " divides: a label may have one.)
+bool Kept(const std::filesystem::path& path, const std::string& key, float* value) {
   std::ifstream file(path);
   std::string line;
   while (std::getline(file, line)) {
     const size_t at = line.rfind(kBetween);
-    if (at == std::string::npos || line.compare(0, at, label) != 0 || at != label.size()) {
+    if (at == std::string::npos || line.compare(0, at, key) != 0 || at != key.size()) {
       continue;
     }
     const char* text = line.c_str() + at + sizeof(kBetween) - 1;
@@ -81,7 +90,7 @@ bool AddOption(Mod& mod, Option option) {
     return refuse("its range goes past 16777216");
   }
   option.fallback = option.Get();
-  if (float value; Kept(mod.options_file, option.label, &value)) {
+  if (float value; Kept(mod.options_file, Key(option.label), &value)) {
     option.Set(value);
   }
   mod.options.push_back(std::move(option));
@@ -100,7 +109,7 @@ void SaveOptions(const Mod& mod) {
       }
       char value[32];
       std::snprintf(value, sizeof(value), o.number ? "%.6g" : "%.0f", double(o.Get()));
-      file << o.label << kBetween << value << '\n';
+      file << Key(o.label) << kBetween << value << '\n';
     }
     file.flush();
     if (!file) {

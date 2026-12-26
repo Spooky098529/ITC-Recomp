@@ -13,11 +13,22 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace game_data {
 
 // The folder the game's DATA folder is in. Set once at start-up.
 void SetRoot(const std::filesystem::path& root);
+#if defined(ITC_MODDING_ENABLED)
+// The folder the mods folder is in: relative paths starting "mods\" are under it
+// (src/mods/loader.cpp). Set once, before the game's thread starts.
+void SetModsRoot(const std::filesystem::path& root);
+// Files made in memory when they're opened (the game's files with a mod's textures put in):
+// Open asks `make` first, by the relative path; nothing for one that isn't its. Set once,
+// before the game's thread starts.
+using MakeFile = std::optional<std::vector<uint8_t>> (*)(std::string_view relative_path);
+void SetMakeFile(MakeFile make);
+#endif
 
 // The relative path in a game path: "game:\DATA\X" and "DATA\X" give
 // "DATA\X"; nothing for another device ("TXR360:\...").

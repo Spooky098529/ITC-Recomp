@@ -1210,6 +1210,7 @@ if(ITC_MODDING_ENABLED)
         src/mods/mod_table.cpp
         src/mods/options.cpp
         src/mods/overlay.cpp
+        src/mods/pictures.cpp
         src/native/overlay_draw.cpp
         src/mods/scene.cpp)
 endif()
@@ -1277,14 +1278,14 @@ if(ITC_MODDING_ENABLED)
         add_library(mod_${mod} MODULE mod_sdk/examples/${mod}/${mod}.c)
         set_target_properties(mod_${mod} PROPERTIES PREFIX "" OUTPUT_NAME ${mod}
             C_VISIBILITY_PRESET hidden
-            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods"
-            RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods")
+            LIBRARY_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods/${mod}"
+            RUNTIME_OUTPUT_DIRECTORY "$<TARGET_FILE_DIR:itc>/mods/${mod}")
         target_include_directories(mod_${mod} PRIVATE mod_sdk)
         if(UNIX)
             target_link_libraries(mod_${mod} PRIVATE m)
         endif()
         add_custom_command(TARGET mod_${mod} POST_BUILD COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/mod_sdk/examples/${mod}/${mod}.toml" "$<TARGET_FILE_DIR:mod_${mod}>")
+            "${CMAKE_CURRENT_SOURCE_DIR}/mod_sdk/examples/${mod}/MOD.xml" "$<TARGET_FILE_DIR:mod_${mod}>")
     endforeach()
 endif()
 

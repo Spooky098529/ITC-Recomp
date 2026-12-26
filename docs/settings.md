@@ -128,8 +128,8 @@ Not in the Windows compat and 32-bit builds (`ITC_MODDING_ENABLED`,
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `enable_mods` | false | Loads the logic mods `mods` lists |
-| `mods` | `""` | File names in `mods/` (next to `itc`) without their extension, separated by commas, in load order: the last has the last word. The loader logs each it loads or refuses, and why (`src/mods/loader.cpp`) |
+| `enable_mods` | false | Loads the mods `mods` lists |
+| `mods` | `""` | Names of the folders with a `MOD.xml` in `mods/` (next to `itc`), separated by commas, in load order: the last has the last word. The loader logs each it loads or refuses, and why (`src/mods/loader.cpp`) |
 
 ### Logging
 
@@ -221,11 +221,10 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
   [asset-cache.md](asset-cache.md)).
-- **Mods**: `enable_mods`, and the libraries in `mods/` with a check box each: the
+- **Mods**: `enable_mods`, and the folders with a `MOD.xml` in `mods/` with a check box each: the
   enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
   order is the order they load in, numbered in the Load order column. A name, version,
-  author and description come from
-  `<mod>.toml` beside the library; the launcher never loads a mod. One that's enabled
+  author and description come from `MOD.xml`; the launcher never loads a mod. One that's enabled
   but gone is shown as missing.
 
 **Save config and launch** writes every setting, sets

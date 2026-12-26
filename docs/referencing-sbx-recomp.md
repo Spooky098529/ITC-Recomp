@@ -16,7 +16,8 @@ from the repo root; paths below are written that way). CLAUDE.md's rule is to
 search only inside this repo; **read SBX-Recomp only when the user says so**
 (their rule, 2026-10-21). They pointed to it the first time during B4 step 2's
 survey of the archive streaming, naming its function-mapping TSV. Its modding work (the mod loader, addon ids, cut cars) is
-to be ignored: no mod support here yet (the user's call). Use it only for
+to be ignored: no mod support here yet (the user's call). (Since 2026-12-26 the
+modding work is a reference too, for [data-mods.md](data-mods.md).) Use it only for
 function identities and data layouts.
 
 Read at SBX-Recomp commit `1fd0d3d` (2026-10-20, "More Research Notes"). It

@@ -1,0 +1,4 @@
+<Mod Id="engine_torque" Name="Double torque" Version="1.0" Author="ITC-Recomp" Game="itc">
+  <Description>Doubles engine torque for every car, rivals included.</Description>
+  <Code Windows="engine_torque.dll" Linux="engine_torque.so"/>
+</Mod>

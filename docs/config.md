@@ -160,16 +160,16 @@ races with it.
 
 ## Mods
 
-Mods are small programs that change how the game plays. They can do anything on your PC that you can,
-so only use ones you trust. Put a mod's files in the `mods` folder next to the game (the settings
+Mods change how the game plays, or replace its files. Many are small programs, which can do anything
+on your PC that you can, so only use ones you trust. Put a mod's files (or its folder) in the `mods` folder next to the game (the settings
 window's **Mods** tab opens it), then check it in that tab.
 
 | Setting | Default | What it does |
 |---|---|---|
 | `enable_mods` | `false` | Loads mods. |
-| `mods` | `""` | The mods to load, in order: their file names without `.dll` or `.so`, separated by commas (`"engine_torque, parking_walk"`). Where two change the same thing, the later one has the last word. |
+| `mods` | `""` | The mods to load, in order: their folders' names, separated by commas (`"engine_torque, parking_walk"`). Where two change the same thing, the later one has the last word. |
 
-A mod's own options are in the window F2 opens in the game. They're kept in `mods/<mod>.cfg`.
+A mod's own options are in the window F2 opens in the game. They're kept in `mods/<mod>.toml`.
 
 [logic-mods.md](logic-mods.md) has more, and how to make one.
 

@@ -113,7 +113,7 @@ jobs:
           # library needs to load stay). It doesn't change speed. Other
           # runs' artifacts and local builds keep both for debugging.
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig" "dist/${name}/itcprogress.so" "dist/${name}"/mods/*.so
+            strip --strip-all "dist/${name}/itc" "dist/${name}/itcconfig" "dist/${name}/itcprogress.so" "dist/${name}"/mods/*/*.so
           fi
 
           # Fail if the game needs a library the zip doesn't carry (itcconfig

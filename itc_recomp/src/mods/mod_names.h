@@ -1,4 +1,4 @@
-// The `mods` setting's text and the mods' file names, shared by the loader and
+// The `mods` setting's text and the mods' names, shared by the loader and
 // itcconfig (docs/logic-mods.md). Plain C++, nothing of the game's.
 
 #pragma once
@@ -11,9 +11,9 @@ namespace mods {
 
 inline constexpr char kFolder[] = "mods";  // next to the executable
 #ifdef _WIN32
-inline constexpr char kExtension[] = ".dll";
+inline constexpr char kSystem[] = "Windows";  // its library, in MOD.xml's <Code>
 #else
-inline constexpr char kExtension[] = ".so";
+inline constexpr char kSystem[] = "Linux";
 #endif
 
 // "a, b" as {"a", "b"}: empty names and repeats left out.
@@ -47,7 +47,7 @@ inline std::string JoinNames(const std::vector<std::string>& names) {
   return text;
 }
 
-// A file's name alone, never a path out of the folder, and one the setting can hold.
+// A folder's name alone, never a path out of the folder, and one the setting can hold.
 inline bool IsName(std::string_view name) {
   return !name.empty() && name != "." && name != ".." &&
          name.find_first_of("/\\:,\"") == std::string_view::npos && name.front() != ' ' &&

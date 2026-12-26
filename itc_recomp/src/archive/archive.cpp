@@ -8,6 +8,9 @@
 #include "guest.h"
 #include "hooks/heap.h"
 #include "memory/heap.h"
+#if defined(ITC_MODDING_ENABLED)
+#include "mods/loader.h"
+#endif
 #include "native/buffers.h"
 #include "schema/archive.h"
 #include "schema/c_runtime.h"
@@ -147,6 +150,11 @@ int32_t SlotsStaticInit(const c_runtime::AtexitCall& call) {
 
 uint32_t FindLooseFile(uint32_t id) {
   ITC_NATIVE_RUNNING("sub_8209D8D8 Archive::FindLooseFile");
+#if defined(ITC_MODDING_ENABLED)
+  if (const uint32_t path = mods::FindLooseFile(id)) {  // a mod's file first
+    return path;
+  }
+#endif
   for (uint32_t step = 0;; step++) {
     const schema::ArchiveLooseFile entry((step < kFirstCrsId ? G::loose_files_address() : G::crs_loose_files_address()) +
                   schema::ArchiveLooseFile::kSize * step);

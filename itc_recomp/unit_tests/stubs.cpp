@@ -232,3 +232,7 @@ uint64_t CarDealerOpen_Original(const OpenCall*) { Reached("car_dealer::CarDeale
 namespace garage_screen {
 uint32_t SalePrice_Original(uint32_t, uint32_t) { Reached("garage_screen::SalePrice_Original"); return 0; }
 }  // namespace garage_screen
+namespace race_setup {
+struct CoursePlaces;
+void CourseRoute_Original(uint32_t, CoursePlaces*) { Reached("race_setup::CourseRoute_Original"); }
+}  // namespace race_setup

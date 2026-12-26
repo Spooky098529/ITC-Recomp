@@ -1,6 +1,6 @@
 // The options mods register (ItcModApi's option_... functions) for the window F2
-// opens (overlay.h), and their values kept in mods/<mod>.cfg, a "label = value"
-// line each. Changed on the game's main thread only, between its ticks.
+// opens (overlay.h), and their values kept in mods/<mod>.toml, a
+// "label" = value line each. Changed on the game's main thread only, between its ticks.
 
 #pragma once
 

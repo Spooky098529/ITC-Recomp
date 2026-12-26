@@ -616,7 +616,7 @@ class Window : public QWidget {
   }
 
 #if defined(ITC_MODDING_ENABLED)
-  // The logic mods (mod_list.h): the list's order is the load order.
+  // The mods (mod_list.h): the list's order is the load order.
   QWidget* ModsTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
@@ -679,7 +679,7 @@ class Window : public QWidget {
       list->clear();
       for (const ModEntry& mod : ListMods(folder_, enabled)) {
         auto* item = new QTreeWidgetItem(list);
-        item->setText(kTitle, FromStd(mod.title) + (mod.missing ? " (missing)" : ""));
+        item->setText(kTitle, FromStd(mod.title) + (mod.missing ? " (missing)" : mod.unknown_game ? " (unknown game)" : ""));
         item->setText(kVersion, FromStd(mod.version));
         item->setText(kAuthor, FromStd(mod.author));
         item->setText(kFile, FromStd(ModFile(mod)));

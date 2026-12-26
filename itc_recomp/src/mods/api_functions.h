@@ -22,7 +22,7 @@ static_assert(kOldestApiVersion <= ITC_MOD_API_VERSION);
 struct Mod {
   ItcModApi api;
   std::string name;
-  std::filesystem::path options_file;  // mods/<name>.cfg
+  std::filesystem::path options_file;  // mods/<name>.toml
   std::vector<Option> options;
 };
 

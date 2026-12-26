@@ -1,0 +1,4 @@
+<Mod Id="drift_nitrous" Name="Drift nitrous" Version="1.0" Author="ITC-Recomp" Game="itc">
+  <Description>Drifting refills your nitrous.</Description>
+  <Code Windows="drift_nitrous.dll" Linux="drift_nitrous.so"/>
+</Mod>

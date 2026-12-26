@@ -22,9 +22,8 @@ from ucode_to_glsl import Port, Unsupported
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
-# The part files' shaders by the mod tool's short ids (sbxr_tools'
-# sbx_formats/shaders.py), keyed by the first 16 hex digits of the SHA-1 of
-# the microcode.
+# The part files' shaders by short ids, keyed by the first 16 hex digits of the
+# SHA-1 of the microcode.
 PART_SHADER_IDS = {
     "48439039777d64bf": "vs_00", "b588e1e3ebbe7153": "vs_01", "11af1467d4625931": "vs_02",
     "22d03b7ac226f511": "vs_03", "326929f21ea15378": "vs_04", "1715fed6bae0f464": "vs_05",

@@ -43,6 +43,9 @@ struct PageInput;
 namespace race_event {
 struct Guest;
 }  // namespace race_event
+namespace race_setup {
+struct CoursePlaces;
+}  // namespace race_setup
 namespace race_states {
 struct RaceEndCall;
 }  // namespace race_states
@@ -85,7 +88,8 @@ struct RaceEndCall;
   X(uint32_t, VehicleSteerTowards, (schema::VehicleData*, double, double, double, uint32_t, uint32_t, double*)) \
   X(double, VehicleSuspensionSpring, (schema::VehicleData*, uint32_t, double, float*)) \
   X(void, VehicleUpdateDrivetrain, (schema::VehicleData*, uint32_t)) \
-  X(uint32_t, VehiclePhysicsStep, (schema::VehicleData*, double, const car_physics::StepCall*))
+  X(uint32_t, VehiclePhysicsStep, (schema::VehicleData*, double, const car_physics::StepCall*)) \
+  X(void, CourseRoute, (uint32_t, race_setup::CoursePlaces*))
 
 namespace mods {
 

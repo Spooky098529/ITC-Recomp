@@ -1,8 +1,8 @@
 # Logic mods
 
 A logic mod changes how the game plays: how cars handle, what races pay, which
-rivals appear, how the AI drives. It's a small library (a `.dll` on Windows, an
-`.so` on Linux) that replaces some of the game's functions with its own.
+rivals appear, how the AI drives. It's a folder with a small library (a `.dll` on
+Windows, an `.so` on Linux) that replaces some of the game's functions with its own.
 
 - [Using mods](#using-mods)
 - [Making your first mod](#making-your-first-mod)
@@ -15,7 +15,8 @@ rivals appear, how the AI drives. It's a small library (a `.dll` on Windows, an
 - [The examples](#the-examples)
 - [For work on the game itself](#for-work-on-the-game-itself)
 
-Mods can't yet add or replace the game's files (cars, textures, sounds) or draw
+A mod can also replace the game's files, with or without code
+([file-mods.md](file-mods.md)). Mods can't yet add files or draw
 anything of their own.
 
 ## Using mods
@@ -23,7 +24,7 @@ anything of their own.
 **A mod is a program. It can do anything on your PC that you can, so only use ones
 you trust.**
 
-1. Put the mod's files in the `mods` folder next to the game. The **Mods** tab of the
+1. Put the mod's folder in the `mods` folder next to the game. The **Mods** tab of the
    settings window (`itcconfig`) has a button that opens it.
 2. In that tab, turn mods on and check the ones you want.
 3. Start the game. **F2** opens a window with the mods' options.
@@ -77,21 +78,25 @@ Compile it:
 | Windows, Visual Studio (its "x64 Native Tools" prompt) | `cl /LD /O2 my_mod.c` |
 | Windows, clang | `clang -shared -O2 -o my_mod.dll my_mod.c` |
 
-Copy the library to the game's `mods` folder and turn it on in the **Mods** tab. Every
-car now has half as much torque again, and F2 has a slider for it.
+Make a folder for it in the game's `mods` folder, `mods/my_mod`, and put the library
+there with a text file, `MOD.xml`:
 
-To give it a proper name in the Mods tab, add a text file with the same name,
-`my_mod.toml`:
-
-```toml
-name = "My mod"
-author = "You"
-version = "1.0"
-description = "More power for every car."
+```xml
+<Mod Id="my_mod" Name="My mod" Version="1.0" Author="You" Game="itc">
+  <Description>More power for every car.</Description>
+  <Code Windows="my_mod.dll" Linux="my_mod.so"/>
+</Mod>
 ```
 
-The library's file name is the mod's name in the settings and the log. It can't have
-a comma in it.
+`Code` names the library for each system. Leave out the one you haven't built: the mod
+then says it isn't made for that system. `Game="itc"` says which game
+it's for.
+
+Turn the mod on in the **Mods** tab. Every car now has half as much torque again, and F2
+has a slider for it.
+
+The folder's name is the mod's name in the settings and the log. It can't have a comma
+in it.
 
 ## Replacing functions
 
@@ -175,6 +180,7 @@ AI does. `alternate_handling` and `drift_nitrous` do this.
 | Function | What it does |
 |---|---|
 | `RaceGo`, `RaceEnd` | The start of a race, after the countdown, and its end |
+| `CourseRoute` | Where a race starts and finishes |
 | `AiLoadSkill` | Sets how well an AI driver drives |
 | `AiDriveCar` | Works out an AI driver's throttle, brake and steering |
 | `ChaseCameraUpdate` | Places the camera behind the car |
@@ -243,7 +249,7 @@ Add these in `ITC_MOD_INIT`, and they show up in the F2 window under your mod's 
 
 Each works on a variable of yours, which must stay where it is: make it `static`. Its
 value at the start is the default. The game changes it when the player does, saves it
-in `mods/<mod>.cfg`, and puts it back the next time. Options are saved by their label,
+in `mods/<mod>.toml`, and puts it back the next time. Options are saved by their label,
 so renaming one loses what the player had set.
 
 ## Things to watch for
@@ -280,7 +286,8 @@ mods: 1 of 1 loaded
 
 | The log says | What it means |
 |---|---|
-| `there's no mods/...` | The name in `mods` isn't a file in the folder |
+| `there's no mods/.../MOD.xml` | The name in `mods` isn't a folder there, or it has no `MOD.xml` |
+| `its code isn't built for ...` | `MOD.xml`'s `<Code>` doesn't name a library for this system |
 | `not a mod (no ITC_MOD_INIT)` | It's some other library |
 | `it needs a newer version of the game` | It was built with newer headers than the game's |
 | `too old: it needs an update from its author` | The game no longer has something it relies on. Compile it again with the new headers |

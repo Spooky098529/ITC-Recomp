@@ -1,0 +1,4 @@
+<Mod Id="unlock_cut_cars" Name="Unlock cut cars" Version="1.0" Author="ITC-Recomp" Game="itc">
+  <Description>Adds four cut cars to the dealer. New game required.</Description>
+  <Code Windows="unlock_cut_cars.dll" Linux="unlock_cut_cars.so"/>
+</Mod>

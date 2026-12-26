@@ -1,0 +1,4 @@
+<Mod Id="parking_walk" Name="Parking area walk" Version="1.0" Author="ITC-Recomp" Game="itc">
+  <Description>Press Y in a parking area to get out and walk around.</Description>
+  <Code Windows="parking_walk.dll" Linux="parking_walk.so"/>
+</Mod>

@@ -26,7 +26,7 @@
 /* The version of all this, which goes into a mod as it's built. It's raised when
  * something is added; nothing already here changes or moves, so a mod keeps working in
  * later versions of the game. An older game refuses it. */
-#define ITC_MOD_API_VERSION 2
+#define ITC_MOD_API_VERSION 3
 
 /* What the menu page's input was called with: only passed on to the previous
  * function. */
@@ -38,6 +38,17 @@ typedef uint32_t ItcAiDriver;
 /* What a function was called with that a mod has no use for: only passed on to the
  * previous function. */
 typedef struct ItcGameCall ItcGameCall;
+
+/* A race's start and finish (CourseRoute). A place is a section of the road and a
+ * point along it, both 0xFFFF for none. */
+typedef struct ItcRoutePlace {
+  uint16_t section;
+  uint16_t slice; /* the game's own roads have one every 6.25 m */
+} ItcRoutePlace;
+typedef struct ItcCourseRoute {
+  ItcRoutePlace places[5]; /* the start, up to three timing points, the finish: the last
+                              one there is */
+} ItcCourseRoute;
 
 /* --- The functions a mod can replace ---------------------------------------
  *
@@ -116,6 +127,10 @@ typedef struct ItcGameCall ItcGameCall;
  *
  * Races':
  *
+ * CourseRoute: where race `number` starts and finishes, each time the game looks it up.
+ *   `route` comes with the game's; change it after calling the previous function. The
+ *   races: 0 to 7 the time attack's courses, 8 to 10 the test course's (a lap, 400 m and
+ *   1000 m), 11 to 22 the parking areas'. The road must lead from the start to the finish.
  * RaceGo: the end of the countdown, for each stage of a race. get_race says what it
  *   is.
  * RaceEnd: the end of a race. get_race has its results.
@@ -180,7 +195,8 @@ typedef struct ItcGameCall ItcGameCall;
   X(void, VehicleUpdateDrivetrain, (ItcVehicle * vehicle, uint32_t call), \
     (vehicle, call)) \
   X(uint32_t, VehiclePhysicsStep, (ItcVehicle * vehicle, double dt, const ItcGameCall* call), \
-    (vehicle, dt, call))
+    (vehicle, dt, call)) \
+  X(void, CourseRoute, (uint32_t number, ItcCourseRoute* route), (number, route))
 
 /* Each one's type: ItcFn_VehicleEngineTorque, ... */
 #define ITC_MOD_TYPE_(returns, name, parameters, arguments) typedef returns(*ItcFn_##name) parameters;
@@ -390,7 +406,7 @@ struct ItcModApi {
 
   /* Options for the player, in the window F2 opens over the game: only in
    * ITC_MOD_INIT. Each changes a variable of the mod's, which must stay where it is;
-   * its value then is the default. Changes are kept in mods/<mod>.cfg by the label,
+   * its value then is the default. Changes are kept in mods/<mod>.toml by the label,
    * and what was kept is in the variable when these return. They're made between
    * ticks, on the thread the hooks run on. 1 if added, else 0 (the log says why). */
   int (*option_checkbox)(const ItcModApi* api, const char* label, int32_t* value);

@@ -1,0 +1,4 @@
+<Mod Id="alternate_handling" Name="Alternate handling" Version="1.0" Author="ITC-Recomp" Game="itc">
+  <Description>Less grip, more slide, more body roll.</Description>
+  <Code Windows="alternate_handling.dll" Linux="alternate_handling.so"/>
+</Mod>

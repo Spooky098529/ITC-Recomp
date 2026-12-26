@@ -324,10 +324,10 @@ xbox_gamma = "off"
 # can be deleted.
 asset_cache = false
 
-# Logic mods: small programs that change how the game plays, in the mods folder
-# next to itc. They can do anything on this PC that you can, so only use ones
-# you trust. "mods" lists the ones to load, in order: their file names without
-# .dll or .so, separated by commas ("engine_torque, parking_walk"). Where two
+# Mods, in the mods folder next to itc: each a folder with code that changes how
+# the game plays, files in place of its own, or both. The code can do anything on
+# this PC that you can, so only use mods you trust. "mods" lists the ones to
+# load, in order: their folders' names, separated by commas ("engine_torque, parking_walk"). Where two
 # change the same thing, the later one has the last word. The settings window's
 # Mods tab sets both, and F2 opens the mods' own options in the game.
 enable_mods = false

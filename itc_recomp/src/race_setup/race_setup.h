@@ -23,6 +23,10 @@
 
 #include <cstdint>
 
+#if defined(ITC_MODDING_ENABLED)
+#include "mods/mod_table.h"
+#endif
+
 namespace race_setup {
 
 // The image's floats the originals load with lfs.
@@ -240,6 +244,20 @@ constexpr uint32_t kStartFrameBytes = 5856;
 // frame + out, memcpy's from there into frame + `to`, 96 for most callers)
 // are made natively.
 bool RouteCopiesNative(uint32_t frame, uint32_t out, uint32_t index, uint32_t to = 96);
+#if defined(ITC_MODDING_ENABLED)
+// Where a race starts and finishes, for mods (the course route's first five
+// positions; laid out as ItcCourseRoute). `places` comes with the game's.
+struct CoursePlaces {
+  struct Place {
+    uint16_t section, slice;
+  } places[5];  // the start, up to three timing points, the finish (0xFFFF: none)
+};
+void CourseRoute_Original(uint32_t number, CoursePlaces* places);
+inline void CourseRoute(uint32_t number, CoursePlaces* places) {
+  ITC_MODDABLE(CourseRoute)(number, places);
+}
+#endif
+
 // A caller's copy of course route `index`: CourseRoutes::Get into the
 // caller's frame at +`out` (its own frame below, frame - 4480), then memcpy
 // (from the return address `caller`) of that to the caller's +`to` (96 for

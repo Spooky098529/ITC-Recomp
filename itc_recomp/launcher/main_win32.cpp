@@ -1106,7 +1106,7 @@ class Window {
   }
 
 #if defined(ITC_MODDING_ENABLED)
-  // The logic mods (mod_list.h): the list's order is the load order.
+  // The mods (mod_list.h): the list's order is the load order.
   void ModsPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
@@ -1164,7 +1164,9 @@ class Window {
       for (int i = 0; i < int(mods_.size()); i++) {
         const ModEntry& mod = mods_[size_t(i)];
         const std::wstring texts[] = {std::to_wstring(i + 1),
-                                      Widen(mod.title) + (mod.missing ? L" (missing)" : L""),
+                                      Widen(mod.title) + (mod.missing        ? L" (missing)"
+                                                          : mod.unknown_game ? L" (unknown game)"
+                                                                             : L""),
                                       Widen(mod.version), Widen(mod.author), Widen(ModFile(mod))};
         for (int k = 0; k < int(std::size(texts)); k++) {
           LVITEMW item = {};
