@@ -278,10 +278,11 @@ void PrimitiveTransform(uint32_t pass, uint32_t primitive, uint32_t product) {
 }
 
 uint32_t AddColored(const float transform[16], std::span<const draws::sprites::Vertex> vertices,
-                    uint8_t topology, const draws::RenderState& state) {
+                    uint8_t topology, const draws::RenderState& state, bool screen) {
   draws::sprites::Sprite sprite;
   sprite.transform = transform;
   sprite.program = draws::sprites::kProgramColor;
+  sprite.screen = screen;
   sprite.topology = topology;
   sprite.state = state;
   return draws::sprites::Add(sprite, vertices);

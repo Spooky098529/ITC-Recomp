@@ -20,6 +20,7 @@
 
 #include "gpu/backend.h"
 #include "draws/draws.h"
+#include "native/scale.h"
 #include "render/state.h"
 
 namespace native {
@@ -66,7 +67,11 @@ class SceneDraws {
     // The target's size in host pixels and its scale from the game's
     // (draws' scissors are in the game's pixels).
     uint32_t width = 0, height = 0;
-    float scale = 1.0f;
+    Scale scale;
+    // The target holds the whole frame in a window's shape other than 16:9 (--fill_screen): draws
+    // of the screen's pictures (draws::Draw::centered) keep theirs, in its middle.
+    bool filled = false;
+    gpu::Viewport whole{};  // the viewport Passes set
     // The depth bias Passes set at the marker (host units), and the factors
     // from the game's units to the host's for a draw's own
     // (draws::Draw::depth_bias): the constant by the depth format's, the
@@ -252,6 +257,7 @@ class SceneDraws {
   std::vector<bool> drawn_;
   uint32_t lists_logged_ = 0, skipped_logged_ = 0;
   draws::Scissor scissor_;  // the last set in DrawList
+  bool centered_ = false;   // the viewport is the frame's middle (PassInfo::filled)
 
   // Textures (SetTextureSources).
   TextureCache* textures_ = nullptr;

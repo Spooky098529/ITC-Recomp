@@ -142,6 +142,7 @@ void Put(uint32_t list, const Draw& d, uint32_t first, uint32_t count) {
     if (last.list == list && last.draw.variant == d.variant &&
         uint32_t(last.draw.base_vertex) + last.draw.vertex_count == first &&
         last.draw.state == d.state && last.draw.scissor == d.scissor &&
+        last.draw.centered == d.centered &&
 #if defined(ITC_ENHANCED_RENDERING)
         last.draw.hud == d.hud && last.draw.whole_screen == d.whole_screen &&
 #endif
@@ -186,6 +187,7 @@ Draw NewDraw(uint32_t variant, uint32_t mode) {
   d.hud = g_hud;
 #endif
   d.program = Program::kUi;
+  d.centered = true;
   d.variant = variant;
   d.state = StateOf(mode);
   d.topology = uint8_t(gpu::Topology::kTriangleList);
@@ -200,6 +202,18 @@ struct V {
   float u, v;
 };
 static_assert(sizeof(V) == vertex::kStride);
+
+// Whether a quad goes to all of the screen's edges (a plain one then fills a wider window too).
+bool CoversScreen(const V* strip, uint32_t n) {
+  float left = strip[0].x, right = left, top = strip[0].y, bottom = top;
+  for (uint32_t i = 1; i < n; i++) {
+    left = std::min(left, strip[i].x);
+    right = std::max(right, strip[i].x);
+    top = std::min(top, strip[i].y);
+    bottom = std::max(bottom, strip[i].y);
+  }
+  return left <= 0.0f && top <= 0.0f && right >= float(kScreenWidth) && bottom >= float(kScreenHeight);
+}
 
 void PutStrip(uint32_t list, const Draw& d, V* strip, uint32_t n) {
   if (n < 3) {
@@ -310,6 +324,7 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
         v.v = std::bit_cast<float>(__builtin_bswap32(uv[1]));
       }
     }
+    d.centered = texture || !CoversScreen(strip, n);
     PutStrip(list, d, strip, n);
     return;
   }
@@ -329,6 +344,7 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
       v.v = uv.v();
     }
   }
+  d.centered = texture || !CoversScreen(strip, n);
   PutStrip(list, d, strip, n);
 }
 
@@ -344,6 +360,7 @@ void AddColorRect(uint32_t queue, uint32_t bucket, uint32_t rect_address) {
   const int32_t y = rect.y();
   const int32_t right = int32_t(rect.width() + uint32_t(x));
   const int32_t bottom = int32_t(rect.height() + uint32_t(y));
+  d.centered = !(x <= 0 && y <= 0 && right >= 1280 && bottom >= 720);
 #if defined(ITC_ENHANCED_RENDERING)
   d.whole_screen = x <= 0 && y <= 0 && right >= 1280 && bottom >= 720;
 #endif

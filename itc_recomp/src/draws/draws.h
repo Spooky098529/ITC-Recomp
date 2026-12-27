@@ -134,6 +134,9 @@ struct Draw {
     float constant = 0.0f, slope = 0.0f;
   } depth_bias;
   Texture textures[kMaxTextures] = {};
+  // A picture in the screen's pixels that keeps its 16:9 place when the frame fills a window of
+  // another shape (--fill_screen); not what covers all of the screen.
+  bool centered = false;
 #if defined(ITC_ENHANCED_RENDERING)
   // A fade over all of the screen: in VR it covers the view, not just the HUD's panel.
   bool whole_screen = false;

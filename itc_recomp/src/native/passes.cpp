@@ -330,7 +330,7 @@ struct Target {
   uint32_t samples;
   gpu::Extent2D guest_extent;  // the surface's, in the guest's pixels
   gpu::Extent2D extent;        // the image's: guest_extent times scale
-  float scale;              // the resolution scale it's drawn at
+  Scale scale;              // the resolution scale it's drawn at
 #if defined(ITC_ENHANCED_RENDERING)
   bool view = false;        // the 3D view's, for the upscaler to make the frame's size
 #else
@@ -345,7 +345,7 @@ struct Target {
   // it.
   gpu::Image* handed_image = nullptr;
   uint32_t handed_fetch[6] = {};
-  float handed_scale = 1.0f;
+  Scale handed_scale;
   // (A depth target has no stencil: kDepthFormat.)
   uint32_t aspects() const { return depth ? kAspectDepth : kAspectColor; }
 };
@@ -371,8 +371,11 @@ struct Passes::State {
   // Resolution scaling (see "Resolution" in docs/archived_docs/native-renderer.md): every
   // target and resolve destination is this many times its guest size, and
   // positions in the guest's pixels (viewports, resolve rectangles) are
-  // scaled and rounded to whole pixels.
+  // scaled and rounded to whole pixels. `frame_scale` is that of what has the frame's shape
+  // (16:9), `scale` the rest's (the smaller part).
   float scale = 1.0f;
+  Scale frame_scale;
+  bool Filled() const { return frame_scale.x != frame_scale.y; }
   // --shadow_resolution and --reflection_resolution (0: the frame's scale),
   // the scales of the targets of surfaces marked SurfaceClass::kShadow and
   // kReflection; the device's largest image side caps a target's.
@@ -382,14 +385,14 @@ struct Passes::State {
   static uint32_t ScaledBy(uint32_t guest, float by) {
     return uint32_t(base::LRound(guest * by));
   }
-  static gpu::Extent2D ScaledBy(gpu::Extent2D guest, float by) {
-    return {std::max(ScaledBy(guest.width, by), 1u), std::max(ScaledBy(guest.height, by), 1u)};
+  static gpu::Extent2D ScaledBy(gpu::Extent2D guest, Scale by) {
+    return {std::max(ScaledBy(guest.width, by.x), 1u), std::max(ScaledBy(guest.height, by.y), 1u)};
   }
-  gpu::Extent2D Scaled(gpu::Extent2D guest) const { return ScaledBy(guest, scale); }
+  gpu::Extent2D Scaled(gpu::Extent2D guest) const { return ScaledBy(guest, frame_scale); }
 #if defined(ITC_ENHANCED_RENDERING)
   // --upscaler: the 3D view's own scale (0: no upscaler, the frame's), the
   // shifts' pattern's length and place in it, and when the last was upscaled.
-  float view_scale = 0.0f;
+  Scale view_scale{0.0f, 0.0f};
   uint32_t jitter_count = 0, jitter_index = 0;
   float jitter[2] = {};
   Clock::time_point last_upscale{};
@@ -480,7 +483,7 @@ struct Passes::State {
     // A target's image handed over (at the target's scale): held by the
     // destination only until a later hand-over gives it back to a target.
     bool handed = false;
-    float scale = 1.0f;
+    Scale scale;
     bool depth = false;  // a depth target's image handed over
   };
   std::vector<Resolved> frame_resolves;
@@ -859,7 +862,7 @@ Target* Passes::State::GetTarget(uint32_t object,
   }
 #if defined(ITC_ENHANCED_RENDERING)
   // The 3D view with an upscaler, and its upscaled picture.
-  const MainView* rays = view_scale > 0.0f ? scene->main_view() : nullptr;
+  const MainView* rays = view_scale.x > 0.0f ? scene->main_view() : nullptr;
   const bool view = rays && !upscaled && rays->IsMainView(object);
 #else
   constexpr bool view = false;
@@ -906,30 +909,35 @@ Target* Passes::State::GetTarget(uint32_t object,
                       std::max(t.guest_extent.height, tiling_extent.height)};
   }
   const SurfaceClass surface_class = ClassOf(object);
-  t.scale = scale;
+  // (The frame, the 3D view and the post effects' smaller copies of them are 16:9.)
+  t.scale = surface_class != SurfaceClass::kShadow && surface_class != SurfaceClass::kReflection &&
+                    t.guest_extent.width * 9 == t.guest_extent.height * 16
+                ? frame_scale
+                : Scale{scale, scale};
+  const Scale usual = t.scale;
   if (surface_class == SurfaceClass::kShadow && shadow_scale > 0.0f) {
-    t.scale = shadow_scale;
+    t.scale = {shadow_scale, shadow_scale};
 #if defined(ITC_ENHANCED_RENDERING)
   } else if (vr::Active() && IsCarReflections(t)) {
-    t.scale = 6.0f;  // (1536x1536: six faces of 512x768)
+    t.scale = {6.0f, 6.0f};  // (1536x1536: six faces of 512x768)
 #endif
   } else if (surface_class == SurfaceClass::kReflection && reflection_scale > 0.0f) {
-    t.scale = reflection_scale;
+    t.scale = {reflection_scale, reflection_scale};
 #if defined(ITC_ENHANCED_RENDERING)
   } else if (surface_class == SurfaceClass::kReflection && sharp_reflections &&
              t.guest_extent.width == 256 && t.guest_extent.height == 256) {
-    t.scale = std::max(scale, 4.0f);
+    t.scale = {std::max(scale, 4.0f), std::max(scale, 4.0f)};
   } else if (t.view) {
     t.scale = view_scale;
 #endif
   }
   const uint32_t largest = std::max(t.guest_extent.width, t.guest_extent.height);
-  if (t.scale != scale && float(largest) * t.scale > float(max_image_size)) {
+  if (t.scale != usual && float(largest) * std::max(t.scale.x, t.scale.y) > float(max_image_size)) {
     const float capped = float(max_image_size) / float(largest);
     ITC_LOG_WARN("native renderer: a {}x{} target's scale {} capped at {}: the device's images "
                  "are at most {} wide",
-                 t.guest_extent.width, t.guest_extent.height, t.scale, capped, max_image_size);
-    t.scale = capped;
+                 t.guest_extent.width, t.guest_extent.height, t.scale.Text(), capped, max_image_size);
+    t.scale = {capped, capped};
   }
   t.extent = ScaledBy(t.guest_extent, t.scale);
   if (!CreateTargetImage(t)) {
@@ -1076,16 +1084,16 @@ bool Passes::State::ResolveInto(Target& source,
   // In the images' pixels: each edge scaled and rounded, the same in the
   // source and the destination (made at the source's scale), so the copy
   // stays one to one.
-  float source_scale = source.scale, dest_scale = dest.scale;
-  int32_t host_x = ScaledBy(x, dest_scale), host_y = ScaledBy(y, dest_scale);
-  int32_t host_left = ScaledBy(left, source_scale), host_top = ScaledBy(top, source_scale);
+  const Scale source_scale = source.scale, dest_scale = dest.scale;
+  int32_t host_x = ScaledBy(x, dest_scale.x), host_y = ScaledBy(y, dest_scale.y);
+  int32_t host_left = ScaledBy(left, source_scale.x), host_top = ScaledBy(top, source_scale.y);
   int32_t host_width =
-      std::min({ScaledBy(x + width, dest_scale) - host_x,
-                ScaledBy(left + width, source_scale) - host_left,
+      std::min({ScaledBy(x + width, dest_scale.x) - host_x,
+                ScaledBy(left + width, source_scale.x) - host_left,
                 int32_t(dest.host_width) - host_x, int32_t(source.extent.width) - host_left});
   int32_t host_height =
-      std::min({ScaledBy(y + height, dest_scale) - host_y,
-                ScaledBy(top + height, source_scale) - host_top,
+      std::min({ScaledBy(y + height, dest_scale.y) - host_y,
+                ScaledBy(top + height, source_scale.y) - host_top,
                 int32_t(dest.host_height) - host_y, int32_t(source.extent.height) - host_top});
   if (host_width <= 0 || host_height <= 0) {
     return false;
@@ -1207,8 +1215,8 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
     if (logged_target_resolves.insert(1).second) {
       ITC_LOG_WARN("native renderer: a resolve into the frame's target (pitch {}, {} samples, "
                    "scale {}) from target pitch {} (scale {}) can't be drawn: skipped",
-                   dest.surface.pitch, dest.samples, dest.scale, source.surface.pitch,
-                   source.scale);
+                   dest.surface.pitch, dest.samples, dest.scale.Text(), source.surface.pitch,
+                   source.scale.Text());
     }
     return false;
   }
@@ -1277,7 +1285,7 @@ bool Passes::State::ResolveIntoTarget(Target& source, Target& dest, uint32_t fla
 #if defined(ITC_ENHANCED_RENDERING)
 void Passes::State::SetUpUpscaler() {
   const std::string& kind = upscaler_kind = ITC_FLAG(upscaler);
-  view_scale = 0.0f;
+  view_scale = {0.0f, 0.0f};
   upscaler_quality = ITC_FLAG(upscaler_quality);
   if (kind == "off" || !backend->CanUpscale()) {
     if (kind != "off") {
@@ -1306,11 +1314,17 @@ void Passes::State::SetUpUpscaler() {
   }
   // (A whole number of 16 x 9 pixels, so both sides are whole and the rays' camera and the
   // draws' agree.)
-  const float full = float(kMainViewPitch) * scale;
-  view_scale = ratio == 1.0f ? scale
-                             : std::max(std::round(full / ratio / 16.0f), 1.0f) * 16.0f /
-                                   float(kMainViewPitch);
-  const float each = full / (view_scale * float(kMainViewPitch));
+  const float full = float(kMainViewPitch) * frame_scale.x;
+  if (ratio == 1.0f) {
+    view_scale = frame_scale;
+  } else if (Filled()) {  // (another shape: whole pixels each way)
+    view_scale = {std::max(std::round(full / ratio), 16.0f) / float(kMainViewPitch),
+                  std::max(std::round(720.0f * frame_scale.y / ratio), 9.0f) / 720.0f};
+  } else {
+    const float even = std::max(std::round(full / ratio / 16.0f), 1.0f) * 16.0f / float(kMainViewPitch);
+    view_scale = {even, even};
+  }
+  const float each = full / (view_scale.x * float(kMainViewPitch));
   jitter_count = std::max(uint32_t(std::lround(8.0f * each * each)), 8u);
   const gpu::Extent2D size = ScaledBy(gpu::Extent2D{kMainViewPitch, 720}, view_scale);
   ITC_LOG_INFO("native renderer: --upscaler={} ({}): the 3D view drawn at {}x{}, {} shifts", kind,
@@ -1332,13 +1346,13 @@ void Passes::State::FollowUpscalerSettings() {
   if (upscaler_kind == ITC_FLAG(upscaler) && upscaler_quality == ITC_FLAG(upscaler_quality)) {
     return;
   }
-  const float before = view_scale;
+  const Scale before = view_scale;
   SetUpUpscaler();
   MainView* rays = scene->main_view();
   if (view_scale == before || !rays) {
     return;
   }
-  if (view_scale <= 0.0f) {
+  if (view_scale.x <= 0.0f) {
     ITC_LOG_INFO("native renderer: the upscaler is off: the 3D view drawn at the frame's size");
     rays->StopUpscaling();
   }
@@ -1359,7 +1373,7 @@ void Passes::State::FollowUpscalerSettings() {
 
 void Passes::State::NextJitter() {
   MainView* rays = scene->main_view();
-  if (view_scale <= 0.0f || !rays) {
+  if (view_scale.x <= 0.0f || !rays) {
     return;
   }
   jitter_index = jitter_index % jitter_count + 1;
@@ -1584,15 +1598,23 @@ void Passes::DrawMovie(const MoviePlanes& planes) {
     s.backend->Use(upload.planes[i], gpu::Usage::kSampled);
   }
   // The library's rectangle: the target's top-left 1280x720 guest pixels.
-  int32_t width = std::min(State::ScaledBy(1280, target->scale), int32_t(target->extent.width));
-  int32_t height = std::min(State::ScaledBy(720, target->scale), int32_t(target->extent.height));
+  // (In the middle of a frame of another shape, black around it.)
+  const float even = target->scale.Even();
+  int32_t width = std::min(State::ScaledBy(1280, even), int32_t(target->extent.width));
+  int32_t height = std::min(State::ScaledBy(720, even), int32_t(target->extent.height));
+  const bool filled = target->scale.x != target->scale.y;
+  const int32_t left = filled ? (int32_t(target->extent.width) - width) / 2 : 0;
+  const int32_t top = filled ? (int32_t(target->extent.height) - height) / 2 : 0;
   if (width <= 0 || height <= 0) {
     return;
   }
   s.RestoreContents(*target);
+  if (filled) {
+    s.ClearTarget(*target, ClearValue{});
+  }
   s.backend->Use(target->image, gpu::Usage::kColorTarget);
   if (!s.backend->DrawMovie(upload.planes, target->image,
-                           {0, 0, uint32_t(width), uint32_t(height)})) {
+                           {left, top, uint32_t(width), uint32_t(height)})) {
     return;
   }
   s.stats.movie_draws++;
@@ -1601,13 +1623,14 @@ void Passes::DrawMovie(const MoviePlanes& planes) {
 Passes::Passes() : state_(std::make_unique<State>()) {}
 Passes::~Passes() = default;
 
-bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, float resolution_scale) {
+bool Passes::Init(gpu::Backend& backend, uint32_t frames_in_flight, Scale resolution_scale) {
   State& s = *state_;
   s.backend = &backend;
   s.scene = std::make_unique<SceneDraws>(backend);
-  s.scale = resolution_scale > 0.0f ? resolution_scale : 1.0f;
+  s.frame_scale = resolution_scale.Even() > 0.0f ? resolution_scale : Scale{};
+  s.scale = s.frame_scale.Even();
   s.shown_extent = s.Scaled(gpu::Extent2D{kShownWidth, kShownHeight});
-  ITC_LOG_INFO("native renderer: resolution scale {}: frame and 3D view {}x{}", s.scale,
+  ITC_LOG_INFO("native renderer: resolution scale {}: frame and 3D view {}x{}", s.frame_scale.Text(),
                s.shown_extent.width, s.shown_extent.height);
   s.max_image_size = backend.MaxImageSize();
 #if defined(ITC_ENHANCED_RENDERING)
@@ -2337,7 +2360,7 @@ void Passes::DrawSceneList(uint32_t list) {
   // replay's draws make theirs before BeginRendering).
   s.scene->PrepareList(list);
   s.BeginRendering(color, depth);
-  const float scale = color ? color->scale : depth->scale;
+  const Scale scale = color ? color->scale : depth->scale;
   pass.width = extent.width;
   pass.height = extent.height;
   pass.scale = scale;
@@ -2350,22 +2373,24 @@ void Passes::DrawSceneList(uint32_t list) {
   const float half_pixel = states.viewport_enable && !states.half_pixel_offset ? 0.5f : 0.0f;
   const float shift_x = vi.ndc_offset[0] * 0.5f * float(vi.extent[0]) - half_pixel;
   const float shift_y = vi.ndc_offset[1] * 0.5f * float(vi.extent[1]) - half_pixel;
-  float x = (float(vi.offset[0]) + shift_x) * scale;
-  float y = (float(vi.offset[1]) + shift_y) * scale;
+  float x = (float(vi.offset[0]) + shift_x) * scale.x;
+  float y = (float(vi.offset[1]) + shift_y) * scale.y;
 #if defined(ITC_ENHANCED_RENDERING)
   // The upscaler's shift of the 3D view, a part of a pixel.
   if (UpscaleScene* upscaled = s.scene->upscale_scene(); upscaled && color && upscaled->IsMainView(color->object)) {
     upscaled->ViewSize(extent.width, extent.height);
   }
   const MainView* view = s.scene->main_view();
-  if (s.view_scale > 0.0f && pass.main_view && color->view && view && view->Upscaling()) {
+  if (s.view_scale.x > 0.0f && pass.main_view && color->view && view && view->Upscaling()) {
     x += s.jitter[0];
     y += s.jitter[1];
   }
 #endif
-  const gpu::Viewport viewport{x, y, float(vi.extent[0]) * scale, float(vi.extent[1]) * scale,
+  const gpu::Viewport viewport{x, y, float(vi.extent[0]) * scale.x, float(vi.extent[1]) * scale.y,
                                vi.z_min, vi.z_max};
   s.backend->SetViewport(viewport);
+  pass.whole = viewport;
+  pass.filled = scale.x != scale.y && guest_extent.width == kShownWidth && guest_extent.height == kShownHeight;
 #if defined(ITC_ENHANCED_RENDERING)
   // In VR the 3D view and the frame it goes into hold both eyes' pictures.
   if (s.in_vr && (pass.main_view || (color_object && color_object == draws::DrawOrder::Get().DefaultTarget(0)))) {
@@ -2399,13 +2424,13 @@ void Passes::DrawSceneList(uint32_t list) {
         constant = states.depth_bias_constant;
       }
       constant *= depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
-      slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale, 1.0f);
+      slope *= xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale.Even(), 1.0f);
       // A draw's own bias (draws::Draw::depth_bias) by the same factors, its
       // slope a render state's (times 16, as render::SetRenderState takes it).
       pass.bias_constant_scale =
           depth->surface.format == 0 ? float((1u << 24) - 1) : float(1u << 24);
       pass.bias_slope_scale =
-          16.0f * xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale, 1.0f);
+          16.0f * xenos::kPolygonOffsetScaleSubpixelUnit * std::max(scale.Even(), 1.0f);
     }
     s.backend->SetDepthBias(constant, slope);
     pass.bias_constant = constant;

@@ -5,6 +5,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 
 namespace display {
@@ -14,6 +15,12 @@ namespace display {
 // Our --width and --height don't change it: every pass is drawn scaled.
 constexpr uint32_t kWidth = 1280;
 constexpr uint32_t kHeight = 720;
+
+// How much wider than 16:9 the frame is shown (--fill_screen: 1.33 at 21:9, 0.75 at 4:3; 1 without
+// it). The game's coordinates stay 1280x720 whatever size it's drawn at; the renderer scales them by
+// more across than down (or less), and the main camera's projection makes up for that.
+// Set by the renderer as it starts.
+inline std::atomic<float> g_frame_stretch{1.0f};
 
 // Whether the display is widescreen (XGetVideoMode's is_widescreen, as the
 // SDK worked it out from the size).

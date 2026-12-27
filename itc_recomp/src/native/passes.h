@@ -51,9 +51,10 @@ class Passes {
   ~Passes();
 
   // resolution_scale: every target and resolve destination is drawn this
-  // many times its guest size (see "Resolution" in docs/archived_docs/native-renderer.md).
+  // many times its guest size (docs/renderer.md, "Resolution"): those of the frame's shape by both
+  // its parts, the others by the smaller.
   bool Init(gpu::Backend& backend, uint32_t frames_in_flight,
-            float resolution_scale);
+            Scale resolution_scale);
 
   // Render thread. Before a frame's first pass.
   void BeginFrame(uint32_t frame_index);

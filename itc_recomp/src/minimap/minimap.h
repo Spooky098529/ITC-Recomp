@@ -103,7 +103,7 @@ void PrimitiveTransform(uint32_t pass, uint32_t primitive, uint32_t product);
 // (gpu::Topology) by `transform` (rows as the game's) with `state`. Returns
 // the list (for draws::sprites::RecordMarker).
 uint32_t AddColored(const float transform[16], std::span<const draws::sprites::Vertex> vertices,
-                    uint8_t topology, const draws::RenderState& state);
+                    uint8_t topology, const draws::RenderState& state, bool screen = false);
 
 // Triangle::Record (sub_8217DAA0): which recording the triangle's kind
 // (+64) takes: 0 Triangle::RecordFlat, 1 sub_8217C4C0 (never seen in play;

@@ -1,4 +1,6 @@
 #include "cameras/cameras.h"
+
+#include "display/display.h"
 #include "cameras/precise_places.h"
 #include "base/fmadds.h"
 
@@ -425,6 +427,21 @@ void BuildProjection(uint32_t camera, uint32_t fov, uint32_t aspect, uint32_t fa
   Stvx(p + 48, row3);
 }
 
+// The main pass's projection for a frame that isn't 16:9 (--fill_screen): a wider one sees more at
+// the sides, a narrower one more above and below. Its field of view and aspect stay the game's.
+static void FitToFrame(uint32_t camera) {
+  const float stretch = display::g_frame_stretch.load(std::memory_order_relaxed);
+  if (stretch == 1.0f || camera != schema::CamerasGlobals::passes_address()) {
+    return;
+  }
+  const uint32_t p = Cam(camera).projection_address();
+  if (stretch > 1.0f) {
+    guest::StoreFloat(p, guest::LoadFloat(p) / stretch);
+  } else {
+    guest::StoreFloat(p + 20, guest::LoadFloat(p + 20) * stretch);
+  }
+}
+
 void SetViewportSize(uint32_t camera, uint32_t width, uint32_t height) {
   ITC_NATIVE_RUNNING("sub_82593500 Camera::SetViewportSize");
   const double w = double(float(double(int64_t(uint64_t(width)))));
@@ -435,6 +452,7 @@ void SetViewportSize(uint32_t camera, uint32_t width, uint32_t height) {
   Stfs(c.aspect_address(), Fdivs(w, h));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
+  FitToFrame(camera);
 }
 
 namespace {
@@ -505,6 +523,7 @@ void Update(uint32_t camera, uint32_t frame) {
   Stfs(c.aspect_address(), Fdivs(Lfs(c.width_address()), Lfs(c.height_address())));
   BuildProjection(camera, c.field_of_view_address(), c.aspect_address(), c.far_address(),
                   c.near_address());
+  FitToFrame(camera);
   // +144 = the view (+16, still m's words) x the projection (+80).
   {
     const vl::Mat4 projection = LoadMatrix(c.projection_address());

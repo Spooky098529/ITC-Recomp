@@ -103,6 +103,7 @@ struct Sprite {
   RenderState state;
   uint32_t alpha_func = 7;  // gpu::CompareOp (7 always)
   float alpha_ref = 0.0f;
+  bool screen = false;  // in the screen's pixels (ScreenTransform): Draw::centered
 };
 
 // The game's 1280x720 screen's pixels to clip space, as the primitive

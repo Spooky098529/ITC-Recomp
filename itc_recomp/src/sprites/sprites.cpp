@@ -136,6 +136,7 @@ uint32_t RecordScreenRect(uint32_t rect) {
   draws::sprites::ScreenTransform(transform);
   draws::sprites::Sprite sprite;
   sprite.transform = transform;
+  sprite.screen = true;
   draws::RenderState& st = sprite.state;
   // Render state 56 = 6: back faces culled, the front clockwise. Depth off,
   // as at every UI draw (the rectangle is drawn with them, layer 604).

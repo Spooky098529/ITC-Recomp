@@ -15,6 +15,7 @@
 #include "buffers.h"
 #include "gpu_memory.h"
 #include "app_window.h"
+#include "display/display.h"
 #include "state.h"
 
 #include "passes.h"
@@ -176,6 +177,10 @@ ITC_FLAG_INT32(height, 0, "ITC",
 // fullscreen); ours follows it.
 // The SDK's until A4, same name and default (itc.toml sets it false).
 ITC_FLAG_BOOL(fullscreen, true, "UI/Window", "Start the window in fullscreen mode");
+ITC_FLAG_BOOL(fill_screen, true, "UI/Window",
+              "Draw the game in the window's shape, 4:3 to 21:9, instead of 16:9 with black bars: a "
+              "wider one shows more at the sides, a narrower one more above and below (the HUD, menus and "
+              "movies stay 16:9, in the middle; not in VR)");
 ITC_FLAG_BOOL(exclusive_fullscreen, false, "UI/Window",
               "Fullscreen switches the display mode: --width/--height's resolution, or the screen's own, at its "
               "highest refresh rate; otherwise borderless at the desktop's mode");
@@ -221,7 +226,9 @@ gpu::Extent2D WindowSize() {
 // in pixels: the window is at the desktop's size until it does.
 gpu::Extent2D g_backend_display_mode{};
 
-float ResolutionScale(gpu::Extent2D pixels) {
+// With --fill_screen its two parts differ where the shape isn't 16:9, between 4:3 and 21:9
+// (43:18, the widest screens sold as that); past those there are bars.
+Scale ResolutionScale(gpu::Extent2D pixels) {
   bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
   gpu::Extent2D size = (ITC_FLAG(fullscreen) && !ITC_FLAG(exclusive_fullscreen) && sized) ||
                                 !pixels.width || !pixels.height
@@ -230,7 +237,16 @@ float ResolutionScale(gpu::Extent2D pixels) {
   if (ITC_FLAG(fullscreen) && g_backend_display_mode.width && g_backend_display_mode.height) {
     size = g_backend_display_mode;
   }
-  return std::min(float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight);
+  Scale scale{float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight};
+  constexpr float kWidest = 43.0f / 18.0f / (16.0f / 9.0f), kNarrowest = 0.75f;
+  // (Within a pixel or so of 16:9, as 1366x768 is: 16:9.)
+  const bool even = std::abs(scale.x / scale.y - 1.0f) < 0.003f;
+  if (!ITC_FLAG(fill_screen) || even) {
+    return {scale.Even(), scale.Even()};
+  }
+  scale.x = std::min(scale.x, scale.y * kWidest);
+  scale.y = std::min(scale.y, scale.x / kNarrowest);
+  return scale;
 }
 
 // Set (from the main thread's event loop) when our window's size in pixels
@@ -590,19 +606,22 @@ bool Renderer::Init() {
   // The scale no larger than lets the widest of the game's surfaces (1280,
   // wider than its 1024x1024 maps) fit the device's largest image (8192 at
   // D3D11's feature level 10_x).
-  float scale = ResolutionScale({output.width, output.height});
+  Scale scale = ResolutionScale({output.width, output.height});
 #if defined(ITC_ENHANCED_RENDERING)
   if (const VkExtent2D picture = vr::xr::PictureSize(); picture.height) {
-    scale = float(picture.height) / float(kDefaultHeight);
+    scale.x = scale.y = float(picture.height) / float(kDefaultHeight);
+  } else if (vr::Active()) {
+    scale.x = scale.y = scale.Even();
   }
 #endif
   const float max_scale = float(backend_->MaxImageSize()) / float(kLargestGuestSide);
-  if (scale > max_scale) {
+  if (const float most = std::max(scale.x, scale.y); most > max_scale) {
     ITC_LOG_WARN("native renderer: resolution scale {} capped at {}: the device's images are "
                  "at most {} wide",
-                 scale, max_scale, backend_->MaxImageSize());
-    scale = max_scale;
+                 scale.Text(), max_scale, backend_->MaxImageSize());
+    scale = {scale.x * max_scale / most, scale.y * max_scale / most};
   }
+  display::g_frame_stretch = scale.x / scale.y;
   if (!passes_.Init(*backend_, kFramesInFlight, scale)) {
     return false;
   }

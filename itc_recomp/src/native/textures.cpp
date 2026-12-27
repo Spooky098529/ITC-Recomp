@@ -1202,7 +1202,7 @@ struct TextureCache::State {
     bool resolved = false;
     uint32_t guest_format = 0;
     uint32_t host_width = 0, host_height = 0;  // the image's (scaled)
-    float scale = 1.0f;
+    Scale scale;
     // A resolve destination holding a pass's image (HandOver): its format
     // (format.format is the image's), and what readers apply.
     bool handed = false;
@@ -1234,8 +1234,10 @@ struct TextureCache::State {
   // 3D view share one); draws sample the one written last (`current`).
   std::unordered_map<uint64_t, Texture, base::IntHash> resolved;
   std::unordered_map<uint32_t, Texture*, base::IntHash> current;
-  static uint64_t ResolveKey(uint32_t page, float scale) {
-    return uint64_t(std::bit_cast<uint32_t>(scale)) << 32 | page;
+  // (The page's 17 bits, then each scale in 1/2048ths: 23 bits, up to 4095 times.)
+  static uint64_t ResolveKey(uint32_t page, Scale scale) {
+    auto part = [](float by) { return uint64_t(std::lround(by * 2048.0f)) & 0x7FFFFF; };
+    return part(scale.x) << 40 | part(scale.y) << 17 | page;
   }
   // By SamplerFor's key; hashed with one multiply, mixed down (the standard
   // library's on Windows hashes a byte at a time).
@@ -2312,7 +2314,7 @@ size_t TextureCache::State::RetireFreedResolveDestinations() {
       if (std::find(keys.begin(), keys.end(), key) == keys.end()) {
         ITC_LOG_INFO("native renderer: resolve destination at {:08X} (format {} {}x{}, scale {}) "
                      "retired: its memory was freed",
-                     base, t.guest_format, t.layout.width, t.layout.height, t.scale);
+                     base, t.guest_format, t.layout.width, t.layout.height, t.scale.Text());
         keys.push_back(key);
       }
     }
@@ -2959,7 +2961,7 @@ uint64_t TextureCache::TakeLayerLeaves() {
   return std::exchange(state_->layer_leaves, 0);
 }
 
-bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float scale,
+bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], Scale scale,
                                          ResolveDestination& out) {
   State& s = *state_;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
@@ -3016,8 +3018,8 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
     t.layout.width = width;
     t.layout.height = height;
     t.scale = scale;
-    t.host_width = std::max(uint32_t(std::lround(width * scale)), 1u);
-    t.host_height = std::max(uint32_t(std::lround(height * scale)), 1u);
+    t.host_width = std::max(uint32_t(std::lround(width * scale.x)), 1u);
+    t.host_height = std::max(uint32_t(std::lround(height * scale.y)), 1u);
     t.layout.layers = 1;
     t.layout.base_address = page << 12;
     if (!s.CreateTexture(t)) {
@@ -3026,7 +3028,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
     ITC_LOG_INFO("native renderer: resolve destination at {:08X}: format {} {}x{} (host format {}, "
                  "{}x{}, scale {})",
                  page << 12, t.guest_format, width, height, int(t.format.format), t.host_width,
-                 t.host_height, scale);
+                 t.host_height, scale.Text());
     size_t held = s.resolved.size();
     s.RetireMovedResolveDestinations(t);
     if (s.resolved.size() != held) {
@@ -3051,7 +3053,7 @@ bool TextureCache::GetResolveDestination(const uint32_t fetch_words[6], float sc
   return true;
 }
 
-TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], float scale,
+TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], Scale scale,
                                                  const HandedImage& image, bool swap_red_blue,
                                                  float reader_scale) {
   State& s = *state_;
@@ -3108,7 +3110,7 @@ TextureCache::HandedImage TextureCache::HandOver(const uint32_t fetch_words[6], 
   return back;
 }
 
-bool TextureCache::RestoreResolveDestination(const uint32_t fetch_words[6], float scale,
+bool TextureCache::RestoreResolveDestination(const uint32_t fetch_words[6], Scale scale,
                                              ResolveDestination& out) {
   State& s = *state_;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);
@@ -3138,7 +3140,7 @@ bool TextureCache::RestoreResolveDestination(const uint32_t fetch_words[6], floa
   return GetResolveDestination(fetch_words, scale, out);
 }
 
-bool TextureCache::HoldsHanded(const uint32_t fetch_words[6], float scale,
+bool TextureCache::HoldsHanded(const uint32_t fetch_words[6], Scale scale,
                                const gpu::Image* image) const {
   const State& s = *state_;
   xenos::xe_gpu_texture_fetch_t fetch = ToFetch(fetch_words);

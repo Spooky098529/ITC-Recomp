@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "gpu/types.h"
+#include "native/scale.h"
 #include "render/state.h"
 
 namespace gpu {
@@ -110,7 +111,7 @@ class TextureCache {
     gpu::Format format;
     uint32_t width, height;            // the guest's
     uint32_t host_width, host_height;  // the image's (scaled)
-    float scale;                       // the scale it was made at
+    Scale scale;                       // the scale it was made at
     bool fresh;
     // It holds a pass's image handed over (HandOver), not its own.
     bool handed;
@@ -122,7 +123,7 @@ class TextureCache {
     // handed images (a partial copy keeps what's outside its rectangle).
     bool copied;
   };
-  bool GetResolveDestination(const uint32_t fetch[6], float scale, ResolveDestination& out);
+  bool GetResolveDestination(const uint32_t fetch[6], Scale scale, ResolveDestination& out);
 
   // A pass's image handed to a resolve destination in place of a copy
   // (docs/archived_docs/pc-renderer.md, step 4): the pass has drawn into its texture.
@@ -140,14 +141,14 @@ class TextureCache {
     // holds), the views taking the depth alone.
     bool depth = false;
   };
-  HandedImage HandOver(const uint32_t fetch[6], float scale, const HandedImage& image,
+  HandedImage HandOver(const uint32_t fetch[6], Scale scale, const HandedImage& image,
                        bool swap_red_blue, float reader_scale);
   // Before a resolve copies into the destination: marked as copied into
   // from now on, and if it holds a handed image, made its own again (a new
   // image of its format); `out` as from GetResolveDestination.
-  bool RestoreResolveDestination(const uint32_t fetch[6], float scale, ResolveDestination& out);
+  bool RestoreResolveDestination(const uint32_t fetch[6], Scale scale, ResolveDestination& out);
   // Whether the destination still holds `image` (handed over).
-  bool HoldsHanded(const uint32_t fetch[6], float scale, const gpu::Image* image) const;
+  bool HoldsHanded(const uint32_t fetch[6], Scale scale, const gpu::Image* image) const;
   // An image the passes own and are done with (a target freed, a movie
   // plane): destroyed, with the views the cache keeps for it (a handed
   // image's, given back), once no frame in flight can use it; its memory

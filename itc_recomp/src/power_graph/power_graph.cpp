@@ -102,7 +102,7 @@ bool LineRecordFlat(uint32_t sprite, uint32_t pass, uint32_t key, uint32_t frame
   state.src_color = state.src_alpha = uint8_t(gpu::BlendFactor::kSrcAlpha);
   state.dst_color = state.dst_alpha = uint8_t(gpu::BlendFactor::kOneMinusSrcAlpha);
   const uint32_t ours =
-      minimap::AddColored(transform, ends, uint8_t(gpu::Topology::kLineList), state);
+      minimap::AddColored(transform, ends, uint8_t(gpu::Topology::kLineList), state, true);
   calls.add(frame, G::line_queue(), draws::sprites::RecordMarker(ours), key);
   return true;
 }

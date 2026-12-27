@@ -1423,6 +1423,29 @@ void SceneDraws::DrawEyes(const draws::Draw& d, const PassInfo& pass, const floa
 }
 #endif
 
+namespace {
+
+// Where the frame's middle 16:9 starts in a target of another shape (PassInfo::filled), in pixels.
+gpu::Rect CenteredCorner(const SceneDraws::PassInfo& pass) {
+  const float even = pass.scale.Even();
+  return {int32_t(std::lround((float(pass.width) - 1280.0f * even) / 2.0f)),
+          int32_t(std::lround((float(pass.height) - 720.0f * even) / 2.0f))};
+}
+
+// The pass's viewport moved there, in its own shape.
+gpu::Viewport CenteredViewport(const SceneDraws::PassInfo& pass) {
+  const float even = pass.scale.Even();
+  const gpu::Rect corner = CenteredCorner(pass);
+  gpu::Viewport v = pass.whole;
+  v.x = float(corner.x) + v.x / pass.scale.x * even;
+  v.y = float(corner.y) + v.y / pass.scale.y * even;
+  v.width = v.width / pass.scale.x * even;
+  v.height = v.height / pass.scale.y * even;
+  return v;
+}
+
+}  // namespace
+
 void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
   if (!Wants(list, pass)) {
     return;
@@ -1444,6 +1467,7 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     prepared_frame_ = frame_;
   }
   scissor_ = {};  // Passes set the whole target's
+  centered_ = false;
   // Counted for the log: draws drawn, skipped for their textures, and the
   // textures bound.
   uint32_t drawn = 0, texture_skipped = 0, textures_bound = 0;
@@ -1574,16 +1598,22 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     }
     // The draw's scissor (the game's pixels, scaled as the viewport), else
     // the whole target as Passes set it.
-    if (d.scissor != scissor_) {
+    const bool centered = pass.filled && d.centered;
+    if (centered != centered_) {
+      centered_ = centered;
+      backend_.SetViewport(centered ? CenteredViewport(pass) : pass.whole);
+    }
+    if (d.scissor != scissor_ || (d.scissor.width && pass.filled)) {
       scissor_ = d.scissor;
       gpu::Rect r{0, 0, pass.width, pass.height};
       if (d.scissor.width) {
-        const float scale = pass.scale;
-        const uint32_t x = std::min(uint32_t(float(d.scissor.x) * scale), pass.width);
-        const uint32_t y = std::min(uint32_t(float(d.scissor.y) * scale), pass.height);
+        const Scale scale = centered ? Scale{pass.scale.Even(), pass.scale.Even()} : pass.scale;
+        const gpu::Rect from = centered ? CenteredCorner(pass) : gpu::Rect{};
+        const uint32_t x = std::min(uint32_t(from.x + float(d.scissor.x) * scale.x), pass.width);
+        const uint32_t y = std::min(uint32_t(from.y + float(d.scissor.y) * scale.y), pass.height);
         r = {int32_t(x), int32_t(y),
-             std::min(uint32_t(std::ceil(float(d.scissor.width) * scale)), pass.width - x),
-             std::min(uint32_t(std::ceil(float(d.scissor.height) * scale)), pass.height - y)};
+             std::min(uint32_t(std::ceil(float(d.scissor.width) * scale.x)), pass.width - x),
+             std::min(uint32_t(std::ceil(float(d.scissor.height) * scale.y)), pass.height - y)};
       }
       backend_.SetScissor(r);
     }

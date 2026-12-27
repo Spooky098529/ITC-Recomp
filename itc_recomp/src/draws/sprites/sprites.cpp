@@ -206,6 +206,7 @@ uint32_t Add(const Sprite& sprite, std::span<const Vertex> vertices) {
   d.base_vertex = int32_t(f.vertices.size());
   d.vertex_count = uint32_t(vertices.size());
   d.topology = sprite.topology;
+  d.centered = sprite.screen;
   d.blocks[0] = f.transforms.Get(transform, f.number);
   d.blocks[3] = f.materials.Get(material, f.number);
   if (sprite.program == kProgramTextured) {
