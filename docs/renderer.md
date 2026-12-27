@@ -371,7 +371,7 @@ races run a pass a tick. With
 - **Filling the screen** (`--fill_screen`, on; read at start; not in VR).
   The game's coordinates stay 1280x720, and the scale has two parts
   (`native::Scale`, `native/scale.h`): width / 1280 across and height / 720
-  down, for shapes from 4:3 to 43:18. Within 0.3% of 16:9 the two are the same.
+  down, for shapes from 5:4 to 43:18. Within 0.3% of 16:9 the two are the same.
   - Targets of the frame's shape (16:9 in the game's pixels: the frame, the
     3D view, the post effects' smaller copies) are drawn at both parts
     (`frame_scale`); shadow maps, reflections, the mirror and the minimap at
@@ -434,7 +434,7 @@ the code's defaults:
 | `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
 | `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |
-| `--fill_screen` | `true` | The frame in the window's shape, 4:3 to 21:9 |
+| `--fill_screen` | `true` | The frame in the window's shape, 5:4 to 21:9 |
 | `--hud_position` | `edges` | The race HUD's place then: `edges` or `center` |
 | `--capture_mouse` | `false` | Hide and keep the cursor in the window |
 | `--vsync` | `false` | A refresh per frame |

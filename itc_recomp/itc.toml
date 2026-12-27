@@ -38,7 +38,7 @@ vsync = false
 #                  scales instead of changing the mode.
 # The 3D view is always drawn at the full resolution, never upscaled.
 #   fill_screen    draw the game in the shape of screens and windows that
-#                  aren't 16:9 (4:3 to 21:9): wider ones show more at the
+#                  aren't 16:9 (5:4 to 21:9): wider ones show more at the
 #                  sides, narrower ones more above and below. Menus and
 #                  movies stay 16:9, in the middle. false: 16:9 with black
 #                  bars. Not in VR.

@@ -11,7 +11,7 @@ With the Vulkan RT, Vulkan Enhanced and Vulkan VR renderers, F1 opens a panel in
 changes their settings as you play. With mods loaded, F2 opens the mods' options.
 
 By default the game runs in a 1280x720 window at 30 fps, as on the console. Races fill screens and
-windows from 4:3 to 21:9 (`fill_screen`); menus and movies are 16:9.
+windows from 5:4 to 21:9 (`fill_screen`); menus and movies are 16:9.
 
 The Windows compat and Windows XP builds don't have the Vulkan RT, Vulkan Enhanced and Vulkan VR
 renderers or their settings, and don't load mods. The XP build has Direct3D 9 alone.
@@ -26,7 +26,7 @@ renderers or their settings, and don't load mods. The XP build has Direct3D 9 al
 | `width`, `height` | `1280`, `720` | The window's size, and the resolution the game is drawn at. Set one to `0` and it follows the other; with both at `0`, 1280x720, or the screen's resolution in fullscreen. |
 | `fullscreen` | `false` | Fills the screen (borderless), drawn at `width` and `height` and scaled to the screen. |
 | `exclusive_fullscreen` | `false` | In fullscreen, switches the screen's display mode instead. |
-| `fill_screen` | `true` | Draws the game in the screen's shape, from 4:3 to 21:9: wider screens show more at the sides, narrower ones more above and below. Menus and movies stay 16:9, in the middle. `false`: 16:9 with black bars. Not in VR. |
+| `fill_screen` | `true` | Draws the game in the screen's shape, from 5:4 to 21:9: wider screens show more at the sides, narrower ones more above and below. Menus and movies stay 16:9, in the middle. `false`: 16:9 with black bars. Not in VR. |
 | `hud_position` | `"edges"` | Where the race's HUD goes with `fill_screen` on a screen that isn't 16:9: `"edges"` (the screen's edges) or `"center"` (as at 16:9, in the middle). |
 | `capture_mouse` | `false` | Hides the mouse cursor and keeps it in the window. |
 

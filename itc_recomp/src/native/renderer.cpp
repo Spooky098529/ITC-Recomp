@@ -178,7 +178,7 @@ ITC_FLAG_INT32(height, 0, "ITC",
 // The SDK's until A4, same name and default (itc.toml sets it false).
 ITC_FLAG_BOOL(fullscreen, true, "UI/Window", "Start the window in fullscreen mode");
 ITC_FLAG_BOOL(fill_screen, true, "UI/Window",
-              "Draw the game in the window's shape, 4:3 to 21:9, instead of 16:9 with black bars: a "
+              "Draw the game in the window's shape, 5:4 to 21:9, instead of 16:9 with black bars: a "
               "wider one shows more at the sides, a narrower one more above and below (the HUD, menus and "
               "movies stay 16:9, in the middle; not in VR)");
 ITC_FLAG_BOOL(exclusive_fullscreen, false, "UI/Window",
@@ -226,7 +226,7 @@ gpu::Extent2D WindowSize() {
 // in pixels: the window is at the desktop's size until it does.
 gpu::Extent2D g_backend_display_mode{};
 
-// With --fill_screen its two parts differ where the shape isn't 16:9, between 4:3 and 21:9
+// With --fill_screen its two parts differ where the shape isn't 16:9, between 5:4 and 21:9
 // (43:18, the widest screens sold as that); past those there are bars.
 Scale ResolutionScale(gpu::Extent2D pixels) {
   bool sized = ITC_FLAG(width) > 0 || ITC_FLAG(height) > 0;
@@ -238,7 +238,7 @@ Scale ResolutionScale(gpu::Extent2D pixels) {
     size = g_backend_display_mode;
   }
   Scale scale{float(size.width) / kDefaultWidth, float(size.height) / kDefaultHeight};
-  constexpr float kWidest = 43.0f / 18.0f / (16.0f / 9.0f), kNarrowest = 0.75f;
+  constexpr float kWidest = 43.0f / 18.0f / (16.0f / 9.0f), kNarrowest = 5.0f / 4.0f / (16.0f / 9.0f);
   // (Within a pixel or so of 16:9, as 1366x768 is: 16:9.)
   const bool even = std::abs(scale.x / scale.y - 1.0f) < 0.003f;
   if (!ITC_FLAG(fill_screen) || even) {
