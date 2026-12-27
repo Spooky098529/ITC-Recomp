@@ -3,6 +3,7 @@
 #include "draws/ui/ui.h"
 
 #include <bit>
+#include <chrono>
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -32,6 +33,12 @@ ITC_FLAG_STRING(ui_sprite_filter, "bilinear", "ITC",
                 "sharp_bilinear (each texel flat, its edges blended over one screen pixel: close "
                 "to unfiltered, without the jagged edges) or bicubic (Catmull-Rom: sharper than "
                 "bilinear when scaled up)");
+
+ITC_FLAG_STRING(hud_position, "edges", "ITC",
+                "Where the race's HUD goes in a window that isn't 16:9 (--fill_screen): edges, the window's "
+                "edges, or center, where it is at 16:9, in the middle");
+ITC_FLAG_BOOL(log_hud_layout, false, "ITC",
+              "Log once every 5 seconds where every UI quad and text of a frame is, in the game's 1280x720");
 
 namespace draws::ui {
 
@@ -142,7 +149,8 @@ void Put(uint32_t list, const Draw& d, uint32_t first, uint32_t count) {
     if (last.list == list && last.draw.variant == d.variant &&
         uint32_t(last.draw.base_vertex) + last.draw.vertex_count == first &&
         last.draw.state == d.state && last.draw.scissor == d.scissor &&
-        last.draw.centered == d.centered &&
+        last.draw.centered == d.centered && last.draw.side_x == d.side_x &&
+        last.draw.side_y == d.side_y &&
 #if defined(ITC_ENHANCED_RENDERING)
         last.draw.hud == d.hud && last.draw.whole_screen == d.whole_screen &&
 #endif
@@ -203,16 +211,56 @@ struct V {
 };
 static_assert(sizeof(V) == vertex::kStride);
 
-// Whether a quad goes to all of the screen's edges (a plain one then fills a wider window too).
-bool CoversScreen(const V* strip, uint32_t n) {
-  float left = strip[0].x, right = left, top = strip[0].y, bottom = top;
-  for (uint32_t i = 1; i < n; i++) {
-    left = std::min(left, strip[i].x);
-    right = std::max(right, strip[i].x);
-    top = std::min(top, strip[i].y);
-    bottom = std::max(bottom, strip[i].y);
+struct Box {
+  float left = 1e9f, top = 1e9f, right = -1e9f, bottom = -1e9f;
+};
+Box BoxOf(const uint8_t* vertices, size_t count) {
+  Box b;
+  for (size_t i = 0; i < count; i++) {
+    float at[2];
+    std::memcpy(at, vertices + i * vertex::kStride, sizeof(at));
+    b.left = std::min(b.left, at[0]);
+    b.right = std::max(b.right, at[0]);
+    b.top = std::min(b.top, at[1]);
+    b.bottom = std::max(b.bottom, at[1]);
   }
-  return left <= 0.0f && top <= 0.0f && right >= float(kScreenWidth) && bottom >= float(kScreenHeight);
+  return b;
+}
+
+// EdgeScope: the edges a piece of the HUD goes to, by its place (--log_hud_layout shows them). Left:
+// the map, the place's name and the player's bar, all left of 420. Right: the speed, the gear, the
+// rev counter and what's beside them, and the rival's bar, all right of 750; but the road signs
+// (three across, 320 to 980, at 170 to 275) stay in the middle, as the mirror does. The bars, the
+// map, the mirror and the signs are at the top, the gauges at the bottom.
+bool g_edges = false;
+void SetSide(Draw& d, const uint8_t* vertices, size_t count) {
+  static const bool to_edges = ITC_FLAG(hud_position) != "center";
+  if (!g_edges || !to_edges || !d.centered) {
+    return;
+  }
+  const Box b = BoxOf(vertices, count);
+  const bool sign = b.top >= 170.0f && b.bottom <= 275.0f && b.left >= 300.0f && b.right <= 980.0f;
+  d.side_x = sign ? 0 : b.right <= 420.0f ? -1 : b.left >= 750.0f ? 1 : 0;
+  d.side_y = b.bottom <= 440.0f ? -1 : b.top >= 460.0f ? 1 : 0;
+}
+
+// A quad's place: a plain one over the whole screen covers all of the window.
+void PlaceQuad(Draw& d, const V* strip, uint32_t n) {
+  const uint8_t* vertices = reinterpret_cast<const uint8_t*>(strip);
+  const Box b = BoxOf(vertices, n);
+  d.centered = d.textures[0].value || b.left > 0.0f || b.top > 0.0f ||
+               b.right < float(kScreenWidth) || b.bottom < float(kScreenHeight);
+  SetSide(d, vertices, n);
+}
+
+// --log_hud_layout: a piece of this frame's UI.
+bool g_log_layout = false;
+void LogPiece(const char* what, const uint8_t* vertices, size_t count, const Draw& d) {
+  const Box b = BoxOf(vertices, count);
+  uint32_t color = 0;
+  std::memcpy(&color, vertices + vertex::kColor, sizeof(color));
+  ITC_LOG_INFO("hud layout: {} {:.0f},{:.0f}-{:.0f},{:.0f} texture {:08X} color {:08X}", what,
+               b.left, b.top, b.right, b.bottom, d.textures[0].value, color);
 }
 
 void PutStrip(uint32_t list, const Draw& d, V* strip, uint32_t n) {
@@ -223,6 +271,9 @@ void PutStrip(uint32_t list, const Draw& d, V* strip, uint32_t n) {
     for (uint32_t i = 0; i < n; i++) {
       strip[i].color &= 0xFF000000u;
     }
+  }
+  if (g_log_layout) [[unlikely]] {
+    LogPiece("quad", reinterpret_cast<const uint8_t*>(strip), n, d);
   }
   const uint32_t first = VertexCount();
   const size_t at = g_vertices.size();
@@ -252,6 +303,8 @@ uint32_t ScreenBlock() {
 
 }  // namespace
 
+EdgeScope::EdgeScope() { g_edges = true; }
+EdgeScope::~EdgeScope() { g_edges = false; }
 #if defined(ITC_ENHANCED_RENDERING)
 HudScope::HudScope() { g_hud = true; }
 HudScope::~HudScope() { g_hud = false; }
@@ -324,7 +377,7 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
         v.v = std::bit_cast<float>(__builtin_bswap32(uv[1]));
       }
     }
-    d.centered = texture || !CoversScreen(strip, n);
+    PlaceQuad(d, strip, n);
     PutStrip(list, d, strip, n);
     return;
   }
@@ -344,7 +397,7 @@ void AddQuad(uint32_t queue, uint32_t bucket, uint32_t quad) {
       v.v = uv.v();
     }
   }
-  d.centered = texture || !CoversScreen(strip, n);
+  PlaceQuad(d, strip, n);
   PutStrip(list, d, strip, n);
 }
 
@@ -392,7 +445,11 @@ void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t c
     // culling, the page linear with no mip levels.
     Draw d = NewDraw(kFont + c, 0);
     d.scissor = scissor;
+    SetSide(d, vertices.data() + from, counts[c]);
     d.textures[0] = StageTexture(texture, 1);
+    if (g_log_layout) [[unlikely]] {
+      LogPiece("text", vertices.data() + from, counts[c], d);
+    }
     const uint32_t first = VertexCount();
     g_vertices.insert(g_vertices.end(), vertices.begin() + from, vertices.begin() + from + bytes);
     if (ITC_FLAG(scene_ui_draws_black)) [[unlikely]] {
@@ -424,6 +481,14 @@ void NoteAdded(uint32_t queue) {
 void HandOver() {
   g_run.open = false;
   g_marker_list.reset();
+  if (ITC_FLAG(log_hud_layout)) [[unlikely]] {
+    static auto last = std::chrono::steady_clock::now();
+    g_log_layout = std::chrono::steady_clock::now() - last > std::chrono::seconds(5);
+    if (g_log_layout) {
+      last = std::chrono::steady_clock::now();
+      ITC_LOG_INFO("hud layout: a frame");
+    }
+  }
   if (!g_draws.empty() && !g_vertices.empty()) {
     const uint32_t mesh = FrameMesh(g_vertices, vertex::kStride);
     const uint32_t block = ScreenBlock();

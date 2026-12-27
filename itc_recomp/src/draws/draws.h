@@ -137,6 +137,9 @@ struct Draw {
   // A picture in the screen's pixels that keeps its 16:9 place when the frame fills a window of
   // another shape (--fill_screen); not what covers all of the screen.
   bool centered = false;
+  // With it: which of the window's edges it goes to instead of the middle (-1 left or top, 1 right
+  // or bottom): the race's HUD (--hud_position).
+  int8_t side_x = 0, side_y = 0;
 #if defined(ITC_ENHANCED_RENDERING)
   // A fade over all of the screen: in VR it covers the view, not just the HUD's panel.
   bool whole_screen = false;

@@ -505,6 +505,8 @@ class Window : public QWidget {
     });
     form->addRow("Fullscreen mode", fullscreen_mode);
 #endif
+    form->addRow("", Check("fill_screen", "Fill the screen (no black bars)", true));
+    form->addRow("Race HUD", Choice("hud_position", "edges", kHudPositionChoices));
     form->addRow("", Check("capture_mouse", "Capture mouse", false));
     form->addRow("", Check("vsync", "Vsync", false));
     layout->addWidget(display);

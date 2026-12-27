@@ -14,7 +14,8 @@ size times a resolution scale, and a resolve becomes a GPU copy or draw into
 the destination texture's image. There's no EDRAM, no 360 command list, no
 command replay and no translated game shader. The frame ends as one
 1280x720 (times the scale) RGBA16F image. That image is shown through an
-optional Xbox gamma table and fitted into the window with black bars.
+optional Xbox gamma table and fitted into the window. In windows that aren't 16:9 the image takes
+the window's shape ("Filling the screen", below).
 
 ## Where it lives
 
@@ -348,7 +349,8 @@ races run a pass a tick. With
 - **`--capture_mouse`** (`false`): SDL's relative mouse mode (the cursor is
   hidden and kept inside the window).
 - **The resolution scale** (`ResolutionScale`) is set once at start:
-  min(width / 1280, height / 720). The size used is the window's pixels
+  min(width / 1280, height / 720), or with `--fill_screen` a part across and
+  one down ("Filling the screen", below). The size used is the window's pixels
   (the swapchain's size), or `--width`/`--height` in borderless fullscreen
   with a size given. The scale is capped so that 1280 times it fits the
   device's largest image (`MaxImageSize`: 8192 at D3D11 feature level
@@ -366,7 +368,33 @@ races run a pass a tick. With
   resolve destinations (made at the source's scale) and the readers'
   scale. Viewports, resolve rectangles and the depth bias slope are scaled
   and rounded to whole pixels.
-- **Black bars**: the shown image keeps 16:9 inside any swapchain size
+- **Filling the screen** (`--fill_screen`, on; read at start; not in VR).
+  The game's coordinates stay 1280x720, and the scale has two parts
+  (`native::Scale`, `native/scale.h`): width / 1280 across and height / 720
+  down, for shapes from 4:3 to 43:18. Within 0.3% of 16:9 the two are the same.
+  - Targets of the frame's shape (16:9 in the game's pixels: the frame, the
+    3D view, the post effects' smaller copies) are drawn at both parts
+    (`frame_scale`); shadow maps, reflections, the mirror and the minimap at
+    the smaller one (`scale`), so they keep their shape. Resolve
+    destinations are keyed by both.
+  - The main camera's projection makes up for the shape (`FitToFrame` in
+    `cameras/cameras.cpp`, by `display::g_frame_stretch`): a wider frame sees
+    more at the sides, a narrower one more above and below. Culling follows,
+    as it tests against the same matrix; the scenery's areas are picked by
+    distance alone.
+  - Pictures in the screen's pixels (UI quads, text, screen rectangles:
+    `draws::Draw::centered`) are drawn through a 16:9 viewport of their own
+    in the middle (`PlacedViewport`, `native/scene_draws.cpp`), and so are
+    movies. Fades, plain quads over the whole screen and post effects cover
+    all of it.
+  - The race's HUD goes to the window's edges (`--hud_position=edges`, the
+    default; `center` keeps it in the middle): `Draw::side_x` and `side_y`,
+    from each piece's place on the 1280x720 screen (`SetSide`,
+    `draws/ui/ui.cpp`), for what's drawn inside an `EdgeScope`
+    (`race_hud_machine/handlers.cpp`). The mirror, the road signs, warnings
+    and the countdown stay in the middle, and so does a replay's HUD.
+    `--log_hud_layout` logs every piece's place.
+- **Black bars**: the shown image keeps its shape inside any swapchain size
   (`FitOffsets` in `gpu/vulkan/backend.cpp`, with its counterpart in the
   D3D11 backend). A resize remakes the swapchain before the next present.
   On Wayland the resize comes from SDL's pixel-size event.
@@ -406,6 +434,8 @@ the code's defaults:
 | `--width`, `--height` | `0` | Window size in pixels (0: 1280x720, or 16:9 from the other) |
 | `--fullscreen` | `true` (`itc.toml`: `false`) | Borderless fullscreen |
 | `--exclusive_fullscreen` | `false` | Fullscreen changes the display mode |
+| `--fill_screen` | `true` | The frame in the window's shape, 4:3 to 21:9 |
+| `--hud_position` | `edges` | The race HUD's place then: `edges` or `center` |
 | `--capture_mouse` | `false` | Hide and keep the cursor in the window |
 | `--vsync` | `false` | A refresh per frame |
 | `--max_fps` | `0` (`itc.toml`: `144`) | Frame cap; 0 unlimited; 30 without `--delta_time` |

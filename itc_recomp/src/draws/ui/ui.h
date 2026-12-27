@@ -103,6 +103,12 @@ struct HudScope {
   ~HudScope();
 };
 #endif
+// While one lives, what's added goes to the window's edge its place on the screen is by
+// (--hud_position, with --fill_screen): the race's HUD.
+struct EdgeScope {
+  EdgeScope();
+  ~EdgeScope();
+};
 
 // At the frame's hand-over (draws::HandOver, main thread), before the
 // packet goes: the frame's vertices made into one frame mesh, the lists'

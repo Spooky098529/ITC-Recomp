@@ -21,9 +21,7 @@
 #include "schema/race_states.h"
 #include "schema/race_world.h"
 #include "vehicle_accessors/vehicle_accessors.h"
-#if defined(ITC_ENHANCED_RENDERING)
 #include "draws/ui/ui.h"
-#endif
 
 ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
@@ -54,13 +52,22 @@ bool ReplayBit(uint32_t holder) {
 
 }  // namespace
 
+// Its draws at the window's edges (--hud_position).
+template <typename... Args>
+uint64_t CallAtEdges(const Calls& callees, Args... args) {
+  const draws::ui::EdgeScope edges;
+  return callees.Call(args...);
+}
+
 // The race's HUD itself (not the warning, the countdown's numbers or a menu): its draws marked so.
 template <typename... Args>
-uint64_t CallHud(const Calls& callees, Args... args) {
+uint64_t CallHud(const Calls& callees, uint32_t function, Args... args) {
 #if defined(ITC_ENHANCED_RENDERING)
   const draws::ui::HudScope hud;
 #endif
-  return callees.Call(args...);
+  // (The alternate HUD, a replay's, stays in the middle: its places aren't known.)
+  return function == kAltRunMovie ? callees.Call(function, args...)
+                                  : CallAtEdges(callees, function, args...);
 }
 
 std::optional<uint64_t> PreRaceUpdate(uint64_t r3, uint32_t sp,
@@ -95,7 +102,7 @@ std::optional<uint64_t> PreRaceDraw(uint64_t r3, uint32_t sp,
   }
   CallHud(callees, kHudDraw, frame, 0x8216C2E0, Holder(machine) + kHud);
   callees.Call(kHudRunWarning, frame, 0x8216C2EC, Holder(machine) + kHud);
-  return callees.Call(kHudRunItem, frame, 0x8216C2F8, Holder(machine) + kHud);
+  return CallAtEdges(callees, kHudRunItem, frame, 0x8216C2F8, Holder(machine) + kHud);
 }
 
 std::optional<uint64_t> CountdownDraw(uint64_t r3, uint32_t sp,

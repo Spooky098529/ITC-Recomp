@@ -257,7 +257,7 @@ class SceneDraws {
   std::vector<bool> drawn_;
   uint32_t lists_logged_ = 0, skipped_logged_ = 0;
   draws::Scissor scissor_;  // the last set in DrawList
-  bool centered_ = false;   // the viewport is the frame's middle (PassInfo::filled)
+  std::array<int8_t, 3> place_{};  // the viewport set: Draw::centered, side_x and side_y
 
   // Textures (SetTextureSources).
   TextureCache* textures_ = nullptr;

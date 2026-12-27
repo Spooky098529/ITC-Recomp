@@ -125,6 +125,9 @@ inline constexpr ChoiceSpec kGammaChoices[] = {
 inline constexpr ChoiceSpec kUiSpriteFilterChoices[] = {
     {"bilinear", "Bilinear"}, {"sharp_bilinear", "Sharp bilinear"}, {"bicubic", "Bicubic"},
 };
+inline constexpr ChoiceSpec kHudPositionChoices[] = {
+    {"edges", "Screen edges"}, {"center", "Centered"},
+};
 #if defined(ITC_WIN_X86)
 // The 32-bit build is for Windows XP: Direct3D 9 alone (no Vulkan or D3D11
 // backend in it).

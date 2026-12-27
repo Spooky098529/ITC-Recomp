@@ -866,7 +866,7 @@ class Window {
     int y = kMargin;
 
     // Display.
-    Group(page, L"Display", x, y, width, 6 * kRow + 28);
+    Group(page, L"Display", x, y, width, 8 * kRow + 28);
     y += 22;
     [[maybe_unused]] HWND resolution_label = Label(page, "Resolution", x + 12, y);
 #if defined(ITC_ENHANCED_RENDERING)
@@ -956,6 +956,11 @@ class Window {
       config_.SetBool("", "exclusive_fullscreen",
                       SendMessageW(fullscreen_mode, CB_GETCURSEL, 0, 0) == 1);
     });
+    y += kRow;
+    Check(page, "fill_screen", "Fill the screen (no black bars)", true, field, y);
+    y += kRow;
+    Label(page, "Race HUD", x + 12, y);
+    Choice(page, "hud_position", "edges", kHudPositionChoices, field, y);
     y += kRow;
     Check(page, "capture_mouse", "Capture mouse", false, field, y);
     y += kRow;

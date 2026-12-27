@@ -77,9 +77,11 @@ differs, it's in the table above.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `width`, `height` | 1280, 720 (0, 0 without `itc.toml`) | The window's size; the game draws at the largest 16:9 resolution that fits. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Non-16:9 windows and screens get black bars. 0 and 0: a 1280x720 window, but the screen's resolution in fullscreen (itcconfig shows and saves them as 1280x720) |
+| `width`, `height` | 1280, 720 (0, 0 without `itc.toml`) | The window's size; the game draws at that resolution. One alone sets the other at 16:9. The 3D view is always drawn at the frame's full resolution (the console's 1024x576 view and upscale aren't kept). Windows and screens that aren't 16:9: `fill_screen`. 0 and 0: a 1280x720 window, but the screen's resolution in fullscreen (itcconfig shows and saves them as 1280x720) |
 | `fullscreen` | false | Fill the screen, borderless at the desktop's mode, drawn at the screen's resolution; with `width`/`height`, drawn at that resolution and scaled to the screen |
 | `exclusive_fullscreen` | false | In fullscreen, switch the display mode instead: `width`/`height`'s resolution (else the screen's own) at its highest refresh rate, and on Windows take the API's exclusive fullscreen (D3D11's DXGI exclusive state; D3D9's exclusive device; Vulkan's `VK_EXT_full_screen_exclusive` where the driver has it), entered again after Alt+Tab. On Wayland the compositor scales instead |
+| `fill_screen` | true | The frame in the window's shape, 4:3 to 21:9 (bars past those): the main camera sees more at the sides or above and below; menus and movies stay 16:9, in the middle. false: 16:9 with black bars. Read at start-up; not in VR |
+| `hud_position` | `"edges"` | The race HUD's place then: `"edges"`, or `"center"` (in the middle 16:9) |
 | `capture_mouse` | false | Hide the cursor and keep it inside the window while it has focus (the game doesn't use the mouse) |
 
 See `docs/renderer.md` for how the resolution and black bars are drawn.
@@ -175,7 +177,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
   (`exclusive_fullscreen`: Borderless or Exclusive, a list;
   Windows only, not in the Linux
-  launcher), `capture_mouse`, `vsync`; "Unlock FPS"
+  launcher), `fill_screen`, `hud_position`, `capture_mouse`, `vsync`; "Unlock FPS"
   (`delta_time`) with `max_fps`, greyed out until it's ticked; `renderer`
   and `d3d11_submit_thread` ("D3D11 Threaded Rendering", greyed out unless
   the renderer is D3D11; both Windows only), `msaa`, `texture_filtering`, `texture_quality`, `xbox_gamma`, `motion_blur`, `light_trails`, `car_light_trails`, `light_bloom`,

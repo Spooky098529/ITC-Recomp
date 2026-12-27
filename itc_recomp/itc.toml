@@ -23,8 +23,8 @@ max_fps = 144
 vsync = false
 
 # Resolution.
-#   width, height  the window's size in pixels; the game is drawn at the
-#                  largest 16:9 resolution that fits it. Set one alone and
+#   width, height  the window's size in pixels, which the game is drawn at.
+#                  Set one alone and
 #                  the other follows at 16:9. Both 0: a 1280x720 window, but
 #                  the screen's resolution in fullscreen.
 #   fullscreen     fill the screen (borderless, no display mode change),
@@ -37,11 +37,19 @@ vsync = false
 #                  where the driver offers it). On Wayland the compositor
 #                  scales instead of changing the mode.
 # The 3D view is always drawn at the full resolution, never upscaled.
-# Screens and windows that aren't 16:9 get black bars.
+#   fill_screen    draw the game in the shape of screens and windows that
+#                  aren't 16:9 (4:3 to 21:9): wider ones show more at the
+#                  sides, narrower ones more above and below. Menus and
+#                  movies stay 16:9, in the middle. false: 16:9 with black
+#                  bars. Not in VR.
+#   hud_position   where the race's HUD goes then: "edges" (the screen's
+#                  edges) or "center" (where it is at 16:9, in the middle).
 width = 1280
 height = 720
 fullscreen = false
 exclusive_fullscreen = false
+fill_screen = true
+hud_position = "edges"
 # Hide the mouse cursor and keep it inside the window while it has focus
 # (the game doesn't use the mouse).
 capture_mouse = false
