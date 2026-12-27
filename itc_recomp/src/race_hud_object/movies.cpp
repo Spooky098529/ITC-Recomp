@@ -8,6 +8,7 @@
 #include "car_physics/vehicle_host.h"
 #include "camera_modes/steps.h"
 #include "data_tables/data_tables.h"
+#include "draws/ui/ui.h"
 #include "guest.h"
 #include "helpers/debug_output.h"
 #include "memory/handles.h"
@@ -122,6 +123,8 @@ uint64_t Draw(uint32_t hud, uint32_t sp, const Calls& calls) {
     return r3;
   }
   const uint32_t mirror = ui_movies::FindNode(Dashboard(hud), kNone, 19);
+  // Its picture, in the frame the movie draws (sides.cpp: at the top).
+  const draws::ui::SideScope top({0, -1});
   return calls.Call(kDrawMirror, frame, 0x822128F4, mirror);
 }
 

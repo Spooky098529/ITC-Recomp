@@ -533,6 +533,8 @@ ITC_REGS_STEP(DrawTexts) {
       ctx.r4.u64 = frame + ui_movies::kDrawTextsParams;
       ctx.r5.u64 = frame + ui_movies::kDrawTextsBuffer;
       ctx.lr = 0x8211D190;
+      const draws::ui::SideScope side(
+          ui_movies::TextSide(schema::UiMovieTextItem(item).node()));
       lifted::Enter(ctx, game::Text::Draw);
       ctx.fpscr.disableFlushMode();
       ctx.r3.u64 = ui_movies::ClearTextItem(item);

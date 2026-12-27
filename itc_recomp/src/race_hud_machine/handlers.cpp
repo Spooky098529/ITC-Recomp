@@ -61,13 +61,11 @@ uint64_t CallAtEdges(const Calls& callees, Args... args) {
 
 // The race's HUD itself (not the warning, the countdown's numbers or a menu): its draws marked so.
 template <typename... Args>
-uint64_t CallHud(const Calls& callees, uint32_t function, Args... args) {
+uint64_t CallHud(const Calls& callees, Args... args) {
 #if defined(ITC_ENHANCED_RENDERING)
   const draws::ui::HudScope hud;
 #endif
-  // (The alternate HUD, a replay's, stays in the middle: its places aren't known.)
-  return function == kAltRunMovie ? callees.Call(function, args...)
-                                  : CallAtEdges(callees, function, args...);
+  return CallAtEdges(callees, args...);
 }
 
 std::optional<uint64_t> PreRaceUpdate(uint64_t r3, uint32_t sp,

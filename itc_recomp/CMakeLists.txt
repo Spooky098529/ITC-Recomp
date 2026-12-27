@@ -341,6 +341,7 @@ set(ITC_SOURCES
     src/race_hud_object/gauges.cpp
     src/race_hud_object/dashboard.cpp
     src/race_hud_object/setup.cpp
+    src/race_hud_object/sides.cpp
     src/race_hud_object/signs.cpp
     src/race_hud_object/tick.cpp
     src/race_hud_object/movies.cpp

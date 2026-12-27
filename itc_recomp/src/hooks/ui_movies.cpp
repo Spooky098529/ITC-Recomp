@@ -338,6 +338,7 @@ ITC_REGS_STEP(Draw) {
   context.set_text_list(ctx.r6.u32);
   ctx.r5.u64 = ctx.r4.u64;
   ctx.r6.u64 = 0;
+  ui_movies::StartSides(ctx.r4.u32);
   RecordDrawNode(ctx);
 }
 

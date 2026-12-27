@@ -1602,11 +1602,12 @@ void SceneDraws::DrawList(uint32_t list, const PassInfo& pass) {
     const bool centered = pass.filled && d.centered;
     const std::array<int8_t, 3> place{centered, centered ? d.side_x : int8_t(0),
                                       centered ? d.side_y : int8_t(0)};
-    if (place != place_) {
+    const bool moved = place != place_;
+    if (moved) {
       place_ = place;
       backend_.SetViewport(centered ? PlacedViewport(pass, d) : pass.whole);
     }
-    if (d.scissor != scissor_ || (d.scissor.width && pass.filled)) {
+    if (d.scissor != scissor_ || (moved && d.scissor.width)) {
       scissor_ = d.scissor;
       gpu::Rect r{0, 0, pass.width, pass.height};
       if (d.scissor.width) {

@@ -388,12 +388,16 @@ races run a pass a tick. With
     movies. Fades, plain quads over the whole screen and post effects cover
     all of it.
   - The race's HUD goes to the window's edges (`--hud_position=edges`, the
-    default; `center` keeps it in the middle): `Draw::side_x` and `side_y`,
-    from each piece's place on the 1280x720 screen (`SetSide`,
-    `draws/ui/ui.cpp`), for what's drawn inside an `EdgeScope`
-    (`race_hud_machine/handlers.cpp`). The mirror, the road signs, warnings
-    and the countdown stay in the middle, and so does a replay's HUD.
-    `--log_hud_layout` logs every piece's place.
+    default; `center` keeps it in the middle): `Draw::side_x` and `side_y`.
+    Which edge is by the part's node in its UI movie, in the tables of
+    `race_hud_object/sides.cpp` (the dashboard, the racers' bars, the timer,
+    the splits, movie 19 and the replay's HUD); a group's nodes have the
+    group's side unless they have their own. The movies' draw walk
+    (`ui_movies/draw.cpp`) puts them in a `draws::ui::SideScope`, which only
+    counts inside an `EdgeScope` (`race_hud_machine/handlers.cpp`). The
+    mirror and the road signs stay at the top in the middle; warnings, the
+    countdown and what no table names stay in the middle.
+    `--log_hud_layout` logs every piece's place and side.
 - **Black bars**: the shown image keeps its shape inside any swapchain size
   (`FitOffsets` in `gpu/vulkan/backend.cpp`, with its counterpart in the
   D3D11 backend). A resize remakes the swapchain before the next present.

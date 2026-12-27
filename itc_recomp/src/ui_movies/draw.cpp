@@ -12,12 +12,16 @@
 #include "car_physics/float_ops.h"
 #include "debug/frame_state_diff.h"
 #include "matrix_math/matrix_math.h"
+#include "race_hud_object/sides.h"
 #include "ui_movies/game.h"
 
 #include <simde/x86/sse2.h>
 
 #include <climits>
 #include <cmath>
+#include <optional>
+#include <utility>
+#include <vector>
 
 namespace ui_movies {
 
@@ -523,6 +527,29 @@ QuadCall BuildPrimitive(uint32_t context, uint32_t primitive, uint32_t layer,
   return {quad, Node(primitive).layer_offset(), depth};
 }
 
+namespace {
+// The race HUD movie being drawn and its nodes' sides; its texts' (drawn after the walk).
+uint32_t g_sided_scene = 0;
+std::span<const race_hud_object::NodeSide> g_sides;
+std::vector<std::pair<uint32_t, draws::ui::Side>> g_text_sides;
+}  // namespace
+
+void StartSides(uint32_t scene) {
+  g_sided_scene = scene;
+  g_sides = draws::ui::ToEdges() ? race_hud_object::SidesOf(scene)
+                                 : std::span<const race_hud_object::NodeSide>{};
+  g_text_sides.clear();
+}
+
+draws::ui::Side TextSide(uint32_t node) {
+  for (const auto& [text, side] : g_text_sides) {
+    if (text == node) {
+      return side;
+    }
+  }
+  return {};
+}
+
 uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t layer,
                   uint32_t stack, DrawNodeCall call, void* user) {
   ITC_NATIVE_RUNNING("sub_8259F848 UiMovie::DrawNode");
@@ -545,6 +572,14 @@ uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t laye
         BeyondThreshold(Lfs(Node(child).scale_x_address()), zero, threshold) &&
         BeyondThreshold(Lfs(Node(child).scale_y_address()), zero, threshold)) {
       r3 = CopyDrawContext(copy, context);
+      std::optional<draws::ui::SideScope> side;
+      if (scene == g_sided_scene) {
+        for (const race_hud_object::NodeSide& s : g_sides) {
+          if (s.node == uint32_t(i)) {
+            side.emplace(s.side);
+          }
+        }
+      }
       const uint32_t tag = Node(child).tag();
       const auto child_layer = [&] { return uint64_t(Node(child).layer_offset()) + layer; };
       if (tag == kGrp) {
@@ -562,6 +597,9 @@ uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t laye
         if ((text_layer >> 32) == 0 &&
             QueueText(copy, child, uint32_t(text_layer), frame - 272, &queued)) {
           r3 = queued;
+          if (!g_sides.empty()) {
+            g_text_sides.emplace_back(child, draws::ui::CurrentSide());
+          }
         } else {
           r3 = call(user, DrawCall::kText, copy, scene, child, text_layer, frame, 0x8259F980);
         }

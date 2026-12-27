@@ -189,6 +189,10 @@ bool ScissorOf(uint32_t left_bits, uint32_t top_bits, uint32_t right_bits, uint3
 bool g_hud = false;  // HudScope
 #endif
 
+// Where what's added goes (EdgeScope, SideScope).
+bool g_edges = false;
+Side g_side;
+
 Draw NewDraw(uint32_t variant, uint32_t mode) {
   Draw d;
 #if defined(ITC_ENHANCED_RENDERING)
@@ -196,6 +200,8 @@ Draw NewDraw(uint32_t variant, uint32_t mode) {
 #endif
   d.program = Program::kUi;
   d.centered = true;
+  d.side_x = g_side.x;
+  d.side_y = g_side.y;
   d.variant = variant;
   d.state = StateOf(mode);
   d.topology = uint8_t(gpu::Topology::kTriangleList);
@@ -227,30 +233,13 @@ Box BoxOf(const uint8_t* vertices, size_t count) {
   return b;
 }
 
-// EdgeScope: the edges a piece of the HUD goes to, by its place (--log_hud_layout shows them). Left:
-// the map, the place's name and the player's bar, all left of 420. Right: the speed, the gear, the
-// rev counter and what's beside them, and the rival's bar, all right of 750; but the road signs
-// (three across, 320 to 980, at 170 to 275) stay in the middle, as the mirror does. The bars, the
-// map, the mirror and the signs are at the top, the gauges at the bottom.
-bool g_edges = false;
-void SetSide(Draw& d, const uint8_t* vertices, size_t count) {
-  static const bool to_edges = ITC_FLAG(hud_position) != "center";
-  if (!g_edges || !to_edges || !d.centered) {
-    return;
-  }
-  const Box b = BoxOf(vertices, count);
-  const bool sign = b.top >= 170.0f && b.bottom <= 275.0f && b.left >= 300.0f && b.right <= 980.0f;
-  d.side_x = sign ? 0 : b.right <= 420.0f ? -1 : b.left >= 750.0f ? 1 : 0;
-  d.side_y = b.bottom <= 440.0f ? -1 : b.top >= 460.0f ? 1 : 0;
-}
-
 // A quad's place: a plain one over the whole screen covers all of the window.
 void PlaceQuad(Draw& d, const V* strip, uint32_t n) {
-  const uint8_t* vertices = reinterpret_cast<const uint8_t*>(strip);
-  const Box b = BoxOf(vertices, n);
-  d.centered = d.textures[0].value || b.left > 0.0f || b.top > 0.0f ||
-               b.right < float(kScreenWidth) || b.bottom < float(kScreenHeight);
-  SetSide(d, vertices, n);
+  if (!d.textures[0].value) {
+    const Box b = BoxOf(reinterpret_cast<const uint8_t*>(strip), n);
+    d.centered = b.left > 0.0f || b.top > 0.0f || b.right < float(kScreenWidth) ||
+                 b.bottom < float(kScreenHeight);
+  }
 }
 
 // --log_hud_layout: a piece of this frame's UI.
@@ -259,8 +248,8 @@ void LogPiece(const char* what, const uint8_t* vertices, size_t count, const Dra
   const Box b = BoxOf(vertices, count);
   uint32_t color = 0;
   std::memcpy(&color, vertices + vertex::kColor, sizeof(color));
-  ITC_LOG_INFO("hud layout: {} {:.0f},{:.0f}-{:.0f},{:.0f} texture {:08X} color {:08X}", what,
-               b.left, b.top, b.right, b.bottom, d.textures[0].value, color);
+  ITC_LOG_INFO("hud layout: {} {:.0f},{:.0f}-{:.0f},{:.0f} side {},{} texture {:08X} color {:08X}", what,
+               b.left, b.top, b.right, b.bottom, d.side_x, d.side_y, d.textures[0].value, color);
 }
 
 void PutStrip(uint32_t list, const Draw& d, V* strip, uint32_t n) {
@@ -303,8 +292,19 @@ uint32_t ScreenBlock() {
 
 }  // namespace
 
-EdgeScope::EdgeScope() { g_edges = true; }
+EdgeScope::EdgeScope() {
+  static const bool to_edges = ITC_FLAG(hud_position) != "center";
+  g_edges = to_edges;
+}
 EdgeScope::~EdgeScope() { g_edges = false; }
+bool ToEdges() { return g_edges; }
+SideScope::SideScope(Side side) : before(g_side) {
+  if (g_edges) {
+    g_side = side;
+  }
+}
+SideScope::~SideScope() { g_side = before; }
+Side CurrentSide() { return g_side; }
 #if defined(ITC_ENHANCED_RENDERING)
 HudScope::HudScope() { g_hud = true; }
 HudScope::~HudScope() { g_hud = false; }
@@ -445,7 +445,6 @@ void AddText(uint32_t queue, uint32_t bucket, uint32_t texture, const uint32_t c
     // culling, the page linear with no mip levels.
     Draw d = NewDraw(kFont + c, 0);
     d.scissor = scissor;
-    SetSide(d, vertices.data() + from, counts[c]);
     d.textures[0] = StageTexture(texture, 1);
     if (g_log_layout) [[unlikely]] {
       LogPiece("text", vertices.data() + from, counts[c], d);

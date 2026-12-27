@@ -10,6 +10,7 @@
 #pragma once
 
 #include "guest.h"
+#include "draws/ui/ui.h"
 
 #include "base/log.h"
 #include "schema/tuning_screen.h"
@@ -335,6 +336,11 @@ enum class DrawCall { kPicture, kPrimitive, kText };
 using DrawNodeCall = uint32_t (*)(void* user, DrawCall kind, uint32_t context, uint32_t scene,
                                   uint32_t node, uint64_t layer, uint32_t stack,
                                   uint32_t return_address);
+// Before a movie's walk: the race HUD's movies get their nodes' sides (race_hud_object/sides.h).
+void StartSides(uint32_t scene);
+// After it: the side of a text the walk queued.
+draws::ui::Side TextSide(uint32_t node);
+
 uint32_t DrawNode(uint32_t context, uint32_t scene, uint32_t node, uint64_t layer,
                   uint32_t stack, DrawNodeCall call, void* user);
 
