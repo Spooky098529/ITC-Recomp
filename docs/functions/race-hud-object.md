@@ -131,6 +131,36 @@ every file of the tables, against `src/` (an override marked Native, a
 status with no override, an override with no row, a row in two files);
 run it after changing either, on any branch.
 
+## The HUD movies' parts
+
+A movie's nodes are one flat list; the first few are its top level, most of
+them groups of later ones. Read from the loaded movies (2026-12-27, a log of
+every node); the parts' sides with `--hud_position=edges` are in
+`src/race_hud_object/sides.cpp`. Movies 12 and 19 haven't been seen in play.
+
+| Movie | Nodes | What |
+|---|---|---|
+| 0, dashboard | 0 | The rev counter, the boost gauge and the extra gauges (a scene of its own) |
+| | 1 (6, 7, 8) | The three road signs: 28-30, 25-27 and 22-24 from left to right |
+| | 2 (9 to 13) | The speed (31-33), the bar (34, 35), the gear, "mph", the assist light |
+| | 3 (14 to 17) | The map's frame, picture and background, the place's name |
+| | 4 (18, 19) | The mirror's frame and picture |
+| | 5 (20, 21) | A notice under the map, probably that the replay's recording is full |
+| 10, racers | 0 (5, 6, 7) | The rivals' pictures; 5 is also the item popup's |
+| | 1 to 4 | A racer's bar and name each (13, 19, 25, 31), the player's first; 19 is also the item's name |
+| 13, timer | 0 | Probably the place in the race |
+| | 1, 2 | The distance, the time |
+| | 3 (22 to 25), 4 (26 to 30) | The rivals' pictures; the names, the player's first |
+| 12, splits | 0, 1 | Probably the split just made and its label |
+| | 2 (21 to 24) | The times' labels |
+| | 3, 4, 5 to 8 | A time at the left, one in the middle, four in a list at the right |
+| 19 | 0, 1 | Two parts, at the left and the right; not known what |
+| 22, alternate HUD | 0 | Probably a logo or title, top left |
+| | 1 | The buttons' help |
+| | 2 (4, 5) | The speed alone (`AltHud::ToggleView`) |
+| | 3 (6, 7, 8) | The steering, throttle and brake; the gauges; the speed and the gear |
+
+
 | Address | Name | Status | Notes |
 |---|---|---|---|
 | `sub_82211F40` | `RaceScreens::Create` | Native | r3 = the race kind (passed on): the holder allocated (`VirtualAlloc(0, 1040, 0x1000, 4)`) and stored at `0x826D84F0`, the other in-race screens made (`PauseMenu::Create`, `PauseMenu4::Create`, `AfterRaceMenu::Create`, `CareerResults::Create`, `RaceResults::Create`, `SplitResults::Create`, `RaceDialog::Create`, `Kind6Menu::Create`, `race-screens.md`), then `RaceScreens::Init`. Only caller `sub_8216CA28` (the race flow, not read). Read in full. Native (B7 loop, 2026-10-31, the in-race screens' third migration): `race_hud_object::ScreensCreate` (`src/race_hud_object/movies.cpp`; the holder from the allocation layer's pages, the makers' and `RaceScreens::Init`'s plain C++) behind an adapter (`--native_race_hud_object`, with `--native_heap`: the original without it). Harness `race_hud_object` (`RaceScreens::Init`'s world as its own cases build it; the holder and the screens' blocks compared and freed). In attract races (once a race). Adapter removed (B7 loop, 2026-11-01): its only caller in play, the race HUD machine's native `CreateScreens` (`race-hud-machine.md`), calls its plain C++ (with `--native_heap`, else the original); `--native_race_hud_object` no longer switches it (`--native_race_hud_machine` switches that caller); its register step stays for the harness. |
