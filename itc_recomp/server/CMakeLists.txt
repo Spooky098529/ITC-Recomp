@@ -1,7 +1,13 @@
 # itc-server, the multiplayer server (docs/networking.md), built on its own:
 #   itc_recomp/tools/server_tests.sh   builds it and runs its tests
+# Targets: itc-server, itc-fake-player (a player without the game, for
+# testing), itc_server_tests. docs/multiplayer-server.md: a build to run.
 cmake_minimum_required(VERSION 3.25)
 project(itc_server LANGUAGES C CXX)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    message(FATAL_ERROR "itc-server is for Linux only (docs/multiplayer-server.md). "
+        "On Windows, build and run it in WSL.")
+endif()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(ITC_SERVER_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
@@ -9,10 +15,52 @@ if(ITC_SERVER_SANITIZE)
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all)
     add_link_options(-fsanitize=address,undefined)
 endif()
+set(THREADS_PREFER_PTHREAD_FLAG ON)
+find_package(Threads REQUIRED)
 add_subdirectory(../src/multiplayer/net net)
+include(../cmake/version.cmake)  # ITC_VERSION, for the start's log line
+
+# So the programs run on a server with an older C++ library than the build PC's.
+if(NOT ITC_SERVER_SANITIZE)
+    add_link_options(-static-libstdc++ -static-libgcc)
+endif()
+
+# Everything but main.cpp, for the tests to link.
+file(GLOB ITC_SERVER_SOURCES CONFIGURE_DEPENDS src/*.cpp)
+list(REMOVE_ITEM ITC_SERVER_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
+add_library(itc_server_lib STATIC ${ITC_SERVER_SOURCES})
+target_include_directories(itc_server_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_options(itc_server_lib PUBLIC -Wall -Wextra)
+target_link_libraries(itc_server_lib PUBLIC itc_net Threads::Threads)
+
+add_executable(itc-server src/main.cpp)
+target_include_directories(itc-server PRIVATE ${CMAKE_BINARY_DIR}/itc_include)
+target_link_libraries(itc-server PRIVATE itc_server_lib)
+
+file(GLOB ITC_FAKE_PLAYER_SOURCES CONFIGURE_DEPENDS fake_player/*.cpp)
+list(REMOVE_ITEM ITC_FAKE_PLAYER_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/fake_player/main.cpp)
+if(ITC_FAKE_PLAYER_SOURCES)
+    add_library(itc_fake_player_lib STATIC ${ITC_FAKE_PLAYER_SOURCES})
+    target_include_directories(itc_fake_player_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+    target_compile_options(itc_fake_player_lib PUBLIC -Wall -Wextra)
+    target_link_libraries(itc_fake_player_lib PUBLIC itc_net Threads::Threads)
+    if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/fake_player/main.cpp)
+        add_executable(itc-fake-player fake_player/main.cpp)
+        target_link_libraries(itc-fake-player PRIVATE itc_fake_player_lib)
+    endif()
+endif()
 
 file(GLOB ITC_SERVER_TESTS CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(itc_server_tests ${ITC_SERVER_TESTS})
-target_include_directories(itc_server_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_options(itc_server_tests PRIVATE -Wall -Wextra)
-target_link_libraries(itc_server_tests PRIVATE itc_net)
+target_link_libraries(itc_server_tests PRIVATE itc_server_lib)
+if(TARGET itc_fake_player_lib)
+    target_link_libraries(itc_server_tests PRIVATE itc_fake_player_lib)
+endif()
+# For tests that run the real programs.
+add_dependencies(itc_server_tests itc-server)
+target_compile_definitions(itc_server_tests PRIVATE ITC_SERVER_EXE="$<TARGET_FILE:itc-server>")
+if(TARGET itc-fake-player)
+    add_dependencies(itc_server_tests itc-fake-player)
+    target_compile_definitions(itc_server_tests PRIVATE
+        ITC_FAKE_PLAYER_EXE="$<TARGET_FILE:itc-fake-player>")
+endif()

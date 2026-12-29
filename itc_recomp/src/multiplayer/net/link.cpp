@@ -15,6 +15,9 @@ constexpr uint8_t kUnreliable = 1;
 constexpr uint8_t kReliable = 2;
 constexpr uint32_t kWindow = 64;         // reliable messages under way at once
 constexpr size_t kMostWaiting = 1024;
+// What one silent client can make the server hold. Both ends keep to it: more
+// than this arriving out of order isn't from an honest sender.
+constexpr size_t kMostWaitingBytes = 256 * 1024;
 constexpr Micros kFirstResend = 200'000;
 constexpr Micros kLeastResend = 50'000;
 constexpr Micros kMostResend = 1'000'000;
@@ -34,11 +37,13 @@ bool Link::Send(ByteView message, bool reliable) {
     unreliable_.emplace_back(message.begin(), message.end());
     return true;
   }
-  if (message.size() > kMostReliableBytes || waiting_.size() >= kMostWaiting) {
+  if (message.size() > kMostReliableBytes || waiting_.size() >= kMostWaiting ||
+      waiting_bytes_ + message.size() > kMostWaitingBytes) {
     return false;
   }
+  waiting_bytes_ += message.size();
   waiting_.push_back({next_outgoing_++, Bytes(message.begin(), message.end()),
-                      std::vector<Part>(PartsOf(message.size()))});
+                      std::vector<Part>(PartsOf(message.size())), -1});
   return true;
 }
 
@@ -104,6 +109,9 @@ void Link::Flush(Micros now, const SendPacket& send) {
       parts.emplace_back(message.id, uint8_t(i));
       part.wait = part.sent < 0 ? ResendAfter() : std::min(part.wait * 3 / 2, kMostResend);
       part.sent = now;
+      if (message.first_sent < 0) {
+        message.first_sent = now;
+      }
     }
   }
   if (!frames.bytes().empty() || owes_ack_) {
@@ -153,6 +161,7 @@ void Link::Acknowledge(uint64_t number, Micros now) {
   }
   sent = {};
   while (!waiting_.empty() && std::ranges::all_of(waiting_.front().parts, &Part::arrived)) {
+    waiting_bytes_ -= waiting_.front().bytes.size();
     waiting_.pop_front();
   }
 }
@@ -176,7 +185,8 @@ bool Link::ReadFrames(Reader& in, std::vector<Bytes>& messages) {
     const uint8_t count = in.U8();
     const ByteView bytes = in.View(in.U16());
     if (!in.ok() || count == 0 || count > kMostReliableBytes / kPartBytes || part >= count ||
-        bytes.size() > kPartBytes || (part + 1 < count && bytes.size() != kPartBytes)) {
+        bytes.size() > kPartBytes || (part + 1 < count && bytes.size() != kPartBytes) ||
+        (count > 1 && bytes.empty())) {  // (never sent, and it would count again each time)
       return false;
     }
     if (id - next_incoming_ >= kWindow) {
@@ -191,6 +201,10 @@ bool Link::ReadFrames(Reader& in, std::vector<Bytes>& messages) {
     }
     // A part's first copy counts; an empty message is one empty part.
     if (message.parts[part].empty() && message.got < count) {
+      arriving_bytes_ += bytes.size();
+      if (arriving_bytes_ > kMostWaitingBytes) {
+        return false;
+      }
       message.parts[part].assign(bytes.begin(), bytes.end());
       message.got++;
     }
@@ -201,6 +215,7 @@ bool Link::ReadFrames(Reader& in, std::vector<Bytes>& messages) {
       for (const Bytes& piece : next->second.parts) {
         whole.insert(whole.end(), piece.begin(), piece.end());
       }
+      arriving_bytes_ -= whole.size();
       messages.push_back(std::move(whole));
       arriving_.erase(next);
       next_incoming_++;
@@ -228,7 +243,8 @@ bool Link::Receive(ByteView packet, Micros now) {
   Reader in(plain);
   const uint32_t acked = in.U32();
   const uint32_t acked_bits = in.U32();
-  if (!in.ok()) {
+  if (broken_ || !in.ok()) {
+    broken_ = true;
     return false;
   }
   owes_ack_ = owes_ack_ || in.left() != 0;
@@ -243,7 +259,15 @@ bool Link::Receive(ByteView packet, Micros now) {
       }
     }
   }
-  return ReadFrames(in, messages_);
+  broken_ = !ReadFrames(in, messages_);
+  return !broken_;
+}
+
+std::optional<Micros> Link::waiting_since() const {
+  if (waiting_.empty() || waiting_.front().first_sent < 0) {
+    return std::nullopt;
+  }
+  return waiting_.front().first_sent;
 }
 
 std::vector<Bytes> Link::TakeMessages() { return std::exchange(messages_, {}); }

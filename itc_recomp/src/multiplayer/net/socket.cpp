@@ -1,5 +1,6 @@
 #include "multiplayer/net/socket.h"
 
+#include <algorithm>
 #include <chrono>
 #include <charconv>
 #include <utility>
@@ -168,6 +169,7 @@ std::optional<Address> Socket::Receive(Bytes& packet) const {
 }
 
 void Socket::Wait(Micros most) const {
+  most = std::clamp<Micros>(most, 0, 60'000'000);  // (poll takes a negative time as forever)
 #ifdef _WIN32
   fd_set set;
   FD_ZERO(&set);

@@ -98,6 +98,9 @@ racer 0 on both sides. It has no say over the guest.
 - Everything received is checked before use: sizes, car ids, part indexes, numbers that aren't
   finite.
 - Timeouts count real time, never ticks or frames.
+- An empty reliable message logs out. A player silent for 10 s is dropped.
+- A player whose address changes is followed after a packet that decrypts. Until the new address is
+  proven, it gets no more bytes than it sent.
 
 ### The race
 
@@ -137,8 +140,8 @@ Built in two steps:
 
 ## The server
 
-One small program, native C++, no game data. Anyone can run one; players choose it by address. A
-match costs it roughly 125 kbit/s (an estimate). When it stops, its races end. Reported positions
+One small program for Linux, native C++, no game data. Anyone can run one; players choose it by address. A
+match costs it roughly 160 kbit/s in all (from the message sizes, not measured). When it stops, its races end. Reported positions
 are trusted within limits: impossible ones are refused.
 
 | Request | Answer |
@@ -165,7 +168,7 @@ The first time a player goes online the game makes a random secret key and saves
 signs a fresh challenge with it, so the secret is never sent. The player's id is made from the
 public half. Nothing about the PC is sent.
 
-- A name belongs to the first key that used it on a server.
+- A name belongs to the first key that used it on a server. A key keeps its last 3 names.
 - Copying the file moves the identity to another PC. Losing it loses the identity.
 - Nothing stops someone from making a second one. That's accepted.
 

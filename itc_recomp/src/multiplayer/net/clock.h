@@ -20,7 +20,9 @@ class ServerClock {
   // A pong: when the ping left and the pong came (this side's clock), and
   // the server's time in it.
   void Note(Micros sent, Micros received, Micros server) {
-    if (received < sent) {
+    // Both came in a packet: keep the sums below from overflowing.
+    constexpr Micros kMost = Micros(1) << 60;
+    if (received < sent || sent < -kMost || server < -kMost || server > kMost) {
       return;
     }
     samples_[next_++ % samples_.size()] = {received - sent,
