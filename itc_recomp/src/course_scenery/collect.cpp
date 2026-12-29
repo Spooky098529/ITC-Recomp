@@ -8,6 +8,7 @@
 
 #include "guest.h"
 
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "cameras/cameras.h"
@@ -21,10 +22,16 @@
 #include "schema/race_states.h"
 #include "schema/scenery_lists.h"
 
+#include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <initializer_list>
+
+ITC_FLAG_BOOL(log_course_models, false, "ITC",
+              "Log the course's streaming every 5 s: the models in the far distance, those kept "
+              "(--scenery_draw_distance) and loaded, and how far away the last kept one is");
 
 namespace course_scenery {
 
@@ -147,6 +154,26 @@ uint32_t ViewMaskAt(const uint8_t* records, uint32_t view, bool* in_image = null
 }
 
 }  // namespace
+
+// --log_course_models, once the lists are cut and their loads asked for.
+void LogModels(const List& models, uint32_t in_range) {
+  static std::chrono::steady_clock::time_point last;
+  const auto now = std::chrono::steady_clock::now();
+  if (now - last < std::chrono::seconds(5)) {
+    return;
+  }
+  last = now;
+  uint32_t loaded = 0;
+  double farthest = 0;
+  for (uint32_t i = 0; i < models.count(); i++) {
+    const Item item(list_items::Slot(models.pointers() + 4 * i));
+    farthest = std::max(farthest, double(item.distance()));
+    const uint32_t object = item.object();
+    loaded += object != 0 && IsLoaded(object) != 0;
+  }
+  ITC_LOG_INFO("course models: {} in range, {} kept, {} loaded, the last {:.0f} away", in_range,
+               models.count(), loaded, farthest);
+}
 
 uint32_t CollectAreas(uint32_t stack, uint32_t manager, uint32_t view,
                       uint32_t viewport, uint32_t r3) {
@@ -375,6 +402,7 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
     CollectModels(frame, manager, views,
                   ViewportOf(views), manager);
   }
+  const uint32_t in_range = List(list_b).count();
   sort_and_cut(list_b, m.model_cap_address(), [&] {
     // What the original's stack holds where LimitLargeModels' table reads
     // past its five words: CollectModels' saves of r25 and r26, then
@@ -396,6 +424,9 @@ uint32_t Update(const Calls& calls, uint32_t stack, uint32_t manager,
   } else {
     ListStream(calls, frame, manager, list_a, native_queue);
     r3 = ListStream(calls, frame, manager, list_b, native_queue);
+  }
+  if (ITC_FLAG(log_course_models)) {
+    LogModels(List(list_b), in_range);
   }
   // The visible areas: list A's loaded items with a mask, with list B's
   // loaded models of the same area within the far distance.

@@ -150,6 +150,7 @@ races with it.
 | `smooth_chase_camera` | `false` | Smooths out the chase camera moving in and out at high speed. |
 | `apply_saved_volumes` | `false` | Sets your saved music and effects volumes as soon as the save loads. The original waits until you open the options. |
 | `still_parked_rims` | `false` | Draws the parked cars' rims in parking areas still instead of motion-blurred. |
+| `scenery_draw_distance` | `100` | How much of the course is loaded at once, the nearest first, in percent of the original's (100 to 400). Higher makes buildings and roads appear farther away, and takes more memory and GPU time. |
 
 ## Other
 

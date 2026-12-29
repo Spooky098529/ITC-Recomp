@@ -269,7 +269,6 @@ class Window : public QWidget {
     return box;
   }
 
-#if defined(ITC_ENHANCED_RENDERING)
   // A slider for a top-level whole number, its value beside it.
   void AddSlider(QFormLayout* form, const SliderSpec& spec) {
     auto* slider = new QSlider(Qt::Horizontal);
@@ -305,6 +304,7 @@ class Window : public QWidget {
     saves_.push_back([this, key = spec.key, value] { config_.SetInt("", key, *value); });
   }
 
+#if defined(ITC_ENHANCED_RENDERING)
   QWidget* RayTracingTab() {
     auto* page = new QWidget;
     auto* layout = new QVBoxLayout(page);
@@ -607,6 +607,9 @@ class Window : public QWidget {
     form->addRow("", Check("apply_saved_volumes", "Fix game volume loading", false));
     form->addRow("", Check("still_parked_rims", "Fix parked cars' blurred wheels", false));
     form->addRow("", Check("replay_filters", "Replay color filters", true));
+    const size_t resets = slider_resets_.size();
+    AddSlider(form, kSceneryDistanceSlider);
+    slider_resets_.resize(resets);  // (the button is the ray tracing's)
     form->addRow("Log level", Choice("log_level", "off", kLogLevelChoices));
     layout->addWidget(group);
     auto* loading = new QGroupBox("Loading");

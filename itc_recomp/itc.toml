@@ -114,6 +114,11 @@ still_parked_rims = false
 # leaves the picture unfiltered.
 replay_filters = true
 
+# Scenery draw distance: how much of the course is loaded at once, the nearest
+# first, in percent of the original's (100 to 400). Higher makes buildings and
+# roads appear farther away, and takes more memory and GPU time.
+scenery_draw_distance = 100
+
 # The HUD's and menus' 2D elements: the game draws many of them unfiltered
 # (made for 1:1 pixels at 1280x720), so above 720p they look blocky. true
 # filters them all, as the game does its others.

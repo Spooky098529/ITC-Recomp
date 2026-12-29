@@ -122,6 +122,7 @@ Changes to the game's own behavior, each named for what it fixes:
 | `apply_saved_volumes` | false | The game applies the saved music and effects volumes only when the options screen opens, so music plays at full volume after a boot; true applies them as the save loads |
 | `still_parked_rims` | false | Parked cars in the parking areas are drawn with the blurred fast-spinning rim look (the game's behavior); true draws them still |
 | `replay_filters` | true | The attract mode's and replays' random black-and-white, sepia or bright filter over each TV camera shot; false leaves the picture unfiltered (test runs always pass false) |
+| `scenery_draw_distance` | 100 | How many of the course's streamed models are loaded at once, the nearest first, in percent of the original's 16, at most 6 of them road (11 in split screen); both scale (`ScaledCount`, `src/course_scenery/course_scenery.cpp`). 100 to 400: a visible area has room for 64 models. The count is read as a course loads. `--log_course_models=true` logs the models in range, kept and loaded |
 
 ### Mods
 

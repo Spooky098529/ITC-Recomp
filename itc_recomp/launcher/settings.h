@@ -147,6 +147,17 @@ inline constexpr ChoiceSpec kRendererChoices[] = {
 };
 inline constexpr char kDefaultRenderer[] = "vulkan";
 #endif
+// A slider for a whole number.
+struct SliderSpec {
+  const char* key;
+  const char* label;
+  int fallback, least, most, step;
+  const char* unit;  // after the number
+  bool most_is_all = false;  // its right end is "All", 0 in the file
+};
+// How much of the course is loaded at once (src/course_scenery/course_scenery.cpp).
+inline constexpr SliderSpec kSceneryDistanceSlider = {
+    "scenery_draw_distance", "Scenery draw distance", 100, 100, 400, 50, "%"};
 #if defined(ITC_ENHANCED_RENDERING)
 // Linux's list: no Direct3D.
 inline constexpr ChoiceSpec kLinuxRendererChoices[] = {
@@ -159,15 +170,8 @@ inline constexpr char kRayTracingRenderer[] = "vulkan-rt";
 inline constexpr char kEnhancedRenderer[] = "vulkan-enhanced";
 inline constexpr char kVrRenderer[] = "vulkan-vr";
 
-// A slider for a whole number: the ray tracing renderer's settings, shown only with it.
+// The ray tracing renderer's sliders are shown only with it.
 // The defaults are the flags' own (src/native/rt_scene.cpp), and itc.toml's.
-struct SliderSpec {
-  const char* key;
-  const char* label;
-  int fallback, least, most, step;
-  const char* unit;  // after the number
-  bool most_is_all = false;  // its right end is "All", 0 in the file
-};
 // The VR renderer's picture, each side in percent of what the headset asks for (src/vr/openxr.cpp).
 // Read at start-up, so it's here and not on the renderer's panel.
 inline constexpr SliderSpec kHeadsetScaleSlider = {

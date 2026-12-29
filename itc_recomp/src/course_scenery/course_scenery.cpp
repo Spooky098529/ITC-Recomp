@@ -5,6 +5,7 @@
 #include "guest.h"
 
 #include "archive/archive.h"
+#include "base/flags.h"
 #include "base/log.h"
 #include "c_runtime/strings.h"
 #include "draws/sprites/sprites.h"
@@ -32,9 +33,19 @@
 #include <utility>
 #include <vector>
 
+ITC_FLAG_INT32(scenery_draw_distance, 100, "ITC",
+               "How many of the course's models are loaded at once, the nearest first, in percent of "
+               "the original's 16 (at most 6 of them road): 100 to 400");
+
 namespace course_scenery {
 
 namespace {
+
+// One of the original's counts by --scenery_draw_distance. At most 4 times:
+// a visible area has room for 64 models (schema::SceneryVisibleArea).
+uint32_t ScaledCount(uint32_t count) {
+  return count * uint32_t(std::clamp<int32_t>(ITC_FLAG(scenery_draw_distance), 100, 400)) / 100;
+}
 
 uint32_t Load(uint32_t address) {
   return guest::LoadU32(address);
@@ -615,8 +626,8 @@ uint64_t PoolSizes(uint32_t area_counts, uint32_t model_counts, uint32_t out[5],
         }
       }
       Store(model_counts, models);
-      Store(model_counts + 4, 16);
-      Store(model_counts + 4, models < 16 ? models : 16);
+      // The original's cap is 16.
+      Store(model_counts + 4, std::min(models, ScaledCount(16)));
     }
     out[pool] = uint32_t(total);
   }
@@ -972,7 +983,8 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
   const Manager m(manager);
   const List list(m.list_b_pool_address());
   const uint32_t table = stack - 80;
-  const uint32_t limit = int32_t(m.view_count_minus_1()) == 1 ? 10 : 5;
+  // The large models kept: the original's 6 (11 with two views), scaled.
+  const uint32_t limit = ScaledCount(int32_t(m.view_count_minus_1()) == 1 ? 11 : 6);
   const uint32_t count = list.count();
   Store(table + 0, 24);
   Store(table + 4, 11);
@@ -996,7 +1008,7 @@ void LimitLargeModels(uint32_t manager, uint32_t stack) {
     if (!large(item)) {
       continue;
     }
-    if (limit >= seen) {
+    if (seen < limit) {
       seen++;
       continue;
     }

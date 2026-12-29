@@ -168,7 +168,7 @@ uint32_t ModelAsset(uint32_t config, uint32_t area, uint32_t model);
 // up to the first negative or the count), summed in mode 0 ([config] 0)
 // else the largest, `area_counts` +0 and +4 = the areas; 4 the areas' model
 // assets (ModelAsset), summed or the largest the same way, `model_counts`
-// +0 = their count and +4 = it capped at 16 (16 stored there first). The
+// +0 = their count and +4 = it capped at 16 x --scenery_draw_distance. The
 // assets' sizes by Archive::AssetSize's plain C++. Returns r3 as the
 // original leaves it: its last ModelAsset's or AssetSize's answer, or the
 // light entry (zero-extended) or -1 that ended the areas.
@@ -258,9 +258,9 @@ uint32_t ListAddNoting(uint32_t list, double distance, uint32_t area, uint32_t m
 // pivot).
 void ListSort(uint32_t list, int32_t first, int32_t last);
 // Scenery::LimitLargeModels (sub_820F2B80): when list B holds more than
-// the manager's +104 items, large models past the 5th (10th with two
-// views) among the first +104 are swapped with the next item after them
-// that isn't large. The table of thresholds by area is written where the
+// the manager's +104 items, large models past the 6th (11th with two
+// views; both x --scenery_draw_distance) among the first +104 are swapped with
+// the next item after them that isn't large. The table of thresholds by area is written where the
 // original keeps it, at `stack` - 80 (below the caller's r1), and read from
 // guest memory, as an area above 4 reads what's past it.
 void LimitLargeModels(uint32_t manager, uint32_t stack);

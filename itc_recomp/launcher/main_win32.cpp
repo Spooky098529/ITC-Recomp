@@ -574,13 +574,6 @@ class Window {
     return int(SendMessageW(arrows, UDM_GETPOS32, 0, 0));
   }
 
-#if defined(ITC_ENHANCED_RENDERING)
-  // Whether a list made from `choices` has the one with this value picked.
-  static bool Picked(HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
-    const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
-    return index >= 0 && size_t(index) < choices.size() && choices[size_t(index)].value == value;
-  }
-
   // The wheel scrolls the page, not the slider last touched.
   static LRESULT CALLBACK SliderProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam,
                                      UINT_PTR, DWORD_PTR) {
@@ -622,6 +615,13 @@ class Window {
     resets_.push_back([set, fallback = spec.fallback] { set(fallback); });
     saves_.push_back([this, key = spec.key, value] { config_.SetInt("", key, *value); });
     return {label, slider, number};
+  }
+
+#if defined(ITC_ENHANCED_RENDERING)
+  // Whether a list made from `choices` has the one with this value picked.
+  static bool Picked(HWND box, std::span<const ChoiceSpec> choices, std::string_view value) {
+    const LRESULT index = SendMessageW(box, CB_GETCURSEL, 0, 0);
+    return index >= 0 && size_t(index) < choices.size() && choices[size_t(index)].value == value;
   }
 
   void AddRayCheck(HWND page, const CheckSpec& spec, bool fallback, int x, int y) {
@@ -1092,7 +1092,7 @@ class Window {
   void GameOptionsPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Game tweaks", x, y, width, 5 * kRow + 28);
+    Group(page, L"Game tweaks", x, y, width, 6 * kRow + 28);
     y += 22;
     Check(page, "smooth_chase_camera", "Smooth chase camera", false, x + 150, y);
     y += kRow;
@@ -1101,6 +1101,10 @@ class Window {
     Check(page, "still_parked_rims", "Fix parked cars' blurred wheels", false, x + 150, y);
     y += kRow;
     Check(page, "replay_filters", "Replay color filters", true, x + 150, y);
+    y += kRow;
+    const size_t resets = resets_.size();
+    AddSlider(page, kSceneryDistanceSlider, x, y);
+    resets_.resize(resets);  // (the button is the ray tracing's)
     y += kRow;
     Label(page, "Log level", x + 12, y);
     Choice(page, "log_level", "off", kLogLevelChoices, x + 150, y);
@@ -1351,6 +1355,7 @@ class Window {
   ConfigFile config_;
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
+  std::vector<std::function<void()>> resets_;  // the sliders' and ray tracing page's defaults
 #if defined(ITC_ENHANCED_RENDERING)
   static constexpr int kRayTracingPage = 4, kModsPage = 5;
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
@@ -1362,7 +1367,6 @@ class Window {
   std::vector<Row> rows_;
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;
-  std::vector<std::function<void()>> resets_;
 #else
   static constexpr int kModsPage = 4;
 #endif
