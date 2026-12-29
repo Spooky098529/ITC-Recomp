@@ -215,7 +215,10 @@ build that case. The original has it. **Fix:** release every level.
 ### R5. The rival logo's "loaded" mark can be lost
 
 **Fixed 2026-12-29:** `LoadXpr` no longer touches the flags once the load is
-queued. Bit 0x4 (loading) stays set, which nothing reads. Before that:
+queued. Bit 0x4 (loading) stays set, which nothing reads. A unit test
+(`unit_tests/test_rival_logo_load.cpp`) runs the callback at every point of
+`LoadXpr`: the old code loses the mark at one of them, the new code at none.
+Before that:
 
 **Checked.** A permanent hang if hit, but the window is a few instructions. The
 original has it. `lifted/batch_012.cpp`, the logo's flag word (+28).

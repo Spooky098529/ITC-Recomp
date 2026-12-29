@@ -81,6 +81,17 @@ set(ITC_UNIT_SUPPORT_SOURCES
 )
 file(GLOB ITC_UNIT_TEST_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 
+# The rival logo's load (test_rival_logo_load.cpp): its lifted functions,
+# copied out of their batch, which reaches too much of the game to link.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(ITC_UNIT_RIVAL_LOGO ${CMAKE_CURRENT_BINARY_DIR}/rival_logo_lifted.cpp)
+add_custom_command(OUTPUT ${ITC_UNIT_RIVAL_LOGO}
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract_lifted.py
+        ${ITC_SRC}/lifted/batch_012.cpp ${ITC_UNIT_RIVAL_LOGO} f822116A0 f822117B8 f82211878
+    DEPENDS ${ITC_SRC}/lifted/batch_012.cpp ${CMAKE_CURRENT_SOURCE_DIR}/extract_lifted.py
+    VERBATIM)
+list(APPEND ITC_UNIT_TEST_SOURCES ${ITC_UNIT_RIVAL_LOGO})
+
 add_executable(itc_unit_tests ${ITC_UNIT_TEST_SOURCES} ${ITC_UNIT_PHYSICS_SOURCES}
     ${ITC_UNIT_SUPPORT_SOURCES})
 if(NOT ITC_UNIT_TESTS_STANDALONE)

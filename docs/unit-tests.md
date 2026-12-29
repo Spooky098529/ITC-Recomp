@@ -5,7 +5,7 @@ The physics' unit tests (`itc_recomp/unit_tests/`, the executable
 collision directly, without the game, on cars made from scratch. Most cases
 compare [delta-time.md](delta-time.md)'s forms (the same game time split
 into shorter or uneven steps, each in a `DeltaStepScope`) with the original
-fixed 1/60 s step, within stated tolerances. There are 404 tests, and they
+fixed 1/60 s step, within stated tolerances. There are 405 tests, and they
 run in about 8 seconds, most of it one test
 (`collision_long_steps_passed_through`): no window, no game data, no other threads, no race.
 `itc_recomp/tools/unit_tests.sh` builds them in a folder of their own and
@@ -23,6 +23,7 @@ run locally.
 | `itc_recomp/unit_tests/fixtures_*.h` | Helpers for each group (state, update, step and body, collision, whole-car input) |
 | `itc_recomp/unit_tests/compare.*` | `CompareForms`, the splits, tolerances, `RunOld`/`RunDelta` |
 | `itc_recomp/unit_tests/stubs.*` | Stubs where the physics reaches code that isn't linked; the ground plane |
+| `itc_recomp/unit_tests/extract_lifted.py`, `traced_memory.h` | Lifted functions copied out of their batch at build time, with a call after each of their 32-bit loads and stores that a test can set ("Lifted code and threads") |
 | `itc_recomp/unit_tests/test_*.cpp` | The cases |
 | `itc_recomp/tools/unit_tests.sh` | Configure, build, run, coverage |
 | `itc_recomp/tools/unit_tests_coverage.py` | `uncovered.txt` from `llvm-cov export`'s JSON |
@@ -42,7 +43,8 @@ What the executable is built from (`CMakeLists.txt`):
   own, `-msse4.1`), so the arithmetic matches the game's.
 - Every `*.cpp` in the folder, picked up by a glob.
 
-It doesn't link `src/lifted/` or the rest of the game.
+It doesn't link `src/lifted/` or the rest of the game; the lifted functions a
+test needs are copied out of their batch ("Lifted code and threads").
 
 ## Running them
 
@@ -152,6 +154,19 @@ promised order.
 **Frames.** Pass `Frame()` (a stack frame with room above and below), or
 `Frame() - <the caller's offset>` as `VehiclePhysicsStep` does, to the
 functions' `frame` arguments.
+
+### Lifted code and threads
+
+A lifted batch reaches too much of the game to link, so `CMakeLists.txt` runs
+`extract_lifted.py` to copy named functions out of it, at every build where the
+batch changed. The test gives stand-ins for what they call
+(`lifted::entry::e<address>`).
+
+The copies' 32-bit loads and stores call `g_after_access` (`traced_memory.h`)
+when it's set. To test two threads' code, run one side there: it lands between
+any two of the other's accesses, the same way every time, with no threads and no
+luck. Check that such a test fails on the code before the fix.
+`test_rival_logo_load.cpp` is the pattern.
 
 ### Comparing the forms (`compare.h`)
 
@@ -274,6 +289,10 @@ The groups, by file (test counts as of this writing):
   physics: `src/race_event/conditions.cpp` on a save made from scratch with
   everyone but the eight final bosses beaten. The order they open in, which
   unbeaten opponents keep an area's boss waiting, early saves, and the level.
+- **The rival logo's load** (`test_rival_logo_load.cpp` 1), not physics: the
+  loader finishing at every point of `RivalLogo::LoadXpr`, whose "loaded" mark
+  must stay ([race-conditions.md](race-conditions.md), R5). It fails on the code
+  before the fix.
 
 Coverage over the physics' files (measured 2026-12-18; rerun the script for
 current numbers): `vehicle_update.cpp`, `vehicle_state.cpp`,
