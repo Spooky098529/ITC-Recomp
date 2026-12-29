@@ -293,7 +293,19 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
         }
         cut_delta += d;
       }
+
       replays::OnRenderOnlyEntriesPlayed();
+
+      // The camera and the drawn cars follow, as on a pass that ticks.
+      if (g_director != 0) {
+        hooks::CameraModesSimStep(ctx, g_director);
+      }
+      if (g_scene != 0) {
+        g_cameras_set = hooks::CourseSceneryRefreshCameraPasses(ctx);
+        g_cameras_pass = GameMessages_PassNumber();
+        hooks::RaceUpdateSimTickUpdate(ctx, g_scene);
+      }
+
     }
     NotePassDelta(cut_delta);
     g_ran_pass = GameMessages_PassNumber();
