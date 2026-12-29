@@ -4,7 +4,8 @@ What a read-only audit of the whole source (2026-12-29, at 4953553d2) found
 about things that run at the wrong rate, on the wrong passes, or depend on how
 long something else takes. Threads getting in each other's way are in
 [race-conditions.md](race-conditions.md), which also explains the labels
-(**Seen**, **Checked**, **Read**, **Latent**). **Nothing here is fixed yet.**
+(**Seen**, **Checked**, **Read**, **Latent**). **T2 and T7 are fixed**
+(2026-12-29); T2's fix should stop T1 in most cases.
 
 Paths are under `itc_recomp/src/` unless they start with `docs/`.
 
@@ -17,12 +18,12 @@ the original doesn't have it.
 | | Finding | Needs Unlock FPS | Sure |
 |---|---|---|---|
 | T1 | Music volume left low after a race | Mostly | Checked |
-| T2 | Race fades play too fast | Yes | Checked |
+| T2 | Race fades play too fast (**fixed**) | Yes | Checked |
 | T3 | Effects blink while paused | Yes | Checked |
 | T4 | Frame caps that aren't multiples of 30 are exceeded | Yes | Seen |
 | T5 | Uneven motion below 30 fps | Yes | Read |
 | T6 | Countdown beeps repeated | Yes | Checked |
-| T7 | Pausing a replay moves the cars once | Yes | Checked |
+| T7 | Pausing a replay moves the cars without the camera (**fixed**) | Yes | Seen |
 | T8 | A paused logic pass reports 1/30 s | Yes | Checked |
 | T9 | The standing start can repeat forever | No | Read |
 | T10 | Short key presses lost | No | Checked |
@@ -44,6 +45,11 @@ at 0 by the race before. Not yet confirmed in play.
 when the music should start, it never reached the decoder.
 
 ### T1. The race ends before its music fade does
+
+**Since T2's fix** the screen's fade takes its 15 ticks at any frame rate, so the
+volume has time to come back, as in the original. One play session at a 144 cap
+seemed fine; the volume itself wasn't logged. The late audio thread case below is
+still there. The rest describes it before the fix.
 
 **Checked**; four auditors found it independently. High. The original lacks the
 restore too, but has time to finish.
@@ -76,8 +82,8 @@ restore too, but has time to finish.
 
 **Check:** log `0x82616BEC` (current), `0x82616C34` (saved) and the sounds' flags
 (+9644) in `EndTick`, `Unload` and at each menu music start.
-**Fix:** put the volume back in `EndTick` and `Unload` when a fade is pending,
-don't save it again during one, and fix T2.
+**If it's still seen with T2 fixed:** put the volume back in `EndTick` and `Unload`
+when a fade is pending, and don't save it again during one.
 
 ### Other ways music can go missing
 
@@ -101,7 +107,8 @@ the music category, and volumes at boot (those are too loud, not silent).
 
 ## The flicker in a paused replay
 
-**Best match: T3**, which makes effects blink and doesn't move the view. Four
+**The camera's jump was T7, now fixed.** What's left is T3, which makes effects blink
+and doesn't move the view. Four
 auditors found it, and none found anything that moves the camera in a pause: the
 camera director's paused state does nothing.
 
@@ -137,6 +144,11 @@ draws with.
 
 ### T2. Race fades count passes, not ticks
 
+**Fixed 2026-12-29:** `ScreenFadesUpdate` (`mode_tick/mode_tick.cpp`) steps the
+fades on logic passes only, and draws them on every pass. In play it also fixed
+the parking area's entrance animation, which had the same cause and which the
+audit had missed. Before that:
+
 **Checked.** Medium; it's also what makes T1 common.
 
 `Modes::Tick` runs on render-only passes, and only its play time is corrected
@@ -146,8 +158,7 @@ draws with.
 and about 0.1 s at 144. Anything that waits for the fade goes on early too. No
 wait was found that can miss a fade's end.
 
-`docs/delta-time-timers.md` lists these fades as "tick"; the code doesn't do that.
-**Fix:** on render-only passes, draw the fade without stepping it.
+`docs/delta-time-timers.md` lists these fades as "tick", which is now true.
 
 ### T4. Frame caps that aren't multiples of 30 are exceeded
 
@@ -193,12 +204,18 @@ when the movie is at frame 60, 120, 180 or 240. Render-only passes see the same
 frame again: 2 plays at 60 fps, about 5 at 144.
 **Fix:** play it on logic passes only.
 
-### T7. Pausing a replay moves the cars once
+### T7. Pausing a replay moves the cars without the camera
 
-**Checked.** Low. After the pause, the replay's remaining render-only steps are
-run without the camera (`frame_pacing/sim_step.cpp:275`). The cars jump by up to a
-tick (about 1.5 m at 200 km/h), and the camera catches up on resume.
-**Fix:** run the camera's step after them too.
+**Fixed 2026-12-29, seen in play:** the camera jumped back when a replay was paused.
+
+A replay paused partway through a tick still has to play that tick's remaining
+render-only entries, or it would go out of sync. `SimStep_BeforeDraw`
+(`frame_pacing/sim_step.cpp`) steps them all on the first paused pass, but it moved
+only the cars. They got up to a tick ahead of the camera (about 1.5 m at 200 km/h),
+which caught up on resume. A race has no entries to play, so it never did this.
+
+The camera, the camera passes and the drawn cars are now updated after those steps
+too, as on a pass that ticks. The cars' steps are the same as before.
 
 ### T8. A paused logic pass reports 1/30 s, a render-only one 0
 
@@ -286,10 +303,7 @@ two reads is never seen, most likely in a hitch. Pads have the same limit.
 
 ## Docs that are out of date
 
-- `docs/delta-time-timers.md`: screen fades are listed as "tick" (T2).
 - `docs/d3d11-backend.md`: compiling shaders at start-up (T12).
 - `docs/delta-time.md`: a paused pass's delta (T8).
 - `docs/known-issues.md`: frames repeating above 30 fps without `--delta_time`;
   `max_fps` is forced to 30 then.
-- `docs/functions/race-states.md`: race flag 0x1 means the intro has ended, not
-  that the cars have settled.
