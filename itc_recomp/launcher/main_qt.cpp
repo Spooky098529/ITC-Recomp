@@ -25,9 +25,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QHeaderView>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QRegularExpressionValidator>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
@@ -246,6 +248,18 @@ class Window : public QWidget {
     box->setChecked(GetBool(key, fallback));
     saves_.push_back([this, key, box] { config_.SetBool("", key, box->isChecked()); });
     return box;
+  }
+
+  // A box for a top-level string; spaces around it aren't kept.
+  void AddText(QFormLayout* form, const TextSpec& spec) {
+    auto* box = new QLineEdit(FromStd(GetString("", spec.key, "")));
+    box->setPlaceholderText(spec.hint);
+    box->setMaxLength(spec.most);
+    box->setValidator(new QRegularExpressionValidator(QRegularExpression("[ -~]*"), box));
+    saves_.push_back([this, key = spec.key, box] {
+      config_.SetString("", key, box->text().trimmed().toStdString());
+    });
+    form->addRow(spec.label, box);
   }
 
   // A list of choices for a top-level string: {value, text} pairs.
@@ -616,6 +630,12 @@ class Window : public QWidget {
     auto* loading_form = new QFormLayout(loading);
     loading_form->addRow("", Check("asset_cache", kAssetCacheLabel, false));
     layout->addWidget(loading);
+    auto* multiplayer = new QGroupBox("Multiplayer");
+    auto* multiplayer_form = new QFormLayout(multiplayer);
+    AddText(multiplayer_form, kServerText);
+    AddText(multiplayer_form, kPlayerNameText);
+    multiplayer_form->addRow("", new QLabel(kMultiplayerNote));
+    layout->addWidget(multiplayer);
     layout->addStretch();
     return page;
   }

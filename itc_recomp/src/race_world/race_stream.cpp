@@ -27,6 +27,7 @@
 #include "frame_pacing/time_step.h"
 #include "guest.h"
 #include "memory/host_copy.h"
+#include "multiplayer/race/car_sync.h"
 #include "hooks/vehicle.h"
 #include "racer_controllers/racer_controllers.h"
 #include "track_collision/track_collision.h"
@@ -901,7 +902,6 @@ constexpr uint32_t kFarBase = 0x82008914;        // the far radii's base
 constexpr uint32_t kFarCap = 0x82003384;         // the far radii's cap
 constexpr uint32_t kOpponentNearCap = 0x820099CC;  // the opponents' near radius when capped
 constexpr uint32_t kTrafficNearCap = 0x820099C8;   // the traffic's near radius when capped
-constexpr uint32_t kRecorded = 0x821743A8;         // sub_821743A8 (never seen in play)
 constexpr uint32_t kRacerData = 0x826D82E8;        // the race's progress (a pointer)
 
 // The callees' originals with RaceManager::RefreshVehicles' signature.
@@ -1041,13 +1041,13 @@ void Stream(uint32_t manager, uint32_t sp, bool heap, const MakeCalls& make) {
 void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
   ITC_NATIVE_RUNNING("sub_82174BC0 RaceWorld::Tick");
   const StartCalls calls = make(frame - 224);
-  if (schema::RaceWorld(world).two_humans() != 0) {
+  const bool two_cars = schema::RaceWorld(world).two_humans() != 0;
+  // In place of sub_821743A8, the battle's car sync.
+  multiplayer::race::CarSyncTick(two_cars);
+  if (two_cars) {
     const uint32_t race = Load(kRaceData);
     const uint32_t start = G::start_byte();
-    if ((RD(race).flags() & 0x20) == 0 || start == 255) {
-      // sub_821743A8 (never seen in play): its original.
-      calls.original(kRecorded, frame, world, 0, 0);
-    } else {
+    if ((RD(race).flags() & 0x20) != 0 && start != 255) {
       const uint32_t data = Load(kRacerData);
       // The flags a record needs: 0x1 or 0x80 by the byte (and the word at
       // 0x826C7824), or either.
@@ -1114,17 +1114,24 @@ void Tick(uint32_t world, uint32_t frame, bool heap, const MakeCalls& make) {
     frame_pacing::SimStep_NoteWorld(world, steps, step_dt);
     return;
   }
+  constexpr double kTick = 1.0 / 30;
+  multiplayer::race::CarSyncBeforeSteps(kTick);
   TickVehicles(frame - 128, calls.tick);
   track_collision::TrackCollisionTick(frame - 144, calls.collision);
   RefreshVehicles(frame - 112, RefreshOriginal(calls));
+  multiplayer::race::CarSyncAfterStep();
+  multiplayer::race::CarSyncAfterSteps(kTick, frame - 128);
 }
 
 void SimSteps(uint32_t frame, double step_dt, int steps, const StartCalls& calls) {
+  multiplayer::race::CarSyncBeforeSteps(step_dt * steps);
   for (int k = 0; k < steps; k++) {
     SimStepVehicles(frame - 128, step_dt, calls.tick);
     track_collision::TrackCollisionWorldStep(step_dt, frame - 144, calls.collision);
     RefreshVehicles(frame - 112, RefreshOriginal(calls));
+    multiplayer::race::CarSyncAfterStep();
   }
+  multiplayer::race::CarSyncAfterSteps(step_dt * steps, frame - 128);
 }
 
 }  // namespace race_world

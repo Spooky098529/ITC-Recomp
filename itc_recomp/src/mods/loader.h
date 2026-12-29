@@ -13,6 +13,8 @@ namespace mods {
 // Once, after the settings are read and before the game's thread starts.
 // Nothing without enable_mods. A mod that can't be loaded is logged and left out.
 void Load(const std::filesystem::path& exe_dir);
+// Whether Load loaded any (multiplayer isn't offered then).
+bool AnyLoaded();
 
 // The replaced files' lines of the archives' index changed to the mods' files. Once, in
 // Archive::Init, with the index read and before the loader thread starts.

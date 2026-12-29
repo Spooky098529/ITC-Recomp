@@ -8,6 +8,7 @@
 #include "base/log.h"
 #include "car_physics/float_ops.h"
 #include "mode_tick/mode_tick.h"
+#include "multiplayer/race/start.h"
 #include "track_collision/track_collision.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -169,7 +170,8 @@ uint32_t RacersStill(uint32_t count) {
 void CountdownTick(uint32_t machine, uint32_t dispatcher, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_821674A0 RaceStates::CountdownTick");
   const Machine m(machine);
-  if (RacersNear(frame - 208) == 0) {
+  const bool battle = multiplayer::race::InBattle();
+  if (!battle && RacersNear(frame - 208) == 0) {
     Post(dispatcher, 19);
     m.set_ticks(0);
     m.set_word_9620(0);
@@ -177,7 +179,8 @@ void CountdownTick(uint32_t machine, uint32_t dispatcher, uint32_t frame) {
     return;
   }
   const uint32_t ticks = m.ticks();
-  if (ticks < 120) {
+  // A battle's go is a moment on the server's clock.
+  if (battle ? !multiplayer::race::CountdownEnds() : ticks < 120) {
     m.set_ticks(ticks + 1);
     return;
   }
@@ -201,7 +204,35 @@ void ChangeFlags(uint32_t set, uint32_t clear) {
 
 }  // namespace
 
+// A battle's standing start: once the cars stand still the server is told,
+// and its answer starts the countdown. Leaving the start for another try
+// (messages 19 and the 900 ticks below) is left out: it would take this side
+// out of the race alone.
+static void BattleStandingStartTick(uint32_t machine, uint32_t dispatcher, uint32_t frame) {
+  const Machine m(machine);
+  if (m.settled() == 0) {
+    if (RacersStill(m.still_ticks_address()) != 1 || !FadesDone()) {
+      return;
+    }
+    m.set_settled(1);
+    ChangeFlags(0, 0x1);
+  }
+  if (!multiplayer::race::CountdownStarts()) {
+    return;
+  }
+  Post(dispatcher, 26);
+  m.set_still_ticks(0);
+  m.set_word_9632(0);
+  m.set_ticks(0);
+  m.set_settled(0);
+  m.set_settled_ticks(0);
+  ai_drivers::ClearAll(frame - 128);
+}
+
 bool StandingStartTickNative(uint32_t machine) {
+  if (multiplayer::race::InBattle()) {
+    return true;
+  }
   const Machine m(machine);
   return !(int32_t(Kind()) == 6 && m.ticks() < 900 && m.settled() != 0 &&
            m.settled_ticks() <= 900 &&
@@ -211,6 +242,10 @@ bool StandingStartTickNative(uint32_t machine) {
 void StandingStartTick(uint32_t machine, uint32_t dispatcher, uint32_t frame,
                        bool heap, const StandingCalls& calls) {
   ITC_NATIVE_RUNNING("sub_821692C8 RaceStates::StandingStartTick");
+  if (multiplayer::race::InBattle()) {
+    BattleStandingStartTick(machine, dispatcher, frame);
+    return;
+  }
   const Machine m(machine);
   if (RacersNear(frame - 208) == 0) {
     Post(dispatcher, 19);
@@ -287,8 +322,6 @@ void StandingStartTick(uint32_t machine, uint32_t dispatcher, uint32_t frame,
     }
     return;
   }
-  // The System Link case (kind 6, the copy's +0 not 1) is the original's
-  // (StandingStartTickNative).
   Post(dispatcher, 26);
   m.set_still_ticks(0);
   m.set_word_9632(0);

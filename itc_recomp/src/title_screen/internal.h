@@ -7,6 +7,7 @@
 #include "game_modes/game_modes.h"
 #include "guest.h"
 #include "hooks/heap.h"
+#include "multiplayer/client.h"
 #include "schema/boot_mode.h"
 #include "schema/game_modes.h"
 #include "schema/menu_helpers.h"
@@ -80,6 +81,17 @@ constexpr uint32_t MainRowOfItem(uint32_t item) {
 }
 // Item 5's row: the one shown refused by the save slots' state.
 constexpr uint32_t kSaveItemRow = MainRowOfItem(5);
+// Item 3's row, Multiplayer (the original's Xbox Live): refused the same way
+// without a server and a player's name, or with mods.
+constexpr uint32_t kMultiplayerItem = 3;
+constexpr uint32_t kMultiplayerRow = MainRowOfItem(kMultiplayerItem);
+
+// Whether a main menu row is grayed out: its highlight stays off, and
+// choosing it only plays the refusal's sound.
+inline bool RowRefused(uint32_t row) {
+  return (row == kSaveItemRow && Words().save_item_refused() != 0) ||
+         (row == kMultiplayerRow && !multiplayer::Available());
+}
 
 // Menu4's menu reset (TitleScreen::Create, SetUpMenu4): first item 0, last
 // 1, wrapping, the rest cleared, in the originals' order.

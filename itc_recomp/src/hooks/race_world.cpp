@@ -576,8 +576,8 @@ ITC_RACE_WORLD(82171978, RaceWorldRefresh)
 // sub_8217437C (RaceManager::Stream's case 0, split off: a tail call to
 // StreamNear) has no adapter: its only caller is Stream, whose plain C++
 // does its work.
-// sub_821743A8 (never seen in play, from RaceWorld::Tick): the original, or
-// the harness's stand-in while it's set (hooks::g_recorded_stand_in).
+// sub_821743A8 (the online battle's car sync): RaceWorld::Tick runs
+// multiplayer/race/car_sync.h in its place, so nothing calls this one now.
 ITC_NATIVE_ENTRY_ALWAYS(821743A8) {
   
   if (hooks::g_recorded_stand_in != nullptr) {

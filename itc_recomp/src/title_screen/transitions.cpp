@@ -66,7 +66,7 @@ void BackToMainMenu() {
 }
 
 // ShowMainMenu's and ShowMainMenuAtOnce's end: item 5 shown refused when
-// SaveSlots::State(0) answers 0.
+// SaveSlots::State(0) answers 0, and Multiplayer when it can't be chosen.
 void MarkSaveItem(uint32_t frame, uint32_t movie, uint32_t lr_state,
                   uint32_t lr_color, const Calls& calls) {
   const uint64_t state = calls.Call(kSlotsState, frame, lr_state, 0);
@@ -78,6 +78,17 @@ void MarkSaveItem(uint32_t frame, uint32_t movie, uint32_t lr_state,
     Words().set_save_item_refused(1);
   }
   calls.Call(kSetNodeColor, frame, lr_color, movie, 4, kSaveItemRow + 5, color);
+  calls.Call(kSetNodeColor, frame, lr_color, movie, 4, kMultiplayerRow + 5,
+             RowRefused(kMultiplayerRow) ? 2 : 0);
+}
+
+// The highlight of a refused row, as the original shows item 5's.
+void HighlightRefused(uint32_t frame, uint32_t movie, uint32_t row, const Calls& calls) {
+  Finish(calls, frame, 0x82222F14, movie, row + 2);
+  Play(calls, frame, 0x82222F30, movie, 26);
+  Finish(calls, frame, 0x82222F3C, movie, 26);
+  Play(calls, frame, 0x82222F58, movie, 27, 1, 1);
+  Finish(calls, frame, 0x82222F64, movie, 27);
 }
 
 }  // namespace
@@ -237,7 +248,9 @@ uint64_t HighlightMain(uint32_t started, uint32_t sp, const Calls& calls) {
   if (Started(started).started() == 0) {
     const auto words = Words();
     const uint32_t item = words.main_item();
-    if (item != 5 || words.save_item_refused() != 0) {
+    if (item == kMultiplayerItem && RowRefused(kMultiplayerRow)) {
+      HighlightRefused(frame, movie, kMultiplayerRow, calls);
+    } else if (item != 5 || words.save_item_refused() != 0) {
       Play(calls, frame, 0x82222E4C, movie, uint64_t(MainRowOfItem(item)) + 2);
       calls.Call(kLoopLast, frame, 0x82222E54, movie);
     }
@@ -255,12 +268,8 @@ uint64_t MoveMainCursor(uint32_t started, uint32_t sp, const Calls& calls) {
     const uint32_t s = race_screens::ListSelection(List());
     const uint32_t p = MenuListOf().selection_before();
     Finish(calls, frame, 0x82222EEC, movie, uint64_t(p) + 2);
-    if (s == kSaveItemRow && Words().save_item_refused() != 0) {
-      Finish(calls, frame, 0x82222F14, movie, kSaveItemRow + 2);
-      Play(calls, frame, 0x82222F30, movie, 26);
-      Finish(calls, frame, 0x82222F3C, movie, 26);
-      Play(calls, frame, 0x82222F58, movie, 27, 1, 1);
-      Finish(calls, frame, 0x82222F64, movie, 27);
+    if (RowRefused(s)) {
+      HighlightRefused(frame, movie, s, calls);
     } else {
       Play(calls, frame, 0x82222F88, movie, uint64_t(s) + 2);
       calls.Call(kLoopNamed, frame, 0x82222F94, movie, uint64_t(s) + 2);

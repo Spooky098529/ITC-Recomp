@@ -289,6 +289,10 @@ The groups, by file (test counts as of this writing):
   physics: `src/race_event/conditions.cpp` on a save made from scratch with
   everyone but the eight final bosses beaten. The order they open in, which
   unbeaten opponents keep an area's boss waiting, early saves, and the level.
+- **The opponent's car online** (`test_car_sync.cpp` 7): a car driven on one
+  made-up PC and its copy on another, with delay, jitter and loss between
+  them at 30, 60 and 144 fps; `-v` prints how far the copy is off. Two games
+  whose cars run into each other, silence, gears, the sending rate.
 - **The rival logo's load** (`test_rival_logo_load.cpp` 1), not physics: the
   loader finishing at every point of `RivalLogo::LoadXpr`, whose "loaded" mark
   must stay ([race-conditions.md](race-conditions.md), R5). It fails on the code

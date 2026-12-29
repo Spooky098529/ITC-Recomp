@@ -3,7 +3,6 @@
 
 #include "game_modes/game_modes.h"
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/camera_modes.h"
 #include "guest.h"
@@ -29,7 +28,6 @@
 #include <cstdlib>
 #include <cstring>
 
-ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
 namespace game_modes {
 
@@ -842,12 +840,7 @@ void ModeTypeConstruct(uint32_t type, uint32_t mode) {
     case 9: ModeType9Construct(mode); break;
     case 10: ModeType10Construct(mode); break;
     case 12:
-      // Not made without --multiplayer_menu_items (the bypass, 2026-11-14:
-      // only the main menu's Xbox Live item opened it; ModeCreate declines
-      // it then).
-      if (ITC_FLAG(multiplayer_menu_items)) {
-        ModeType12Construct(mode);
-      }
+      ModeType12Construct(mode);
       break;
     default: break;
   }
@@ -892,13 +885,6 @@ std::optional<uint32_t> ModeCreate(uint32_t type) {
   }
   if (type == 8) {
     return std::nullopt;  // sub_82107670, never seen in play
-  }
-  if (type == 12 && !ITC_FLAG(multiplayer_menu_items)) {
-    // The Xbox Live mode, bypassed at the main menu since 2026-11-14 (the
-    // user's call): nothing asks for it, so the original's (the fallback)
-    // would make it if anything did.
-    ITC_LOG_ERROR("Mode::Create: type 12 (Xbox Live) asked for with --multiplayer_menu_items off");
-    return std::nullopt;
   }
   // The boot mode (type 3) in guest memory, the race mode and the 852-byte
   // ones in host memory.

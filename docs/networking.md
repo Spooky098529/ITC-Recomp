@@ -107,7 +107,8 @@ racer 0 on both sides. It has no say over the guest.
 - **Clock.** Pings through the whole match keep both games on the server's race clock. The server
   names the moment the countdown starts.
 - **Car updates**, 30 a second in real time at any frame rate: a number, the race time, input,
-  position, orientation, velocity and rotation speed.
+  position (of the center of mass), orientation, velocity and rotation speed. The input carries the
+  gear and nitrous too.
 - **The opponent's car is predicted to the present.** It runs the game's physics on its last input.
   Each update is moved forward to now and compared with it: small errors are blended out over about
   100 ms, large ones snap.
@@ -141,7 +142,7 @@ Built in two steps:
 ## The server
 
 One small program for Linux, native C++, no game data. Anyone can run one; players choose it by address. A
-match costs it roughly 160 kbit/s in all (from the message sizes, not measured). When it stops, its races end. Reported positions
+match costs it roughly 160 kbit/s in all (measured with 200 matches). When it stops, its races end. Reported positions
 are trusted within limits: impossible ones are refused.
 
 | Request | Answer |

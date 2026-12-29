@@ -6,6 +6,7 @@
 #include "lifted/functions.h"
 #include "lifted/names.h"
 #include "lifted/sdk.h"
+#include "multiplayer/live_answers.h"
 #include "schema/c_runtime.h"
 #include "schema/c_runtime_core.h"
 #include "schema/command_buffer.h"
@@ -21,6 +22,7 @@
 #include "schema/second_set.h"
 #include "schema/std_string.h"
 #include "schema/ui_movies_game.h"
+#include "ui_movies/game.h"
 
 #include "base/flags.h"
 #include "base/log.h"
@@ -3578,7 +3580,16 @@ loc_82290E34:
   r3 = guest::LoadU32(uint32_t(r31) + 26128);
   // bl 0x8211c1f8
   // (left out: dead in C++)
-  { const lifted::Result o = game::UiMovie::SetText(LIFTED_ARGS(0x82290E48, r31)); r3 = o.r3; f1 = o.f1; }
+  {
+    // Ours: string 7524 says Xbox Live.
+    const bool lost_server = uint32_t(r6) == 7524;
+    const lifted::Result o = game::UiMovie::SetText(LIFTED_ARGS(0x82290E48, r31)); r3 = o.r3; f1 = o.f1;
+    if (lost_server) {
+      ui_movies::SetOwnText(guest::LoadU32(uint32_t(r31) + 26128), 0xFFFFFFFF, 1,
+                            u"You have been disconnected from the server.\n"
+                            u"You will be returned to the title screen.");
+    }
+  }
   // lis r11,-32127
   r11 = uint64_t(int64_t(-2105475072));
   // lwz r3,26128(r31)
@@ -4832,36 +4843,25 @@ lifted::Result f82292768(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r6, ui
   return {r3, f1};
 }
 
-// sub_822952C8 game::XShowFriendsUI: lifted from generated/ by lift.py.
-lifted::Result f822952C8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_822952C8 (lifted)");
-  uint64_t r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // b 0x825db554
-  { const lifted::Result o = lifted::ImportAt<&lifted::import_records::XamShowFriendsUI>(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
+// sub_822952C8 game::XShowFriendsUI: answered natively
+// (multiplayer/live_answers.h), by hand.
+lifted::Result f822952C8(uint64_t /*r1*/, uint64_t /*r13*/, uint64_t /*r3*/, uint64_t /*r4*/, uint64_t /*r5*/, uint64_t /*r6*/, uint64_t /*r7*/, uint64_t /*r8*/, uint64_t /*r9*/, uint64_t /*r10*/, uint64_t /*lr*/) {
+  // Xbox windows (friends, gamer card, review): none on PC, none shown.
+  return {0, 0.0};
 }
 
-// sub_822952D0 game::XShowGamerCardUI: lifted from generated/ by lift.py.
-lifted::Result f822952D0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_822952D0 (lifted)");
-  uint64_t r5 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // li r5,0
-  r5 = uint64_t(int64_t(0));
-  // b 0x825db564
-  { const lifted::Result o = lifted::ImportAt<&lifted::import_records::XamShowGamerCardUIForXUID>(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
+// sub_822952D0 game::XShowGamerCardUI: answered natively
+// (multiplayer/live_answers.h), by hand.
+lifted::Result f822952D0(uint64_t /*r1*/, uint64_t /*r13*/, uint64_t /*r3*/, uint64_t /*r4*/, uint64_t /*r6*/, uint64_t /*r7*/, uint64_t /*r8*/, uint64_t /*r9*/, uint64_t /*r10*/, uint64_t /*lr*/) {
+  // Xbox windows (friends, gamer card, review): none on PC, none shown.
+  return {0, 0.0};
 }
 
-// sub_822952D8 game::XShowPlayerReviewUI: lifted from generated/ by lift.py.
-lifted::Result f822952D8(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, uint64_t lr) {
-  ITC_NATIVE_RUNNING("sub_822952D8 (lifted)");
-  uint64_t r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  // b 0x825db574
-  { const lifted::Result o = lifted::ImportAt<&lifted::import_records::XamShowPlayerReviewUI>(LIFTED_ARGS(lr, r31)); r3 = o.r3; f1 = o.f1; }
-  return {r3, f1};
+// sub_822952D8 game::XShowPlayerReviewUI: answered natively
+// (multiplayer/live_answers.h), by hand.
+lifted::Result f822952D8(uint64_t /*r1*/, uint64_t /*r13*/, uint64_t /*r3*/, uint64_t /*r4*/, uint64_t /*r5*/, uint64_t /*r6*/, uint64_t /*r7*/, uint64_t /*r8*/, uint64_t /*r9*/, uint64_t /*r10*/, uint64_t /*lr*/) {
+  // Xbox windows (friends, gamer card, review): none on PC, none shown.
+  return {0, 0.0};
 }
 
 // sub_822AD690: lifted from generated/ by lift.py.
@@ -6721,55 +6721,11 @@ loc_82576BD4:
   return {r3, f1};
 }
 
-// sub_82576EE0: lifted from generated/ by lift.py.
-lifted::Result f82576EE0(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r7, uint64_t r8, uint64_t r9) {
-  ITC_NATIVE_RUNNING("sub_82576EE0 (lifted)");
-  uint64_t r6 = 0, r10 = 0, r11 = 0, r12 = 0, r31 = 0;
-  double f1 = 0.0, f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
-  uint32_t ea{};
-  // mflr r12
-  r12 = 0;
-  // stw r12,-8(r1)
-  guest::StoreU32(uint32_t(r1) + -8, uint32_t(r12));
-  // stwu r1,-112(r1)
-  ea = -112 + uint32_t(r1);
-  guest::StoreU32(ea, uint32_t(r1));
-  r1 = (r1 & 0xFFFFFFFF00000000ull) | uint32_t(uint32_t(ea));
-  // mr r11,r3
-  r11 = r3;
-  // mr r10,r4
-  r10 = r4;
-  // lis r4,5
-  r4 = uint64_t(int64_t(327680));
-  // mr r6,r5
-  r6 = r5;
-  // addi r5,r1,80
-  r5 = uint64_t(int64_t(int64_t(r1) + 80));
-  // stw r11,80(r1)
-  guest::StoreU32(uint32_t(r1) + 80, uint32_t(r11));
-  // li r11,0
-  r11 = uint64_t(int64_t(0));
-  // ori r4,r4,32782
-  r4 = r4 | 32782;
-  // std r10,88(r1)
-  guest::StoreU64(uint32_t(r1) + 88, r10);
-  // li r3,252
-  r3 = uint64_t(int64_t(252));
-  // stw r11,96(r1)
-  guest::StoreU32(uint32_t(r1) + 96, uint32_t(r11));
-  // bl 0x825dbd44
-  // (left out: dead in C++)
-  { const lifted::Result o = lifted::ImportAt<&lifted::import_records::XMsgInProcessCall>(LIFTED_ARGS(0x82576F1C, r31)); r3 = o.r3; f1 = o.f1; }
-  // lwz r3,96(r1)
-  r3 = guest::LoadU32(uint32_t(r1) + 96);
-  // addi r1,r1,112
-  r1 = uint64_t(int64_t(int64_t(r1) + 112));
-  // lwz r12,-8(r1)
-  r12 = guest::LoadU32(uint32_t(r1) + -8);
-  // mtlr r12
-  // (left out: dead in C++)
-  // blr
-  return {r3, f1};
+// sub_82576EE0: answered natively
+// (multiplayer/live_answers.h), by hand.
+lifted::Result f82576EE0(uint64_t /*r1*/, uint64_t /*r13*/, uint64_t /*r3*/, uint64_t /*r4*/, uint64_t r5, uint64_t /*r7*/, uint64_t /*r8*/, uint64_t /*r9*/) {
+  guest::StoreU32(uint32_t(r5), multiplayer::live::kMuted);
+  return {0, 0.0};
 }
 
 // sub_82576FE8: lifted from generated/ by lift.py.

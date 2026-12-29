@@ -6,12 +6,12 @@
 
 #include "race_hud_machine/race_hud_machine.h"
 
-#include "base/flags.h"
 #include "base/log.h"
 #include "camera_modes/steps.h"
 #include "career/career.h"
 #include "data_tables/data_tables.h"
 #include "guest.h"
+#include "multiplayer/race/start.h"
 #include "race_states/steps.h"
 #include "schema/career.h"
 #include "schema/minimap.h"
@@ -22,8 +22,6 @@
 #include "schema/race_world.h"
 #include "vehicle_accessors/vehicle_accessors.h"
 #include "draws/ui/ui.h"
-
-ITC_FLAG_DECLARE(bool, multiplayer_menu_items);
 
 namespace race_hud_machine {
 
@@ -220,6 +218,9 @@ std::optional<uint64_t> RaceDraw(uint64_t r3, uint32_t sp,
   return CallHud(callees, kHudRunMovie, frame, 0x8216CE64, hud, 0);
 }
 
+// The pause menu's page for a battle (OpenPauseByStage's).
+constexpr uint32_t kBattlePausePage = 7;
+
 std::optional<uint64_t> RaceUpdate(uint64_t r3, uint32_t dispatcher, uint32_t sp,
                                    const Calls& callees) {
   const uint32_t machine = uint32_t(r3);
@@ -233,6 +234,13 @@ std::optional<uint64_t> RaceUpdate(uint64_t r3, uint32_t dispatcher, uint32_t sp
     return r3;
   }
   const uint32_t holder = Holder(machine);
+  if (multiplayer::race::TakeMenuRequest() && multiplayer::race::RoundIsRunning()) {
+    // The battle's page: go on, or retire.
+    callees.Call(kPauseMenuOpen, frame, 0x8216D980, Screens(holder).pause_menu().address,
+                 kBattlePausePage, 0);
+    multiplayer::race::SetMenuOpen(true);
+    Machine(machine).set_state(10);
+  }
   if (kind != 5 && !ReplayBit(holder)) {
     const uint32_t hud = holder + kHud;
     callees.Call(kHudTick, frame, 0x8216D980, hud, 1);
@@ -303,6 +311,24 @@ std::optional<uint64_t> PauseUpdate(uint64_t r3, uint32_t dispatcher, uint32_t s
     // PauseMenu::Update's handlers don't read r4: the dispatcher passed.
     answer = callees.Call(kPauseMenuUpdate, frame, 0x8216DC04,
                           G::holder().pause_menu().address, dispatcher);
+  }
+  if (multiplayer::race::MenuIsOpen()) {
+    // The race went on under the menu, so no message goes out: 29 would
+    // pause the other machines. 1: go on; 4 and 5: the host and the guest
+    // retire. The round ending closes it too, before the results open.
+    if (uint32_t(answer) == 4 || uint32_t(answer) == 5) {
+      multiplayer::race::Retire();
+    }
+    if (uint32_t(answer) == 8) {
+      return callees.Call(kHudApplyOptions, frame, 0x8216DD14,
+                          uint64_t(G::holder().address) + kHud);
+    }
+    if (uint32_t(answer) != 0 || !multiplayer::race::RoundIsRunning()) {
+      multiplayer::race::SetMenuOpen(false);
+      Machine(machine).set_state(7);
+      return ClosePause(r3, frame, callees);
+    }
+    return answer;
   }
   switch (uint32_t(answer)) {
     case 1:
@@ -863,21 +889,13 @@ uint64_t OnRaceEnd(uint64_t r3, uint32_t sp, const Calls& callees) {
     case 2:
       last = callees.Call(kShowResults, frame, 0x8216E630, r3, 0);
       break;
-    // Kinds 4 (split screen) and 6 (the Live time attack): written only by
-    // the type 8 mode's set-ups and the network mode, neither made since
-    // the main menu's multiplayer items were cut (the bypass, the user's
-    // call, 2026-11-14). Without --multiplayer_menu_items they take the
-    // original's path for a kind it doesn't handle: no screen, the holder's
-    // +440 cleared, r3 returned.
+    // Split screen, written only by the type 8 mode's set-ups, which the main
+    // menu no longer reaches. The multiplayer battle is kind 6, never this.
     case 4:
-      if (ITC_FLAG(multiplayer_menu_items)) {
-        last = callees.Call(kShowSplitResults, frame, 0x8216E5F8, r3);
-      }
+      last = callees.Call(kShowSplitResults, frame, 0x8216E5F8, r3);
       break;
     case 6:
-      if (ITC_FLAG(multiplayer_menu_items)) {
-        last = callees.Call(kShowKind6Results, frame, 0x8216E5EC, r3);
-      }
+      last = callees.Call(kShowKind6Results, frame, 0x8216E5EC, r3);
       break;
     default:
       break;

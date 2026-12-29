@@ -52,7 +52,7 @@ ITC_FLAG_BOOL(native_network_mode, true, "ITC",
               "sub_8227DEC0, sub_8227E030, sub_8227E118, sub_8227DFB0; the mode select's running "
               "screen (the movie's setters and players, the fades, Menu::Step and Pressed, "
               "MenuSound::Play and SaveSlots::State through their overrides; the privilege "
-              "check sub_8214F620 plugged in as 0, XShowSigninUI not called): Start "
+              "check sub_8214F620 plugged in as 1, XShowSigninUI not called): Start "
               "sub_8227D300 with SetUp sub_8227CCE0, Open sub_8227C5C8, Draw sub_8227D248, "
               "Update sub_8227D4E8, the pages MenuPage sub_8227C658 (with Session::Make "
               "sub_822926B8 and Session::Init sub_822915C0), LeavePage sub_8227C970, BattlePage "

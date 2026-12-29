@@ -214,12 +214,10 @@ title screen, about 11 s, for testing those.
 The main menu has six rows: the original's split screen item is left out and
 its Xbox Live item reads "Multiplayer", our own text (`ScreenSetUp`,
 `src/title_screen/screen_handlers.cpp`; rows and items are mapped in
-`src/title_screen/internal.h`). Multiplayer does nothing unless `--multiplayer_menu_items=true` (default false,
-`src/hooks/title_screen_native.cpp`, applied in `src/title_screen/pages.cpp`):
-selecting it is answered as an input the menu ignores (no sound; the cursor,
-page and mode stay; the item isn't grayed out). This port has no
-multiplayer yet; with the flag on, the original's Xbox Live mode opens,
-unsupported.
+`src/title_screen/internal.h`). Multiplayer is grayed out, and choosing it only plays the refusal's sound, unless
+`multiplayer::Available()` (`src/multiplayer/available.cpp`): a server and a player's name are
+set in `itc.toml`, and no mod is loaded ([settings.md](settings.md)). It looks and sounds as the
+original's item 5 does when refused (`RowRefused`, `src/title_screen/internal.h`).
 
 ## Testing and debugging
 

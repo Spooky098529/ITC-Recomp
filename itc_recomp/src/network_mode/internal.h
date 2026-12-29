@@ -37,4 +37,25 @@ inline void PostRing(uint32_t dispatcher, uint32_t id) {
   slot.set_arg1(0);
 }
 
+// After Menu::Step: moves the cursor on, the way it went, past the items in
+// `disabled` (a bit an item). With no other item that way it stays where it
+// was. The menu must wrap.
+inline void SkipDisabled(const schema::FrontEndMenu& menu, uint32_t disabled) {
+  if (menu.moved() == 0) {
+    return;
+  }
+  const uint32_t first = menu.first_item(), last = menu.last_item(), before = menu.previous();
+  const bool up = (int32_t(menu.moved()) < 0) != (menu.wrapped() != 0);
+  uint32_t item = menu.cursor();
+  while (item != before && item < 32 && (disabled >> item & 1) != 0) {
+    if (up) {
+      item = item == first ? last : item - 1;
+    } else {
+      item = item == last ? first : item + 1;
+    }
+  }
+  menu.set_cursor(item);
+  menu.set_moved(item > before ? 1u : item < before ? ~0u : 0u);
+}
+
 }  // namespace network_mode

@@ -310,4 +310,18 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
 // (docs/asset-cache.md).
 inline constexpr const char* kAssetCacheLabel = "Cache assets";
 
+// Multiplayer's two settings (src/multiplayer/available.cpp).
+struct TextSpec {
+  const char* key;
+  const char* label;
+  const char* hint;  // shown while it's empty
+  int most;          // characters, plain ASCII only
+};
+inline constexpr TextSpec kServerText = {"multiplayer_server", "Server address",
+                                         "host:port (21006 if left out)", 255};
+inline constexpr TextSpec kPlayerNameText = {"player_name", "Player name", "up to 15 characters",
+                                             15};
+inline constexpr const char* kMultiplayerNote =
+    "The main menu's Multiplayer needs both, and no mods enabled.";
+
 }  // namespace launcher

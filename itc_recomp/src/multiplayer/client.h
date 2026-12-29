@@ -13,6 +13,9 @@
 
 namespace multiplayer {
 
+// The server's port when the setting names none.
+constexpr uint16_t kUsualPort = 21006;
+
 // Whether the main menu's Multiplayer item can be chosen: a server and a
 // valid player_name are set, and no mod is loaded.
 bool Available();
@@ -37,6 +40,9 @@ enum class Failure : uint8_t {
 
 void GoOnline();   // nothing when connecting or online
 void GoOffline();  // tells the server; leaves any match
+// GoOffline for the program's end: waits up to 0.3 s for the server to have
+// it. From any thread.
+void Shutdown();
 Online State();
 Failure WhyFailed();
 

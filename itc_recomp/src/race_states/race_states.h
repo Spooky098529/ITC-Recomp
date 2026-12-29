@@ -278,11 +278,10 @@ struct StandingCalls {
   race_world::StartCalls start;
   race_world::OriginalR3 list;
 };
-// Whether StandingStartTick runs natively: not in the System Link case
-// (the race data's kind +0xA3AF0 6 with the current stage's +0 not 1, the
-// racers settled (+9636) and +9640 at most 900, +9616 below 900), which
-// the original runs (no preserved behavior: the game has no System Link
-// mode).
+// Whether StandingStartTick runs natively: always in a multiplayer battle
+// (src/multiplayer/race/start.h). Not in a battle's replay, which never
+// reaches it (the race data's kind +0xA3AF0 6 with the current stage's +0
+// not 1, the racers settled (+9636) and +9640 at most 900, +9616 below 900).
 bool StandingStartTickNative(uint32_t machine);
 // RaceStates::StandingStartTick (sub_821692C8): see the row. `frame`: the
 // original's 2,816 bytes (the stage's copy at +80; the callees' frames

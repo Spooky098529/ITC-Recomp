@@ -9,6 +9,7 @@
 #include "draws/frame/frame.h"
 #include "helpers/compare_string.h"
 #include "hooks/last_error.h"
+#include "multiplayer/race/start.h"
 #include "schema/mode_tick.h"
 #include "schema/race_states.h"
 #include "schema/scene_target.h"
@@ -385,6 +386,18 @@ bool SignInWatchCheckIdle() {
     G::set_watch_state(1);
     G::set_watch_reason(reason);
   };
+  if (multiplayer::race::InBattle()) {
+    // The connection answers for the battle: nothing else can end it. The
+    // user table changes when the session does, which isn't anyone signing in
+    // or out, and mustn't be taken for it after the race.
+    G::set_other_user_signed_in(0);
+    G::set_user_signed_out(0);
+    if (const uint32_t reason = multiplayer::race::WhyMatchIsLost()) {
+      ITC_LOG_INFO("multiplayer: the match is lost during the race, reason {}", reason);
+      prompt(reason);
+    }
+    return true;
+  }
   if (int32_t(G::other_user_signed_in()) == 1) {
     G::set_watch_reason(0);
     G::set_watch_state(1);

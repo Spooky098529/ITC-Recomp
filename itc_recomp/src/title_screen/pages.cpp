@@ -50,8 +50,7 @@ void SetMainItem() {
 
 }  // namespace
 
-uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
-                  bool multiplayer_items) {
+uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_82222700 TitleScreen::MainMenu");
   (void)mode;  // the original posts split screen's message to it
   const uint32_t frame = Frame(sp, 144);
@@ -72,20 +71,18 @@ uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
     }
     const uint32_t s = MainItemOfRow(row);
     bool leave = false;  // items 1, 2 and 5: the item kept, then the page
-    if (!multiplayer_items && s == 3) {
-      // Multiplayer bypassed (the user's calls, 2026-11-14): its item (3,
-      // Xbox Live's type 12 mode) is silent, answered as an input the menu
-      // ignores (no accept): no sound, the item, page and cursor left as
-      // they are, and r3 0, MenuList::Accepted's r3 on that path.
-      return 0;
-    }
     switch (s) {
       case 0:
         Through(11, 3);
         G::pages().set_queued_step(12);
         SetMainItem();
         break;
-      case 3:
+      case kMultiplayerItem:
+        if (RowRefused(row)) {
+          sound = 3;
+          break;
+        }
+        [[fallthrough]];
       case 6:
         Through(8, 5);
         SetMainItem();

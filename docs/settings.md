@@ -134,6 +134,17 @@ Not in the Windows compat and 32-bit builds (`ITC_MODDING_ENABLED`,
 | `enable_mods` | false | Loads the mods `mods` lists |
 | `mods` | `""` | Names of the folders with a `MOD.xml` in `mods/` (next to `itc`), separated by commas, in load order: the last has the last word. The loader logs each it loads or refuses, and why (`src/mods/loader.cpp`) |
 
+### Multiplayer
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `multiplayer_server` | `""` | The server: `host` or `host:port`, IPv4. Without a port, 21006 (`src/multiplayer/client.h`) |
+| `player_name` | `""` | The name other players see: 1 to 15 printable ASCII characters, no space at either end (`net::GoodName`) |
+
+`multiplayer::Available()` (`src/multiplayer/available.cpp`, where both flags are) checks them once:
+without a good value for each, or with a mod loaded, the main menu's Multiplayer item is grayed out
+and the log says why (`multiplayer: off, ...`). It doesn't look the server up.
+
 ### Logging
 
 | Setting | Default | Meaning |
@@ -223,7 +234,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
 - **Game options**: the "Game tweaks" above, `log_level` (Off,
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
-  [asset-cache.md](asset-cache.md)).
+  [asset-cache.md](asset-cache.md)), and "Multiplayer": `multiplayer_server` and `player_name`, boxes
+  that take plain ASCII only.
 - **Mods**: `enable_mods`, and the folders with a `MOD.xml` in `mods/` with a check box each: the
   enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
   order is the order they load in, numbered in the Load order column. A name, version,
@@ -271,8 +283,7 @@ usual set.
 
 ### Automated runs and the title screen
 
-`--skip_intro`, `--attract_race`, `--attract_after_s`, `--attract_seed`, `--log_boot_modes`,
-`--multiplayer_menu_items` (off): see `docs/input.md`. Also
+`--skip_intro`, `--attract_race`, `--attract_after_s`, `--attract_seed`, `--log_boot_modes`: see `docs/input.md`. Also
 `--pad_ticks_record=<file>`, `--pad_ticks_play=<file>` (the pad by tick),
 `--state_digest` (a hash of the racers' state each race tick, to compare
 runs) and `--log_race_changes` (races entered and left): `docs/testing.md`.

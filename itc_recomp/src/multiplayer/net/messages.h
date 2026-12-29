@@ -349,9 +349,11 @@ struct CarUpdate {
   uint8_t round = 0;
   uint32_t number = 0;       // of the round: an older one than the last is dropped
   uint64_t at = 0;           // the server's clock
-  std::array<uint8_t, 20> input{};  // the game's CarInput, big-endian
+  // The game's CarInput, big-endian, then byte 18 the gear (0x40 + it, 0 for
+  // not said) and byte 19 nitrous (bit 0).
+  std::array<uint8_t, 20> input{};
   uint32_t sp = 0;
-  std::array<float, 3> position{};
+  std::array<float, 3> position{};     // of the body's center of mass
   std::array<float, 4> orientation{};  // a quaternion, as the body's
   std::array<float, 3> velocity{};
   std::array<float, 3> spin{};         // radians a second

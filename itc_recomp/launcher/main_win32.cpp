@@ -521,6 +521,43 @@ class Window {
     return box;
   }
 
+  // A box for a top-level string of plain ASCII; spaces around it aren't kept.
+  void Text(HWND page, const TextSpec& spec, int x, int y) {
+    Label(page, spec.label, x + 12, y);
+    HWND edit = Make(L"EDIT", Widen(GetString("", spec.key, "")), ES_AUTOHSCROLL | WS_TABSTOP,
+                     x + 150, y, 260, 23, page, NextId(), WS_EX_CLIENTEDGE);
+    SendMessageW(edit, EM_LIMITTEXT, WPARAM(spec.most), 0);
+    Label(page, spec.hint, x + 420, y, 200);
+    const auto typed = [edit] {
+      std::wstring text(size_t(GetWindowTextLengthW(edit)) + 1, L'\0');
+      text.resize(size_t(GetWindowTextW(edit, text.data(), int(text.size()))));
+      return text;
+    };
+    handlers_[GetDlgCtrlID(edit)] = [edit, typed](int code) {
+      if (code != EN_CHANGE) {
+        return;
+      }
+      std::wstring text = typed();
+      if (std::erase_if(text, [](wchar_t c) { return c < L' ' || c > L'~'; }) != 0) {
+        DWORD caret = 0;
+        SendMessageW(edit, EM_GETSEL, 0, reinterpret_cast<LPARAM>(&caret));
+        SetWindowTextW(edit, text.c_str());
+        SendMessageW(edit, EM_SETSEL, caret ? caret - 1 : 0, caret ? caret - 1 : 0);
+      }
+    };
+    saves_.push_back([this, key = spec.key, typed] {
+      const std::wstring text = typed();
+      const size_t from = text.find_first_not_of(L' ');
+      std::string value;
+      if (from != std::wstring::npos) {
+        for (const wchar_t c : text.substr(from, text.find_last_not_of(L' ') - from + 1)) {
+          value += char(c);
+        }
+      }
+      config_.SetString("", key, value);
+    });
+  }
+
   HWND Combo(HWND page, int x, int y, int width) {
     return Make(WC_COMBOBOXW, L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, x, y, width, 200,
                 page, NextId());
@@ -1112,6 +1149,14 @@ class Window {
     Group(page, L"Loading", x, y, width, kRow + 28);
     y += 22;
     Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
+    y += kRow + 20;
+    Group(page, L"Multiplayer", x, y, width, 3 * kRow + 28);
+    y += 22;
+    Text(page, kServerText, x, y);
+    y += kRow;
+    Text(page, kPlayerNameText, x, y);
+    y += kRow;
+    Label(page, kMultiplayerNote, x + 150, y, 460);
   }
 
 #if defined(ITC_MODDING_ENABLED)

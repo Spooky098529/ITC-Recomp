@@ -256,12 +256,10 @@ uint64_t SetUpMenu4(uint32_t sp, const Calls& calls);
 // sub_82222700 TitleScreen::MainMenu (page 2, r3 the mode): MenuList::
 // Update; a move to transition 7; an accepted item picks the next page,
 // mode or message; MenuSound::Play. The sound's r3, Accepted's or the
-// selection. 144-byte frame. Without `multiplayer_items` (the user's call,
-// 2026-11-14: --multiplayer_menu_items off), item 3 (Multiplayer, the
-// original's Xbox Live) is silent: answered as an input the menu ignores (no
-// sound, nothing changed, r3 0). Split screen (4) has no row.
-uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
-                  bool multiplayer_items);
+// selection. 144-byte frame. Item 3 (Multiplayer, the original's Xbox Live)
+// is refused, with the sound a refused save item has, unless
+// multiplayer::Available(). Split screen (4) has no row.
+uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls);
 // sub_82221AC0 TitleScreen::CareerMenu (page 3): new game, continue and the
 // third item (CarDealer::StartFirstRace); cancel back to the main menu.
 // 128-byte frame.
