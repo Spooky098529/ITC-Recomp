@@ -576,7 +576,7 @@ void DispatchMessages(lifted::Regs& ctx, uint32_t dispatcher) {
         static const std::string only = [] {
           std::string list = ITC_FLAG(render_only_update_handlers);
           if (ITC_FLAG(redraw_race_overlays)) {
-            list += list.empty() ? "8215E150" : ",8215E150";
+            list += list.empty() ? "8215E150,8215E158" : ",8215E150,8215E158";
           }
           if (ITC_FLAG(redraw_rival_logo)) {
             list += list.empty() ? "82159948" : ",82159948";

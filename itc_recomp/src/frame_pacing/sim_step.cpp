@@ -307,10 +307,16 @@ void SimStep_BeforeDraw(lifted::Regs& ctx, uint32_t dispatcher) {
       }
 
     }
+
+    //the pause menu needs to note time deltas, it is still running at the regular FPS
+    g_since_logic += cut_delta;
+
     NotePassDelta(cut_delta);
     g_ran_pass = GameMessages_PassNumber();
     return;
   }
+
+
   double dt = GetTimeDelta();
   int steps = SimStep_Count(dt);
   // A replay playing: the pass's entries in order, each its own steps (one

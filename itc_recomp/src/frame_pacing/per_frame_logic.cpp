@@ -810,6 +810,11 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   const bool delta_time = frame_pacing::DeltaTimeOn();
   const uint32_t current_passes =
       delta_time && render_only ? frame_pacing::SimStep_CurrentCameraPasses() : 0;
+
+  const bool paused = guest::LoadU32(list - 4) == 6;
+
+  bool shouldMove = current_passes != 0 || (paused && delta_time);
+
   if (!render_only) {
     g_overlay_cameras.assign(cameras, cameras + kCameraPassesBytes);
   } else {
@@ -862,7 +867,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
   const auto none = [](uint32_t, uint32_t, const schema::CarOverlaysData*) {};
   g_trail_logged = false;
   g_overlay_scratch = ctx.r1.u32 - 512;
-  if (!render_only) {
+  if (!render_only && !paused) {
     for_each_overlay(kUpdateSlot, none);
     if (delta_time) {
       for_each_overlay(0, [](uint32_t i, uint32_t overlay, const schema::CarOverlaysData* car) {
@@ -892,7 +897,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
       first = false;
     });
   }
-  if (current_passes != 0) {
+  if (shouldMove) {
     g_overlay_moved.clear();
     const double fraction = frame_pacing::SimStep_TickFraction();
     for_each_overlay(0, [fraction](uint32_t i, uint32_t overlay, const schema::CarOverlaysData*) {
@@ -900,7 +905,7 @@ ITC_NATIVE_ENTRY_ALWAYS(8215DEA0) {
     });
   }
   for_each_overlay(kRecordSlot, none);
-  if (current_passes != 0) {
+  if (shouldMove) {
     for (auto it = g_overlay_moved.rbegin(); it != g_overlay_moved.rend(); ++it) {
       guest::StoreU32(it->first, it->second);
     }
