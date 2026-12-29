@@ -1,12 +1,11 @@
 # Multiplayer
 
-**Status (2026-12-29): the original is mapped; nothing is built.** The netcode below is a draft to
-plan from, not a decision.
+**Status (2026-12-29): the original is mapped and the design written; nothing is built.**
 
 The goal: two players battle over the internet as the original did over Xbox Live. The game's
-networking becomes native C++ in `itc_recomp/src/multiplayer/`, and a small master server of ours
-stands in for Live's matchmaking, doing only what the game needs. Two settings in `itc.toml`: the
-master server's address and port, and the player's name, which lobbies show.
+networking becomes native C++ in `itc_recomp/src/multiplayer/`, and a server of ours stands in for
+Live's matchmaking and runs the matches, doing only what the game needs. Two settings in `itc.toml`:
+the server's address and port, and the player's name, which lobbies show.
 
 ## The map of the original
 
@@ -73,44 +72,87 @@ Checked against the code:
 
 We don't talk to real consoles, so the wire format is ours to change.
 
-## Netcode (draft, to be planned)
+## The design
 
-**Kept from the original:** the lobby, ready, start, round results and leaving, as messages with
-the same meaning. Each side owns its car and SP; the host owns the rounds' results.
+**A dedicated server runs the match; each game simulates its cars.** Players connect only to the
+server, never to each other: no port forwarding, no host's advantage, no addresses shown to the
+opponent. Not chosen: peer to peer (routers, and the host settles everything); a server that
+simulates the race (it needs the course's data, and a player's own steering would have to be
+corrected); rollback or lockstep (steps vary in length with `--delta_time`).
 
-**Connection.** One UDP socket a game, for the master server and the opponent both: a router's
-opening made by talking to the server is then the one the opponent comes in by. The server
-introduces the two, both try each other's public and local addresses, and if neither gets through
-the server relays. Unreliable messages for cars, reliable ones (numbered, resent, split when long)
-for everything else. A secret from the server tags each packet, so strangers can't inject any; it
-isn't encryption.
+| Decides | What |
+|---|---|
+| The server | Matchmaking, the lobby, the race clock, the start, hits between cars, SP, round results |
+| Each game | Its own car's driving, and its contact with the road and walls |
 
-**Clock.** Pings through the whole match keep a shared race clock. The host names the moment the
-countdown starts, so both start together. Timeouts count real time.
+The game's code still has a host and a guest: the host is the player who made the session, and
+racer 0 on both sides. It has no say over the guest.
 
-**Car updates.** At a fixed rate in real time, whatever the frame rate: a number, the shared time,
-input, SP, position, orientation, and new: velocity and rotation speed.
+### Connection
 
-**The opponent's car.** Each step, the newest update is moved forward to the present, and the car
-is steered toward it, snapping only when far off.
+- One UDP socket a game, to the server. Nothing is sent to the opponent's address.
+- Car updates are unreliable: a late or repeated one is dropped. Everything else (lobby, cars'
+  data, start, hits, results) is numbered and resent until it arrives, and split when long.
+- The server gives each player an id and a secret. The secret tags every packet, so a stranger
+  can't send as someone else; it isn't encryption.
+- Everything received is checked before use: sizes, car ids, part indexes, numbers that aren't
+  finite.
+- Timeouts count real time, never ticks or frames.
 
-**Contact.** Each game decides a hit's effect on its own car.
+### The race
 
-Open: how far to predict, how to correct, and what happens in a hit. See the plan when it's agreed.
+- **Clock.** Pings through the whole match keep both games on the server's race clock. The server
+  names the moment the countdown starts.
+- **Car updates**, 30 a second in real time at any frame rate: a number, the race time, input,
+  position, orientation, velocity and rotation speed.
+- **The opponent's car is predicted to the present.** It runs the game's physics on its last input.
+  Each update is moved forward to now and compared with it: small errors are blended out over about
+  100 ms, large ones snap.
+- **Silence.** After about 250 ms without an update the car coasts; after about 10 s the match ends
+  with no result.
 
-## The master server (draft)
+The numbers are starting points to tune.
+
+### Hits between cars
+
+Both players must end up with the same hit. The server lines both cars up at the same race time and
+runs the game's own box against box code (`src/collision/`, which the unit tests already run without
+the game or its data) with the cars' boxes, masses and inertia, sent before the race. It sends both
+games one result: the push and spin on each car, the SP lost, the time.
+
+A game reacts to a hit at once with its own answer, then settles into the server's; a hit the server
+doesn't find is undone. The screens can differ for about a round trip, never in the outcome.
+
+Built in two steps:
+
+1. Each game decides hits on its own car, and the server passes updates on. Playable early.
+2. The server decides. Cars leaning on each other are the hard case (a stream of small contacts):
+   tested with fake lag against step 1. If it feels bad, light rubbing stays with each game.
+
+### Testing
+
+- Settings for fake delay, jitter and loss.
+- A test that plays a recorded drive through them and measures how far the predicted car is off.
+- The server's hits against the unit tests' cars.
+
+## The server
+
+One small program, native C++, no game data. Anyone can run one; players choose it by address. A
+match costs it roughly 125 kbit/s (an estimate). When it stops, its races end. Reported positions
+are trusted within limits: impossible ones are refused.
 
 | Request | Answer |
 |---|---|
-| Hello: name, version | A player id, a secret, the address the server sees |
-| Host, update, remove a match | Its id. A match whose host goes silent is dropped |
+| Hello: name, version, mods | A player id and a secret |
+| Create, update, leave a match | Its id. A player who goes silent is dropped |
 | Search: type, course, wins needed, other cars | Up to 10 open matches, each with all of a listing's fields |
-| Join a match | Both players get each other's addresses and the match's secret |
-| Relay | Packets passed on between the two, unread |
+| Join a match | Accepted, full or gone; the other player is told |
+| Lobby: car, course, rules, ready, start | Checked and passed on |
+| Race: loaded, updates, hits, SP | The start time, the opponent's updates, hits, the round's result |
 
 A listing's fields: host's name and id, car maker, course, wins needed, other cars, points, wins,
-battles. The game reads past the end when one is missing, so every result carries them all, and the
-game checks what it receives. Full, private and racing matches aren't listed.
+battles. The game reads past the end when one is missing, so every result carries them all. Full,
+private and racing matches aren't listed.
 
 The game answers for itself, with fixed values: sign-in (Live), privileges, session create, modify,
 start and end, arbitration, skill, mute lists, and an empty leaderboard (a failed read stops the
