@@ -11,7 +11,7 @@ Platforms:
 - Windows
 - [Original Xbox](docs/original-xbox/README.md)
 
-## Features
+## PC Features
 
 - **Native renderers:** Vulkan, or Direct3D on Windows
 - **Vulkan Enhanced:** an optional renderer with the game's own graphics plus
