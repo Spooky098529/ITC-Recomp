@@ -129,7 +129,7 @@ the overlays without moving them to where the cars are drawn. So they blinked,
 and in a replay paused partway through a tick they were left behind the car.
 
 - `8215E158` is on the list of handlers for render-only passes
-  (`frame_pacing/game_messages.cpp`, `--render_only_update_handlers`).
+  (`frame_pacing/game_messages.cpp`, `--redraw_race_overlays`).
 - It calls `RaceOverlays::Run`, as `8215E150` does (`lifted/batch_007.cpp`).
 - `Run` (`frame_pacing/per_frame_logic.cpp`) skips the overlays' updates while
   paused, and moves them with the cars on every paused pass.
