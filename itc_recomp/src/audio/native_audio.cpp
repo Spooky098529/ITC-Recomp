@@ -147,8 +147,10 @@ class ItcAudioSystem {
     ITC_LOG_INFO("native audio: started ({} frames queued at most)", queued_frames_limit_);
   }
 
-  // Returns the driver handle, or 0.
-  uint32_t Register(uint32_t callback, uint32_t callback_arg) {
+  // Returns the driver handle, or 0. `object` is the game's driver object,
+  // whose handle is set here.
+  uint32_t Register(uint32_t callback, const schema::AudioRenderDriver& object) {
+    const uint32_t callback_arg = object.callback_arg();
     size_t index = kMaxClients;
     {
       std::lock_guard<std::mutex> lock(mutex_);
@@ -173,6 +175,10 @@ class ItcAudioSystem {
     guest::StoreU32(wrapped_arg, callback_arg);
     {
       std::lock_guard<std::mutex> lock(mutex_);
+      // Before the audio thread can run the client's mixer: Submit drops
+      // frames without the handle, and with every credit spent on dropped
+      // frames the mixer never ran again (no sound until a restart).
+      object.set_handle(kHandleBase | uint32_t(index));
       client = {};
       client.in_use = true;
       client.callback = callback;
@@ -523,8 +529,7 @@ ITC_NATIVE_ENTRY_ALWAYS(824657E0) {
   }
   ctx.r3.u64 = 0;
   if (callback) {
-    handle = g_system->Register(callback, object.callback_arg());
-    object.set_handle(handle);
+    handle = g_system->Register(callback, object);
     if (!handle) {
       ctx.r3.u64 = uint32_t(0x80004005);  // E_FAIL
     }
