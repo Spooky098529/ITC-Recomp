@@ -6969,10 +6969,13 @@ lifted::Result f8215E150(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
 // sub_8215E158: lifted from generated/ by lift.py.
 lifted::Result f8215E158(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, uint64_t r5, uint64_t r6, uint64_t r7, uint64_t r8, uint64_t r9, uint64_t r10, double f1) {
   ITC_NATIVE_RUNNING("sub_8215E158 (lifted)");
+  uint64_t r31 = 0;
+  double f2 = 0.0, f3 = 0.0, f4 = 0.0, f5 = 0.0, f6 = 0.0, f7 = 0.0, f8 = 0.0, f9 = 0.0, f10 = 0.0, f11 = 0.0, f12 = 0.0, f13 = 0.0;
   // addi r3,r3,9608
   r3 = uint64_t(int64_t(int64_t(r3) + 9608));
-  // b 0x8215df20
-  { const lifted::Result o = game::RaceOverlays::RecordAll(r1, r13, r3, r4, r5, r6, r7, r8, r9, r10, f1); r3 = o.r3; f1 = o.f1; }
+  // b 0x8215df20 (RecordAll) in the original. Ours is Run, which only records
+  // while paused, with the overlays moved to their cars (per_frame_logic.cpp).
+  { const lifted::Result o = game::RaceOverlays::Run(LIFTED_ARGS(0, r31)); r3 = o.r3; f1 = o.f1; }
   return {r3, f1};
 }
 
