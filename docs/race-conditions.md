@@ -3,8 +3,8 @@
 What a read-only audit of the whole source (2026-12-29, at 4953553d2) found
 about threads getting in each other's way, and about waits with no way out.
 Things that run at the wrong rate or on the wrong passes are in
-[timing-bugs.md](timing-bugs.md). **R1 is fixed**
-(2026-12-29); nothing else here is yet.
+[timing-bugs.md](timing-bugs.md). **R1 and R5 are
+fixed** (2026-12-29); nothing else here is yet.
 
 Paths are under `itc_recomp/src/` unless they start with `docs/` or
 `thirdparty/`. Line numbers are from that commit.
@@ -22,15 +22,19 @@ How sure each entry is:
 
 | Bug | State |
 |---|---|
-| Starting a race sometimes locks the game up | **Cause not found.** Candidates and what's ruled out: [below](#the-lockup-when-a-race-starts) |
+| A race sometimes never starts: stuck on the rival intro, the game still running | **Fixed**, most likely: [R5](#r5-the-rival-logos-loaded-mark-can-be-lost). Too rare to show by playing. The other candidates: [below](#a-race-that-never-starts) |
 | The camera flickers in a paused replay | **Fixed.** Not a race: [timing-bugs.md](timing-bugs.md#the-flicker-in-a-paused-replay) |
 | Menu music sometimes doesn't start | Most likely timing: [timing-bugs.md](timing-bugs.md#menu-music-that-doesnt-start). When every sound was missing, it was [R1](#r1-the-game-starts-with-no-sound-at-all), now fixed |
 
-## The lockup when a race starts
+## A race that never starts
 
-No log shows it: the shipped `itc.toml` has `log_level = "off"`, and the waits
-on the way into a race log nothing when they stick. **The first step is
-logging, not a fix.**
+What was seen: the game stuck on the rival intro and still running, not frozen.
+That is what [R5](#r5-the-rival-logos-loaded-mark-can-be-lost) does, fixed
+2026-12-29. No log shows it: the shipped `itc.toml` has `log_level = "off"`, and
+the waits on the way into a race log nothing when they stick.
+
+The rest of this section is for a race start that still sticks, or a full
+freeze. **The first step is then logging, not a fix.**
 
 ### Waits with no time limit and no log
 
@@ -78,7 +82,7 @@ was started from the parking area or from the career menus.
 |---|---|
 | [R3](#r3-a-failed-vulkan-submit-is-waited-on-forever) failed submit | A true freeze. No log shows a submit failing that way |
 | [R4](#r4-main-waits-forever-on-a-stuck-mixer) stuck mixer | A true freeze seconds into a race, seen in four runs of a mod test |
-| [R5](#r5-the-rival-logos-loaded-mark-can-be-lost) rival logo | The intro never ends. Window of a few instructions; only some rolling starts |
+| [R5](#r5-the-rival-logos-loaded-mark-can-be-lost) rival logo | **Fixed.** The intro never ends. Window of a few instructions; only some rolling starts |
 | [R7](#r7-a-full-load-queue-drops-a-load-silently) full queue | Never loads. Unlikely: 960 slots |
 | Standing start repeating | [timing-bugs.md, T9](timing-bugs.md#t9-the-standing-start-can-repeat-forever). The picture keeps moving |
 | Cold shader cache | [timing-bugs.md, T12](timing-bugs.md#t12-shaders-and-pipelines-compile-while-playing). A stall that ends |
@@ -210,6 +214,9 @@ build that case. The original has it. **Fix:** release every level.
 
 ### R5. The rival logo's "loaded" mark can be lost
 
+**Fixed 2026-12-29:** `LoadXpr` no longer touches the flags once the load is
+queued. Bit 0x4 (loading) stays set, which nothing reads. Before that:
+
 **Checked.** A permanent hang if hit, but the window is a few instructions. The
 original has it. `lifted/batch_012.cpp`, the logo's flag word (+28).
 
@@ -222,7 +229,6 @@ original has it. `lifted/batch_012.cpp`, the logo's flag word (+28).
 
 **Only** cutscene script 1 uses that logo: rolling starts against some opponents.
 The docs say it hasn't been seen in play.
-**Fix:** clear 0x4 before queuing, or change the word atomically.
 
 The same cutscene also waits with no limit for the logo's UI movie
 (`camera_modes/views.cpp`, about 985-1002). No way to lose that load was found.

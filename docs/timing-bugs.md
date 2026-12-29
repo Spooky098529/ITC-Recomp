@@ -241,7 +241,9 @@ them, which shouldn't show with a still camera.
 The countdown needs 30 ticks in a row with no car touching anything, and the AI
 settled. After 30 s the game fades, places the cars again and starts over, with no
 limit. With `--delta_time` a contact in any of a tick's steps counts, which may make
-it likelier. A weak candidate for the race start lockup: the picture keeps moving.
+it likelier. A weak candidate for
+[a race that never starts](race-conditions.md#a-race-that-never-starts): the picture
+keeps moving.
 **Check:** log the state, `still_ticks`, `settled` and which car touches, once a
 second.
 
