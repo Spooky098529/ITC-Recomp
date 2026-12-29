@@ -1,11 +1,8 @@
 #include "src/names.h"
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -15,6 +12,7 @@
 #include <vector>
 
 #include "multiplayer/net/messages.h"
+#include "src/files.h"
 #include "src/log.h"
 
 // The file:
@@ -31,7 +29,6 @@ namespace {
 
 constexpr std::string_view kFirstLine = "itc-server names 1";
 constexpr std::string_view kLastLine = "end";
-constexpr size_t kKeyDigits = 2 * std::tuple_size_v<net::Key>;
 constexpr uintmax_t kMostFileBytes = (kMostNames + 2) * (kKeyDigits + net::kMostNameBytes + 3);
 // New names are saved together when they come faster than this.
 constexpr std::chrono::seconds kBetweenSaves{2};
@@ -42,15 +39,6 @@ struct Owner {
   net::Key key;
   uint64_t taken = 0;  // counts up
 };
-
-std::string Lower(std::string text) {
-  for (char& c : text) {
-    if (c >= 'A' && c <= 'Z') {
-      c = char(c - 'A' + 'a');
-    }
-  }
-  return text;
-}
 
 struct List {
   std::map<std::string, Owner> names;                  // by the name in lower case
@@ -68,23 +56,15 @@ struct List {
   }
 };
 
-int Digit(char c) {
-  return c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
-}
-
 std::optional<Owner> ReadLine(std::string_view line) {
   if (line.size() <= kKeyDigits + 1 || line[kKeyDigits] != ' ') {
     return std::nullopt;
   }
-  Owner owner{std::string(line.substr(kKeyDigits + 1)), {}};
-  for (size_t i = 0; i < owner.key.size(); i++) {
-    const int high = Digit(line[2 * i]);
-    const int low = Digit(line[2 * i + 1]);
-    if (high < 0 || low < 0) {
-      return std::nullopt;
-    }
-    owner.key[i] = uint8_t(high << 4 | low);
+  const auto key = ReadKey(line.substr(0, kKeyDigits));
+  if (!key) {
+    return std::nullopt;
   }
+  Owner owner{std::string(line.substr(kKeyDigits + 1)), *key};
   return net::GoodName(owner.name) ? std::optional(owner) : std::nullopt;
 }
 
@@ -119,7 +99,6 @@ size_t ReadList(std::string_view text, List& list) {
 }
 
 std::string ListText(const List& list) {
-  constexpr char kDigits[] = "0123456789abcdef";
   std::vector<const Owner*> owners;
   for (const auto& [lower, owner] : list.names) {
     owners.push_back(&owner);
@@ -129,10 +108,7 @@ std::string ListText(const List& list) {
   std::string text(kFirstLine);
   text += '\n';
   for (const Owner* const owner : owners) {
-    for (const uint8_t byte : owner->key) {
-      text += kDigits[byte >> 4];
-      text += kDigits[byte & 15];
-    }
+    text += KeyText(owner->key);
     text += ' ';
     text += owner->name;
     text += '\n';
@@ -140,29 +116,6 @@ std::string ListText(const List& list) {
   text += kLastLine;
   text += '\n';
   return text;
-}
-
-// On the disk before it takes the old one's place, so a power cut leaves one
-// or the other whole.
-bool Replace(const std::filesystem::path& file, const std::string& text) {
-  std::filesystem::path fresh = file;
-  fresh += ".new";
-  std::FILE* const out = std::fopen(fresh.c_str(), "wb");
-  if (out == nullptr) {
-    return false;
-  }
-  bool ok = std::fwrite(text.data(), 1, text.size(), out) == text.size() && std::fflush(out) == 0 &&
-            fsync(fileno(out)) == 0;
-  ok = std::fclose(out) == 0 && ok;
-  std::error_code error;
-  if (ok) {
-    std::filesystem::rename(fresh, file, error);
-    ok = !error;
-  }
-  if (!ok) {
-    std::filesystem::remove(fresh, error);
-  }
-  return ok;
 }
 
 }  // namespace
@@ -200,7 +153,7 @@ struct Names::State {
       changed = false;
       const std::string text = ListText(list);
       held.unlock();
-      const bool saved = Replace(file, text);
+      const bool saved = ReplaceFile(file, text);
       if (saved == failing) {  // once a change, not once a try
         Log(saved ? LogLevel::kInfo : LogLevel::kError, "names: %s %s",
             saved ? "saving works again:" : "can't save, will keep trying:",
@@ -254,7 +207,7 @@ std::optional<Names> Names::Load(const std::filesystem::path& file) {
   }
   // Written back at once: a folder that can't be written shows now, not when
   // the first new player comes.
-  if (!Replace(file, ListText(list))) {
+  if (!ReplaceFile(file, ListText(list))) {
     Log(LogLevel::kError, "names: %s can't be written", shown.c_str());
     return std::nullopt;
   }
@@ -289,6 +242,15 @@ Names::Claim Names::Take(const std::string& name, const net::Key& key) {
   state_->changed = true;
   state_->wake.notify_one();
   return Claim::kOk;
+}
+
+std::optional<Ban> Names::OwnerOf(const std::string& name) const {
+  const std::lock_guard held(state_->lock);
+  const auto found = state_->list.names.find(Lower(name));
+  if (found == state_->list.names.end()) {
+    return std::nullopt;
+  }
+  return Ban{found->second.key, std::nullopt, found->second.name};
 }
 
 size_t Names::size() const {

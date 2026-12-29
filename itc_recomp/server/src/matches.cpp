@@ -464,6 +464,23 @@ void Matches::Tick(net::Micros now) {
   state_->Flush();
 }
 
+std::string Matches::Doing(uint64_t player) const {
+  const auto found = state_->players.find(player);
+  if (found == state_->players.end()) {
+    return "";
+  }
+  const Match* const match = state_->MatchOf(found->second);
+  if (match == nullptr) {
+    return "in the menus";
+  }
+  const uint64_t other = match->racers[match->racers[kHost] == player ? kGuest : kHost];
+  const auto opponent = state_->players.find(other);
+  if (opponent == state_->players.end()) {
+    return "waiting for an opponent";
+  }
+  return (match->race ? "racing " : "in a lobby with ") + opponent->second.name;
+}
+
 size_t Matches::match_count() const { return state_->matches.size(); }
 
 size_t Matches::race_count() const {

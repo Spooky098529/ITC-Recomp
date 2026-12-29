@@ -11,6 +11,7 @@
 #include <string>
 
 #include "multiplayer/net/crypto.h"
+#include "src/bans.h"
 
 namespace server {
 
@@ -38,6 +39,9 @@ class Names {
   };
   // Compared without case. Never waits for the disk: a thread saves.
   Claim Take(const std::string& name, const net::Key& key);
+
+  // Whose name it is, to ban them. Compared without case.
+  std::optional<Ban> OwnerOf(const std::string& name) const;
 
   size_t size() const;
 

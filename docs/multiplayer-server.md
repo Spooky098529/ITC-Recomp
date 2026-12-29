@@ -42,9 +42,37 @@ same server.
 `--help` lists them, `--version` says which version it is. The server and the game must speak the
 same version of the protocol: after an update that changes it, update both.
 
+## Commands
+
+Type them where the server runs:
+
+| Command | What |
+|---|---|
+| `list` | Who's online: name, player number, for how long, and what they're doing |
+| `ban NAME` | Puts a player out at once and keeps them out |
+| `unban NAME` | Lets them in again |
+| `bans` | Who's banned |
+
+From another login, or when it runs as a service, give the command to a second `itc-server` with
+the same data folder, as the user the server runs as (or with `sudo`):
+
+```sh
+./itc-server list --data=itc-server-data
+```
+
+A ban is on the player's key and on their IP address, so neither a new name, a new key nor a new
+address alone gets them back in. They aren't told: to them the server doesn't answer.
+
+- Everyone else at that address is kept out too, and home addresses change now and then.
+- Someone offline can be banned by any name they own here, but only by key: the server doesn't
+  know their address. Someone playing from the server's own PC is banned by key only too.
+
 ## What it keeps
 
-One file, `names.txt` in the data folder: each player name used on this server, with the public half
+In the data folder, `bans.txt` has who's banned: the key, the IP address and the name. If it's
+damaged the server doesn't start, as with the names.
+
+`names.txt` has each player name used on this server, with the public half
 of the key of the player who used it first. Nobody else can use that name there. It holds nothing
 secret, and there are no passwords.
 
@@ -58,8 +86,8 @@ secret, and there are no passwords.
 
 ## Privacy
 
-Players see each other's names and cars, never each other's addresses. The server doesn't save
-players' IP addresses, and its log has them only with `--log=debug`. The log goes to the terminal:
+Players see each other's names and cars, never each other's addresses. The server saves
+no IP addresses but those of banned players, and its log has them only with `--log=debug`. The log goes to the terminal:
 it's in a file only if you put it there.
 
 ## As a service on Linux

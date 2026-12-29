@@ -17,6 +17,8 @@
 #include "multiplayer/net/bad_network.h"
 #include "multiplayer/net/handshake.h"
 #include "multiplayer/net/messages.h"
+#include "src/bans.h"
+#include "src/commands.h"
 #include "src/server.h"
 
 using namespace multiplayer::net;
@@ -48,10 +50,11 @@ struct World {
     folder = std::filesystem::temp_directory_path() / text;
     std::filesystem::create_directory(folder);
     names.emplace(*Names::Load(folder / "names.txt"));
+    bans.emplace(*server::Bans::Load(folder / "bans.txt"));
     server = Server::Start(*names, limits, [this](const Address& to, ByteView packet) {
       sent_bytes[to.ip] += packet.size();
       down.Put({to, Bytes(packet.begin(), packet.end())}, now);
-    });
+    }, &*bans);
   }
   ~World() {
     server.reset();
@@ -68,7 +71,11 @@ struct World {
   using Packet = std::pair<Address, Bytes>;
   Micros now = 100 * kSecond;
   std::filesystem::path folder;
+  std::string Command(const std::string& line) {
+    return server::RunCommand(line, *server, *names, *bans, now);
+  }
   std::optional<Names> names;
+  std::optional<server::Bans> bans;
   BadNetwork<Packet> up;
   BadNetwork<Packet> down;
   std::map<uint32_t, size_t> sent_bytes;      // by the server, to each address
@@ -276,6 +283,90 @@ TEST(server_messages_reach_matches) {
   CHECK(world.server->matches().match_count() == 1);
   two.Say(Leave{});
   CHECK(Run(world, {&one, &two}, kSecond, [&] { return bool(one.Got<OpponentLeft>()); }));
+}
+
+TEST(server_ban_online) {
+  World world;
+  Client bad(world, At(kHome), "Bad One");
+  Client good(world, At(kAway), "Good");
+  CHECK(GoOnline(world, {&bad, &good}));
+  CHECK(Meet(world, bad, good, {&bad, &good}));
+  CHECK(world.Command("ban bad one").starts_with("Bad One is banned, by key and IP address."));
+  CHECK(world.server->players() == 1);
+  // The opponent hears of it, and stays.
+  CHECK(Run(world, {&good}, kSecond, [&] { return bool(good.Got<OpponentLeft>()); }));
+  CHECK(good.online());
+
+  // The same key and address, a new key, and the key from somewhere else
+  // under another name.
+  Client again(world, At(kHome, 2), "Bad One", bad.identity);
+  Client new_key(world, At(kHome, 3), "Someone");
+  Client moved(world, At(0x0B0C0D0E), "Someone Else", bad.identity);
+  Run(world, {&good, &again, &new_key, &moved}, 8 * kSecond);
+  CHECK(!again.online() && !again.handshake.keys());
+  CHECK(!new_key.online() && !new_key.handshake.keys());
+  CHECK(!moved.online());
+  CHECK(world.server->players() == 1);
+  CHECK(!world.names->OwnerOf("Someone Else"));
+
+  CHECK(world.Command("unban BAD ONE").starts_with("Bad One isn't banned"));
+  Client back(world, At(kHome, 4), "Bad One", bad.identity);
+  CHECK(GoOnline(world, {&good, &back}));
+}
+
+TEST(server_ban_takes_the_address_along) {
+  World world;
+  Client bad(world, At(kHome), "Bad");
+  Client second(world, At(kHome, 2), "Second");
+  Client other(world, At(kAway), "Other");
+  CHECK(GoOnline(world, {&bad, &second, &other}));
+  CHECK(world.Command("ban Bad").find("1 more at that address") != std::string::npos);
+  CHECK(world.server->players() == 1 && world.server->Find("other"));
+}
+
+TEST(server_ban_offline_and_this_pc) {
+  World world;
+  Client bad(world, At(kHome), "Bad");
+  Client local(world, At(kLoopback), "Local");
+  Client neighbor(world, At(kLoopback, 2), "Neighbor");
+  CHECK(GoOnline(world, {&bad, &local, &neighbor}));
+  bad.link->Send({}, true);  // logs out
+  CHECK(Run(world, {&bad, &local, &neighbor}, 5 * kSecond,
+            [&] { return world.server->connections() == 2; }));
+  CHECK(world.Command("ban bad").find("offline") != std::string::npos);
+  CHECK(world.bans->all().size() == 1 && !world.bans->all()[0].ip);
+  Client again(world, At(kHome, 2), "Bad", bad.identity);
+  Client housemate(world, At(kHome, 3), "Housemate");
+  Run(world, {&local, &neighbor, &again, &housemate}, 5 * kSecond);
+  CHECK(!again.online() && housemate.online());
+  // Behind a tunnel everyone has this PC's address: only the key.
+  world.Command("ban local");
+  CHECK(!world.server->Find("Local") && world.server->Find("Neighbor"));
+  CHECK(!world.bans->HasIp(kLoopback));
+}
+
+TEST(server_commands) {
+  World world;
+  CHECK(world.Command("list") == "0 players online\n");
+  Client one(world, At(kHome), "One");
+  Client two(world, At(kAway), "Two");
+  Client three(world, At(kAway, 2), "Three");
+  CHECK(GoOnline(world, {&one, &two, &three}));
+  CHECK(Meet(world, one, two, {&one, &two, &three}));
+  const std::string list = world.Command("  list ");
+  CHECK(list.starts_with("3 players online\n"));
+  CHECK(list.find("in a lobby with Two") != std::string::npos);
+  CHECK(list.find("in a lobby with One") != std::string::npos);
+  CHECK(list.find("in the menus") != std::string::npos);
+  CHECK(world.Command("ban Nobody").starts_with("Nobody called Nobody"));
+  CHECK(world.Command("unban One").starts_with("Nobody called One is banned"));
+  CHECK(world.bans->all().empty() && world.server->players() == 3);
+  for (const char* wrong : {"", "ban", "ban  ", "unban", "what", "list all", "banOne"}) {
+    CHECK(world.Command(wrong).find("ban NAME") != std::string::npos);
+  }
+  world.Command("ban two");
+  CHECK(world.Command("bans").find("9.10.11.12") != std::string::npos);
+  CHECK(world.Command("list").starts_with("1 player online\n"));  // Three was at Two's address
 }
 
 TEST(server_bad_logins) {

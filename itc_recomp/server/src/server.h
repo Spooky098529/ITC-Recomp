@@ -12,9 +12,13 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include "multiplayer/net/bytes.h"
 #include "multiplayer/net/socket.h"
+#include "src/bans.h"
 #include "src/matches.h"
 #include "src/names.h"
 
@@ -39,8 +43,9 @@ class Server {
  public:
   using Send = std::function<void(const net::Address& to, net::ByteView packet)>;
 
-  // `names` must outlive it. nullptr without random bytes from the system.
-  static std::unique_ptr<Server> Start(Names& names, const Limits& limits, Send send);
+  // `names` and `bans` must outlive it. nullptr without random bytes from the system.
+  static std::unique_ptr<Server> Start(Names& names, const Limits& limits, Send send,
+                                       const Bans* bans = nullptr);
   ~Server();
 
   // Every packet waiting, then one Tick: what the packets caused goes out in it.
@@ -51,6 +56,18 @@ class Server {
 
   // The server is stopping: tells the players in a match, and drops everyone.
   void Stop(net::Micros now);
+
+  struct Online {
+    std::string name;
+    uint64_t player;
+    net::Micros since;
+    std::string doing;
+  };
+  std::vector<Online> online() const;  // by name
+  // A logged-in player as a ban would have them. Compared without case.
+  std::optional<Ban> Find(const std::string& name) const;
+  // Puts out everyone who's banned by now; how many players that were.
+  size_t DropBanned();
 
   size_t players() const;      // logged in
   size_t connections() const;  // these, and those logging in or being closed

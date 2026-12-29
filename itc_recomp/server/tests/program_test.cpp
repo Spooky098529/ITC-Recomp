@@ -6,6 +6,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <cstdio>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -185,6 +186,48 @@ TEST(program_match_and_stop) {
   const auto taken = other.Get<net::LoginAnswer>();
   CHECK(taken && taken->result == net::LoginResult::kNameTaken);
   program.Signal(SIGINT);
+  CHECK(program.Wait(5'000'000) == 0);
+}
+
+// What a second itc-server says, and its exit code.
+std::pair<std::string, int> Ask(const std::string& words, const Folder& folder) {
+  const std::string line = std::string(ITC_SERVER_EXE) + " " + words + " " + folder.data() + " 2>&1";
+  std::FILE* const out = popen(line.c_str(), "r");
+  std::string text;
+  char bytes[256];
+  while (std::fgets(bytes, sizeof bytes, out) != nullptr) {
+    text += bytes;
+  }
+  const int status = pclose(out);
+  return {text, WIFEXITED(status) ? WEXITSTATUS(status) : -1};
+}
+
+TEST(program_commands) {
+  const Folder folder;
+  const uint16_t port = FreePort();
+  const auto key = net::Identity::Make();
+  const std::string port_option = "--port=" + std::to_string(port);
+  CHECK(Ask("list", folder).second == 1);  // none runs
+  {
+    Program program({port_option, folder.data()});
+    Client client(port, *key, "Some One");
+    CHECK(client.Get<net::LoginAnswer>());
+    const auto [list, code] = Ask("list", folder);
+    CHECK(code == 0 && list.starts_with("1 player online\n"));
+    CHECK(list.find("Some One") != std::string::npos);
+    CHECK(Ask("ban some one", folder).first.starts_with("Some One is banned"));
+    CHECK(Ask("list", folder).first.starts_with("0 players"));
+    program.Signal(SIGKILL);  // it leaves its socket behind
+    CHECK(program.Wait(5'000'000) == -1);
+  }
+  Program program({port_option, folder.data()});
+  Client client(port, *key, "Some One");
+  CHECK(!client.Get<net::LoginAnswer>(1'500'000));
+  CHECK(Ask("bans", folder).first.starts_with("1 banned\n"));
+  CHECK(Ask("unban Some One", folder).second == 0);
+  Client back(port, *key, "Some One");
+  CHECK(back.Get<net::LoginAnswer>());
+  program.Signal(SIGTERM);
   CHECK(program.Wait(5'000'000) == 0);
 }
 

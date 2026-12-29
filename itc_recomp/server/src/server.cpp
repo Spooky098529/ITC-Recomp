@@ -10,6 +10,7 @@
 #include "multiplayer/net/handshake.h"
 #include "multiplayer/net/link.h"
 #include "multiplayer/net/messages.h"
+#include "src/files.h"
 #include "src/log.h"
 
 namespace server {
@@ -93,6 +94,8 @@ struct Connection {
   Phase phase = Phase::kLoggingIn;
   Micros closed_at = 0;
   uint64_t player = 0;
+  net::Key key{};  // the player's own, once logged in
+  Micros logged_in = 0;
   std::string name;
   Bucket packets;
   Bucket messages;
@@ -127,8 +130,8 @@ uint64_t RandomNumber() {
 
 struct Server::State {
   State(Names& names, const Limits& limits, Send send, const net::ServerHandshake& handshake,
-        uint64_t seed)
-      : names(names), limits(limits), send(std::move(send)), handshake(handshake),
+        uint64_t seed, const Bans* bans)
+      : names(names), bans(bans), limits(limits), send(std::move(send)), handshake(handshake),
         matches([this](uint64_t player, const net::Bytes& message,
                        bool reliable) { ToPlayer(player, message, reliable); },
                 seed) {}
@@ -233,7 +236,7 @@ struct Server::State {
 
   // --- Connecting ---
 
-  void Refuse(const net::Address& to, const char* reason, Micros now) {
+  void NoteRefused(const net::Address& to, const char* reason, Micros now) {
     refused++;
     if (!refusal_logged_at || now - *refusal_logged_at >= kLogRefusalsEvery) {
       Log(LogLevel::kInfo, "%zu refused a connection, the last one: %s", refused, reason);
@@ -241,10 +244,19 @@ struct Server::State {
       refusal_logged_at = now;
       refused = 0;
     }
+  }
+
+  void Refuse(const net::Address& to, const char* reason, Micros now) {
+    NoteRefused(to, reason, now);
     send(to, net::ServerHandshake::Refuse(net::Refusal::kFull));
   }
 
+  bool BannedIp(uint32_t ip) const { return bans != nullptr && !ThisPc(ip) && bans->HasIp(ip); }
+
   void Hello(const net::Address& from, net::ByteView packet, Micros now) {
+    if (BannedIp(from.ip)) {  // no answer: to them the server isn't there
+      return NoteRefused(from, "its address is banned", now);
+    }
     const auto answer = handshake.Hello(packet, from.bytes(), now);
     if (!answer.packet.empty()) {
       send(from, answer.packet);
@@ -349,6 +361,10 @@ struct Server::State {
       return Drop(c, net::LeftWhy::kLost, "its log-in isn't signed by its key");
     }
     const uint64_t player = net::PlayerId(login->public_key);
+    if (bans != nullptr && bans->Has(login->public_key)) {
+      Log(LogLevel::kInfo, "%s (%016" PRIx64 ") refused: banned", login->name.c_str(), player);
+      return Drop(c, net::LeftWhy::kLost, "banned");
+    }
     const auto older = players.find(player);
     if (older == players.end() && players.size() >= limits.players) {
       return Drop(c, net::LeftWhy::kLost, "the server filled up while it logged in");
@@ -372,6 +388,8 @@ struct Server::State {
     Leave(c, net::LeftWhy::kLeft);  // the half-open ones
     c.phase = Phase::kPlaying;
     c.player = player;
+    c.key = login->public_key;
+    c.logged_in = now;
     c.name = login->name;
     c.packets = Bucket(kPackets, now);
     players.emplace(player, &c);
@@ -442,6 +460,9 @@ struct Server::State {
           c.credit = 0;
         }
         c.address = from;
+        if (BannedIp(from.ip)) {
+          return Drop(c, net::LeftWhy::kLost, "banned");
+        }
       }
     }
     if (from.ip == c.address.ip && c.address.ip != c.proven_ip) {
@@ -537,6 +558,7 @@ struct Server::State {
   }
 
   Names& names;
+  const Bans* const bans;  // may be nullptr
   const Limits limits;
   const Send send;
   const net::ServerHandshake handshake;
@@ -559,14 +581,15 @@ struct Server::State {
   Matches matches;  // last: it calls back into the rest
 };
 
-std::unique_ptr<Server> Server::Start(Names& names, const Limits& limits, Send send) {
+std::unique_ptr<Server> Server::Start(Names& names, const Limits& limits, Send send,
+                                      const Bans* bans) {
   const auto handshake = net::ServerHandshake::Start();
   const uint64_t seed = RandomNumber();
   if (!handshake || seed == 0) {
     return nullptr;
   }
   return std::unique_ptr<Server>(
-      new Server(std::make_unique<State>(names, limits, std::move(send), *handshake, seed)));
+      new Server(std::make_unique<State>(names, limits, std::move(send), *handshake, seed, bans)));
 }
 
 Server::Server(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -591,6 +614,41 @@ net::Micros Server::MostWait() const {
 }
 
 void Server::Stop(net::Micros now) { state_->Stop(now); }
+
+std::vector<Server::Online> Server::online() const {
+  std::vector<Online> all;
+  for (const auto& [player, c] : state_->players) {
+    all.push_back({c->name, player, c->logged_in, state_->matches.Doing(player)});
+  }
+  std::sort(all.begin(), all.end(),
+            [](const Online& a, const Online& b) { return Lower(a.name) < Lower(b.name); });
+  return all;
+}
+
+std::optional<Ban> Server::Find(const std::string& name) const {
+  for (const auto& [player, c] : state_->players) {
+    if (Lower(c->name) == Lower(name)) {
+      // The address it showed it's at, not one a packet only claims.
+      return Ban{c->key, ThisPc(c->proven_ip) ? std::nullopt : std::optional(c->proven_ip), c->name};
+    }
+  }
+  return std::nullopt;
+}
+
+size_t Server::DropBanned() {
+  size_t dropped = 0;
+  for (const auto& [number, connection] : state_->connections) {
+    Connection& c = *connection;
+    const bool playing = c.phase == Phase::kPlaying;
+    if (state_->BannedIp(c.proven_ip) || state_->BannedIp(c.address.ip) ||
+        (playing && state_->bans != nullptr && state_->bans->Has(c.key))) {
+      dropped += playing;
+      state_->Drop(c, net::LeftWhy::kLost, "banned");
+    }
+  }
+  state_->Reap();
+  return dropped;
+}
 
 size_t Server::players() const { return state_->players.size(); }
 size_t Server::connections() const { return state_->connections.size(); }

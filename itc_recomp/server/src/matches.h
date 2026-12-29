@@ -34,6 +34,9 @@ class Matches {
   // What's due by time: round starts, a report that never came. Often.
   void Tick(net::Micros now);
 
+  // What a logged-in player is doing, for the owner's list.
+  std::string Doing(uint64_t player) const;
+
   size_t match_count() const;
   size_t race_count() const;
 

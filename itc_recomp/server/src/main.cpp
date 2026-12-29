@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -15,6 +16,8 @@
 #include "multiplayer/net/bad_network.h"
 #include "multiplayer/net/handshake.h"
 #include "multiplayer/net/socket.h"
+#include "src/bans.h"
+#include "src/commands.h"
 #include "src/log.h"
 #include "src/names.h"
 #include "src/server.h"
@@ -28,13 +31,15 @@ using server::LogLevel;
 constexpr uint16_t kUsualPort = 21006;
 // Packets taken in a row before the matches get their turn again.
 constexpr int kMostPacketsATurn = 2000;
+// With nobody connected: how long a command waits at most.
+constexpr net::Micros kMostWaitForCommands = 250'000;
 constexpr net::Micros kBetweenSummaries = 60'000'000;
 
 constexpr char kHelp[] =
     "itc-server: the multiplayer server for Import Tuner Challenge\n"
     "\n"
     "  --port=21006                 the UDP port players connect to\n"
-    "  --data=itc-server-data       the folder for what it keeps: names.txt\n"
+    "  --data=itc-server-data       the folder for what it keeps: names.txt, bans.txt\n"
     "  --players=1000               the most players at once\n"
     "  --log=info                   error, info or debug (debug shows players' IP addresses)\n"
     "\n"
@@ -43,7 +48,12 @@ constexpr char kHelp[] =
     "  --fake_jitter=0              up to this many milliseconds more\n"
     "  --fake_loss=0                percent lost\n"
     "\n"
-    "Ctrl+C stops it.\n";
+    "Ctrl+C stops it. While it runs, type a command, or give it to a second\n"
+    "itc-server with the same --data (itc-server list --data=...):\n"
+    "  list                         who's online\n"
+    "  ban NAME                     puts a player out and keeps them out, by key and IP address\n"
+    "  unban NAME                   lets them in again\n"
+    "  bans                         who's banned\n";
 
 struct Options {
   uint16_t port = kUsualPort;
@@ -102,6 +112,7 @@ void CatchStops() {
   if (std::signal(SIGHUP, OnSignal) == SIG_IGN) {
     std::signal(SIGHUP, SIG_IGN);  // started with nohup
   }
+  std::signal(SIGTTIN, SIG_IGN);  // put in the background: it goes on, without typed commands
   std::signal(SIGPIPE, SIG_IGN);  // the log's reader can go away
 }
 
@@ -215,18 +226,24 @@ int Run(const Options& options) {
   if (!names) {
     return 1;  // it said why
   }
+  auto bans = server::Bans::Load(options.data / "bans.txt");
+  if (!bans) {
+    return 1;  // the same
+  }
 
   Network network(std::move(*socket), options.fake);
   server::Limits limits;
   limits.players = options.players;
   const auto server = server::Server::Start(
       *names, limits,
-      [&network](const net::Address& to, net::ByteView packet) { network.Send(to, packet); });
+      [&network](const net::Address& to, net::ByteView packet) { network.Send(to, packet); },
+      &*bans);
   if (!server) {
     Log(LogLevel::kError, "the system gives no random numbers");
     return 1;
   }
   CatchStops();
+  server::Commands commands(options.data);
   Log(LogLevel::kInfo, "itc-server %s (protocol %u) on UDP port %u, %u players at most, %zu names",
       ITC_VERSION, unsigned(net::kProtocolVersion), unsigned(options.port),
       unsigned(options.players), names->size());
@@ -241,11 +258,12 @@ int Run(const Options& options) {
     const bool all = network.Receive([&server](const net::Address& from, net::ByteView packet) {
       server->Receive(from, packet, net::Now());
     });
+    commands.Tick(*server, *names, *bans, net::Now());
     server->Tick(net::Now());
     network.SendDue();
     summary.Tick(*server, net::Now());
     if (all) {
-      network.Wait(server->MostWait());
+      network.Wait(std::min(server->MostWait(), kMostWaitForCommands));
     }
   }
   Log(LogLevel::kInfo, "stopping, with %zu players online", server->players());
@@ -258,6 +276,7 @@ int Run(const Options& options) {
 
 int main(int argc, char** argv) {
   Options options;
+  std::string command;
   for (int i = 1; i < argc; i++) {
     const std::string_view argument = argv[i];
     if (argument == "--help" || argument == "-h") {
@@ -268,6 +287,10 @@ int main(int argc, char** argv) {
       std::printf("itc-server %s, protocol %u\n", ITC_VERSION, unsigned(net::kProtocolVersion));
       return 0;
     }
+    if (!argument.starts_with("--")) {
+      command += (command.empty() ? "" : " ") + std::string(argument);
+      continue;
+    }
     const size_t equals = argument.find('=');
     if (equals == std::string_view::npos ||
         !Set(options, argument.substr(0, equals), argument.substr(equals + 1))) {
@@ -275,6 +298,16 @@ int main(int argc, char** argv) {
                    argv[i]);
       return 2;
     }
+  }
+  if (!command.empty()) {
+    const auto answer = server::AskServer(options.data, command);
+    if (!answer) {
+      std::fprintf(stderr, "itc-server: no server answers in \"%s\": give the running one's --data, "
+                   "as the user it runs as\n", options.data.c_str());
+      return 1;
+    }
+    std::fputs(answer->c_str(), stdout);
+    return 0;
   }
   server::SetLogLevel(options.log);
   const int result = Run(options);  // the names are saved when it returns
