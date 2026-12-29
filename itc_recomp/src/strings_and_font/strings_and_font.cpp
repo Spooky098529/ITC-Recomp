@@ -419,15 +419,18 @@ uint32_t StringsCopyPage(uint32_t out, uint32_t text, int32_t page, int32_t skip
     }
     text += 2;
   }
+
+  // wcscat(out, {c, 0}).
+  uint32_t end = out + 2 * c_runtime::Wcslen(out);
+
   for (uint32_t c; (c = schema::FontText(text).unit()) != 0; text += 2) {
     if (c == kPageBreak) {
       break;
     }
     if (skip <= 0) {
-      // wcscat(out, {c, 0}).
-      const uint32_t end = out + 2 * c_runtime::Wcslen(out);
       guest::StoreU16(end, uint16_t(c));
       guest::StoreU16(end + 2, 0);
+      end += 2;
     }
     if (schema::FontText(text).unit() == '\n') {
       skip--;
