@@ -168,6 +168,7 @@ class Window : public QWidget {
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
+    tabs->addTab(MultiplayerTab(), "Multiplayer");
 #if defined(ITC_MODDING_ENABLED)
     tabs->addTab(ModsTab(), "Mods");
 #endif
@@ -630,12 +631,19 @@ class Window : public QWidget {
     auto* loading_form = new QFormLayout(loading);
     loading_form->addRow("", Check("asset_cache", kAssetCacheLabel, false));
     layout->addWidget(loading);
-    auto* multiplayer = new QGroupBox("Multiplayer");
-    auto* multiplayer_form = new QFormLayout(multiplayer);
-    AddText(multiplayer_form, kServerText);
-    AddText(multiplayer_form, kPlayerNameText);
-    multiplayer_form->addRow("", new QLabel(kMultiplayerNote));
-    layout->addWidget(multiplayer);
+    layout->addStretch();
+    return page;
+  }
+
+  QWidget* MultiplayerTab() {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    auto* group = new QGroupBox("Multiplayer");
+    auto* form = new QFormLayout(group);
+    AddText(form, kServerText);
+    AddText(form, kPlayerNameText);
+    form->addRow("", new QLabel(kMultiplayerNote));
+    layout->addWidget(group);
     layout->addStretch();
     return page;
   }

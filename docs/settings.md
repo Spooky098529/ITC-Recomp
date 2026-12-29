@@ -183,7 +183,7 @@ A separate program next to `itc`, in `itc_recomp/launcher/`. It only edits
   (the `itc.toml` editor) and `launcher/key_names.*` (key names through SDL's
   own scancode tables, via the shim in `launcher/sdl_shim/`).
 
-Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's window only so far):
+Five tabs, Mods where the build has mods, and Ray tracing with the ray tracing renderer (Linux's window only so far):
 
 - **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
@@ -234,8 +234,8 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
 - **Game options**: the "Game tweaks" above, `log_level` (Off,
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
-  [asset-cache.md](asset-cache.md)), and "Multiplayer": `multiplayer_server` and `player_name`, boxes
-  that take plain ASCII only.
+  [asset-cache.md](asset-cache.md)).
+- **Multiplayer**: `multiplayer_server` and `player_name`, boxes that take plain ASCII only.
 - **Mods**: `enable_mods`, and the folders with a `MOD.xml` in `mods/` with a check box each: the
   enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
   order is the order they load in, numbered in the Load order column. A name, version,

@@ -256,8 +256,9 @@ class Window {
     AddTab(1, L"Input", 1);
     AddTab(2, L"Keybinding", 2);
     AddTab(3, L"Game options", 3);
+    AddTab(4, L"Multiplayer", kMultiplayerPage);
 #if defined(ITC_MODDING_ENABLED)
-    AddTab(4, L"Mods", kModsPage);
+    AddTab(5, L"Mods", kModsPage);
 #endif
     // The pages over the tab control's display area.
     RECT area;
@@ -275,6 +276,7 @@ class Window {
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
+    MultiplayerPage(pages_[kMultiplayerPage]);
 #if defined(ITC_ENHANCED_RENDERING)
     RayTracingPage(pages_[kRayTracingPage]);
     ShowForRenderer();
@@ -1149,7 +1151,11 @@ class Window {
     Group(page, L"Loading", x, y, width, kRow + 28);
     y += 22;
     Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
-    y += kRow + 20;
+  }
+
+  void MultiplayerPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
     Group(page, L"Multiplayer", x, y, width, 3 * kRow + 28);
     y += 22;
     Text(page, kServerText, x, y);
@@ -1401,8 +1407,9 @@ class Window {
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
   std::vector<std::function<void()>> resets_;  // the sliders' and ray tracing page's defaults
+  static constexpr int kMultiplayerPage = 4;
 #if defined(ITC_ENHANCED_RENDERING)
-  static constexpr int kRayTracingPage = 4, kModsPage = 5;
+  static constexpr int kRayTracingPage = 5, kModsPage = 6;
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
   HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:
   HWND motion_blur_label_ = nullptr, motion_blur_mode_ = nullptr;
@@ -1413,7 +1420,7 @@ class Window {
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;
 #else
-  static constexpr int kModsPage = 4;
+  static constexpr int kModsPage = 5;
 #endif
 #if defined(ITC_MODDING_ENABLED)
   static constexpr int kPages = kModsPage + 1;
