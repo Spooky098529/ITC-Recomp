@@ -179,6 +179,25 @@ TEST(unlocks_area_boss_waits_for_regulars_and_leaders) {
   }
 }
 
+// Early saves: with nobody beaten, then half of the earlier opponents, every
+// final boss stays locked.
+TEST(unlocks_final_bosses_locked_on_early_saves) {
+  const EndOfGame game;
+  const auto all_waiting = [&](const std::string& save) {
+    for (uint32_t id : {392u, 393u, 396u, 397u, 398u, 399u}) {
+      CHECK_EQ(game.State(id), kWaiting, Name(id) + ", " + save);
+    }
+  };
+  for (uint32_t id = 0; id < kFirstFinalBoss; id++) {
+    game.SetWins(id, 0);
+  }
+  all_waiting("nobody beaten");
+  for (uint32_t id = 0; id < kFirstFinalBoss / 2; id++) {
+    game.SetWins(id, 1);
+  }
+  all_waiting("half beaten");
+}
+
 // An unbeaten opponent above the boss's level doesn't count; one at it does.
 TEST(unlocks_area_boss_ignores_higher_levels) {
   const EndOfGame game;
