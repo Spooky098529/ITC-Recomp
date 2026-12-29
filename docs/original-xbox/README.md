@@ -33,8 +33,7 @@ Very early WIP, first release [here](https://github.com/Spooky098529/ITC-Recomp/
 
 ## Picture
 
-- 640x480 at 30 frames a second. It drops, to about 25 at worst in the last drives, when many cars
-  are close.
+- 640x480 at 30 frames a second. It drops, to about 25 in some places 
 - Widescreen or 4:3, widescreen is recommended 
 
 ## Saves
