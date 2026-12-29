@@ -410,25 +410,31 @@ uint32_t LocationCleared(uint32_t c, uint32_t level) {
   for (uint32_t id = 0; id < 400; id++) {
     const ItemV item(Item(id));
     const int32_t group = LoadS16(G::location_groups_address() + (uint32_t(int8_t(item.location())) << 1));
+    
+    //Checks the area itself, if the opponent does not share the boss area, skip
     if (cv.arg0() != group) {
       continue;
     }
+
+    //Higher level opponents don't count
     if (LoadS16(level) < int16_t(item.level())) {
       continue;
     }
+
+    //if you have beaten them, keep going
     if (Wins(save, id) != 0) {
       continue;
     }
     
     const int32_t kind = int8_t(item.kind());
-    
-    if (kind == 1) {
-      continue;
-    }
 
+    //regular opponents & team leaders need to be beaten to consider the area cleared.
+    //Kind 0 = regular driver
+    //Kind 2 = team leader
     if (kind == 0 || kind == 2) {
       return 0;
     }
+
   }
   return 1;
 }
