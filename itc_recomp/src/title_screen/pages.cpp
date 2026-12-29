@@ -41,11 +41,11 @@ void Through(uint32_t transition, uint32_t page) {
   pages.set_page(kNone);
 }
 
-// The title's +4 from the list's selection: the selection first, then the
+// The title's +4 (the item) from the list's selection (the row): the selection first, then the
 // title's pointer, as the original.
 void SetMainItem() {
   const uint32_t selection = race_screens::ListSelection(ListAddress());
-  Words().set_main_item(selection);
+  Words().set_main_item(MainItemOfRow(selection));
 }
 
 }  // namespace
@@ -53,6 +53,7 @@ void SetMainItem() {
 uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
                   bool multiplayer_items) {
   ITC_NATIVE_RUNNING("sub_82222700 TitleScreen::MainMenu");
+  (void)mode;  // the original posts split screen's message to it
   const uint32_t frame = Frame(sp, 144);
   calls.Call(kListUpdate, frame, 0x822227C4, ListAddress());
   const schema::MenuList list = MenuListOf();
@@ -65,17 +66,17 @@ uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
     if (uint32_t(accepted) == 0) {
       return accepted;
     }
-    const uint32_t s = race_screens::ListSelection(ListAddress());
-    if (s >= 7) {
-      return s;
+    const uint32_t row = race_screens::ListSelection(ListAddress());
+    if (row >= kMainRows) {
+      return row;
     }
+    const uint32_t s = MainItemOfRow(row);
     bool leave = false;  // items 1, 2 and 5: the item kept, then the page
-    if (!multiplayer_items && (s == 3 || s == 4)) {
-      // Multiplayer bypassed (the user's calls, 2026-11-14): Xbox Live (3,
-      // the type 12 mode) and split screen (4, the controller pick, then the
-      // type 8 mode) are silent, answered as an input the menu ignores (no
-      // accept): no sound, the item, page and cursor left as they are, and
-      // r3 0, MenuList::Accepted's r3 on that path.
+    if (!multiplayer_items && s == 3) {
+      // Multiplayer bypassed (the user's calls, 2026-11-14): its item (3,
+      // Xbox Live's type 12 mode) is silent, answered as an input the menu
+      // ignores (no accept): no sound, the item, page and cursor left as
+      // they are, and r3 0, MenuList::Accepted's r3 on that path.
       return 0;
     }
     switch (s) {
@@ -89,19 +90,6 @@ uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
         Through(8, 5);
         SetMainItem();
         break;
-      case 4: {
-        SetMainItem();
-        const auto pages = G::pages();
-        const uint32_t old = pages.page();
-        if (old != kNone) {
-          pages.set_previous_page(old);
-        }
-        pages.set_page(kNone);
-        pages.set_step(kNone);
-        pages.set_queued_step(kNone);
-        Post(mode, 15);
-        break;
-      }
       case 5:
         if (uint32_t(calls.Call(kSlotsState, frame, 0x82222888, 0)) == 0) {
           sound = 3;

@@ -90,6 +90,13 @@ set-up `TitleScreen::SetUpAttractRace` (probably not in the coverage
 session: attract races do reach it), several transitions and the +32
 interface never ran (32 of the 87 rows not seen in play).
 
+**The main menu's rows here**: six, not the original's seven. Split screen
+(item 4) is left out, and Xbox Live (item 3) reads "Multiplayer", our own
+text (`ui_movies::SetOwnText`). The title's +4 keeps the original's item
+numbers; the list, the cursor and the movie's texts and highlights go by
+row (`MainItemOfRow`, `MainRowOfItem`, `src/title_screen/internal.h`). The
+rows below describe the original.
+
 **Multiplayer bypassed** (the user's call, 2026-11-14: no multiplayer in
 this port): selecting the main menu's Xbox Live item (3, the type 12 mode,
 [`network-mode.md`](network-mode.md)) or split screen item (4, the
@@ -103,7 +110,7 @@ that path); the items aren't greyed out (the native
 it). Without the flag
 `Mode::Create`'s plain C++ also leaves type 12 to the original
 ([`game-modes.md`](game-modes.md)), so the static map no longer reaches
-the type 12 mode. `--multiplayer_menu_items=true` restores both items (and
+the type 12 mode. `--multiplayer_menu_items=true` restores Xbox Live only (and
 needs `--native_title_screen`, on by default, to apply at all).
 
 Names are ours (guesses from what the code does). Read 2026-11-11 by the

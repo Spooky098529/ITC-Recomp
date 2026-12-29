@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string_view>
 
 namespace ui_movies {
 
@@ -468,6 +469,10 @@ double EffectQuad(uint32_t frame, uint32_t primitive, uint32_t texture);
 // and +8 = 0.
 std::optional<uint32_t> ClearText(uint32_t movie, uint32_t sub_scene,
                                   uint32_t child);
+// Ours, for text that isn't in the game's string files: as ClearText, then
+// `text` in the buffer (cut to fit) and the first page shown.
+std::optional<uint32_t> SetOwnText(uint32_t movie, uint32_t sub_scene, uint32_t child,
+                                   std::u16string_view text);
 // sub_8211C4F0: +12 = `delay`, +16 = `speed` (f1) as stfs stores it.
 std::optional<uint32_t> SetTextScrollSpeed(uint32_t movie, uint32_t sub_scene,
                                            uint32_t child, uint32_t delay, double speed);

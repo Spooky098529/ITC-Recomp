@@ -17,9 +17,9 @@ member's other screens are in [`type8-screens.md`](type8-screens.md)
 [`save-screen.md`](save-screen.md) (`Type8SaveScreen` +77272).
 
 **Not reachable since 2026-11-14** (the user's call: no multiplayer):
-the main menu's split screen item, the mode's only way in, does nothing
-unless `--multiplayer_menu_items=true` ([`title-screen.md`](title-screen.md),
-"Multiplayer bypassed"). The native code below stays until the user
+the main menu's split screen item, the mode's only way in, is left out of
+the menu ([`title-screen.md`](title-screen.md), "The main menu's rows
+here"). The native code below stays until the user
 decides; its constructor was already the original's (`Mode::Create`), so
 the static map didn't reach the mode before the bypass either.
 

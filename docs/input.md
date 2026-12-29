@@ -211,12 +211,15 @@ line in the log); restart it.
 `--skip_intro --attract_after_s=1` still goes through the Genki logo and the
 title screen, about 11 s, for testing those.
 
-The main menu's two multiplayer items, Xbox Live and split screen, do
-nothing unless `--multiplayer_menu_items=true` (default false,
+The main menu has six rows: the original's split screen item is left out and
+its Xbox Live item reads "Multiplayer", our own text (`ScreenSetUp`,
+`src/title_screen/screen_handlers.cpp`; rows and items are mapped in
+`src/title_screen/internal.h`). Multiplayer does nothing unless `--multiplayer_menu_items=true` (default false,
 `src/hooks/title_screen_native.cpp`, applied in `src/title_screen/pages.cpp`):
-selecting one is answered as an input the menu ignores (no sound; the cursor,
-page and mode stay; the items aren't greyed out). This port has no
-multiplayer; with the flag on, the original modes open, unsupported.
+selecting it is answered as an input the menu ignores (no sound; the cursor,
+page and mode stay; the item isn't grayed out). This port has no
+multiplayer yet; with the flag on, the original's Xbox Live mode opens,
+unsupported.
 
 ## Testing and debugging
 

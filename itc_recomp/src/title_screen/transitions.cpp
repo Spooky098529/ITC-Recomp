@@ -77,7 +77,7 @@ void MarkSaveItem(uint32_t frame, uint32_t movie, uint32_t lr_state,
     color = 2;
     Words().set_save_item_refused(1);
   }
-  calls.Call(kSetNodeColor, frame, lr_color, movie, 4, 10, color);
+  calls.Call(kSetNodeColor, frame, lr_color, movie, 4, kSaveItemRow + 5, color);
 }
 
 }  // namespace
@@ -88,8 +88,8 @@ uint64_t SetUpMainMenu(uint32_t sp, const Calls& calls) {
   const uint32_t movie = FindMovie(kTitleMovie, frame + 96);
   Store(frame + 92, 158);
   Store(frame + 84, 159);
-  calls.CallArgs(kListInit, frame, 0x82223764, {List(), 7, 7, 1, 154, 153, 155, 156});
-  race_screens::ListSetSelection(List(), Words().main_item());
+  calls.CallArgs(kListInit, frame, 0x82223764, {List(), kMainRows, kMainRows, 1, 154, 153, 155, 156});
+  race_screens::ListSetSelection(List(), MainRowOfItem(Words().main_item()));
   const uint32_t node = uint32_t(calls.Call(kFindNode, frame, 0x82223788, movie, 4, 0));
   StoreCursor(frame + 96, node, race_screens::ListSelection(List()));
   // Player 0's save data (career's CareerSave).
@@ -238,7 +238,7 @@ uint64_t HighlightMain(uint32_t started, uint32_t sp, const Calls& calls) {
     const auto words = Words();
     const uint32_t item = words.main_item();
     if (item != 5 || words.save_item_refused() != 0) {
-      Play(calls, frame, 0x82222E4C, movie, uint64_t(item) + 2);
+      Play(calls, frame, 0x82222E4C, movie, uint64_t(MainRowOfItem(item)) + 2);
       calls.Call(kLoopLast, frame, 0x82222E54, movie);
     }
     Started(started).set_started(1);
@@ -255,8 +255,8 @@ uint64_t MoveMainCursor(uint32_t started, uint32_t sp, const Calls& calls) {
     const uint32_t s = race_screens::ListSelection(List());
     const uint32_t p = MenuListOf().selection_before();
     Finish(calls, frame, 0x82222EEC, movie, uint64_t(p) + 2);
-    if (s == 5 && Words().save_item_refused() != 0) {
-      Finish(calls, frame, 0x82222F14, movie, 7);
+    if (s == kSaveItemRow && Words().save_item_refused() != 0) {
+      Finish(calls, frame, 0x82222F14, movie, kSaveItemRow + 2);
       Play(calls, frame, 0x82222F30, movie, 26);
       Finish(calls, frame, 0x82222F3C, movie, 26);
       Play(calls, frame, 0x82222F58, movie, 27, 1, 1);
@@ -267,7 +267,7 @@ uint64_t MoveMainCursor(uint32_t started, uint32_t sp, const Calls& calls) {
     }
     Finish(calls, frame, 0x82222FA0, movie, 12);
     Finish(calls, frame, 0x82222FAC, movie, 13);
-    if ((s == 0 && p == 6) || (p == 0 && s == 6)) {
+    if ((s == 0 && p == kMainRows - 1) || (p == 0 && s == kMainRows - 1)) {
       const uint32_t node = uint32_t(calls.Call(kFindNode, frame, 0x82222FF4, movie, 4, 0));
       StoreCursor(frame + 80, node, s);
     } else {
@@ -290,8 +290,8 @@ uint64_t RefreshSaveItem(uint32_t started, uint32_t sp, const Calls& calls) {
     const uint32_t state = uint32_t(calls.Call(kSlotsState, frame, 0x822230AC, 0));
     Finish(calls, frame, 0x822230BC, movie, uint64_t(p) + 2);
     uint32_t color = 2;
-    if (s == 5 && state == 0) {
-      Finish(calls, frame, 0x822230DC, movie, 7);
+    if (s == kSaveItemRow && state == 0) {
+      Finish(calls, frame, 0x822230DC, movie, kSaveItemRow + 2);
       Play(calls, frame, 0x822230F8, movie, 26);
       Finish(calls, frame, 0x82223104, movie, 26);
       Play(calls, frame, 0x82223120, movie, 27, 1, 1);
@@ -307,13 +307,14 @@ uint64_t RefreshSaveItem(uint32_t started, uint32_t sp, const Calls& calls) {
         Words().set_save_item_refused(0);
       }
     }
-    calls.Call(kSetNodeColor, frame, 0x8222314C, movie, 4, 10, color);
+    calls.Call(kSetNodeColor, frame, 0x8222314C, movie, 4, kSaveItemRow + 5, color);
     Started(started).set_started(1);
   }
   RunMovie(calls, frame, 0x8222315C, movie);
   return 1;
 }
 
+// For split screen's row, which is gone: nothing queues it.
 uint64_t RefreshPadItem(uint32_t started, uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_822231B0 TitleScreen::Transition10");
   const uint32_t frame = Frame(sp, 160);

@@ -65,6 +65,22 @@ inline schema::TitleScreenData Words() { return G::data(); }
 inline schema::MenuList MenuListOf() { return G::list(); }
 inline uint32_t ListAddress() { return G::list().address; }
 
+// The main menu's rows. The original has seven, a row an item; split screen
+// (item 4) is left out here, so the items after it are a row higher. The
+// title's +4 keeps the original's item; the list, the cursor and the movie's
+// texts and highlights go by row. Other values (8, the attract race) pass
+// unchanged.
+constexpr uint32_t kMainRows = 6;
+constexpr uint32_t kSplitScreenItem = 4;
+constexpr uint32_t MainItemOfRow(uint32_t row) {
+  return row >= kSplitScreenItem && row < kMainRows ? row + 1 : row;
+}
+constexpr uint32_t MainRowOfItem(uint32_t item) {
+  return item > kSplitScreenItem && item <= kMainRows ? item - 1 : item;
+}
+// Item 5's row: the one shown refused by the save slots' state.
+constexpr uint32_t kSaveItemRow = MainRowOfItem(5);
+
 // Menu4's menu reset (TitleScreen::Create, SetUpMenu4): first item 0, last
 // 1, wrapping, the rest cleared, in the originals' order.
 inline void ResetMenu(const schema::FrontEndMenu& menu) {

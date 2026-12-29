@@ -52,9 +52,9 @@ some oddities are the original's.
   `itc.toml`, "Fix game volume loading" in `itcconfig`; **default false**,
   to keep the original's behavior) sets both volumes right after a save is
   loaded (`src/save_screen/pages_load.cpp`).
-- **No multiplayer.** The main menu's Xbox Live and split screen items do
-  nothing by default (`--multiplayer_menu_items`, default false). Their
-  modes aren't supported.
+- **No multiplayer.** The main menu's Multiplayer item (the original's Xbox Live)
+  does nothing by default (`--multiplayer_menu_items`, default false), and
+  the split screen item is left out. Their modes aren't supported.
 
 ## Calls by address with no dispatch entry
 

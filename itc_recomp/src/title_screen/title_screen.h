@@ -134,7 +134,7 @@ uint64_t ScreenWaitForMovie(uint64_t r3, uint32_t sp);
 // bank 1, cue 1 (frame words), Sound::Play(&1, &1) when not playing; the
 // fade. The fade's r3. 112-byte frame.
 uint64_t ScreenStart(uint32_t sp, const Calls& calls);
-// sub_82222A50 TitleScreen::SetUp: movie 0's pose reset and its seven main
+// sub_82222A50 TitleScreen::SetUp: movie 0's pose reset and its six main
 // menu texts (SetText's unset varargs 0); the page object to transition 0
 // (from the boot) or 5. The last SetText's r3. 176-byte frame.
 uint64_t ScreenSetUp(uint32_t sp, const Calls& calls);
@@ -238,8 +238,8 @@ uint64_t BackFromMenu4(uint32_t started, uint32_t sp, const Calls& calls);
 // (17), never seen in play. 128- and 144-byte frames.
 uint64_t ShowMenu4(uint32_t started, uint32_t sp, const Calls& calls);
 uint64_t MoveMenu4Cursor(uint32_t started, uint32_t sp, const Calls& calls);
-// sub_82223700 TitleScreen::SetUpMainMenu: the list (7 items), its
-// selection from the title's +4, the cursor; the title's +12 and +8 from
+// sub_82223700 TitleScreen::SetUpMainMenu: the list (6 rows, split
+// screen left out), its selection from the title's +4, the cursor; the title's +12 and +8 from
 // player 0's save; the system checks cleared unless +40. SaveData::Of's r3.
 // 144-byte frame.
 uint64_t SetUpMainMenu(uint32_t sp, const Calls& calls);
@@ -257,9 +257,9 @@ uint64_t SetUpMenu4(uint32_t sp, const Calls& calls);
 // Update; a move to transition 7; an accepted item picks the next page,
 // mode or message; MenuSound::Play. The sound's r3, Accepted's or the
 // selection. 144-byte frame. Without `multiplayer_items` (the user's call,
-// 2026-11-14: --multiplayer_menu_items off), items 3 (Xbox Live) and 4
-// (split screen) are silent: answered as an input the menu ignores (no
-// sound, nothing changed, r3 0).
+// 2026-11-14: --multiplayer_menu_items off), item 3 (Multiplayer, the
+// original's Xbox Live) is silent: answered as an input the menu ignores (no
+// sound, nothing changed, r3 0). Split screen (4) has no row.
 uint64_t MainMenu(uint32_t mode, uint32_t sp, const Calls& calls,
                   bool multiplayer_items);
 // sub_82221AC0 TitleScreen::CareerMenu (page 3): new game, continue and the
