@@ -13,6 +13,8 @@
 #include "schema/race_states.h"
 #include "schema/scene_target.h"
 #include "vehicle_accessors/vehicle_accessors.h"
+#include "frame_pacing/game_messages.h"
+
 
 #include <bit>
 #include <climits>
@@ -174,7 +176,7 @@ uint32_t ScreenFadesUpdate(uint32_t frame,
   ITC_NATIVE_RUNNING("sub_8209D130 ScreenFades::Update");
   const uint32_t rect = frame + kFadeRect;
   for (uint32_t layer = 0; layer < 2; layer++) {
-    if (layer == 1 || (G::fade_in_count_1() == 0 && G::fade_out_count_1() == 0)) {
+    if (!frame_pacing::GameMessages_IsRenderOnlyPass() &&  (layer == 1 || (G::fade_in_count_1() == 0 && G::fade_out_count_1() == 0))) {
       StepFade(layer);
     }
     BuildFadeRect(rect, layer);
