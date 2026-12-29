@@ -47,7 +47,7 @@ Saves from the Xbox 360 or the PC version haven't been tried.
 
 - Skid marks, sparks and tire smoke. 
 - The rear-view mirror.
-- The color filter and the glow over the picture.
+- Color filters and light bloom.
 - Street lamps' light on the road and walls: they light only the cars.
 
 **Simpler than the original's:** the red trails and the exhaust's smoke (neither in split screen), the
