@@ -7006,12 +7006,16 @@ lifted::Result f82211878(uint64_t r1, uint64_t r13, uint64_t r3, uint64_t r4, ui
   // (left out: dead in C++)
   { const lifted::Result o = game::Archive::Load(LIFTED_ARGS(0x822118BC, r31)); r3 = o.r3; f1 = o.f1; }
   // lwz r11,28(r31)
-  r11 = guest::LoadU32(schema::RivalLogoAt20_2(uint32_t(r31)).unknown_28_address());
-  // rlwinm r11,r11,0,30,28
-  r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0xFFFFFFFFFFFFFFFB;
-  // stw r11,28(r31)
-  guest::StoreU32(schema::RivalLogoAt20_2(uint32_t(r31)).unknown_28_address(), uint32_t(r11));
-  // addi r1,r1,96
+  
+  
+  //Nothing reads this, and it is in a race condition with the loader thread which is updating the same data
+  //r11 = guest::LoadU32(schema::RivalLogoAt20_2(uint32_t(r31)).unknown_28_address());
+  //r11 = __builtin_rotateleft64(uint32_t(r11) | (r11 << 32), 0) & 0xFFFFFFFFFFFFFFFB;
+  
+  //so we don't need to store busy after bit shifting, because the game is waiting for the loader to set 'loaded'
+  //guest::StoreU32(schema::RivalLogoAt20_2(uint32_t(r31)).unknown_28_address(), uint32_t(r11));
+
+  
   r1 = uint64_t(int64_t(int64_t(r1) + 96));
   // lwz r12,-8(r1)
   r12 = guest::LoadU32(uint32_t(r1) + -8);
