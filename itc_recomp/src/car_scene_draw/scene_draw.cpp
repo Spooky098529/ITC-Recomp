@@ -912,10 +912,9 @@ void SceneDraw::PassLoop(bool second_path, uint64_t r24) {
             }
           }
           const schema::RaceData race = G::race_data();
-          if ((LoadS(race.kind_address()) != 6 || LoadS(stage) == 1) &&
-              (race.flags() & 0x80) == 0 && list_at(p) != 0) {
-            const uint32_t value = cockpit_view(0) ? 0 : 1;
-            SceneModel(list_at(p)).set_draw_enabled(value);
+          if ((LoadS(race.kind_address()) != 6 || LoadS(stage) == 1) && (list_at(p) != 0)) {
+              const uint32_t value = cockpit_view(0) ? 0 : 1;
+              SceneModel(list_at(p)).set_draw_enabled(value);
           }
         } else if (type == 1) {
           show(1, 1);
