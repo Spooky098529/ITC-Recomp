@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 430" width="800" height="430" role="img" aria-labelledby="t d" font-family="system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">How far off the opponent's car is, by lag</title>
+<desc id="d">Average error in meters, ours then the original's way: No lag: 0.09 and 0.29; 25 ms: 0.09 and 0.61; 50 ms, 1% lost: 0.09 and 1.47; 100 ms, 5% lost: 0.09 and 3.13; 150 ms, 10% lost: 0.10 and 4.87.</desc>
+<!-- From itc_recomp/unit_tests/test_car_sync.cpp, 60 fps, mean error. -->
+<rect width="800" height="430" fill="#ffffff"/>
+<text x="24" y="36" font-size="20" font-weight="600" fill="#191919">How far off the opponent's car is</text>
+<text x="24" y="58" font-size="13" fill="#666666">Average distance from its true position, in meters. Lower is better.</text>
+<rect x="24" y="76" width="12" height="12" rx="3" fill="#257de0"/><text x="42" y="86.5" font-size="13" fill="#191919">This port</text>
+<rect x="122" y="76" width="12" height="12" rx="3" fill="#f47230"/><text x="140" y="86.5" font-size="13" fill="#191919">The original's method</text>
+<text x="156" y="135.5" text-anchor="end" font-size="13" fill="#191919">No lag</text>
+<path d="M170 112h5.6a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-5.6z" fill="#257de0"/>
+<text x="187.6" y="125.5" font-size="13" fill="#191919">0.09</text>
+<path d="M170 132h27.3a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-27.3z" fill="#f47230"/>
+<text x="209.3" y="145.5" font-size="13" fill="#191919">0.29</text>
+<text x="156" y="189.5" text-anchor="end" font-size="13" fill="#191919">25 ms</text>
+<path d="M170 166h5.7a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-5.7z" fill="#257de0"/>
+<text x="187.7" y="179.5" font-size="13" fill="#191919">0.09</text>
+<path d="M170 186h61.9a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-61.9z" fill="#f47230"/>
+<text x="243.9" y="199.5" font-size="13" fill="#191919">0.61</text>
+<text x="156" y="243.5" text-anchor="end" font-size="13" fill="#191919">50 ms, 1% lost</text>
+<path d="M170 220h5.7a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-5.7z" fill="#257de0"/>
+<text x="187.7" y="233.5" font-size="13" fill="#191919">0.09</text>
+<path d="M170 240h154.8a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-154.8z" fill="#f47230"/>
+<text x="336.8" y="253.5" font-size="13" fill="#191919">1.47</text>
+<text x="156" y="297.5" text-anchor="end" font-size="13" fill="#191919">100 ms, 5% lost</text>
+<path d="M170 274h6.2a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-6.2z" fill="#257de0"/>
+<text x="188.2" y="287.5" font-size="13" fill="#191919">0.09</text>
+<path d="M170 294h334.0a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-334.0z" fill="#f47230"/>
+<text x="516.0" y="307.5" font-size="13" fill="#191919">3.13</text>
+<text x="156" y="351.5" text-anchor="end" font-size="13" fill="#191919">150 ms, 10% lost</text>
+<path d="M170 328h7.1a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-7.1z" fill="#257de0"/>
+<text x="189.1" y="341.5" font-size="13" fill="#191919">0.10</text>
+<path d="M170 348h522.0a4.0 4.0 0 0 1 4.0 4.0v10.0a4.0 4.0 0 0 1 -4.0 4.0h-522.0z" fill="#f47230"/>
+<text x="704.0" y="361.5" font-size="13" fill="#191919">4.87</text>
+<line x1="170" y1="106" x2="170" y2="372" stroke="#b5b5b5"/>
+<text x="24" y="396" font-size="12" fill="#666666">Simulated drive at 60 fps. Lag is the delay each way; the delay also varies from packet to packet (by up to 5 to 60 ms).</text>
+</svg>
