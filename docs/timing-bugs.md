@@ -4,8 +4,8 @@ What a read-only audit of the whole source (2026-12-29, at 4953553d2) found
 about things that run at the wrong rate, on the wrong passes, or depend on how
 long something else takes. Threads getting in each other's way are in
 [race-conditions.md](race-conditions.md), which also explains the labels
-(**Seen**, **Checked**, **Read**, **Latent**). **T2 and T7 are fixed**
-(2026-12-29); T2's fix should stop T1 in most cases.
+(**Seen**, **Checked**, **Read**, **Latent**). **T2, T3, T7 and T13
+are fixed** (2026-12-29); T2's fix should stop T1 in most cases.
 
 Paths are under `itc_recomp/src/` unless they start with `docs/`.
 
@@ -19,7 +19,7 @@ the original doesn't have it.
 |---|---|---|---|
 | T1 | Music volume left low after a race | Mostly | Checked |
 | T2 | Race fades play too fast (**fixed**) | Yes | Checked |
-| T3 | Effects blink while paused | Yes | Checked |
+| T3 | Effects blink and lag while paused (**fixed**) | Yes | Seen |
 | T4 | Frame caps that aren't multiples of 30 are exceeded | Yes | Seen |
 | T5 | Uneven motion below 30 fps | Yes | Read |
 | T6 | Countdown beeps repeated | Yes | Checked |
@@ -27,6 +27,7 @@ the original doesn't have it.
 | T8 | A paused logic pass reports 1/30 s | Yes | Checked |
 | T9 | The standing start can repeat forever | No | Read |
 | T10 | Short key presses lost | No | Checked |
+| T13 | The cockpit blinks in a paused replay (**fixed**) | Yes | Seen |
 
 ## Menu music that doesn't start
 
@@ -39,7 +40,7 @@ at 0 by the race before. Not yet confirmed in play.
 |---|---|
 | The music comes back | T1 |
 | It stays silent, and menu effects are heard | One of the others below |
-| Menu effects are missing too | [R1](race-conditions.md#r1-the-game-starts-with-no-sound-at-all) |
+| Menu effects are missing too | [R1](race-conditions.md#r1-the-game-starts-with-no-sound-at-all), fixed 2026-12-29 |
 
 `--log_level=info --log_xma=true` also splits it: with no `xma: start: data` line
 when the music should start, it never reached the decoder.
@@ -107,38 +108,46 @@ the music category, and volumes at boot (those are too loud, not silent).
 
 ## The flicker in a paused replay
 
-**The camera's jump was T7, now fixed.** What's left is T3, which makes effects blink
-and doesn't move the view. Four
-auditors found it, and none found anything that moves the camera in a pause: the
-camera director's paused state does nothing.
+**Fixed 2026-12-29.** It was three bugs, each seen in play before and after its
+fix. All needed `--delta_time`: on the console every frame is a tick.
 
-**Test, in this order:**
-1. Pause a replay with `--delta_time=false`. If it still flickers, it's none of
-   the findings here.
-2. With `--delta_time`, add `--render_only_update_handlers=8215E158`. If the
-   flicker stops, it's T3.
-3. If the whole view jumps, log per pass: logic or render-only, the director's
-   state, and the eye of viewport 0 and camera pass 0. A steady eye puts the
-   fault in the renderer; one that alternates puts it in the game.
+| What was seen | Cause |
+|---|---|
+| The camera jumped back on pausing | T7 |
+| Light trails and glows blinked, and lagged behind the car | T3 |
+| The cockpit blinked | T13 |
 
-Still open if it isn't T3:
-- **Message 58** would stop the world and leave the camera running, since the
-  director has no entry for it. Nothing found posts it. The director in state 38
-  while paused would prove it.
-- The enhanced renderers' frame history, and the replay's own HUD movie.
+### T3. Race effects were drawn on logic passes only while paused
 
-### T3. Race effects are drawn on logic passes only while paused
+**Fixed 2026-12-29.** Light trails, car light glows, smoke, sparks and the marker
+above opponents.
 
-**Checked.** Medium. Light trails, car light glows, smoke, sparks and the marker
-above opponents. A paused race should show it as well.
+While racing, the overlays' Update handler is `8215E150`, which runs on
+render-only passes too. While paused it's `8215E158`
+(`game_modes/race_overlays_machine.cpp`), which didn't, and which only recorded
+the overlays without moving them to where the cars are drawn. So they blinked,
+and in a replay paused partway through a tick they were left behind the car.
 
-While racing, the overlays' Update handler is `8215E150`, one of the two that run
-on render-only passes (`frame_pacing/game_messages.cpp:565`). While paused it's
-`8215E158` (`game_modes/race_overlays_machine.cpp:321`), which isn't on that list.
-Each frame's draws are its own, so frames in between have no effects: every other
-one at 60 fps, about four in five at 144.
-**Fix:** add `8215E158` to the list. It only records. Check the camera passes it
-draws with.
+- `8215E158` is on the list of handlers for render-only passes
+  (`frame_pacing/game_messages.cpp`, `--render_only_update_handlers`).
+- It calls `RaceOverlays::Run`, as `8215E150` does (`lifted/batch_007.cpp`).
+- `Run` (`frame_pacing/per_frame_logic.cpp`) skips the overlays' updates while
+  paused, and moves them with the cars on every paused pass.
+
+### T13. The cockpit was drawn on logic passes only in a paused replay
+
+**Fixed 2026-12-29.** The audit had missed it. Logged in a paused replay: the
+cockpit was drawn on all 78 logic passes and none of 288 render-only ones; after
+the fix, on all 105 render-only ones.
+
+`CarScene::Draw` hides the player's car for the rear-view mirror's camera pass
+(type 3, in the two in-car views only) and doesn't show it again. In a race the
+next frame's main pass does, but the original skips that in a replay (race flag
+0x80; why isn't known). `Car::TickUpdate` shows it too, but on a paused
+render-only pass it doesn't run.
+
+The main pass now shows the car in a replay as well (`PassLoop`,
+`car_scene_draw/scene_draw.cpp`).
 
 ## Frame rate and pacing
 

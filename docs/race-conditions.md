@@ -3,7 +3,8 @@
 What a read-only audit of the whole source (2026-12-29, at 4953553d2) found
 about threads getting in each other's way, and about waits with no way out.
 Things that run at the wrong rate or on the wrong passes are in
-[timing-bugs.md](timing-bugs.md). **Nothing here is fixed yet.**
+[timing-bugs.md](timing-bugs.md). **R1 is fixed**
+(2026-12-29); nothing else here is yet.
 
 Paths are under `itc_recomp/src/` unless they start with `docs/` or
 `thirdparty/`. Line numbers are from that commit.
@@ -22,8 +23,8 @@ How sure each entry is:
 | Bug | State |
 |---|---|
 | Starting a race sometimes locks the game up | **Cause not found.** Candidates and what's ruled out: [below](#the-lockup-when-a-race-starts) |
-| The camera flickers in a paused replay | Not a race. See [timing-bugs.md](timing-bugs.md#the-flicker-in-a-paused-replay) |
-| Menu music sometimes doesn't start | Most likely timing: [timing-bugs.md](timing-bugs.md#menu-music-that-doesnt-start). When every sound is missing, it's [R1](#r1-the-game-starts-with-no-sound-at-all) |
+| The camera flickers in a paused replay | **Fixed.** Not a race: [timing-bugs.md](timing-bugs.md#the-flicker-in-a-paused-replay) |
+| Menu music sometimes doesn't start | Most likely timing: [timing-bugs.md](timing-bugs.md#menu-music-that-doesnt-start). When every sound was missing, it was [R1](#r1-the-game-starts-with-no-sound-at-all), now fixed |
 
 ## The lockup when a race starts
 
@@ -105,6 +106,11 @@ was started from the parking area or from the career menus.
 
 ### R1. The game starts with no sound at all
 
+**Fixed 2026-12-29:** `ItcAudioSystem::Register` stores the handle in the driver
+object itself, under the lock the audio thread takes before it looks for work, so
+no mixer call can come first. It was too rare to show the fix by playing. Before
+that:
+
 **Seen**, in 2 of about 1,730 logs from builds that mix on the native audio
 thread (2026-12-25 and 2026-12-26). High. Ours, not the original's.
 
@@ -123,8 +129,8 @@ thread (2026-12-25 and 2026-12-26). High. Ours, not the original's.
 **The player gets** no sound until a restart, menu effects included.
 **Check:** that error line, then `0 frames played`. `log_level = "error"` is
 enough.
-**Fix:** store the handle before the client can run. Also give the credit back
-when a submit is refused.
+**Not done:** giving the credit back when a submit is refused. Nothing should need
+it now.
 
 ### R2. `Archive::WaitIdle` can return while the loader is busy
 
