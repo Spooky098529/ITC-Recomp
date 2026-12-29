@@ -1225,7 +1225,15 @@ if(WIN32)
     list(APPEND ITC_SOURCES src/gpu/d3d9/backend.cpp)
 endif()
 
+# Multiplayer (docs/networking.md): the game's side, and what it shares with
+# the server (server/, a build of its own).
+file(GLOB_RECURSE ITC_MULTIPLAYER_SOURCES CONFIGURE_DEPENDS src/multiplayer/*.cpp)
+list(FILTER ITC_MULTIPLAYER_SOURCES EXCLUDE REGEX "/multiplayer/net/")
+list(APPEND ITC_SOURCES ${ITC_MULTIPLAYER_SOURCES})
+add_subdirectory(src/multiplayer/net)
+
 itc_add_executable(itc ${ITC_SOURCES})
+target_link_libraries(itc PRIVATE itc_net)
 if(TARGET itc_imgui)
     target_link_libraries(itc PRIVATE itc_imgui)
 endif()

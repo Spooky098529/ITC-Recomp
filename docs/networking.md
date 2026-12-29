@@ -93,8 +93,8 @@ racer 0 on both sides. It has no say over the guest.
 - One UDP socket a game, to the server. Nothing is sent to the opponent's address.
 - Car updates are unreliable: a late or repeated one is dropped. Everything else (lobby, cars'
   data, start, hits, results) is numbered and resent until it arrives, and split when long.
-- The server gives each player an id and a secret. The secret tags every packet, so a stranger
-  can't send as someone else; it isn't encryption.
+- Packets are encrypted with keys made for each connection, so strangers can't read or forge them.
+  The player's identity is checked; the server's isn't.
 - Everything received is checked before use: sizes, car ids, part indexes, numbers that aren't
   finite.
 - Timeouts count real time, never ticks or frames.
@@ -143,7 +143,7 @@ are trusted within limits: impossible ones are refused.
 
 | Request | Answer |
 |---|---|
-| Hello: name, version, mods | A player id and a secret |
+| Log in: name, version, key | A player id |
 | Create, update, leave a match | Its id. A player who goes silent is dropped |
 | Search: type, course, wins needed, other cars | Up to 10 open matches, each with all of a listing's fields |
 | Join a match | Accepted, full or gone; the other player is told |
@@ -158,11 +158,31 @@ The game answers for itself, with fixed values: sign-in (Live), privileges, sess
 start and end, arbitration, skill, mute lists, and an empty leaderboard (a failed read stops the
 search; an empty one doesn't). Dropped: voice, invites, friends, gamer cards, presence.
 
-## Decisions to make
+## Players' identity
 
-| Question | Leaning |
+The first time a player goes online the game makes a random secret key and saves it in
+`multiplayer.key`, beside `itc.toml`. The server sees only its public half, and each connection
+signs a fresh challenge with it, so the secret is never sent. The player's id is made from the
+public half. Nothing about the PC is sent.
+
+- A name belongs to the first key that used it on a server.
+- Copying the file moves the identity to another PC. Losing it loses the identity.
+- Nothing stops someone from making a second one. That's accepted.
+
+## Decided
+
+| Question | Answer |
 |---|---|
-| Ranked matches and time attack boards | Later: a name in a file proves nothing about who is playing |
-| Does a search for one course find a host set to any? | Yes, few players will be online |
-| Mods | Only players with the same ones meet |
-| Private sessions | Hidden at first: joining one took an invite |
+| Ranked matches | After normal battles work. The key is there from the start |
+| Time attack boards | Later: the server would have only the player's word for a lap |
+| Search | As the original asks for it: an exact course, wins needed and other cars, or any. A search for one course doesn't find a host set to random. The original's own rule ran on Microsoft's servers and can't be seen |
+| Mods | With any mod loaded, the Multiplayer item is grayed out |
+| Private sessions | The item stays, grayed out, until there's a way to join one |
+
+## Code
+
+| Path | What |
+|---|---|
+| `itc_recomp/src/multiplayer/net/` | What the game and the server share: the messages, the connection, encryption, the clock. No game code |
+| `itc_recomp/src/multiplayer/` | The game's side |
+| `itc_recomp/server/` | The server, `itc-server`, built on its own |
