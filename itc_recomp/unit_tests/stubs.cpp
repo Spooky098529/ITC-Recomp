@@ -52,11 +52,6 @@ namespace career {
 struct NextDayCall;
 uint32_t CareerNextDay_Original(uint32_t, const NextDayCall*) { Reached("career::CareerNextDay_Original"); return 0; }
 }  // namespace career
-namespace race_event {
-struct Guest;
-uint32_t OpponentAvailable_Original(uint32_t, const Guest*) { Reached("race_event::OpponentAvailable_Original"); return 0; }
-uint32_t ConditionMet_Original(uint32_t, uint32_t, const Guest*) { Reached("race_event::ConditionMet_Original"); return 0; }
-}  // namespace race_event
 namespace race_states {
 struct RaceEndCall;
 void RaceGo_Original(uint32_t, uint32_t) { Reached("race_states::RaceGo_Original"); }
@@ -86,11 +81,44 @@ Result Call(uint32_t address, const Args&) {
 // --- Other areas ---
 
 namespace ai_drivers {
+uint32_t TimeFromTicks(uint32_t) {
+  Reached("ai_drivers::TimeFromTicks");
+  return 0;
+}
 uint32_t BranchMasksFor(uint32_t) {
   Reached("ai_drivers::BranchMasksFor (AiPath::BranchMasksFor 8213D378)");
   return 0;
 }
 }  // namespace ai_drivers
+
+namespace archive {
+uint32_t Toc(uint32_t) {
+  Reached("archive::Toc");
+  return 0;
+}
+uint32_t AssetSize(uint32_t) {
+  Reached("archive::AssetSize");
+  return 0;
+}
+}  // namespace archive
+
+namespace car_specs {
+uint32_t Exists() {
+  Reached("car_specs::Exists (Params::Exists)");
+  return 0;
+}
+uint32_t GetCarSpec(uint32_t) {
+  Reached("car_specs::GetCarSpec (Params::GetCarSpec)");
+  return 0;
+}
+}  // namespace car_specs
+
+namespace career {
+uint32_t DayBlockBestStreak(uint32_t) {
+  Reached("career::DayBlockBestStreak");
+  return 0;
+}
+}  // namespace career
 
 namespace minimap {
 uint32_t RaceRacerVehicle(uint32_t) {
@@ -108,6 +136,10 @@ void MatrixFromFloats(uint32_t, const uint32_t[16]) {
 namespace race_setup {
 void RaceDataEntryConstruct(uint32_t) {
   Reached("race_setup::RaceDataEntryConstruct");
+}
+uint32_t EventCurrent() {
+  Reached("race_setup::EventCurrent (RaceEvent::Current)");
+  return 0;
 }
 }  // namespace race_setup
 

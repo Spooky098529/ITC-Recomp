@@ -5,7 +5,7 @@ The physics' unit tests (`itc_recomp/unit_tests/`, the executable
 collision directly, without the game, on cars made from scratch. Most cases
 compare [delta-time.md](delta-time.md)'s forms (the same game time split
 into shorter or uneven steps, each in a `DeltaStepScope`) with the original
-fixed 1/60 s step, within stated tolerances. There are 395 tests, and they
+fixed 1/60 s step, within stated tolerances. There are 403 tests, and they
 run in about 8 seconds, most of it one test
 (`collision_long_steps_passed_through`): no window, no game data, no other threads, no race.
 `itc_recomp/tools/unit_tests.sh` builds them in a folder of their own and
@@ -33,9 +33,10 @@ What the executable is built from (`CMakeLists.txt`):
   -ffp-contract=off`, as in `itc_recomp/CMakeLists.txt`):
   `src/car_physics/`, `src/vehicle/vehicle.cpp`, `src/collision/`,
   `src/track_collision/`, `src/matrix_math/matrix_math.cpp`,
-  `src/c_runtime/math.cpp` and `src/accessories/swing.cpp`.
+  `src/c_runtime/math.cpp` and `src/accessories/swing.cpp`; and
+  `src/race_event/conditions.cpp` (the unlock tests), under the same rules.
 - **What they reach**, with default float rules: the C runtime's string and
-  array helpers, `src/vehicle_accessors/`, parts of `src/base/`,
+  array helpers, `src/vehicle_accessors/`, `src/data_tables/`, parts of `src/base/`,
   `src/memory/` and `src/image/`.
 - **CPU flags**: on x86-64, the game's (`-march=x86-64-v2` when built on its
   own, `-msse4.1`), so the arithmetic matches the game's.
@@ -269,6 +270,10 @@ The groups, by file (test counts as of this writing):
   `SwingStep` at a whole tick against a transcription of the originals
   (`sub_820F0120`, `sub_820EFD70`), and shorter or uneven steps against
   whole ticks.
+- **The final bosses' unlocks** (`test_race_event_unlocks.cpp` 3), not
+  physics: `src/race_event/conditions.cpp` on a save made from scratch with
+  everyone but the eight final bosses beaten. The order they open in, which
+  unbeaten opponents keep an area's boss waiting, and the level.
 
 Coverage over the physics' files (measured 2026-12-18; rerun the script for
 current numbers): `vehicle_update.cpp`, `vehicle_state.cpp`,
