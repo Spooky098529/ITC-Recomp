@@ -421,6 +421,9 @@ All workflows are in `.github/workflows/`:
 - The five build workflows run on pushes to `main`, on `v*` tags, on pull
   requests, and by hand. `<v>` is the tag name, or the short commit hash
   otherwise. Every run uploads its zip as an artifact.
+- A newer push to the same branch or pull request cancels the older runs
+  still going (`concurrency`), so only the newest commit's builds finish.
+  Tags' runs are never canceled.
 - The Linux jobs build inside Ubuntu 22.04, so the binary needs glibc 2.35
   at most. They install clang 20 from apt.llvm.org and configure with
   `clang-20`/`clang++-20` by name (jammy's clang 14 package would otherwise
@@ -430,10 +433,11 @@ All workflows are in `.github/workflows/`:
 - The Windows jobs install clang 20 with LLVM's `bin` on `PATH`, cache
   xwin's output (key `xwin-0.10.0-splat-v1`; bump the `-v1` to get a newer
   CRT), run `xwin_case_links.py`, build, check the imports, and fetch
-  `d3dcompiler_47.dll`. sccache is set up, but it probably caches nothing
-  for these builds: it reads the `-Xmicrosoft-windows-sys-root` directory as
-  a second input file. That was the finding when CI was set up; it hasn't
-  been rechecked.
+  `d3dcompiler_47.dll`. sccache is set up, but it caches nothing
+  for these builds (v0.9.26's logs: 0 of 1,478 compiles, "Can't handle
+  UnknownFlag arguments with -Xclang", for flags CMake adds), so each one
+  compiles everything. It may also read the `-Xmicrosoft-windows-sys-root`
+  directory as a second input file (the finding when CI was set up).
 - **Releases:** pushing a `v*` tag (`vX.Y`, `vX.Y.Z`, `vX.Y.Z.W`, or with a
   letter such as `v0.9.2b`) makes all four build workflows attach their zip
   to one GitHub release with generated notes. Replace those notes with
