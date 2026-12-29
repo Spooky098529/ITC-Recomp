@@ -44,6 +44,7 @@ anything, and keep it up to date as you learn things.
 | `docs/logic-mods.md` | Logic mods: using them, making them (`mod_sdk/`), what they can replace, and making another function replaceable |
 | `docs/data-mods.md` | Begun (mods that replace the archives' files and single textures are built): how mods made of files load, in SBX PC's package format, and the plan for the rest |
 | `docs/file-mods.md` | Making a file mod, for modders (ships in `mods/sdk`) |
+| `docs/networking.md` | Multiplayer: the original's networking mapped (parts in `docs/networking/`), our netcode and master server (drafts, not built) |
 | `docs/input.md`, `docs/settings.md` | Input (pads, keyboard, hotkeys, boot and attract) and every setting in `itc.toml` and `itcconfig` |
 | `docs/testing.md` | Checking the game without the user: attract races, digests, frame dumps, profiles |
 | `docs/performance.md` | SIMD per build, LTO, what shapes the code's speed, how to measure |
