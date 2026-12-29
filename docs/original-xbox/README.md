@@ -22,9 +22,6 @@ Very early WIP, first release [here](https://github.com/Spooky098529/ITC-Recomp/
 3. The result is in the folder `xboxresult`: `itc.iso`, a disc image. For the files themselves, to copy to
    the Xbox's hard disk, run it with `--loose` and copy `xboxresult/loose`.
 
-The first time it runs, the game copies files to the Xbox's hard disk. Let it finish: if it's
-interrupted, it starts over.
-
 `build_itc_xbox --help` lists every option. The most useful ones:
 
 | Option | What |
@@ -38,7 +35,7 @@ interrupted, it starts over.
 
 - 640x480 at 30 frames a second. It drops, to about 25 at worst in the last drives, when many cars
   are close.
-- Widescreen or 4:3, as set in the Xbox's dashboard. In widescreen the TV has to stretch the picture.
+- Widescreen or 4:3, widescreen is recommended 
 
 ## Saves
 
@@ -49,17 +46,14 @@ Saves from the Xbox 360 or the PC version haven't been tried.
 
 **Missing effects:**
 
-- Skid marks, sparks and tire smoke. The tires' physics are the same.
+- Skid marks, sparks and tire smoke. 
 - The rear-view mirror.
 - The color filter and the glow over the picture.
 - Street lamps' light on the road and walls: they light only the cars.
-- The movies, and the roadworks (cones and barriers).
 
 **Simpler than the original's:** the red trails and the exhaust's smoke (neither in split screen), the
 motion blur, the cars' shadows and reflections (traffic has no reflections), most textures, and all cars
 but the one you race in. Less of the course is loaded at once, so buildings can appear in the distance.
-
-There are no mods, and none of the PC version's settings.
 
 ## Known bugs
 
