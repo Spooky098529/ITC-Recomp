@@ -419,11 +419,14 @@ uint32_t LocationCleared(uint32_t c, uint32_t level) {
     if (Wins(save, id) != 0) {
       continue;
     }
+    
     const int32_t kind = int8_t(item.kind());
+    
     if (kind == 1) {
       continue;
     }
-    if (uint32_t(kind - 3) <= 2) {
+
+    if (kind == 0 || kind == 2) {
       return 0;
     }
   }
