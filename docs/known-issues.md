@@ -56,7 +56,7 @@ some oddities are the original's.
   the game. The split screen item is left out, and its mode isn't supported.
   - **Missing**: time attack, private sessions (the item is grayed out), and hits decided by the server:
     each game decides its own car's, so the two can see a hit differently.
-  - **Ranked matches** are new: what was checked is in [networking/ranked.md](networking/ranked.md).
+  - **Ranked matches** work; what's known and left is at the end of [networking/ranked.md](networking/ranked.md).
   - **Never tried**, as far as the notes say: a drawn match; a loading that never finishes, or leaving
     during one; losing the connection, B, and the search's and join's time limits in the battle menu;
     the keyboard; a refused start; the guest ready while the host changes the rules or car; "Unable to

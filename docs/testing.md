@@ -292,8 +292,16 @@ SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x045E/<product id>
 SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1   # the window needn't be in front
 ```
 
-A game that should hear no pad gets `0x0001/0x0001`. The scripts used so far aren't in the repo. They
-read a text file a game, one step a line:
+A game that should hear no pad gets `0x0001/0x0001`. `itc_recomp/tools/multiplayer_drive/drive.py`
+does all this: it starts the server, one or two games and their pads, takes frames, and lists
+`ranks.db`'s rows. For a ranked match between two games:
+
+```sh
+python3 itc_recomp/tools/multiplayer_drive/drive.py ranked rk_h rk_g
+```
+
+The results are in `itc_recomp/out/multiplayer_drive/<label>/`: look at the sheets of frames. The
+drives are in `steps/` beside it, a text file a game, one step a line:
 
 | Step | What |
 |---|---|

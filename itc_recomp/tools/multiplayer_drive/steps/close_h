@@ -1,0 +1,47 @@
+sub menu
+do rm -f $K/ace.key $K/low.key $K/near.key
+do $F --join --ranked --name=Low --key=$K/low.key --opponent=Ace --round=3 --loading=0.2 --quiet >$O/low0.txt 2>&1 & $F --host --ranked --name=Ace --key=$K/ace.key --winners=host --round=3 --loading=0.2 | tail -3; wait
+do $F --join --ranked --name=Low --key=$K/low.key --opponent=Near --wins=2 --round=3 --loading=0.2 --quiet >$O/low1.txt 2>&1 & $F --host --ranked --wins=2 --name=Near --key=$K/near.key --winners=host --round=3 --loading=0.2 | tail -3; wait
+ranks seeded
+sub ranked
+sh $F --join --ranked --name=Loser --opponent=Host --winners=opponent --round=6 --wait=300
+sub host_make1
+sub fake_go
+until results screen: @60
+wait 5
+shot result
+sub leave_results
+ranks won
+sh $F --host --ranked --name=Ace --key=$K/ace.key --stay
+sh $F --host --ranked --name=Near --key=$K/near.key --stay
+sh $F --host --ranked --name=Low --key=$K/low.key --stay
+press up
+press a
+wait 3
+press right
+wait .6
+shot close0
+press a
+wait 1
+press a
+until page 3 @15
+wait 1
+shot close
+press a
+wait 1.5
+shot question
+mash a|page 5|12
+wait 2
+shot lobby
+press b
+wait 1
+press a
+wait 2
+shot leave
+press up
+press a
+wait 6
+sub board
+sub boardkeys
+srv top
+srv list

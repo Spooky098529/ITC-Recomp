@@ -5,7 +5,7 @@ How ranked matches work here, and what was decided. The original's side is in
 [`live-services.md`](live-services.md) (Live's stats). The rest of multiplayer:
 [`../networking.md`](../networking.md).
 
-**Status (2026-12-30): written, on both sides.** What was checked, and what wasn't, is in "What's built"
+**Status (2026-12-30): built, and works between two copies of the game.** What was checked is in "What's built"
 at the end.
 
 ## What was decided
@@ -178,9 +178,20 @@ The owner's commands, beside `list`, `ban`, `unban` and `bans`
 | Search and lobby | `screens/search.cpp`, `screens/lobby.cpp` |
 | Results | `race/results*` |
 
-Checked on 2026-12-30: the server's tests, 171 of them, passed with the address and undefined behavior
+Checked on 2026-12-30: the server's tests, 180 of them, passed with the address and undefined behavior
 sanitizers. They cover what counts, the order of messages, the file (damaged, full, killed at any
 moment), the commands, and the fake player in ranked matches. A power cut wasn't tested.
 
-Not known when this was written: how it all looks and plays in the game, from the menu to the
-leaderboard, between two copies.
+Between two copies of the game, with every number on screen compared with `ranks.db`: whole matches,
+retiring, a killed game, the opponent leaving or going silent (fake players), "Close to me", the
+leaderboard, and a player match with its rematch. The single-player attract race's digest is the same
+as before multiplayer.
+
+Known, and left:
+
+- A drawn match's results say NO COUNT, though it counts. So do those of a player who lost their own
+  connection, probably (not tried): their game can't tell it from the server stopping, and the server
+  counts a loss.
+- "YOU WIN" can show over "YOU LOSE" for half a second as the results fade in. The cause isn't known.
+- "Higher than me" was tried against a fake player only. A ban or a server's restart during a race
+  wasn't tried with real games.

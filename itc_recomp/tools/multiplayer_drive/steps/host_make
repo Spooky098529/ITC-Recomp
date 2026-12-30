@@ -1,0 +1,12 @@
+press down 2
+press a
+wait 3
+shot create
+press a
+wait 1
+press a
+until page 4 @15
+mark made
+until opponent is @90
+wait 2
+shot lobby

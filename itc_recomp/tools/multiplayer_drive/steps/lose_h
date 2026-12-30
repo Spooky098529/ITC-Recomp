@@ -1,0 +1,14 @@
+sub menu
+sh $F --host --ranked --name=Boss --winners=me --round=6 --stay --wait=0
+sh $F --host --name=Pal --winners=me --round=6 --stay --wait=0
+sub ranked
+press down
+sub lose1
+press b
+wait 2
+press down
+wait .5
+press a
+wait 3
+press down
+sub lose1

@@ -1,0 +1,7 @@
+sub menu
+sub ranked
+sub guest_join
+until round 0: countdown @50
+wait 8
+mark dying
+kill

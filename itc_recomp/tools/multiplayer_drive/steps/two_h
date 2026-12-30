@@ -1,0 +1,57 @@
+# match 1: the guest quits through the pause menu in round 0; match 2: the guest's game is killed; then a player match with a fake
+sub menu
+sub ranked
+sub host_make
+sub host_go
+meet paused
+wait 2
+shot q1
+until results screen: @240
+wait 5
+shot q_res
+press a
+wait 2
+press up
+press a
+wait 6
+shot q_after
+ranks quit
+mark again
+wait 1
+press a
+wait 3
+shot create2
+press a
+wait 1
+press a
+until page 9 @15
+mark made2
+until opponent is @90
+wait 2
+shot lobby2
+meet ready2
+wait 1
+mash a|round 0: loaded|30
+until round 0: countdown @30
+meet dying
+wait 2
+shot k2
+wait 4
+shot k6
+wait 5
+shot k11
+mash a|results screen:|60
+wait 5
+shot k_res
+ranks kill
+press a
+wait 2
+press up
+press a
+wait 6
+shot k_after
+srv matches
+sub board
+sub boardkeys
+srv top
+wait 1

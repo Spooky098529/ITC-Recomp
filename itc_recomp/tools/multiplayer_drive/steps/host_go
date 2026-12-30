@@ -1,0 +1,4 @@
+meet ready
+wait 1
+mash a|round 0: loaded|30
+until round 0: countdown @30
