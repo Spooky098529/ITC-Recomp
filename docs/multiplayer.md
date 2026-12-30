@@ -1,20 +1,11 @@
 # Multiplayer
 
-Online 1v1 races, ranked or just for fun.
-
 ## For players
 
 1. Run `itcconfig` and open the **Multiplayer** tab.
 2. Enter the server's address and a player name. The flag is optional.
 3. Turn mods off.
 4. Press **Save config and launch**, then pick **Multiplayer** in the main menu.
-
-You and your opponent need to be on the same server.
-
-Quitting a ranked race counts as a loss.
-
-Your name and points are tied to `multiplayer.key`, a file the game makes in its folder. Back it up and
-don't share it.
 
 ## For hosts
 
@@ -39,7 +30,7 @@ Type these in the server's window:
 | `matches`, `matches NAME` | Shows the last 20 ranked matches, or one player's |
 | `undo NUMBER` | Cancels a ranked match and takes its points back |
 
-If the server runs in the background, use `./itc-server list --data=FOLDER` with its data folder.
+When running as a background process/service, use `./itc-server list --data=FOLDER` 
 
 ### Options
 
@@ -49,30 +40,6 @@ If the server runs in the background, use `./itc-server list --data=FOLDER` with
 | `--data=` | `itc-server-data` | Where names, bans and the leaderboard are saved |
 | `--players=` | `1000` | Most players at once |
 | `--log=` | `info` | `error`, `info` or `debug`. `debug` logs IP addresses |
-
-To back up the server, stop it and copy the data folder.
-
-### Running it as a service
-
-Put the program in `/opt/itc-server` and save this as `/etc/systemd/system/itc-server.service`:
-
-```ini
-[Unit]
-Description=Import Tuner Challenge multiplayer server
-After=network.target
-
-[Service]
-ExecStart=/opt/itc-server/itc-server --data=/var/lib/itc-server
-DynamicUser=yes
-StateDirectory=itc-server
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Start it with `sudo systemctl enable --now itc-server`. For commands, use `sudo` and
-`--data=/var/lib/itc-server`.
 
 ### Building it
 
