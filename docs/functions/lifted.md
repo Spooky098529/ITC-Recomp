@@ -424,27 +424,27 @@ Status:
 | `sub_82133C18` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls `sub_825A70E8`. Not seen in play. Not read. |
 | `sub_82134410` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls `sub_82133190`, `sub_822A5E28`, `sub_825A7410`. Not seen in play. Not read. |
 | `sub_82134618` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls `sub_821332F0`, `sub_82133C60`. Not seen in play. Not read. |
-| `sub_821350E8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_821350F0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
+| `sub_821350E8` | | Lifted | The color filter's word at +8068 = r4. Read. Not seen in play. |
+| `sub_821350F0` | | Lifted | The color filter's word at +8072 = r4. Read. Not seen in play. |
 | `sub_82135118` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_82135150` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_82135170` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_82135190` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_82135198` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
-| `sub_821351A0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_006.cpp`, `--native_lifted_006`). Calls nothing. Not seen in play. Not read. |
+| `sub_82135150` | | Lifted | The color filter's three floats at +8080, +8084 and +8088 (r3 = the filter), to the addresses in r4, r5 and r6. Read. Seen in play. |
+| `sub_82135170` | | Lifted | Three floats at +8096, +8100 and +8104 of a post effect (r3; the color filter's vtable and the glow's), to the addresses in r4, r5 and r6. Read. Not seen in play. |
+| `sub_82135190` | | Lifted | Returns the color filter's float at +8112 (r3 = the filter; vtable `0x82008860`, no direct callers). Read. Not seen in play. |
+| `sub_82135198` | | Lifted | Returns the color filter's float at +8116 (r3 = the filter; vtable `0x82008860`, no direct callers). Read. Not seen in play. |
+| `sub_821351A0` | | Lifted | Returns the color filter's float at +8120 (r3 = the filter; vtable `0x82008860`, no direct callers). Read. Not seen in play. |
 | `sub_821356B0` | | Overridden | Probably a post effect's record (calls `sub_82133340`, `sub_82133608`, `PostEffect::AddQuad` `sub_82133E30`, `sub_82133F58`, the shader pairs `sub_825896D8` and `sub_82589700`, and the command list's `sub_8258C9D0`, `sub_8258CA50`, ...; calls through a function pointer or vtable). Not seen in play. Not read. Native: its lifted body step for step with only the command list's slot stores changed to the `command_list` helpers (the slots host order since 2026-12-14, `command_list.h`), in `src/hooks/command_list_lifted.cpp`, entry `ITC_NATIVE_ENTRY_ALWAYS(821356B0)`; replaces the lifted copy in `batch_006.cpp` (taken out of the batch, 2026-12-14). |
 | `sub_82136DC8` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls `sub_82133C60`, `sub_825A70E8`. Not seen in play. Not read. |
-| `sub_82136F50` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F58` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F60` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F68` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F70` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F78` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F80` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F88` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F90` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136F98` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
-| `sub_82136FA0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. |
+| `sub_82136F50` | | Lifted | Returns the glow effect's float at +8436 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Seen in play. |
+| `sub_82136F58` | | Lifted | Returns the glow effect's float at +8440 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F60` | | Lifted | Returns the glow effect's float at +8444 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F68` | | Lifted | Returns the glow effect's float at +8448 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F70` | | Lifted | Returns the glow effect's float at +8452 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F78` | | Lifted | Returns the glow effect's float at +8456 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F80` | | Lifted | Returns the glow effect's float at +8460 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F88` | | Lifted | Returns the glow effect's float at +8464 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
+| `sub_82136F90` | | Lifted | Returns the glow effect's float at +8468 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Seen in play. |
+| `sub_82136F98` | | Lifted | Returns the glow effect's float at +8472 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Seen in play. |
+| `sub_82136FA0` | | Lifted | Returns the glow effect's float at +8476 (r3 = the effect; vtable `0x820088B0`, no direct callers). Read. Not seen in play. |
 | `sub_82138520` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls `sub_82134618`, `sub_825A70E8`. Not seen in play. Not read. |
 | `sub_82138FA8` | | Overridden | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_031.cpp`, `--native_lifted_031`). Calls `sub_82138F00`. Not seen in play. Not read. Entry at its address; lifted copy retired (hot-path wave B). |
 | `sub_821392D8` | | Overridden | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_007.cpp`, `--native_lifted_007`). Calls nothing. Not seen in play. Not read. Entry at its address; lifted copy retired (hot-path wave B). |
@@ -972,10 +972,10 @@ Status:
 | `sub_82290D48` | `SystemDialog::SetText` | Lifted | The page's string: 1 7523, 2 37, 3 38, 4 106, 5 7524, 6 7525 (opponent disconnected), 7 7526 (stopped responding), 8 108; 0 not read. Edited by hand: 7524 is our own text. Seen in play. |
 | `sub_82290EA0` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_8211DAC8`, `sub_8211DF20`, `sub_82290B98`, `sub_82290EA0`. Not seen in play. Not read. |
 | `sub_82290F78` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_8211DAC8`, `sub_8211DDE0`, `sub_82290F78`. Not seen in play. Not read. |
-| `sub_82290FE0` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_82290B30`, `sub_82290FE0`. Not seen in play. Not read. |
+| `sub_82290FE0` | | Lifted | r3 = a page of the system window, r4 and r5 = frames: its movie's `UiMovie::SetFrames`, the first time that page opens only (nine words at `0x828165D0`). From `SystemDialog::Open`. Read. Seen in play. |
 | `sub_82291060` | `SystemDialog::Open` | Lifted | r3 = the page: `[0x82638128]`, `[0x82816600]` = 1, its text (`sub_82290D48`). Read. Seen in play. |
 | `sub_822910B0` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_82290EA0`, `sub_822910B0`. Not seen in play. Not read. |
-| `sub_822910F0` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_8211E1B8`, `sub_82290D48`, `sub_82290EA0`, `sub_82290F78`, `sub_822910F0`. Not seen in play. Not read. |
+| `sub_822910F0` | | Lifted | The system window's tick, from `SignInWatch::Update` in states 3 to 9: runs its movie by `[0x82816600]`, 1 opening, 2 open, 3 closing. Once open for 30 ticks (`[0x82816604]`) with `[0x82816608]` 1, `sub_82290EA0` closes it. Closed: 0, or the next page (`[0x8263812C]`) opened. Read. Seen in play. |
 | `sub_82291478` | | Lifted | Lifted by `lift.py` (2026-11-16, `src/lifted/batch_041.cpp`, `--native_lifted_041`; the rewiring's stage 5: reached only through lifted originals). Calls `sub_82291478`. Not seen in play. Not read. |
 | `sub_82291520` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_013.cpp`, `--native_lifted_013`). Calls `sub_8209F658`, `sub_82296720`. Not seen in play. Not read. |
 | `sub_822916D0` | | Lifted | Lifted by `lift.py` (2026-11-15, `src/lifted/batch_013.cpp`, `--native_lifted_013`). Calls `sub_82106540`. Not seen in play. Not read. |
