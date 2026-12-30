@@ -178,6 +178,9 @@ Replace the rows there.
 | `sub_82291060` | `SystemDialog::Open` | Lifted | r3 = the page: `[0x82638128]`, `[0x82816600]` = 1, its text (`sub_82290D48`). Read. Seen in play. |
 | `sub_82290D48` | `SystemDialog::SetText` | Lifted | The page's string: 1 7523, 2 37, 3 38, 4 106, 5 7524, 6 7525 (opponent disconnected), 7 7526 (stopped responding), 8 108; 0 not read. Edited by hand: 7524 is our own text. Seen in play. |
 | `sub_821059D0` | `RankPoints::Earned` | Lifted | A ranked match's points. No caller left: the formula is in `src/multiplayer/net/ranking.h`, for the server. Read in full. |
+| `sub_8226B940` | `Screen7::ShowResult` (our name) | Lifted | r3 = the machine, r4 = a search result: movie 39's node (7, 4): the host's name, logo, points, average, wins/battles, course and match points; hides the numbers in player matches as `sub_8226BCB8`. Not read in detail. Seen in play. |
+| `sub_8226B830` | `Screen7::ShowResultRows` (our name) | Lifted | r3 = the machine, r4 = the first result: the seven rows' logos and names, cleared past the count (+9704). Not read in detail. Seen in play. |
+| `sub_822773E8` | `Dialog11::Opening` | Lifted | Fills in movie 41 for the result `[0x82816140]`: scene 8's nodes 7 to 9 the numbers, 10 to 12 their labels, hidden and grayed in player matches; `multiplayer/screens/lobby.cpp` shows them again. Read in full. Seen in play. |
 
 ## `system-services.md`
 
@@ -190,6 +193,13 @@ Replace the rows there.
 | `sub_822952C8` | `XShowFriendsUI` | Dropped | Returns 0. |
 | `sub_822952D0` | `XShowGamerCardUI` | Dropped | Returns 0. |
 | `sub_822952D8` | `XShowPlayerReviewUI` | Dropped | Returns 0. |
+
+These two add to the rows there: keep their notes on the headset check.
+
+| Address | Name | Status | Notes |
+|---|---|---|---|
+| `sub_8226BCB8` | `Screen7::ShowHostPanel` (our name) | Lifted | r3 = the machine, r4 = 1 for the own player, r5 = 1 shown: movie 39's node (8, 12): name, car maker's logo, points (child 7), average (8), wins/battles (9), their labels (10 to 12), and the car. In a player match (`[0x82816110]` not 0) it hides children 7 to 9 and colors the labels 2; `multiplayer/screens/lobby.cpp` shows them again. Read in full. Seen in play. |
+| `sub_8226EEC8` | `Screen7::ShowGuestPanel` (our name) | Lifted | As `sub_8226BCB8` for the guest, node (8, 19). Read in full. Seen in play. |
 
 ## `race-world.md`
 
