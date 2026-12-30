@@ -2,7 +2,7 @@
 
 You need clang, lld, CMake (3.25 or newer), Ninja, Python 3 and the Vulkan
 SDK, and on Linux the development packages SDL needs (X11, Wayland, ALSA,
-PulseAudio, PipeWire). The third-party libraries (SDL, FFmpeg, xxHash, simde,
+PulseAudio, PipeWire). The third-party libraries (SDL, FFmpeg, xxHash, Monocypher, simde,
 Vulkan-Headers, OpenXR-SDK) are submodules in `itc_recomp/thirdparty/`; stb_dxt is a file there.
 
 ```sh

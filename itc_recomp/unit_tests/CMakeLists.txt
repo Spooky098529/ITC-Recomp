@@ -75,6 +75,13 @@ set(ITC_UNIT_SUPPORT_SOURCES
     ${ITC_SRC}/memory/host_copy.cpp
     ${ITC_SRC}/memory/owner_fields.cpp
     ${ITC_SRC}/memory/c_runtime_heap.cpp
+    # What Xbox Live answered (test_live_answers.cpp).
+    ${ITC_SRC}/multiplayer/live_answers.cpp
+    # The check of the opponent's car (test_car_check.cpp).
+    ${ITC_SRC}/multiplayer/car_check.cpp
+    # The opponent's car online (test_car_sync.cpp).
+    ${ITC_SRC}/multiplayer/race/car_sync_path.cpp
+    ${ITC_SRC}/multiplayer/race/car_sync_car.cpp
     ${ITC_SRC}/image/image.cpp
     ${ITC_SRC}/image/image_rdata.cpp
     ${ITC_SRC}/image/image_data.cpp

@@ -1,0 +1,28 @@
+sub menu
+sub player
+sub host_make
+sub host_go
+wait 5
+gas 1023
+wait 6
+shot race
+until results screen: @240
+gas 0
+wait 3
+shot result
+meet gback
+press a
+wait 4
+shot lobby2
+ranks player
+wait 3
+meet ready2
+wait 1
+mash a|round 0: loaded|30
+until round 0: countdown @30
+wait 6
+shot rematch
+until results screen: @240
+wait 3
+shot result2
+ranks rematch

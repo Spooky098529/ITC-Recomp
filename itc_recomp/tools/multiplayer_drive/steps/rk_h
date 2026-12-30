@@ -1,0 +1,11 @@
+sub menu
+sub ranked
+sub host_make
+sub host_go
+wait 5
+gas 1023
+wait 6
+shot race
+sub after_ranked
+ranks ranked
+wait 3

@@ -27,6 +27,7 @@ cp itc_recomp/licenses/ReXGlue.txt "$OUT/ReXGlue.txt"
 cp $T/SDL/LICENSE.txt "$OUT/SDL.txt"
 cp $T/simde/COPYING "$OUT/SIMDe.txt"
 cp $T/xxHash/LICENSE "$OUT/xxHash.txt"
+cp $T/Monocypher/LICENCE.md "$OUT/Monocypher.txt"
 sed -n '/^This software is available under 2 licenses/,/^\*\//p' $T/stb/stb_dxt.h | sed '/^\*\//d' > "$OUT/stb.txt"
 grep -q "MIT License" "$OUT/stb.txt"
 if [[ -z "$BASIC" ]]; then
@@ -50,6 +51,7 @@ FFmpeg
 ReXGlue: some of its vector math (portions derived from the Xenia project)
 SDL: windows, input and sound
 SIMDe, stb, xxHash
+Monocypher: multiplayer's encryption
 END
 if [[ -z "$BASIC" ]]; then
   cat >> "$OUT/README.txt" <<END

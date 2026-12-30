@@ -1,0 +1,10 @@
+press b
+wait 2
+press a
+wait 2
+press up
+wait .5
+shot boardrow
+press a
+wait 5
+shot board

@@ -211,12 +211,13 @@ line in the log); restart it.
 `--skip_intro --attract_after_s=1` still goes through the Genki logo and the
 title screen, about 11 s, for testing those.
 
-The main menu's two multiplayer items, Xbox Live and split screen, do
-nothing unless `--multiplayer_menu_items=true` (default false,
-`src/hooks/title_screen_native.cpp`, applied in `src/title_screen/pages.cpp`):
-selecting one is answered as an input the menu ignores (no sound; the cursor,
-page and mode stay; the items aren't greyed out). This port has no
-multiplayer; with the flag on, the original modes open, unsupported.
+The main menu has six rows: the original's split screen item is left out and
+its Xbox Live item reads "Multiplayer", our own text (`ScreenSetUp`,
+`src/title_screen/screen_handlers.cpp`; rows and items are mapped in
+`src/title_screen/internal.h`). Multiplayer is grayed out, and choosing it only plays the refusal's sound, unless
+`multiplayer::Available()` (`src/multiplayer/available.cpp`): a server and a player's name are
+set in `itc.toml`, and no mod is loaded ([settings.md](settings.md)). It looks and sounds as the
+original's item 5 does when refused (`RowRefused`, `src/title_screen/internal.h`).
 
 ## Testing and debugging
 

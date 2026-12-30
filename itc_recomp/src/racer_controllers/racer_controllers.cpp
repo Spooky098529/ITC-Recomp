@@ -14,6 +14,7 @@
 #include "hooks/vehicle.h"
 #include "input/keyboard.h"
 #include "input/pad_ticks.h"
+#include "multiplayer/race/start.h"
 #include "replays/replay_play.h"
 #include "memory/c_runtime_heap.h"
 #include "hooks/heap.h"
@@ -724,6 +725,9 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   const uint32_t race = Globals::race_data();
   const bool by_stage =
       int32_t(schema::RaceData(race).kind()) == 6 && int32_t(CurrentStageWord0(race)) != 1;
+  if (by_stage && multiplayer::race::MenuIsOpen()) {
+    return 0;  // the pad is the menu's; the car coasts
+  }
   if (!by_stage && (PadIsConnected(entry, frame, calls) == 0 ||
                     int32_t(Globals::pad_blocked0()) != 0 ||
                     int32_t(Globals::pad_blocked1()) != 0)) {
@@ -915,6 +919,8 @@ uint32_t ReadPad(uint32_t record, uint32_t index, uint32_t player, uint32_t owne
   if (button_value != 0 && may_pause != 0) {
     PostPause(record, player, owner);
     result = 1;
+  } else if (button_value != 0 && by_stage) {
+    multiplayer::race::AskForMenu();
   }
   // The racer's AI driver kept up.
   const uint64_t driver = ai_drivers::OfIndex(index);

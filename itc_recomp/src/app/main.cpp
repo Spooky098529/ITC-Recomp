@@ -37,6 +37,7 @@
 #include "guest_code.h"
 #include "input/gamepads.h"
 #include "input/keyboard.h"
+#include "multiplayer/client.h"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -295,6 +296,7 @@ void RunQueued() {
 // process exited at once.
 [[noreturn]] void Close() {
   ITC_LOG_INFO("Window closing, shutting down...");
+  multiplayer::Shutdown();  // the opponent told, not left to time out
   ITC_LOG_INFO("Hard-exiting process.");
   std::_Exit(0);
 }

@@ -19,6 +19,7 @@
 #include "guest.h"
 #include "hooks/heap.h"
 #include "memory/heap.h"
+#include "multiplayer/client.h"
 
 #include <bit>
 #include <optional>
@@ -457,10 +458,12 @@ void NextMode(uint32_t answer, uint32_t mode, uint32_t sp, const Calls& calls) {
     SetUpTimeAttack(mode, frame, calls);
   } else if (ShownState(mode) == 13) {
     // The garage.
+    multiplayer::GoOffline();
     Store(frame + 84, 2);
     Answer(mode, block, frame);
   } else if (ShownState(mode) == 14) {
     // The title: the answer kept before the title's flag and the delegate.
+    multiplayer::GoOffline();
     Store(frame + 84, 4);
     guest::StoreU8(frame + 80, 1);
     const uint64_t next = Load64(frame + 80);
@@ -476,6 +479,7 @@ void NextMode(uint32_t answer, uint32_t mode, uint32_t sp, const Calls& calls) {
   if (state == 15) {
     Store(frame + 84, 12);
   } else if (state == 6) {
+    multiplayer::GoOffline();
     Store(frame + 84, 4);
   } else {
     return;

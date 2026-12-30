@@ -22,3 +22,4 @@ screenshots/
 
 # Profiling output (LLVM), from the unit tests and profile builds
 *.profraw
+.vscode/settings.json

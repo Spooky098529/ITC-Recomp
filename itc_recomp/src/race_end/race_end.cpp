@@ -6,6 +6,7 @@
 #include "career/career.h"
 #include "guest.h"
 #include "mode_tick/mode_tick.h"
+#include "multiplayer/race/start.h"
 #include "network_mode/network_mode.h"
 #include "schema/boot_mode.h"
 #include "schema/game_modes.h"
@@ -133,6 +134,9 @@ void ModeAfterRace(uint32_t answer, uint32_t sp, const Calls& calls) {
     return;
   }
   if (flags & 0x10000) {
+    if (race.kind() == 6 && race.race_mode() == 8) {
+      multiplayer::race::BattleCutShort();
+    }
     network_mode::SessionFree(frame, calls.guest);
     Answer(answer, frame, 12);
     return;

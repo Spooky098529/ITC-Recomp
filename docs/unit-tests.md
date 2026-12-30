@@ -5,7 +5,7 @@ The physics' unit tests (`itc_recomp/unit_tests/`, the executable
 collision directly, without the game, on cars made from scratch. Most cases
 compare [delta-time.md](delta-time.md)'s forms (the same game time split
 into shorter or uneven steps, each in a `DeltaStepScope`) with the original
-fixed 1/60 s step, within stated tolerances. There are 405 tests, and they
+fixed 1/60 s step, within stated tolerances. There are 438 tests, and they
 run in about 8 seconds, most of it one test
 (`collision_long_steps_passed_through`): no window, no game data, no other threads, no race.
 `itc_recomp/tools/unit_tests.sh` builds them in a folder of their own and
@@ -289,6 +289,14 @@ The groups, by file (test counts as of this writing):
   physics: `src/race_event/conditions.cpp` on a save made from scratch with
   everyone but the eight final bosses beaten. The order they open in, which
   unbeaten opponents keep an area's boss waiting, early saves, and the level.
+- **The opponent's car online** (`test_car_sync.cpp` 7): a car driven on one
+  made-up PC and its copy on another, with delay, jitter and loss between
+  them at 30, 60 and 144 fps; `-v` prints how far the copy is off. Two games
+  whose cars run into each other, silence, gears, the sending rate.
+- **The rest of multiplayer**, not physics ([networking.md](networking.md)): the start's timing
+  (`test_battle_start.cpp` 3), the check of a received car (`test_car_check.cpp` 6), Live's answers
+  (`test_live_answers.cpp` 6), the results' rules (`test_results_rules.cpp` 4), the session's globals
+  (`test_session.cpp` 3) and the leaderboard's rows (`test_leaderboard.cpp` 4).
 - **The rival logo's load** (`test_rival_logo_load.cpp` 1), not physics: the
   loader finishing at every point of `RivalLogo::LoadXpr`, whose "loaded" mark
   must stay ([race-conditions.md](race-conditions.md), R5). It fails on the code
@@ -328,3 +336,30 @@ toward 1/60.
 History: the first run, the 12 step dependences it found and how each was
 fixed are in `docs/archived_docs/unit-tests.md` ("What the tests found") and
 `docs/archived_docs/delta-time.md` ("The unit tests").
+
+## The multiplayer server's tests
+
+A program of their own, `itc_server_tests` (`itc_recomp/server/tests/`), for the server, the connection and
+the game's session. No game, no window.
+
+```sh
+itc_recomp/tools/server_tests.sh [build dir] [test name filter...]
+```
+
+It builds with the address and undefined behavior sanitizers in
+`itc_recomp/out/build/server-tests`; people or agents working at once each give their own folder.
+
+| File | Tests | What |
+|---|---|---|
+| `server_test.cpp` | 31 | Connections, log-ins, silence, limits, bans |
+| `hostile_test.cpp` | 18 | What strangers and bad clients send |
+| `client_test.cpp` | 5 | The game's connection against a real server |
+| `race_test.cpp` | 13 | A race's rounds, limits and results |
+| `matches_test.cpp` | 24 | Matches, the lobby, ranked rules, random players |
+| `bans_test.cpp` | 3 | The ban list |
+| `ranks_test.cpp` | 11 | The leaderboard and its file, killed at any moment included |
+| `program_test.cpp` | 6 | The program itself: options, commands, files |
+| `fake_player_test.cpp` | 21 | The fake player, against the server |
+| `session_test.cpp` | 12 | The game's session without the game |
+| `names_test.cpp` | 10 | Who owns a name |
+| `net_test.cpp` | 17 | Messages, the handshake, the link, the clock, points |

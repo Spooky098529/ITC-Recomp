@@ -6,6 +6,7 @@
 
 #include "base/log.h"
 #include "car_physics/float_ops.h"
+#include "multiplayer/race/car_sync.h"
 #include "race_setup/race_setup.h"
 #include "vehicle_accessors/vectors.h"
 #include "vehicle_accessors/vehicle_accessors.h"
@@ -100,6 +101,9 @@ uint32_t CountHits(uint32_t out, uint32_t progress, uint32_t index) {
 uint32_t Damage(uint32_t out, uint32_t progress, uint32_t index, uint32_t frame) {
   ITC_NATIVE_RUNNING("sub_82164228 RaceProgress::Damage");
   const uint32_t vehicle = SlotVehicle(progress, index);
+  if (multiplayer::race::OwnerSetsSp(VehicleView(vehicle).car_flags())) {
+    return Out(out, 0, 0);
+  }
   const Progress p(progress);
   const uint32_t e = index * kEntryBytes;  // entry `index`'s offset from entry 0
   if ((VehicleView(vehicle).car_flags() & 129) == 0) {
@@ -156,6 +160,9 @@ uint32_t DrainSp(uint32_t out, uint32_t progress, uint32_t frame) {
       const Slot slot_a = SlotOf(progress, uint32_t(a));
       const uint32_t sp_a = p.e0_sp_address() + kEntryBytes * uint32_t(a);
       const uint32_t va_ = va::VehicleGet(slot_a.entry().vehicle_index());
+      if (multiplayer::race::OwnerSetsSp(VehicleView(va_).car_flags())) {
+        continue;
+      }
       for (int32_t b = 0; b < count(); b++) {
         if (a == b) {
           continue;

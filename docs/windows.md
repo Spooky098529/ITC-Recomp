@@ -416,9 +416,10 @@ All workflows are in `.github/workflows/`:
 | `build-windows.yml` | `ubuntu-24.04` | `win-amd64-cross-release` | `itc-<v>-win-amd64` |
 | `build-windows-compat.yml` | `ubuntu-24.04` | `win-amd64-cross-release-compat` | `itc-<v>-win-amd64-compat` |
 | `build-windows-xp.yml` | `ubuntu-24.04` | `win-x86-cross-release` | `itc-<v>-win-x86-xp` (below, "The 32-bit build") |
+| `build-server.yml` | `ubuntu-latest` and `ubuntu-24.04-arm`, `ubuntu:22.04` containers | `itc_recomp/server`, and runs its tests | `itc-server-<v>-linux-amd64` and `-linux-arm64` (`itc_recomp/tools/package_server.sh`; [multiplayer.md](multiplayer.md)) |
 | `manifest-check.yml` | `windows-latest` | (by hand) checks a Windows zip's manifests | none |
 
-- The five build workflows run on pushes to `main`, on `v*` tags, on pull
+- The six build workflows run on pushes to `main`, on `v*` tags, on pull
   requests, and by hand. `<v>` is the tag name, or the short commit hash
   otherwise. Every run uploads its zip as an artifact.
 - A newer push to the same branch or pull request cancels the older runs
@@ -439,7 +440,7 @@ All workflows are in `.github/workflows/`:
   compiles everything. It may also read the `-Xmicrosoft-windows-sys-root`
   directory as a second input file (the finding when CI was set up).
 - **Releases:** pushing a `v*` tag (`vX.Y`, `vX.Y.Z`, `vX.Y.Z.W`, or with a
-  letter such as `v0.9.2b`) makes all four build workflows attach their zip
+  letter such as `v0.9.2b`) makes all the build workflows attach their zips
   to one GitHub release with generated notes. Replace those notes with
   short ones for players: the title "vX.Y.Z: <summary>" and a couple of
   bullet points naming the changes. Ask the user before pushing a tag.

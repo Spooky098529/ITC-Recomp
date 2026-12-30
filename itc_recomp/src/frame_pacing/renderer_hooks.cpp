@@ -38,6 +38,7 @@
 #include "hooks/frame_driver.h"
 #include "hooks/title_screen.h"
 #include "native/renderer.h"
+#include "multiplayer/client.h"
 #include "gpu/frame_time_log.h"
 #include "game_state/game_state.h"
 #include <algorithm>
@@ -306,6 +307,8 @@ void Renderer_WaitForFrame(lifted::Regs& ctx, uint32_t renderer) {
   debug::IdleTimerScan_OnPassStart(render_only, frame_pacing::GameMessages_InRace());
   debug::MenuSelectionScan_OnPassStart(render_only, frame_pacing::GameMessages_Paused(),
                                        frame_pacing::GameMessages_InputListener0());
+  // After the pacing's wait: the coming pass has what came during it.
+  multiplayer::Update();
 }
 
 

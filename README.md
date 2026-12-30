@@ -19,6 +19,7 @@ Platforms:
 - **Vulkan RT:** an optional ray tracing renderer
 - **VR Support:** races from the cockpit in a VR headset via OpenXR
   (SteamVR, Monado), played with a gamepad (experimental)
+- **Multiplayer:** Functions the same as Xbox Live minus the time attack mode ([guide](docs/multiplayer.md))
 - **Unlocked FPS:** races can run above 30 fps
 - **Mods:** Game logic can be modified using a small SDK ([guide](docs/logic-mods.md)), and the game's files and textures replaced ([guide](docs/file-mods.md))
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
@@ -101,6 +102,8 @@ Libraries:
   [xxHash](https://github.com/Cyan4973/xxHash),
   [SIMDe](https://github.com/simd-everywhere/simde) and
   [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers)
+- [Monocypher](https://github.com/LoupVaillant/Monocypher): multiplayer's keys
+- [SQLite](https://sqlite.org): the multiplayer server's leaderboard
 
 *Import Tuner Challenge* was made by Genki. This is an unofficial fan project,
 with no connection to its makers or publisher.

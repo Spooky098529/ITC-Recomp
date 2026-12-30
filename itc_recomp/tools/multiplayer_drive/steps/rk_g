@@ -1,0 +1,8 @@
+sub menu
+sub ranked
+sub guest_join
+until round 0: countdown @50
+wait 11
+shot race
+sub after_ranked
+wait 3

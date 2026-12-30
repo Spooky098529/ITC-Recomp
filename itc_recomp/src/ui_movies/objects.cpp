@@ -516,6 +516,21 @@ std::optional<uint32_t> ClearText(uint32_t movie, uint32_t sub_scene,
   });
 }
 
+std::optional<uint32_t> SetOwnText(uint32_t movie, uint32_t sub_scene, uint32_t child,
+                                   std::u16string_view text) {
+  return ChangeText(movie, sub_scene, child, [&](uint32_t record) {
+    const uint32_t buffer = UiMovieText(record).buffer().address;
+    Zero(buffer, 4096);
+    UiMovieText(record).set_scroll_counter(0);
+    UiMovieText(record).set_page(0);
+    uint32_t at = buffer;
+    for (const char16_t c : text.substr(0, 4096 / 2 - 1)) {
+      guest::StoreU16(at, uint16_t(c));
+      at += 2;
+    }
+  });
+}
+
 std::optional<uint32_t> SetText(const strings_and_font::FormatCalls& calls,
                                 uint32_t stack, uint32_t movie, uint32_t sub_scene,
                                 uint32_t child, uint32_t id, const uint64_t varargs[4]) {

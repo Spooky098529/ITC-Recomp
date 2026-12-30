@@ -44,6 +44,8 @@ anything, and keep it up to date as you learn things.
 | `docs/logic-mods.md` | Logic mods: using them, making them (`mod_sdk/`), what they can replace, and making another function replaceable |
 | `docs/data-mods.md` | Begun (mods that replace the archives' files and single textures are built): how mods made of files load, in SBX PC's package format, and the plan for the rest |
 | `docs/file-mods.md` | Making a file mod, for modders (ships in `mods/sdk`) |
+| `docs/multiplayer.md` | Multiplayer for players (setting it up) and for hosts (running `itc-server`) |
+| `docs/networking.md` | Multiplayer, how it works: the original's networking mapped, our netcode and server, ranked matches (parts in `docs/networking/`) |
 | `docs/input.md`, `docs/settings.md` | Input (pads, keyboard, hotkeys, boot and attract) and every setting in `itc.toml` and `itcconfig` |
 | `docs/testing.md` | Checking the game without the user: attract races, digests, frame dumps, profiles |
 | `docs/performance.md` | SIMD per build, LTO, what shapes the code's speed, how to measure |
@@ -185,8 +187,8 @@ to the executable, so a bare `./itc` plays as released.
 
 Pushing a `v*` tag (`vX.Y`, `vX.Y.Z`, `vX.Y.Z.W` for a release without
 improvements, or a letter like `v0.9.2b` for a fix to a release) runs
-`build-linux.yml`, `build-linux-arm64.yml`, `build-windows.yml` and
-`build-windows-compat.yml`; their zips go on a GitHub release whose generated
+`build-linux.yml`, `build-linux-arm64.yml`, `build-windows.yml`,
+`build-windows-compat.yml` and `build-server.yml` (the multiplayer server); their zips go on a GitHub release whose generated
 notes are replaced with notes for players: title "vX.Y.Z: <summary>" and a
 couple of bullet points. Linux release zips are fully stripped. Details in
 `docs/windows.md` ("CI").

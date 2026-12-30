@@ -134,6 +134,18 @@ Not in the Windows compat and 32-bit builds (`ITC_MODDING_ENABLED`,
 | `enable_mods` | false | Loads the mods `mods` lists |
 | `mods` | `""` | Names of the folders with a `MOD.xml` in `mods/` (next to `itc`), separated by commas, in load order: the last has the last word. The loader logs each it loads or refuses, and why (`src/mods/loader.cpp`) |
 
+### Multiplayer
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| `multiplayer_server` | `""` | The server: `host` or `host:port`, IPv4. Without a port, 21006 (`src/multiplayer/client.h`) |
+| `player_name` | `""` | The name other players see: 1 to 15 printable ASCII characters, no space at either end (`net::GoodName`) |
+| `player_flag` | `""` | The flag beside the name, two letters (`src/multiplayer/player_flags.h`); empty or unknown: a globe. Takes the place of the Xbox profile's region (`CopyRegion`, `src/hooks/network.cpp`) |
+
+`multiplayer::Available()` (`src/multiplayer/available.cpp`, where both flags are) checks them once:
+without a good value for each, or with a mod loaded, the main menu's Multiplayer item is grayed out
+and the log says why (`multiplayer: off, ...`). It doesn't look the server up.
+
 ### Logging
 
 | Setting | Default | Meaning |
@@ -172,7 +184,7 @@ A separate program next to `itc`, in `itc_recomp/launcher/`. It only edits
   (the `itc.toml` editor) and `launcher/key_names.*` (key names through SDL's
   own scancode tables, via the shim in `launcher/sdl_shim/`).
 
-Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's window only so far):
+Five tabs, Mods where the build has mods, and Ray tracing with the ray tracing renderer (Linux's window only so far):
 
 - **Video**: resolution (1280x720, 1600x900, 1920x1080, 2560x1440,
   3840x2160, or custom `width`/`height`), `fullscreen`, "Fullscreen mode"
@@ -224,6 +236,7 @@ Four tabs, and a fifth, Ray tracing, with the ray tracing renderer (Linux's wind
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
   [asset-cache.md](asset-cache.md)).
+- **Multiplayer**: `multiplayer_server` and `player_name`, boxes that take plain ASCII only, and `player_flag`, a list.
 - **Mods**: `enable_mods`, and the folders with a `MOD.xml` in `mods/` with a check box each: the
   enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
   order is the order they load in, numbered in the Load order column. A name, version,
@@ -271,8 +284,7 @@ usual set.
 
 ### Automated runs and the title screen
 
-`--skip_intro`, `--attract_race`, `--attract_after_s`, `--attract_seed`, `--log_boot_modes`,
-`--multiplayer_menu_items` (off): see `docs/input.md`. Also
+`--skip_intro`, `--attract_race`, `--attract_after_s`, `--attract_seed`, `--log_boot_modes`: see `docs/input.md`. Also
 `--pad_ticks_record=<file>`, `--pad_ticks_play=<file>` (the pad by tick),
 `--state_digest` (a hash of the racers' state each race tick, to compare
 runs) and `--log_race_changes` (races entered and left): `docs/testing.md`.

@@ -161,6 +161,8 @@ struct Served {
 };
 std::map<uint32_t, Served> g_served;
 
+bool g_any_loaded = false;  // set once, by Load
+
 // The archive id a file's name gives (what's before the first dot). In a BUILD_CRS folder,
 // also its number in that archive.
 std::optional<uint32_t> ParseId(const std::string& name, bool crs) {
@@ -645,6 +647,8 @@ uint32_t FindLooseFile(uint32_t id) {
   return found->second.guest_path;
 }
 
+bool AnyLoaded() { return g_any_loaded; }
+
 void Load(const std::filesystem::path& exe_dir) {
   if (!ITC_FLAG(enable_mods)) {
     return;
@@ -665,6 +669,7 @@ void Load(const std::filesystem::path& exe_dir) {
       ITC_LOG_ERROR("mods: {} not loaded: {}", mod.name, List(mod.errors));
     }
   }
+  g_any_loaded = loaded != 0;
   ITC_LOG_INFO("mods: {} of {} loaded", loaded, names.size());
 }
 

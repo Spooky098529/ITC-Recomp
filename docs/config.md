@@ -176,6 +176,23 @@ A mod's own options are in the window F2 opens in the game. They're kept in `mod
 
 [logic-mods.md](logic-mods.md) has more, and how to make one.
 
+## Multiplayer
+
+Battles against another player over the internet, through a server that anyone can run. The main
+menu's **Multiplayer** is grayed out until both settings are filled in, and while any mod is loaded.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `multiplayer_server` | `""` | The server's address: a name or an IPv4 address, with `:port` after it (`"example.com"`, `"192.0.2.1:5000"`). The port can be left out, and is then 21006, the usual one. Both players need the same server. |
+| `player_name` | `""` | The name other players see: 1 to 15 plain characters (no accents), with no space at either end. A name belongs to the first player who uses it on a server. |
+| `player_flag` | `""` | The flag beside your name: `"AU"`, `"AT"`, `"BE"`, `"CA"`, `"CN"`, `"DK"`, `"FI"`, `"FR"`, `"DE"`, `"HK"`, `"IE"`, `"IT"`, `"JP"`, `"KR"`, `"MX"`, `"NL"`, `"NZ"`, `"NO"`, `"SG"`, `"ES"`, `"SE"`, `"CH"`, `"TW"`, `"GB"` or `"US"`, the ones the game has. Empty: a globe. |
+
+How to play, and how to run a server yourself: [multiplayer.md](multiplayer.md).
+
+The first time you go online the game makes a file, `multiplayer.key`, next to `itc.toml`. It's what
+proves a name is yours: keep it when you move to another PC, and don't give it to anyone. Your points
+from ranked matches are kept by the server, under that key: each server has a leaderboard of its own.
+
 ## Keys
 
 Each key setting takes one or more key names, separated by commas (`"Up, W"`), or `""` for none.

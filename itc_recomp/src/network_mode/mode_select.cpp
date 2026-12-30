@@ -7,15 +7,24 @@
 // originals' frames with their return addresses. The varargs
 // UiMovie::SetText gets 0 for the arguments its callers leave unset (the
 // user's call of 2026-10-30). The Xbox Live calls are plugged in (the
-// user's call, 2026-11-12): the privilege check sub_8214F620 answers 0 (the
-// SDK's answer for every user, kPrivilege), and XShowSigninUI sub_822952C0,
+// user's call, 2026-11-12): the privilege check sub_8214F620 answers 1 for
+// a player on Live (kPrivilege), and XShowSigninUI sub_822952C0,
 // whose answer the sign-in pages don't read, isn't called (its answer, 0,
 // left in r3). The Live users' mask, player 1's controller and the system
 // UI's words are guest reads, as the original's.
+//
+// Ours (docs/networking.md): the battle connects to the multiplayer server in
+// place of the sign-in and privilege checks, with what it's doing and what
+// went wrong in the description; the time attack, whose ranking needs a
+// server's boards, is shown but can't be chosen.
 
 #include "network_mode/network_mode.h"
 
+#include <string_view>
+
 #include "base/log.h"
+#include "multiplayer/client.h"
+#include "multiplayer/screens/battle_menu.h"
 #include "network_mode/internal.h"
 #include "schema/tuning_screen.h"
 #include "ui_movies/game.h"
@@ -30,6 +39,7 @@ constexpr uint32_t kResetPose = 0x8211ABA8;
 constexpr uint32_t kSetText = 0x8211C1F8;
 constexpr uint32_t kScrollText = 0x8211C570;
 constexpr uint32_t kResetTextScroll = 0x8211C5F8;
+constexpr uint32_t kSetNodeColor = 0x8211A5B8;
 constexpr uint32_t kSetNodeTexture = 0x8211A708;
 constexpr uint32_t kHideNode = 0x8211AC48;
 constexpr uint32_t kPlayNamed = 0x8211DAC8;
@@ -45,6 +55,13 @@ constexpr uint32_t kMenuSoundPlay = 0x821103F0;
 constexpr uint32_t kSlotsState = 0x8228F9E8;
 constexpr uint32_t kAccept = 159;
 constexpr uint32_t kBack = 158;
+constexpr uint32_t kGray = 2;             // SetNodeColor's color for what can't be chosen
+constexpr uint32_t kDisabledItems = 1u << 1;  // the time attack
+
+constexpr std::u16string_view kBattleText = u"Battle";
+constexpr std::u16string_view kTimeAttackText = u"Time Attack";
+constexpr std::u16string_view kDescription = u"Battle another player over the internet.";
+constexpr std::u16string_view kConnecting = u"Connecting to the multiplayer server...";
 
 using G = schema::NetworkModeGlobals;
 using NetMachine = schema::NetMachine;
@@ -109,6 +126,8 @@ uint64_t Play(const Calls& calls, uint32_t frame, uint32_t lr, uint32_t movie, u
   return calls.Call(kPlayNamed, frame, lr, movie, id, 0, 0);
 }
 uint64_t RunMovie(const Calls& calls, uint32_t frame, uint32_t lr, uint32_t movie) {
+  // Time Attack in gray, set every time: the menu's intro animates the color.
+  calls.Call(kSetNodeColor, frame, 0, movie, 4, 6, kGray);
   return calls.Call(kRun, frame, lr, movie, 0);
 }
 
@@ -118,23 +137,21 @@ uint64_t SetText(const Calls& calls, uint32_t frame, uint32_t lr, uint32_t movie
   return calls.Call(kSetText, frame, lr, movie, sub, child, string);
 }
 
+// Our own text in the description under the menu.
+void Describe(const Calls& calls, uint32_t frame, uint32_t movie, std::u16string_view text) {
+  ui_movies::SetOwnText(movie, 1, 0, text);
+  calls.Call(kScrollText, frame, 0, movie, 1, 0, 1);
+  calls.Call(kResetTextScroll, frame, 0, movie, 1, 0);
+}
+
+// Whether the battle's page has asked for the connection yet.
+bool g_connecting = false;
+
 // The jump to `page` (the page before kept unless it, the page it, no step).
 void JumpTo(const PageObject& pages, uint32_t page) {
   KeepPage(pages, page);
   pages.set_page(page);
   pages.set_step(kNone);
-}
-
-// BattlePage's and TimeAttackPage's "no Live user" way: dialog 13's reason
-// 7, message 19 posted, page 3.
-void NotOnLive(uint32_t dispatcher) {
-  G::set_dialog13_reason(7);
-  Post(dispatcher, 19);
-  const PageObject pages = Pages();
-  KeepPage(pages, 3);
-  pages.set_step(kNone);
-  pages.set_page(3);
-  pages.set_queued_step(kNone);
 }
 
 // The leave after the fade out: transition 3 (FadeOut), then page 2.
@@ -207,11 +224,10 @@ uint64_t SelectSetUp(uint32_t sp, const Calls& calls) {
   const uint32_t movie = FindMovie(frame + 80);
   calls.Call(kResetPose, frame, 0x8227CD10, movie);
   ResetMenu();
-  SetText(calls, frame, 0x8227CD6C, movie, 4, 5, 298);
-  SetText(calls, frame, 0x8227CD80, movie, 4, 6, 299);
-  SetText(calls, frame, 0x8227CD94, movie, 1, 0, 935);
-  calls.Call(kScrollText, frame, 0x8227CDA8, movie, 1, 0, 1);
-  calls.Call(kResetTextScroll, frame, 0x8227CDB8, movie, 1, 0);
+  // The original's 298, 299 and 935 speak of Xbox Live and its membership.
+  ui_movies::SetOwnText(movie, 4, 5, kBattleText);
+  ui_movies::SetOwnText(movie, 4, 6, kTimeAttackText);
+  Describe(calls, frame, movie, kDescription);
   calls.Call(kSetNodeTexture, frame, 0x8227CDCC, movie, 0, 4, 0);
   calls.Call(kSetNodeTexture, frame, 0x8227CDE0, movie, 0, 5, 0);
   calls.Call(kSetNodeTexture, frame, 0x8227CDF4, movie, 0, 6, 1);
@@ -317,18 +333,18 @@ uint64_t SelectMenuPage(uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_8227C658 NetModeSelect::MenuPage");
   const uint32_t frame = Frame(sp, 112);
   calls.Call(kMenuStep, frame, 0x8227C670, Menu().address);
+  SkipDisabled(Menu(), kDisabledItems);
   uint64_t r3 = calls.Call(kMenuPressed, frame, 0x8227C67C, Menu().address, kAccept);
   if (uint32_t(r3) != 0) {
-    r3 = calls.Call(kMenuSoundPlay, frame, 0x8227C694, 0);
-    const uint32_t item = Menu().cursor();
-    if (item == 0 || item == 1) {
+    // Only the battle: time attack reads Live's leaderboards, which nothing
+    // answers. Checked here too, however the cursor got there.
+    const bool battle = Menu().cursor() == 0;
+    r3 = calls.Call(kMenuSoundPlay, frame, 0x8227C694, battle ? 0 : 3);
+    if (battle) {
+      g_connecting = false;
       Store(G::screen1_data().address + 8, 1);
-      if (item == 1) {
-        r3 = SessionMake(r3, frame, calls);
-      }
-      const uint32_t page = item == 0 ? 4 : 5;
       const PageObject pages = Pages();
-      JumpTo(pages, page);
+      JumpTo(pages, 4);
       pages.set_queued_step(kNone);
     }
   } else {
@@ -368,43 +384,52 @@ void SelectLeavePage(uint32_t dispatcher) {
 uint64_t SelectBattlePage(uint32_t dispatcher, uint32_t sp, const Calls& calls) {
   ITC_NATIVE_RUNNING("sub_8227C9F0 NetModeSelect::BattlePage");
   const uint32_t frame = Frame(sp, 112);
-  uint64_t r3 = calls.Call(kSlotsState, frame, 0x8227CA10, 0);
-  if (uint32_t(r3) == 0 || !OnLive(&r3)) {
-    NotOnLive(dispatcher);
-    return r3;
+  (void)dispatcher;  // the original opens its Xbox Live dialogs through it
+  const auto finish = [&](std::u16string_view text) {
+    Describe(calls, frame, FindMovie(frame + 80), text);
+    JumpTo(Pages(), 0);
+    Pages().set_queued_step(kNone);
+  };
+  if (!g_connecting) {
+    g_connecting = true;
+    multiplayer::GoOnline();
+    if (multiplayer::State() == multiplayer::Online::kConnecting) {
+      Describe(calls, frame, FindMovie(frame + 80), kConnecting);
+      return 0;
+    }
   }
-  // sub_8214F620(controller, 254) plugged in.
-  r3 = kPrivilege;
-  if (kPrivilege != 0) {
-    FadeOutToLeave();
-    return r3;
+  switch (multiplayer::State()) {
+    case multiplayer::Online::kYes:
+      FadeOutToLeave();
+      break;
+    case multiplayer::Online::kConnecting:
+      if (uint32_t(calls.Call(kMenuPressed, frame, 0, Menu().address, kBack)) != 0) {
+        calls.Call(kMenuSoundPlay, frame, 0, 2);
+        multiplayer::GoOffline();
+        finish(kDescription);
+      }
+      break;
+    default: {
+      const multiplayer::Failure why = multiplayer::WhyFailed();
+      ITC_LOG_WARN("multiplayer: no connection from the mode select (failure {})", int(why));
+      calls.Call(kMenuSoundPlay, frame, 0, 3);
+      finish(multiplayer::battle_menu::FailureText(why));
+      break;
+    }
   }
-  Data().set_privilege_dialog(1);
-  G::set_dialog12_reason(10);
-  Post(dispatcher, 18);
-  const PageObject pages = Pages();
-  KeepPage(pages, 3);
-  pages.set_step(kNone);
-  pages.set_page(3);
-  pages.set_queued_step(kNone);
-  return r3;
+  return 0;
 }
 
-uint64_t SelectTimeAttackPage(uint32_t dispatcher, uint32_t sp,
-                              const Calls& calls) {
+// Time attack isn't in: its page (the original's 5, also where its sign-in
+// pages lead) goes back to the menu.
+uint64_t SelectTimeAttackPage(uint32_t, uint32_t, const Calls&) {
   ITC_NATIVE_RUNNING("sub_8227CB38 NetModeSelect::TimeAttackPage");
-  const uint32_t frame = Frame(sp, 112);
-  uint64_t r3 = calls.Call(kSlotsState, frame, 0x8227CB58, 0);
-  if (uint32_t(r3) == 0 || !OnLive(&r3)) {
-    NotOnLive(dispatcher);
-    return r3;
-  }
-  // sub_8214F620(controller, 254) plugged in; its answer kept in the
-  // session's +228 (no check for a null session, as the original).
-  r3 = kPrivilege;
-  G::session().set_privilege(kPrivilege != 0 ? 1 : 0);
-  FadeOutToLeave();
-  return r3;
+  ITC_LOG_WARN("multiplayer: time attack asked for, back to the mode select");
+  ResetMenu();
+  const PageObject pages = Pages();
+  JumpTo(pages, 0);
+  pages.set_queued_step(kNone);
+  return 0;
 }
 
 uint64_t SelectSignInPage(uint64_t r3, uint32_t sp, const Calls& calls) {
@@ -419,6 +444,7 @@ uint64_t SelectSignInPage2(uint64_t r3, uint32_t sp, const Calls& calls) {
 
 void SelectBackPage(uint32_t dispatcher) {
   ITC_NATIVE_RUNNING("sub_8227CC78 NetModeSelect::BackPage");
+  multiplayer::GoOffline();
   Data().set_back_to_title(1);
   Data().set_back(1);
   Post(dispatcher, 4);
@@ -589,24 +615,17 @@ uint64_t SelectUnload(uint32_t machine, uint32_t sp, const Calls& calls) {
   return r3;
 }
 
-void SelectUnloaded(uint32_t machine, uint32_t dispatcher, uint32_t sp) {
+void SelectUnloaded(uint32_t machine, uint32_t dispatcher, uint32_t) {
   ITC_NATIVE_RUNNING("sub_8227C810 NetModeSelect::Unloaded");
   if (Data().back_to_title() != 0) {
     NetMachine(machine).set_state(14);
     return;
   }
-  const uint32_t item = Menu().cursor();
-  uint32_t id;
-  if (item <= 1) {
-    id = item == 0 ? 6 : 7;
-    G::set_sign_in_live_check(0);
-    NetMachine(machine).set_state(9);
-  } else {
-    // Never in play (two items): the caller's frame word the original
-    // leaves in r9.
-    id = Load(sp - 16);
-  }
-  Post(dispatcher, id);
+  // Always the battle's car select: the original's message 7, the time
+  // attack's, is never posted.
+  G::set_sign_in_live_check(0);
+  NetMachine(machine).set_state(9);
+  Post(dispatcher, 6);
 }
 
 }  // namespace network_mode

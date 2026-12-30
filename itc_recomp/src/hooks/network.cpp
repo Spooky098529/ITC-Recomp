@@ -9,6 +9,10 @@
 #include "hooks/native_entry.h"
 #include "guest_call.h"
 
+#include "base/log.h"
+#include "multiplayer/client.h"
+#include "multiplayer/live_answers.h"
+#include "multiplayer/session.h"
 #include "schema/system_services.h"
 #include "user/network.h"
 #include "user/user.h"
@@ -48,12 +52,11 @@ ITC_NATIVE_ENTRY_ALWAYS(82459D40) {
 }
 
 // Network::Update (every tick, from sub_82107910) and the sign-in helper it
-// ran (SignIn::Update, sub_8214F290, no longer called), stubbed: what the
-// game reads from them in play is one signed-in local user (written once)
-// and the profile read again when the front end asks. Left out, Xbox-only:
-// the Live users' voice registration, XNet, the Live connection and 0x11
-// notifications, voice chat, the system link state machine (unreachable: the
-// game has no such mode), and the sign-in dialog and "VS MODE" message box
+// ran (SignIn::Update, sub_8214F290, no longer called): one signed-in local
+// user (written once), the profile read again when the front end asks, and
+// multiplayer's sign-in and session (multiplayer/session.h). Left out,
+// Xbox-only: the Live users' voice registration, XNet, the Live connection and 0x11
+// notifications, voice chat, and the sign-in dialog and "VS MODE" message box
 // (the bounds are 0-4 users, so one user never triggers them).
 namespace {
 
@@ -115,8 +118,8 @@ void WriteUserTable() {
   table.set_count(count);
 }
 
-// After a read, the gamercard region from its results; 0 while they're
-// missing (asked again then).
+// After a read, the region (the flag beside the name): the player_flag setting
+// in place of the gamercard's. Asked again while the results are missing.
 void CopyRegion() {
   G::set_profile_was_read(0);
   if (!G::signed_in_count()) {
@@ -127,7 +130,7 @@ void CopyRegion() {
     G::set_profile_requested(1);
     return;
   }
-  const uint32_t region = results.region_source() ? results.region_value() : 0;
+  const uint32_t region = multiplayer::PlayerRegion();
   const schema::NetUserTable table = UserTable();
   table.set_region_slot0(region);
   table.set_region_slot1(region);
@@ -147,10 +150,32 @@ uint32_t ProfileUser() {
   return G::first_user();
 }
 
+// Multiplayer's sign-in: online with our server, the player is on Live with
+// the player_name setting and the server's id; else the local user again.
+void SignInOnline() {
+  static uint64_t signed_in_as = 0;  // 0: the local user
+  const uint64_t id =
+      multiplayer::State() == multiplayer::Online::kYes ? multiplayer::PlayerId() : 0;
+  if (id == signed_in_as || !G::users_polled()) {
+    return;
+  }
+  signed_in_as = id;
+  if (id != 0) {
+    multiplayer::live::SignInAs({multiplayer::PlayerName(), id, id, true});
+    ITC_LOG_INFO("multiplayer: the game has the player signed in as {}",
+                 multiplayer::PlayerName());
+  } else {
+    multiplayer::live::SignInAs({user::kName, user::kXuid, 0, false});
+    ITC_LOG_INFO("multiplayer: the game has the local user back");
+  }
+}
+
 }  // namespace
 
 ITC_NATIVE_ENTRY_ALWAYS(8214E268) {
-  
+  SignInOnline();
+  multiplayer::SessionTick();
+  multiplayer::live::ReadTick();
   if (G::profile_overlapped() != 997) {
     if (G::profile_was_read()) {
       CopyRegion();

@@ -7,6 +7,7 @@
 #include "base/log.h"
 #include "memory/c_runtime_heap.h"
 #include "mode_tick/mode_tick.h"
+#include "multiplayer/race/start.h"
 #include "track_collision/track_collision.h"
 #include "track_route/refs.h"
 #include "track_route/track_route.h"
@@ -91,6 +92,7 @@ uint64_t OnStandingStart(uint32_t machine, uint32_t sp) {
   m.set_settled(0);
   m.set_settled_ticks(0);
   G::set_settled_word(0);
+  multiplayer::race::StandingStartBegins();
   return ai_drivers::StartRanked(sp - 224);
 }
 

@@ -6,6 +6,7 @@
 
 #include "base/log.h"
 #include "guest.h"
+#include "multiplayer/race/results.h"
 #include "schema/race_hud_machine.h"
 #include "schema/race_screens_unseen.h"
 #include "schema/race_states.h"
@@ -267,6 +268,7 @@ uint64_t SplitResultsOpen(uint32_t screen, uint64_t outcome, uint64_t mode,
   PagesGo(split.pages_page_address(), 0, 0, 1);
   Globals::set_split_ticks(0);
   Globals::set_split_exchanged(0);
+  multiplayer::race::ResultScreenOpened();
   return split.pages_page_address();
 }
 
@@ -404,75 +406,23 @@ uint64_t SplitResultsDraw(uint32_t screen, uint32_t sp, const Calls& calls) {
   if (!vehicle_accessors::StagesCopy(frame + 96, stages, 0xFFFFFFFFu)) {
     calls.Call(kStagesCopy, frame, 0x8222010C, frame + 96, stages, kNone);
   }
-  uint64_t r3 = frame + 96;
   if (int32_t(Globals::race_data().kind()) == 6 &&
       int32_t(guest::LoadU32(frame + 96)) != 1 &&
       int32_t(Globals::split_exchanged()) == 0) {
-    // The network battle, its result not yet exchanged.
-    const uint32_t ticks = Globals::split_ticks();
-    if (ticks > 900) {
-      // Probably the connection lost: the sign-in watch's state 1, reason 6.
-      if (int32_t(Globals::sign_in_watch_state()) == 0) {
-        Globals::set_sign_in_watch_state(1);
-        Globals::set_sign_in_watch_reason(6);
-      }
-      return r3;
+    // The battle: nothing is shown until the server has settled the round.
+    if (const auto outcome = multiplayer::race::SettleRound()) {
+      Globals::split_results().set_outcome(uint32_t(*outcome));
+      Globals::set_split_exchanged(1);
+      Globals::set_split_ticks(0);
+      Globals::set_net_answer_word(0);
+    } else if (multiplayer::race::SettlingTookTooLong() &&
+               int32_t(Globals::sign_in_watch_state()) == 0) {
+      // The connection is lost: the sign-in watch's state 1, reason 6.
+      ITC_LOG_ERROR("multiplayer: no result from the server: leaving the battle");
+      Globals::set_sign_in_watch_state(1);
+      Globals::set_sign_in_watch_reason(6);
     }
-    // The packet (type 23, the outcome, the id's bytes), in the frame as the
-    // original builds it: +176 on the first tick, +1456 after.
-    const uint32_t packet = frame + (ticks == 0 ? 176 : 1456);
-    guest::StoreU8(packet + 2, 23);
-    guest::StoreU8(packet + 3, uint8_t(Globals::split_results().outcome()));
-    const uint32_t id = Globals::net_players().kind8_position();
-    guest::StoreU8(packet + 8, uint8_t(id));
-    guest::StoreU8(packet + 5, uint8_t(id >> 24));
-    guest::StoreU16(packet + 6, uint16_t(id >> 8));
-    // The sends (sub_8214AB48 on the first tick, sub_8214AA70 after) to each
-    // peer in the list or to the one address: Dropped (the user's call,
-    // 2026-11-14: sendto on the system link socket B5 no longer makes, the
-    // results unread). Each would leave r3 the packet, as their drop
-    // overrides do. The peer list's iterator traps (twi) on a list whose end
-    // isn't reached in 384-byte steps; logged here instead.
-    if (int32_t(Globals::net_peer_mode()) != 0) {
-      const uint32_t begin = guest::LoadU32(Globals::net_peers_address() + 4);
-      const uint32_t end = guest::LoadU32(Globals::net_peers_address() + 8);
-      if (begin > end || (end - begin) % 384 != 0) {
-        ITC_LOG_ERROR("SplitResults::Draw: the peer list {:08X} to {:08X} (the original traps)",
-                      begin, end);
-      }
-      if (begin != end) r3 = packet;
-    } else {
-      r3 = packet;
-    }
-    Globals::set_split_ticks(Globals::split_ticks() + 1);
-    if (Globals::net_answer() == 255) return r3;
-    if (int32_t(Globals::net_peer_mode()) == 0) {
-      // The other console's answer: the last racer record's result and the
-      // screen's outcome.
-      const schema::RaceData race = Globals::race_data();
-      const uint32_t records = race.results_address();
-      const uint32_t count = race.results_count();
-      const uint32_t record = vehicle_accessors::RacerRecordsAt(records, count - 1);
-      r3 = record;
-      switch (Globals::net_answer()) {
-        case 0:
-          schema::RacerResultsRecord(record).set_finish(1);
-          Globals::split_results().set_outcome(1);
-          break;
-        case 1:
-          schema::RacerResultsRecord(record).set_finish(2);
-          Globals::split_results().set_outcome(0);
-          break;
-        default:
-          schema::RacerResultsRecord(record).set_outcome(0);
-          Globals::split_results().set_outcome(2);
-          break;
-      }
-    }
-    Globals::set_split_exchanged(1);
-    Globals::set_split_ticks(0);
-    Globals::set_net_answer_word(0);
-    return r3;
+    return frame + 96;
   }
   // Intro, Show, Close.
   constexpr uint32_t kHandlers[3] = {0x8221FAC8, 0x8221FBE8, 0x8221FD98};

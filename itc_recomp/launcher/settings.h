@@ -5,9 +5,12 @@
 
 #pragma once
 
+#include <array>
 #include <span>
 #include <string>
 #include <vector>
+
+#include "multiplayer/player_flags.h"
 
 namespace launcher {
 
@@ -309,5 +312,25 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
 // asset_cache's checkbox: itc makes the cache at its next start
 // (docs/asset-cache.md).
 inline constexpr const char* kAssetCacheLabel = "Cache assets";
+
+// Multiplayer's settings (src/multiplayer/available.cpp).
+struct TextSpec {
+  const char* key;
+  const char* label;
+  const char* hint;  // shown while it's empty
+  int most;          // characters, plain ASCII only
+};
+inline constexpr TextSpec kServerText = {"multiplayer_server", "Server address",
+                                         "host:port (21006 if left out)", 255};
+inline constexpr TextSpec kPlayerNameText = {"player_name", "Player name", "up to 15 characters",
+                                             15};
+// player_flag: the flags the game has.
+inline constexpr auto kPlayerFlagChoices = [] {
+  std::array<ChoiceSpec, std::size(multiplayer::kPlayerFlags)> choices{};
+  for (size_t i = 0; i < choices.size(); i++) {
+    choices[i] = {multiplayer::kPlayerFlags[i].code, multiplayer::kPlayerFlags[i].name};
+  }
+  return choices;
+}();
 
 }  // namespace launcher

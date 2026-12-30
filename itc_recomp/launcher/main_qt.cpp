@@ -25,9 +25,11 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QHeaderView>
+#include <QLineEdit>
 #include <QMessageBox>
 #include <QProcess>
 #include <QPushButton>
+#include <QRegularExpressionValidator>
 #include <QScrollArea>
 #include <QSlider>
 #include <QSpinBox>
@@ -166,6 +168,7 @@ class Window : public QWidget {
     tabs->addTab(InputTab(), "Input");
     tabs->addTab(KeybindingTab(), "Keybinding");
     tabs->addTab(GameOptionsTab(), "Game options");
+    tabs->addTab(MultiplayerTab(), "Multiplayer");
 #if defined(ITC_MODDING_ENABLED)
     tabs->addTab(ModsTab(), "Mods");
 #endif
@@ -246,6 +249,18 @@ class Window : public QWidget {
     box->setChecked(GetBool(key, fallback));
     saves_.push_back([this, key, box] { config_.SetBool("", key, box->isChecked()); });
     return box;
+  }
+
+  // A box for a top-level string; spaces around it aren't kept.
+  void AddText(QFormLayout* form, const TextSpec& spec) {
+    auto* box = new QLineEdit(FromStd(GetString("", spec.key, "")));
+    box->setPlaceholderText(spec.hint);
+    box->setMaxLength(spec.most);
+    box->setValidator(new QRegularExpressionValidator(QRegularExpression("[ -~]*"), box));
+    saves_.push_back([this, key = spec.key, box] {
+      config_.SetString("", key, box->text().trimmed().toStdString());
+    });
+    form->addRow(spec.label, box);
   }
 
   // A list of choices for a top-level string: {value, text} pairs.
@@ -616,6 +631,19 @@ class Window : public QWidget {
     auto* loading_form = new QFormLayout(loading);
     loading_form->addRow("", Check("asset_cache", kAssetCacheLabel, false));
     layout->addWidget(loading);
+    layout->addStretch();
+    return page;
+  }
+
+  QWidget* MultiplayerTab() {
+    auto* page = new QWidget;
+    auto* layout = new QVBoxLayout(page);
+    auto* group = new QGroupBox("Multiplayer");
+    auto* form = new QFormLayout(group);
+    AddText(form, kServerText);
+    AddText(form, kPlayerNameText);
+    form->addRow("Flag", Choice("player_flag", "", kPlayerFlagChoices));
+    layout->addWidget(group);
     layout->addStretch();
     return page;
   }

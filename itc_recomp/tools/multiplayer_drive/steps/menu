@@ -1,0 +1,21 @@
+begin
+wait 9
+press start 7
+wait 7
+press a
+wait 2
+press down 3
+press a
+wait 3
+press a
+wait 3
+press down 2
+press a
+wait 3
+press a
+wait 2
+press a
+wait 4
+press a
+wait 4
+shot types

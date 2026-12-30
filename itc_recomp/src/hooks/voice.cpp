@@ -7,9 +7,9 @@
 // engine: Network::Update (hooks/network.cpp) no longer calls the per-frame
 // chat data read (sub_8214FA78) or the Live users' registration
 // (sub_8214F810); the UI's headset checks (+52, sub_8226BCB8 and
-// sub_8226EEC8) run only in a session (sub_82260908: the state at 826C6AA8 in
-// 0x1000..0x100C, set only by system link and Live code, 0 in play); the rest
-// is system link code (no mode for it); the release (sub_8214F690) checks for
+// sub_8226EEC8, the lobby's) run only with the opponent muted (sub_82260908),
+// which nobody is (multiplayer/live_answers.h); the mute lists' code does
+// nothing; the rest is the battle's voice packets, never sent; the release (sub_8214F690) checks for
 // null. The voice thread's entry (sub_8257B5D8), whose override signaled its
 // start and ended (so Voice::Poll sub_8257AF30 never ran), went with the
 // engine: nothing makes the thread. See docs/functions/app-start-up.md and

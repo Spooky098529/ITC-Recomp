@@ -21,9 +21,11 @@ constexpr uint32_t kTransitionTable[18] = {
     0x82222B60, 0x82222BF8, 0x82222C90, 0x82222D40, 0x82223B78, 0x82223C38,
     0x82222DD0, 0x82222E88, 0x8218ED98, 0x82223050, 0x822231B0, 0x82223D70,
     0x82223328, 0x82223428, 0x82223E58, 0x82223F30, 0x82223FD8, 0x822235D0};
-// The main menu's texts (the original's SetUp frame's +96 on; a C++ array
-// since E5 step 6).
-constexpr uint32_t kMainTexts[7] = {248, 249, 250, 257, 251, 252, 253};
+// The main menu's texts, by row (the original's SetUp frame's +96 on, less
+// split screen's, 251). 0 is Xbox Live's row (257 in the original), which
+// shows kMultiplayerText.
+constexpr uint32_t kMainTexts[kMainRows] = {248, 249, 250, 0, 252, 253};
+constexpr std::u16string_view kMultiplayerText = u"Multiplayer";
 
 }  // namespace
 
@@ -92,10 +94,16 @@ uint64_t ScreenSetUp(uint32_t sp, const Calls& calls) {
   const uint32_t movie = FindMovie(kTitleMovie, frame + 80);
   calls.Call(kResetPose, frame, 0x82222AB8, movie);
   uint64_t r3 = 0;
-  for (uint32_t i = 0; i < 7; i++) {
+  for (uint32_t i = 0; i < kMainRows; i++) {
+    if (kMainTexts[i] == 0) {
+      ui_movies::SetOwnText(movie, 4, i + 5, kMultiplayerText);
+      continue;
+    }
     // r7 to r10 unset in the original: 0 (the user's call, 2026-10-30).
     r3 = calls.Call(kSetText, frame, 0x82222AD4, movie, 4, i + 5, kMainTexts[i]);
   }
+  // The movie's seventh row, unused.
+  ui_movies::ClearText(movie, 4, kMainRows + 5);
   const uint32_t from_boot = Words().from_boot();
   const auto pages = G::pages();
   const uint32_t page = pages.page();
@@ -241,7 +249,7 @@ uint64_t ScreenOpenNext(uint32_t machine, uint32_t mode, uint32_t sp) {
   ITC_NATIVE_RUNNING("sub_82222538 TitleScreen::OpenNext");
   (void)sp;  // no guest frame (E5 step 6): nothing here calls guest code
   const uint32_t selection = race_screens::ListSelection(ListAddress());
-  if (selection == 6) {
+  if (MainItemOfRow(selection) == 6) {
     Post(mode, 10);
   }
   Machine(machine).set_state(9);

@@ -245,8 +245,12 @@ Defined in `.gitmodules` and built by `cmake/thirdparty.cmake` and
 | `simde` | SIMD intrinsics on every target (SSE on ARM, SSE2 fallbacks). |
 | `FFmpeg` | Built with only what we need: the `xma2` decoder for sounds, and the movies' decoding. |
 | `xxHash` | `base::Hash64`. |
+| `Monocypher` | 4.0.2 (BSD or public domain): multiplayer's keys and encryption (`src/multiplayer/net/crypto.cpp`, [networking.md](networking.md)). |
 | `imgui` | Dear ImGui v1.93.1 (MIT), for the mods' options (`src/mods/overlay.cpp`) and the ray tracing settings over the game ([ray-tracing.md](ray-tracing.md), step 20): its core and its Vulkan backend, built as `itc_imgui` in `CMakeLists.txt`. |
 | `FidelityFX-SDK` | AMD's, v1.1.4 (MIT), for FSR 3.1's upscaler alone: six of its files, unchanged, built as `itc_fsr` in `CMakeLists.txt` ([ray-tracing.md](ray-tracing.md), step 17). Its shaders are compiled ahead by `tools/compile_fsr.py` into `src/native/generated_rt_fsr.h`. |
+
+SQLite (3.55.0, public domain) isn't a submodule: the multiplayer server's build downloads it from sqlite.org
+and checks its hash (`itc_recomp/server/CMakeLists.txt`). The game doesn't use it.
 
 `thirdparty/stb/stb_dxt.h` (v1.13, public domain or MIT) is a plain file, not a
 submodule: it compresses the cars' vinyl sheets (`src/car_models/sheet_compress.cpp`).

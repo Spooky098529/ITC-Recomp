@@ -1,0 +1,9 @@
+# the mode menu's Create Session: the cursor is there after the first time
+sub to_create
+shot create
+press a
+wait 1
+press a
+until opponent is @90
+wait 4
+shot lobby

@@ -256,8 +256,9 @@ class Window {
     AddTab(1, L"Input", 1);
     AddTab(2, L"Keybinding", 2);
     AddTab(3, L"Game options", 3);
+    AddTab(4, L"Multiplayer", kMultiplayerPage);
 #if defined(ITC_MODDING_ENABLED)
-    AddTab(4, L"Mods", kModsPage);
+    AddTab(5, L"Mods", kModsPage);
 #endif
     // The pages over the tab control's display area.
     RECT area;
@@ -275,6 +276,7 @@ class Window {
     InputPage(pages_[1]);
     KeybindingPage(pages_[2]);
     GameOptionsPage(pages_[3]);
+    MultiplayerPage(pages_[kMultiplayerPage]);
 #if defined(ITC_ENHANCED_RENDERING)
     RayTracingPage(pages_[kRayTracingPage]);
     ShowForRenderer();
@@ -519,6 +521,44 @@ class Window {
       config_.SetBool("", key, SendMessageW(box, BM_GETCHECK, 0, 0) == BST_CHECKED);
     });
     return box;
+  }
+
+  // A box for a top-level string of plain ASCII; spaces around it aren't kept.
+  void Text(HWND page, const TextSpec& spec, int x, int y) {
+    Label(page, spec.label, x + 12, y);
+    HWND edit = Make(L"EDIT", Widen(GetString("", spec.key, "")), ES_AUTOHSCROLL | WS_TABSTOP,
+                     x + 150, y, 260, 23, page, NextId(), WS_EX_CLIENTEDGE);
+    SendMessageW(edit, EM_LIMITTEXT, WPARAM(spec.most), 0);
+    // Gray, in the box while it's empty.
+    SendMessageW(edit, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(Widen(spec.hint).c_str()));
+    const auto typed = [edit] {
+      std::wstring text(size_t(GetWindowTextLengthW(edit)) + 1, L'\0');
+      text.resize(size_t(GetWindowTextW(edit, text.data(), int(text.size()))));
+      return text;
+    };
+    handlers_[GetDlgCtrlID(edit)] = [edit, typed](int code) {
+      if (code != EN_CHANGE) {
+        return;
+      }
+      std::wstring text = typed();
+      if (std::erase_if(text, [](wchar_t c) { return c < L' ' || c > L'~'; }) != 0) {
+        DWORD caret = 0;
+        SendMessageW(edit, EM_GETSEL, 0, reinterpret_cast<LPARAM>(&caret));
+        SetWindowTextW(edit, text.c_str());
+        SendMessageW(edit, EM_SETSEL, caret ? caret - 1 : 0, caret ? caret - 1 : 0);
+      }
+    };
+    saves_.push_back([this, key = spec.key, typed] {
+      const std::wstring text = typed();
+      const size_t from = text.find_first_not_of(L' ');
+      std::string value;
+      if (from != std::wstring::npos) {
+        for (const wchar_t c : text.substr(from, text.find_last_not_of(L' ') - from + 1)) {
+          value += char(c);
+        }
+      }
+      config_.SetString("", key, value);
+    });
   }
 
   HWND Combo(HWND page, int x, int y, int width) {
@@ -1114,6 +1154,19 @@ class Window {
     Check(page, "asset_cache", kAssetCacheLabel, false, x + 150, y);
   }
 
+  void MultiplayerPage(HWND page) {
+    const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
+    int y = kMargin;
+    Group(page, L"Multiplayer", x, y, width, 3 * kRow + 28);
+    y += 22;
+    Text(page, kServerText, x, y);
+    y += kRow;
+    Text(page, kPlayerNameText, x, y);
+    y += kRow;
+    Label(page, "Flag", x + 12, y);
+    Choice(page, "player_flag", "", kPlayerFlagChoices, x + 150, y);
+  }
+
 #if defined(ITC_MODDING_ENABLED)
   // The mods (mod_list.h): the list's order is the load order.
   void ModsPage(HWND page) {
@@ -1356,8 +1409,9 @@ class Window {
   HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
   std::vector<std::function<void()>> resets_;  // the sliders' and ray tracing page's defaults
+  static constexpr int kMultiplayerPage = 4;
 #if defined(ITC_ENHANCED_RENDERING)
-  static constexpr int kRayTracingPage = 4, kModsPage = 5;
+  static constexpr int kRayTracingPage = 5, kModsPage = 6;
   HWND renderer_ = nullptr, upscaler_ = nullptr, upscaler_quality_ = nullptr;
   HWND motion_blur_ = nullptr;  // and in its place with the enhanced renderer:
   HWND motion_blur_label_ = nullptr, motion_blur_mode_ = nullptr;
@@ -1368,7 +1422,7 @@ class Window {
   // The video page's controls where they are with every row shown.
   std::vector<std::pair<HWND, RECT>> video_places_;
 #else
-  static constexpr int kModsPage = 4;
+  static constexpr int kModsPage = 5;
 #endif
 #if defined(ITC_MODDING_ENABLED)
   static constexpr int kPages = kModsPage + 1;

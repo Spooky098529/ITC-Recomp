@@ -1,0 +1,51 @@
+# a player match and a ranked match against fakes, results watched frame by frame; then the leaver, the silent one
+sub menu
+sub ranked
+sh sleep 5; $F --join --ranked --name=Loser --opponent=Host --winners=opponent --round=6 --wait=300
+sub host_make1
+sub fake_go
+until results screen: @60
+shot f0
+shot f1
+shot f2
+shot f3
+shot f4
+wait 3
+shot f5
+sub leave_results
+ranks won
+sh $F --join --ranked --name=Quit --opponent=Host --leave=race:8 --wait=300
+sub host_make1
+sub fake_go
+wait 9
+shot fq1
+wait 5
+shot fq2
+mash a|results screen:|60
+wait 4
+shot forfeit
+sub leave_results
+ranks forfeit
+sh $F --join --ranked --name=Mute --opponent=Host --silent=race:8 --wait=300
+sub host_make1
+sub fake_go
+wait 12
+shot mute1
+wait 5
+shot mute2
+mash a|results screen:|60
+wait 4
+shot mute3
+sub leave_results
+ranks silent
+sh $F --join --ranked --name=Early --opponent=Host --leave=loading:0.3 --wait=300
+sub host_make1
+wait 2
+mash a|page 18|20
+wait 8
+shot early1
+wait 5
+shot early2
+wait 5
+shot early3
+ranks early

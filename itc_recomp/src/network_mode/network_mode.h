@@ -232,16 +232,13 @@ uint64_t Screen1ResetData(uint32_t data, uint32_t sp, const Calls& calls);
 // attack's way): the globals select_pages, select_menu and select_data
 // (schema::NetModeSelectData). Movie 35. The Live sign-in data the pages
 // read are plain guest reads, as the original's (the globals live_mask,
-// written 0 once by B5's Network::Update stub, src/hooks/network.cpp: no
-// user on Live; player_controller; system_ui0 and system_ui1).
+// the player's bit set by src/hooks/network.cpp while online with the
+// multiplayer server; player_controller; system_ui0 and system_ui1).
 constexpr uint32_t kSelectMovie = 35;
-// sub_8214F620(user, 254)'s answer, plugged in (the user's call,
-// 2026-11-12): its XUserCheckPrivilege wrapper sub_82295030 asks
-// XamGetSystemVersion (the SDK's 0, below 0x20096B00), so a user signed in
-// locally gets 1245 with the privilege word 0, and any other the SDK's
-// XamUserCheckPrivilege (0 written for user 0, NO_SUCH_USER for 1 to 3):
-// sub_8214F620 answers 0 in every case.
-constexpr uint32_t kPrivilege = 0;
+// sub_8214F620(user, 254)'s answer, plugged in: a player on Live (with us,
+// online with the multiplayer server) may play online. Only asked for one
+// who is; the pages turn others away first.
+constexpr uint32_t kPrivilege = 1;
 
 // (4, 1) Start (sub_8227D300; 96-byte frame): SetUp, the data's +28 = 0,
 // the page object reset to Intro then ShowCursor over the menu page. r3

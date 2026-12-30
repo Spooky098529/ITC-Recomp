@@ -11,6 +11,7 @@
 #include "memory/c_runtime_heap.h"
 #include "memory/heap.h"
 #include "models/xpr.h"
+#include "multiplayer/texts.h"
 #include "schema/strings_and_font.h"
 
 #include "strings_and_font/steps.h"
@@ -58,6 +59,31 @@ float StartCoordinate(double scale_less_one, int32_t position, int32_t origin) {
   return float(ToSingle(Fctiwz(value)));
 }
 
+// Ours: multiplayer's own words, in the string file whose loaded flag is
+// `flag`.
+void PutOwnTexts(uint32_t flag) {
+  const Strings table = G::strings();
+  const uint32_t bounds = G::string_bounds_address();
+  for (uint32_t i = 0; table.address != 0 && i < kStringFiles; i++) {
+    if (FlagSlot(table, i) != flag || File(table, i) == 0) {
+      continue;
+    }
+    const uint32_t first = guest::LoadU32(bounds + 4 * i), end = guest::LoadU32(bounds + 4 + 4 * i);
+    uint32_t asked = 0, replaced = 0;
+    for (const multiplayer::OwnText& own : multiplayer::OwnTexts()) {
+      if (own.string < first || own.string >= end) {
+        continue;
+      }
+      const uint32_t text = game_data::GetEntry(File(table, i), own.string - first, false);
+      asked++;
+      replaced += text != 0 && multiplayer::ReplaceText(text, own.text);
+    }
+    if (asked != 0) {
+      ITC_LOG_INFO("texts: {} of {} in string file {} are ours", replaced, asked, i);
+    }
+  }
+}
+
 }  // namespace
 
 uint32_t StringsInit() {
@@ -79,6 +105,7 @@ uint32_t StringsInit() {
 void StringsOnLoaded(uint32_t flag) {
   ITC_NATIVE_RUNNING("sub_8210A850 Strings::OnLoaded");
   schema::StringsLoadedFlag(flag).set_loaded(1);
+  PutOwnTexts(flag);
 }
 
 bool StringsRelease(uint32_t table_address, uint32_t mask) {

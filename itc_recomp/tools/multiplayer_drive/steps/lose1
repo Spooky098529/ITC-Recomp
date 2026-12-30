@@ -1,0 +1,37 @@
+press a
+wait 3
+press a
+wait 1
+press a
+until page 3 @15
+wait 2
+press a
+wait 1.5
+mash a|page 5|12
+wait 2
+press a
+until round 0: countdown @40
+wait 7
+press start
+wait 1.5
+press down
+wait .5
+press a
+wait 2
+press up
+press a
+until results screen: @60
+wait .6
+shot l0
+shot l1
+shot l2
+shot l3
+wait 3
+shot l4
+press down
+press a
+wait 2
+press up
+press a
+wait 6
+shot menu

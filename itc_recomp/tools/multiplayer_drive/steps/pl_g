@@ -1,0 +1,22 @@
+sub menu
+sub player
+sub guest_join
+until round 0: countdown @50
+wait 11
+shot race
+until results screen: @240
+wait 3
+shot result
+press a
+wait 4
+shot lobby2
+mark gback
+wait 6
+mash a|page 6|20
+mark ready2
+until round 0: countdown @50
+gas 1023
+until results screen: @240
+gas 0
+wait 3
+shot result2
