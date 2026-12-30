@@ -205,6 +205,10 @@ presence, arbitration. A failed leaderboard read stopped the original's search; 
 The owner of a server can ban players, by key and by IP address
 ([`multiplayer.md`](multiplayer.md)). A banned player's packets aren't answered.
 
+Its data folder has `names.txt` (each name with its owner's public key; deleting a line while the server
+is stopped frees the name; 50,000 at most), `bans.txt` and `ranks.db` (with the newest matches in
+`ranks.db-wal` while it runs). A damaged file stops the server from starting, and is left alone.
+
 ## Players' identity
 
 The first time a player goes online the game makes a random secret key and saves it in

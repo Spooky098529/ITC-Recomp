@@ -141,6 +141,10 @@ sets the own SP to 0. The original's battle ignored Start.
 
 ## The opponent's car
 
+![How far off the opponent's car is, by lag, ours and the original's](../images/multiplayer-car-sync.svg)
+
+From `itc_recomp/unit_tests/test_car_sync.cpp`.
+
 `race/car_sync_path.h`, plain math that the unit tests run:
 
 | Constant | Value |
