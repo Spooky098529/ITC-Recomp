@@ -187,7 +187,7 @@ menu's **Multiplayer** is grayed out until both settings are filled in, and whil
 | `player_name` | `""` | The name other players see: 1 to 15 plain characters (no accents), with no space at either end. A name belongs to the first player who uses it on a server. |
 | `player_flag` | `""` | The flag beside your name: `"AU"`, `"AT"`, `"BE"`, `"CA"`, `"CN"`, `"DK"`, `"FI"`, `"FR"`, `"DE"`, `"HK"`, `"IE"`, `"IT"`, `"JP"`, `"KR"`, `"MX"`, `"NL"`, `"NZ"`, `"NO"`, `"SG"`, `"ES"`, `"SE"`, `"CH"`, `"TW"`, `"GB"` or `"US"`, the ones the game has. Empty: a globe. |
 
-To run a server yourself, see [multiplayer-server.md](multiplayer-server.md).
+How to play, and how to run a server yourself: [multiplayer.md](multiplayer.md).
 
 The first time you go online the game makes a file, `multiplayer.key`, next to `itc.toml`. It's what
 proves a name is yours: keep it when you move to another PC, and don't give it to anyone. Your points

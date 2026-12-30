@@ -1,4 +1,31 @@
-# Hosting a multiplayer server
+# Multiplayer
+
+Race one other player over the internet: player matches for fun, or ranked matches for points and a
+place on the leaderboard. Players meet on a server that anyone can run.
+
+- [For players](#for-players)
+- [For hosts](#for-hosts)
+
+![How far off the opponent's car is, by lag: this port stays within 0.1 m, the original's method drifts by up to 4.87 m](images/multiplayer-car-sync.svg)
+
+## For players
+
+1. Open the settings window: `itcconfig`, or `itcconfig.exe` on Windows.
+2. On the **Multiplayer** tab, fill in **Server address**, which you get from whoever runs the server,
+   and **Player name**. Pick a flag if you like.
+3. If you use mods, turn them off: multiplayer doesn't work with them.
+4. Press **Save config and launch**, and choose **Multiplayer** in the main menu.
+
+To play together, both of you need the same server.
+
+**Ranked matches.** Winning, and winning without losing much SP, earns more points. Points never go
+down, but leaving a race that has started counts as a loss.
+
+**Your key.** The first time you go online the game makes a file named `multiplayer.key` next to
+the game. It's what makes your name and points yours. Copy it along if you move to another PC, and
+don't give it to anyone. If you lose it, they can't be recovered.
+
+## For hosts
 
 `itc-server` is the program players connect to for multiplayer: it lists the open matches, runs
 the lobby, passes the race between the two players and keeps the leaderboard of ranked matches. Anyone
@@ -7,7 +34,7 @@ can run one. It needs none of the game's files, and there's no account and no da
 The server runs on Linux only. Players on Windows can join it like any others. To host on
 Windows, run it in WSL.
 
-## What it needs
+### What it needs
 
 - A PC or a rented server that stays on, with Linux (x86-64 or ARM64). Any will do: it uses
   almost no CPU when nobody plays, and little when they do.
@@ -18,7 +45,7 @@ At home, forward that UDP port on your router to the PC, and allow it in the PC'
 rented server, allow it in the provider's firewall too. Only the server needs this: players don't
 open anything. It uses IPv4 only.
 
-## Running it
+### Running it
 
 ```sh
 ./itc-server
@@ -27,8 +54,8 @@ open anything. It uses IPv4 only.
 It says that it's listening, then logs who comes, plays and goes. Ctrl+C stops it; so
 does closing its terminal. Races being driven when it stops end without a result.
 
-Players put your address in the game's settings, `multiplayer_server` in `itc.toml`: a name or an
-IPv4 address, with `:port` after it if you changed the port. Two players meet only if they use the
+Give players your address, for **Server address** in their settings: a name or an IPv4 address,
+with `:port` after it if you changed the port. Two players meet only if they use the
 same server.
 
 | Option | Usual | What |
@@ -42,7 +69,7 @@ same server.
 `--help` lists them, `--version` says which version it is. The server and the game must speak the
 same version of the protocol: after an update that changes it, update both.
 
-## Commands
+### Commands
 
 Type them where the server runs:
 
@@ -73,7 +100,7 @@ address alone gets them back in. They aren't told: to them the server doesn't an
 - A banned player isn't on the leaderboard. Unbanned, they're back with their points.
 - Banned during a ranked race, they lose it.
 
-## What it keeps
+### What it keeps
 
 Three files in the data folder. Each server needs a folder of its own: a second one with the same
 folder doesn't start.
@@ -108,14 +135,14 @@ the commands above are all you need.
 - With a full disk it goes on, and keeps trying to write.
 - A file from a newer server isn't opened: the server doesn't start, and leaves it alone.
 
-## Privacy
+### Privacy
 
 Players see each other's names and cars, never each other's addresses. The server saves
 no IP addresses but those of banned players, and its log has them only with `--log=debug`. The log goes to
 the terminal: it's in a file only if you put it there. The leaderboard, with names, is there for every
 player to see.
 
-## As a service on Linux
+### As a service on Linux
 
 To start it with the PC, put this in `/etc/systemd/system/itc-server.service`, with the program in
 `/opt/itc-server`:
@@ -137,7 +164,7 @@ WantedBy=multi-user.target
 
 Then `sudo systemctl enable --now itc-server`. `journalctl -u itc-server` shows its log.
 
-## Building it
+### Building it
 
 It's built apart from the game, with CMake, Ninja and clang. The only submodule it needs is
 Monocypher. SQLite (public domain) is downloaded from sqlite.org at the first build and checked by its

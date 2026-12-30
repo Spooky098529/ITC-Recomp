@@ -416,7 +416,7 @@ All workflows are in `.github/workflows/`:
 | `build-windows.yml` | `ubuntu-24.04` | `win-amd64-cross-release` | `itc-<v>-win-amd64` |
 | `build-windows-compat.yml` | `ubuntu-24.04` | `win-amd64-cross-release-compat` | `itc-<v>-win-amd64-compat` |
 | `build-windows-xp.yml` | `ubuntu-24.04` | `win-x86-cross-release` | `itc-<v>-win-x86-xp` (below, "The 32-bit build") |
-| `build-server.yml` | `ubuntu-latest` and `ubuntu-24.04-arm`, `ubuntu:22.04` containers | `itc_recomp/server`, and runs its tests | `itc-server-<v>-linux-amd64` and `-linux-arm64` (`itc_recomp/tools/package_server.sh`; [multiplayer-server.md](multiplayer-server.md)) |
+| `build-server.yml` | `ubuntu-latest` and `ubuntu-24.04-arm`, `ubuntu:22.04` containers | `itc_recomp/server`, and runs its tests | `itc-server-<v>-linux-amd64` and `-linux-arm64` (`itc_recomp/tools/package_server.sh`; [multiplayer.md](multiplayer.md)) |
 | `manifest-check.yml` | `windows-latest` | (by hand) checks a Windows zip's manifests | none |
 
 - The six build workflows run on pushes to `main`, on `v*` tags, on pull

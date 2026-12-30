@@ -13,8 +13,8 @@ OUT=${2:?an output folder}/${3:?a name}
 rm -rf "$OUT" "$OUT.zip"
 mkdir -p "$OUT/licenses"
 strip --strip-all -o "$OUT/itc-server" "$B/itc-server"
-# Without the part on building it, whose links lead into the repo.
-sed '/^## Building it/,$d' docs/multiplayer-server.md > "$OUT/multiplayer-server.md"
+# The hosts' part, without building it, whose links lead into the repo.
+sed -n '/^### Building it/q; /^## For hosts/,$p' docs/multiplayer.md > "$OUT/hosting.md"
 
 cp itc_recomp/thirdparty/Monocypher/LICENCE.md "$OUT/licenses/Monocypher.txt"
 cat > "$OUT/licenses/README.txt" <<'END'
@@ -36,4 +36,4 @@ if ldd "$OUT/itc-server" | grep -vE 'linux-vdso|ld-linux|lib(c|m|pthread|dl|rt)\
   echo "package_server.sh: itc-server needs the libraries above" >&2
   exit 1
 fi
-(cd "$OUT" && python3 -I -m zipfile -c "../$(basename "$OUT").zip" itc-server multiplayer-server.md licenses)
+(cd "$OUT" && python3 -I -m zipfile -c "../$(basename "$OUT").zip" itc-server hosting.md licenses)

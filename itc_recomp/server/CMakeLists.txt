@@ -1,11 +1,11 @@
 # itc-server, the multiplayer server (docs/networking.md), built on its own:
 #   itc_recomp/tools/server_tests.sh   builds it and runs its tests
 # Targets: itc-server, itc-fake-player (a player without the game, for
-# testing), itc_server_tests. docs/multiplayer-server.md: a build to run.
+# testing), itc_server_tests. docs/multiplayer.md: a build to run.
 cmake_minimum_required(VERSION 3.25)
 project(itc_server LANGUAGES C CXX)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "itc-server is for Linux only (docs/multiplayer-server.md). "
+    message(FATAL_ERROR "itc-server is for Linux only (docs/multiplayer.md). "
         "On Windows, build and run it in WSL.")
 endif()
 set(CMAKE_CXX_STANDARD 23)

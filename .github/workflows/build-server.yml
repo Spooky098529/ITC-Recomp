@@ -17,7 +17,7 @@ permissions:
   contents: write
 
 jobs:
-  # itc-server, the multiplayer server (docs/multiplayer-server.md), each natively.
+  # itc-server, the multiplayer server (docs/multiplayer.md), each natively.
   # Built inside 22.04 so it needs glibc 2.35 at most, as the game does.
   build:
     strategy:

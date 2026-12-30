@@ -1,4 +1,4 @@
-// itc-server: the multiplayer server (docs/multiplayer-server.md).
+// itc-server: the multiplayer server (docs/multiplayer.md).
 
 #include <fcntl.h>
 #include <sys/file.h>

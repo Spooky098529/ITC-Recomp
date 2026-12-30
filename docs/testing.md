@@ -245,7 +245,7 @@ Everything on 127.0.0.1, with a server of your own: never test against someone's
 
 ### The server and the fake player
 
-[multiplayer-server.md](multiplayer-server.md), "Building it", builds the server; add `--target
+[multiplayer.md](multiplayer.md), "Building it", builds the server; add `--target
 itc-fake-player` for the opponent without a game.
 
 ```sh

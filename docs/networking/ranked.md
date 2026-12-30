@@ -141,7 +141,7 @@ install; it's in the public domain. The server's build downloads its source and 
 - One server a data folder: a second one doesn't start.
 
 The owner's commands, beside `list`, `ban`, `unban` and `bans`
-([`../multiplayer-server.md`](../multiplayer-server.md)):
+([`../multiplayer.md`](../multiplayer.md)):
 
 | Command | What |
 |---|---|

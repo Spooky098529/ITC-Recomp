@@ -1,8 +1,8 @@
 # Multiplayer
 
-**Status (2026-12-30): player matches work**, from the main menu to a rematch, between two copies of the
-game through our own server. Ranked matches and their leaderboard are written; what was checked is
-in [`networking/ranked.md`](networking/ranked.md). Time attack, private sessions and hits decided by the
+**Status (2026-12-30): player matches and ranked matches work**, between two copies of the game through
+our own server, Linux and Windows (under Wine) included. What was checked of ranked ones and their
+leaderboard is in [`networking/ranked.md`](networking/ranked.md). Time attack, private sessions and hits decided by the
 server aren't built. What hasn't been tried is in [`known-issues.md`](known-issues.md), "Multiplayer".
 
 Two players battle over the internet as the original did over Xbox Live. The game's networking is
@@ -12,8 +12,8 @@ port, and the player's name, which lobbies show.
 
 | For | Read |
 |---|---|
-| Players: the settings | [`config.md`](config.md), "Multiplayer" |
-| Running a server | [`multiplayer-server.md`](multiplayer-server.md) |
+| Playing, and running a server | [`multiplayer.md`](multiplayer.md) |
+| The settings | [`config.md`](config.md), "Multiplayer" |
 | How ours works: files, limits, the server's rules | [`networking/our-netcode.md`](networking/our-netcode.md) |
 | Ranked matches and the leaderboard | [`networking/ranked.md`](networking/ranked.md) |
 | Testing it on one PC | [`testing.md`](testing.md), "Multiplayer on one PC" |
@@ -203,7 +203,7 @@ skill a beginner's, nobody muted. Dropped: voice, invites, friends, gamer cards,
 presence, arbitration. A failed leaderboard read stopped the original's search; an empty one didn't.
 
 The owner of a server can ban players, by key and by IP address
-([`multiplayer-server.md`](multiplayer-server.md)). A banned player's packets aren't answered.
+([`multiplayer.md`](multiplayer.md)). A banned player's packets aren't answered.
 
 ## Players' identity
 
