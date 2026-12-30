@@ -58,10 +58,10 @@ chat data read (`sub_8214FA78`) and the Live users' registration
 checks (+52 in `sub_8226BCB8` and `sub_8226EEC8`, reached through app
 message handlers bound in `sub_82279118`), each behind
 `sub_82260908`, which answers 0 unless the session state at
-`0x826C6AA8` is in 0x1000..0x100C (only system link and Live code
-sets it; 0 at boot from `sub_8214E190` and `sub_822915C0`); system link
-code (`sub_8214B330`, `sub_8214D7A0` and what they call: no mode for
-it); and the release (`sub_8214F690`, from the exit's `sub_825DB040`,
+`0x826C6AA8` is in 0x1000..0x100C (only the Live battle
+sets it; 0 at boot from `sub_8214E190` and `sub_822915C0`); the Live
+battle's code (`sub_8214B330`, `sub_8214D7A0` and what they call:
+[`multiplayer.md`](multiplayer.md)); and the release (`sub_8214F690`, from the exit's `sub_825DB040`,
 never in play), which checks for null. An attract race (`itc_2576.log`)
 and the pad replay through the menus and a driven race (`itc_2577.log`,
 127 s at 30 ticks/s, no error lines) ran with no engine.

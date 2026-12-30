@@ -239,7 +239,7 @@ The time attack's result upload and replay go through the session block `0x82816
 
 ## 7. Corrections to existing docs
 
-For `docs/functions/`, still to be made there after the user's review.
+Those for `docs/functions/` are made there; the names in the C++ headers aren't changed.
 
 - `docs/functions/system-services.md`: `sub_8214AA70` and `sub_8214AB48` aren't system link sends. They are the Live battle's peer-to-peer sends, and `sub_8214D7A0` is its receive.
 - `docs/functions/race-world.md`: `sub_821743A8` isn't cars put at recorded places. It's the network battle's car sync.

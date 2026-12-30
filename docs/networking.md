@@ -17,7 +17,7 @@ port, and the player's name, which lobbies show.
 | How ours works: files, limits, the server's rules | [`networking/our-netcode.md`](networking/our-netcode.md) |
 | Ranked matches and the leaderboard | [`networking/ranked.md`](networking/ranked.md) |
 | Testing it on one PC | [`testing.md`](testing.md), "Multiplayer on one PC" |
-| Rows for `docs/functions/` waiting for review | [`networking/proposed-function-rows.md`](networking/proposed-function-rows.md) |
+| The original's functions behind it | [`functions/multiplayer.md`](functions/multiplayer.md) |
 
 ## The map of the original
 

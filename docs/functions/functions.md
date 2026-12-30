@@ -71,7 +71,7 @@ Rows not yet moved stay in the table below. So far:
 
 - [`system-services.md`](system-services.md):
   sign-in, profile, dialogs, sessions and achievements, Xbox Live,
-  the player's music (XMP), network and system link, voice chat,
+  the player's music (XMP), network, voice chat,
   notifications, the loader and start-up, console settings (B5 in
   `docs/archived_docs/rexglue-removal.md`).
 - [`files-and-saves.md`](files-and-saves.md): the file calls, the
@@ -728,6 +728,9 @@ Rows not yet moved stay in the table below. So far:
   result (UI movie 27: the day's and the career's counts, the next day)
   and today's event (UI movie 0: the unlocks just made, a page each with
   their images), and the movies queued after them (B7).
+- [`multiplayer.md`](multiplayer.md): the network battle against our own
+  server: the battle's menu, search and lobby, leaderboard, car select
+  and results, and the session (`src/multiplayer/`).
 - [`network-mode.md`](network-mode.md): the type 12 front-end mode,
   the Xbox Live mode ("NETWORK BATTLE", "NETWORK TIME ATTACK"): its Init
   and delegate functions, its fourteen screen machines' set-ups and
