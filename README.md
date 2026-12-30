@@ -9,7 +9,7 @@ Platforms:
 
 - Linux
 - Windows
-- [Original Xbox](docs/original-xbox/README.md)
+- [Original Xbox](https://github.com/Spooky098529/ITC-Recomp-Ports/blob/main/xbox-readme.md)
 
 ## PC Features
 
