@@ -385,6 +385,7 @@ TEST(server_commands) {
   CHECK(list.find("in a lobby with Two") != std::string::npos);
   CHECK(list.find("in a lobby with One") != std::string::npos);
   CHECK(list.find("in the menus") != std::string::npos);
+  CHECK(list.find("  -  ") != std::string::npos && list.find("points") == std::string::npos);
   CHECK(world.Command("ban Nobody").starts_with("Nobody called Nobody"));
   CHECK(world.Command("unban One").starts_with("Nobody called One is banned"));
   CHECK(world.bans->all().empty() && world.server->players() == 3);
@@ -414,6 +415,8 @@ TEST(server_ranked_commands) {
   CHECK(result && result->forfeit == 1 && result->winner == Winner::kHost);
   CHECK(result && result->points[0] == 300 && result->points[1] == 0);
 
+  const std::string list = world.Command("list");
+  CHECK(list.starts_with("1 player online\n") && list.find("  #1, 300 points ") != std::string::npos);
   const std::string top = world.Command("top");
   CHECK(top.starts_with("2 players on the leaderboard\n"));
   CHECK(top.find("300 points  1 of 1 won") != std::string::npos);
