@@ -332,7 +332,5 @@ inline constexpr auto kPlayerFlagChoices = [] {
   }
   return choices;
 }();
-inline constexpr const char* kMultiplayerNote =
-    "The main menu's Multiplayer needs a server and a name, and no mods enabled.";
 
 }  // namespace launcher

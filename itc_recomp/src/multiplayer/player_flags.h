@@ -14,7 +14,7 @@ struct PlayerFlag {
 };
 
 inline constexpr PlayerFlag kPlayerFlags[] = {
-    {"", "None (a globe)", 0},
+    {"", "None", 0},
     {"AU", "Australia", 6},
     {"AT", "Austria", 5},
     {"BE", "Belgium", 8},
