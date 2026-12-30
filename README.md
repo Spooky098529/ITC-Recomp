@@ -19,8 +19,7 @@ Platforms:
 - **Vulkan RT:** an optional ray tracing renderer
 - **VR Support:** races from the cockpit in a VR headset via OpenXR
   (SteamVR, Monado), played with a gamepad (experimental)
-- **Multiplayer:** online battles against another player, with ranked matches and a leaderboard, on
-  servers anyone can run ([guide](docs/multiplayer.md))
+- **Multiplayer:** Functions the same as Xbox Live minus the time attack mode ([guide](docs/multiplayer.md))
 - **Unlocked FPS:** races can run above 30 fps
 - **Mods:** Game logic can be modified using a small SDK ([guide](docs/logic-mods.md)), and the game's files and textures replaced ([guide](docs/file-mods.md))
 - **Broad hardware support:** PCs from around 2004 and up, and ARM Linux
