@@ -228,7 +228,7 @@ int Run(const Options& options) {
         unsigned(options.port));
     return 1;
   }
-  const size_t room = socket->SetReceiveRoom(kReceiveRoom);
+  socket->SetReceiveRoom(kReceiveRoom);
   std::error_code error;
   std::filesystem::create_directories(options.data, error);
   if (error) {
@@ -272,11 +272,6 @@ int Run(const Options& options) {
       "%zu on the leaderboard",
       ITC_VERSION, unsigned(net::kProtocolVersion), unsigned(options.port),
       unsigned(options.players), names->size(), ranks->size());
-  if (room < kReceiveRoom / 2) {
-    Log(LogLevel::kInfo, "the system gives only %zu KB for waiting packets, not %zu: with many "
-        "players some can be lost (net.core.rmem_max, see the docs)",
-        room / 1024, kReceiveRoom / 1024);
-  }
   if (options.fake.on()) {
     Log(LogLevel::kInfo, "a bad connection is made up: %d ms late, up to %d ms more, %d%% lost",
         int(options.fake.delay / 1000), int(options.fake.jitter / 1000),
