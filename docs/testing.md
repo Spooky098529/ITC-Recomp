@@ -19,6 +19,7 @@ replayed through a virtual pad. The physics have their own unit tests
 - `itc_recomp/tools/pfm_to_png.py`, `compare_pfm.py`: frame dump tools.
 - `itc_recomp/tools/profile_render_thread.sh`: render or main thread profiles.
 - `itc_recomp/tools/unit_tests.sh`: the physics' unit tests.
+- `itc_recomp/tools/server_tests.sh`: the multiplayer server's tests.
 - `itc_recomp/tools/win7_job.sh`, `wine_race.sh`: Windows runs
   ([windows.md](windows.md)).
 - `src/debug/`: the state digest (`state_digest.cpp`), thread CPU
@@ -237,6 +238,79 @@ See `docs/archived_docs/pad-replay.md` for the details.
 (`itc_recomp/pad_recordings/race_test.ticks` and `.digest`). **It doesn't
 work currently: don't use it as a check.** Use the attract race's state
 digest and a frame dump instead, and have the user check the menus.
+
+## Multiplayer on one PC
+
+Everything on 127.0.0.1, with a server of your own: never test against someone's public one.
+
+### The server and the fake player
+
+[multiplayer-server.md](multiplayer-server.md), "Building it", builds the server; add `--target
+itc-fake-player` for the opponent without a game.
+
+```sh
+B=itc_recomp/out/build/server
+$B/itc-server --port=21100 --data=<a test folder>
+$B/itc-fake-player --server=127.0.0.1:21100 --host --course=2 --wins=1
+```
+
+- `--host` makes a match and waits; `--join` (the usual) searches and joins. `--opponent=NAME` joins only
+  that host.
+- It drives beside the opponent (`--drive=mirror`), or `straight`, `still`, or a drive saved with
+  `--record=FILE`. `--winners` says who wins each round, `--round` how long one lasts.
+- It goes wrong on purpose: `--leave=POINT`, `--silent=POINT`, `--fake_delay`, `--fake_jitter`,
+  `--fake_loss`.
+- `--ranked`, `--level=close|higher|lower` and `--board` are for ranked matches. It checks its own record.
+- `--pairs=200` plays that many matches in one program, to load the server.
+- It ends with 0 when all went as it should. `--help` has the rest.
+
+### Two copies of the game
+
+Each copy needs a folder of its own with `itc`, an `itc.toml` (muted, no mods, in a window) and saves, and
+its own key: the server takes a key once.
+
+```sh
+<folder>/itc --game_data_root="$G" --renderer=vulkan --audio_mute=true --fullscreen=false \
+  --enable_mods=false --log_level=info --skip_intro --first_time_launch=false \
+  --multiplayer_server=127.0.0.1:21100 --player_name=<name> \
+  --multiplayer_key_file=<folder>/multiplayer.key --log_file=<folder>/game.log \
+  --native_renderer_dump=<folder>/dump --width=960 --height=540
+```
+
+- Give one `--delta_time=true --max_fps=144` and the other `--delta_time=false`, so that they run at 144
+  and 30 fps.
+- Launch both from the repo's root.
+- `--multiplayer_fake_delay`, `_jitter` and `_loss` make a game's connection bad.
+  `--multiplayer_online_at_start` logs in without the menu.
+
+### Driving them with scripts
+
+Each game gets a virtual pad (Linux, uinput) with a product id of its own, and hears only that one:
+
+```sh
+SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=0x045E/<product id>
+SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1   # the window needn't be in front
+```
+
+A game that should hear no pad gets `0x0001/0x0001`. The scripts used so far aren't in the repo. They
+read a text file a game, one step a line:
+
+| Step | What |
+|---|---|
+| `press <button> [times]` | A button or the D-pad |
+| `gas <0-1023>`, `steer <-32768-32767>` | Held until changed |
+| `wait <seconds>` | |
+| `until <regex> @<seconds>` | Waits for a line in the game's log, from the last one found on |
+| `mash <button>\|<regex>\|<seconds>` | Presses until the line comes |
+| `mark <name>`, `meet <name> [seconds]` | One game waits for the other |
+| `shot <name>` | A frame: makes the file `now` in the dump folder and renames what comes |
+
+- From the start: Start seven times after 9 s, wait 7 s, A, Down three times to Multiplayer, A. The main
+  menu is Quest, Time Attack, Free Run, Multiplayer, Replay Theater, System.
+- Log lines to wait for: `page 4` (the host's lobby), `opponent is`, `round 0: loaded`,
+  `round 0: countdown`, `round 0: the`, `results screen:`.
+- After a round, `car sync:` lines say how far the opponent's car was off.
+- Look at every frame taken: the log doesn't show a wrong text or a missing number.
 
 ## Windows
 

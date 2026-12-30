@@ -52,9 +52,19 @@ some oddities are the original's.
   `itc.toml`, "Fix game volume loading" in `itcconfig`; **default false**,
   to keep the original's behavior) sets both volumes right after a save is
   loaded (`src/save_screen/pages_load.cpp`).
-- **Multiplayer isn't finished.** The main menu's Multiplayer item (the original's Xbox Live)
-  opens once a server and a player's name are set ([networking.md](networking.md)). The split
-  screen item is left out, and its mode isn't supported.
+- **Multiplayer isn't finished** ([networking.md](networking.md)). Player matches work between two copies of
+  the game. The split screen item is left out, and its mode isn't supported.
+  - **Missing**: time attack, private sessions (the item is grayed out), and hits decided by the server:
+    each game decides its own car's, so the two can see a hit differently.
+  - **Ranked matches** are new: what was checked is in [networking/ranked.md](networking/ranked.md).
+  - **Never tried**, as far as the notes say: a drawn match; a loading that never finishes, or leaving
+    during one; losing the connection, B, and the search's and join's time limits in the battle menu;
+    the keyboard; a refused start; the guest ready while the host changes the rules or car; "Unable to
+    connect" and "Failed to create"; more than 7 results; Back from car select; a bad car refused by
+    the game; the results screen after the host leaves.
+  - **"XBOX LIVE" in pictures** stays: the mode select's and the battle menu's banners are images. The mode
+    select's are in asset 22581 (an XMD holding an XPR of 46 textures).
+
 
 ## Calls by address with no dispatch entry
 

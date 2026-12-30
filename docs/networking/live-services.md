@@ -1,7 +1,9 @@
 # The original: sessions and Live services
 
 Part of [`../networking.md`](../networking.md), whose "Where the parts disagree" wins over this file.
-Written 2026-12-29 from the original code alone: nothing here was seen running.
+Written 2026-12-29 from the original code alone. **It describes the original**, whose networking was never
+seen running. What replaces it is in [`our-netcode.md`](our-netcode.md); the tables say where each
+function's work is done now.
 
 Source: `itc_recomp/generated/default/*.cpp` read statically; nothing was run. Statements with an address come from the code there. "Probably" marks inference. Names are ours unless they are Xbox API names. The title resource (XDBF) comes from `itc/xex_image/default.bin`.
 
@@ -145,8 +147,8 @@ Boards are read 100 rows at a time by rank or around a XUID (`0x82292CC0`, `0x82
 ### 2.8 Sign-in, invites, notifications
 
 - `0x8214F290` polls a notification listener (`0x826C794C`): 0xA sign-in changed, 9 system UI, 0xE profile settings, 0x2000001 Live connection. It keeps bit masks: `0x826C7954` signed in, `0x826C795C` signed in **to Live** (state 2).
-- `0x8209ED58` leaves the mode when the player's Live bit in `0x826C795C` goes away. That bit must stay set while playing, or a battle is thrown out. Today `src/user/user.h` answers 1 (local), so it is clear.
-- The battle and time attack pages (`0x8227C9F0`, `0x8227CB38`) also need privilege 254, through `0x8214F620`. Today that is plugged as 0.
+- `0x8209ED58` leaves the mode when the player's Live bit in `0x826C795C` goes away. That bit must stay set while playing, or a battle is thrown out. Ours sets it while the server knows the player (`live::SignInAs`).
+- The battle and time attack pages (`0x8227C9F0`, `0x8227CB38`) also need privilege 254, through `0x8214F620`. Ours answers 1.
 - Invites: notification 0x2000002 (`0x82149080`) → `0x8214BA60` → `XInviteGetAcceptedInfo` → joins that XSESSION_INFO with the private flag. Without the notification none of it runs.
 - Notification 0x11 on listener `0x826C6AB8`: mute list changed → `0x8214AC68`.
 - Friends UI: lobby, player match only (`0x8226F708`, `0x82148F80`).
@@ -272,7 +274,7 @@ Own at `0x826C7670`, host at `0x826C7318`, peers in the list `0x826C7308` (begin
 | +0x12C | u32 ×4 | user indexes |
 | +0x13C, +0x14C, +0x15C, +0x16C | u32 ×4 | region, points, battles, wins |
 
-The machine id is the key for finding, updating and removing a player (`0x8214D560`, `0x82149FC0`), so it must be unique. Today `XNetXnAddrToMachineId` in `src/hooks/network.cpp` gives every machine the same answer.
+The machine id is the key for finding, updating and removing a player (`0x8214D560`, `0x82149FC0`), so it must be unique. Ours uses the player's id on the server.
 
 ### 3.7 Time attack object `[0x82816E3C]` (0x13CD50 bytes)
 
@@ -331,6 +333,8 @@ The caller asks for the size first in: search (1326 × n + 8 bytes; `0x80155207`
 
 ### 4.2 Suggested master server requests
 
+Written before the server was. What it does is in [`../networking.md`](../networking.md), "The server".
+
 What the game needs, not a wire format.
 
 | Request | Fields | Answer |
@@ -385,7 +389,7 @@ If the server can't be reached: search and own-row read should fail, which gives
 
 ## 6. Functions
 
-"Port" is the state in `docs/functions/` today: hand ported in `src/`, only lifted, or dropped (answered with a fixed value). "—" under Read means the function isn't networking and wasn't read; its name and file come from the existing docs.
+"Port" is what became of it: hand ported in `src/`, only lifted, or dropped (answered with a fixed value), or not in the build (nothing reaches it any more). "—" under Read means the function isn't networking and wasn't read; its name and file come from the existing docs.
 
 ### 6.1 0x82290000–0x82297000 and 0x82575B00–0x82577700
 
@@ -521,16 +525,16 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x82294B80 | List::List | — | Not networking; `archive.md`. Port: hand ported |
 | 0x82294BA8 | List::Append | — | Not networking; `archive.md`. Port: hand ported |
 | 0x82294C00 | List::Remove | — | Not networking; `archive.md`. Port: hand ported |
-| 0x82294C88 | List::DeleteNodes | — | Not networking; `archive.md`. Port: lifted |
-| 0x82294CF0 | List::Clear | — | Not networking; `archive.md`. Port: lifted |
-| 0x82294D38 | RequestQueue::~RequestQueue | — | Not networking; `archive.md`. Port: lifted |
+| 0x82294C88 | List::DeleteNodes | — | Not networking; `archive.md`. Port: not in the build |
+| 0x82294CF0 | List::Clear | — | Not networking; `archive.md`. Port: not in the build |
+| 0x82294D38 | RequestQueue::~RequestQueue | — | Not networking; `archive.md`. Port: not in the build |
 | 0x82294D48 | List::~List (deleting) | — | Not networking; `archive.md`. Port: lifted |
 | 0x82294DA0 | GlobalMemoryStatus | — | Not networking; `functions.md`. Port: dropped (plugged) |
 | 0x82294E20 | CloseHandle | In full | also closes sessions and enumerators. Port: hand ported |
 | 0x82294E58 | XUserWriteAchievements | In full | FB B0008. Port: dropped (plugged) |
 | 0x82294ED8 | XUserSetContextEx | In full | FB B0006. Port: dropped (plugged) |
 | 0x82294F70 | XUserSetContext | In full | Port: dropped (plugged) |
-| 0x82294F78 | XUserSetPropertyEx | In full | FB B0007. Port: lifted |
+| 0x82294F78 | XUserSetPropertyEx | In full | FB B0007. Port: not in the build |
 | 0x82295018 | XUserSetProperty | In full | no overlapped; used by 0x82148B60. Port: lifted |
 | 0x82295020 | XUserGetName | In full | Port: hand ported |
 | 0x82295028 | XUserGetSigninState | In full | must become 2. Port: hand ported |
@@ -541,9 +545,9 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x82295268 | XUserGetXUID | In full | Port: hand ported |
 | 0x822952B8 | XNotifyCreateListener | In full | Port: dropped (plugged) |
 | 0x822952C0 | XShowSigninUI | In full | Port: dropped (plugged) |
-| 0x822952C8 | XShowFriendsUI | In full | Port: lifted |
-| 0x822952D0 | XShowGamerCardUI | In full | Port: lifted |
-| 0x822952D8 | XShowPlayerReviewUI | In full | Port: lifted |
+| 0x822952C8 | XShowFriendsUI | In full | Port: not in the build |
+| 0x822952D0 | XShowGamerCardUI | In full | Port: not in the build |
+| 0x822952D8 | XShowPlayerReviewUI | In full | Port: not in the build |
 | 0x822952E0 | XShowDeviceSelectorUI | In full | not Live. Port: dropped (plugged) |
 | 0x822952E8 | XShowMessageBoxUI | In full | Port: none |
 | 0x82295310 |  | — | Not networking; `system-services.md`. Port: lifted |
@@ -552,7 +556,7 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x822953E8 |  | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82295450 | ReadFileEx | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x822954C8 |  | — | Not networking; `system-services.md`. Port: none |
-| 0x82295500 | Sleep | — | Not networking; `functions.md`. Port: lifted |
+| 0x82295500 | Sleep | — | Not networking; `functions.md`. Port: not in the build |
 | 0x82295508 | CreateFile | — | Not networking; `files-and-saves.md`. Port: hand ported |
 | 0x822956F0 | GetTickCount | — | Not networking; `functions.md`. Port: hand ported |
 | 0x82295700 | XGetOverlappedExtendedError | In full | null → last error; pending → 996; else ov +0x18. Port: lifted |
@@ -562,7 +566,7 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x82295BE8 | XContentDelete | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82295BF0 | XContentClose | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82295BF8 | XContentSetThumbnail | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
-| 0x82295C00 | XContentGetCreator | — | Not networking; `files-and-saves.md`. Port: lifted |
+| 0x82295C00 | XContentGetCreator | — | Not networking; `files-and-saves.md`. Port: not in the build |
 | 0x82295C08 | XContentCreateEnumerator | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82295C10 | XContentGetDeviceData | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82295C18 |  | — | Not networking; `files-and-saves.md`. Port: hand ported |
@@ -586,7 +590,7 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x822965E0 | GetFileSize | — | Not networking; `files-and-saves.md`. Port: dropped (plugged) |
 | 0x82296648 | MultiByteToWideChar | — | Not networking; `functions.md`. Port: hand ported |
 | 0x82296720 | WideCharToMultiByte | — | Not networking; `functions.md`. Port: hand ported |
-| 0x822967E0 | XLaunchNewImage | — | Not networking; `system-services.md`. Port: lifted |
+| 0x822967E0 | XLaunchNewImage | — | Not networking; `system-services.md`. Port: not in the build |
 | 0x82296870 | swprintf | — | Not networking; `functions.md`. Port: hand ported |
 | 0x822968B8 | GetLocalTime | — | Not networking; `functions.md`. Port: hand ported |
 | 0x82296950 |  | — | Not networking; `system-services.md`. Port: none |
@@ -606,24 +610,24 @@ If the server can't be reached: search and own-row read should fail, which gives
 | 0x82575BF0 | LiveBase::BufferSizes | In full | Port: lifted |
 | 0x82575C90 | LiveBase::LogonId | In outline | FC 58004. Port: lifted |
 | 0x82575D78 | LiveBase::AllocBuffers | In outline | XamAlloc. Port: lifted |
-| 0x82575E50 | XSessionCreate | In full | FB B0010, checks the flags. Port: lifted |
-| 0x82575FE0 | XSessionModify | In full | FB B0018. Port: lifted |
-| 0x82576080 | XSessionDelete | In full | FB B0011. Port: lifted |
+| 0x82575E50 | XSessionCreate | In full | FB B0010, checks the flags. Port: not in the build |
+| 0x82575FE0 | XSessionModify | In full | FB B0018. Port: not in the build |
+| 0x82576080 | XSessionDelete | In full | FB B0011. Port: not in the build |
 | 0x82576130 | XSessionJoinLocal | In full | FB B0012. Port: lifted |
 | 0x825761D8 | XSessionJoinRemote | In full | FB B0012. Port: lifted |
 | 0x82576280 | XSessionLeaveLocal | In full | FB B0013. Port: lifted |
 | 0x82576328 | XSessionLeaveRemote | In full | FB B0013. Port: lifted |
 | 0x825763D0 | XSessionArbitrationRegister | In full | FB B001A. Port: lifted |
-| 0x825764A8 | XSessionStart | In full | FB B0014. Port: lifted |
-| 0x82576540 | XSessionEnd | In full | FB B0015. Port: lifted |
-| 0x825765F0 | XSessionSearchEx | In full | FB B001C. Port: lifted |
+| 0x825764A8 | XSessionStart | In full | FB B0014. Port: not in the build |
+| 0x82576540 | XSessionEnd | In full | FB B0015. Port: not in the build |
+| 0x825765F0 | XSessionSearchEx | In full | FB B001C. Port: not in the build |
 | 0x825766E0 | XSessionWriteStats | In full | FB B0025; skips guest XUIDs. Port: lifted |
 | 0x825767A0 | LiveBase::AddArgument64 | In full | appends a type 4 (64-bit) value. Port: lifted |
 | 0x825767D0 | XInviteGetAcceptedInfo | In full | FC 58023. Port: lifted |
 | 0x82576900 | XStorageDownloadToMemory | In outline | the time attack replay. Port: lifted |
 | 0x82576BE0 | XStorageUploadFromMemory | In outline | the time attack replay. Port: lifted |
 | 0x82576E78 | XUserReadProfileSettings | In full | Port: hand ported |
-| 0x82576EE0 | XUserMuteListQuery | In full | FC 5800E. Port: lifted |
+| 0x82576EE0 | XUserMuteListQuery | In full | FC 5800E. Port: answered by ours |
 | 0x82576F30 | XStorageBuildServerPath | In full | FC 58035, by user. Port: lifted |
 | 0x82576FE8 | XStorageBuildServerPathByXuid | In full | FC 58035, user 254. Port: lifted |
 | 0x82577088 | LiveBase::ReadU8 | In full | Port: lifted |
@@ -639,7 +643,8 @@ If the server can't be reached: search and own-row read should fail, which gives
 
 ### 6.2 Callers outside the range
 
-All only lifted unless stated.
+What became of each is in the other parts' tables: [`transport.md`](transport.md), [`menu-and-lobby.md`](menu-and-lobby.md)
+and [`car-select-and-results.md`](car-select-and-results.md).
 
 | Address | Name | Read | Notes |
 |---|---|---|---|
@@ -664,7 +669,7 @@ All only lifted unless stated.
 | 0x8214C320 | Network::OnSessionEvent | In full | 2.3 |
 | 0x8214CFB8 | Join::OnRequest | In full | host |
 | 0x8214D560 | Peer::OnUpdate | In full | user count 0 = the player left |
-| 0x8214E268 | Network::Update | In outline | hand ported stub in `src/hooks/network.cpp` |
+| 0x8214E268 | Network::Update | In outline | native, `src/hooks/network.cpp` |
 | 0x8214E678 | Session::Destroy | In full | |
 | 0x8214E6C8 | Session::SetSlots | In full | |
 | 0x8214E778 | Session::Modify | In full | |
@@ -675,7 +680,7 @@ All only lifted unless stated.
 | 0x8214EE60–0x8214F100 | Session poll handlers | In full | one a state |
 | 0x8214F160 | Session::Poll | In full | |
 | 0x8214F290 | SignIn::Poll | In full | |
-| 0x8214F620 | CheckMultiplayerPrivilege | In full | dropped: answers 0 |
+| 0x8214F620 | CheckMultiplayerPrivilege | In full | answered: 1 |
 | 0x821059D0 | Battle::PointsWon | In full | |
 | 0x8209E698, 0x8209E9A8, 0x8209ED58 | Invite and sign-out mode switches | In full | |
 | 0x8225FB88–0x8225FF68 | SearchResult accessors | In full | 3.3 |
@@ -712,17 +717,17 @@ All only lifted unless stated.
 
 Open:
 
-- Level options 2 and 3 (queries 2 and 3): which is weaker, which stronger. The option texts would settle it.
-- Whether a search for a given course or win points should find a host set to "random" / "any". Probably yes; it needs a decision.
+- Level options 2 and 3 (queries 2 and 3): by their texts "higher" and "lower". What Live's rule did exactly can't be seen; ours is in [`ranked.md`](ranked.md).
+- Whether a search for a given course or win points found a host set to "random". It can't be seen; with ours it doesn't.
 - Session state 12: no code was found that enters it.
 - The order table at `0x82011A10` (course → view).
 - XLiveBase marshaling was read only as far as needed to see it can be dropped.
 
-Risks for the port:
+Risks a port of it would have had (ours goes through the server):
 
 - **NAT.** Live gave clients a working path to the host; the game then needs UDP 1000 and TCP 1006 on the host. Behind a home router both need port forwarding, or the server must help (UDP hole punching, a relay). The TCP connection is the harder half.
 - The game stores one IPv4 address per peer and assumes fixed ports. Two players behind one router, or two copies on one PC, need ports kept per peer.
-- Ids: XUID and machine id must differ between players. Today's are constants.
+- Ids: XUID and machine id must differ between players.
 - Names go in 16 bytes when advertised and 16 UTF-16 units in the lobby: 15 characters, best kept to ASCII.
 - Results are trusted as they come: missing attributes read out of bounds. Validate in the client.
 - Both machines report both players' results (2.6): adding them all up doubles every score. Two reports that disagree need a rule.

@@ -1,7 +1,9 @@
 # The original: car select, time attack menu, ranking and results screens (1, 3, 8, 9)
 
 Part of [`../networking.md`](../networking.md), whose "Where the parts disagree" wins over this file.
-Written 2026-12-29 from the original code alone: nothing here was seen running.
+Written 2026-12-29 from the original code alone. **It describes the original**, whose networking was never
+seen running. What replaces it is in [`our-netcode.md`](our-netcode.md); the tables say where each
+function's work is done now.
 
 Everything here was read in `itc_recomp/generated/default/` only; nothing was run.
 "Read in full" means the function's whole code was read, mostly through a scratch
@@ -291,7 +293,7 @@ the 1,884 bytes as one message. They are big-endian structures.
 |---|---|---|
 | `0x8225FB88` | `0x20000010`, `0x20000011` | host's name, two halves |
 | `0x8225FCB8` | `0x20000012` | host's XUID |
-| `0x8225FD18` | `0x10000002` | host's car id |
+| `0x8225FD18` | `0x10000002` | host's region |
 | `0x8225FD78` | context 2 | course, 0-5, 6 random |
 | `0x8225FDD0` | `0x1000000A` | wins needed |
 | `0x8225FE30` | `0x20000008` | rank points |
@@ -379,8 +381,8 @@ Helps worth keeping: 974 "Your opponent is not yet ready.", 975 "You already hav
 
 ## 6. Functions
 
-All are lifted only (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`) unless Notes says
-"hand ported" (`itc_recomp/src/network_mode/`).
+Lifted (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`) unless Notes says otherwise. "Hand
+ported" is `itc_recomp/src/network_mode/`; "native", "merged" and "dropped" are `src/multiplayer/`.
 
 ### Screen 3
 
@@ -419,7 +421,7 @@ All are lifted only (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`)
 | `0x8225FB70` | *ResetMatchChoice* | full | clears `0x82816110`, `0x82816114`; hand ported (`src/app_start_up/`) |
 | `0x8225FB88` | *Result::HostName* | full | section 3 |
 | `0x8225FCB8` | *Result::HostXuid* | full | |
-| `0x8225FD18` | *Result::Car* | full | |
+| `0x8225FD18` | *Result::Car* | full | it's the region |
 | `0x8225FD78` | *Result::Course* | full | |
 | `0x8225FDD0` | *Result::WinsNeeded* | full | |
 | `0x8225FE30` | *Result::Points* | full | |
@@ -429,14 +431,14 @@ All are lifted only (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`)
 | `0x8225FFC8` | `Leaderboard::CarLogo` | full | hand ported (`src/race_screens/kind6_pages.cpp`) |
 | `0x82260170` | *WinsNeededOfItem* | full | |
 | `0x822601B0` | *ItemOfWinsNeeded* | full | |
-| `0x822601F0` | *OwnStats::Store* | full | |
-| `0x822603D8` | *OwnStats::StartRead* | full | |
+| `0x822601F0` | *OwnStats::Store* | full | answered: `live::TakeOwnRow` |
+| `0x822603D8` | *OwnStats::StartRead* | full | answered: `live::ReadOwnRow` |
 | `0x82260468` | *PeerCar::Assemble* | full | caller `0x82269018`, the race's set-up |
 | `0x82260680` | *Opponent::Set* | full | name, XUID, points |
 | `0x822606B8` | *Opponent::Get* | full | 32 bytes |
 | `0x822606E8` | *LobbySend::Request* | full | section 4 |
 | `0x82260758` | *Join::Poll* | full | 10,000 ms; caller `0x8209E730` |
-| `0x82260800` | *Session::Leave* | full | section 2.7 |
+| `0x82260800` | *Session::Leave* | full | section 2.7; answered: `multiplayer::LeaveSession` |
 | `0x82260908` | `Session::IsActive` | full | the name is wrong, see 7 |
 
 ### Screen 8
@@ -445,33 +447,33 @@ All are lifted only (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`)
 |---|---|---|---|
 | `0x822609C0` | `Type12Screen8::OpenMovie` | full | hand ported |
 | `0x822609D0`, `0x822609E0` | `PanelScreen::OnNo`, `OnYes` | full | hand ported (`src/type67_screens/`); shared; see 7 |
-| `0x822609F0` | *Screen8::Resume* | full | leaves |
-| `0x82260A30` | *Screen8::StartPageRead* | full | page 3 |
-| `0x82260AE8`, `0x82260BC0` | *Screen8::PageUp, PageDown* | full | 7 rows |
-| `0x82260CB8`, `0x82260D38` | *Screen8::GoFirst, GoLast* | full | |
-| `0x82260DF0`, `0x82260E90` | *Screen8::GoTop, GoBottom* | full | of the rows held |
-| `0x82260F58` | *Screen8::GoOwn* | full | Y |
+| `0x822609F0` | *Screen8::Resume* | full | leaves; native, `screens/leaderboard.cpp` |
+| `0x82260A30` | *Screen8::StartPageRead* | full | page 3; merged into `screens/leaderboard.cpp` |
+| `0x82260AE8`, `0x82260BC0` | *Screen8::PageUp, PageDown* | full | 7 rows; merged into `screens/leaderboard.cpp` |
+| `0x82260CB8`, `0x82260D38` | *Screen8::GoFirst, GoLast* | full | merged into `screens/leaderboard.cpp` |
+| `0x82260DF0`, `0x82260E90` | *Screen8::GoTop, GoBottom* | full | of the rows held; merged into `screens/leaderboard.cpp` |
+| `0x82260F58` | *Screen8::GoOwn* | full | Y; merged into `screens/leaderboard.cpp` |
 | `0x82261030` | `Type12Screen8::Create` | outline | hand ported |
 | `0x82261168` | `Type12Screen8::Destroy` | outline | hand ported |
 | `0x822611F8` | `Type12Screen8::WaitForMovie` | outline | hand ported |
-| `0x82261250` | *Screen8::Open* | full | |
-| `0x822612A0` | *Screen8::Unload* | full | |
-| `0x822612E0` | *Screen8::Unloaded* | full | posts 12 or 13 |
+| `0x82261250` | *Screen8::Open* | full | native, `screens/leaderboard.cpp` |
+| `0x822612A0` | *Screen8::Unload* | full | native, `screens/leaderboard.cpp` |
+| `0x822612E0` | *Screen8::Unloaded* | full | posts 12 or 13; native, `screens/leaderboard.cpp` |
 | `0x82261358` | `Type12Screen8::Leave` | outline | hand ported |
-| `0x82261418` | *Screen8::SetFrame* | full | |
-| `0x822614C0` | *Screen8::PageOwnRow* | full | page 1 |
-| `0x82261600` | *Screen8::PageRows* | full | page 2 |
-| `0x82261710` | *Screen8::FadeOut* | full | transition 3 |
-| `0x822617C0` | *Screen8::DrawRows* (probably) | outline | |
-| `0x82261A08` | *Screen8::DrawOwnRow* | full | own name |
-| `0x82261C20` | *Screen8::BeginLoad* | full | |
-| `0x82261CE8` | *Screen8::Start* | full | |
-| `0x82261E38` | *Screen8::OnDialogClosed* | full | |
-| `0x82262040` | *Screen8::PageList* | full | page 0 |
-| `0x822624C0`, `0x82262678`, `0x82262820` | *Screen8::Transition0-2* | full | |
+| `0x82261418` | *Screen8::SetFrame* | full | merged into `screens/leaderboard.cpp` |
+| `0x822614C0` | *Screen8::PageOwnRow* | full | page 1; merged into `screens/leaderboard.cpp` |
+| `0x82261600` | *Screen8::PageRows* | full | page 2; merged into `screens/leaderboard.cpp` |
+| `0x82261710` | *Screen8::FadeOut* | full | transition 3; merged into `screens/leaderboard.cpp` |
+| `0x822617C0` | *Screen8::DrawRows* (probably) | outline | merged into `screens/leaderboard.cpp` |
+| `0x82261A08` | *Screen8::DrawOwnRow* | full | own name; merged into `screens/leaderboard.cpp` |
+| `0x82261C20` | *Screen8::BeginLoad* | full | merged into `screens/leaderboard.cpp` |
+| `0x82261CE8` | *Screen8::Start* | full | native, `screens/leaderboard.cpp` |
+| `0x82261E38` | *Screen8::OnDialogClosed* | full | native, `screens/leaderboard.cpp` |
+| `0x82262040` | *Screen8::PageList* | full | page 0; merged into `screens/leaderboard.cpp` |
+| `0x822624C0`, `0x82262678`, `0x82262820` | *Screen8::Transition0-2* | full | merged into `screens/leaderboard.cpp` |
 | `0x82262A88` | `Type12Screen8::InitStates` | outline | hand ported |
-| `0x82262E10` | *Screen8::Draw* | full | |
-| `0x82262F20` | *Screen8::Update* | full | |
+| `0x82262E10` | *Screen8::Draw* | full | native, `screens/leaderboard.cpp` |
+| `0x82262F20` | *Screen8::Update* | full | native, `screens/leaderboard.cpp` |
 
 ### Screen 9
 
@@ -489,20 +491,20 @@ All are lifted only (`itc_recomp/src/lifted/batch_013`, `batch_037`-`batch_039`)
 | `0x82263448` | `Type12Screen9::Leave` | outline | hand ported |
 | `0x82263508` | *Screen9::Transition1* | full | |
 | `0x82263790` | *Screen9::FadeOut* | full | transition 5 |
-| `0x82263840` | *Screen9::SetHelp* | full | 971, 972, 973, 976 |
+| `0x82263840` | *Screen9::SetHelp* | full | 971, 972, 973, 976; edited for our results |
 | `0x82263920`, `0x822639C8`, `0x82263A98` | *Screen9::SetFrame…* | full | three button layouts |
 | `0x82263B68` | *Screen9::OnDialogClosed* | full | |
-| `0x82263D80` | *Screen9::PageEnded* | full | page 1 |
-| `0x82263E20` | *Screen9::Intro* | full | transition 0; both names, points, marks |
+| `0x82263D80` | *Screen9::PageEnded* | full | page 1; merged into `race/results_screen.cpp` |
+| `0x82263E20` | *Screen9::Intro* | full | transition 0; both names, points, marks; edited for our results |
 | `0x822642B8` | *Screen9::MoveCursor* | full | transition 2 |
 | `0x822643C0` | *Screen9::Transition3* | full | |
 | `0x822645B0` | *Screen9::GrayRematch* | full | transition 4 |
 | `0x822646B0` | `Type12Screen9::InitStates` | outline | hand ported |
 | `0x82264A38` | *Screen9::Update* | full | |
-| `0x82264B90` | *Screen9::Start* | full | |
-| `0x822651A0` | *Screen9::PageMenu* | full | page 0 |
-| `0x82265668` | *Screen9::PageExchange* | full | page 5 |
-| `0x822657D8` | *Screen9::Draw* | full | |
+| `0x82264B90` | *Screen9::Start* | full | native, `race/results_screen.cpp` |
+| `0x822651A0` | *Screen9::PageMenu* | full | page 0; merged into `race/results_screen.cpp` |
+| `0x82265668` | *Screen9::PageExchange* | full | page 5; dropped: nothing to exchange, the server knows |
+| `0x822657D8` | *Screen9::Draw* | full | native, `race/results_screen.cpp` |
 
 `0x82265920`-`0x82268400` are screen 6's (the other area). `0x822681D0` (read in full) is its
 match type menu: it stores the choice in `0x82816110`.
@@ -515,10 +517,10 @@ match type menu: it stores the choice in `0x82816110`.
 | `0x822724C0` | *Screen1::MakeCarData* | full | |
 | `0x82272520` | *Screen1::SetFrame* | full | |
 | `0x82272620` | *Screen1::Unload* | full | |
-| `0x822726C8` | *Screen1::Unloaded* | full | posts 13, 12, 9 or 5 |
+| `0x822726C8` | *Screen1::Unloaded* | full | posts 13, 12, 9 or 5; native, `screens/car_select.cpp` |
 | `0x822727E0` | `Type12Screen1::Leave` | outline | hand ported |
 | `0x82272968` | *Screen1::PageType* | full | page 0 |
-| `0x82272B80` | *Screen1::PageCommit* | full | page 3 |
+| `0x82272B80` | *Screen1::PageCommit* | full | page 3; native, `screens/car_select.cpp` |
 | `0x82272CE8` | *Screen1::PageBack* | full | page 8 |
 | `0x82272D70` | *Screen1::PageCars* | full | page 4 |
 | `0x82272EE8` | *Screen1::PageColor* | full | page 7 |
@@ -549,13 +551,13 @@ match type menu: it stores the choice in `0x82816110`.
 
 | Address | Name | Read | Notes |
 |---|---|---|---|
-| `0x821059D0` | *RankPoints::Earned* | full | section 2.6 |
+| `0x821059D0` | *RankPoints::Earned* | full | section 2.6; its formula is in `net/ranking.h`, for the server |
 | `0x82148768` | *Packet::Size* | full | sizes of types 0-26 |
-| `0x822710C0`, `0x822712B8`, `0x82271460` | *LobbySend::CarA, CarB, CarC* | full | |
-| `0x82271630`, `0x82271718`, `0x822717D0` | *LobbySend::Course, Rules, Voice* | full | |
-| `0x822718C0` | *LobbySend::Update* | full | |
+| `0x822710C0`, `0x822712B8`, `0x82271460` | *LobbySend::CarA, CarB, CarC* | full | dropped |
+| `0x82271630`, `0x82271718`, `0x822717D0` | *LobbySend::Course, Rules, Voice* | full | dropped |
+| `0x822718C0` | *LobbySend::Update* | full | dropped |
 | `0x8226CB40` | *Screen7::Start* | full | where screen 7 opens: invite, back in a session, or fresh |
-| `0x8214D7A0` | *Network::Receive* | outline | the switch in full |
+| `0x8214D7A0` | *Network::Receive* | outline | the switch in full; answered: `calls::Receive` |
 | `0x82149430`, `0x821495E8` | *Stats::Write, StartRead* | full, outline | |
 
 ## 7. Corrections
@@ -573,5 +575,3 @@ match type menu: it stores the choice in `0x82816110`.
 - Who sets race data +670412: `0x821512F0` does, but no direct caller was found (a table's, probably). Results show a third mark instead of a loss with it, and it blocks the points: probably "the match was cut short".
 - The u32 at `[0x826D82E8]`+7244 in packet 23.
 - What wins needed = 0 means.
-- What happens to a race when the opponent drops in the middle (the race's area).
-- Ready, countdown, rules and any kick are screen 7's: not looked at here.

@@ -1,9 +1,11 @@
 # The original: networking inside the race
 
 Part of [`../networking.md`](../networking.md), whose "Where the parts disagree" wins over this file.
-Written 2026-12-29 from the original code alone: nothing here was seen running.
+Written 2026-12-29 from the original code alone. **It describes the original.** Our own race networking,
+built since, is in [`our-netcode.md`](our-netcode.md) and `itc_recomp/src/multiplayer/race/`; where the
+two differ is in section 8, and section 6 says what each function is today.
 
-Everything here comes from reading the original code and `src/`; nothing was run. "Read in full" and "in outline" are said per function in section 6. Field names in quotes are ours. All guest data is big-endian. "The flag" F is a racer record's word +3888 (copied to the vehicle's +6148 and the manager's entry).
+Everything here comes from reading the original code; the original's networking was never seen running. "Read in full" and "in outline" are said per function in section 6. Field names in quotes are ours. All guest data is big-endian. "The flag" F is a racer record's word +3888 (copied to the vehicle's +6148 and the manager's entry).
 
 ## 1. Summary
 
@@ -12,7 +14,7 @@ Everything here comes from reading the original code and `src/`; nothing was run
 - Only three packets are used in a race: **12** (car state), **21** (ready to count down), **23** (round result). The host's result wins.
 - Nothing random has to agree: no traffic, no rivals, no shared seed. Car data, course and the start position are exchanged beforehand (packets 13, 14, 15, 24 and 23).
 - There is no pause in the battle. A lost peer, a 30 s wait for packet 21 or 23, or a sign-out goes through the sign-in watch (`0x826BAB3C`) to a message and back to mode 12 or the title.
-- In today's port nothing is sent or received, and the result screen is skipped unless `--multiplayer_menu_items` is on; the rest of the in-race code is present (native or lifted) and looks faithful.
+- In our version none of those packets exist: `src/multiplayer/race/` does this work through the server.
 
 ## 2. How it works
 
@@ -192,21 +194,21 @@ The time attack's result upload and replay go through the session block `0x82816
 
 | Address | Name | Read | Notes |
 |---|---|---|---|
-| `sub_82269018` | Network battle's race set-up | In full | Only lifted (`src/lifted/batch_038.cpp`) |
+| `sub_82269018` | Network battle's race set-up | In full | Native: `multiplayer/race/start.cpp` (`SetUp`), entered from `start_hooks.cpp` |
 | `sub_82260468` | The opponent's car from packets 13 to 15 | In outline | Only lifted |
-| `sub_82260800` | Leave the session (packet 9, state 4108) | In outline | Only lifted (`batch_013.cpp`) |
+| `sub_82260800` | Leave the session (packet 9, state 4108) | In outline | Its lifted body now calls `multiplayer::LeaveSession` (`batch_013.cpp`) |
 | `sub_821017C0` | `Race::AddRacer` | In full | F 0x1, 0x80, 0x400 |
 | `sub_82174D28` | `RaceWorld::Init` | Its network part | Native, `race_world/race_world_init.cpp:324` |
-| `sub_82174BC0` | `RaceWorld::Tick` | In full | Native, `race_world/race_stream.cpp:1041`, faithful |
-| `sub_821743A8` | Car sync, once a tick | In full | The original runs (`hooks/race_world.cpp:581`) |
+| `sub_82174BC0` | `RaceWorld::Tick` | In full | Native, `race_world/race_stream.cpp`; the car sync around its steps is ours |
+| `sub_821743A8` | Car sync, once a tick | In full | Replaced by `multiplayer/race/car_sync.cpp`. The original is still in the build, but nothing calls it |
 | `sub_82174338` | `RaceManager::Stream` | In full | Native; type 8 is `StreamNear` |
 | `sub_82172F90` | `RaceManager::NoteMarkedRacer` | In outline | Native, `race_world/race_world.cpp:330`; writes the remote car's position to `0x826C61A4` |
-| `sub_8214A488` | Packet 12 received | In full | Only lifted; network manager |
-| `sub_8214AA70`, `sub_8214AB48` | Send by UDP, send reliably | In outline | Overridden to do nothing |
+| `sub_8214A488` | Packet 12 received | In full | Lifted, never reached: nothing receives packets |
+| `sub_8214AA70`, `sub_8214AB48` | Send by UDP, send reliably | In outline | Overridden to do nothing. No code of ours sends through them |
 | `sub_821654F8` | `RaceStates::SetUpStage` | Its network part | Only lifted (`batch_008.cpp`) |
 | `sub_82166B40` | `RaceStates::StageLoadTick` | In outline | Only lifted; no network wait |
-| `sub_821643B0` | `RaceStates::OnStandingStart` | In full | Native |
-| `sub_821692C8` | `RaceStates::StandingStartTick` | In full | Native, but the battle's wait falls back to the original |
+| `sub_821643B0` | `RaceStates::OnStandingStart` | In full | Native; also tells ours that the start begins |
+| `sub_821692C8` | `RaceStates::StandingStartTick` | In full | Native. The battle's start is `BattleStandingStartTick` (`race_states/racers.cpp`), on the server's clock |
 | `sub_82165E20` | `RaceStart::Place` | Its network part | Native, `race_world/race_start.cpp:285-317, 357-362`, faithful |
 | `sub_82167610` | `RaceStates::RaceTick` | In outline | Native, `race_states/follow_route.cpp` |
 | `sub_82164228`, `sub_821650A0` | `RaceProgress::Damage`, `DrainSp` | Native read in full | Native, `race_states/race_checks.cpp` |
@@ -216,14 +218,14 @@ The time attack's result upload and replay go through the session block `0x82816
 | `sub_82150E00` | `RaceMode::ModeAfterRace` | In full | Native, `race_end/race_end.cpp` |
 | `sub_821511B8`, `sub_821512F0`, `sub_82151388` | `RaceMode::Interrupt`, `ForceExit`, `Resume` (our names) | First in full, others from their rows | Only lifted (`batch_007.cpp`) |
 | `sub_82211E90` | May the race be interrupted | In full | Only lifted; 0 while a race dialog is busy |
-| `sub_8209ED58` | `SignInWatch::CheckIdle` | In full | Only lifted (`batch_036.cpp`), as are the watch's state handlers `sub_8209E4F0` to `sub_8209ECC8` |
+| `sub_8209ED58` | `SignInWatch::CheckIdle` | In full | Native, `mode_tick/mode_tick.cpp`: in a battle only the connection can end it. The watch's state handlers `sub_8209E4F0` to `sub_8209ECC8` weren't checked again |
 | `sub_82106868` | `Modes::SetChecks` | In full | Native, `mode_tick/mode_tick.cpp:296-317` |
 | `sub_82160AE0`, `sub_8215F728`, `sub_8215FB90`, `sub_82160948`, `sub_821609E0` | `RaceFlow::Init`, `OnSetUp`, `OnState16`, `OnState22`, `OnState23` | Their kind 6 parts | Native, `racer_controllers/racer_controllers.cpp:158, 1219` and nearby |
 | `sub_821604C8`, `sub_8215FCA8` | `PlayerControl::Update`, `ReadPad` | Their network parts | Native, same file (`:726`) |
 | `sub_8216D7B8` | `RaceHudMachine::ShowKind6Results` | In full | Only lifted |
 | `sub_822200E0`, `sub_8221FE70` | `SplitResults::Draw`, `MainPage` | In full, in outline | Native, `race_screens/results.cpp:400, 284` |
-| `sub_8216DA40`, `sub_8216D600`, `sub_8216C798` | `OpenRacePause`, `OpenPause`, `OpenPauseByStage` | Network parts, last in full | Kind 6 goes to the originals |
-| `sub_8216DB70` | `RaceHudMachine::PauseUpdate` | In outline | Type 7: the session's screen |
+| `sub_8216DA40`, `sub_8216D600`, `sub_8216C798` | `OpenRacePause`, `OpenPause`, `OpenPauseByStage` | Network parts, last in full | The battle's menu opens over the running race from `RaceHudMachine::RaceUpdate` instead (`race_hud_machine/handlers.cpp`) |
+| `sub_8216DB70` | `RaceHudMachine::PauseUpdate` | In outline | Type 7: the session's screen. Native, with the battle's menu |
 | `sub_8220D898` | `PauseMenu::MainPage` | Its network part | Native, `race_screens/options.cpp:98` |
 | `sub_822155C0`, `sub_82213A70`, `sub_82215520` | The battle HUD's set-up, own name, opponent's name | First two in full, third in outline | Only lifted (`batch_012.cpp`) |
 | `sub_820C4FB8`, `sub_820C5DE8`, `sub_820DAB58` | `CarScene::PlayerModel`, `Draw`, `SceneModel::IsNearPlayerHeight` | Their network parts | Native, `car_scene_draw/lights.cpp:134`, `scene_draw.cpp:826`, `car_draw/car_draw.cpp:312`: on the client the player's car is number 1 |
@@ -237,6 +239,8 @@ The time attack's result upload and replay go through the session block `0x82816
 
 ## 7. Corrections to existing docs
 
+For `docs/functions/`, still to be made there after the user's review.
+
 - `docs/functions/system-services.md`: `sub_8214AA70` and `sub_8214AB48` aren't system link sends. They are the Live battle's peer-to-peer sends, and `sub_8214D7A0` is its receive.
 - `docs/functions/race-world.md`: `sub_821743A8` isn't cars put at recorded places. It's the network battle's car sync.
 - `race_states/race_states.h:281`, `racers.cpp:290` and `hooks/race_states.h:117`: "the System Link case" is the Live battle.
@@ -248,53 +252,31 @@ The time attack's result upload and replay go through the session block `0x82816
 
 ## 8. Gaps, risks and open questions
 
-### Left out or cut off in today's port
+### Where ours differs
 
-| Where (under `itc_recomp/src/`) | What |
+| The original | Ours |
 |---|---|
-| `hooks/race_screens_unseen.cpp:446, 453` | Both sends do nothing: packets 12, 21, 23 and 9 never leave |
-| `race_screens/results.cpp:430-447` | Packet 23 is built, never sent. Every battle would end in the 30 s timeout |
-| `hooks/network.cpp:30, 152` | No socket is made and the network update is stubbed: nothing is received, masks stay 0. Reason 4 would end a battle at once |
-| `race_hud_machine/handlers.cpp:866-880` | No result screen for kind 6 without `--multiplayer_menu_items` |
-| `game_modes/game_modes.cpp:845, 896`; `hooks/title_screen_native.cpp:57, 325` | Mode 12 isn't made without the flag |
-| `race_states/racers.cpp:204` (used at `hooks/race_states.cpp:236`) | The start handshake is the original's; works once the sends do |
-| `race_hud_machine/handlers.cpp:352, 414, 618, 639, 733` | Kind 6 cases fall back to the originals; work, but not native |
-| `race_world/race_stream.cpp:1049`, `hooks/race_world.cpp:581` | The car sync is the original's. It writes the vehicle directly, so any host-side cache of a car's pose must be refreshed after it (to be checked in play) |
+| Packets between the two consoles | Messages through the server ([`our-netcode.md`](our-netcode.md)) |
+| Packet 21: each side starts when it has heard the other | `Loaded` from both, then `RoundStart` names one moment on the server's clock |
+| Packet 12 snaps the opponent's car, 30 times a second | `CarUpdate` has the velocity and rotation too. The car is predicted to now, small errors are blended out, and it coasts when nothing comes |
+| Both games run hits and the SP drain for both cars | Each game only for its own (`OwnerSetsSp`, `race_states/race_checks.cpp`) |
+| Packet 23, and the host's result wins | `RoundReport` from both; the server settles it |
+| The wait for the result counts drawn frames | 30 s of real time |
+| A failed standing start is tried again (message 19) | Left out: it would take one side out of the race alone |
+| Start does nothing in the battle | It opens a menu over the running race: go on, or retire |
+| A lost peer is noticed by a failed send or a timeout | The server says so, or 10 s of silence |
+| A sign-in change ends the battle | Not looked at: only the connection counts |
+| Mods aren't checked | With any mod loaded, Multiplayer is grayed out |
 
-No native branch was found that gives a wrong answer for the battle: the "which car is the player" rule (host 0, client 1) is kept in all the natives listed in section 6. The one exception is a log: `frame_pacing/sim_step.cpp:103` always notes car 0.
+Round 0 isn't placed by `RaceStart::Place` like the others: `Race::PlaceRacers` in the set-up does it.
 
 ### `--delta_time`
 
-The race world's tick, the car sync and the race clock stay at 30 a second, so matching snapshots by time still holds. The risks:
-
-- **Judder.** Snapshots land only on logic passes; between them the opponent's car is simulated each frame and then snapped. At 144 fps this shows more than at 30. Fix: keep the snapshot as a target and blend the drawn pose over the next frames, or correct the body a share per step.
-- **Step length.** The sent pose is the end of the sender's last step, not exactly a tick boundary, and steps of different lengths give slightly different physics. Snapping hides the difference; it can't accumulate.
-- **State kept between steps.** `vehicle/vehicle.cpp` (`VehicleSimStep`, latched inputs, status snapshots) and the contact caches aren't told about the snap. Not tested.
-- **Slow motion.** Below 30 fps both modes drop ticks (`docs/delta-time.md:81`), and a delta is capped at 1/15 s (`frame_pacing/time_step.cpp:36`). The slower side's clock falls behind for good: it gets snapshots from the future (up to 30 wait in the ring, then new ones are dropped), and the faster side gets ones from the past. A loading hitch or a dragged window does the same once.
-- **`SplitResults::Draw` counts frames.** Its 900-count timeout and the sends are per draw (`race_screens/results.cpp:412, 447`; the 7 s before the screen closes are counted in Update, so they keep their length). It is called from the draw message (`RaceHudMachine::ResultsDraw`), which render-only passes also get in a race, and nothing in `src/` holds its counter to the tick. So at 144 fps the 30 s wait probably becomes about 6 s, with 144 packets a second. Count these on logic passes.
-- Two players with different `--delta_time` settings should work, since only snapshots are shared.
-
-### Frame interpolation
-
-The old frame interpolation is gone: `interpolation/transform.h` is only the math, used by one test. Nothing smooths the opponent's car today. Those helpers could serve for the blending above.
-
-### Mods
-
-- **Logic mods** (`docs/logic-mods.md`) can replace the physics of every car, `RaceGo`, `RaceEnd` and `CourseRoute`. A physics mod on one side makes that player's own car faster on both screens (the owner is trusted) and the opponent's copy wrong between snapshots. `CourseRoute` on one side puts the two in different races.
-- **Data mods** (`docs/data-mods.md`) can replace car specs and the course. Car ids beyond the original ones (planned) would break the opponent's `Car::Refresh`.
-- Recommended: refuse mods in multiplayer, or have both sides exchange a hash of the mods and a build version when they join. There is no check of either in the original.
-- SP, position and the result are all trusted; there is no cheat protection.
-
-### Suggested for the native version
-
-1. Keep the packets' contents and the 30-a-second rate; add a sequence number and a small queue so two packets in one tick both count.
-2. Write the car sync natively with smoothing, and add the velocity to packet 12.
-3. Measure the clock difference (a ping) instead of trusting the packet 21 handshake.
-4. Don't draw or trust an opponent's car that hasn't been heard from; the original lets it drive on its last input until the timeout.
+The two games may run at different frame rates: the car sync works from real time and the server's
+clock, not from ticks. It was driven with one game at 144 fps and the other at 30. The sent pose is
+the end of the sender's last step, not a tick's boundary, so small differences are normal; the
+round's log line says how far the car was off.
 
 ### Open
 
-- The keepalive timeout that empties the peer list, so how long a silent peer goes on driving: the network manager's area.
-- The other 8 bytes of packet 12 (+11, `0x826C7700`).
-- Whether the camera, the drawing and the previous-frame matrices show a one-frame streak when the opponent's car is snapped.
 - What the player is told for each reason (`sub_82291060`: messages 7, 6, 5, 8, 1, 0): not read.

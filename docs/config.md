@@ -189,8 +189,8 @@ menu's **Multiplayer** is grayed out until both settings are filled in, and whil
 To run a server yourself, see [multiplayer-server.md](multiplayer-server.md).
 
 The first time you go online the game makes a file, `multiplayer.key`, next to `itc.toml`. It's what
-proves a name is yours: keep it when you move to another PC, and don't give it to anyone. Your
-battles, wins and points are kept beside it, in `multiplayer_record.txt`.
+proves a name is yours: keep it when you move to another PC, and don't give it to anyone. Your points
+from ranked matches are kept by the server, under that key: each server has a leaderboard of its own.
 
 ## Keys
 

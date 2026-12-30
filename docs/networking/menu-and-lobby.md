@@ -1,7 +1,9 @@
 # The original: battle menu, search, lobby, dialogs and time attack screens (4 to 7, 10 to 13)
 
 Part of [`../networking.md`](../networking.md), whose "Where the parts disagree" wins over this file.
-Written 2026-12-29 from the original code alone: nothing here was seen running.
+Written 2026-12-29 from the original code alone. **It describes the original**, whose networking was never
+seen running. What replaces it is in [`our-netcode.md`](our-netcode.md); the tables say where each
+function's work is done now.
 
 Everything is from `itc_recomp/generated/default/` unless noted. "Read in full"
 means read through a small decompiler whose output loses some branch-merged
@@ -166,7 +168,7 @@ ranking."; 4 "Creating session."; 8 "Downloading replay." Closes on 37. Texts
 0 to 6 stay at least 30 ticks; 7 and 8 close at once.
 
 **11, join confirmation** for search result `[0x82816140]`: host name, car
-maker's logo, rank points, average, wins and battles, course, match points,
+region's picture, rank points, average, wins and battles, course, match points,
 other car. Yes 39; No or B 40; X the host's gamer card.
 
 **12, message with OK**, text by `[0x828161B0]`:
@@ -434,7 +436,7 @@ bytes: id, value).
 | 0x20000008 | u64 | rank points |
 | 0x20000004 | u64 | wins |
 | 0x20000005 | u64 | battles |
-| 0x10000002 | u32 | car maker (logo) |
+| 0x10000002 | u32 | the player's region, shown as a picture (probably a flag) |
 | 0x1000000A | u32 | match rule |
 | 0x10000007 | u32 | other-car flag |
 | 0x2000000D | 8 bytes | average, published for ranked only |
@@ -479,76 +481,76 @@ if replays are kept, put and get of one 1.3 MB file per player and view.
 
 ## 6. Functions
 
-"Ported": hand ported in `itc_recomp/src/network_mode/` or `src/race_screens/`
-(status Native or Overridden in the docs). "Lifted": only the translated
-original. "Read" is about this pass.
+"Ported": hand ported in `itc_recomp/src/network_mode/` or `src/race_screens/`. "Native", "merged" and
+"dropped": the work is in `itc_recomp/src/multiplayer/` (`screens/`). "Lifted": the translated original
+runs, around ours. "Read" is about this pass.
 
 | Address | Name | Read | Notes |
 |---|---|---|---|
 | `82263058` | Screen6::OnYes | In full | message 39, +9644 = 1; lifted |
 | `82263068` | Screen6::OnNo | In full | message 40, +9644 = 0; lifted |
 | `82265920` | Screen6::OpenMovie | In full | movie 38; ported |
-| `82265930` | BattleMenu page 7 | In full | starts the quick search; lifted |
-| `822659F0` | BattleMenu page 6 | In full | starts the TrueSkill read; lifted |
+| `82265930` | BattleMenu page 7 | In full | starts the quick search; merged into `screens/battle_menu.cpp` |
+| `822659F0` | BattleMenu page 6 | In full | starts the TrueSkill read; dropped: screen 8 reads the leaderboard itself |
 | `82265A88` | Screen6::Create | In full | page and menu objects; ported |
 | `82265B70` | Screen6::Destroy | In full | 14 title, 15 mode again; ported |
 | `82265C00` | Type12Screen6::WaitForMovie | In outline | set-up or take-down; ported |
-| `82265C58` | Screen6::Open | In full | message 12; lifted |
-| `82265CA8` | Screen6::Unload | In full | message 26; lifted |
-| `82265CE8` | Screen6::Unloaded | In full | picks the next screen; lifted |
+| `82265C58` | Screen6::Open | In full | message 12; native, `screens/battle_menu.cpp` |
+| `82265CA8` | Screen6::Unload | In full | message 26; native, `screens/battle_menu.cpp` |
+| `82265CE8` | Screen6::Unloaded | In full | picks the next screen; native, `screens/battle_menu.cpp` |
 | `82265DC0` | Type12Screen6::Leave | In outline | set-up or take-down; ported |
-| `82265E80` | Screen6 stand and background | In outline | UI; lifted |
-| `82266028` | BattleMenu page 1 | In full | mode menu; lifted |
-| `822662F0` | BattleMenu page 9 | In full | join result 0; lifted |
-| `822663E0` | BattleMenu page 2 | In full | own stats wait; lifted |
-| `82266548` | BattleMenu page 3 | In full | TrueSkill wait; lifted |
-| `82266658` | BattleMenu page 4 | In full | search wait; lifted |
-| `82266750` | BattleMenu page 5 | In full | join wait, 10 s; lifted |
-| `82266908` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82266AC0` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82266C80` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82266E68` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `822670D0` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267210` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267470` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267540` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267738` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `822677C0` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267820` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `822678D0` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `822679A0` | BattleMenu transition or UI | In outline | UI only; lifted |
-| `82267A48` | Screen6::Update | In full | transitions; lifted |
+| `82265E80` | Screen6 stand and background | In outline | UI; merged into `screens/battle_menu.cpp` |
+| `82266028` | BattleMenu page 1 | In full | mode menu; merged into `screens/battle_menu.cpp` |
+| `822662F0` | BattleMenu page 9 | In full | join result 0; merged into `screens/battle_menu.cpp` |
+| `822663E0` | BattleMenu page 2 | In full | own stats wait; dropped: screen 8 reads the leaderboard itself |
+| `82266548` | BattleMenu page 3 | In full | TrueSkill wait; dropped: screen 8 reads the leaderboard itself |
+| `82266658` | BattleMenu page 4 | In full | search wait; merged into `screens/battle_menu.cpp` |
+| `82266750` | BattleMenu page 5 | In full | join wait, 10 s; merged into `screens/battle_menu.cpp` |
+| `82266908` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82266AC0` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82266C80` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82266E68` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `822670D0` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267210` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267470` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267540` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267738` | BattleMenu transition or UI | In outline | UI only; removed: never queued |
+| `822677C0` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267820` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `822678D0` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `822679A0` | BattleMenu transition or UI | In outline | UI only; merged into `screens/battle_menu.cpp` |
+| `82267A48` | Screen6::Update | In full | transitions; native, `screens/battle_menu.cpp` |
 | `82267ADC` | Screen6::Update chunk | In full | chunk of the function above, split by the recompiler |
-| `82267CD0` | Screen6::Start | In full | first page by 8281615C; lifted |
-| `82267EA0` | Screen6::DialogClosed | In full | message 38; lifted |
-| `822681D0` | BattleMenu page 0 | In full | match type; lifted |
+| `82267CD0` | Screen6::Start | In full | first page by 8281615C; native, `screens/battle_menu.cpp` |
+| `82267EA0` | Screen6::DialogClosed | In full | message 38; native, `screens/battle_menu.cpp` |
+| `822681D0` | BattleMenu page 0 | In full | match type; merged into `screens/battle_menu.cpp` |
 | `82268410` | Type12Screen6::InitStates | In outline | set-up or take-down; ported |
-| `82268720` | Screen6::Draw | In full | pages; dialogs of 8, 10 to 12; lifted |
+| `82268720` | Screen6::Draw | In full | pages; dialogs of 8, 10 to 12; native, `screens/battle_menu.cpp` |
 | `822688A8` | Type12Screen7::OpenMovie | In outline | set-up or take-down; ported |
 | `822688B8` | Screen7::OnYes | In full | message 39; lifted |
 | `822688C8` | Screen7::OnNo | In full | message 40; lifted |
 | `822688D8` | Screen7::Resumed | In full | message 44; lifted |
-| `82268928` | Lobby page 11 | In full | starts the search; lifted |
-| `82268A78` | Lobby page 12 | In full | creates the session; lifted |
+| `82268928` | Lobby page 11 | In full | starts the search; merged into `screens/search.cpp` |
+| `82268A78` | Lobby page 12 | In full | creates the session; merged into `screens/search.cpp` |
 | `82268D18` | Type12Screen7::Create | In outline | set-up or take-down; ported |
 | `82268EC8` | Type12Screen7::Destroy | In outline | set-up or take-down; ported |
 | `82268F70` | Type12Screen7::WaitForMovie | In outline | set-up or take-down; ported |
 | `82268FC8` | Screen7::Open | In full | message 13; lifted |
-| `82269018` | Battle::SetUpRace | In full | two racers, 2n+3 stages; lifted |
-| `822692D8` | Lobby page 2 | In full | change rules; lifted |
+| `82269018` | Battle::SetUpRace | In full | two racers, 2n+3 stages; native, `multiplayer/race/start.cpp` |
+| `822692D8` | Lobby page 2 | In full | change rules; merged into `screens/lobby.cpp` |
 | `82269710` | Screen7::Unload | In full | message 27; lifted |
 | `82269750` | Screen7::Unloaded | In full | screen 1 or 6; lifted |
 | `822697D8` | Type12Screen7::Leave | In outline | set-up or take-down; ported |
 | `82269898` | Screen7 movie and data reset | In outline | UI; lifted |
-| `82269988` | Lobby page 0 | In full | search criteria; lifted |
-| `82269DD0` | Lobby page 1 | In full | create settings; lifted |
-| `8226A210` | Lobby page 3 | In full | result list; lifted |
-| `8226A500` | Lobby page 7 | In full | own stats wait; lifted |
-| `8226A660` | Lobby page 8 | In full | search wait; lifted |
-| `8226A778` | Lobby page 10 | In full | join wait, 10 s; lifted |
-| `8226A940` | Lobby page 9 | In full | create wait, 10 s; lifted |
-| `8226AA48` | Lobby page 13 | In full | joins the picked result; lifted |
-| `8226AB48` | Lobby page 18 | In full | starts the race; calls 82269018; lifted |
+| `82269988` | Lobby page 0 | In full | search criteria; merged into `screens/search.cpp` |
+| `82269DD0` | Lobby page 1 | In full | create settings; merged into `screens/search.cpp` |
+| `8226A210` | Lobby page 3 | In full | result list; merged into `screens/search.cpp` |
+| `8226A500` | Lobby page 7 | In full | own stats wait; merged into `screens/search.cpp` |
+| `8226A660` | Lobby page 8 | In full | search wait; merged into `screens/search.cpp` |
+| `8226A778` | Lobby page 10 | In full | join wait, 10 s; merged into `screens/search.cpp` |
+| `8226A940` | Lobby page 9 | In full | create wait, 10 s; merged into `screens/search.cpp` |
+| `8226AA48` | Lobby page 13 | In full | joins the picked result; merged into `screens/search.cpp` |
+| `8226AB48` | Lobby page 18 | In full | starts the race; calls 82269018; merged into `screens/lobby.cpp` |
 | `8226ABE0` | Lobby transition | In outline | UI only; lifted |
 | `8226ACB0` | Lobby transition | In outline | UI only; lifted |
 | `8226ADB0` | Lobby transition | In outline | UI only; lifted |
@@ -590,17 +592,17 @@ original. "Read" is about this pass.
 | `8226EA88` | Lobby transition | In outline | UI only; lifted |
 | `8226EB40` | Type12Screen7::InitStates | In outline | set-up or take-down; ported |
 | `8226EEC8` | Lobby player panel, other side | In outline | UI; lifted |
-| `8226F470` | Lobby page 5 | In full | guest lobby; lifted |
-| `8226F708` | Lobby page 4 | In full | host lobby; lifted |
-| `8226FE68` | Lobby page 6 | In full | guest ready and waiting; lifted |
+| `8226F470` | Lobby page 5 | In full | guest lobby; merged into `screens/lobby.cpp` |
+| `8226F708` | Lobby page 4 | In full | host lobby; merged into `screens/lobby.cpp` |
+| `8226FE68` | Lobby page 6 | In full | guest ready and waiting; merged into `screens/lobby.cpp` |
 | `82270118` | Lobby transition 23 | In full | opponent joined; lifted |
 | `82270200` | Lobby transition 24 | In full | opponent left; lifted |
-| `822702C0` | Screen7::Draw | In full | send queue, then the page; lifted |
+| `822702C0` | Screen7::Draw | In full | send queue, then the page; native, `screens/lobby.cpp` |
 | `82270328` | Screen7::Draw chunk | In full | dialogs 14 to 17, 19; chunk of the function above, split by the recompiler |
 | `82270528` | Screen7::Update | In full | transitions 0 to 28; lifted |
 | `822705C4` | Screen7::Update chunk | In full | transition 0; chunk of the function above, split by the recompiler |
-| `82270790` | Option next | In full | no wrap; lifted |
-| `822707A8` | Option previous | In full | no wrap; lifted |
+| `82270790` | Option next | In full | no wrap; merged into `screens/lobby.cpp` |
+| `822707A8` | Option previous | In full | no wrap; merged into `screens/lobby.cpp` |
 | `822707C0` | Match points string | In full | 416 + n; lifted |
 | `822707C8` | Course string | In full | 6: random or undefined; lifted |
 | `82270828` | Private string | In full | Lifted |
@@ -613,13 +615,13 @@ original. "Read" is about this pass.
 | `82270CC8` | Lobby panel | In outline | UI; lifted |
 | `82270DC0` | Host menu texts | In outline | UI; lifted |
 | `82270F40` | Guest menu texts | In outline | UI; lifted |
-| `822710C0` | SendCar1 | In full | packet 13; lifted |
-| `822712B8` | SendCar2 | In full | packet 14; lifted |
-| `82271460` | SendCar3 | In full | packet 15; lifted |
-| `82271630` | SendCourse | In full | packet 24; lifted |
-| `82271718` | SendRules | In full | packet 25; lifted |
-| `822717D0` | SendHeadset | In full | packet 23; lifted |
-| `822718C0` | SendQueue::Tick | In full | Lifted |
+| `822710C0` | SendCar1 | In full | packet 13; dropped: ours sends through `session.h` |
+| `822712B8` | SendCar2 | In full | packet 14; dropped: ours sends through `session.h` |
+| `82271460` | SendCar3 | In full | packet 15; dropped: ours sends through `session.h` |
+| `82271630` | SendCourse | In full | packet 24; dropped: ours sends through `session.h` |
+| `82271718` | SendRules | In full | packet 25; dropped: ours sends through `session.h` |
+| `822717D0` | SendHeadset | In full | packet 23; dropped: ours sends through `session.h` |
+| `822718C0` | SendQueue::Tick | In full | dropped: ours sends through `session.h` |
 | `82276E40` | Dialog11::OpenMovie | In full | movie 41; ported |
 | `82276E50` | Dialog10::Dismiss | In full | message 37; lifted |
 | `82276E60` | Type12Dialog11::Create | In outline | set-up or take-down; ported |
@@ -629,18 +631,18 @@ original. "Read" is about this pass.
 | `82277068` | Dialog11 chunk | In full | Ported |
 | `82277078` | Dialog11::Unload | In full | Lifted |
 | `822770B8` | Type12Dialog11::Leave | In outline | set-up or take-down; ported |
-| `82277178` | Dialog11 page | In full | the question; lifted |
-| `82277340` | Dialog11 closed page | In full | posts 38; lifted |
+| `82277178` | Dialog11 page | In full | the question; merged into `screens/dialogs.cpp` |
+| `82277340` | Dialog11 closed page | In full | posts 38; merged into `screens/dialogs.cpp` |
 | `822773E8` | Dialog11 opening | In full | fills in the result's fields; lifted |
 | `82277780` | Dialog11 transition | In outline | UI; lifted |
 | `82277830` | Dialog11 transition | In outline | UI; lifted |
 | `822778C0` | Dialog11::Closing | In full | for Interrupt; lifted |
-| `82277928` | Dialog11::Draw | In full | Lifted |
+| `82277928` | Dialog11::Draw | In full | native, `screens/dialogs.cpp` |
 | `82277948` | Dialog11 chunk | In full | chunk of the function above, split by the recompiler |
 | `82277950` | Dialog11::Update | In full | Lifted |
 | `82277A58` | Dialog11::Start | In full | Lifted |
 | `82277B18` | Type12Dialog11::InitStates | In outline | set-up or take-down; ported |
-| `822785E0` | ModeType12::Interrupt | In full | +32 slot 0; lifted |
+| `822785E0` | ModeType12::Interrupt | In full | +32 slot 0; native, `network_mode/` |
 | `822788D8` | ModeType12::ForceExit | In full | +32 slot 1; ported |
 | `82278B98` | ModeType12::Resume | In full | +32 slot 2; ported |
 | `8227DEC0` | Dialog13::OpenMovie | In full | movie 16; ported |
@@ -859,7 +861,7 @@ original. "Read" is about this pass.
 - `82148D00` and `8214ED30` (how search terms become a query, how a join gets to 4096) are the session area's; not read here beyond their callers.
 - The meaning of error 0x80159002 in `82292E98` (treated as "carry on") wasn't looked up.
 - Who sets sign-in reasons 3 and 6 wasn't found. How the next mode is chosen after ForceExit for an invite wasn't read.
-- Session +216 and +220 as model and maker: inferred from the ranking's columns.
+- Session +216 and +220: +220 goes out with property 0x1000000B, called the maker here from the ranking's columns. The battle's 0x10000002 turned out to be the region, so this may be one too. Not checked.
 - Time zone order (probably night, midnight, daybreak) wasn't checked.
 - Openers for dialog 12 texts 7, 9 and 13 and dialog 13 text 8 weren't found.
 - Packets 23's bytes +4 to +8 are uninitialized stack in the original. Send zeros.

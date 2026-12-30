@@ -1,7 +1,9 @@
 # The original: connections and packets
 
 Part of [`../networking.md`](../networking.md), whose "Where the parts disagree" wins over this file.
-Written 2026-12-29 from the original code alone: nothing here was seen running.
+Written 2026-12-29 from the original code alone. **It describes the original**, whose networking was never
+seen running. What replaces it is in [`our-netcode.md`](our-netcode.md); the tables say where each
+function's work is done now.
 
 Source: `itc_recomp/generated/default/*.cpp`, by reading only; nothing was run. Unless a line says otherwise the function behind it was read in full. Names are ours. Guest data is big-endian. Globals are written short: `826C6AA8` is `0x826C6AA8`.
 
@@ -16,7 +18,7 @@ Source: `itc_recomp/generated/default/*.cpp`, by reading only; nothing was run. 
 - Heartbeat each second; a peer silent for 20 s is dropped. Join times out after 10 s. Any failed send drops the peer.
 - No host migration. The host leaves: the guest gets an error. No QoS probes, no LAN broadcast.
 - No encryption in game code: XNet does it from the session's key. The port gets none for free.
-- Today none of it runs: `Network::Update` is a stub and the two sends do nothing; 22 functions of this range have no body in the build (section 6).
+- None of it runs in our version: `src/multiplayer/` does its work over one UDP socket to the server, encrypted. Section 6 says what became of each function.
 
 ## 2. How it works
 
@@ -367,7 +369,7 @@ So the master server needs: register a game with these values, search by them (1
 
 ## 6. Functions
 
-"Build" says what runs today. "Not in the build" means the body is only in `generated/` and must be ported. The set types: `XuidSet` is a `std::set<u64>`, `PeerList` a `std::vector` of player records.
+"Build" says what became of it. **Answered**: the lifted function's body now calls ours (`multiplayer/session_calls.h`, `live_answers.h`). **Lifted**: the translated original is in the build, mostly unreached, since nothing receives packets any more. **Not in the build**: the body is only in `generated/`, and nothing needs it. The set types: `XuidSet` is a `std::set<u64>`, `PeerList` a `std::vector` of player records.
 
 | Address | Name | Read | Build | Notes |
 |---|---|---|---|---|
@@ -378,23 +380,23 @@ So the master server needs: register a game with these values, search by them (1
 | `sub_82148658` | (not network: billboards) | not read | native |  |
 | `sub_82148768` | `Packet::PayloadSize` | full | lifted | r3 = packet; size by the id at +2 (jump table `0x82008F08`), default 1. See the catalog |
 | `sub_821487A0` | (case of `82148768`) | full | not in the build | Id 0's case, 258, split off by the recompiler |
-| `sub_82148810` | `Packet::WriteSize` | full | lifted | Writes the fixed size at +0 and returns the bytes to send: size + 2, plus the voice length (u16 at +0x4FB) for id 0xA |
+| `sub_82148810` | `Packet::WriteSize` | full | not in the build | Writes the fixed size at +0 and returns the bytes to send: size + 2, plus the voice length (u16 at +0x4FB) for id 0xA |
 | `sub_82148868` | `Network::StartUp` | full | native | `sub_82575B08` (WSAStartup, then probably XOnlineStartup), two notification listeners (areas 2 and 1), clears the user table |
 | `sub_82148920` | `Network::CloseListeners` | full | lifted | At exit |
 | `sub_82148958` | `Udp::Open` | full | override (stub) | `socket(AF_INET, SOCK_DGRAM, 254)`, bind port 1000, FIONBIO. Overridden: stores -1 |
 | `sub_821489D8` | `Tcp::Close` | full | lifted | Host: closes the accepted and the listening socket; client: its one socket; clears `826C6AA4` |
 | `sub_82148A80` | `Tcp::Open` | full | lifted | Closes the old socket, `socket(AF_INET, SOCK_STREAM, TCP)`, bind port 1006, FIONBIO |
 | `sub_82148B18` | `Tcp::Connect` | full | not in the build | r3 = the host's address; `connect` to port 1006 |
-| `sub_82148B60` | `Session::SetProperties` | full | lifted | 9 or 10 properties and 3 contexts for matchmaking (see "Services") |
+| `sub_82148B60` | `Session::SetProperties` | full | answered | 9 or 10 properties and 3 contexts for matchmaking (see "Services") |
 | `sub_82148D00` | `Session::StartSearch` | full | lifted | XSessionSearch twice: size, then the read into `[826C6AB0]` |
 | `sub_82148F80` | `ShowFriendsUI` (probably) | full | lifted | Tail call of `sub_822952C8` |
 | `sub_82148F88` | `Packet::OnCarRequest` | full | lifted | Ids 0x12, 0x13, 0x14: sets `826C6AF8`, `6AFC`, `6B00` |
-| `sub_82148FD8` | `Session::BeginJoin` | full | lifted | r3 = private slot (1 for an invite); role = client, creates the local session object |
+| `sub_82148FD8` | `Session::BeginJoin` | full | answered | r3 = private slot (1 for an invite); role = client, creates the local session object |
 | `sub_82149080` | `Network::PollInvite` | full | not in the build | Notification 0x02000002 (invite accepted; a pending one at launch comes through the object at `826C7300`). Stores the user at `826C72F8`; returns 1 once (`826C7304`) |
 | `sub_82149178` | `Profile::Read` | outline | lifted | 26 settings; see `system-services.md` |
-| `sub_821492B8` | `Stats::ReadSkill` | full | lifted | r3 = a peer record; blocking XUserReadStats of view 0xFFFF0000 (columns 63, 64) for its XUIDs into +0xC0 and +0xE0. Ranked only |
+| `sub_821492B8` | `Stats::ReadSkill` | full | answered | r3 = a peer record; blocking XUserReadStats of view 0xFFFF0000 (columns 63, 64) for its XUIDs into +0xC0 and +0xE0. Ranked only |
 | `sub_82149430` | `Stats::WritePlayer` | full | lifted | r3 = a peer record, r4 = its player; XSessionWriteStats |
-| `sub_821495E8` | `Stats::StartRead` | full | lifted | Leaderboard view 0x12 by rank (r3) or around an XUID (r4), 100 rows |
+| `sub_821495E8` | `Stats::StartRead` | full | answered | Leaderboard view 0x12 by rank (r3) or around an XUID (r4), 100 rows |
 | `sub_821496F8` | `XuidSet::Prev` | full | lifted | Tree iterator (mute lists) |
 | `sub_821497A8` | `XuidSet::Next` | full | lifted | Tree iterator |
 | `sub_82149830` | `XuidSet::LowerBound` | full | lifted |  |
@@ -426,17 +428,17 @@ So the master server needs: register a game with these values, search by them (1
 | `sub_8214AA18` | `XuidSet::XuidSet` | full | lifted | Four at start-up, `826C77F0` |
 | `sub_8214AA70` | `Udp::Send` | full | override, does nothing | r3 = packet, r4 = address; port 1000. A short send drops the peer |
 | `sub_8214AB48` | `Tcp::Send` | full | override, does nothing | r3 = packet, r4 = address; TCP by role, or UDP to itself for address 0. A short send drops the peer |
-| `sub_8214AC68` | `Voice::SendMuteList` | full | lifted | Packet 0xB to everyone |
+| `sub_8214AC68` | `Voice::SendMuteList` | full | answered | Packet 0xB to everyone |
 | `sub_8214AD50` | `Session::Heartbeat` | full | not in the build | Packet 8 to one peer; drops it after 20,000 ms of silence |
 | `sub_8214ADC0` | `Session::HeartbeatTick` | full | not in the build | Every 1,000 ms, for each peer or for the host |
 | `sub_8214AEA8` | `Voice::SendData` | full | not in the build | Packet 0xA |
-| `sub_8214AFE8` | `Session::SendStart` | full | lifted | Packet 4 by TCP to each peer and to itself |
+| `sub_8214AFE8` | `Session::SendStart` | full | answered | Packet 4 by TCP to each peer and to itself |
 | `sub_8214B0A8` | `Session::SendArbitrate` | full | lifted | Ranked: state 0x1003, clears the peers' marks, packet 5 to each |
 | `sub_8214B188` | `PeerList::EraseRange` | full | lifted |  |
 | `sub_8214B200` | (vector copy helper) | full | lifted |  |
 | `sub_8214B260` | `Session::AddPlayers` | full | lifted | Ranked: reads the skill; XSessionJoinLocal for our own record, else JoinRemote; sends the mute list |
 | `sub_8214B2C8` | `PeerList::Clear` | full | lifted |  |
-| `sub_8214B330` | `Session::SetState` | full | lifted | The state machine: exit work by the old state, entry work by the new, then stores it |
+| `sub_8214B330` | `Session::SetState` | full | answered | The state machine: exit work by the old state, entry work by the new, then stores it |
 | `sub_8214B870` | `Packet::OnJoinReply` | full | lifted | Id 1, state 0xA only |
 | `sub_8214BA60` | `Session::JoinInvited` | full | lifted | Accepts an invite: XInviteGetAcceptedInfo, unranked, private slot |
 | `sub_8214BAF8` | `Packet::OnScorePoint` | full | lifted | Id 7, state 0x1007 only. Adds one to a player's count, 0x1008 at `826C7280`; the host relays. No sender found |
@@ -453,21 +455,21 @@ So the master server needs: register a game with these values, search by them (1
 | `sub_8214CEF0` | `PeerList::PushBack` | full | lifted |  |
 | `sub_8214CFB8` | `Packet::OnJoinRequest` | full | lifted | Id 0, host only |
 | `sub_8214D560` | `Packet::OnPeerInfo` | full | lifted | Id 2: adds or refreshes a peer; count 0 removes it |
-| `sub_8214D7A0` | `Network::Receive` | full | lifted | Accept, select, receive loops, the dispatch by id |
+| `sub_8214D7A0` | `Network::Receive` | full | answered | Accept, select, receive loops, the dispatch by id |
 | `sub_8214E190` | `Network::SetUp` | full | native | Overridden |
 | `sub_8214E240` | `Network::ShutDown` | full | lifted | Closes the listeners |
-| `sub_8214E268` | `Network::Update` | full | override (stub) | Overridden by a stub: none of the session work runs today |
+| `sub_8214E268` | `Network::Update` | full | native | `hooks/network.cpp`: signs the player in and runs ours once a tick |
 | `sub_8214E608` | `SessionObject::SessionObject` | full | lifted | `826C7820` |
 | `sub_8214E678` | `SessionObject::~SessionObject` | full | lifted | Delete without an overlapped, closes the handle |
 | `sub_8214E6C8` | `SessionObject::Create` | full | lifted | XSessionCreate; slots 1+1, or 0+2 when r4 is not 0 |
-| `sub_8214E778` | `SessionObject::Modify` | full | lifted | XSessionModify; takes flag bits 0x10 and 0x700 from r4 |
+| `sub_8214E778` | `SessionObject::Modify` | full | answered | XSessionModify; takes flag bits 0x10 and 0x700 from r4 |
 | `sub_8214E818` | `SessionObject::IsOtherSession` | full | lifted | 1 when the XNKID differs |
-| `sub_8214E850` | `SessionObject::JoinLocal` | full | lifted |  |
-| `sub_8214E908` | `SessionObject::JoinRemote` | full | lifted |  |
-| `sub_8214E9C8` | `SessionObject::LeaveLocal` | full | lifted | In a ranked race writes a zero score first |
-| `sub_8214EB28` | `SessionObject::LeaveRemote` | full | lifted | As above |
+| `sub_8214E850` | `SessionObject::JoinLocal` | full | answered |  |
+| `sub_8214E908` | `SessionObject::JoinRemote` | full | answered |  |
+| `sub_8214E9C8` | `SessionObject::LeaveLocal` | full | answered | In a ranked race writes a zero score first |
+| `sub_8214EB28` | `SessionObject::LeaveRemote` | full | answered | As above |
 | `sub_8214EC80` | `SessionObject::ArbitrationRegister` | full | lifted |  |
-| `sub_8214ED30` | `SessionObject::SetState` | full | lifted | r4 = the operation to start |
+| `sub_8214ED30` | `SessionObject::SetState` | full | answered | r4 = the operation to start |
 | `sub_8214EE60` | `SessionObject::PollModify` | full | not in the build | Then event 8 |
 | `sub_8214EEC0` | `SessionObject::PollCreate` | full | not in the build | Then event 0. A failed create is polled forever (no failure branch) |
 | `sub_8214EF20` | `SessionObject::PollArbitration` | full | not in the build | Events 1, 2 |
@@ -480,38 +482,38 @@ So the master server needs: register a game with these values, search by them (1
 | `sub_8214F1C0` | `SignIn::SetUp` | full | native | Native |
 | `sub_8214F240` | `SignIn::ShutDown` | full | lifted |  |
 | `sub_8214F290` | `SignIn::Update` | outline | not in the build | Counts the signed-in and Live users |
-| `sub_8214F620` | `User::HasPrivilege` | full | not in the build | XUserCheckPrivilege, 1 when allowed; plugged in as 0 by native code |
+| `sub_8214F620` | `User::HasPrivilege` | full | not in the build | XUserCheckPrivilege, 1 when allowed. Native code answers 1 |
 | `sub_8214F660` | `NetworkManager::NetworkManager` | full | lifted | Voice object `826C74A0` |
 | `sub_8214F690` | `NetworkManager::~NetworkManager` | full | lifted |  |
 | `sub_8214F6E8` | `Network::SetUpVoice` | full | override (stub) | Overridden: no engine |
 | `sub_8214F790` | `Voice::RemoveAllTalkers` | full | lifted |  |
 | `sub_8214F810` | `Voice::RegisterLocals` | outline | not in the build |  |
 | `sub_8214F910` | `Voice::CopyLocalFlags` | full | lifted | The four "has voice" words into a packet |
-| `sub_8214F938` | `Voice::AddPeer` | outline | lifted | Remote talkers of a peer record |
-| `sub_8214FA20` | `Voice::RemovePeer` | full | lifted |  |
+| `sub_8214F938` | `Voice::AddPeer` | outline | answered | Remote talkers of a peer record |
+| `sub_8214FA20` | `Voice::RemovePeer` | full | answered |  |
 | `sub_8214FA78` | `Voice::HasDataToSend` | full | not in the build | Over 70 bytes, or any after 200 ms |
 | `sub_8214FB68` | `Voice::WriteChunks` | full | not in the build |  |
 | `sub_8214FC40` | `Voice::SubmitChunks` | full | lifted |  |
 | `sub_8214FCC8` | `XuidSet::Find` | full | lifted |  |
 | `sub_8214FD68` | `Voice::IsMutedByPeer` | full | lifted |  |
 | `sub_8214FDF8` | `Voice::BuildMuteList` | full | lifted | Body of packet 0xB |
-| `sub_8214FF78` | `Voice::ApplyMute` | full | lifted |  |
+| `sub_8214FF78` | `Voice::ApplyMute` | full | answered |  |
 | `sub_8214FFF0` | (not network, probably) | not read | not checked | Called from `sub_82150098` |
 | `sub_82459B10` | (not network: an object's virtual call) | full | not checked | From `sub_82455E60` |
 | `sub_82459B68` | `WSAStartup` | full | override (stub) | Overridden |
 | `sub_82459C10` | `WSAStartup` entry | full | merged | Merged |
-| `sub_82459C20` | `socket` | full | lifted | Each wrapper adds XNCALLER_TITLE (1) as the first argument |
-| `sub_82459C38` | `closesocket` | full | lifted |  |
-| `sub_82459C48` | `ioctlsocket` | full | lifted |  |
-| `sub_82459C60` | `bind` | full | lifted |  |
+| `sub_82459C20` | `socket` | full | not in the build | Each wrapper adds XNCALLER_TITLE (1) as the first argument |
+| `sub_82459C38` | `closesocket` | full | not in the build |  |
+| `sub_82459C48` | `ioctlsocket` | full | not in the build |  |
+| `sub_82459C60` | `bind` | full | not in the build |  |
 | `sub_82459C78` | `connect` | full | not in the build |  |
-| `sub_82459C90` | `listen` | full | lifted |  |
-| `sub_82459CA0` | `accept` | full | lifted |  |
-| `sub_82459CB8` | `select` | full | lifted |  |
-| `sub_82459CD8` | `recvfrom` | full | lifted |  |
-| `sub_82459CF8` | `sendto` | full | lifted |  |
-| `sub_82459D18` | `WSAGetLastError` | full | lifted | Its answer is never used |
-| `sub_82459D20` | `__WSAFDIsSet` | full | lifted |  |
+| `sub_82459C90` | `listen` | full | not in the build |  |
+| `sub_82459CA0` | `accept` | full | not in the build |  |
+| `sub_82459CB8` | `select` | full | not in the build |  |
+| `sub_82459CD8` | `recvfrom` | full | not in the build |  |
+| `sub_82459CF8` | `sendto` | full | not in the build |  |
+| `sub_82459D18` | `WSAGetLastError` | full | not in the build | Its answer is never used |
+| `sub_82459D20` | `__WSAFDIsSet` | full | not in the build |  |
 | `sub_82459D28` | `XNetXnAddrToInAddr` | full | not in the build |  |
 | `sub_82459D40` | `XNetXnAddrToMachineId` | full | override (stub) | Overridden |
 | `sub_82459D50` | `XNetGetTitleXnAddr` | full | override (stub) | Overridden |
@@ -527,9 +529,9 @@ Functions outside the range that build, send or wait on packets (read for that o
 - `race-screens-unseen.md`: packet 23 (0x17) carries the next start's course position, not a time or id.
 - `docs/functions/mode-tick.md`, `sub_8209ED58`: `82816118` = 1 is an accepted invite, not a lost connection. Reason 5 is the lost opponent.
 
-## 8. Open questions and port risks
+## 8. Open questions and risks
 
-**Risks**
+**What a port of it would have run into.** Ours has none of these: it doesn't speak this protocol.
 
 - **TCP framing.** Read by the size field; the original breaks if two messages arrive together.
 - **Reliability.** Packets 0, 1, 5, 6 and the car parts go once by UDP. Send them reliably.
@@ -541,12 +543,10 @@ Functions outside the range that build, send or wait on packets (read for that o
 - **No key.** Without XNet anyone can send packets. Use a token from the master server.
 - **Garbage.** Bytes never written go out in 1 (refused), 0xB and 0x17. Clear them.
 - **State 0xA** gets nothing unless its screen polls.
-- **Stubs to undo:** `sub_8214E268`, `sub_82148958`, `sub_8214F6E8`, the socket stubs, and `sub_8214AA70` and `sub_8214AB48` (`itc_recomp/src/hooks/race_screens_unseen.cpp`, which do nothing while `native_race_screens_unseen` is on).
 
 **Open**
 
 - Who sets states 2, 4, 7, 0xB and 0x100E.
 - What +0x114 of the player record is for.
-- Whether +0x15C and +0x16C are races and wins.
 - Whether a create that fails can really hang, or a screen's timeout ends it.
 - `sub_82148058`, `sub_82148428` to `sub_82148658`, `sub_8214FFF0`, `sub_82459D60` and `sub_82459DB0` were not read for this: none of them seem to be network code.

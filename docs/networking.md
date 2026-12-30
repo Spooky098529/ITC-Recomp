@@ -1,11 +1,23 @@
 # Multiplayer
 
-**Status (2026-12-29): the original is mapped and the design written; nothing is built.**
+**Status (2026-12-30): player matches work**, from the main menu to a rematch, between two copies of the
+game through our own server. Ranked matches and their leaderboard are written; what was checked is
+in [`networking/ranked.md`](networking/ranked.md). Time attack, private sessions and hits decided by the
+server aren't built. What hasn't been tried is in [`known-issues.md`](known-issues.md), "Multiplayer".
 
-The goal: two players battle over the internet as the original did over Xbox Live. The game's
-networking becomes native C++ in `itc_recomp/src/multiplayer/`, and a server of ours stands in for
-Live's matchmaking and runs the matches, doing only what the game needs. Two settings in `itc.toml`:
-the server's address and port, and the player's name, which lobbies show.
+Two players battle over the internet as the original did over Xbox Live. The game's networking is
+native C++ in `itc_recomp/src/multiplayer/`, and a server of ours stands in for Live's matchmaking and
+runs the matches, doing only what the game needs. Two settings in `itc.toml`: the server's address and
+port, and the player's name, which lobbies show.
+
+| For | Read |
+|---|---|
+| Players: the settings | [`config.md`](config.md), "Multiplayer" |
+| Running a server | [`multiplayer-server.md`](multiplayer-server.md) |
+| How ours works: files, limits, the server's rules | [`networking/our-netcode.md`](networking/our-netcode.md) |
+| Ranked matches and the leaderboard | [`networking/ranked.md`](networking/ranked.md) |
+| Testing it on one PC | [`testing.md`](testing.md), "Multiplayer on one PC" |
+| Rows for `docs/functions/` waiting for review | [`networking/proposed-function-rows.md`](networking/proposed-function-rows.md) |
 
 ## The map of the original
 
@@ -15,9 +27,10 @@ the server's address and port, and the player's name, which lobbies show.
 | [`networking/live-services.md`](networking/live-services.md) | Every Live call, matchmaking's fields and filters, stats, what a master server must answer |
 | [`networking/menu-and-lobby.md`](networking/menu-and-lobby.md) | The battle's menu, search, session creation, lobby and dialogs; the time attack's screens |
 | [`networking/car-select-and-results.md`](networking/car-select-and-results.md) | Car select, results and points, names, the car's bytes |
-| [`networking/in-race.md`](networking/in-race.md) | A battle's set-up, start, car sync, results and disconnects; what today's port leaves out |
+| [`networking/in-race.md`](networking/in-race.md) | A battle's set-up, start, car sync, results and disconnects; where ours differs |
 
-Each has a table of its functions. The rows in `docs/functions/` keep the status of each.
+They describe the original, read from its code before ours was written. Each has a table of its
+functions, with where each one's work is done now. The rows in `docs/functions/` keep the exact status.
 
 ### How a battle works
 
@@ -39,9 +52,13 @@ ends the session. Nothing in this code is System Link's, whatever older docs and
 Checked against the code:
 
 - **The battle's leaderboard is view 18 (0x12)** (`0x821495E8` writes it as a constant), not view 1.
-- **Property `0x10000002` picks the car maker's logo** (`0x8226B940` hands it to
-  `Leaderboard::CarLogo`), and so does the ranking's third column. It isn't a region or a car id.
-  Where its value comes from (`0x826C7288`, the player record's +0x13C) still needs checking.
+- **Property `0x10000002` is the player's region**, not a car maker or a car id. Its source
+  `0x826C7288` and the player record's +0x13C both hold the profile's gamercard region (`CopyRegion`,
+  `itc_recomp/src/hooks/network.cpp`). `0x8225FFC8` turns it into a picture, probably the country's flag:
+  the numbers it knows fit the Xbox's country codes (53 Japan, 103 the United States, 35 the United
+  Kingdom). Inferred, the pictures weren't looked at. The function is still called
+  `Leaderboard::CarLogo` in the code, and the field `car_maker` in `net/messages.h`: both names are
+  probably wrong. The ranking's third column is the same number.
 - **The player record's +0x15C is battles and +0x16C wins** (`0x822601F0` fills them from the
   ranking's columns 2 and 1).
 - **Packet 12's two ids are the machine id (+3) and the XUID (+11)**: +11 is read from
@@ -50,15 +67,22 @@ Checked against the code:
 
 ### Not known
 
-- Who sets session states 2, 4, 7, 0xB and 0x100E, and what enters the session object's state 12.
-- What marks a car part as missing, so whether a lost one was ever asked for again.
-- Which of the ranked search's "higher" and "lower" is query 2 and which is 3.
-- What each sign-in watch reason tells the player.
-- How the game looks when the opponent's car is moved between ticks: to be seen in play.
+- Who set session states 2, 4, 7, 0xB and 0x100E, and what entered the session object's state 12.
+- What marked a car part as missing, so whether a lost one was ever asked for again.
+- What the race data's +670412 is: with it set and the player not ahead, the original earned no points
+  and its results showed a third mark. Probably "the match was cut short".
+- The time zones' order in the time attack, and what error 0x80159002 there means.
+
+Settled since: the ranked search's choices are any, close, higher and lower, in that order (the option
+texts); the sign-in watch's reasons 5 and 6 tell the player that the opponent disconnected or stopped
+responding ([`networking/in-race.md`](networking/in-race.md)); and how the opponent's car looks is
+measured below.
 
 ## What the original can't give us
 
-| Original | Trouble today |
+Why ours isn't a port of it:
+
+| Original | Trouble |
 |---|---|
 | UDP port 1000 and TCP port 1006 on the host | Home routers block both; two copies on one PC clash |
 | Players told apart by IP address | Fails for two players behind one router |
@@ -82,8 +106,8 @@ corrected); rollback or lockstep (steps vary in length with `--delta_time`).
 
 | Decides | What |
 |---|---|
-| The server | Matchmaking, the lobby, the race clock, the start, hits between cars, SP, round results |
-| Each game | Its own car's driving, and its contact with the road and walls |
+| The server | Matchmaking, the lobby, the race clock, the start, round results, ranked points. Later: hits between cars |
+| Each game | Its own car's driving, its contact with the road and walls, and for now its hits and its SP |
 
 The game's code still has a host and a guest: the host is the player who made the session, and
 racer 0 on both sides. It has no say over the guest.
@@ -115,9 +139,20 @@ racer 0 on both sides. It has no say over the guest.
 - **Silence.** After about 250 ms without an update the car coasts; after about 10 s the match ends
   with no result.
 
-The numbers are starting points to tune.
+The numbers are named constants in `race/car_sync_path.h`, to be tuned. How far the copy is off, against
+the original's way, on a made-up drive at 60 fps with delay, jitter and loss (the unit test
+`test_car_sync.cpp` prints the numbers; redraw the chart when the constants change):
+
+![Multiplayer's car sync against the original's](images/multiplayer-car-sync.svg)
+
+- **SP** comes with the updates: each game reckons its own car's only, the opponent's is what its owner
+  last said. So a gap or a hit never drains the other's car here.
 
 ### Hits between cars
+
+**Today each game decides the hits on its own car** (step 1 below), so the two can see a hit differently.
+The rest of this part is the plan for step 2. Its message, `Hit`, has a number and a layout but nobody
+sends it.
 
 Both players must end up with the same hit. The server lines both cars up at the same race time and
 runs the game's own box against box code (`src/collision/`, which the unit tests already run without
@@ -129,19 +164,24 @@ doesn't find is undone. The screens can differ for about a round trip, never in 
 
 Built in two steps:
 
-1. Each game decides hits on its own car, and the server passes updates on. Playable early.
-2. The server decides. Cars leaning on each other are the hard case (a stream of small contacts):
+1. Built: each game decides hits on its own car, and the server passes updates on.
+2. Not begun: the server decides. Cars leaning on each other are the hard case (a stream of small contacts):
    tested with fake lag against step 1. If it feels bad, light rubbing stays with each game.
 
 ### Testing
 
-- Settings for fake delay, jitter and loss.
-- A test that plays a recorded drive through them and measures how far the predicted car is off.
-- The server's hits against the unit tests' cars.
+- Fake delay, jitter and loss: `--multiplayer_fake_delay`, `_jitter` and `_loss` in the game, and
+  `--fake_*` in the server and the fake player.
+- `itc_recomp/tools/server_tests.sh`: the server, the connection and the game's session, without the
+  game. The car sync, the received car's check, the start's timing and the results' rules are among the
+  unit tests ([`unit-tests.md`](unit-tests.md)).
+- `itc-fake-player`, an opponent without a game, and two copies of the game on one PC
+  ([`testing.md`](testing.md)).
 
 ## The server
 
-One small program for Linux, native C++, no game data. Anyone can run one; players choose it by address. A
+One small program, native C++, no game data. It's for Linux only, by decision: on Windows it runs in WSL.
+Anyone can run one; players choose it by address. A
 match costs it roughly 160 kbit/s in all (measured with 200 matches). When it stops, its races end. Reported positions
 are trusted within limits: impossible ones are refused.
 
@@ -149,18 +189,23 @@ are trusted within limits: impossible ones are refused.
 |---|---|
 | Log in: name, version, key | A player id |
 | Create, update, leave a match | Its id. A player who goes silent is dropped |
-| Search: type, course, wins needed, other cars | Up to 10 open matches, each with all of a listing's fields |
+| Search: ranked or not, course, wins needed, other cars | Up to 10 open matches, each with all of a listing's fields |
 | Join a match | Accepted, full or gone; the other player is told |
 | Lobby: car, course, rules, ready, start | Checked and passed on |
-| Race: loaded, updates, hits, SP | The start time, the opponent's updates, hits, the round's result |
+| Race: loaded, updates with SP, the round as seen | The start time, the opponent's updates, the round's result |
+| Read the leaderboard | Up to 100 rows |
 
-A listing's fields: host's name and id, car maker, course, wins needed, other cars, points, wins,
+A listing's fields: host's name and id, region, course, wins needed, other cars, points, wins,
 battles. The game reads past the end when one is missing, so every result carries them all. Full,
 private and racing matches aren't listed.
 
-The game answers for itself, with fixed values: sign-in (Live), privileges, session create, modify,
-start and end, arbitration, skill, mute lists, and an empty leaderboard (a failed read stops the
-search; an empty one doesn't). Dropped: voice, invites, friends, gamer cards, presence.
+The game answers for itself, with fixed values (`live_answers.cpp`): signed in to Live once the server
+knows the player, privileges granted, session create, modify, start and end done at once, everyone's
+skill a beginner's, nobody muted. Dropped: voice, invites, friends, gamer cards, player reviews,
+presence, arbitration. A failed leaderboard read stopped the original's search; an empty one didn't.
+
+The owner of a server can ban players, by key and by IP address
+([`multiplayer-server.md`](multiplayer-server.md)). A banned player's packets aren't answered.
 
 ## Players' identity
 
@@ -177,16 +222,24 @@ public half. Nothing about the PC is sent.
 
 | Question | Answer |
 |---|---|
-| Ranked matches | After normal battles work. The key is there from the start |
+| Ranked matches | The server keeps the points and the leaderboard. No rematch after one. All of it: [`networking/ranked.md`](networking/ranked.md) |
+| Points | From ranked matches only, as in the original. (The first version gave them for player matches, kept by the game itself) |
 | Time attack boards | Later: the server would have only the player's word for a lap |
 | Search | As the original asks for it: an exact course, wins needed and other cars, or any. A search for one course doesn't find a host set to random. The original's own rule ran on Microsoft's servers and can't be seen |
 | Mods | With any mod loaded, the Multiplayer item is grayed out |
 | Private sessions | The item stays, grayed out, until there's a way to join one |
+| Xbox Live in pictures | The words "XBOX LIVE" drawn into images (the mode select's and the battle menu's banners) stay for now. The mode select's are in asset 22581, an XMD holding an XPR of 46 textures |
+| "TrueSkill" | Microsoft's name: texts say "Leaderboard" |
+| Voice, friends, invites, gamer cards | Left out, and their items grayed out or hidden |
+| The server's system | Linux only. The game's side builds for Windows too (XP and Vista included) and ARM Linux |
+| Banned players | By key and IP address. They aren't told |
 
 ## Code
 
 | Path | What |
 |---|---|
-| `itc_recomp/src/multiplayer/net/` | What the game and the server share: the messages, the connection, encryption, the clock. No game code |
+| `itc_recomp/src/multiplayer/net/` | What the game and the server share: the messages, the connection, encryption, the clock, the ranked points. No game code |
 | `itc_recomp/src/multiplayer/` | The game's side |
-| `itc_recomp/server/` | The server, `itc-server`, built on its own |
+| `itc_recomp/server/` | The server, `itc-server`, and the fake player, `itc-fake-player`, built on their own |
+
+File by file: [`networking/our-netcode.md`](networking/our-netcode.md).
