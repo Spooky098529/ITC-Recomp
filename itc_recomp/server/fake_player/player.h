@@ -20,6 +20,7 @@
 #include "multiplayer/net/handshake.h"
 #include "multiplayer/net/link.h"
 #include "multiplayer/net/messages.h"
+#include "multiplayer/net/ranking.h"
 
 namespace fake_player {
 
@@ -72,7 +73,10 @@ struct Options {
   std::string opponent;  // join only this host; empty for any
   net::Rules rules;      // hosting
   net::Search search;    // joining; `request` is ignored
-  int races = 1;         // then it leaves; 0: goes on
+  int races = 1;         // then it leaves; 0: goes on. Ranked ones have no
+                         // rematch: each is a match of its own.
+  bool no_match = false;  // only logs in (for `board`)
+  size_t board = 0;      // reads this many of the leaderboard before logging out
   bool stay = false;     // an opponent who leaves is no trouble: waits for another
 
   std::optional<net::Car> car;  // without one the opponent's own is sent back
@@ -81,6 +85,7 @@ struct Options {
   std::vector<Plan> winners{Plan::kOpponent};  // a round each, again from the first
   bool sure_winners = false;  // the opponent has the same plan: other results are trouble
   Micros round_length = 60 * kSecond;
+  double sp_left = 0.4;       // of the full SP, when it wins a round
   uint32_t route_position = 0;  // reported after a round it won
 
   Driving driving = Driving::kMirror;
@@ -115,6 +120,9 @@ struct Counts {
   uint64_t updates_late = 0;    // of an earlier round, or out of order
   Micros age_total = 0;         // of the received: the server's clock less `at`
   Micros age_most = 0;
+  std::array<uint64_t, 500> ages{};  // how many of each millisecond; the last: and more
+  int ranked = 0;                 // matches the server counted for us
+  uint64_t points = 0;            // and what they earned
 };
 
 class Player {
@@ -133,6 +141,10 @@ class Player {
   // What went wrong; empty when nothing did.
   const std::string& trouble() const { return trouble_; }
   const Counts& counts() const { return counts_; }
+  // As the server last said it; nullopt before it did.
+  const std::optional<net::Record>& record() const { return record_; }
+  // With Options::board, once done.
+  const std::vector<net::Player>& board() const { return board_; }
   Micros round_trip() const { return link_ ? link_->round_trip() : 0; }
 
  private:
@@ -162,8 +174,15 @@ class Player {
   void OnRoundStart(const net::RoundStart& start);
   void OnUpdate(const net::CarUpdate& update);
   void OnResult(const net::RoundResult& result);
+  void OnRecord(const net::Record& record);
+  void OnRankedResult(const net::RankedResult& result);
+  void OnBoard(const net::Board& board);
 
-  void Finish();       // leaves the match and logs out
+  void Finish();       // leaves the match, then LeavingTick logs out
+  void LeavingTick();
+  bool Counted() const;  // the record is what the last match made it
+  void Expect(uint32_t battles, uint32_t wins, uint32_t points);
+  uint32_t Earned(bool forfeit) const;  // by our own count
   net::Player Self() const;
   void Find();         // creates a match or searches
   void MeetOpponent(const net::Player& opponent);
@@ -207,6 +226,7 @@ class Player {
   uint32_t request_ = 0;
   bool asked_ = false;     // a Create or Join waits for its answer
   bool in_match_ = false;  // as the server sees it: a host's lasts between guests
+  net::Player opponent_;
   std::optional<net::Car> own_car_;
   std::optional<net::Car> opponent_car_;
   bool opponent_ready_ = false;
@@ -234,6 +254,20 @@ class Player {
   std::array<float, 2> side_{1, 0};  // across the mirrored car, x and z
   bool made_up_ = false;  // nothing to mirror this round
   Drive recording_;
+
+  // Ranked matches.
+  std::optional<net::Record> record_;
+  net::Record before_;  // ours at the race's start
+  std::optional<net::Record> expected_;  // after the last match; its rank isn't known
+  bool began_ = false;       // the race's first RoundStart came: leaving is losing
+  bool result_in_ = false;   // its RankedResult came
+  bool tally_sure_ = true;   // every round had our report
+  net::Tally tally_;
+  std::vector<net::Player> board_;
+  uint32_t board_asked_ = 0;  // the request waited for; 0 for none
+  Micros next_board_ = 0;
+  bool board_done_ = false;
+  bool logged_out_ = false;
 };
 
 }  // namespace fake_player

@@ -4,6 +4,8 @@
 #include <cmath>
 #include <format>
 
+#include "multiplayer/net/ranking.h"
+
 namespace multiplayer {
 
 using net::Micros;
@@ -13,14 +15,15 @@ namespace {
 // A race asked for that the server didn't start: asked again no sooner.
 constexpr Micros kAskAgain = 2'000'000;
 
-// What the opponent says of themselves is drawn, and divided: the game's own
-// screens show no more digits than these.
-constexpr uint32_t kMostPoints = 9'999'999;
-constexpr uint32_t kMostBattles = 9'999;
+// Records are drawn, and divided: the game's own screens have room for no more.
+net::Record Drawable(net::Record record) {
+  record.points = std::min(record.points, net::kMostPoints);
+  record.wins = std::min(record.wins, net::kMostBattles);
+  record.battles = std::min(record.battles, net::kMostBattles);
+  return record;
+}
 net::Player Drawable(net::Player player) {
-  player.record.points = std::min(player.record.points, kMostPoints);
-  player.record.wins = std::min(player.record.wins, kMostBattles);
-  player.record.battles = std::min(player.record.battles, kMostBattles);
+  player.record = Drawable(player.record);
   return player;
 }
 
@@ -88,6 +91,9 @@ void SessionCore::Tick(Online online, Micros now) {
     if (online != Online::kConnecting || wait_sent_) {
       FailJoin(Trouble::kOffline);
     }
+    if (online != Online::kConnecting || board_sent_) {
+      FailBoard(Trouble::kOffline);
+    }
     return;
   }
   TrySend();
@@ -97,6 +103,9 @@ void SessionCore::Tick(Online online, Micros now) {
   if (wait_sent_ && now - wait_since_ > kAnswerTime) {
     Send(net::Leave{});  // it may still be made, or joined
     FailJoin(Trouble::kNoAnswer);
+  }
+  if (board_sent_ && now - board_since_ > kAnswerTime) {
+    FailBoard(Trouble::kNoAnswer);
   }
 }
 
@@ -115,6 +124,10 @@ void SessionCore::TrySend() {
                                          : Send(net::Join{match_, own_});
     wait_since_ = now_;
   }
+  if (board_progress_ == Progress::kBusy && !board_sent_ && Send(board_asked_)) {
+    board_sent_ = true;
+    board_since_ = now_;
+  }
 }
 
 // --- Searching ---
@@ -128,6 +141,7 @@ void SessionCore::SearchStart(net::Search search) {
   search_sent_ = false;
   search_progress_ = Progress::kBusy;
   results_.clear();
+  ranked_result_.reset();
   trouble_ = Trouble::kNone;
   ended_ = false;
   changes_ |= kSearch | kError;
@@ -192,7 +206,8 @@ void SessionCore::HostStart(const net::Player& own, const net::Rules& rules) {
   rules_ = rules;
   match_ = 0;
   changes_ |= kRules;
-  Log(std::format("session: hosting, course {}, wins {}", rules.course, rules.wins_needed));
+  Log(std::format("session: hosting{}, course {}, wins {}", rules.ranked ? " a ranked match" : "",
+                  rules.course, rules.wins_needed));
   Begin(Wait::kHosting);
 }
 
@@ -202,6 +217,10 @@ void SessionCore::JoinStart(const net::Player& own, uint64_t match) {
   }
   own_ = own;
   match_ = match;
+  // The answer has the rules; what the match counts as is shown before it.
+  const auto listing = std::find_if(results_.begin(), results_.end(),
+                                    [&](const net::Listing& l) { return l.match == match; });
+  rules_.ranked = listing != results_.end() ? listing->rules.ranked : 0;
   Log(std::format("session: joining match {:016x}", match));
   Begin(Wait::kJoining);
 }
@@ -342,7 +361,13 @@ void SessionCore::On(const net::OpponentLeft& left) {
     return;
   }
   const Trouble why = From(left.why);
-  if (host_) {  // keeps the match, whatever the reason
+  // A ranked race that had started ends its match for both. One who won by it
+  // was told so first (RankedResult): this one is held to have left.
+  const bool match_over = rules_.ranked != 0 && setup_.race != 0 && starts_[0];
+  if (host_ && match_over) {
+    Send(net::Leave{});
+  }
+  if (host_ && !match_over) {  // keeps the match, whatever the reason
     Log(std::format("session: {}; still hosting", Text(why)));
     ForgetOpponent();
     trouble_ = why;
@@ -351,7 +376,8 @@ void SessionCore::On(const net::OpponentLeft& left) {
   End(why);
 }
 
-void SessionCore::ChangeRules(const net::Rules& rules) {
+void SessionCore::ChangeRules(net::Rules rules) {
+  rules.ranked = rules_.ranked;  // stays as the match was made
   if (!in_session_ || !host_ || rules == rules_) {
     return;
   }
@@ -450,6 +476,7 @@ void SessionCore::ClearRace() {
   starts_.fill({});
   results_of_.fill({});
   updates_.clear();
+  ranked_result_.reset();
   refusal_logged_ = false;
 }
 
@@ -606,6 +633,82 @@ void SessionCore::BackToLobby() {
     ClearReady();
   }
   SetWord(state_word::kBackInLobby);
+}
+
+// --- Ranked matches ---
+
+void SessionCore::On(const net::OwnRecord& own) {
+  own_record_ = Drawable(own.record);
+  changes_ |= kOwnRecord;
+  Log(std::format("session: own record: rank {}, {} points, {} wins in {} battles",
+                  own_record_.rank, own_record_.points, own_record_.wins, own_record_.battles));
+}
+
+// The match is over with it, on the server too: nothing to leave. What the
+// result screens read stays until Leave.
+void SessionCore::On(const net::RankedResult& result) {
+  if (!in_session_ || rules_.ranked == 0 || setup_.race == 0 || result.race != setup_.race) {
+    return;
+  }
+  ranked_result_ = result;
+  for (uint32_t& points : ranked_result_->points) {
+    points = std::min(points, net::kMostPoints);
+  }
+  Log(std::format("session: ranked match over: {}{}, {} and {} points earned",
+                  result.winner == net::Winner::kDraw   ? "a draw"
+                  : result.winner == net::Winner::kHost ? "the host's"
+                                                        : "the guest's",
+                  result.forfeit ? ", the other left" : "", ranked_result_->points[0],
+                  ranked_result_->points[1]));
+  race_over_ = true;
+  in_session_ = false;
+  ended_ = true;
+  trouble_ = Trouble::kNone;
+  start_asked_.reset();
+  changes_ |= kError | kOpponent;
+}
+
+// The same asked again while waiting: once is enough, the server limits them.
+void SessionCore::BoardStart(uint32_t first, uint32_t count) {
+  net::ReadBoard ask;
+  ask.request = board_asked_.request + 1;
+  ask.first = std::max(first, 1u);
+  ask.count = uint8_t(std::clamp(count, 1u, uint32_t(net::kMostBoardRows)));
+  if (board_progress_ == Progress::kBusy && ask.first == board_asked_.first &&
+      ask.count == board_asked_.count) {
+    return;
+  }
+  board_asked_ = ask;
+  board_sent_ = false;
+  board_progress_ = Progress::kBusy;
+  TrySend();
+}
+
+void SessionCore::FailBoard(Trouble why) {
+  if (board_progress_ != Progress::kBusy) {
+    return;
+  }
+  Log(std::format("session: reading the leaderboard failed: {}", Text(why)));
+  board_sent_ = false;
+  board_progress_ = Progress::kFailed;
+}
+
+void SessionCore::On(const net::Board& board) {
+  if (board_progress_ != Progress::kBusy || !board_sent_ ||
+      board.request != board_asked_.request) {
+    return;  // an earlier one's
+  }
+  board_sent_ = false;
+  board_progress_ = Progress::kDone;
+  board_ = board;
+  if (board_.rows.size() > board_asked_.count) {
+    board_.rows.resize(board_asked_.count);
+  }
+  for (net::Player& row : board_.rows) {
+    row = Drawable(row);
+  }
+  Log(std::format("session: leaderboard: {} rows from rank {}, of {}", board_.rows.size(),
+                  board_asked_.first, board_.total));
 }
 
 void SessionCore::Take(const Event& event) {

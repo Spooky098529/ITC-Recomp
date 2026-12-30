@@ -7,7 +7,6 @@
 #include <string>
 
 #include "guest.h"
-#include "multiplayer/race/results.h"
 #include "multiplayer/car_data.h"
 #include "multiplayer/client.h"
 #include "multiplayer/net/socket.h"
@@ -27,10 +26,6 @@ bool g_have_car = false;
 namespace helpers {
 uint32_t TickCount() { return uint32_t(g_now / 1000); }
 }  // namespace helpers
-
-namespace multiplayer::race {
-void ShowOwnRecord() {}  // results.cpp's: the test's record is set by hand
-}  // namespace multiplayer::race
 
 namespace multiplayer {
 Online State() { return Online::kYes; }
@@ -91,9 +86,9 @@ net::Player Named(uint64_t id, const char* name) {
   player.id = id;
   player.name = name;
   player.car_maker = 103;
-  player.points = 5000;
-  player.wins = 3;
-  player.battles = 7;
+  player.record.points = 5000;
+  player.record.wins = 3;
+  player.record.battles = 7;
   return player;
 }
 
@@ -102,14 +97,15 @@ net::Player Named(uint64_t id, const char* name) {
 TEST(session_search_results_and_joining) {
   guest::StoreU32(0x826C727C, 6);
   guest::StoreU32(0x826C7280, 0);
+  calls::SetState(2);
   calls::SetState(9);
   CHECK_EQ(LoadU32(0x826C6AA8), 8u,
       "LoadU32(0x826C6AA8), 8u");
   CHECK_EQ(LoadU32(0x826C6080), 997u,
       "LoadU32(0x826C6080), 997u");
   const auto search = net::Read<net::Search>(g_sent);
-  CHECK(search && search->course == 6 && search->wins_needed == 0,
-      "search && search->course == 6 && search->wins_needed == 0");
+  CHECK(search && search->course == 6 && search->wins_needed == 0 && search->ranked == 0,
+      "search && search->course == 6 && search->wins_needed == 0 && search->ranked == 0");
 
   net::Listings listings;
   listings.request = search->request;
@@ -255,4 +251,56 @@ TEST(session_hosting) {
   Tick();
   CHECK_EQ(LoadU32(0x826C6AA8), 4111u,
       "LoadU32(0x826C6AA8), 4111u");
+}
+
+// The match type and flags, the own record in the user table, and what the
+// result screens still read once the match is over.
+TEST(session_ranked) {
+  LeaveSession();
+  Tick({net::OwnRecord{{12, 7000, 4, 10}}});
+  CHECK_EQ(LoadU32(0x826C77BC), 7000u, "points");
+  CHECK_EQ(LoadU32(0x826C77CC), 10u, "battles");
+  CHECK_EQ(LoadU32(0x826C77DC), 4u, "wins");
+  CHECK_EQ(LoadU32(0x82816120), 12u, "rank");
+  CHECK_EQ(LoadU32(0x82816124), 700u, "average");
+
+  guest::StoreU32(0x826C6E14, 0);  // as the battle menu sets it
+  guest::StoreU32(0x826C727C, 2);
+  guest::StoreU32(0x826C7280, 1);
+  guest::StoreU32(0x826C7284, 2);
+  guest::StoreU32(0x826C728C, 1);
+  calls::SetState(8);
+  const auto search = net::Read<net::Search>(g_sent);
+  CHECK(search && search->ranked == 1 && search->level == net::Level::kClose,
+        "a ranked search, by level");
+  CHECK_EQ(LoadU32(0x826C6E14), 0u, "still ranked");
+  CHECK_EQ(LoadU32(0x826C7870), 0x3Eu, "a ranked session's flags");
+
+  calls::SetState(5);
+  const auto create = net::Read<net::CreateMatch>(g_sent);
+  CHECK(create && create->rules.ranked == 1 && create->host.record.points == 7000,
+        "a ranked match made");
+  CHECK_EQ(LoadU32(0x826C7870), 0x3Fu, "the host's flags");
+  Tick({net::MatchCreated{78}, net::OpponentJoined{Named(8, "Guest")}, net::Car{}, net::Ready{1},
+        net::RaceSetup{9, 3, 1}});
+  Tick({net::RoundStart{9, 0, 5}, net::RoundResult{9, 0, net::Winner::kHost, 0, 1, 1, 0},
+        net::RankedResult{9, net::Winner::kHost, 0, {400, 0}},
+        net::OwnRecord{{11, 7400, 5, 11}}});
+  CHECK(!InSession() && IsRanked() && WhatWentWrong() == Trouble::kNone, "over, without trouble");
+  CHECK(RankedOutcome() && RankedOutcome()->points[0] == 400, "the outcome");
+  CHECK_EQ(LoadU32(0x826C7878), 0u, "no error text");
+  CHECK_EQ(LoadU32(0x826C77BC), 7400u, "points after it");
+  const uint32_t peer = LoadU32(0x826C730C);
+  CHECK_EQ(LoadU32(0x826C7310), peer + 384, "the opponent is still there to read");
+  CHECK_EQ(LoadU32(peer + 332), 5000u, "with their points");
+  CHECK_EQ(LoadU32(0x826C6E14), 0u, "still a ranked match's results");
+  LeaveSession();
+  CHECK(!RankedOutcome() && !IsRanked(), "gone");
+  CHECK_EQ(LoadU32(0x826C7310), LoadU32(0x826C730C), "the opponent too");
+
+  HostStart({});
+  CHECK_EQ(LoadU32(0x826C6E14), 1u, "a player match");
+  CHECK_EQ(LoadU32(0x826C7870), 0x2Fu, "a player match's flags");
+  LeaveSession();
+  Tick();
 }

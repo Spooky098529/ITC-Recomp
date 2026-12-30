@@ -10,9 +10,11 @@
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <random>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "fake_player/player.h"
@@ -37,6 +39,7 @@ constexpr char kHelp[] =
     "  --host                     makes a match and waits\n"
     "  --join                     searches and joins (the usual)\n"
     "  --pairs=N                  N hosts and N guests in this one program\n"
+    "  --leavers=0                percent of the pairs' players that leave their first race midway\n"
     "  --ramp=50                  milliseconds between their starts\n"
     "  --name=NAME                the name (made up otherwise). Keep its key too:\n"
     "  --key=FILE                 the key file, made when it isn't there\n"
@@ -44,6 +47,8 @@ constexpr char kHelp[] =
     "The match:\n"
     "  --course=0..5|any          the match's course, or the one searched for\n"
     "  --wins=1..3|any            wins needed, or searched for (hosting: 1)\n"
+    "  --ranked                   a ranked match. There's no rematch: with --races each is a new match\n"
+    "  --level=any                ranked searches: close, higher or lower points a battle than its own\n"
     "  --opponent=NAME            joins only this host\n"
     "  --races=1                  races, then it leaves; 0 goes on\n"
     "  --stay                     goes on when an opponent leaves, and waits for ever\n"
@@ -54,6 +59,7 @@ constexpr char kHelp[] =
     "The rounds:\n"
     "  --winners=opponent         host, guest, draw, me or opponent; a list with commas, a round each\n"
     "  --round=60                 seconds until the loser's SP is gone (pairs: 5)\n"
+    "  --sp_left=40               percent of its SP left when it wins a round\n"
     "  --route=0                  where the next round starts when it wins, as the game packs it\n"
     "  --loading=1 --lobby=0.5 --results=1   seconds it takes over each\n"
     "\n"
@@ -74,7 +80,12 @@ constexpr char kHelp[] =
     "  --opponent_leaves          the opponent is meant to go: anything else is trouble\n"
     "  --fake_delay=0 --fake_jitter=0   milliseconds, each way\n"
     "  --fake_loss=0              percent\n"
-    "  --quiet                    only trouble and the summary\n";
+    "  --quiet                    only trouble and the summary\n"
+    "\n"
+    "Ranked matches: its record is printed whenever the server says it, and checked: the\n"
+    "points, the wins, and a loss for leaving a race that began.\n"
+    "  --board=N                  prints the leaderboard's first N players before it logs out\n"
+    "                             (--board: all). Without --host, --join or --pairs it plays no match\n";
 
 struct Settings {
   std::string server = "127.0.0.1";
@@ -82,10 +93,12 @@ struct Settings {
   fake_player::Options player;
   int pairs = 0;
   Micros ramp = kSecond / 20;
+  double leavers = 0;  // of 1
   bool quiet = false;
   bool round_set = false;
   bool drive_set = false;
   bool winners_set = false;
+  bool play_set = false;
 };
 
 std::optional<double> Number(std::string_view text, double least, double most) {
@@ -177,9 +190,14 @@ bool Set(Settings& s, std::string_view name, std::string_view value) {
     return !value.empty();
   } else if (name == "--host" || name == "--join") {
     p.host = name == "--host";
+    s.play_set = true;
     return value.empty();
   } else if (name == "--pairs") {
     return Whole(value, 1, 10'000, s.pairs);
+  } else if (name == "--leavers") {
+    const auto percent = Number(value, 0, 100);
+    s.leavers = percent.value_or(0) / 100;
+    return percent.has_value();
   } else if (name == "--ramp") {
     return milliseconds(s.ramp);
   } else if (name == "--name") {
@@ -199,6 +217,18 @@ bool Set(Settings& s, std::string_view name, std::string_view value) {
     p.search.wins_needed = wins;
     p.rules.wins_needed = std::max<uint8_t>(1, wins);
     return good;
+  } else if (name == "--ranked") {
+    p.rules.ranked = p.search.ranked = 1;
+    return value.empty();
+  } else if (name == "--level") {
+    p.search.level = value == "close"    ? net::Level::kClose
+                     : value == "higher" ? net::Level::kHigher
+                     : value == "lower"  ? net::Level::kLower
+                                         : net::Level::kAny;
+    return p.search.level != net::Level::kAny || value == "any";
+  } else if (name == "--board") {
+    p.board = 10'000'000;
+    return value.empty() || Whole(value, 1, 1e7, p.board);
   } else if (name == "--opponent") {
     p.opponent = value;
     return net::GoodName(value);
@@ -221,6 +251,10 @@ bool Set(Settings& s, std::string_view name, std::string_view value) {
   } else if (name == "--round") {
     s.round_set = true;
     return Seconds(value, p.round_length);
+  } else if (name == "--sp_left") {
+    const auto percent = Number(value, 1, 100);
+    p.sp_left = percent.value_or(0) / 100;
+    return percent.has_value();
   } else if (name == "--route") {
     return Whole(value, 0, 4294967295.0, p.route_position);
   } else if (name == "--loading") {
@@ -305,6 +339,7 @@ int Run(const Settings& settings) {
   }
   const Micros began = net::Now();
   std::vector<Running> all;
+  std::mt19937 random{std::random_device{}()};
   const int count = settings.pairs == 0 ? 1 : 2 * settings.pairs;
   for (int i = 0; i < count; i++) {
     fake_player::Options options = settings.player;
@@ -319,6 +354,10 @@ int Run(const Settings& settings) {
       }
       if (!settings.round_set) {
         options.round_length = 5 * kSecond;
+      }
+      if (std::uniform_real_distribution<double>(0, 1)(random) < settings.leavers) {
+        std::uniform_real_distribution<double> when(0, double(options.round_length + kSecond));
+        options.leave = {Stage::kRacing, Micros(when(random))};
       }
       if (!settings.drive_set && options.host) {
         options.driving = Driving::kStraight;  // the guest mirrors it
@@ -354,8 +393,11 @@ int Run(const Settings& settings) {
   std::signal(SIGTERM, OnSignal);
   net::Bytes packet;
   bool stopping = false;
+  Micros last_round = net::Now(), pause = 0;
   for (bool running = true; running;) {
     running = false;
+    const Micros round = net::Now();
+    pause = std::max(pause, round - std::exchange(last_round, round));
     if (stop_asked && !stopping) {
       stopping = true;
       for (Running& one : all) {
@@ -399,6 +441,11 @@ int Run(const Settings& settings) {
     sum.updates_late += counts.updates_late;
     sum.age_total += counts.age_total;
     sum.age_most = std::max(sum.age_most, counts.age_most);
+    for (size_t j = 0; j < sum.ages.size(); j++) {
+      sum.ages[j] += counts.ages[j];
+    }
+    sum.ranked += counts.ranked;
+    sum.points += counts.points;
   }
   const auto number = [](uint64_t n) { return static_cast<unsigned long long>(n); };
   std::printf("%zu players, %zu with trouble: %d races, %d rounds, %d races won\n", all.size(), bad,
@@ -408,6 +455,22 @@ int Run(const Settings& settings) {
               number(sum.updates_late),
               double(sum.age_total) / double(std::max<uint64_t>(1, sum.updates_received)) / 1000,
               double(sum.age_most) / 1000);
+  const auto oldest = [&](double part) {  // milliseconds that this part is younger than
+    uint64_t left = uint64_t(double(sum.updates_received) * part);
+    size_t age = 0;
+    while (age + 1 < sum.ages.size() && left >= sum.ages[age]) {
+      left -= sum.ages[age++];
+    }
+    return age + 1;
+  };
+  if (sum.updates_received != 0) {
+    // Updates this old may be this program's own doing: the PC was busy.
+    std::printf("ages: 99%% under %zu ms, 99.9%% under %zu ms; the longest pause here %.1f ms\n",
+                oldest(0.99), oldest(0.999), double(pause) / 1000);
+  }
+  if (sum.ranked != 0) {
+    std::printf("ranked: %d records changed, %llu points earned\n", sum.ranked, number(sum.points));
+  }
   return bad == 0 ? 0 : 1;
 }
 
@@ -435,5 +498,6 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "itc-fake-player: --name, --key, --record and --save_car are for one player\n");
     return 2;
   }
+  settings.player.no_match = settings.player.board != 0 && !settings.play_set && settings.pairs == 0;
   return Run(settings);
 }

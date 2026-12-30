@@ -18,6 +18,7 @@
 
 #include "fake_player/player.h"
 #include "src/names.h"
+#include "src/ranks.h"
 #include "src/server.h"
 
 using namespace fake_player;
@@ -35,26 +36,36 @@ struct Arena {
     folder = std::filesystem::temp_directory_path() / text;
     std::filesystem::create_directory(folder);
     names.emplace(*server::Names::Load(folder / "names.txt"));
-    server = server::Server::Start(*names, {}, [this](const net::Address& to, net::ByteView packet) {
-      waiting.emplace_back(size_t(to.port - 1), net::Bytes(packet.begin(), packet.end()));
-    });
+    ranks.emplace(*server::Ranks::Load(folder / "ranks.db"));
+    server = server::Server::Start(
+        *names, {},
+        [this](const net::Address& to, net::ByteView packet) {
+          waiting.emplace_back(size_t(to.port - 1), net::Bytes(packet.begin(), packet.end()));
+        },
+        nullptr, &*ranks);
   }
   ~Arena() {
     players.clear();
     server.reset();
+    ranks.reset();
     names.reset();
     std::error_code ignored;
     std::filesystem::remove_all(folder, ignored);
   }
 
-  Player& Add(Options options) {
+  // `identity`: someone who was here before, by the same name.
+  Player& Add(Options options, const std::string& name = {},
+              const std::optional<net::Identity>& identity = std::nullopt) {
     const size_t index = players.size();
     options.name = (options.host ? "Host " : "Guest ") + std::to_string(++named);  // a name stays its first key's
+    if (!name.empty()) {
+      options.name = name;
+    }
     options.seed = uint32_t(index + 1);
     logs.emplace_back();
     const net::Address from{0x7F000001, uint16_t(index + 1)};
     players.push_back(std::make_unique<Player>(
-        options, *net::Identity::Make(),
+        options, identity ? *identity : *net::Identity::Make(),
         [this, from](net::ByteView packet) { server->Receive(from, packet, now); },
         [this, index](const std::string& line) { logs[index] += "    " + line + "\n"; }));
     return *players.back();
@@ -95,6 +106,7 @@ struct Arena {
   int named = 0;
   std::filesystem::path folder;
   std::optional<server::Names> names;
+  std::optional<server::Ranks> ranks;
   std::vector<std::unique_ptr<Player>> players;
   std::vector<std::string> logs;
   std::vector<std::pair<size_t, net::Bytes>> waiting;
@@ -400,6 +412,203 @@ TEST(fake_player_cars) {
     const net::Bytes bytes{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
     CHECK(std::ranges::equal(bytes, host.car->bytes));
   }
+}
+
+// --- Ranked. The player checks its points, record and board itself: these
+// check that they come at all, and what the server kept. ---
+
+namespace {
+
+Options Ranked(bool host) {
+  Options options = Short(host);
+  options.rules.ranked = options.search.ranked = 1;
+  return options;
+}
+
+}  // namespace
+
+TEST(fake_player_ranked_match) {
+  Arena arena;
+  Options host = Ranked(true), guest = Ranked(false);
+  host.rules.wins_needed = 2;
+  host.winners = guest.winners = {Plan::kHost, Plan::kDraw, Plan::kGuest, Plan::kGuest};
+  host.sp_left = 1.0 / 3;  // 6,000: half of the formula's 12,000
+  guest.sp_left = 1;
+  guest.board = 50;
+  const Player& a = arena.Add(host);
+  const Player& b = arena.Add(guest);
+  CHECK(arena.Run(120 * kSecond));
+  CHECK(arena.Fine());
+  // The host: a round won, 6,000 SP over 4 rounds, 12%. The guest: two and
+  // the match, 36,000 over 4, 75%.
+  CHECK(a.record() && a.record()->points == 100 && a.record()->wins == 0 &&
+        a.record()->battles == 1);
+  CHECK(b.record() && b.record()->points == 550 && b.record()->wins == 1 &&
+        b.record()->battles == 1 && b.record()->rank == 1);
+  CHECK(b.board().size() == 2 && b.board()[0].record.points == 550 &&
+        b.board()[1].record.points == 100);
+  CHECK(arena.ranks->Matches("", 10).size() == 1);
+  CHECK(arena.server->matches().match_count() == 0);
+}
+
+TEST(fake_player_ranked_draw) {
+  Arena arena;
+  Options host = Ranked(true), guest = Ranked(false);
+  host.rules.wins_needed = 2;  // 7 rounds at most
+  host.winners = guest.winners = {Plan::kHost, Plan::kGuest, Plan::kDraw, Plan::kDraw,
+                                  Plan::kDraw, Plan::kDraw,  Plan::kDraw};
+  const Player& a = arena.Add(host);
+  const Player& b = arena.Add(guest);
+  CHECK(arena.Run(120 * kSecond));
+  CHECK(arena.Fine());
+  for (const Player* player : {&a, &b}) {
+    CHECK(player->record() && player->record()->points == 100 && player->record()->wins == 0 &&
+          player->record()->battles == 1);
+  }
+}
+
+// No rematch: each race is a match of its own.
+TEST(fake_player_ranked_again) {
+  Arena arena;
+  Options host = Ranked(true), guest = Ranked(false);
+  host.races = guest.races = 4;
+  const Player& a = arena.Add(host);
+  const Player& b = arena.Add(guest);
+  CHECK(arena.Run(120 * kSecond));
+  CHECK(arena.Fine());
+  CHECK(a.counts().ranked == 4 && a.record()->battles == 4 && a.record()->wins == 4);
+  CHECK(b.counts().ranked == 4 && b.record()->battles == 4 && b.record()->points == 0);
+  CHECK(arena.ranks->Matches("", 10).size() == 4);
+}
+
+TEST(fake_player_ranked_and_player_never_meet) {
+  Arena arena;
+  Options host = Ranked(true), guest = Short(false);
+  host.patience = guest.patience = 5 * kSecond;
+  arena.Add(host);
+  arena.Add(guest);
+  CHECK(arena.Run(30 * kSecond));
+  CHECK(!arena.players[0]->trouble().empty() && !arena.players[1]->trouble().empty());
+  CHECK(arena.server->players() == 0);
+}
+
+// From the first RoundStart on, going away loses; before it nothing counts.
+TEST(fake_player_ranked_leaves_or_goes_silent_anywhere) {
+  for (const Stage stage : {Stage::kLobby, Stage::kLoading, Stage::kRacing, Stage::kReported}) {
+    for (const int round : {0, 1}) {
+      for (const bool host_goes : {true, false}) {
+        for (const bool silently : {true, false}) {
+          if (round == 1 && stage == Stage::kLobby) {
+            continue;
+          }
+          Arena arena;
+          Options host = Ranked(true), guest = Ranked(false);
+          host.rules.wins_needed = 2;
+          Options& goes = host_goes ? host : guest;
+          Options& stays = host_goes ? guest : host;
+          (silently ? goes.silent : goes.leave) = {stage, 0};
+          goes.at_round = round;
+          // Never the last round's result: that ends the match itself.
+          goes.round_length = stage == Stage::kReported ? 2 * kSecond : 3 * kSecond;
+          host.winners = guest.winners = {host_goes ? Plan::kHost : Plan::kGuest};
+          if (round == 1) {
+            host.winners = guest.winners = {Plan::kHost, Plan::kGuest};
+          }
+          stays.opponent_leaves = true;
+          const Player& a = arena.Add(host);
+          const Player& b = arena.Add(guest);
+          const bool ended = arena.Run(60 * kSecond);
+          const bool counts = round == 1 || stage >= Stage::kRacing;
+          const Player& stayed = host_goes ? b : a;
+          const net::Record record = stayed.record().value_or(net::Record{});
+          const auto kept = arena.ranks->Matches("", 10);
+          const bool good =
+              arena.Fine() && ended && kept.size() == size_t(counts) &&
+              (!counts || (kept[0].forfeit && kept[0].points[host_goes ? 0 : 1] == 0)) &&
+              record.battles == uint32_t(counts) && record.wins == uint32_t(counts) &&
+              (record.points >= 300) == counts;
+          if (!good) {
+            std::printf("  %s %s at %s of round %d: %u points, %zu kept\n",
+                        host_goes ? "host" : "guest", silently ? "silent" : "leaves",
+                        NameOf(stage), round, record.points, kept.size());
+            CHECK(false);
+          }
+          arena.Run(15 * kSecond);
+          CHECK(arena.server->players() == 0);
+          CHECK(arena.server->matches().match_count() == 0);
+        }
+      }
+    }
+  }
+}
+
+// Ours kept for the next log-in, and a search by it.
+TEST(fake_player_ranked_levels) {
+  Arena arena;
+  const auto good = net::Identity::Make(), bad = net::Identity::Make();
+  Options host = Ranked(true), guest = Ranked(false);
+  arena.Add(host, "Good", good);
+  arena.Add(guest, "Bad", bad);
+  CHECK(arena.Run(60 * kSecond));
+  CHECK(arena.Fine());
+
+  // Good hosts with 440 points a battle: Bad, with 0, finds them only as higher.
+  for (const auto& [level, finds] :
+       {std::pair(net::Level::kClose, false), std::pair(net::Level::kLower, false),
+        std::pair(net::Level::kHigher, true)}) {
+    arena.players.clear();
+    arena.logs.clear();
+    host.patience = guest.patience = 8 * kSecond;
+    guest.search.level = level;
+    const Player& a = arena.Add(host, "Good", good);
+    const Player& b = arena.Add(guest, "Bad", bad);
+    CHECK(arena.Run(60 * kSecond));
+    CHECK(a.counts().races == int(finds) && b.counts().races == int(finds));
+    CHECK(!finds || arena.Fine());
+    CHECK(a.record() && a.record()->battles == (finds ? 2 : 1));
+  }
+}
+
+TEST(fake_player_ranked_bad_network) {
+  Arena arena;
+  Options host = Ranked(true), guest = Ranked(false);
+  host.network = guest.network = {80'000, 60'000, 0.1, 0.05};
+  host.races = guest.races = 3;
+  host.rules.wins_needed = 2;
+  const Player& a = arena.Add(host);
+  arena.Add(guest);
+  CHECK(arena.Run(300 * kSecond));
+  CHECK(arena.Fine());
+  CHECK(a.record() && a.record()->battles == 3 && a.record()->wins == 3);
+}
+
+TEST(fake_player_ranked_many) {
+  Arena arena;
+  for (int i = 0; i < 40; i++) {
+    Options options = Ranked(i % 2 == 0);
+    options.races = 3;
+    options.sp_left = 0.2 + 0.02 * i;
+    arena.Add(options);
+  }
+  CHECK(arena.Run(200 * kSecond));
+  CHECK(arena.Fine());
+  uint64_t battles = 0, wins = 0;
+  for (const auto& player : arena.players) {
+    battles += player->record()->battles;
+    wins += player->record()->wins;
+  }
+  CHECK(battles == 120 && wins == 60);
+  CHECK(arena.ranks->Matches("", 100).size() == 60);
+
+  arena.players.clear();
+  arena.logs.clear();
+  Options reader;
+  reader.no_match = true;
+  reader.board = 1000;
+  const Player& last = arena.Add(reader);
+  CHECK(arena.Run(20 * kSecond));
+  CHECK(arena.Fine());
+  CHECK(last.board().size() == 40);
 }
 
 TEST(fake_player_many) {

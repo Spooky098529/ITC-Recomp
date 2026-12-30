@@ -73,6 +73,17 @@ address alone gets them back in. They aren't told: to them the server doesn't an
 - A banned player isn't on the leaderboard. Unbanned, they're back with their points.
 - Banned during a ranked race, they lose it.
 
+## With many players
+
+Let the system hold more waiting packets, or some are lost whenever the server is held up for a moment:
+
+```sh
+sudo sysctl -w net.core.rmem_max=4194304
+echo 'net.core.rmem_max = 4194304' | sudo tee /etc/sysctl.d/itc-server.conf   # keeps it after a restart
+```
+
+The server says at its start when it got much less than it asked for. A few matches don't need it.
+
 ## What it keeps
 
 Three files in the data folder. Each server needs a folder of its own: a second one with the same

@@ -8,9 +8,11 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <charconv>
 #include <cinttypes>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <utility>
 
 #include "src/files.h"
@@ -22,13 +24,17 @@ namespace {
 
 constexpr size_t kMostLine = 200;
 constexpr size_t kMostCallers = 8;
+constexpr size_t kMostRows = 20;  // of the leaderboard, and of matches
 constexpr net::Micros kTimeToAsk = 5'000'000;
 
 constexpr char kUsage[] =
     "list           who's online\n"
     "ban NAME       puts a player out and keeps them out, by key and IP address\n"
     "unban NAME     lets them in again\n"
-    "bans           who's banned\n";
+    "bans           who's banned\n"
+    "top            the leaderboard's first 20\n"
+    "matches        the last 20 ranked matches; matches NAME: one player's\n"
+    "undo NUMBER    takes a ranked match's points, win and battles back\n";
 
 std::string Trimmed(const std::string& text) {
   const size_t from = text.find_first_not_of(" \t\r\n");
@@ -82,7 +88,7 @@ std::string BanPlayer(const std::string& name, Server& server, const Names& name
     return "Nobody called " + name + " has played here.\n";
   }
   const bool saved = bans.Add(ban);
-  const size_t dropped = server.DropBanned();
+  const size_t dropped = server.BansChanged();
   Log(LogLevel::kInfo, "%s (%016" PRIx64 ") is banned", ban.name.c_str(), net::PlayerId(ban.key));
   std::string text = ban.name + " is banned, by key" + (ban.ip ? " and IP address" : "") + ".";
   if (!online) {
@@ -96,14 +102,70 @@ std::string BanPlayer(const std::string& name, Server& server, const Names& name
   return text + "\n" + (saved ? "" : kNotSaved);
 }
 
-std::string Unban(const std::string& name, Bans& bans) {
+std::string Unban(const std::string& name, Server& server, Bans& bans) {
   const std::vector<Ban> found = bans.WithName(name);
   if (found.empty()) {
     return "Nobody called " + name + " is banned.\n";
   }
   const bool saved = bans.Remove(name);
+  server.BansChanged();
   Log(LogLevel::kInfo, "%s isn't banned any more", found[0].name.c_str());
   return found[0].name + " isn't banned any more.\n" + (saved ? "" : kNotSaved);
+}
+
+std::string Top(const Ranks& ranks) {
+  const size_t players = ranks.size();
+  std::string text = std::to_string(players) + (players == 1 ? " player" : " players") +
+                     " on the leaderboard\n";
+  for (const net::Player& player : ranks.Board(1, kMostRows)) {
+    char line[160];
+    std::snprintf(line, sizeof line, "  %3u  %-15s  %016" PRIx64 "  %7u points  %u of %u won\n",
+                  unsigned(player.record.rank), player.name.c_str(), player.id,
+                  unsigned(player.record.points), unsigned(player.record.wins),
+                  unsigned(player.record.battles));
+    text += line;
+  }
+  return text;
+}
+
+std::string MatchList(const Ranks& ranks, const std::string& name) {
+  const std::vector<PastMatch> matches = ranks.Matches(name, kMostRows);
+  if (matches.empty()) {
+    return "No ranked matches" + (name.empty() ? "" : " by " + name) + ".\n";
+  }
+  std::string text;
+  for (const PastMatch& match : matches) {
+    const std::time_t at = std::time_t(match.at);
+    std::tm utc{};  // as the log's times
+    gmtime_r(&at, &utc);
+    char when[32];
+    std::strftime(when, sizeof when, "%Y-%m-%d %H:%M", &utc);
+    const std::string end =
+        match.winner == net::Winner::kDraw
+            ? "a draw"
+            : match.names[match.winner == net::Winner::kHost ? 0 : 1] + " won" +
+                  (match.forfeit ? ", the other left" : "");
+    char line[200];
+    std::snprintf(line, sizeof line, "  %6" PRIu64 "  %s  %s +%u, %s +%u: %s%s\n", match.number,
+                  when, match.names[0].c_str(), unsigned(match.points[0]), match.names[1].c_str(),
+                  unsigned(match.points[1]), end.c_str(), match.undone ? " (undone)" : "");
+    text += line;
+  }
+  return text;
+}
+
+std::string UndoMatch(const std::string& digits, Server& server) {
+  uint64_t number = 0;
+  const char* const last = digits.data() + digits.size();
+  const auto [stop, error] = std::from_chars(digits.data(), last, number);
+  if (error != std::errc() || stop != last) {
+    return "\"" + digits + "\" isn't a match's number: the command matches shows them.\n";
+  }
+  if (!server.Undo(number)) {
+    return "There's no match " + digits + ", or it was undone before.\n";
+  }
+  Log(LogLevel::kInfo, "ranked match %" PRIu64 " is undone", number);
+  return "Match " + std::to_string(number) + " is undone: its points, win and battles are taken back.\n";
 }
 
 std::optional<sockaddr_un> SocketAddress(const std::filesystem::path& path) {
@@ -121,7 +183,7 @@ std::filesystem::path SocketPath(const std::filesystem::path& data) { return dat
 }  // namespace
 
 std::string RunCommand(const std::string& line, Server& server, const Names& names, Bans& bans,
-                       net::Micros now) {
+                       Ranks& ranks, net::Micros now) {
   const std::string text = Trimmed(line);
   const size_t space = text.find(' ');
   const std::string command = text.substr(0, space);
@@ -136,7 +198,16 @@ std::string RunCommand(const std::string& line, Server& server, const Names& nam
     return BanPlayer(rest, server, names, bans);
   }
   if (command == "unban" && !rest.empty()) {
-    return Unban(rest, bans);
+    return Unban(rest, server, bans);
+  }
+  if (command == "top" && rest.empty()) {
+    return Top(ranks);
+  }
+  if (command == "matches") {
+    return MatchList(ranks, rest);
+  }
+  if (command == "undo" && !rest.empty()) {
+    return UndoMatch(rest, server);
   }
   return kUsage;
 }
@@ -174,7 +245,8 @@ Commands::~Commands() {
   }
 }
 
-void Commands::ReadTyped(Server& server, const Names& names, Bans& bans, net::Micros now) {
+void Commands::ReadTyped(Server& server, const Names& names, Bans& bans, Ranks& ranks,
+                    net::Micros now) {
   // In the background of a terminal, what's typed is for something else.
   if (isatty(STDIN_FILENO) && tcgetpgrp(STDIN_FILENO) != getpgrp()) {
     return;
@@ -195,7 +267,7 @@ void Commands::ReadTyped(Server& server, const Names& names, Bans& bans, net::Mi
     const std::string line = typed_.substr(0, end);
     typed_.erase(0, end + 1);
     if (!Trimmed(line).empty()) {
-      std::fputs(RunCommand(line, server, names, bans, now).c_str(), stdout);
+      std::fputs(RunCommand(line, server, names, bans, ranks, now).c_str(), stdout);
       std::fflush(stdout);
     }
   }
@@ -204,9 +276,10 @@ void Commands::ReadTyped(Server& server, const Names& names, Bans& bans, net::Mi
   }
 }
 
-void Commands::Tick(Server& server, const Names& names, Bans& bans, net::Micros now) {
+void Commands::Tick(Server& server, const Names& names, Bans& bans, Ranks& ranks,
+                    net::Micros now) {
   if (typing_) {
-    ReadTyped(server, names, bans, now);
+    ReadTyped(server, names, bans, ranks, now);
   }
   while (listener_ >= 0 && callers_.size() < kMostCallers) {
     const int handle = accept4(listener_, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
@@ -224,7 +297,7 @@ void Commands::Tick(Server& server, const Names& names, Bans& bans, net::Micros 
     const size_t end = caller.text.find('\n');
     if (end != std::string::npos) {
       const std::string answer =
-          RunCommand(caller.text.substr(0, end), server, names, bans, now);
+          RunCommand(caller.text.substr(0, end), server, names, bans, ranks, now);
       // The system's buffer takes it whole, with 1,000 players too.
       (void)!send(caller.handle, answer.data(), answer.size(), MSG_NOSIGNAL);
     } else if (caller.text.size() <= kMostLine && now - caller.since < kTimeToAsk &&

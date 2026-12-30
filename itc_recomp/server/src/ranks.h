@@ -24,6 +24,11 @@ namespace server {
 
 namespace net = multiplayer::net;
 
+// With this many players, the last on the board makes room for someone new.
+constexpr size_t kMostRanked = 100'000;
+// Older matches are forgotten; the points they gave stay. About 200 bytes each.
+constexpr size_t kMostMatchesKept = 100'000;
+
 // One ranked match that counts, racer 0 the host.
 struct RankedMatch {
   struct Side {
@@ -49,6 +54,7 @@ struct PastMatch {
   bool undone = false;
 };
 
+// For one thread: the server's.
 class Ranks {
  public:
   // An empty board when there's no file. nullopt when it's damaged, can't be
@@ -63,12 +69,19 @@ class Ranks {
   net::Record Of(const net::Key& key) const;
   // Counts it: the points each racer earned.
   std::array<uint32_t, 2> Add(const RankedMatch& match, int64_t now_seconds);
+  // Their name on the board from now on; nothing for someone who hasn't played.
+  // Matches keep the names they were played under.
+  void Rename(const net::Key& key, const std::string& name);
+  // Another number whenever anyone's points, wins or battles may have changed.
+  uint64_t changes() const;
   // Players from rank `first` on, `count` at most. Ties: who got there first.
   std::vector<net::Player> Board(uint32_t first, size_t count) const;
   size_t size() const;  // players on the board
 
   // Banned players aren't on the board, and nobody's rank counts them. Told
-  // again whenever the bans change.
+  // again whenever the bans change. Asked about the players there are now, and
+  // not kept: call it after the banned player's match has ended, or their
+  // first one puts them on the board.
   void Hide(const std::function<bool(const net::Key&)>& hidden);
 
   // The newest first; `name`: only this player's, without case, all when empty.

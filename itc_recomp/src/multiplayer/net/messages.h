@@ -108,7 +108,7 @@ struct Player {
   uint64_t id = 0;
   std::string name;
   uint8_t car_maker = 0;  // the logo beside the name
-  Record record;
+  Record record{};
   bool operator==(const Player&) const = default;
   template <class A>
   void Fields(A& a) {

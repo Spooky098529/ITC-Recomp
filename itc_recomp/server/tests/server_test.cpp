@@ -19,6 +19,7 @@
 #include "multiplayer/net/messages.h"
 #include "src/bans.h"
 #include "src/commands.h"
+#include "src/ranks.h"
 #include "src/server.h"
 
 using namespace multiplayer::net;
@@ -51,13 +52,15 @@ struct World {
     std::filesystem::create_directory(folder);
     names.emplace(*Names::Load(folder / "names.txt"));
     bans.emplace(*server::Bans::Load(folder / "bans.txt"));
+    ranks.emplace(*server::Ranks::Load(folder / "ranks.db"));
     server = Server::Start(*names, limits, [this](const Address& to, ByteView packet) {
       sent_bytes[to.ip] += packet.size();
       down.Put({to, Bytes(packet.begin(), packet.end())}, now);
-    }, &*bans);
+    }, &*bans, &*ranks);
   }
   ~World() {
     server.reset();
+    ranks.reset();
     names.reset();
     std::error_code ignored;
     std::filesystem::remove_all(folder, ignored);
@@ -72,10 +75,11 @@ struct World {
   Micros now = 100 * kSecond;
   std::filesystem::path folder;
   std::string Command(const std::string& line) {
-    return server::RunCommand(line, *server, *names, *bans, now);
+    return server::RunCommand(line, *server, *names, *bans, *ranks, now);
   }
   std::optional<Names> names;
   std::optional<server::Bans> bans;
+  std::optional<server::Ranks> ranks;
   BadNetwork<Packet> up;
   BadNetwork<Packet> down;
   std::map<uint32_t, size_t> sent_bytes;      // by the server, to each address
@@ -203,8 +207,9 @@ bool GoOnline(World& world, const Clients& clients, Micros most = 5 * kSecond) {
 }
 
 // The two in one match, the second its guest.
-bool Meet(World& world, Client& host, Client& guest, const Clients& clients) {
-  host.Say(CreateMatch{{0, "x"}, {2, 1, 0}});
+bool Meet(World& world, Client& host, Client& guest, const Clients& clients,
+          uint8_t ranked = 0) {
+  host.Say(CreateMatch{{0, "x"}, {2, 1, 0, ranked}});
   std::optional<MatchCreated> made;
   if (!Run(world, clients, 5 * kSecond, [&] { return bool(made = host.Got<MatchCreated>()); })) {
     return false;
@@ -219,6 +224,28 @@ bool Meet(World& world, Client& host, Client& guest, const Clients& clients) {
                return joined && told;
              }) &&
          joined->result == JoinResult::kOk && told->guest.name == guest.name;
+}
+
+// These two in a ranked race, its first round started.
+bool Race(World& world, Client& host, Client& guest, const Clients& clients) {
+  if (!Meet(world, host, guest, clients, 1)) {
+    return false;
+  }
+  host.Say(Car{});
+  guest.Say(Car{});
+  Run(world, clients, kSecond / 2);
+  guest.Say(Ready{1});
+  if (!Run(world, clients, kSecond, [&] { return bool(host.Got<Ready>()); })) {
+    return false;
+  }
+  host.Say(Start{});
+  std::optional<RaceSetup> setup;
+  if (!Run(world, clients, kSecond, [&] { return bool(setup = host.Got<RaceSetup>()); })) {
+    return false;
+  }
+  host.Say(Loaded{setup->race, 0});
+  guest.Say(Loaded{setup->race, 0});
+  return Run(world, clients, 2 * kSecond, [&] { return bool(host.Got<RoundStart>()); });
 }
 
 // A Hello with the cookie for its address.
@@ -367,6 +394,284 @@ TEST(server_commands) {
   world.Command("ban two");
   CHECK(world.Command("bans").find("9.10.11.12") != std::string::npos);
   CHECK(world.Command("list").starts_with("1 player online\n"));  // Three was at Two's address
+}
+
+TEST(server_ranked_commands) {
+  World world;
+  CHECK(world.Command("top") == "0 players on the leaderboard\n");
+  CHECK(world.Command("matches") == "No ranked matches.\n");
+  Client one(world, At(kHome), "One");
+  Client two(world, At(kAway), "Two");
+  const Clients both{&one, &two};
+  CHECK(GoOnline(world, both));
+  std::optional<OwnRecord> own;
+  CHECK(Run(world, both, kSecond, [&] { return bool(own = one.Got<OwnRecord>()); }));
+  CHECK(own && own->record == Record{});
+  CHECK(Race(world, one, two, both));
+  two.link->Send({}, true);  // logs out
+  std::optional<RankedResult> result;
+  CHECK(Run(world, both, kSecond, [&] { return bool(result = one.Got<RankedResult>()); }));
+  CHECK(result && result->forfeit == 1 && result->winner == Winner::kHost);
+  CHECK(result && result->points[0] == 300 && result->points[1] == 0);
+
+  const std::string top = world.Command("top");
+  CHECK(top.starts_with("2 players on the leaderboard\n"));
+  CHECK(top.find("300 points  1 of 1 won") != std::string::npos);
+  CHECK(top.find("0 points  0 of 1 won") != std::string::npos);
+  for (const char* line : {"matches", "matches two", "matches ONE"}) {
+    CHECK(world.Command(line).find("One +300, Two +0: One won, the other left\n") !=
+          std::string::npos);
+  }
+  CHECK(world.Command("matches Three") == "No ranked matches by Three.\n");
+  for (const char* wrong : {"undo x", "undo 1x", "undo -1", "undo 1 1", "undo 99999999999999999999"}) {
+    CHECK(world.Command(wrong).find("isn't a match's number") != std::string::npos);
+  }
+  CHECK(world.Command("undo").find("undo NUMBER") != std::string::npos);
+  CHECK(world.Command("undo 2").starts_with("There's no match 2"));
+  CHECK(world.Command("undo 1").starts_with("Match 1 is undone"));
+  CHECK(world.Command("undo 1").starts_with("There's no match 1"));
+  CHECK(world.Command("matches").find("(undone)") != std::string::npos);
+  CHECK(world.ranks->Of(one.identity.public_key()).points == 0);
+}
+
+// Only the match's own players hear of an undone one.
+TEST(server_undo_tells_who_is_online) {
+  World world;
+  Client one(world, At(kHome), "One");
+  Client two(world, At(kAway), "Two");
+  Client other(world, At(kAway, 2), "Other");
+  const Clients all{&one, &two, &other};
+  CHECK(GoOnline(world, all));
+  CHECK(Race(world, one, two, all));
+  two.Say(Leave{});
+  Run(world, all, kSecond);
+  std::optional<OwnRecord> last;
+  for (Client* client : all) {
+    while (const auto own = client->Got<OwnRecord>()) {
+      last = own;
+    }
+    CHECK(last && last->record.battles == (client == &other ? 0 : 1));
+  }
+  CHECK(world.Command("undo 1").starts_with("Match 1 is undone"));
+  Run(world, all, kSecond);
+  for (Client* client : {&one, &two}) {
+    const auto own = client->Got<OwnRecord>();
+    CHECK(own && own->record == Record{} && !client->Got<OwnRecord>());
+  }
+  CHECK(!other.Got<OwnRecord>());
+  // With one of them offline.
+  CHECK(Race(world, one, two, all));
+  two.link->Send({}, true);
+  Run(world, all, kSecond);
+  while (one.Got<OwnRecord>()) {
+  }
+  CHECK(world.Command("undo 2").starts_with("Match 2 is undone"));
+  Run(world, all, kSecond);
+  CHECK(one.Got<OwnRecord>().has_value() && !other.Got<OwnRecord>());
+}
+
+// A ranked race whose players both go silent counts for neither, unless one
+// was still there well after the other.
+TEST(server_ranked_silence) {
+  struct Case {
+    Micros apart;  // the second one's silence after the first's; never when below 0
+    bool counts;
+  };
+  for (const Case& c : {Case{0, false}, {kSecond, false}, {5 * kSecond, true}, {-1, true}}) {
+    for (const bool host_first : {true, false}) {
+      World world;
+      Client host(world, At(kHome), "Host");
+      Client guest(world, At(kAway), "Guest");
+      const Clients both{&host, &guest};
+      CHECK(GoOnline(world, both));
+      CHECK(Race(world, host, guest, both));
+      for (Client* client : both) {
+        client->next_ping = 0;
+        while (client->Got<OwnRecord>()) {
+        }
+      }
+      Run(world, both, kStep);  // both heard just now
+      Client& first = host_first ? host : guest;
+      Client& second = host_first ? guest : host;
+      first.silent = true;
+      if (c.apart >= 0) {
+        Run(world, both, c.apart);
+        second.silent = true;
+      }
+      CHECK(Run(world, both, 12 * kSecond, [&] { return world.server->players() < 2; }));
+      // The second is back in time to hear of it, when it's still known.
+      const bool back = world.server->players() == 1;
+      CHECK(back == (c.apart != 0));
+      second.silent = false;
+      Run(world, both, 3 * kSecond);
+      const auto result = second.Got<RankedResult>();
+      CHECK(result.has_value() == c.counts);
+      CHECK(second.Got<OwnRecord>().has_value() == c.counts);
+      if (back) {
+        const auto told = second.Got<OpponentLeft>();
+        CHECK(told && told->why == (c.counts ? LeftWhy::kLost : LeftWhy::kServer));
+      }
+      const Record loser = world.ranks->Of(first.identity.public_key());
+      const Record winner = world.ranks->Of(second.identity.public_key());
+      CHECK(loser.battles == (c.counts ? 1 : 0) && loser.wins == 0);
+      CHECK(winner.battles == (c.counts ? 1 : 0) && winner.wins == winner.battles);
+      CHECK(world.ranks->Matches("", 10).size() == (c.counts ? 1u : 0u));
+    }
+  }
+}
+
+// Banned in a ranked race: it counts as leaving, and they're off the board
+// until the ban is lifted.
+TEST(server_ban_and_the_board) {
+  World world;
+  Client bad(world, At(kHome), "Bad");
+  Client good(world, At(kAway), "Good");
+  const Clients both{&bad, &good};
+  // Ahead of the other, so that hiding them moves the other up.
+  server::RankedMatch before;
+  before.racers[0] = {bad.identity.public_key(), "Bad", 0, {5, 5, 0, 0}};
+  before.racers[1] = {Identity::Make()->public_key(), "Someone", 0, {5, 0, 5, 0}};
+  before.winner = Winner::kHost;
+  world.ranks->Add(before, 1);
+  CHECK(GoOnline(world, both));
+  CHECK(Race(world, bad, good, both));
+  world.Command("ban Bad");
+  std::optional<RankedResult> result;
+  CHECK(Run(world, {&good}, kSecond, [&] { return bool(result = good.Got<RankedResult>()); }));
+  CHECK(result && result->winner == Winner::kGuest && result->forfeit == 1);
+  CHECK(world.ranks->size() == 2);
+  Run(world, {&good}, kSecond);
+  std::optional<OwnRecord> last;
+  while (const auto own = good.Got<OwnRecord>()) {
+    last = own;
+  }
+  CHECK(last && last->record.rank == 1 && last->record == world.ranks->Of(good.identity.public_key()));
+  CHECK(world.ranks->Of(good.identity.public_key()).rank == 1);
+  CHECK(world.Command("top").find("Bad") == std::string::npos);
+
+  // Hidden from the start too.
+  world.server.reset();
+  world.ranks.reset();
+  world.ranks.emplace(*server::Ranks::Load(world.folder / "ranks.db"));
+  CHECK(world.ranks->size() == 3);
+  world.server = Server::Start(*world.names, {}, [](const Address&, ByteView) {}, &*world.bans,
+                               &*world.ranks);
+  CHECK(world.ranks->size() == 2);
+  world.Command("unban Bad");
+  CHECK(world.ranks->size() == 3);
+  const Record back = world.ranks->Of(bad.identity.public_key());
+  CHECK(back.rank == 1 && back.battles == 2 && back.wins == 1);
+}
+
+// Banned with the deciding round won and reported, the other's report still on
+// its way: the match was over.
+TEST(server_ban_after_the_deciding_round) {
+  World world;
+  Client bad(world, At(kHome), "Bad");
+  Client good(world, At(kAway), "Good");
+  const Clients both{&bad, &good};
+  CHECK(GoOnline(world, both));
+  CHECK(Race(world, bad, good, both));
+  Run(world, both, 2 * kSecond);
+  const auto start = good.Got<RoundStart>();
+  CHECK(start.has_value());
+  bad.Say(RoundReport{start->race, 0, Winner::kHost, 100, 0});
+  Run(world, both, kSecond);
+  CHECK(!good.Got<RoundResult>());
+  world.Command("ban Bad");
+  Run(world, {&good}, kSecond);
+  const auto result = good.Got<RankedResult>();
+  CHECK(result && result->forfeit == 0 && result->winner == Winner::kHost);
+  CHECK(!good.Got<OpponentLeft>());
+  CHECK(world.ranks->Of(bad.identity.public_key()).wins == 1);
+  CHECK(world.ranks->Of(good.identity.public_key()).rank == 1);
+}
+
+// Giving up on an opponent who has gone silent isn't leaving: the silent one
+// did. A ban and a log-in elsewhere stay the player's own loss.
+TEST(server_ranked_leaving_a_silent_opponent) {
+  enum Way { kLeave, kLogOut, kBan, kElsewhere, kWays };
+  for (int way = 0; way < kWays; way++) {
+    for (const Micros silence : {2 * kSecond, 6 * kSecond}) {
+      World world;
+      Client waiting(world, At(kHome), "Waiting");
+      Client quiet(world, At(kAway), "Quiet");
+      Client again(world, At(kHome, 2), "Waiting", waiting.identity);
+      again.silent = true;
+      const Clients all{&waiting, &quiet, &again};
+      CHECK(GoOnline(world, {&waiting, &quiet}));
+      CHECK(Race(world, waiting, quiet, all));
+      quiet.next_ping = 0;
+      Run(world, all, kStep);
+      while (waiting.Got<OwnRecord>() || quiet.Got<OwnRecord>()) {
+      }
+      quiet.silent = true;
+      Run(world, all, silence);
+      switch (way) {
+        case kLeave: waiting.Say(Leave{}); break;
+        case kLogOut: waiting.link->Send({}, true); break;
+        case kBan: world.Command("ban Waiting"); break;
+        default: again.silent = false; break;
+      }
+      Run(world, all, kSecond);
+      const bool blamed = way <= kLogOut && silence > 3 * kSecond;
+      const Record left = world.ranks->Of(waiting.identity.public_key());
+      const Record stayed = world.ranks->Of(quiet.identity.public_key());
+      CHECK(left.battles == 1 && stayed.battles == 1);
+      CHECK(left.wins == (blamed ? 1 : 0) && stayed.wins == (blamed ? 0 : 1));
+      CHECK(left.points == (blamed ? 300 : 0) && stayed.points == (blamed ? 0 : 300));
+      if (way == kLeave) {
+        CHECK(waiting.Got<RankedResult>().has_value() == blamed);
+      }
+      // Back in time to hear that it's over.
+      quiet.silent = false;
+      Run(world, all, 2 * kSecond);
+      CHECK(quiet.Got<RankedResult>().has_value() == !blamed);
+      const auto own = quiet.Got<OwnRecord>();
+      CHECK(own && own->record.battles == 1);
+      CHECK(quiet.Got<OpponentLeft>().has_value());
+      CHECK(world.server->matches().match_count() == 0);
+      CHECK(world.ranks->Matches("", 9).size() == 1);
+    }
+  }
+}
+
+// The same key from elsewhere in a ranked race: the older one left, and the
+// new one is told so in its record.
+TEST(server_ranked_same_key_twice) {
+  World world;
+  Client one(world, At(kHome), "One");
+  Client two(world, At(kAway), "Two");
+  CHECK(GoOnline(world, {&one, &two}));
+  CHECK(Race(world, one, two, {&one, &two}));
+  Client again(world, At(kHome, 2), "New Name", two.identity);
+  const Clients all{&one, &two, &again};
+  CHECK(Run(world, all, 5 * kSecond, [&] { return again.online(); }));
+  std::optional<OwnRecord> own;
+  CHECK(Run(world, all, kSecond, [&] { return bool(own = again.Got<OwnRecord>()); }));
+  CHECK(own && own->record.battles == 1 && own->record.points == 0);
+  const std::string top = world.Command("top");
+  CHECK(top.find("New Name") != std::string::npos && top.find("Two") == std::string::npos);
+  CHECK(world.Command("matches").find("Two +0") != std::string::npos);
+  CHECK(world.ranks->Of(one.identity.public_key()).wins == 1);
+}
+
+// Stopping in a ranked race: nobody is to blame.
+TEST(server_stops_in_a_ranked_race) {
+  World world;
+  Client one(world, At(kHome), "One");
+  Client two(world, At(kAway), "Two");
+  const Clients both{&one, &two};
+  CHECK(GoOnline(world, both));
+  CHECK(Race(world, one, two, both));
+  world.server->Stop(world.now);
+  Deliver(world, both);
+  for (Client* client : both) {
+    const auto told = client->Got<OpponentLeft>();
+    CHECK(told && told->why == LeftWhy::kServer);
+    CHECK(!client->Got<RankedResult>());
+  }
+  CHECK(world.ranks->size() == 0 && world.ranks->Matches("", 10).empty());
 }
 
 TEST(server_bad_logins) {
@@ -754,7 +1059,7 @@ TEST(server_stops) {
   const auto guest_told = guest.Got<OpponentLeft>();
   CHECK(host_told && host_told->why == LeftWhy::kServer);
   CHECK(guest_told && guest_told->why == LeftWhy::kServer);
-  CHECK(alone.inbox.empty());
+  CHECK(!alone.Got<OpponentLeft>());
 }
 
 // Many players coming, meeting, breaking off and coming back over a bad

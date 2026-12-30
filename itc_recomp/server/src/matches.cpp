@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <ctime>
 #include <deque>
 #include <optional>
 #include <random>
@@ -32,16 +33,18 @@ const char* Text(net::LeftWhy why) {
   switch (why) {
     case net::LeftWhy::kLeft: return "left";
     case net::LeftWhy::kLost: return "lost";
-    case net::LeftWhy::kServer: return "server closing";
+    case net::LeftWhy::kServer: return "ended by the server";
   }
   return "?";
 }
 
 struct PlayerState {
   std::string name;
+  net::Key key{};
   uint64_t match = 0;           // 0: in none
-  net::Player shown;            // as the opponent and searches see them
+  uint8_t car_maker = 0;        // its own word, as it last hosted or joined
   std::optional<net::Car> car;  // the last sent, kept from match to match
+  uint32_t average = 0;         // points a battle, as of State::averages_at
   // When the requests made so far are used up; behind the time: none are.
   std::optional<net::Micros> requests_until;
 };
@@ -54,21 +57,29 @@ struct Match {
   bool host_in_lobby = true;  // not from a race's start until back from its results
   bool guest_ready = false;
   std::unique_ptr<Race> race;  // only while it runs
+  uint32_t race_number = 0;    // the last race's, and its course
+  uint8_t race_course = 0;
 
   bool Open() const { return racers[kGuest] == 0 && host_in_lobby && !race; }
 };
 
-// What a player says of themselves, with the server's own id and name.
-net::Player Shown(net::Player sent, uint64_t id, const std::string& name) {
-  sent.id = id;
-  sent.name = name;
-  return sent;
-}
-
 bool Fits(const net::Search& search, const net::Rules& rules) {
-  return (search.course == net::kAnyCourse || search.course == rules.course) &&
+  return search.ranked == rules.ranked &&
+         (search.course == net::kAnyCourse || search.course == rules.course) &&
          (search.wins_needed == 0 || search.wins_needed == rules.wins_needed) &&
          (search.other_cars == 2 || search.other_cars == rules.other_cars);
+}
+
+// The host's average points against the searcher's.
+bool FitsLevel(net::Level level, uint64_t own, uint64_t other) {
+  switch (level) {
+    case net::Level::kAny: return true;
+    case net::Level::kClose:  // 0.8 to 1.2 times; from 0 that would only find 0
+      return own == 0 ? other <= 100 : other * 10 >= own * 8 && other * 10 <= own * 12;
+    case net::Level::kHigher: return other >= own;
+    case net::Level::kLower: return other <= own;
+  }
+  return false;
 }
 
 }  // namespace
@@ -80,8 +91,8 @@ struct Matches::State {
     bool reliable;
   };
 
-  State(Send send_to, uint64_t seed)
-      : send(std::move(send_to)), random(seed), next_race(uint32_t(random())) {}
+  State(Send send_to, uint64_t seed, Ranks* ranks)
+      : send(std::move(send_to)), ranks(ranks), random(seed), next_race(uint32_t(random())) {}
 
   // Messages wait here until the state is settled: `send` may find the
   // connection dead and call Left at once.
@@ -106,8 +117,26 @@ struct Matches::State {
     const auto found = matches.find(player.match);
     return found == matches.end() ? nullptr : &found->second;
   }
-  net::Listing ListingOf(const Match& match) {
-    return {match.id, players.at(match.racers[kHost]).shown, match.rules};
+  net::Record RecordOf(const PlayerState& player) const {
+    return ranks != nullptr ? ranks->Of(player.key) : net::Record{};
+  }
+  // A search by level looks at every open match, and asking `ranks` for each
+  // host would cost more than all the rest of it.
+  void RefreshAverages() {
+    if (ranks != nullptr && averages_at != ranks->changes()) {
+      averages_at = ranks->changes();
+      for (auto& [id, player] : players) {
+        player.average = net::AveragePoints(RecordOf(player));
+      }
+    }
+  }
+  // As the opponent and searches see them.
+  net::Player Shown(uint64_t id) const {
+    const PlayerState& player = players.at(id);
+    return {id, player.name, player.car_maker, RecordOf(player)};
+  }
+  net::Listing ListingOf(const Match& match) const {
+    return {match.id, Shown(match.racers[kHost]), match.rules};
   }
   bool MayRequest(PlayerState& player, net::Micros now) {
     const net::Micros until = std::max(player.requests_until.value_or(now), now) + kRequestTime;
@@ -129,16 +158,95 @@ struct Matches::State {
     if (!match.race || !match.race->over()) {
       return;
     }
-    const bool failed = match.race->failed();
-    match.race.reset();
-    if (failed) {
-      // To each side it's as if the other had left: the host keeps the match.
-      Log(LogLevel::kInfo, "match %016llx: race failed, guest removed",
-          (unsigned long long)match.id);
-      Tell(match.racers[kHost], net::OpponentLeft{net::LeftWhy::kServer});
-      Tell(match.racers[kGuest], net::OpponentLeft{net::LeftWhy::kServer});
-      RemoveGuest(match);
+    if (!match.race->failed()) {
+      if (match.rules.ranked != 0) {
+        const uint32_t host_wins = match.race->tally(kHost).own_wins;
+        const uint32_t guest_wins = match.race->tally(kGuest).own_wins;
+        Count(match, host_wins == guest_wins  ? net::Winner::kDraw
+                     : host_wins > guest_wins ? net::Winner::kHost
+                                              : net::Winner::kGuest);
+        End(match);  // no rematch
+        return;
+      }
+      match.race.reset();
+      return;
     }
+    // To each side it's as if the other had left: the host keeps the match.
+    // Unless it's ranked and had started, and only one of them stopped
+    // loading: that one has left, and the other has won.
+    const std::optional<int> stalled = match.race->stalled();
+    std::array<net::LeftWhy, 2> why = {net::LeftWhy::kServer, net::LeftWhy::kServer};
+    const bool forfeit = Counts(match) && stalled;
+    if (forfeit) {
+      Forfeit(match, *stalled);
+      why[size_t(1 - *stalled)] = net::LeftWhy::kLost;
+    }
+    Tell(match.racers[kHost], net::OpponentLeft{why[kHost]});
+    Tell(match.racers[kGuest], net::OpponentLeft{why[kGuest]});
+    if (forfeit && *stalled == kGuest) {
+      End(match);  // the host was told so by RankedResult
+      return;
+    }
+    Log(LogLevel::kInfo, "match %016llx: race failed, guest removed",
+        (unsigned long long)match.id);
+    RemoveGuest(match);
+  }
+
+  // --- Ranked ---
+
+  // Leaving now would lose it.
+  static bool Counts(const Match& match) {
+    return match.rules.ranked != 0 && match.race && match.race->started();
+  }
+  void SettleReported(const PlayerState& leaving) {
+    if (Match* const match = MatchOf(leaving); match != nullptr && Counts(*match)) {
+      match->race->SettleReported();
+      EndRaceIfOver(*match);
+    }
+  }
+  void Forfeit(Match& match, int leaver) {
+    Count(match, leaver == kHost ? net::Winner::kGuest : net::Winner::kHost, leaver);
+  }
+  // Counts the match's race and tells the racers, but one who left only its
+  // record. The race has to go right after, so that nothing counts twice.
+  void Count(Match& match, net::Winner winner, std::optional<int> leaver = std::nullopt) {
+    RankedMatch counted;
+    counted.winner = winner;
+    counted.forfeit = leaver.has_value();
+    counted.course = match.race_course;
+    for (size_t i = 0; i < 2; i++) {
+      const PlayerState& player = players.at(match.racers[i]);
+      counted.racers[i] = {player.key, player.name, player.car_maker, match.race->tally(int(i))};
+    }
+    net::RankedResult result{match.race_number, winner, uint8_t(counted.forfeit), {}};
+    if (ranks != nullptr) {
+      result.points = ranks->Add(counted, int64_t(std::time(nullptr)));
+    }
+    const bool draw = winner == net::Winner::kDraw;
+    Log(LogLevel::kInfo, "match %016llx: ranked race %u: %s%s, %u points for %s, %u for %s",
+        (unsigned long long)match.id, match.race_number,
+        draw ? "a draw" : counted.racers[size_t(winner)].name.c_str(),
+        draw     ? ""
+        : leaver ? " won, the other left"
+                 : " won",
+        result.points[0], counted.racers[0].name.c_str(), result.points[1],
+        counted.racers[1].name.c_str());
+    for (int i = 0; i < 2; i++) {
+      const uint64_t id = match.racers[size_t(i)];
+      if (leaver != i) {
+        Tell(id, result);
+      }
+      Tell(id, net::OwnRecord{RecordOf(players.at(id))});
+    }
+  }
+  // Over for both. `match` is gone after it.
+  void End(Match& match) {
+    for (const uint64_t id : match.racers) {
+      if (const auto at = players.find(id); at != players.end()) {
+        at->second.match = 0;
+      }
+    }
+    matches.erase(uint64_t(match.id));  // a copy: the id goes with it
   }
   void RemoveGuest(Match& match) {
     players.at(match.racers[kGuest]).match = 0;
@@ -151,7 +259,8 @@ struct Matches::State {
 
   void Create(uint64_t id, PlayerState& player, const net::CreateMatch& create);
   void Change(uint64_t id, PlayerState& player, const net::ChangeRules& change);
-  void Find(uint64_t id, const net::Search& search);
+  void Find(uint64_t id, const PlayerState& player, const net::Search& search);
+  void ReadBoard(uint64_t id, const net::ReadBoard& read);
   void JoinMatch(uint64_t id, PlayerState& player, const net::Join& join);
   void TakeCar(uint64_t id, PlayerState& player, const net::Car& car);
   void SetReady(uint64_t id, PlayerState& player, const net::Ready& ready);
@@ -161,7 +270,9 @@ struct Matches::State {
   bool RaceMessage(uint64_t id, PlayerState& player, net::ByteView message, net::Micros now);
 
   Send send;
+  Ranks* const ranks;
   std::mt19937_64 random;
+  std::optional<uint64_t> averages_at;  // Ranks::changes()
   uint32_t next_race;
   uint64_t next_waiting = 1;
   std::unordered_map<uint64_t, PlayerState> players;
@@ -171,6 +282,9 @@ struct Matches::State {
 };
 
 void Matches::State::LeaveMatch(uint64_t id, PlayerState& player, net::LeftWhy why) {
+  if (why != net::LeftWhy::kServer) {
+    SettleReported(player);
+  }
   Match* match = MatchOf(player);
   player.match = 0;
   if (match == nullptr) {
@@ -182,14 +296,15 @@ void Matches::State::LeaveMatch(uint64_t id, PlayerState& player, net::LeftWhy w
   Log(LogLevel::kInfo, "match %016llx: %s %s (%s)%s", (unsigned long long)match_id,
       was_host ? "host" : "guest", player.name.c_str(), Text(why),
       match->race ? ", race canceled" : "");
+  const bool forfeit = Counts(*match) && why != net::LeftWhy::kServer;
+  if (forfeit) {
+    Forfeit(*match, was_host ? kHost : kGuest);
+  }
   if (other != 0) {
     Tell(other, net::OpponentLeft{why});
   }
-  if (was_host) {
-    if (other != 0) {
-      players.at(other).match = 0;
-    }
-    matches.erase(match_id);
+  if (was_host || forfeit) {
+    End(*match);
     return;
   }
   RemoveGuest(*match);
@@ -205,15 +320,16 @@ void Matches::State::Create(uint64_t id, PlayerState& player, const net::CreateM
   do {
     match_id = random();
   } while (match_id == 0 || matches.contains(match_id));
-  player.shown = Shown(create.host, id, player.name);
+  player.car_maker = create.host.car_maker;
   player.match = match_id;
   Match& match = matches[match_id];
   match.id = match_id;
   match.racers[kHost] = id;
   match.rules = create.rules;
   match.waiting = next_waiting++;
-  Log(LogLevel::kInfo, "match %016llx: made by %s, course %d, wins %d",
-      (unsigned long long)match_id, player.name.c_str(), match.rules.course,
+  Log(LogLevel::kInfo, "match %016llx: made by %s, %s, course %d, wins %d",
+      (unsigned long long)match_id, player.name.c_str(),
+      match.rules.ranked != 0 ? "ranked" : "player match", match.rules.course,
       match.rules.wins_needed);
   Tell(id, net::MatchCreated{match_id});
 }
@@ -225,17 +341,25 @@ void Matches::State::Change(uint64_t id, PlayerState& player, const net::ChangeR
     return;
   }
   match->host_in_lobby = true;
+  const uint8_t ranked = match->rules.ranked;  // stays what it was made as
   match->rules = change.rules;
+  match->rules.ranked = ranked;
   NotReady(*match);
   if (match->racers[kGuest] != 0) {
-    Tell(match->racers[kGuest], net::RulesChanged{change.rules});
+    Tell(match->racers[kGuest], net::RulesChanged{match->rules});
   }
 }
 
-void Matches::State::Find(uint64_t id, const net::Search& search) {
+void Matches::State::Find(uint64_t id, const PlayerState& player, const net::Search& search) {
+  const bool by_level = search.ranked != 0 && search.level != net::Level::kAny;
+  if (by_level) {
+    RefreshAverages();
+  }
   std::vector<const Match*> found;
   for (const auto& [match_id, match] : matches) {
-    if (match.Open() && match.racers[kHost] != id && Fits(search, match.rules)) {
+    if (match.Open() && match.racers[kHost] != id && Fits(search, match.rules) &&
+        (!by_level ||
+         FitsLevel(search.level, player.average, players.at(match.racers[kHost]).average))) {
       found.push_back(&match);
     }
   }
@@ -248,6 +372,16 @@ void Matches::State::Find(uint64_t id, const net::Search& search) {
     listings.matches.push_back(ListingOf(*found[i]));
   }
   Tell(id, listings);
+}
+
+void Matches::State::ReadBoard(uint64_t id, const net::ReadBoard& read) {
+  net::Board board;
+  board.request = read.request;
+  if (ranks != nullptr) {
+    board.total = uint32_t(ranks->size());
+    board.rows = ranks->Board(read.first, read.count);
+  }
+  Tell(id, board);
 }
 
 void Matches::State::JoinMatch(uint64_t id, PlayerState& player, const net::Join& join) {
@@ -269,7 +403,7 @@ void Matches::State::JoinMatch(uint64_t id, PlayerState& player, const net::Join
   Match& match = found->second;
   const uint64_t host_id = match.racers[kHost];
   const PlayerState& host = players.at(host_id);
-  player.shown = Shown(join.guest, id, player.name);
+  player.car_maker = join.guest.car_maker;
   player.match = match.id;
   match.racers[kGuest] = id;
   match.guest_ready = false;
@@ -277,7 +411,7 @@ void Matches::State::JoinMatch(uint64_t id, PlayerState& player, const net::Join
       player.name.c_str(), host.name.c_str());
   answer.match = ListingOf(match);
   Tell(id, answer);
-  Tell(host_id, net::OpponentJoined{player.shown});
+  Tell(host_id, net::OpponentJoined{Shown(id)});
   if (host.car) {
     Tell(id, *host.car);
   }
@@ -341,6 +475,8 @@ void Matches::State::StartRace(uint64_t id, PlayerState& player) {
   }
   match->guest_ready = false;
   match->host_in_lobby = false;
+  match->race_number = next_race;
+  match->race_course = course;
   Log(LogLevel::kInfo, "match %016llx: race %u starts, course %d", (unsigned long long)match->id,
       next_race, course);
   match->race = std::make_unique<Race>(
@@ -396,7 +532,9 @@ bool Matches::State::Request(uint64_t id, PlayerState& player, net::ByteView mes
       return with(net::Read<net::ChangeRules>(message),
                   [&](const auto& m) { Change(id, player, m); });
     case Type::kSearch:
-      return with(net::Read<net::Search>(message), [&](const auto& m) { Find(id, m); });
+      return with(net::Read<net::Search>(message), [&](const auto& m) { Find(id, player, m); });
+    case Type::kReadBoard:
+      return with(net::Read<net::ReadBoard>(message), [&](const auto& m) { ReadBoard(id, m); });
     case Type::kJoin:
       return with(net::Read<net::Join>(message), [&](const auto& m) { JoinMatch(id, player, m); });
     case Type::kLeave:
@@ -415,13 +553,21 @@ bool Matches::State::Request(uint64_t id, PlayerState& player, net::ByteView mes
   }
 }
 
-Matches::Matches(Send send, uint64_t seed)
-    : state_(std::make_unique<State>(std::move(send), seed)) {}
+Matches::Matches(Send send, uint64_t seed, Ranks* ranks)
+    : state_(std::make_unique<State>(std::move(send), seed, ranks)) {}
 Matches::~Matches() = default;
 
-void Matches::Joined(uint64_t player, const std::string& name) {
+void Matches::Joined(uint64_t player, const std::string& name, const net::Key& key) {
   Left(player, net::LeftWhy::kLost);  // normally does nothing: one login a player
-  state_->players[player].name = name;
+  PlayerState& joined = state_->players[player];
+  joined.name = name;
+  joined.key = key;
+  if (state_->ranks != nullptr) {
+    state_->ranks->Rename(key, name);
+    joined.average = net::AveragePoints(state_->RecordOf(joined));
+  }
+  state_->Tell(player, net::OwnRecord{state_->RecordOf(joined)});
+  state_->Flush();
 }
 
 void Matches::Left(uint64_t player, net::LeftWhy why) {
@@ -433,6 +579,64 @@ void Matches::Left(uint64_t player, net::LeftWhy why) {
   state_->players.erase(found);
   std::erase_if(state_->outbox, [&](const auto& waiting) { return waiting.player == player; });
   state_->Flush();
+}
+
+void Matches::SettleReported(uint64_t player) {
+  if (const auto found = state_->players.find(player); found != state_->players.end()) {
+    state_->SettleReported(found->second);
+    state_->Flush();
+  }
+}
+
+uint64_t Matches::WinnerWithout(uint64_t player) const {
+  const auto found = state_->players.find(player);
+  const Match* const match =
+      found == state_->players.end() ? nullptr : state_->MatchOf(found->second);
+  if (match == nullptr || !State::Counts(*match)) {
+    return 0;
+  }
+  return match->racers[match->racers[kHost] == player ? kGuest : kHost];
+}
+
+void Matches::HoldAsLeft(uint64_t player) {
+  SettleReported(player);
+  if (WinnerWithout(player) == 0) {
+    return;
+  }
+  state_->LeaveMatch(player, state_->players.at(player), net::LeftWhy::kLost);
+  // For when they're back: their game still races.
+  state_->Tell(player, net::OpponentLeft{net::LeftWhy::kServer});
+  state_->Flush();
+}
+
+bool Matches::Undo(uint64_t number) {
+  if (state_->ranks == nullptr) {
+    return false;
+  }
+  // Its players are those whose battles change; others' ranks may move too,
+  // but they're not told.
+  std::vector<std::pair<uint64_t, uint32_t>> battles;
+  for (const auto& [id, player] : state_->players) {
+    battles.emplace_back(id, state_->RecordOf(player).battles);
+  }
+  if (!state_->ranks->Undo(number)) {
+    return false;
+  }
+  for (const auto& [id, before] : battles) {
+    const net::Record now = state_->RecordOf(state_->players.at(id));
+    if (now.battles != before) {
+      state_->Tell(id, net::OwnRecord{now});
+    }
+  }
+  state_->Flush();
+  return true;
+}
+
+void Matches::TellRecord(uint64_t player) {
+  if (const auto found = state_->players.find(player); found != state_->players.end()) {
+    state_->Tell(player, net::OwnRecord{state_->RecordOf(found->second)});
+    state_->Flush();
+  }
 }
 
 bool Matches::Message(uint64_t player, net::ByteView message, net::Micros now) {
@@ -455,7 +659,8 @@ bool Matches::Message(uint64_t player, net::ByteView message, net::Micros now) {
 }
 
 void Matches::Tick(net::Micros now) {
-  for (auto& [id, match] : state_->matches) {
+  for (auto at = state_->matches.begin(); at != state_->matches.end();) {
+    Match& match = (at++)->second;  // moved on first: the match may end here
     if (match.race) {
       match.race->Tick(now);
       state_->EndRaceIfOver(match);

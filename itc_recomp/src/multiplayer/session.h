@@ -34,7 +34,8 @@ enum class Trouble : uint8_t {
   kFull,          // joining
   kGone,          // joining: it isn't there any more
   // The guest's session is over with these; the host's isn't (InSession), only
-  // OpponentIsHere turns false: also to be asked for during a race.
+  // OpponentIsHere turns false: also to be asked for during a race. A ranked
+  // race that had started ends the match for both: see RankedOutcome.
   kOpponentLeft,
   kOpponentLost,  // nothing heard from them for too long
   kServer,        // a racer never finished loading (90 s)
@@ -49,7 +50,8 @@ Progress SearchProgress();  // kDone with none found too: look at 0x826C6AB0's c
 void HostStart(const net::Rules& rules);
 void JoinStart(uint32_t result);              // an index into the search's results
 Progress HostOrJoinProgress();                // kDone in the lobby (state 0x1000)
-void ChangeRules(const net::Rules& rules);    // the host's; the guest is no longer ready
+// The host's; the guest is no longer ready. `ranked` is ignored: it stays.
+void ChangeRules(const net::Rules& rules);
 // The car at [0x82816180] + 832. Hosting and joining send it by themselves:
 // only for one picked since. The same car again isn't sent.
 void SendOwnCar();
@@ -75,9 +77,13 @@ bool IsRanked();                              // this session, until LeaveSessio
 const net::Record& OwnRecord();
 // After a ranked race's last RoundResult, or when the opponent left a race
 // that had started. The session has ended with it (InSession is false, with
-// no Trouble). Kept until the next start or LeaveSession.
+// no Trouble, and no error text). Kept until the next start or LeaveSession,
+// as are Opponent(), Race(), Setup() and ResultOf(). OwnRecord may already have
+// the match in it.
 std::optional<net::RankedResult> RankedOutcome();
-// The leaderboard, `count` rows from the rank `first`. Goes online when needed.
+// The leaderboard, `count` rows (100 at most) from the rank `first`. Goes
+// online when needed, and fails by itself after 10 s; State and WhyFailed say
+// whether it was the connection. The same asked again while busy does nothing.
 void BoardStart(uint32_t first, uint32_t count);
 Progress BoardProgress();
 const net::Board& Board();                    // the last one that came

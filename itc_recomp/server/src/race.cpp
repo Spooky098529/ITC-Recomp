@@ -105,6 +105,7 @@ bool Race::OnLoaded(int racer, const net::Loaded& loaded, Micros now) {
   racers_[size_t(racer)].loaded = true;
   if (racers_[0].loaded && racers_[1].loaded) {
     phase_ = Phase::kRacing;
+    started_ = true;
     starts_at_ = now + kStartMargin;
     SendBoth(net::Write(net::RoundStart{race_, round_, uint64_t(starts_at_)}));
     Log(LogLevel::kInfo, "race %u: round %u starts", race_, round_);
@@ -210,16 +211,28 @@ bool Race::OnReport(int racer, const net::RoundReport& report, Micros now) {
   return true;
 }
 
+// The least of what the owner reported and what its updates said.
+uint32_t Race::SpLeft(const Racer& racer, uint32_t unknown) {
+  if (!racer.report && !racer.sp) {
+    return unknown;
+  }
+  return std::min(racer.report ? racer.report->own_sp : net::kFullSp,
+                  racer.sp.value_or(net::kFullSp));
+}
+
+std::optional<int> Race::stalled() const {
+  if (!failed_ || racers_[0].loaded == racers_[1].loaded) {
+    return std::nullopt;
+  }
+  return racers_[0].loaded ? 1 : 0;
+}
+
 // Each owner's word on its SP comes first, then what the two agree on. Where
 // they don't, the car with more SP won: the same for host and guest, unlike
 // the original, which took the host's word. A lone report is taken as it is.
 Winner Race::Decide() const {
-  std::array<uint32_t, 2> sp;
-  for (size_t i = 0; i < 2; i++) {
-    const Racer& racer = racers_[i];
-    sp[i] = std::min(racer.report ? racer.report->own_sp : net::kFullSp,
-                     racer.sp.value_or(net::kFullSp));
-  }
+  const std::array<uint32_t, 2> sp = {SpLeft(racers_[0], net::kFullSp),
+                                      SpLeft(racers_[1], net::kFullSp)};
   const auto& host = racers_[0].report;
   const auto& guest = racers_[1].report;
   if (sp[0] == 0 && sp[1] == 0) {
@@ -254,11 +267,15 @@ void Race::Settle() {
   }
   // The next round starts where the winner was: its own word, when it's in.
   const auto& best = winner == Winner::kGuest ? (guest ? guest : host) : (host ? host : guest);
-  if (winner != Winner::kDraw) {
-    racers_[winner == Winner::kHost ? 0 : 1].wins++;
+  for (size_t i = 0; i < 2; i++) {
+    net::Tally& tally = racers_[i].tally;
+    tally.rounds++;
+    tally.own_wins += winner == Winner(i) ? 1 : 0;
+    tally.opponent_wins += winner == Winner(1 - i) ? 1 : 0;
+    tally.own_sp += SpLeft(racers_[i], 0);  // one never heard from earns nothing for its SP
   }
-  const uint8_t host_wins = racers_[0].wins;
-  const uint8_t guest_wins = racers_[1].wins;
+  const uint8_t host_wins = uint8_t(racers_[0].tally.own_wins);
+  const uint8_t guest_wins = uint8_t(racers_[1].tally.own_wins);
   const int most_rounds = 2 * wins_needed_ + 3;
   const bool race_over =
       std::max(host_wins, guest_wins) >= wins_needed_ || round_ + 1 >= most_rounds;
@@ -273,6 +290,13 @@ void Race::Settle() {
     racer.report.reset();
     racer.last.reset();
     racer.sp.reset();
+  }
+}
+
+void Race::SettleReported() {
+  if (phase_ == Phase::kRacing && (racers_[0].report || racers_[1].report)) {
+    Settle();
+    loading_since_.reset();  // from the next Tick
   }
 }
 

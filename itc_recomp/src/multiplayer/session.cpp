@@ -9,8 +9,8 @@
 #include "memory/c_runtime_heap.h"
 #include "multiplayer/car_data.h"
 #include "multiplayer/live_answers.h"
+#include "multiplayer/net/ranking.h"
 #include "multiplayer/net/socket.h"
-#include "multiplayer/race/results.h"
 #include "multiplayer/session_calls.h"
 #include "multiplayer/session_core.h"
 
@@ -37,7 +37,13 @@ constexpr uint32_t kPeerLoaded = 0x826C6B04;     // and the word after it
 constexpr uint32_t kPeerResult = 0x826C6B0C;
 constexpr uint32_t kRaceCourse = 0x826C6B14;
 constexpr uint32_t kMatchType = 0x826C6E14;
+constexpr uint32_t kRankedMatch = 0;
 constexpr uint32_t kPlayerMatch = 1;
+constexpr uint32_t kSessionFlags = 0x826C7870;
+constexpr uint32_t kPlayerFlags = 0x2E;  // presence, stats, matchmaking, peer network
+constexpr uint32_t kRankedFlag = 0x10;   // arbitration
+constexpr uint32_t kHostFlag = 1;
+constexpr uint32_t kLevel = 0x826C728C;  // a ranked search's
 constexpr uint32_t kCourse = 0x826C727C;
 constexpr uint32_t kWinsNeeded = 0x826C7280;
 constexpr uint32_t kOtherCars = 0x826C7284;
@@ -46,7 +52,9 @@ constexpr uint32_t kPeersBegin = 0x826C730C;
 constexpr uint32_t kPeersEnd = 0x826C7310;
 constexpr uint32_t kPeersCapacity = 0x826C7314;
 constexpr uint32_t kHostRecord = 0x826C7318;
-constexpr uint32_t kOwnRecord = 0x826C7670;
+constexpr uint32_t kOwnRecord = 0x826C7670;  // the user table, one user in its first slot
+constexpr uint32_t kOwnRank = 0x82816120;
+constexpr uint32_t kOwnAverage = 0x82816124;
 constexpr uint32_t kIsHost = 0x826C7824;
 constexpr uint32_t kMatchToJoin = 0x826C7828;
 constexpr uint32_t kErrorText = 0x826C7878;
@@ -79,6 +87,7 @@ constexpr uint32_t kTextGone = 0x82009070;
 constexpr uint32_t kTextNoAddress = 0x820090B8;
 
 // The states of others with work of their own (docs/networking/transport.md).
+constexpr uint32_t kModeEntered = 2;  // a player match until the menu says otherwise
 constexpr uint32_t kReadingBoard = 0xB;
 constexpr uint32_t kTimeAttackCleared = 0x100E;
 constexpr uint32_t kTimeAttackWords = 0x826C72D8;  // 4
@@ -213,20 +222,32 @@ void WriteRecord(uint32_t record, const net::Player& player) {
 }
 
 net::Player OwnPlayer() {
-  race::ShowOwnRecord();
   net::Player own;
   own.name = PlayerName();
   own.car_maker = uint8_t(std::min(LoadU32(kOwnRecord + kRecordMaker), 255u));
-  own.record.points = LoadU32(kOwnRecord + kRecordPoints);
-  own.record.wins = LoadU32(kOwnRecord + kRecordWins);
-  own.record.battles = LoadU32(kOwnRecord + kRecordBattles);
+  own.record = Core().own_record();  // the server has its own word for it
   return own;
+}
+
+void WriteOwnRecord(const net::Record& record) {
+  StoreU32(kOwnRecord + kRecordPoints, record.points);
+  StoreU32(kOwnRecord + kRecordBattles, record.battles);
+  StoreU32(kOwnRecord + kRecordWins, record.wins);
+  StoreU32(kOwnRank, record.rank);
+  StoreU32(kOwnAverage, net::AveragePoints(record));
+}
+
+void WriteMatchType(bool ranked, bool host) {
+  StoreU32(kMatchType, ranked ? kRankedMatch : kPlayerMatch);
+  StoreU32(kSessionFlags,
+           kPlayerFlags | (ranked ? kRankedFlag : 0) | (host ? kHostFlag : 0));
 }
 
 // The host's list of peers holds one; the guest has the host's record.
 void WriteOpponent(const SessionCore& core) {
   static const uint32_t peer = Block(kRecordBytes);
-  const bool here = core.opponent_here();
+  // A ranked race's result screens still read them once the match is over.
+  const bool here = core.opponent_here() || core.ranked_result().has_value();
   const bool peer_here = here && core.host() && peer != 0;
   if (peer_here) {
     WriteRecord(peer, core.opponent());
@@ -245,7 +266,7 @@ void WriteOpponent(const SessionCore& core) {
 
 void WriteStarted(const SessionCore& core) {
   StoreU32(kIsHost, core.host());
-  StoreU32(kMatchType, kPlayerMatch);
+  WriteMatchType(core.ranked(), core.host());
   StoreU32(kAskedAt, helpers::TickCount());
   Clear(kCarAskedAgain, 12);
   Clear(kPeerLoaded, 8);
@@ -285,6 +306,7 @@ uint32_t ErrorText(const SessionCore& core) {
     return 0;
   }
   switch (core.trouble()) {
+    case Trouble::kNone: return 0;  // a ranked match that's over
     case Trouble::kFull: return kTextFull;
     case Trouble::kGone: return kTextGone;
     case Trouble::kOffline:
@@ -318,12 +340,16 @@ void Publish() {
   }
   if (changes & SessionCore::kRules) {
     WriteRules(core.rules());
+    WriteMatchType(core.ranked(), core.host());
   }
   if (changes & SessionCore::kReady) {
     StoreU32(kGuestIsReady, core.ready());
   }
   if (changes & SessionCore::kRace) {
     WriteRace(core);
+  }
+  if (changes & SessionCore::kOwnRecord) {
+    WriteOwnRecord(core.own_record());
   }
   if (changes & SessionCore::kError) {
     StoreU32(kErrorText, ErrorText(core));
@@ -345,7 +371,15 @@ net::Rules RulesFromGlobals() {
   rules.course = uint8_t(std::min<uint32_t>(LoadU32(kCourse), net::kAnyCourse));
   rules.wins_needed =
       uint8_t(std::clamp<uint32_t>(LoadU32(kWinsNeeded), 1, net::kMostWinsNeeded));
+  rules.ranked = LoadU32(kMatchType) == kRankedMatch;
   return rules;
+}
+
+// For any course and rules; a ranked match only when that's what was chosen.
+net::Search SearchForAny() {
+  net::Search search;
+  search.ranked = LoadU32(kMatchType) == kRankedMatch;
+  return search;
 }
 
 net::Search SearchFromGlobals() {
@@ -353,6 +387,10 @@ net::Search SearchFromGlobals() {
   search.course = uint8_t(std::min<uint32_t>(LoadU32(kCourse), net::kAnyCourse));
   search.wins_needed = uint8_t(std::min<uint32_t>(LoadU32(kWinsNeeded), net::kMostWinsNeeded));
   search.other_cars = uint8_t(std::min<uint32_t>(LoadU32(kOtherCars), 2));
+  search.ranked = LoadU32(kMatchType) == kRankedMatch;
+  if (search.ranked != 0) {
+    search.level = net::Level(std::min(LoadU32(kLevel), uint32_t(net::Level::kLower)));
+  }
   return search;
 }
 
@@ -371,8 +409,8 @@ Trouble WhatWentWrong() { return Core().trouble(); }
 
 void SearchStart(const net::Search& search) {
   Connect();
-  StoreU32(kMatchType, kPlayerMatch);
   Core().SearchStart(search);
+  WriteMatchType(search.ranked != 0, false);
   Publish();
 }
 
@@ -449,6 +487,18 @@ void SendRoundReport(uint8_t round, net::Winner winner, uint32_t own_sp,
 
 std::optional<net::RoundResult> ResultOf(uint8_t round) { return Core().ResultOf(round); }
 
+bool IsRanked() { return Core().ranked(); }
+const net::Record& OwnRecord() { return Core().own_record(); }
+std::optional<net::RankedResult> RankedOutcome() { return Core().ranked_result(); }
+
+void BoardStart(uint32_t first, uint32_t count) {
+  Connect();
+  Core().BoardStart(first, count);
+}
+
+Progress BoardProgress() { return Core().board_progress(); }
+const net::Board& Board() { return Core().board(); }
+
 void BackToLobby() {
   Core().BackToLobby();
   Publish();
@@ -467,11 +517,14 @@ void SetState(uint32_t state) {
     case state_word::kNone:
       Core().Leave();
       break;
+    case kModeEntered:
+      WriteMatchType(false, false);
+      break;
     case state_word::kHosting:
       HostStart(RulesFromGlobals());
       return;
     case state_word::kSearchingAny:
-      SearchStart({});
+      SearchStart(SearchForAny());
       return;
     case state_word::kSearching:
       SearchStart(SearchFromGlobals());

@@ -13,6 +13,7 @@
 #include "multiplayer/connection.cpp"
 
 #include "src/names.h"
+#include "src/ranks.h"
 #include "src/server.h"
 #include "tests/test.h"
 
@@ -37,13 +38,14 @@ struct Folder {
 };
 
 struct Host {
-  Host() : names(server::Names::Load(folder.path / "names.txt")), socket(net::Socket::Open(0)) {
+  Host() : names(server::Names::Load(folder.path / "names.txt")),
+           ranks(server::Ranks::Load(folder.path / "ranks.db")), socket(net::Socket::Open(0)) {
     Start();
   }
   void Start() {
     server = server::Server::Start(*names, limits, [this](const net::Address& to, net::ByteView p) {
       socket->Send(to, p);
-    });
+    }, nullptr, &*ranks);
   }
   void Step() {
     net::Bytes packet;
@@ -88,6 +90,7 @@ struct Host {
   Folder folder;
   server::Limits limits;
   std::optional<server::Names> names;
+  std::optional<server::Ranks> ranks;
   std::optional<net::Socket> socket;
   std::unique_ptr<server::Server> server;
 };
@@ -196,6 +199,52 @@ TEST(client_plays_through_a_match_on_a_bad_network) {
   CHECK(net::Now() - left < 1'000'000);
   CHECK(host.server->matches().match_count() == 0);
   CHECK(host.server->players() == 1);
+}
+
+// The full board is the largest message to a game: many parts, some lost.
+TEST(client_ranked_match_and_board_on_a_bad_network) {
+  Host host;
+  for (uint32_t i = 0; i < 150; i++) {
+    server::RankedMatch match;
+    for (size_t side = 0; side < 2; side++) {
+      match.racers[side].key[0] = uint8_t(i);
+      match.racers[side].key[1] = uint8_t(1 + side);
+      match.racers[side].name = "FifteenLett" + std::to_string(1000 + i);
+    }
+    match.racers[0].tally = {1, 1, 0, 18000};
+    match.winner = net::Winner::kHost;
+    host.ranks->Add(match, 1);
+  }
+  auto settings = host.Player("Host");
+  settings.bad_network = {30'000, 20'000, 0.1, 0.05};
+  Connection a(settings);
+  settings = host.Player("Guest");
+  settings.bad_network = {30'000, 20'000, 0.1, 0.05};
+  Connection b(settings);
+  const std::vector<Connection*> both = {&a, &b};
+  CHECK(host.Until(both, [&] { return Yes(a) && Yes(b); }));
+  const auto fresh = Wait<net::OwnRecord>(host, both, a);
+  CHECK(fresh && fresh->record == net::Record{});  // by itself, after logging in
+  CHECK(Tell(a, net::ReadBoard{5, 1, 100}));
+  const auto board = Wait<net::Board>(host, both, a);
+  CHECK(board && board->request == 5 && board->total == 300 && board->rows.size() == 100);
+  CHECK(Tell(a, net::CreateMatch{Named("Host"), {2, 1, 0, 1}}));
+  const auto created = Wait<net::MatchCreated>(host, both, a);
+  CHECK(created && Tell(b, net::Join{created->match, Named("Guest")}));
+  const auto joined = Wait<net::JoinAnswer>(host, both, b);
+  CHECK(joined && joined->match.rules.ranked == 1);
+  CHECK(Tell(a, net::Car{}) && Tell(b, net::Car{}));
+  CHECK(Wait<net::Car>(host, both, b) && Wait<net::Car>(host, both, a));
+  CHECK(Tell(b, net::Ready{1}) && Wait<net::Ready>(host, both, a));
+  CHECK(Tell(a, net::Start{}));
+  const auto race = Wait<net::RaceSetup>(host, both, a);
+  CHECK(race && Tell(a, net::Loaded{race->race, 0}) && Tell(b, net::Loaded{race->race, 0}));
+  CHECK(Wait<net::RoundStart>(host, both, b).has_value());
+  a.Leave();  // and so loses
+  const auto result = Wait<net::RankedResult>(host, both, b);
+  CHECK(result && result->forfeit == 1 && result->winner == net::Winner::kGuest);
+  const auto own = Wait<net::OwnRecord>(host, both, b);
+  CHECK(own && result && own->record.wins == 1 && own->record.points == result->points[1]);
 }
 
 TEST(client_says_why_it_failed) {

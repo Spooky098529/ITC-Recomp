@@ -21,6 +21,7 @@
 #include "src/bans.h"
 #include "src/matches.h"
 #include "src/names.h"
+#include "src/ranks.h"
 
 namespace server {
 
@@ -28,6 +29,11 @@ namespace net = multiplayer::net;
 
 // Timeouts, in real time.
 constexpr net::Micros kSilence = 10'000'000;      // nothing heard: the player is gone
+// In a ranked race, where games ping four times a second, one unheard for this
+// long has gone silent. If the other leaves, it's the silent one who left; two
+// who went silent no further apart than this were lost at once, and it counts
+// for neither.
+constexpr net::Micros kUnheard = 3'000'000;
 constexpr net::Micros kTimeToLogIn = 10'000'000;  // from the handshake's end
 
 // How much is taken from others. The limits for one address don't count for
@@ -43,9 +49,10 @@ class Server {
  public:
   using Send = std::function<void(const net::Address& to, net::ByteView packet)>;
 
-  // `names` and `bans` must outlive it. nullptr without random bytes from the system.
+  // `names`, `bans` and `ranks` must outlive it. Without `ranks` ranked matches
+  // don't count. nullptr without random bytes from the system.
   static std::unique_ptr<Server> Start(Names& names, const Limits& limits, Send send,
-                                       const Bans* bans = nullptr);
+                                       const Bans* bans = nullptr, Ranks* ranks = nullptr);
   ~Server();
 
   // Every packet waiting, then one Tick: what the packets caused goes out in it.
@@ -66,8 +73,11 @@ class Server {
   std::vector<Online> online() const;  // by name
   // A logged-in player as a ban would have them. Compared without case.
   std::optional<Ban> Find(const std::string& name) const;
-  // Puts out everyone who's banned by now; how many players that were.
-  size_t DropBanned();
+  // After every ban or unban: puts out everyone who's banned by now, and takes
+  // them off the leaderboard. How many players it put out.
+  size_t BansChanged();
+  // Ranks::Undo, and tells the match's players who are online.
+  bool Undo(uint64_t match);
 
   size_t players() const;      // logged in
   size_t connections() const;  // these, and those logging in or being closed

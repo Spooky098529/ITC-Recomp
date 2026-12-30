@@ -189,6 +189,21 @@ uint16_t Socket::port() const {
   return ntohs(native.sin_port);
 }
 
+size_t Socket::SetReceiveRoom(size_t bytes) const {
+  int room = int(bytes);
+  setsockopt(Handle(handle_), SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&room),
+             sizeof room);
+  socklen_t size = sizeof room;
+  if (getsockopt(Handle(handle_), SOL_SOCKET, SO_RCVBUF, reinterpret_cast<char*>(&room), &size) !=
+      0) {
+    return 0;
+  }
+#ifdef __linux__
+  room /= 2;  // it doubles what was asked for, for its own bookkeeping, and says so
+#endif
+  return size_t(room);
+}
+
 Micros Now() {
   return std::chrono::duration_cast<std::chrono::microseconds>(
              std::chrono::steady_clock::now().time_since_epoch())

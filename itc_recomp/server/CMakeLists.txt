@@ -67,7 +67,7 @@ endif()
 
 file(GLOB ITC_SERVER_TESTS CONFIGURE_DEPENDS tests/*.cpp)
 add_executable(itc_server_tests ${ITC_SERVER_TESTS})
-target_link_libraries(itc_server_tests PRIVATE itc_server_lib)
+target_link_libraries(itc_server_tests PRIVATE itc_server_lib itc_sqlite)
 if(TARGET itc_fake_player_lib)
     target_link_libraries(itc_server_tests PRIVATE itc_fake_player_lib)
 endif()

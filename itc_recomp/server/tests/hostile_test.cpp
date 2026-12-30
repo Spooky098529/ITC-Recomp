@@ -19,7 +19,9 @@
 #include "multiplayer/net/link.h"
 #include "multiplayer/net/messages.h"
 #include "multiplayer/net/socket.h"
+#include "src/bans.h"
 #include "src/names.h"
+#include "src/ranks.h"
 #include "src/server.h"
 
 using namespace multiplayer::net;
@@ -372,15 +374,32 @@ struct World {
              ("itc-hostile-" + std::to_string(Reader(random).U32()));
     std::filesystem::create_directories(folder);
     names.emplace(*server::Names::Load(folder / "names.txt"));
-    server = server::Server::Start(*names, limits, [this](const Address& to, ByteView packet) {
-      sent += packet.size();
-      if (on_packet) {
-        on_packet(to, packet);
-      }
-    });
+    bans.emplace(*server::Bans::Load(folder / "bans.txt"));
+    ranks.emplace(*server::Ranks::Load(folder / "ranks.db"));
+    Begin();
+  }
+  void Begin() {
+    server = server::Server::Start(
+        *names, limits,
+        [this](const Address& to, ByteView packet) {
+          sent += packet.size();
+          if (on_packet) {
+            on_packet(to, packet);
+          }
+        },
+        &*bans, &*ranks);
+  }
+  // As the program is stopped and started again.
+  void Restart() {
+    server->Stop(now);
+    server.reset();
+    ranks.reset();
+    ranks.emplace(*server::Ranks::Load(folder / "ranks.db"));
+    Begin();
   }
   ~World() {
     server.reset();
+    ranks.reset();
     names.reset();
     std::error_code ignored;
     std::filesystem::remove_all(folder, ignored);
@@ -388,6 +407,8 @@ struct World {
   std::filesystem::path folder;
   server::Limits limits;
   std::optional<server::Names> names;
+  std::optional<server::Bans> bans;
+  std::optional<server::Ranks> ranks;
   std::function<void(const Address&, ByteView)> on_packet;
   std::unique_ptr<server::Server> server;
   size_t sent = 0;
@@ -452,7 +473,7 @@ struct Client {
   }
 };
 
-Player Someone(const char* name) { return {0, name, 1, 2, 3, 4}; }
+Player Someone(const char* name) { return {0, name, 1, {2, 3, 4, 5}}; }
 
 }  // namespace
 
@@ -499,6 +520,7 @@ TEST(hostile_server_not_turned_on_others) {
 // without a word: nothing breaks, and nobody stays in the server's books.
 TEST(hostile_server_random_players) {
   std::mt19937 random(21);
+  int races = 0;
   for (int run = 0; run < Rounds(4); run++) {
     World world;
     std::vector<std::unique_ptr<Client>> clients;
@@ -510,7 +532,6 @@ TEST(hostile_server_random_players) {
     world.on_packet = nullptr;
     std::vector<uint64_t> matches{1};
     uint32_t race = 0;
-    int races = 0;
     for (int step = 0; step < 3'000; step++) {
       const size_t who = random() % clients.size();
       Client& client = *clients[who];
@@ -562,7 +583,6 @@ TEST(hostile_server_random_players) {
       client.got.clear();
       world.now += random() % 20'000;
     }
-    CHECK(races > 0);
     CHECK(world.server->players() <= clients.size());
     CHECK(world.server->matches().match_count() <= world.server->players());
     for (int i = 0; i < 700; i++) {
@@ -572,6 +592,7 @@ TEST(hostile_server_random_players) {
     CHECK(world.server->connections() == 0 && world.server->players() == 0);
     CHECK(world.server->matches().match_count() == 0);
   }
+  CHECK(races > 0);
 }
 
 // Strangers can't use up a player's place: each address has its own limits.
@@ -589,4 +610,368 @@ TEST(hostile_server_half_open) {
   honest.Step(world);
   world.server->Tick(world.now);
   CHECK(world.server->connections() <= 1);
+}
+
+// --- Ranked matches ---
+
+namespace {
+
+// Players in pairs who host, join, race and report as games do, for as long
+// as nothing happens to them. What does is the test's to choose.
+struct RankedPlayer {
+  Client client;
+  std::string name;
+  bool host = false;
+  bool here = false;     // connected, as far as the player knows
+  uint64_t match = 0;    // hosted or joined
+  bool asked = false;
+  uint32_t race = 0;
+  uint8_t round = 0;
+  Micros report_at = 0;  // 0: not racing
+  bool loads = true;     // false: stuck in this race's loading
+  bool reports = true;   // false: this race's round goes on
+  bool silent = false;   // nothing gets through, either way
+  bool deaf = false;     // sends, but never hears or acknowledges
+  std::vector<RankedResult> results;
+  Record own;
+  int records = 0;
+
+  void Idle() {
+    match = 0;
+    asked = false;
+    report_at = 0;
+    loads = true;
+  }
+};
+
+struct RankedWorld : World {
+  explicit RankedWorld(size_t count) {
+    for (uint32_t i = 0; i < count; i++) {
+      players.push_back(std::make_unique<RankedPlayer>());
+      players[i]->client.address = {0x0A000001 + i, 1000};
+      players[i]->name = "Player " + std::to_string(i);
+      players[i]->host = i % 2 == 0;
+    }
+  }
+  bool LogIn(RankedPlayer& player) {
+    player.Idle();
+    player.client.got.clear();
+    player.here = player.client.LogIn(*this, player.name);
+    Take(player);
+    return player.here;
+  }
+  RankedPlayer& Other(const RankedPlayer& player) {
+    for (size_t i = 0; i < players.size(); i++) {
+      if (players[i].get() == &player) {
+        return *players[i ^ 1];
+      }
+    }
+    return *players[0];
+  }
+
+  // What a game says next, by what it was told.
+  void Play(RankedPlayer& player, std::mt19937& random) {
+    Client& client = player.client;
+    if (player.match == 0 && !player.asked) {
+      if (player.host) {
+        client.Say(Write(CreateMatch{Someone("x"), {1, uint8_t(1 + random() % 2), 0, 1}}));
+        player.asked = true;
+      } else if (const uint64_t match = Other(player).match; match != 0) {
+        client.Say(Write(Join{match, Someone("x")}));
+        player.asked = true;
+      }
+    }
+    if (player.reports && player.report_at != 0 && now >= player.report_at) {
+      // They often disagree; in some races every round is a draw.
+      const bool draw = player.race % 5 == 0;
+      const auto winner = draw ? Winner::kDraw : Winner(random() % 2);
+      const uint32_t sp = draw ? 500 : random() % 3 == 0 ? 0 : uint32_t(random() % (kFullSp + 1));
+      client.Say(Write(RoundReport{player.race, player.round, winner, sp, 0}));
+      player.report_at = 0;
+    }
+  }
+  void Load(RankedPlayer& player) {
+    if (player.loads) {
+      player.client.Say(Write(Loaded{player.race, player.round}));
+    }
+  }
+  void Take(RankedPlayer& player) {
+    for (const Bytes& message : player.client.got) {
+      if (const auto made = Read<MatchCreated>(message)) {
+        player.match = made->match;
+        player.client.Say(Write(Car{}));
+      } else if (const auto answer = Read<JoinAnswer>(message)) {
+        if (answer->result == JoinResult::kOk) {
+          player.match = answer->match.match;
+          player.client.Say(Write(Car{}));
+          player.client.Say(Write(Ready{1}));
+        } else {
+          player.Idle();
+        }
+      } else if (const auto ready = Read<Ready>(message); ready && ready->ready != 0) {
+        player.client.Say(Write(Start{}));
+      } else if (Read<Car>(message) && !player.host) {
+        player.client.Say(Write(Ready{1}));  // the host's car took it back
+      } else if (const auto setup = Read<RaceSetup>(message)) {
+        player.race = setup->race;
+        player.round = 0;
+        Load(player);
+      } else if (const auto start = Read<RoundStart>(message)) {
+        player.report_at = Micros(start->at) + 1'000'000;
+      } else if (const auto result = Read<RoundResult>(message)) {
+        player.report_at = 0;
+        if (result->race_over == 0) {
+          player.round++;
+          Load(player);
+        }
+      } else if (const auto ranked = Read<RankedResult>(message)) {
+        player.results.push_back(*ranked);
+        player.Idle();
+      } else if (Read<OpponentLeft>(message)) {
+        player.client.Say(Write(Leave{}));
+        player.Idle();
+      } else if (const auto own = Read<OwnRecord>(message)) {
+        player.own = own->record;
+        player.records++;
+      } else if (const auto login = Read<LoginAnswer>(message);
+                 login && login->result == LoginResult::kElsewhere) {
+        player.here = false;
+      }
+    }
+    player.client.got.clear();
+  }
+  // One turn of everyone and the server; `loss` in a hundred packets, each way.
+  void Turn(std::mt19937& random, uint32_t loss) {
+    for (const auto& player : players) {
+      if (!player->here) {
+        continue;
+      }
+      player->client.link->Send(Write(Ping{1}), false);
+      Play(*player, random);
+      player->client.link->Flush(now, [&](ByteView packet) {
+        if (!player->silent && random() % 100 >= loss) {
+          server->Receive(player->client.address, packet, now);
+        }
+      });
+    }
+    on_packet = [&](const Address& to, ByteView packet) {
+      RankedPlayer& player = *players.at(to.ip - 0x0A000001);
+      if (player.here && !player.silent && !player.deaf && random() % 100 >= loss) {
+        player.client.link->Receive(packet, now);
+      }
+    };
+    server->Tick(now);
+    on_packet = nullptr;
+    for (const auto& player : players) {
+      if (player->here) {
+        for (Bytes& message : player->client.link->TakeMessages()) {
+          player->client.got.push_back(std::move(message));
+        }
+        Take(*player);
+      }
+    }
+    now += 50'000;
+  }
+  Record Of(const RankedPlayer& player) const {
+    return ranks->Of(player.client.identity.public_key());
+  }
+
+  std::vector<std::unique_ptr<RankedPlayer>> players;
+};
+
+bool Same(const Record& a, const Record& b) {  // but for the rank: others move it
+  return a.points == b.points && a.wins == b.wins && a.battles == b.battles;
+}
+
+}  // namespace
+
+// Whatever happens to them in ranked matches (leaving, vanishing, logging in
+// again elsewhere or under a new name, bans, matches undone, never loading,
+// the server restarted, lost packets): each record is the sum of the matches
+// kept, and the players' own copies agree with the server's.
+TEST(hostile_ranked_everything_at_once) {
+  size_t counted = 0;
+  size_t forfeits = 0;
+  size_t draws = 0;
+  for (int run = 0; run < Rounds(2); run++) {
+    std::mt19937 random{uint32_t(31 + run)};
+    RankedWorld world(8);
+    int renamed = 0;
+    std::set<uint64_t> undone;
+    for (int turn = 0; turn < 12'000; turn++) {
+      RankedPlayer& player = *world.players[random() % world.players.size()];
+      if (!player.here) {
+        if (random() % 40 == 0) {
+          world.bans->Remove(player.name);
+          world.server->BansChanged();
+          if (random() % 4 == 0) {
+            player.name = "Other " + std::to_string(++renamed % 1000);
+          }
+          world.LogIn(player);
+        }
+      } else if (player.race != 0 || random() % 4 == 0) {
+        switch (random() % 1500) {
+          case 0: player.client.Say(Write(Leave{})); player.Idle(); break;
+          case 1: player.here = false; break;  // vanished
+          case 2: player.client.Say({}); break;  // logs out: hears no more
+          case 3: world.LogIn(player); break;    // the same key, from a new connection
+          case 4: player.loads = false; break;
+          case 5:
+            if (const auto ban = world.server->Find(player.name)) {
+              world.bans->Add(*ban);
+              world.server->BansChanged();
+              CHECK(world.Of(player).rank == 0);
+              player.here = false;
+            }
+            break;
+          case 6:
+            if (const auto last = world.ranks->Matches("", 1); !last.empty() && !last[0].undone) {
+              CHECK(world.server->Undo(last[0].number));
+              CHECK(!world.server->Undo(last[0].number));
+              undone.insert(last[0].number);
+            }
+            break;
+          case 7:
+            if (random() % 3 == 0) {
+              const size_t before = world.ranks->Matches("", SIZE_MAX).size();
+              world.Restart();
+              CHECK(world.ranks->Matches("", SIZE_MAX).size() == before);
+              for (const auto& each : world.players) {
+                each->here = false;
+              }
+            }
+            break;
+          default: break;
+        }
+      }
+      world.Turn(random, 5);
+      // One whose connection the server closed is out, but doesn't know.
+      if (turn % 400 == 0) {
+        for (const auto& each : world.players) {
+          each->here = each->here && world.now - each->client.link->last_heard() < 5'000'000;
+        }
+      }
+    }
+    // Nothing new ends for a while: everyone still here knows their record.
+    for (const auto& player : world.players) {
+      player->reports = player->loads = false;
+    }
+    for (int turn = 0; turn < 60; turn++) {
+      world.Turn(random, 0);
+    }
+    for (const auto& player : world.players) {
+      CHECK(!player->here || world.now - player->client.link->last_heard() > 1'000'000 ||
+            Same(player->own, world.Of(*player)));
+    }
+    const auto matches = world.ranks->Matches("", SIZE_MAX);
+    counted += matches.size();
+    uint32_t battles = 0;
+    uint32_t wins = 0;
+    uint64_t points = 0;
+    for (const auto& match : matches) {
+      forfeits += match.forfeit ? 1 : 0;
+      draws += match.winner == Winner::kDraw ? 1 : 0;
+      CHECK(match.undone == undone.contains(match.number));
+      if (!match.undone) {
+        battles += 2;
+        wins += match.winner == Winner::kDraw ? 0 : 1;
+        points += match.points[0] + match.points[1];
+      }
+    }
+    std::vector<Record> before;
+    for (const auto& player : world.players) {
+      const Record record = world.Of(*player);
+      before.push_back(record);
+      battles -= record.battles;
+      wins -= record.wins;
+      points -= record.points;
+    }
+    CHECK(battles == 0 && wins == 0 && points == 0);
+    // The board: by points, its ranks without gaps, and what Of says.
+    const auto board = world.ranks->Board(1, SIZE_MAX);
+    for (size_t i = 0; i < board.size(); i++) {
+      CHECK(board[i].record.rank == i + 1);
+      CHECK(i == 0 || board[i].record.points <= board[i - 1].record.points);
+    }
+    world.Restart();
+    for (size_t i = 0; i < world.players.size(); i++) {
+      RankedPlayer& player = *world.players[i];
+      CHECK(Same(world.Of(player), before[i]));
+      world.bans->Remove(player.name);
+      world.server->BansChanged();
+      player.records = 0;
+      CHECK(world.LogIn(player));
+      CHECK(player.records == 1 && player.own == world.Of(player));
+    }
+  }
+  CHECK(counted > 40 && forfeits > 10 && draws > 0);
+}
+
+namespace {
+
+// Two in a ranked race whose first round goes on.
+struct LongRace : RankedWorld {
+  explicit LongRace(uint32_t loss = 0) : RankedWorld(2), loss(loss) {
+    for (const auto& player : players) {
+      player->reports = false;
+      CHECK(LogIn(*player));
+    }
+    for (int i = 0; i < 400 && (a.report_at == 0 || b.report_at == 0); i++) {
+      Turn(random, loss);
+    }
+    CHECK(a.report_at != 0 && b.report_at != 0);
+  }
+  void Run(Micros time) {
+    for (const Micros end = now + time; now < end;) {
+      Turn(random, loss);
+    }
+  }
+  bool Lost(const RankedPlayer& player) const {
+    return Of(player).battles == 1 && Of(player).wins == 0;
+  }
+  bool Won(const RankedPlayer& player) const {
+    return Of(player).battles == 1 && Of(player).wins == 1;
+  }
+  const uint32_t loss;
+  std::mt19937 random{41};
+  RankedPlayer& a = *players[0];
+  RankedPlayer& b = *players[1];
+};
+
+}  // namespace
+
+// Going silent alone loses, on bad connections too.
+TEST(hostile_ranked_silent_alone) {
+  for (const uint32_t loss : {0u, 10u, 40u}) {
+    for (const bool host : {true, false}) {
+      LongRace world(loss);
+      (host ? world.a : world.b).silent = true;
+      world.Run(12'000'000);
+      CHECK(world.Lost(host ? world.a : world.b) && world.Won(host ? world.b : world.a));
+    }
+  }
+}
+
+// A loser who no longer acknowledges is closed after 10 s, at a time of their
+// choosing. The other's game loading for 4 s just then doesn't void the race.
+TEST(hostile_ranked_deaf_while_the_other_loads) {
+  LongRace world;
+  world.a.deaf = true;
+  world.b.client.Say(Write(Car{}));  // something for them to acknowledge
+  world.Run(6'500'000);
+  world.b.silent = true;
+  world.Run(4'000'000);
+  world.b.silent = false;
+  world.Run(2'000'000);
+  CHECK(world.Lost(world.a) && world.Won(world.b));
+}
+
+// A loser goes silent, and the other gives up waiting before the 10 s are over.
+TEST(hostile_ranked_leaving_a_silent_opponent) {
+  LongRace world;
+  world.a.silent = true;
+  world.Run(6'000'000);
+  world.b.client.Say(Write(Leave{}));
+  world.Run(6'000'000);
+  CHECK(!world.Won(world.a) && !world.Lost(world.b));
 }

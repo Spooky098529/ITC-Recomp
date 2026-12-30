@@ -69,8 +69,12 @@ The line is the race's first `RoundStart`, the moment the server names the first
 | In a later round one never finishes loading, and the other did | The one who didn't has left: as above |
 | One leaves before the line | Nothing |
 | Neither finishes loading, or the server stops | Nothing |
-| Both go silent within 3 s of each other (`kLostTogether`, `server.h`) | Nothing: they were probably lost at once, by the server's own connection |
+| Both go silent within 3 s of each other (`kUnheard`, `server.h`) | Nothing: they were probably lost at once, by the server's own connection. Someone the server still hears is never lost together |
 | Both go silent, the second more than 3 s after the first | A loss for the first, as if only they had left |
+| One leaves or logs out when the other has been silent for 3 s or more | A loss for the silent one. A ban or a login elsewhere stays that player's own loss |
+
+A round only one of them has reported when someone leaves is settled first, from that report. If it
+decides the match, the match is finished and nobody left it. A report nobody contradicts is believed.
 
 What the one who stayed would have earned: their rounds so far plus the 300 for the match, with the
 average SP over the finished rounds. With none finished the SP rate is 100%.

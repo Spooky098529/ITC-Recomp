@@ -346,6 +346,53 @@ TEST(race_lone_report) {
   CHECK(m.Got<RoundResult>(0) && m.Got<RoundResult>(0)->winner == Winner::kGuest);
 }
 
+// What the points are made from.
+TEST(race_tally) {
+  Fixture f(2);
+  CHECK(!f.race.started());
+  CHECK(f.Say(0, Loaded{kRace, 0}));
+  CHECK(!f.race.started());
+  f.Go(0);
+  CHECK(f.race.started() && f.race.tally(0).rounds == 0);
+  CHECK(f.Passed(1, f.Update(0, 1, 7000)));
+  f.Report(0, 0, Winner::kHost, 9000);
+  CHECK(f.race.tally(0).rounds == 0);       // not settled yet
+  f.Report(1, 0, Winner::kHost, 8000);      // more than its update said
+  CHECK(f.race.started());
+  f.Go(1);
+  f.Report(0, 1, Winner::kDraw, 5);
+  f.Report(1, 1, Winner::kDraw, 6);
+  f.Go(2);
+  f.Report(1, 2, Winner::kGuest, 100);      // and nothing at all from the host
+  f.Wait(5 * kSecond);
+  const Tally host = f.race.tally(0);
+  const Tally guest = f.race.tally(1);
+  CHECK(host.rounds == 3 && host.own_wins == 1 && host.opponent_wins == 1 && host.own_sp == 9005);
+  CHECK(guest.rounds == 3 && guest.own_wins == 1 && guest.opponent_wins == 1 &&
+        guest.own_sp == 7106);
+  CHECK(!f.race.over() && !f.race.stalled());
+}
+
+TEST(race_stalled) {
+  for (const uint8_t round : {0, 1}) {
+    for (const int loads : {-1, 0, 1}) {
+      Fixture f(2);
+      if (round == 1) {
+        f.Go(0);
+        f.Both(0, Winner::kHost);
+      }
+      if (loads >= 0) {
+        CHECK(f.Say(loads, Loaded{kRace, round}));
+      }
+      f.Wait(80 * kSecond);
+      CHECK(!f.race.stalled());
+      f.Wait(20 * kSecond);
+      CHECK(f.race.failed() && f.race.started() == (round == 1));
+      CHECK(f.race.stalled() == (loads < 0 ? std::nullopt : std::optional(1 - loads)));
+    }
+  }
+}
+
 TEST(race_nonsense_and_late) {
   Fixture f(2);
   CHECK(!f.Say(0, Ping{}));

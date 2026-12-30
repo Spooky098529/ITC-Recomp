@@ -39,6 +39,9 @@ class Socket {
   // Waits for a packet, `most` at the longest (the server's idle loop).
   void Wait(Micros most) const;
   uint16_t port() const;
+  // Room for packets that wait to be received: asks for this many bytes and
+  // returns how many it has then. The system may give less, without an error.
+  size_t SetReceiveRoom(size_t bytes) const;
 
  private:
   explicit Socket(intptr_t handle) : handle_(handle) {}

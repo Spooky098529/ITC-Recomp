@@ -14,6 +14,7 @@
 #include "multiplayer/net/clock.h"
 #include "multiplayer/net/handshake.h"
 #include "multiplayer/net/messages.h"
+#include "multiplayer/net/ranking.h"
 #include "multiplayer/net/socket.h"
 
 using namespace multiplayer::net;
@@ -325,6 +326,49 @@ TEST(messages_refuse_bad_values) {
     CHECK(!Read<Login>(Write(Login{{}, {}, name})));
   }
   CHECK(GoodName("fifteen letters"));
+}
+
+TEST(messages_ranked) {
+  // The biggest board there is fits one message.
+  Board board{5, 50'000, {}};
+  for (uint32_t i = 0; i < kMostBoardRows; i++) {
+    board.rows.push_back({UINT64_MAX - i, "fifteen letters", 255,
+                          {i + 1, kMostPoints, kMostBattles, kMostBattles}});
+  }
+  const Bytes whole = Write(board);
+  CHECK(whole.size() <= kMostReliableBytes);
+  const auto read = Read<Board>(whole);
+  CHECK(read && read->rows == board.rows && read->total == board.total);
+  board.rows.push_back(board.rows[0]);  // one too many: never sent
+  CHECK(Read<Board>(Write(board))->rows.size() == kMostBoardRows);
+
+  CHECK(!Read<ReadBoard>(Write(ReadBoard{1, 0, 100})));
+  CHECK(!Read<ReadBoard>(Write(ReadBoard{1, 1, 0})));
+  CHECK(!Read<ReadBoard>(Write(ReadBoard{1, 1, 101})));
+  CHECK(Read<ReadBoard>(Write(ReadBoard{1, UINT32_MAX, 100})).has_value());
+  CHECK(!Read<CreateMatch>(Write(CreateMatch{{1, "Name"}, {0, 1, 0, 2}})));
+  CHECK(!Read<Search>(Write(Search{1, 0, 0, 2, 2})));
+  CHECK(!Read<Search>(Write(Search{1, 0, 0, 2, 1, Level(4)})));
+  CHECK(!Read<RankedResult>(Write(RankedResult{1, Winner::kHost, 2, {1, 2}})));
+}
+
+TEST(ranking_formula) {
+  // Rounds, won, lost, SP left; the points before. Worked out by hand.
+  CHECK(PointsEarned({}, 0, 0) == 0);
+  CHECK(PointsEarned({1, 1, 0, 18000}, 0, 0) == 520);    // 400 x 1.3
+  CHECK(PointsEarned({1, 1, 0, 12000}, 0, 0) == 600);    // exactly 100%
+  CHECK(PointsEarned({1, 1, 0, 1}, 0, 0) == 400);
+  CHECK(PointsEarned({1, 0, 1, 0}, 0, 0) == 0);
+  CHECK(PointsEarned({3, 1, 2, 3 * 7200}, 0, 0) == 110);  // a round won, the match lost
+  CHECK(PointsEarned({9, 1, 1, 9 * 9600}, 0, 0) == 130);  // drawn
+  CHECK(PointsEarned({1, 1, 0, 1}, 0, kMostPoints) == 800);
+  CHECK(PointsEarned({1, 1, 0, 1}, kMostPoints, 0) == 280);
+  CHECK(PointsEarned({1, 1, 0, 1}, 1000, 0) == 380);
+  CHECK(PointsEarned({1, 1, 0, 1}, 0, 1000) == 440);
+  // The most a race can give, which nothing overflows.
+  CHECK(PointsEarned({3, 3, 0, 36000}, 0, UINT32_MAX) == 1800);
+  CHECK(AveragePoints({}) == 0);
+  CHECK(AveragePoints({1, 1999, 1, 2}) == 999);
 }
 
 TEST(clock_follows_the_server) {

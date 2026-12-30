@@ -62,6 +62,7 @@ class SessionCore {
     kRules = 32,
     kError = 64,     // Ended: the error text
     kRace = 128,     // RaceSetup came
+    kOwnRecord = 256,
   };
   uint32_t Changes() { return std::exchange(changes_, 0u); }
 
@@ -72,7 +73,7 @@ class SessionCore {
   void SearchStart(net::Search search);
   void HostStart(const net::Player& own, const net::Rules& rules);
   void JoinStart(const net::Player& own, uint64_t match);
-  void ChangeRules(const net::Rules& rules);
+  void ChangeRules(net::Rules rules);  // its `ranked` is ignored
   void SendOwnCar();
   void SetReady(bool ready);
   void StartRace();
@@ -83,6 +84,7 @@ class SessionCore {
   void SendRoundReport(uint8_t round, net::Winner winner, uint32_t own_sp,
                        uint32_t route_position, net::Micros server_now);
   void BackToLobby();
+  void BoardStart(uint32_t first, uint32_t count);
   // The state word set by code of the game's that isn't the session's.
   void SetWord(uint32_t word);
 
@@ -102,6 +104,14 @@ class SessionCore {
   uint64_t match() const { return match_; }
   const net::RaceSetup& setup() const { return setup_; }
   bool race_over() const { return race_over_; }
+  // This session, until Leave.
+  bool ranked() const {
+    return (in_session_ || ended_ || wait_ != Wait::kNothing) && rules_.ranked != 0;
+  }
+  const net::Record& own_record() const { return own_record_; }
+  const std::optional<net::RankedResult>& ranked_result() const { return ranked_result_; }
+  Progress board_progress() const { return board_progress_; }
+  const net::Board& board() const { return board_; }
   std::optional<net::Micros> StartOf(uint8_t round) const;
   std::optional<net::RoundResult> ResultOf(uint8_t round) const;
 
@@ -121,9 +131,9 @@ class SessionCore {
   void On(const net::CarUpdate& update);
   void On(const net::RoundResult& result);
   void On(const net::Hit&) {}  // step 2 of the hits' plan
-  void On(const net::OwnRecord&) {}
-  void On(const net::RankedResult&) {}
-  void On(const net::Board&) {}
+  void On(const net::OwnRecord& own);
+  void On(const net::RankedResult& result);
+  void On(const net::Board& board);
 
   template <class M>
   bool Send(const M& message);
@@ -132,6 +142,7 @@ class SessionCore {
   void TrySend();
   void FailSearch(Trouble why);
   void FailJoin(Trouble why);
+  void FailBoard(Trouble why);
   void EnterLobby();
   void End(Trouble why);
   void SetOpponent(const net::Player& player);
@@ -153,6 +164,13 @@ class SessionCore {
   bool search_sent_ = false;
   net::Micros search_since_ = 0;
   std::vector<net::Listing> results_;
+
+  net::Record own_record_;  // kept offline too
+  Progress board_progress_ = Progress::kNone;
+  net::ReadBoard board_asked_;
+  bool board_sent_ = false;
+  net::Micros board_since_ = 0;
+  net::Board board_;
 
   Progress join_progress_ = Progress::kNone;
   Wait wait_ = Wait::kNothing;
@@ -186,6 +204,7 @@ class SessionCore {
   std::array<std::optional<net::Micros>, kMostRounds> starts_;
   std::array<std::optional<net::RoundResult>, kMostRounds> results_of_;
   std::deque<net::CarUpdate> updates_;
+  std::optional<net::RankedResult> ranked_result_;
   bool refusal_logged_ = false;  // once a race
 };
 

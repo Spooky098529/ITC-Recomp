@@ -261,7 +261,8 @@ void Connection::Pass(net::ByteView message) {
     in_race_ = true;
   } else if constexpr (M::kType == net::Type::kRoundResult) {
     in_race_ = in_race_ && read->race_over == 0;
-  } else if constexpr (M::kType == net::Type::kOpponentLeft) {
+  } else if constexpr (M::kType == net::Type::kOpponentLeft ||
+                       M::kType == net::Type::kRankedResult) {
     in_race_ = false;
   }
   if (events_.size() >= kMostEvents) {

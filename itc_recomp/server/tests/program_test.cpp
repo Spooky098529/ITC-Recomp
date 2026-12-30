@@ -7,7 +7,10 @@
 #include <unistd.h>
 
 #include <cstdio>
+#include <deque>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -81,7 +84,8 @@ class Folder {
     std::error_code error;
     std::filesystem::remove_all(path_, error);
   }
-  std::string data() const { return "--data=" + (path_ / "made" / "data").string(); }
+  std::string data() const { return "--data=" + path().string(); }
+  std::filesystem::path path() const { return path_ / "made" / "data"; }
 
  private:
   std::filesystem::path path_;
@@ -119,30 +123,40 @@ class Client {
   template <class M>
   void Send(const M& message, bool reliable = true) {
     link_->Send(net::Write(message), reliable);
+    Flush();
   }
-  // The next message of this kind; the others are dropped.
+  // The next message of this kind; the ones before it are dropped.
   template <class M>
   std::optional<M> Get(net::Micros most = 5'000'000) {
     const net::Micros end = net::Now() + most;
     while (link_ && net::Now() < end) {
-      link_->Flush(net::Now(), [this](net::ByteView packet) { socket_->Send(server_, packet); });
+      while (!inbox_.empty()) {
+        const auto read = net::Read<M>(inbox_.front());
+        inbox_.pop_front();
+        if (read) {
+          return read;
+        }
+      }
+      Flush();
       socket_->Wait(10'000);
       while (socket_->Receive(packet_)) {
         link_->Receive(packet_, net::Now());
       }
-      for (const net::Bytes& message : link_->TakeMessages()) {
-        if (const auto read = net::Read<M>(message)) {
-          return read;
-        }
+      for (net::Bytes& message : link_->TakeMessages()) {
+        inbox_.push_back(std::move(message));
       }
     }
     return std::nullopt;
   }
 
  private:
+  void Flush() {
+    link_->Flush(net::Now(), [this](net::ByteView packet) { socket_->Send(server_, packet); });
+  }
   net::Address server_;
   std::optional<net::Socket> socket_;
   std::optional<net::Link> link_;
+  std::deque<net::Bytes> inbox_;
   net::Bytes packet_;
 };
 
@@ -229,6 +243,81 @@ TEST(program_commands) {
   CHECK(back.Get<net::LoginAnswer>());
   program.Signal(SIGTERM);
   CHECK(program.Wait(5'000'000) == 0);
+}
+
+// A ranked race left by the guest; the owner's commands about it, also after
+// a new start, and a damaged file.
+TEST(program_ranked) {
+  const Folder folder;
+  const uint16_t port = FreePort();
+  const std::string port_option = "--port=" + std::to_string(port);
+  const auto one = net::Identity::Make();
+  const auto two = net::Identity::Make();
+  {
+    Program program({port_option, folder.data()});
+    Client host(port, *one, "Host One");
+    CHECK(host.Get<net::LoginAnswer>());
+    CHECK(host.Get<net::OwnRecord>());
+    CHECK(Ask("top", folder).first == "0 players on the leaderboard\n");
+    {
+      Client guest(port, *two, "Guest");
+      CHECK(guest.Get<net::LoginAnswer>());
+      net::Rules rules;
+      rules.ranked = 1;
+      host.Send(net::CreateMatch{Someone(), rules});
+      const auto made = host.Get<net::MatchCreated>();
+      guest.Send(net::Join{made ? made->match : 0, Someone()});
+      CHECK(guest.Get<net::JoinAnswer>());
+      host.Send(net::Car{});
+      guest.Send(net::Car{});
+      CHECK(host.Get<net::Car>());
+      CHECK(guest.Get<net::Car>());
+      guest.Send(net::Ready{1});
+      CHECK(host.Get<net::Ready>());
+      host.Send(net::Start{});
+      const auto setup = host.Get<net::RaceSetup>();
+      CHECK(setup && guest.Get<net::RaceSetup>());
+      const uint32_t race = setup ? setup->race : 0;
+      host.Send(net::Loaded{race, 0});
+      guest.Send(net::Loaded{race, 0});
+      CHECK(guest.Get<net::RoundStart>());
+      guest.Send(net::Leave{});
+    }
+    const auto result = host.Get<net::RankedResult>();
+    CHECK(result && result->forfeit == 1 && result->points[0] == 300);
+    CHECK(Ask("matches 'host one'", folder).first.find("Host One +300, Guest +0") !=
+          std::string::npos);
+    // A second server can't have the same folder.
+    CHECK(Program({"--port=" + std::to_string(FreePort()), folder.data()}).Wait(5'000'000) == 1);
+    CHECK(Ask("top", folder).second == 0);
+    program.Signal(SIGTERM);
+    CHECK(program.Wait(5'000'000) == 0);
+  }
+  {
+    Program program({port_option, folder.data()});
+    Client host(port, *one, "Other Name");
+    const auto own = host.Get<net::OwnRecord>();
+    CHECK(own && own->record.points == 300 && own->record.wins == 1 && own->record.rank == 1);
+    CHECK(Ask("top", folder).first.starts_with("2 players"));
+    CHECK(Ask("undo 1", folder).first.starts_with("Match 1 is undone"));
+    program.Signal(SIGTERM);
+    CHECK(program.Wait(5'000'000) == 0);
+  }
+  {
+    Program program({port_option, folder.data()});
+    Client host(port, *one, "Other Name");
+    const auto own = host.Get<net::OwnRecord>();
+    CHECK(own && own->record.points == 0);
+    program.Signal(SIGTERM);
+    CHECK(program.Wait(5'000'000) == 0);
+  }
+  const std::filesystem::path file = folder.path() / "ranks.db";
+  std::filesystem::remove(folder.path() / "ranks.db-wal");  // none after a clean stop
+  const std::string damaged(5000, 'x');
+  std::ofstream(file, std::ios::binary) << damaged;
+  CHECK(Program({port_option, folder.data()}).Wait(5'000'000) == 1);
+  std::ifstream in(file, std::ios::binary);
+  CHECK(std::string(std::istreambuf_iterator<char>(in), {}) == damaged);
 }
 
 TEST(program_fake_delay) {

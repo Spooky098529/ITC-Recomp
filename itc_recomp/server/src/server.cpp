@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cinttypes>
 #include <map>
+#include <set>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -130,11 +131,11 @@ uint64_t RandomNumber() {
 
 struct Server::State {
   State(Names& names, const Limits& limits, Send send, const net::ServerHandshake& handshake,
-        uint64_t seed, const Bans* bans)
-      : names(names), bans(bans), limits(limits), send(std::move(send)), handshake(handshake),
+        uint64_t seed, const Bans* bans, Ranks* ranks)
+      : names(names), bans(bans), ranks(ranks), limits(limits), send(std::move(send)), handshake(handshake),
         matches([this](uint64_t player, const net::Bytes& message,
                        bool reliable) { ToPlayer(player, message, reliable); },
-                seed) {}
+                seed, ranks) {}
 
   // --- Sending ---
 
@@ -396,7 +397,7 @@ struct Server::State {
     Log(LogLevel::kInfo, "%s (%016" PRIx64 ") logged in, %zu online", c.name.c_str(), player,
         players.size());
     Answer(c, net::LoginResult::kOk, now);
-    matches.Joined(player, c.name);
+    matches.Joined(player, c.name, c.key);
   }
 
   // --- Messages ---
@@ -417,11 +418,15 @@ struct Server::State {
     if (!type) {  // server.h: logging out
       if (c.phase == Phase::kPlaying) {
         Log(LogLevel::kInfo, "%s (%016" PRIx64 ") logged out", c.name.c_str(), c.player);
+        BlameSilentOpponent(c, now);
       }
       return Close(c, net::LeftWhy::kLeft, now);
     }
     if (c.phase == Phase::kLoggingIn) {
       return Login(c, message, now);
+    }
+    if (net::Read<net::Leave>(message)) {
+      BlameSilentOpponent(c, now);
     }
     if (type == net::Type::kLogin || !matches.Message(c.player, message, now)) {
       Log(LogLevel::kInfo, "%s sent a bad message of type %d, %zu bytes", c.name.c_str(),
@@ -476,7 +481,58 @@ struct Server::State {
     }
   }
 
+  // --- Bans ---
+
+  // With a copy of the keys: Ranks may ask later, and for each of its players.
+  void HideBanned() {
+    if (ranks == nullptr) {
+      return;
+    }
+    std::set<net::Key> banned;
+    if (bans != nullptr) {
+      for (const Ban& ban : bans->all()) {
+        banned.insert(ban.key);
+      }
+    }
+    ranks->Hide([banned = std::move(banned)](const net::Key& key) { return banned.contains(key); });
+  }
+
   // --- Time ---
+
+  // In a started ranked race, and the opponent was lost at the same time.
+  bool LostTogether(const Connection& c, Micros now) const {
+    const auto opponent = players.find(matches.WinnerWithout(c.player));
+    if (opponent == players.end()) {
+      return false;
+    }
+    // One dropped for not acknowledging may still be heard: not lost.
+    const Micros heard = opponent->second->link.last_heard();
+    return now - heard >= kUnheard && now - c.link.last_heard() >= kUnheard &&
+           heard - c.link.last_heard() <= kUnheard;
+  }
+
+  // This player is leaving, by their own choice.
+  void BlameSilentOpponent(const Connection& c, Micros now) {
+    matches.SettleReported(c.player);
+    const auto opponent = players.find(matches.WinnerWithout(c.player));
+    if (opponent != players.end() && now - opponent->second->link.last_heard() >= kUnheard) {
+      Log(LogLevel::kInfo, "%s leaves a ranked race whose other player has gone silent: %s left it",
+          c.name.c_str(), opponent->second->name.c_str());
+      matches.HoldAsLeft(opponent->first);
+    }
+  }
+
+  void DropSilent(Connection& c, const char* reason, Micros now) {
+    matches.SettleReported(c.player);  // a race that decides counts, whoever is lost
+    const bool together = LostTogether(c, now);
+    if (together) {
+      Log(LogLevel::kInfo, "%s's ranked race doesn't count: the opponent's connection was lost too",
+          c.name.c_str());
+    }
+    Drop(c, together ? net::LeftWhy::kServer : net::LeftWhy::kLost, reason);
+    // Now, not in Reap: the opponent may be next, and has nothing to lose by then.
+    TellMatches();
+  }
 
   void Sweep(Micros now) {
     for (const auto& [number, connection] : connections) {
@@ -484,10 +540,10 @@ struct Server::State {
       if (c.phase == Phase::kLoggingIn && now - c.made >= kTimeToLogIn) {
         Drop(c, net::LeftWhy::kLost, "it didn't log in");
       } else if (c.phase == Phase::kPlaying && now - c.link.last_heard() >= kSilence) {
-        Drop(c, net::LeftWhy::kLost, "silent for too long");
+        DropSilent(c, "silent for too long", now);
       } else if (c.phase == Phase::kPlaying &&
                  now - c.link.waiting_since().value_or(now) >= kSilence) {
-        Drop(c, net::LeftWhy::kLost, "it doesn't acknowledge what it's sent");
+        DropSilent(c, "it doesn't acknowledge what it's sent", now);
       } else if (c.phase == Phase::kClosing && now - c.closed_at >= kClosingTime) {
         Drop(c, net::LeftWhy::kLeft, "closed");
       }
@@ -559,6 +615,7 @@ struct Server::State {
 
   Names& names;
   const Bans* const bans;  // may be nullptr
+  Ranks* const ranks;      // the same
   const Limits limits;
   const Send send;
   const net::ServerHandshake handshake;
@@ -582,14 +639,15 @@ struct Server::State {
 };
 
 std::unique_ptr<Server> Server::Start(Names& names, const Limits& limits, Send send,
-                                      const Bans* bans) {
+                                      const Bans* bans, Ranks* ranks) {
   const auto handshake = net::ServerHandshake::Start();
   const uint64_t seed = RandomNumber();
   if (!handshake || seed == 0) {
     return nullptr;
   }
-  return std::unique_ptr<Server>(
-      new Server(std::make_unique<State>(names, limits, std::move(send), *handshake, seed, bans)));
+  auto state = std::make_unique<State>(names, limits, std::move(send), *handshake, seed, bans, ranks);
+  state->HideBanned();
+  return std::unique_ptr<Server>(new Server(std::move(state)));
 }
 
 Server::Server(std::unique_ptr<State> state) : state_(std::move(state)) {}
@@ -635,20 +693,30 @@ std::optional<Ban> Server::Find(const std::string& name) const {
   return std::nullopt;
 }
 
-size_t Server::DropBanned() {
+size_t Server::BansChanged() {
   size_t dropped = 0;
+  std::vector<uint64_t> winners;  // of the ranked races this ends
   for (const auto& [number, connection] : state_->connections) {
     Connection& c = *connection;
     const bool playing = c.phase == Phase::kPlaying;
     if (state_->BannedIp(c.proven_ip) || state_->BannedIp(c.address.ip) ||
         (playing && state_->bans != nullptr && state_->bans->Has(c.key))) {
       dropped += playing;
+      if (playing) {
+        winners.push_back(state_->matches.WinnerWithout(c.player));
+      }
       state_->Drop(c, net::LeftWhy::kLost, "banned");
     }
   }
   state_->Reap();
+  state_->HideBanned();  // after a ranked race they were in counted
+  for (const uint64_t winner : winners) {
+    state_->matches.TellRecord(winner);  // the rank it was told counted the banned one
+  }
   return dropped;
 }
+
+bool Server::Undo(uint64_t match) { return state_->matches.Undo(match); }
 
 size_t Server::players() const { return state_->players.size(); }
 size_t Server::connections() const { return state_->connections.size(); }

@@ -26,6 +26,8 @@ constexpr Micros kNothingToMirror = 2 * kSecond;
 constexpr Micros kKeepSeen = 5 * kSecond;
 constexpr Micros kCoast = kSecond / 4;  // past the newest update, as the game does
 constexpr Micros kMostLeaving = 2 * kSecond;
+constexpr Micros kMostCounting = 5 * kSecond;  // until a ranked match is in our record
+constexpr Micros kBoardEvery = kSecond / 8;  // the server takes 10 requests a second
 
 constexpr char kDriveMagic[8] = {'I', 'T', 'C', 'D', 'R', 'I', 'V', '1'};
 
@@ -40,6 +42,24 @@ __attribute__((format(printf, 1, 2))) std::string Text(const char* format, ...) 
 
 const char* NameOf(Winner winner) {
   return winner == Winner::kHost ? "host" : winner == Winner::kGuest ? "guest" : "draw";
+}
+
+std::string TextOf(const net::Record& record) {
+  return Text("rank %u, %u points, %u wins of %u", record.rank, record.points, record.wins,
+              record.battles);
+}
+
+// Whether a search for this level may find this host.
+bool OfLevel(net::Level level, const net::Record& own, const net::Record& host) {
+  const uint64_t ours = net::AveragePoints(own), theirs = net::AveragePoints(host);
+  switch (level) {
+    case net::Level::kAny: return true;
+    case net::Level::kClose:
+      return ours == 0 ? theirs <= 100 : theirs * 10 >= ours * 8 && theirs * 10 <= ours * 12;
+    case net::Level::kHigher: return theirs >= ours;
+    case net::Level::kLower: return theirs <= ours;
+  }
+  return false;
 }
 
 bool WriteFile(const std::filesystem::path& file, net::ByteView bytes) {
@@ -200,9 +220,52 @@ void Player::Finish() {
   // Past Send, which may be why we're here.
   if (in_match_) {
     link_->Send(net::Write(net::Leave{}), true);
+    if (options_.rules.ranked && began_ && !result_in_ && stage_ >= Stage::kLoading &&
+        stage_ <= Stage::kReported) {
+      Say("leaves a ranked race: a loss");
+      Expect(1, 0, 0);
+    }
+  }
+  in_match_ = false;
+  Enter(Stage::kLeaving);
+  LeavingTick();  // with trouble it logs out at once
+}
+
+void Player::LeavingTick() {
+  if (logged_out_) {
+    if (link_->Settled() || now_ - stage_since_ >= kMostLeaving) {
+      Enter(Stage::kDone);
+    }
+    return;
+  }
+  const auto fail = [&](const char* why) {
+    trouble_ = why;
+    Say("TROUBLE: " + trouble_);
+  };
+  if (trouble_.empty() && !Counted()) {
+    if (now_ - stage_since_ < kMostCounting) {
+      return;
+    }
+    fail("the last ranked match isn't in our record");
+  }
+  if (trouble_.empty() && options_.board != 0 && !board_done_) {
+    if (board_asked_ == 0 && now_ < next_board_) {
+      return;
+    }
+    if (board_asked_ == 0) {
+      next_board_ = now_ + kBoardEvery;
+      board_asked_ = ++request_;
+      link_->Send(net::Write(net::ReadBoard{board_asked_, uint32_t(board_.size() + 1)}), true);
+      stage_since_ = now_;
+      return;
+    }
+    if (now_ - stage_since_ < kMostCounting) {
+      return;
+    }
+    fail("no answer to reading the leaderboard");
   }
   link_->Send({}, true);  // logs out (the server's server.h)
-  in_match_ = false;
+  logged_out_ = true;
   Enter(Stage::kLeaving);
 }
 
@@ -266,7 +329,9 @@ void Player::Tick(Micros now) {
       }
       break;
     case Stage::kWaiting:
-      if (now_ >= next_find_ && !asked_) {
+      if (options_.no_match) {
+        Finish();
+      } else if (now_ >= next_find_ && !asked_) {
         Find();
       }
       break;
@@ -286,8 +351,19 @@ void Player::Tick(Micros now) {
       if (now_ - stage_since_ < options_.results_time) {
         break;
       }
+      if (options_.rules.ranked && !(result_in_ && Counted())) {
+        if (now_ - stage_since_ >= options_.results_time + kMostCounting) {
+          Fail(result_in_ ? "the ranked match isn't in our record" : "no ranked result");
+        }
+        break;
+      }
       if (options_.races != 0 && counts_.races >= options_.races) {
         Finish();
+        break;
+      }
+      if (options_.rules.ranked) {  // no rematch: another match
+        next_find_ = now_;
+        Enter(Stage::kWaiting);
         break;
       }
       Send(net::BackToLobby{});
@@ -295,11 +371,7 @@ void Player::Tick(Micros now) {
       lobby_changed_ = now_;
       Enter(Stage::kLobby);
       break;
-    case Stage::kLeaving:
-      if (link_->Settled() || now_ - stage_since_ >= kMostLeaving) {
-        Enter(Stage::kDone);
-      }
-      break;
+    case Stage::kLeaving: LeavingTick(); break;
     default: break;
   }
 
@@ -354,7 +426,12 @@ void Player::TakePacket(net::ByteView packet) {
   }
   for (const net::Bytes& message : link_->TakeMessages()) {
     if (stage_ >= Stage::kLeaving) {
-      return;
+      // Only what LeavingTick waits for.
+      const auto type = net::TypeOf(message);
+      if (logged_out_ || (type != net::Type::kOwnRecord && type != net::Type::kRankedResult &&
+                          type != net::Type::kBoard)) {
+        continue;
+      }
     }
     TakeMessage(message);
   }
@@ -487,6 +564,11 @@ void Player::TakeMessage(net::ByteView message) {
         round_ = 0;
         wins_ = {};
         said_loaded_ = said_ready_ = opponent_ready_ = false;
+        began_ = result_in_ = false;
+        tally_sure_ = true;
+        tally_ = {};
+        before_ = record_.value_or(net::Record{});
+        expected_.reset();
         seen_.clear();
         first_seen_.reset();
         last_number_.reset();
@@ -508,6 +590,16 @@ void Player::TakeMessage(net::ByteView message) {
     case Type::kRoundResult:
       On<net::RoundResult>(message, [&](const net::RoundResult& result) { OnResult(result); });
       break;
+    case Type::kOwnRecord:
+      On<net::OwnRecord>(message, [&](const net::OwnRecord& own) { OnRecord(own.record); });
+      break;
+    case Type::kRankedResult:
+      On<net::RankedResult>(message,
+                            [&](const net::RankedResult& result) { OnRankedResult(result); });
+      break;
+    case Type::kBoard:
+      On<net::Board>(message, [&](const net::Board& board) { OnBoard(board); });
+      break;
     case Type::kHit:  // nothing here to push
       On<net::Hit>(message, [](const net::Hit&) {});
       break;
@@ -521,9 +613,6 @@ net::Player Player::Self() const {
   net::Player self;
   self.name = options_.name;
   self.car_maker = 1;
-  self.record.points = 1000;
-  self.record.wins = uint32_t(counts_.wins);
-  self.record.battles = uint32_t(counts_.races);
   return self;
 }
 
@@ -550,8 +639,14 @@ void Player::OnListings(const net::Listings& listings) {
   for (const net::Listing& listing : listings.matches) {
     if ((search.course != net::kAnyCourse && listing.rules.course != search.course) ||
         (search.wins_needed != 0 && listing.rules.wins_needed != search.wins_needed) ||
-        (search.other_cars != 2 && listing.rules.other_cars != search.other_cars)) {
+        (search.other_cars != 2 && listing.rules.other_cars != search.other_cars) ||
+        listing.rules.ranked != search.ranked) {
       Fail("the search found a match that doesn't fit it");
+      return;
+    }
+    if (search.ranked && record_ && !OfLevel(search.level, *record_, listing.host.record)) {
+      Fail(Text("the search found a host of another level: %u points a battle, ours %u",
+                net::AveragePoints(listing.host.record), net::AveragePoints(*record_)));
       return;
     }
     if (options_.opponent.empty() || listing.host.name == options_.opponent) {
@@ -570,10 +665,11 @@ void Player::OnListings(const net::Listings& listings) {
 
 void Player::MeetOpponent(const net::Player& opponent) {
   in_match_ = true;
+  opponent_ = opponent;
   opponent_car_.reset();
   opponent_ready_ = said_ready_ = false;
   lobby_changed_ = now_;
-  Say("meets " + opponent.name);
+  Say(Text("meets %s: %s", opponent.name.c_str(), TextOf(opponent.record).c_str()));
   Enter(Stage::kLobby);
 }
 
@@ -624,6 +720,10 @@ void Player::OnOpponentLeft(net::LeftWhy why) {
                                    : "the server ended the match");
   const bool racing = stage_ >= Stage::kLoading && stage_ <= Stage::kReported;
   const bool finished = options_.races != 0 && counts_.races >= options_.races && !racing;
+  if (options_.rules.ranked && racing && began_ && !result_in_ && why != net::LeftWhy::kServer) {
+    Fail("the opponent left a ranked race, and we weren't given the win");
+    return;
+  }
   opponent_left_ = true;
   opponent_car_.reset();
   opponent_ready_ = said_ready_ = false;
@@ -658,6 +758,7 @@ void Player::OnRoundStart(const net::RoundStart& start) {
     Fail("a round's start before any pong");
     return;
   }
+  began_ = true;
   round_at_ = Micros(start.at);
   number_ = 0;
   next_update_ = 0;
@@ -688,6 +789,8 @@ void Player::OnUpdate(const net::CarUpdate& update) {
     const Micros age = clock_.ServerNow(now_) - at;
     counts_.age_total += age;
     counts_.age_most = std::max(counts_.age_most, age);
+    const auto last = Micros(counts_.ages.size() - 1);
+    counts_.ages[size_t(std::clamp<Micros>(age / 1000, 0, last))]++;
   }
   seen_[at] = update;
   while (seen_.rbegin()->first - seen_.begin()->first > kKeepSeen) {
@@ -726,12 +829,14 @@ uint32_t Player::SpAt(Micros server) const {
   const double length = double(std::max<Micros>(1, options_.round_length));
   const double part = std::clamp(double(server - round_at_) / length, 0.0, 1.0);
   const bool survives = PlanOf(round_) == (options_.host ? Plan::kHost : Plan::kGuest);
-  return uint32_t(double(net::kFullSp) * (1 - part * (survives ? 0.6 : 1)));
+  return uint32_t(double(net::kFullSp) * (1 - part * (survives ? 1 - options_.sp_left : 1)));
 }
 
 void Player::RaceTick() {
   const Micros server = clock_.ServerNow(now_);
-  own_sp_ = SpAt(server);
+  if (stage_ == Stage::kRacing) {  // what was reported stays
+    own_sp_ = SpAt(server);
+  }
   // Through the countdown and past the report too: the server passes them on
   // until the result.
   if (next_update_ == 0 || now_ - next_update_ > kMostBehind) {
@@ -901,6 +1006,11 @@ void Player::OnResult(const net::RoundResult& result) {
     wins_[size_t(result.winner)]++;
   }
   counts_.rounds++;
+  tally_sure_ = tally_sure_ && stage_ == Stage::kReported;
+  tally_.rounds++;
+  tally_.own_wins = uint32_t(wins_[size_t(racer())]);
+  tally_.opponent_wins = uint32_t(wins_[size_t(1 - racer())]);
+  tally_.own_sp += own_sp_;
   const bool over = std::max(wins_[0], wins_[1]) >= int(wins_needed_) ||
                     round_ + 1 >= 2 * wins_needed_ + 3;
   if (result.host_wins != wins_[0] || result.guest_wins != wins_[1]) {
@@ -909,6 +1019,7 @@ void Player::OnResult(const net::RoundResult& result) {
              (result.winner != mine && own_sp_ != 0 && opponent_sp_ == 0)) {
     Fail("the winner had no SP left");
   } else if (result.winner == mine && stage_ == Stage::kReported &&
+             !options_.opponent_leaves &&  // then it may be settled by their report alone
              result.route_position != options_.route_position) {
     Fail("the next round doesn't start where the winner was");
   } else if (options_.sure_winners && uint8_t(result.winner) != uint8_t(PlanOf(round_))) {
@@ -932,6 +1043,99 @@ void Player::OnResult(const net::RoundResult& result) {
   first_seen_.reset();
   last_number_.reset();
   Enter(Stage::kLoading);
+}
+
+// --- Ranked matches ---
+
+void Player::OnRecord(const net::Record& record) {
+  record_ = record;
+  Say("our record: " + TextOf(record));
+}
+
+void Player::Expect(uint32_t battles, uint32_t wins, uint32_t points) {
+  expected_ = before_;
+  expected_->battles = std::min(net::kMostBattles, expected_->battles + battles);
+  expected_->wins = std::min(net::kMostBattles, expected_->wins + wins);
+  expected_->points = std::min(net::kMostPoints, expected_->points + points);
+}
+
+bool Player::Counted() const {
+  return !expected_ || (record_ && record_->battles == expected_->battles &&
+                        record_->wins == expected_->wins && record_->points == expected_->points);
+}
+
+uint32_t Player::Earned(bool forfeit) const {
+  net::Tally tally = tally_;
+  if (forfeit) {
+    // The win's 300 whatever the rounds so far: as three more rounds won, and
+    // none for having won more. Without a finished round the SP rate is 100%.
+    tally.own_wins += 3;
+    tally.opponent_wins = tally.own_wins;
+    tally.rounds = std::max(1u, tally.rounds);
+  }
+  return net::PointsEarned(tally, before_.points, opponent_.record.points);
+}
+
+void Player::OnRankedResult(const net::RankedResult& result) {
+  const bool leaving = stage_ == Stage::kLeaving;  // it crossed our Leave
+  if (!options_.rules.ranked || result.race != race_ || result_in_ || !began_ ||
+      (!leaving && result.forfeit ? stage_ < Stage::kLoading || stage_ > Stage::kReported
+                                  : !leaving && stage_ != Stage::kResults)) {
+    Fail("a ranked result out of turn");
+    return;
+  }
+  result_in_ = true;
+  in_match_ = false;
+  const uint32_t earned = result.points[size_t(racer())];
+  const Winner mine = options_.host ? Winner::kHost : Winner::kGuest;
+  Say(Text("ranked result: %s%s, points %u and %u", NameOf(result.winner),
+           result.forfeit ? ", the other left" : "", result.points[0], result.points[1]));
+  const Winner by_rounds = wins_[0] == wins_[1]  ? Winner::kDraw
+                           : wins_[0] > wins_[1] ? Winner::kHost
+                                                 : Winner::kGuest;
+  if (!leaving && result.winner != (result.forfeit ? mine : by_rounds)) {
+    Fail("the ranked result has the wrong winner");
+    return;
+  }
+  if (result.forfeit && result.points[size_t(1 - racer())] != 0) {
+    Fail("the one who left earned points");
+    return;
+  }
+  if (!leaving && tally_sure_ && earned != Earned(result.forfeit != 0)) {
+    Fail(Text("%u points earned, by our count %u", earned, Earned(result.forfeit != 0)));
+    return;
+  }
+  Expect(1, result.winner == mine ? 1 : 0, earned);
+  counts_.ranked++;
+  counts_.points += earned;
+}
+
+void Player::OnBoard(const net::Board& board) {
+  if (board_asked_ == 0 || board.request != board_asked_) {
+    Fail("a leaderboard nobody asked for");
+    return;
+  }
+  board_asked_ = 0;
+  for (size_t i = 0; i < board.rows.size(); i++) {
+    const net::Record& record = board.rows[i].record;
+    if (record.rank != board_.size() + 1 || record.rank > board.total ||
+        (i != 0 && record.points > board.rows[i - 1].record.points)) {
+      trouble_ = "the leaderboard is out of order";
+      Say("TROUBLE: " + trouble_);
+      return;
+    }
+    board_.push_back(board.rows[i]);
+  }
+  if (board.rows.size() == net::kMostBoardRows && board_.size() < std::min<size_t>(board.total, options_.board)) {
+    return;  // LeavingTick asks for more
+  }
+  board_.resize(std::min(board_.size(), options_.board));
+  board_done_ = true;
+  Say(Text("the leaderboard has %u players", board.total));
+  for (const net::Player& player : board_) {
+    Say(Text("%6u. %-15s %s", player.record.rank, player.name.c_str(),
+             TextOf(player.record).c_str()));
+  }
 }
 
 void Player::SaveRecording() {

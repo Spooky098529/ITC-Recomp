@@ -1,6 +1,10 @@
 // itc-server: the multiplayer server (docs/multiplayer-server.md).
 
+#include <fcntl.h>
+#include <sys/file.h>
+
 #include <algorithm>
+#include <cerrno>
 #include <charconv>
 #include <csignal>
 #include <cstdint>
@@ -20,6 +24,7 @@
 #include "src/commands.h"
 #include "src/log.h"
 #include "src/names.h"
+#include "src/ranks.h"
 #include "src/server.h"
 
 namespace {
@@ -31,6 +36,9 @@ using server::LogLevel;
 constexpr uint16_t kUsualPort = 21006;
 // Packets taken in a row before the matches get their turn again.
 constexpr int kMostPacketsATurn = 2000;
+// What may wait while the server is held up: over a second of a full server's
+// packets. The usual 208 KB lost some of 200 matches' in 20 ms.
+constexpr size_t kReceiveRoom = 4 << 20;
 // With nobody connected: how long a command waits at most.
 constexpr net::Micros kMostWaitForCommands = 250'000;
 constexpr net::Micros kBetweenSummaries = 60'000'000;
@@ -39,7 +47,8 @@ constexpr char kHelp[] =
     "itc-server: the multiplayer server for Import Tuner Challenge\n"
     "\n"
     "  --port=21006                 the UDP port players connect to\n"
-    "  --data=itc-server-data       the folder for what it keeps: names.txt, bans.txt\n"
+    "  --data=itc-server-data       the folder for what it keeps: names.txt, bans.txt,\n"
+    "                               ranks.db\n"
     "  --players=1000               the most players at once\n"
     "  --log=info                   error, info or debug (debug shows players' IP addresses)\n"
     "\n"
@@ -53,7 +62,10 @@ constexpr char kHelp[] =
     "  list                         who's online\n"
     "  ban NAME                     puts a player out and keeps them out, by key and IP address\n"
     "  unban NAME                   lets them in again\n"
-    "  bans                         who's banned\n";
+    "  bans                         who's banned\n"
+    "  top                          the leaderboard's first 20\n"
+    "  matches                      the last 20 ranked matches; matches NAME: one player's\n"
+    "  undo NUMBER                  takes a ranked match's points, win and battles back\n";
 
 struct Options {
   uint16_t port = kUsualPort;
@@ -216,10 +228,18 @@ int Run(const Options& options) {
         unsigned(options.port));
     return 1;
   }
+  const size_t room = socket->SetReceiveRoom(kReceiveRoom);
   std::error_code error;
   std::filesystem::create_directories(options.data, error);
   if (error) {
     Log(LogLevel::kError, "can't make the data folder: %s", error.message().c_str());
+    return 1;
+  }
+  // One server a folder: two would each write their own leaderboard over the
+  // other's. Held until the program ends, however it ends.
+  const int folder = open(options.data.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (folder >= 0 && flock(folder, LOCK_EX | LOCK_NB) != 0 && errno == EWOULDBLOCK) {
+    Log(LogLevel::kError, "another server is using this data folder: give each its own --data");
     return 1;
   }
   auto names = server::Names::Load(options.data / "names.txt");
@@ -230,6 +250,10 @@ int Run(const Options& options) {
   if (!bans) {
     return 1;  // the same
   }
+  auto ranks = server::Ranks::Load(options.data / "ranks.db");
+  if (!ranks) {
+    return 1;  // the same
+  }
 
   Network network(std::move(*socket), options.fake);
   server::Limits limits;
@@ -237,16 +261,22 @@ int Run(const Options& options) {
   const auto server = server::Server::Start(
       *names, limits,
       [&network](const net::Address& to, net::ByteView packet) { network.Send(to, packet); },
-      &*bans);
+      &*bans, &*ranks);
   if (!server) {
     Log(LogLevel::kError, "the system gives no random numbers");
     return 1;
   }
   CatchStops();
   server::Commands commands(options.data);
-  Log(LogLevel::kInfo, "itc-server %s (protocol %u) on UDP port %u, %u players at most, %zu names",
+  Log(LogLevel::kInfo, "itc-server %s (protocol %u) on UDP port %u, %u players at most, %zu names, "
+      "%zu on the leaderboard",
       ITC_VERSION, unsigned(net::kProtocolVersion), unsigned(options.port),
-      unsigned(options.players), names->size());
+      unsigned(options.players), names->size(), ranks->size());
+  if (room < kReceiveRoom / 2) {
+    Log(LogLevel::kInfo, "the system gives only %zu KB for waiting packets, not %zu: with many "
+        "players some can be lost (net.core.rmem_max, see the docs)",
+        room / 1024, kReceiveRoom / 1024);
+  }
   if (options.fake.on()) {
     Log(LogLevel::kInfo, "a bad connection is made up: %d ms late, up to %d ms more, %d%% lost",
         int(options.fake.delay / 1000), int(options.fake.jitter / 1000),
@@ -258,7 +288,7 @@ int Run(const Options& options) {
     const bool all = network.Receive([&server](const net::Address& from, net::ByteView packet) {
       server->Receive(from, packet, net::Now());
     });
-    commands.Tick(*server, *names, *bans, net::Now());
+    commands.Tick(*server, *names, *bans, *ranks, net::Now());
     server->Tick(net::Now());
     network.SendDue();
     summary.Tick(*server, net::Now());
@@ -310,7 +340,7 @@ int main(int argc, char** argv) {
     return 0;
   }
   server::SetLogLevel(options.log);
-  const int result = Run(options);  // the names are saved when it returns
+  const int result = Run(options);  // what it keeps is written when it returns
   if (result == 0) {
     Log(LogLevel::kInfo, "stopped");
   }

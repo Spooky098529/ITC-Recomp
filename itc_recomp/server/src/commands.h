@@ -1,4 +1,4 @@
-// The owner's commands: who's online, and banning. Typed where the server
+// The owner's commands: who's online, banning, and the leaderboard. Typed where the server
 // runs, or given to a second `itc-server`, which passes them on through a
 // socket in the data folder (so only who can open that folder gives any).
 
@@ -12,13 +12,14 @@
 #include "multiplayer/net/bytes.h"
 #include "src/bans.h"
 #include "src/names.h"
+#include "src/ranks.h"
 #include "src/server.h"
 
 namespace server {
 
 // One command's answer, with its line ends.
 std::string RunCommand(const std::string& line, Server& server, const Names& names, Bans& bans,
-                       net::Micros now);
+                       Ranks& ranks, net::Micros now);
 
 class Commands {
  public:
@@ -29,7 +30,7 @@ class Commands {
   Commands& operator=(const Commands&) = delete;
 
   // Runs what has come in. Never waits.
-  void Tick(Server& server, const Names& names, Bans& bans, net::Micros now);
+  void Tick(Server& server, const Names& names, Bans& bans, Ranks& ranks, net::Micros now);
 
  private:
   struct Caller {
@@ -37,7 +38,7 @@ class Commands {
     net::Micros since;
     std::string text;
   };
-  void ReadTyped(Server& server, const Names& names, Bans& bans, net::Micros now);
+  void ReadTyped(Server& server, const Names& names, Bans& bans, Ranks& ranks, net::Micros now);
 
   std::filesystem::path path_;
   int listener_ = -1;
