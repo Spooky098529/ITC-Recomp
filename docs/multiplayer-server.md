@@ -151,5 +151,8 @@ cmake -S itc_recomp/server -B $B -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build $B --target itc-server
 ```
 
+GitHub builds the zips for x86-64 and ARM64 (`.github/workflows/build-server.yml`), and
+`itc_recomp/tools/package_server.sh` makes one from a build of your own.
+
 Its tests: `itc_recomp/tools/server_tests.sh`. How it all works: [networking.md](networking.md), and
 [ranked matches](networking/ranked.md).

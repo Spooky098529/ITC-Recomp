@@ -1,0 +1,97 @@
+name: Build server
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push to the same branch or pull request cancels this workflow's older
+# run. Tags are left alone: a release's builds always finish.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: write
+
+jobs:
+  # itc-server, the multiplayer server (docs/multiplayer-server.md), each natively.
+  # Built inside 22.04 so it needs glibc 2.35 at most, as the game does.
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # The container starts bare, and checkout needs git before it can clone.
+      - name: Bootstrap container
+        run: |
+          # Retry failed downloads (mirrors sometimes answer 503)
+          echo 'Acquire::Retries "5";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update
+          apt-get install -y --no-install-recommends \
+            ca-certificates curl wget gnupg git software-properties-common lsb-release
+          git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+
+      - name: Get Monocypher
+        run: git submodule update --init --depth 1 itc_recomp/thirdparty/Monocypher
+
+      - name: Install clang 20, CMake and Ninja
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors -o /tmp/llvm.sh https://apt.llvm.org/llvm.sh
+          bash /tmp/llvm.sh 20
+          # jammy's libstdc++ is 11, and its cmake is 3.22 against a 3.25 minimum
+          add-apt-repository -y ppa:ubuntu-toolchain-r/test
+          curl -fsSL --retry 5 --retry-all-errors https://apt.kitware.com/keys/kitware-archive-latest.asc | gpg --dearmor -o /usr/share/keyrings/kitware.gpg
+          echo "deb [signed-by=/usr/share/keyrings/kitware.gpg] https://apt.kitware.com/ubuntu/ jammy main" > /etc/apt/sources.list.d/kitware.list
+          apt-get update
+          apt-get install -y --no-install-recommends cmake ninja-build binutils g++-13 python3
+
+      - name: Name
+        id: name
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            version="${GITHUB_REF_NAME}"
+          else
+            version="$(git rev-parse --short HEAD)"
+          fi
+          echo "name=itc-server-${version}-linux-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: |
+          cmake -S itc_recomp/server -B itc_recomp/out/build/server -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=clang-20 -DCMAKE_CXX_COMPILER=clang++-20
+          cmake --build itc_recomp/out/build/server --parallel
+
+      - name: Test
+        run: itc_recomp/out/build/server/itc_server_tests
+
+      - name: Package
+        run: itc_recomp/tools/package_server.sh itc_recomp/out/build/server dist "${{ steps.name.outputs.name }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: dist/${{ steps.name.outputs.name }}.zip
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ steps.name.outputs.name }}.zip
+          generate_release_notes: true
