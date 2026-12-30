@@ -98,22 +98,25 @@ bool EveryTypeReadsWell(ByteView bytes) {
   return AllReadWell<Login, LoginAnswer, Ping, Pong, CreateMatch, MatchCreated, ChangeRules,
                      RulesChanged, Search, Listings, Join, JoinAnswer, OpponentJoined, Leave,
                      OpponentLeft, Car, Ready, Start, RaceSetup, Loaded, RoundStart, CarUpdate,
-                     RoundReport, RoundResult, BackToLobby, Hit>(bytes);
+                     RoundReport, RoundResult, BackToLobby, Hit, OwnRecord,
+                     RankedResult, ReadBoard, Board>(bytes);
 }
 
 }  // namespace
 
 TEST(hostile_messages) {
   std::mt19937 random(11);
-  const Player player{5, "Player One", 3, 1200, 4, 9};
-  const Rules rules{2, 3, 0};
+  const Player player{5, "Player One", 3, {7, 1200, 4, 9}};
+  const Rules rules{2, 3, 0, 1};
   const std::vector<Bytes> good = {
       Write(Login{Key{1}, Signature{2}, "Name"}), Write(LoginAnswer{LoginResult::kNameTaken, 5}),
       Write(Pong{1, 2}), Write(CreateMatch{player, rules}), Write(ChangeRules{rules}),
       Write(Search{4, 6, 0, 2}), Write(Listings{4, std::vector<Listing>(3, {1, player, rules})}),
       Write(Join{9, player}), Write(JoinAnswer{JoinResult::kOk, {9, player, rules}}),
       Write(JoinAnswer{JoinResult::kGone, {}}), Write(Ready{1}), Write(RaceSetup{1, 5, 2}),
-      Write(CarUpdate{}), Write(RoundReport{}), Write(RoundResult{}), Write(Hit{})};
+      Write(CarUpdate{}), Write(RoundReport{}), Write(RoundResult{}), Write(Hit{}),
+      Write(OwnRecord{{3, 1200, 4, 9}}), Write(RankedResult{1, Winner::kHost, 1, {400, 0}}),
+      Write(ReadBoard{2, 101, 50}), Write(Board{2, 9, std::vector<Player>(3, player)})};
   bool well = true;
   for (int i = 0; i < Rounds(20'000); i++) {
     well = well && EveryTypeReadsWell(Changed(good[random() % good.size()], random));

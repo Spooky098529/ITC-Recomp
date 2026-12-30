@@ -521,9 +521,9 @@ net::Player Player::Self() const {
   net::Player self;
   self.name = options_.name;
   self.car_maker = 1;
-  self.points = 1000;
-  self.wins = uint32_t(counts_.wins);
-  self.battles = uint32_t(counts_.races);
+  self.record.points = 1000;
+  self.record.wins = uint32_t(counts_.wins);
+  self.record.battles = uint32_t(counts_.races);
   return self;
 }
 

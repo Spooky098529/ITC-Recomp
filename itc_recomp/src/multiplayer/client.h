@@ -61,7 +61,7 @@ net::Micros RoundTrip();
 using Event = std::variant<net::MatchCreated, net::Listings, net::JoinAnswer, net::OpponentJoined,
                            net::OpponentLeft, net::RulesChanged, net::Car, net::Ready,
                            net::RaceSetup, net::RoundStart, net::CarUpdate, net::RoundResult,
-                           net::Hit>;
+                           net::Hit, net::OwnRecord, net::RankedResult, net::Board>;
 std::optional<Event> NextEvent();
 
 // False when not online. CarUpdate and Ping go unreliably, the rest reliably.

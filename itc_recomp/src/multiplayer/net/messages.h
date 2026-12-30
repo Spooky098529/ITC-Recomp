@@ -27,6 +27,7 @@ namespace multiplayer::net {
 constexpr size_t kMostNameBytes = 15;  // the game's own limit
 constexpr size_t kCarBytes = 1884;     // the car as the original sent it, big-endian
 constexpr size_t kMostListings = 10;   // what the game asks a search for
+constexpr size_t kMostBoardRows = 100;  // what its leaderboard asks for
 constexpr uint8_t kCourses = 6;        // 0 to 5
 constexpr uint8_t kAnyCourse = 6;      // random when hosting, any when searching
 constexpr uint8_t kMostWinsNeeded = 3;
@@ -49,6 +50,7 @@ enum class Type : uint8_t {
   kCarUpdate = 12,    // both ways, unreliable
   kRoundReport = 13,
   kBackToLobby = 14,
+  kReadBoard = 15,
   // To the game.
   kLoginAnswer = 64,
   kPong = 65,
@@ -62,6 +64,9 @@ enum class Type : uint8_t {
   kRoundStart = 73,
   kRoundResult = 74,
   kHit = 75,          // step 2 of the hits' plan: not sent yet
+  kOwnRecord = 76,
+  kBoard = 77,
+  kRankedResult = 78,
 };
 
 // --- Parts ---
@@ -70,32 +75,47 @@ struct Rules {
   uint8_t course = kAnyCourse;
   uint8_t wins_needed = 1;  // 1 to 3: at most 2 x this + 3 rounds
   uint8_t other_cars = 0;   // the original's value: hosting always gives 0
+  uint8_t ranked = 0;       // a match stays what it was made as: ChangeRules can't change it
   bool operator==(const Rules&) const = default;
   template <class A>
   void Fields(A& a) {
     a.Number(course, 0, kAnyCourse);
     a.Number(wins_needed, 1, kMostWinsNeeded);
     a.Number(other_cars, 0, 1);
+    a.Number(ranked, 0, 1);
   }
 };
 
-// A player as others see them. `id` is the server's word, the rest the player's.
+// A player's ranked matches, always the server's word.
+struct Record {
+  uint32_t rank = 0;  // from 1; 0: not on the board
+  uint32_t points = 0;
+  uint32_t wins = 0;
+  uint32_t battles = 0;
+  bool operator==(const Record&) const = default;
+  template <class A>
+  void Fields(A& a) {
+    a.Number(rank);
+    a.Number(points);
+    a.Number(wins);
+    a.Number(battles);
+  }
+};
+
+// A player as others see them. Only `car_maker` is the player's own word: the
+// server fills in the rest, whatever was sent.
 struct Player {
   uint64_t id = 0;
   std::string name;
   uint8_t car_maker = 0;  // the logo beside the name
-  uint32_t points = 0;
-  uint32_t wins = 0;
-  uint32_t battles = 0;
+  Record record;
   bool operator==(const Player&) const = default;
   template <class A>
   void Fields(A& a) {
     a.Number(id);
     a.Name(name);
     a.Number(car_maker);
-    a.Number(points);
-    a.Number(wins);
-    a.Number(battles);
+    a.Part(record);
   }
 };
 
@@ -205,19 +225,30 @@ struct RulesChanged {
 };
 
 // Exact values, or any: kAnyCourse, 0 wins, 2 other cars. A search for a
-// course doesn't find a host set to kAnyCourse. Longest waiting first.
+// course doesn't find a host set to kAnyCourse. Longest waiting first. Ranked
+// and player matches never find each other.
+enum class Level : uint8_t {  // the host's average points a battle, against the searcher's
+  kAny = 0,
+  kClose = 1,   // within a fifth
+  kHigher = 2,  // at least the same
+  kLower = 3,   // at most the same
+};
 struct Search {
   static constexpr Type kType = Type::kSearch;
   uint32_t request = 0;  // given back, so an old answer isn't taken for a new one
   uint8_t course = kAnyCourse;
   uint8_t wins_needed = 0;
   uint8_t other_cars = 2;
+  uint8_t ranked = 0;
+  Level level = Level::kAny;  // ranked only
   template <class A>
   void Fields(A& a) {
     a.Number(request);
     a.Number(course, 0, kAnyCourse);
     a.Number(wins_needed, 0, kMostWinsNeeded);
     a.Number(other_cars, 0, 2);
+    a.Number(ranked, 0, 1);
+    a.Enum(level, Level::kLower);
   }
 };
 struct Listings {
@@ -416,6 +447,64 @@ struct BackToLobby {
   static constexpr Type kType = Type::kBackToLobby;
   template <class A>
   void Fields(A&) {}
+};
+
+// --- Ranked matches and their leaderboard ---
+
+// To a player: after logging in, and whenever a ranked match changed it.
+struct OwnRecord {
+  static constexpr Type kType = Type::kOwnRecord;
+  Record record;
+  template <class A>
+  void Fields(A& a) {
+    a.Part(record);
+  }
+};
+
+// To both once a ranked race is over, after its last RoundResult: the match
+// is over with it (no rematch, and no OpponentLeft follows). When one left or
+// was lost after the race's first RoundStart, only the other gets it, before
+// OpponentLeft: they won. Not sent when nobody is to blame (the server
+// stopping, or neither loaded). Each gets OwnRecord too.
+struct RankedResult {
+  static constexpr Type kType = Type::kRankedResult;
+  uint32_t race = 0;
+  Winner winner = Winner::kDraw;
+  uint8_t forfeit = 0;  // the loser left
+  std::array<uint32_t, 2> points{};  // earned, by racer
+  template <class A>
+  void Fields(A& a) {
+    a.Number(race);
+    a.Enum(winner, Winner::kDraw);
+    a.Number(forfeit, 0, 1);
+    a.Number(points[0]);
+    a.Number(points[1]);
+  }
+};
+
+struct ReadBoard {
+  static constexpr Type kType = Type::kReadBoard;
+  uint32_t request = 0;  // given back
+  uint32_t first = 1;    // the first rank wanted
+  uint8_t count = uint8_t(kMostBoardRows);
+  template <class A>
+  void Fields(A& a) {
+    a.Number(request);
+    a.Number(first, 1);
+    a.Number(count, 1, kMostBoardRows);
+  }
+};
+struct Board {
+  static constexpr Type kType = Type::kBoard;
+  uint32_t request = 0;
+  uint32_t total = 0;         // players on the board
+  std::vector<Player> rows;   // by rank, from the one asked for; fewer at the end
+  template <class A>
+  void Fields(A& a) {
+    a.Number(request);
+    a.Number(total);
+    a.List(rows, kMostBoardRows);
+  }
 };
 
 // A hit between the cars, as the server decided it. `number` counts from 1.

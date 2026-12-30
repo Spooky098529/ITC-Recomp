@@ -267,8 +267,8 @@ TEST(link_survives_noise) {
 }
 
 TEST(messages_come_back) {
-  const Player player{0x1122334455667788, "Player One", 3, 1200, 4, 9};
-  const Rules rules{2, 3, 0};
+  const Player player{0x1122334455667788, "Player One", 3, {7, 1200, 4, 9}};
+  const Rules rules{2, 3, 0, 1};
   CHECK(ComesBack(Login{Key{1}, Signature{2}, "Name"}));
   CHECK(ComesBack(LoginAnswer{LoginResult::kNameTaken, 5}));
   CHECK(ComesBack(Ping{77}));
@@ -277,7 +277,12 @@ TEST(messages_come_back) {
   CHECK(ComesBack(MatchCreated{9}));
   CHECK(ComesBack(ChangeRules{rules}));
   CHECK(ComesBack(RulesChanged{rules}));
-  CHECK(ComesBack(Search{4, 6, 0, 2}));
+  CHECK(ComesBack(Search{4, 6, 0, 2, 1, Level::kLower}));
+  CHECK(ComesBack(OwnRecord{{3, 1200, 4, 9}}));
+  CHECK(ComesBack(RankedResult{7, Winner::kGuest, 1, {0, 400}}));
+  CHECK(ComesBack(ReadBoard{5, 101, 50}));
+  const Board board{5, 900, std::vector<Player>(kMostBoardRows, Player{1, "Fifteen letters", 3})};
+  CHECK(ComesBack(board) && Write(board).size() < 4'500);
   CHECK(ComesBack(Listings{4, std::vector<Listing>(kMostListings, Listing{1, player, rules})}));
   CHECK(ComesBack(Join{9, player}));
   CHECK(ComesBack(JoinAnswer{JoinResult::kOk, {9, player, rules}}));

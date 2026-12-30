@@ -41,7 +41,7 @@ struct Game {
   net::Player Own() const {
     net::Player own;
     own.name = name;
-    own.points = 123;
+    own.record.points = 123;
     return own;
   }
 
@@ -186,7 +186,7 @@ TEST(session_lobby_race_and_rematch) {
   pair.Meet();
   CHECK(host.core.word() == state_word::kLobby && guest.core.word() == state_word::kLobby);
   CHECK(host.core.host() && !guest.core.host());
-  CHECK(host.core.opponent().name == "Guest" && host.core.opponent().points == 123);
+  CHECK(host.core.opponent().name == "Guest" && host.core.opponent().record.points == 123);
   CHECK(guest.core.opponent().name == "Host" && guest.core.rules().course == 2);
   CHECK(host.theirs && (*host.theirs)[0] == 2 && guest.theirs && (*guest.theirs)[0] == 1);
   for (int again = 0; again < 2; again++) {

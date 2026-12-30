@@ -312,6 +312,9 @@ void Connection::TakeMessage(net::ByteView message, Micros at) {
     case net::Type::kCarUpdate: return Pass<net::CarUpdate>(message);
     case net::Type::kRoundResult: return Pass<net::RoundResult>(message);
     case net::Type::kHit: return Pass<net::Hit>(message);
+    case net::Type::kOwnRecord: return Pass<net::OwnRecord>(message);
+    case net::Type::kRankedResult: return Pass<net::RankedResult>(message);
+    case net::Type::kBoard: return Pass<net::Board>(message);
     default:
       if (!std::exchange(bad_message_logged_, true)) {
         Log("a message dropped: not one for a game");

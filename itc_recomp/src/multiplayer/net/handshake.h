@@ -22,7 +22,7 @@
 namespace multiplayer::net {
 
 // Changes with anything on the wire: only equal versions connect.
-constexpr uint16_t kProtocolVersion = 1;
+constexpr uint16_t kProtocolVersion = 2;
 
 enum class Refusal : uint8_t { kNone = 0, kVersion = 1, kFull = 2 };
 

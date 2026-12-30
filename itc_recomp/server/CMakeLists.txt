@@ -25,13 +25,28 @@ if(NOT ITC_SERVER_SANITIZE)
     add_link_options(-static-libstdc++ -static-libgcc)
 endif()
 
+# SQLite 3.55.0 (public domain), for ranks.db: sqlite.org's amalgamation,
+# downloaded once and checked. Without a connection, put the zip there by hand.
+set(ITC_SQLITE sqlite-amalgamation-3550000)
+set(ITC_SQLITE_ZIP ${CMAKE_CURRENT_SOURCE_DIR}/../out/downloads/${ITC_SQLITE}.zip)
+file(DOWNLOAD https://sqlite.org/2026/${ITC_SQLITE}.zip ${ITC_SQLITE_ZIP}
+    EXPECTED_HASH SHA3_256=d1ae05ff834bde94ce8d795034d3727ea12fae09711b96703539ba580b824214)
+if(NOT EXISTS ${CMAKE_BINARY_DIR}/${ITC_SQLITE}/sqlite3.c)
+    file(ARCHIVE_EXTRACT INPUT ${ITC_SQLITE_ZIP} DESTINATION ${CMAKE_BINARY_DIR})
+endif()
+add_library(itc_sqlite STATIC ${CMAKE_BINARY_DIR}/${ITC_SQLITE}/sqlite3.c)
+target_include_directories(itc_sqlite SYSTEM PUBLIC ${CMAKE_BINARY_DIR}/${ITC_SQLITE})
+target_compile_definitions(itc_sqlite PRIVATE SQLITE_THREADSAFE=2 SQLITE_DQS=0
+    SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_DEPRECATED SQLITE_DEFAULT_MEMSTATUS=0)
+target_link_libraries(itc_sqlite PRIVATE Threads::Threads)
+
 # Everything but main.cpp, for the tests to link.
 file(GLOB ITC_SERVER_SOURCES CONFIGURE_DEPENDS src/*.cpp)
 list(REMOVE_ITEM ITC_SERVER_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp)
 add_library(itc_server_lib STATIC ${ITC_SERVER_SOURCES})
 target_include_directories(itc_server_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_options(itc_server_lib PUBLIC -Wall -Wextra)
-target_link_libraries(itc_server_lib PUBLIC itc_net Threads::Threads)
+target_link_libraries(itc_server_lib PUBLIC itc_net Threads::Threads PRIVATE itc_sqlite)
 
 add_executable(itc-server src/main.cpp)
 target_include_directories(itc-server PRIVATE ${CMAKE_BINARY_DIR}/itc_include)

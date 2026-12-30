@@ -170,9 +170,9 @@ void WriteResult(uint32_t entry, uint32_t properties, const net::Listing& listin
   add32(0x1000000A, listing.rules.wins_needed);
   add32(0x10000007, listing.rules.other_cars);
   add32(0x10000002, listing.host.car_maker);
-  add64(0x20000008, listing.host.points);
-  add64(0x20000005, listing.host.battles);
-  add64(0x20000004, listing.host.wins);
+  add64(0x20000008, listing.host.record.points);
+  add64(0x20000005, listing.host.record.battles);
+  add64(0x20000004, listing.host.record.wins);
   add64(0x20000010, NamePart(listing.host.name, 0));
   add64(0x20000011, NamePart(listing.host.name, 8));
   add64(0x20000012, listing.host.id);
@@ -207,9 +207,9 @@ void WriteRecord(uint32_t record, const net::Player& player) {
   }
   StoreU64(record + kRecordXuid, player.id);
   StoreU32(record + kRecordMaker, player.car_maker);
-  StoreU32(record + kRecordPoints, player.points);
-  StoreU32(record + kRecordBattles, player.battles);
-  StoreU32(record + kRecordWins, player.wins);
+  StoreU32(record + kRecordPoints, player.record.points);
+  StoreU32(record + kRecordBattles, player.record.battles);
+  StoreU32(record + kRecordWins, player.record.wins);
 }
 
 net::Player OwnPlayer() {
@@ -217,9 +217,9 @@ net::Player OwnPlayer() {
   net::Player own;
   own.name = PlayerName();
   own.car_maker = uint8_t(std::min(LoadU32(kOwnRecord + kRecordMaker), 255u));
-  own.points = LoadU32(kOwnRecord + kRecordPoints);
-  own.wins = LoadU32(kOwnRecord + kRecordWins);
-  own.battles = LoadU32(kOwnRecord + kRecordBattles);
+  own.record.points = LoadU32(kOwnRecord + kRecordPoints);
+  own.record.wins = LoadU32(kOwnRecord + kRecordWins);
+  own.record.battles = LoadU32(kOwnRecord + kRecordBattles);
   return own;
 }
 

@@ -155,7 +155,7 @@ void BattleOver(bool host, const net::RoundResult& result) {
                   tally.own_wins, tally.opponent_wins, own_wins, opponent_wins);
   }
   ReadKept();
-  g_last_points = PointsEarned(tally, g_kept.record.points, Opponent().points);
+  g_last_points = PointsEarned(tally, g_kept.record.points, Opponent().record.points);
   g_kept.record = AddBattle(g_kept.record, own_wins > opponent_wins, g_last_points);
   WriteKept();
   ShowOwnRecord();

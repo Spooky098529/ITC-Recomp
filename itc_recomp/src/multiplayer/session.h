@@ -67,6 +67,21 @@ bool OpponentIsReady();                       // the guest, on both sides
 bool OpponentsCarIsHere();                    // checked, and safe to build
 const net::Player& Opponent();
 
+// --- Ranked matches (docs/networking/ranked.md). `Rules` and `Search` say
+// whether a match is ranked. ---
+
+bool IsRanked();                              // this session, until LeaveSession
+// The own record as the server last said it; zeros before that.
+const net::Record& OwnRecord();
+// After a ranked race's last RoundResult, or when the opponent left a race
+// that had started. The session has ended with it (InSession is false, with
+// no Trouble). Kept until the next start or LeaveSession.
+std::optional<net::RankedResult> RankedOutcome();
+// The leaderboard, `count` rows from the rank `first`. Goes online when needed.
+void BoardStart(uint32_t first, uint32_t count);
+Progress BoardProgress();
+const net::Board& Board();                    // the last one that came
+
 // --- For the race. Rounds count from 0. What the server would close the
 // connection for (a round out of turn, a report before the start) isn't sent,
 // and logged. ---

@@ -115,7 +115,7 @@ Then `sudo systemctl enable --now itc-server`. `journalctl -u itc-server` shows 
 ## Building it
 
 It's built apart from the game, with CMake, Ninja and clang. The only submodule it needs is
-Monocypher. From the repo's root:
+Monocypher; SQLite (public domain) is downloaded from sqlite.org at the first build. From the repo's root:
 
 ```sh
 git submodule update --init itc_recomp/thirdparty/Monocypher

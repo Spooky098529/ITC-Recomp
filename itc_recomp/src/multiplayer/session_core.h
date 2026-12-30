@@ -121,6 +121,9 @@ class SessionCore {
   void On(const net::CarUpdate& update);
   void On(const net::RoundResult& result);
   void On(const net::Hit&) {}  // step 2 of the hits' plan
+  void On(const net::OwnRecord&) {}
+  void On(const net::RankedResult&) {}
+  void On(const net::Board&) {}
 
   template <class M>
   bool Send(const M& message);

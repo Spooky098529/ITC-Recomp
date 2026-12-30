@@ -81,7 +81,7 @@ void ToRace(const Screen& s) {
                    i < 15 && i < opponent.name.size() ? uint8_t(opponent.name[i]) : 0);
   }
   guest::StoreU64(kRememberedId, opponent.id);
-  guest::StoreU32(kRememberedPoints, opponent.points);
+  guest::StoreU32(kRememberedPoints, opponent.record.points);
   start_asked.reset();
   s.GoThrough(kStepFadeOut, kPageRace);
 }

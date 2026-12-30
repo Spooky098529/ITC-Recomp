@@ -18,9 +18,9 @@ constexpr Micros kAskAgain = 2'000'000;
 constexpr uint32_t kMostPoints = 9'999'999;
 constexpr uint32_t kMostBattles = 9'999;
 net::Player Drawable(net::Player player) {
-  player.points = std::min(player.points, kMostPoints);
-  player.wins = std::min(player.wins, kMostBattles);
-  player.battles = std::min(player.battles, kMostBattles);
+  player.record.points = std::min(player.record.points, kMostPoints);
+  player.record.wins = std::min(player.record.wins, kMostBattles);
+  player.record.battles = std::min(player.record.battles, kMostBattles);
   return player;
 }
 

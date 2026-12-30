@@ -124,16 +124,16 @@ TEST(matches_names_are_the_servers) {
   Lobby lobby;
   lobby.matches.Joined(1, "Host");
   lobby.matches.Joined(2, "Guest");
-  lobby.Say(1, CreateMatch{{99, "Liar", 7, 100, 3, 5}, {2, 3, 0}});
+  lobby.Say(1, CreateMatch{{99, "Liar", 7, {0, 100, 3, 5}}, {2, 3, 0}});
   const auto made = lobby.Next<MatchCreated>(1);
   const auto found = lobby.Find(2);
-  const Listing wanted{made->match, {1, "Host", 7, 100, 3, 5}, {2, 3, 0}};
+  const Listing wanted{made->match, {1, "Host", 7, {0, 100, 3, 5}}, {2, 3, 0}};
   CHECK(found.size() == 1 && found[0] == wanted);
-  lobby.Say(2, Join{made->match, {1, "Host", 8, 1, 2, 3}});
+  lobby.Say(2, Join{made->match, {1, "Host", 8, {0, 1, 2, 3}}});
   const auto answer = lobby.Next<JoinAnswer>(2);
   CHECK(answer && answer->result == JoinResult::kOk && answer->match == wanted);
   const auto joined = lobby.Next<OpponentJoined>(1);
-  CHECK(joined && joined->guest == (Player{2, "Guest", 8, 1, 2, 3}));
+  CHECK(joined && joined->guest == (Player{2, "Guest", 8, {0, 1, 2, 3}}));
 }
 
 TEST(matches_search) {
