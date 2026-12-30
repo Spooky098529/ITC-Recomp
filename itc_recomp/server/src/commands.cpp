@@ -28,7 +28,7 @@ constexpr size_t kMostRows = 20;  // of the leaderboard, and of matches
 constexpr net::Micros kTimeToAsk = 5'000'000;
 
 constexpr char kUsage[] =
-    "list           who's online\n"
+    "list           who's online, with their rank and points\n"
     "ban NAME       puts a player out and keeps them out, by key and IP address\n"
     "unban NAME     lets them in again\n"
     "bans           who's banned\n"
@@ -49,14 +49,20 @@ std::string TimeText(net::Micros time) {
                       : std::to_string(minutes / 60) + " h " + std::to_string(minutes % 60) + " min";
 }
 
-std::string List(const Server& server, net::Micros now) {
+std::string List(const Server& server, const Ranks& ranks, net::Micros now) {
   const std::vector<Server::Online> online = server.online();
   std::string text = std::to_string(online.size()) + (online.size() == 1 ? " player" : " players") +
                      " online\n";
   for (const Server::Online& player : online) {
-    char line[160];
-    std::snprintf(line, sizeof line, "  %-15s  %016" PRIx64 "  %-11s  %s\n", player.name.c_str(),
-                  player.player, TimeText(now - player.since).c_str(), player.doing.c_str());
+    const net::Record record = ranks.Of(player.key);
+    const std::string rank =
+        record.rank == 0 ? "-"
+                         : "#" + std::to_string(record.rank) + ", " + std::to_string(record.points) +
+                               " points";
+    char line[200];
+    std::snprintf(line, sizeof line, "  %-15s  %016" PRIx64 "  %-11s  %-22s  %s\n",
+                  player.name.c_str(), player.player, TimeText(now - player.since).c_str(),
+                  rank.c_str(), player.doing.c_str());
     text += line;
   }
   return text;
@@ -189,7 +195,7 @@ std::string RunCommand(const std::string& line, Server& server, const Names& nam
   const std::string command = text.substr(0, space);
   const std::string rest = space == std::string::npos ? "" : Trimmed(text.substr(space));
   if (command == "list" && rest.empty()) {
-    return List(server, now);
+    return List(server, ranks, now);
   }
   if (command == "bans" && rest.empty()) {
     return BanList(bans);

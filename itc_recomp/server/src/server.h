@@ -67,6 +67,7 @@ class Server {
   struct Online {
     std::string name;
     uint64_t player;
+    net::Key key;
     net::Micros since;
     std::string doing;
   };

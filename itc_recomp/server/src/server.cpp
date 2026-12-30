@@ -676,7 +676,7 @@ void Server::Stop(net::Micros now) { state_->Stop(now); }
 std::vector<Server::Online> Server::online() const {
   std::vector<Online> all;
   for (const auto& [player, c] : state_->players) {
-    all.push_back({c->name, player, c->logged_in, state_->matches.Doing(player)});
+    all.push_back({c->name, player, c->key, c->logged_in, state_->matches.Doing(player)});
   }
   std::sort(all.begin(), all.end(),
             [](const Online& a, const Online& b) { return Lower(a.name) < Lower(b.name); });

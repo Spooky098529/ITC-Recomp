@@ -48,7 +48,7 @@ Type them where the server runs:
 
 | Command | What |
 |---|---|
-| `list` | Who's online: name, player number, for how long, and what they're doing |
+| `list` | Who's online: name, player number, for how long, rank and points (`-` without a ranked match), and what they're doing |
 | `ban NAME` | Puts a player out at once and keeps them out |
 | `unban NAME` | Lets them in again |
 | `bans` | Who's banned |
