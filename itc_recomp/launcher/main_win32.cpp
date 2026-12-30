@@ -529,7 +529,8 @@ class Window {
     HWND edit = Make(L"EDIT", Widen(GetString("", spec.key, "")), ES_AUTOHSCROLL | WS_TABSTOP,
                      x + 150, y, 260, 23, page, NextId(), WS_EX_CLIENTEDGE);
     SendMessageW(edit, EM_LIMITTEXT, WPARAM(spec.most), 0);
-    Label(page, spec.hint, x + 420, y, 200);
+    // Gray, in the box while it's empty.
+    SendMessageW(edit, EM_SETCUEBANNER, FALSE, reinterpret_cast<LPARAM>(Widen(spec.hint).c_str()));
     const auto typed = [edit] {
       std::wstring text(size_t(GetWindowTextLengthW(edit)) + 1, L'\0');
       text.resize(size_t(GetWindowTextW(edit, text.data(), int(text.size()))));
