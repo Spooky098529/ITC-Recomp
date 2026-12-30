@@ -642,6 +642,7 @@ class Window : public QWidget {
     auto* form = new QFormLayout(group);
     AddText(form, kServerText);
     AddText(form, kPlayerNameText);
+    form->addRow("Flag", Choice("player_flag", "", kPlayerFlagChoices));
     form->addRow("", new QLabel(kMultiplayerNote));
     layout->addWidget(group);
     layout->addStretch();

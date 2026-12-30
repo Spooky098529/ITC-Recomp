@@ -42,6 +42,7 @@ net::Rules ChosenRules(const Screen& s) {
   net::Rules rules;
   rules.course = uint8_t(std::min<uint32_t>(s.Get(kCourse), net::kAnyCourse));
   rules.wins_needed = uint8_t(std::min<uint32_t>(s.Get(kMatchPoints) + 1, net::kMostWinsNeeded));
+  rules.ranked = PlayerMatch() ? 0 : 1;
   return rules;
 }
 
@@ -124,6 +125,11 @@ void SearchPage(const Screen& s) {
   const uint32_t points = s.Get(kMatchPoints);
   search.wins_needed = uint8_t(points >= kMatchPointsAny ? 0 : points + 1);
   search.other_cars = 0;  // what the original's custom match asked for
+  if (!PlayerMatch()) {
+    search.ranked = 1;
+    // The item's order is Level's: any, close to me, higher, lower than me.
+    search.level = net::Level(std::min<uint32_t>(s.Get(kRankChoice), uint32_t(net::Level::kLower)));
+  }
   guest::StoreU32(kMatchType, guest::LoadU32(kChosenType));
   SearchStart(search);
   s.GoTo(kPageSearching);

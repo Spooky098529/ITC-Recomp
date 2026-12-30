@@ -102,19 +102,19 @@ struct Record {
   }
 };
 
-// A player as others see them. Only `car_maker` is the player's own word: the
+// A player as others see them. Only `region` is the player's own word: the
 // server fills in the rest, whatever was sent.
 struct Player {
   uint64_t id = 0;
   std::string name;
-  uint8_t car_maker = 0;  // the logo beside the name
+  uint8_t region = 0;  // the flag beside the name; 0: a globe
   Record record{};
   bool operator==(const Player&) const = default;
   template <class A>
   void Fields(A& a) {
     a.Number(id);
     a.Name(name);
-    a.Number(car_maker);
+    a.Number(region);
     a.Part(record);
   }
 };

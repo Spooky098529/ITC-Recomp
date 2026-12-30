@@ -54,11 +54,9 @@ Checked against the code:
 - **The battle's leaderboard is view 18 (0x12)** (`0x821495E8` writes it as a constant), not view 1.
 - **Property `0x10000002` is the player's region**, not a car maker or a car id. Its source
   `0x826C7288` and the player record's +0x13C both hold the profile's gamercard region (`CopyRegion`,
-  `itc_recomp/src/hooks/network.cpp`). `0x8225FFC8` turns it into a picture, probably the country's flag:
-  the numbers it knows fit the Xbox's country codes (53 Japan, 103 the United States, 35 the United
-  Kingdom). Inferred, the pictures weren't looked at. The function is still called
-  `Leaderboard::CarLogo` in the code, and the field `car_maker` in `net/messages.h`: both names are
-  probably wrong. The ranking's third column is the same number.
+  `itc_recomp/src/hooks/network.cpp`). `0x8225FFC8`
+  (still called `Leaderboard::CarLogo` in the code) turns it into one of 25 flags, or a globe. With no
+  Xbox profile, the `player_flag` setting gives it (`itc_recomp/src/multiplayer/player_flags.h`). The ranking's third column is the same number.
 - **The player record's +0x15C is battles and +0x16C wins** (`0x822601F0` fills them from the
   ranking's columns 2 and 1).
 - **Packet 12's two ids are the machine id (+3) and the XUID (+11)**: +11 is read from

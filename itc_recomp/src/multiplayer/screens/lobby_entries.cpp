@@ -9,5 +9,6 @@ ITC_NATIVE_ENTRY_ALWAYS(822702C0) {
   multiplayer::screens::SessionScreenDraw(ctx.r3.u32, ctx.r4.u32, ctx.ToArgs());
 }
 ITC_NATIVE_ENTRY_ALWAYS(82277928) {
+  multiplayer::screens::JoinDialogShowRecord();
   multiplayer::screens::JoinDialogDraw(ctx.r3.u32, ctx.r4.u32, ctx.ToArgs());
 }

@@ -1,15 +1,18 @@
 // A battle's results (multiplayer/race/results_rules.h): the outcomes, the
-// original's points and the player's record as it's saved.
+// original's points (net/ranking.h), and what the results screen shows.
 
 #include "unit_tests/framework.h"
 
+#include "multiplayer/net/ranking.h"
 #include "multiplayer/race/results_rules.h"
 
 namespace unit_tests {
 namespace {
 
 using namespace multiplayer::race;
+using multiplayer::net::PointsEarned;
 using multiplayer::net::Winner;
+namespace net = multiplayer::net;
 
 TEST(results_outcomes) {
   for (const Winner winner : {Winner::kHost, Winner::kGuest, Winner::kDraw}) {
@@ -56,24 +59,26 @@ TEST(results_points) {
         "no bonus when even, SP averaged over the rounds");
 }
 
-TEST(results_record) {
-  Record record = AddBattle({}, true, 520);
-  record = AddBattle(record, false, 100);
-  CHECK((record == Record{620, 1, 2}), "a win and a loss");
-  CHECK(ReadRecord(RecordText(record)) == record, "the file reads back");
-  CHECK((AddBattle({kMostPoints - 1, 5, kMostBattles}, true, 520) ==
-         Record{kMostPoints, 5, kMostBattles}),
-        "it stops at what the screens can show, wins with battles");
-  CHECK((ReadRecord("points = 1\r\nwins = 2\r\nbattles = 3\r\n") == Record{1, 2, 3}),
-        "edited on Windows");
-  for (const char* const bad :
-       {"", "points = 1\nwins = 1\n", "points = 1\nwins = 2\nbattles = 1\n",
-        "points = 1\npoints = 1\nwins = 1\nbattles = 1\n", "points = -1\nwins = 0\nbattles = 0\n",
-        "points = 1x\nwins = 0\nbattles = 0\n", "points = 99999999999\nwins = 0\nbattles = 0\n",
-        "points = 10000000\nwins = 0\nbattles = 0\n", "points=1\nwins = 0\nbattles = 0\n",
-        "points = 1\nwins = 0\nbattles = 0\nextra = 1\n"}) {
-    CHECK(!ReadRecord(bad), "a damaged file is refused");
-  }
+TEST(results_of_a_player_match) {
+  CHECK(PlayerMatchMark(2, 1, false) == Mark::kWon && PlayerMatchMark(1, 2, false) == Mark::kLost &&
+            PlayerMatchMark(1, 1, false) == Mark::kNone,
+        "by its rounds");
+  CHECK(PlayerMatchMark(1, 0, true) == Mark::kWon && PlayerMatchMark(0, 1, true) == Mark::kNone,
+        "cut short: no loss");
+}
+
+TEST(results_of_a_ranked_match) {
+  const net::RankedResult won{.race = 1, .winner = Winner::kHost, .forfeit = 0, .points = {520, 100}};
+  CHECK(RankedMark(won, true) == Mark::kWon && PointsFor(won, true) == 520, "the host's side");
+  CHECK(RankedMark(won, false) == Mark::kLost && PointsFor(won, false) == 100, "the guest's side");
+  const net::RankedResult left{.race = 1, .winner = Winner::kGuest, .forfeit = 1, .points = {0, 450}};
+  CHECK(RankedMark(left, false) == Mark::kWon && PointsFor(left, false) == 450,
+        "the opponent leaving is a win");
+  const net::RankedResult draw{.race = 1, .winner = Winner::kDraw, .forfeit = 0, .points = {150, 0}};
+  CHECK(RankedMark(draw, true) == Mark::kNone && PointsFor(draw, true) == 150,
+        "a draw keeps its rounds' points");
+  CHECK(RankedMark(std::nullopt, true) == Mark::kNone && PointsFor(std::nullopt, true) == 0,
+        "nothing from the server, nothing claimed");
 }
 
 }  // namespace

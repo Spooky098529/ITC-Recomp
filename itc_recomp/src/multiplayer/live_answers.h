@@ -1,7 +1,8 @@
-// What Xbox Live answered, as fixed values (docs/networking/live-services.md):
-// nobody is muted, everyone's skill is a beginner's, the leaderboard is empty
-// and every session request succeeds at once. And who is signed in: the
-// player's own name and id while the server knows them. Main thread only.
+// What Xbox Live answered (docs/networking/live-services.md). Fixed values:
+// nobody is muted, everyone's skill is a beginner's and every session request
+// succeeds at once. From our server: the leaderboard's rows, the own record,
+// and who is signed in, the player's own name and id while the server knows
+// them. Main thread only.
 //
 // The lifted functions these replace call them (src/lifted/); native code
 // calls them directly.
@@ -10,6 +11,8 @@
 
 #include <cstdint>
 #include <string_view>
+
+#include "multiplayer/session.h"
 
 namespace multiplayer::live {
 
@@ -72,11 +75,40 @@ void LeaveSession(uint32_t session, uint32_t player_record);
 void ReadSkill(uint32_t player_record);
 // sub_82576EE0 XUserMuteListQuery's answer.
 inline constexpr uint32_t kMuted = 0;
-// sub_821495E8: the battle's leaderboard, empty, read at once. (A failed read
-// would stop quick and custom match.)
-void ReadBoard();
-// sub_822601F0: the own row of the board just read. It never has one, so the
-// own record keeps its points, battles and wins; the rank is 0 (none).
+
+// --- Reading the leaderboard ---
+//
+// One read at a time: a new one takes the last one's place. Its outcome is
+// where the original's screens look: the request at 0x826C6080 (997 while
+// under way, a negative error at +24 when it failed), and for a page the rows
+// at [0x826C6AD4], as XUSER_STATS_READ_RESULTS. Native code asks BoardRead.
+// While it's under way, and when it failed, the results are there without rows.
+// A read goes online when needed and always ends (30 s at most).
+//
+// The session reads one thing at a time too: native code that calls its
+// BoardStart itself (screens/leaderboard.cpp) and these mustn't overlap.
+
+// sub_821495E8 by rank: the rows from the rank `first` (from 1), 100 at most.
+void ReadBoard(uint32_t first = 1);
+// sub_822603D8, and sub_821495E8 by player: the rows around the own one. Before
+// the menus' searches and the leaderboard; a failed one stops those.
+void ReadOwnRow();
+// The last read: kNone before the first.
+Progress BoardRead();
+// sub_822601F0, once a read is done: the own points, battles and wins into the
+// user table (0x826C77BC, 0x826C77CC, 0x826C77DC), and the own rank and average
+// (0x82816120, 0x82816124). The rank is 0 for someone not on the board.
 void TakeOwnRow();
+// Ends a read once the server answered. Once a tick, after SessionTick.
+void ReadTick();
+
+// ReadTick's work, apart from the session for the unit tests.
+struct ReadNews {
+  Progress progress = Progress::kNone;
+  const net::Board& board;
+  const net::Record& own;
+  net::Micros now = 0;
+};
+void EndRead(const ReadNews& news);
 
 }  // namespace multiplayer::live

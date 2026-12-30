@@ -1156,11 +1156,14 @@ class Window {
   void MultiplayerPage(HWND page) {
     const int x = kMargin, width = kClientWidth - 4 * kMargin - 4;
     int y = kMargin;
-    Group(page, L"Multiplayer", x, y, width, 3 * kRow + 28);
+    Group(page, L"Multiplayer", x, y, width, 4 * kRow + 28);
     y += 22;
     Text(page, kServerText, x, y);
     y += kRow;
     Text(page, kPlayerNameText, x, y);
+    y += kRow;
+    Label(page, "Flag", x + 12, y);
+    Choice(page, "player_flag", "", kPlayerFlagChoices, x + 150, y);
     y += kRow;
     Label(page, kMultiplayerNote, x + 150, y, 460);
   }

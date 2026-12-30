@@ -118,8 +118,8 @@ void WriteUserTable() {
   table.set_count(count);
 }
 
-// After a read, the gamercard region from its results; 0 while they're
-// missing (asked again then).
+// After a read, the region (the flag beside the name): the player_flag setting
+// in place of the gamercard's. Asked again while the results are missing.
 void CopyRegion() {
   G::set_profile_was_read(0);
   if (!G::signed_in_count()) {
@@ -130,7 +130,7 @@ void CopyRegion() {
     G::set_profile_requested(1);
     return;
   }
-  const uint32_t region = results.region_source() ? results.region_value() : 0;
+  const uint32_t region = multiplayer::PlayerRegion();
   const schema::NetUserTable table = UserTable();
   table.set_region_slot0(region);
   table.set_region_slot1(region);
@@ -175,6 +175,7 @@ void SignInOnline() {
 ITC_NATIVE_ENTRY_ALWAYS(8214E268) {
   SignInOnline();
   multiplayer::SessionTick();
+  multiplayer::live::ReadTick();
   if (G::profile_overlapped() != 997) {
     if (G::profile_was_read()) {
       CopyRegion();

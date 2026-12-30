@@ -34,7 +34,7 @@ struct RankedMatch {
   struct Side {
     net::Key key{};
     std::string name;
-    uint8_t car_maker = 0;
+    uint8_t region = 0;
     net::Tally tally;
   };
   std::array<Side, 2> racers;

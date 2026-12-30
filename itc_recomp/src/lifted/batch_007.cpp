@@ -1216,7 +1216,12 @@ loc_82149280:
 // sub_821495E8: answered natively
 // (multiplayer/live_answers.h), by hand.
 lifted::Result f821495E8(uint64_t /*r1*/, uint64_t /*r13*/, uint64_t r3, uint64_t /*r4*/, uint64_t /*r6*/, uint64_t /*r7*/, uint64_t /*r8*/, uint64_t /*r9*/, uint64_t /*r10*/, double f1) {
-  multiplayer::live::ReadBoard();
+  // By rank, or 0 for around the player r4: only ever the own one.
+  if (const uint32_t first = uint32_t(r3)) {
+    multiplayer::live::ReadBoard(first);
+  } else {
+    multiplayer::live::ReadOwnRow();
+  }
   return {r3, f1};
 }
 

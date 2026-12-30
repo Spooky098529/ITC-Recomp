@@ -42,7 +42,7 @@ struct PlayerState {
   std::string name;
   net::Key key{};
   uint64_t match = 0;           // 0: in none
-  uint8_t car_maker = 0;        // its own word, as it last hosted or joined
+  uint8_t region = 0;        // its own word, as it last hosted or joined
   std::optional<net::Car> car;  // the last sent, kept from match to match
   uint32_t average = 0;         // points a battle, as of State::averages_at
   // When the requests made so far are used up; behind the time: none are.
@@ -133,7 +133,7 @@ struct Matches::State {
   // As the opponent and searches see them.
   net::Player Shown(uint64_t id) const {
     const PlayerState& player = players.at(id);
-    return {id, player.name, player.car_maker, RecordOf(player)};
+    return {id, player.name, player.region, RecordOf(player)};
   }
   net::Listing ListingOf(const Match& match) const {
     return {match.id, Shown(match.racers[kHost]), match.rules};
@@ -216,7 +216,7 @@ struct Matches::State {
     counted.course = match.race_course;
     for (size_t i = 0; i < 2; i++) {
       const PlayerState& player = players.at(match.racers[i]);
-      counted.racers[i] = {player.key, player.name, player.car_maker, match.race->tally(int(i))};
+      counted.racers[i] = {player.key, player.name, player.region, match.race->tally(int(i))};
     }
     net::RankedResult result{match.race_number, winner, uint8_t(counted.forfeit), {}};
     if (ranks != nullptr) {
@@ -320,7 +320,7 @@ void Matches::State::Create(uint64_t id, PlayerState& player, const net::CreateM
   do {
     match_id = random();
   } while (match_id == 0 || matches.contains(match_id));
-  player.car_maker = create.host.car_maker;
+  player.region = create.host.region;
   player.match = match_id;
   Match& match = matches[match_id];
   match.id = match_id;
@@ -403,7 +403,7 @@ void Matches::State::JoinMatch(uint64_t id, PlayerState& player, const net::Join
   Match& match = found->second;
   const uint64_t host_id = match.racers[kHost];
   const PlayerState& host = players.at(host_id);
-  player.car_maker = join.guest.car_maker;
+  player.region = join.guest.region;
   player.match = match.id;
   match.racers[kGuest] = id;
   match.guest_ready = false;

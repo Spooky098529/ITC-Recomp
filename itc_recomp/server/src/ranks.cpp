@@ -39,7 +39,7 @@ constexpr char kTables[] = R"(
 CREATE TABLE players (
   key BLOB PRIMARY KEY NOT NULL CHECK (length(key) = 32),
   name TEXT NOT NULL,
-  car_maker INTEGER NOT NULL CHECK (car_maker BETWEEN 0 AND 255),
+  region INTEGER NOT NULL CHECK (region BETWEEN 0 AND 255),
   points INTEGER NOT NULL CHECK (points BETWEEN 0 AND 9999999),
   wins INTEGER NOT NULL CHECK (wins BETWEEN 0 AND battles),
   battles INTEGER NOT NULL CHECK (battles BETWEEN 1 AND 4294967295),
@@ -73,7 +73,7 @@ struct Row {
   net::Key key{};
   uint64_t id = 0;
   std::string name;
-  uint8_t car_maker = 0;
+  uint8_t region = 0;
   uint32_t points = 0;
   uint32_t wins = 0;
   uint32_t battles = 0;
@@ -205,7 +205,7 @@ bool Write(sqlite3* db, const Changes& changes, std::string& error) {
     Statement put(db, "INSERT OR REPLACE INTO players VALUES (?, ?, ?, ?, ?, ?, ?)");
     Statement take_out(db, "DELETE FROM players WHERE key = ?");
     for (const auto& [key, row] : changes.players) {
-      if (!(row ? put.Bind(key).Bind(row->name).Bind(row->car_maker).Bind(row->points)
+      if (!(row ? put.Bind(key).Bind(row->name).Bind(row->region).Bind(row->points)
                       .Bind(row->wins).Bind(row->battles).Bind(int64_t(row->reached)).Run()
                 : take_out.Bind(key).Run())) {
         return false;
@@ -419,11 +419,11 @@ bool Ranks::State::Open(const std::filesystem::path& file) {
 
 bool Ranks::State::Read() {
   Statement rows(db.get(),
-                 "SELECT key, name, car_maker, points, wins, battles, reached FROM players");
+                 "SELECT key, name, region, points, wins, battles, reached FROM players");
   while (rows.Next()) {
     const auto key = rows.KeyAt(0);
     Row row{.name = rows.Text(1),
-            .car_maker = uint8_t(rows.Number(2)),
+            .region = uint8_t(rows.Number(2)),
             .points = uint32_t(rows.Number(3)),
             .wins = uint32_t(rows.Number(4)),
             .battles = uint32_t(rows.Number(5)),
@@ -562,7 +562,7 @@ std::array<uint32_t, 2> Ranks::Add(const RankedMatch& match, int64_t now_seconds
       row.reached = number;
     }
     row.name = racers[i].name;
-    row.car_maker = racers[i].car_maker;
+    row.region = racers[i].region;
     row.points += earned[i];
     row.wins += match.winner == net::Winner(i) ? 1 : 0;
     row.battles++;
@@ -605,7 +605,7 @@ std::vector<net::Player> Ranks::Board(uint32_t first, size_t count) const {
     const Row& row = *board[i];
     rows.push_back({.id = row.id,
                     .name = row.name,
-                    .car_maker = row.car_maker,
+                    .region = row.region,
                     .record = RecordOf(row, uint32_t(i + 1))});
   }
   return rows;

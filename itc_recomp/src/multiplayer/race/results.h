@@ -1,6 +1,6 @@
 // A battle's results: each round reported to the server and settled by its
-// answer, and the player's points, wins and battles, kept from battle to
-// battle. Main thread only.
+// answer. Points, wins and battles are the server's (session.h's OwnRecord).
+// Main thread only.
 
 #pragma once
 
@@ -22,13 +22,8 @@ std::optional<Outcome> SettleRound();
 // SettleRound has waited too long for the server, in real time.
 bool SettlingTookTooLong();
 
-// The last battle's points, for the results screen. 0 when it was cut short.
-uint32_t LastPointsEarned();
-
-// The player's record, read from its file the first time.
-const Record& OwnRecord();
-// Writes it where the game's screens read it: the user table's words of the
-// player's slot. When going online, and after each battle.
-void ShowOwnRecord();
+// The results screen's mark, for its lifted steps (batch_037.cpp, batch_038.cpp).
+bool MarkIsWon();
+bool MarkIsLost();
 
 }  // namespace multiplayer::race

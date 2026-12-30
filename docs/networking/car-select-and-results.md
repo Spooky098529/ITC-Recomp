@@ -140,7 +140,7 @@ index 0; Yes → `Session::Free` `0x82292710`, 5). Pages: 0 `0x8225EC70` the men
 ### 2.5 Screen 8: TrueSkill ranking
 
 Opened from the session menu (14); returns to 12 (`0x822612E0`; to 13 when machine +9632 = 1).
-Lists rank, name, points (shown up to 9,999,999), average, wins/battles (up to 9,999), car logo.
+Lists rank, name, points (shown up to 9,999,999), average, wins/battles (up to 9,999), the region's flag.
 
 | Page | Function | What |
 |---|---|---|

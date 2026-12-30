@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <bit>
 #include <optional>
+#include <vector>
 
 #include "base/log.h"
 #include "guest.h"
 #include "memory/c_runtime_heap.h"
+#include "multiplayer/net/ranking.h"
+#include "multiplayer/net/socket.h"
 #include "schema/mode_tick.h"
 #include "schema/system_services.h"
 
@@ -15,6 +18,7 @@ namespace multiplayer::live {
 namespace {
 
 using guest::LoadU32;
+using guest::LoadU64;
 using guest::LoadU8;
 using guest::StoreU16;
 using guest::StoreU32;
@@ -52,12 +56,40 @@ constexpr uint32_t kSkillDeviation = 224;
 constexpr uint32_t kInvited = 292;
 constexpr uint32_t kPoints = 332;
 constexpr uint32_t kBattles = 348;
+constexpr uint32_t kWins = 364;
 constexpr uint32_t kMostUsers = 4;
 
 constexpr uint32_t kSharedOverlapped = 0x826C6080;
 constexpr uint32_t kBoardResults = 0x826C6AD4;
 constexpr uint32_t kBoardWasRead = 0x826C6AE4;
 constexpr uint32_t kBattleBoard = 18;
+
+constexpr uint32_t kPending = 997;
+constexpr uint32_t kRequestError = 24;  // the overlapped's extended error
+constexpr uint32_t kFailed = 0x80004005;
+
+// XUSER_STATS_READ_RESULTS: a count of views and their address; a view: its
+// id, the board's rows in all, the rows here and their address; the rows, each
+// with three columns.
+constexpr uint32_t kResultsBytes = 8;
+constexpr uint32_t kViewBytes = 16;
+constexpr uint32_t kRowBytes = 48;
+constexpr uint32_t kRowRank = 8;
+constexpr uint32_t kRowPoints = 16;  // 64-bit
+constexpr uint32_t kRowName = 24;    // 16 bytes
+constexpr uint32_t kRowNameBytes = 16;
+constexpr uint32_t kRowColumnCount = 40;
+constexpr uint32_t kRowColumns = 44;
+constexpr uint32_t kColumns = 3;  // wins, battles, the car's maker
+constexpr uint32_t kColumnBytes = 24;
+constexpr uint32_t kColumnType = 8;
+constexpr uint32_t kColumnValue = 16;
+constexpr uint8_t kInt32 = 1;
+constexpr uint8_t kInt64 = 2;
+
+// Longer than the session's own limits: only for a read it forgot.
+constexpr net::Micros kLongestRead = 30'000'000;
+constexpr uint32_t kRowsAbove = 49;  // of the own one, in ReadOwnRow
 
 constexpr uint32_t kOwnRank = 0x82816120;
 constexpr uint32_t kOwnAverage = 0x82816124;
@@ -83,6 +115,87 @@ void StoreName(uint32_t address, std::string_view name) {
 
 uint32_t Users(uint32_t player_record) {
   return std::min<uint32_t>(LoadU8(player_record + kUserCount), kMostUsers);
+}
+
+// The last read.
+struct Read {
+  Progress progress = Progress::kNone;
+  uint32_t first = 1;
+  net::Micros since = 0;
+  net::Record own;  // once done
+  uint32_t own_maker = 0;
+};
+Read g_read;
+
+void WriteColumn(uint32_t column, uint32_t id, uint8_t type, uint32_t value) {
+  StoreU16(column, uint16_t(id));
+  guest::StoreU8(column + kColumnType, type);
+  if (type == kInt64) {
+    StoreU64(column + kColumnValue, value);
+  } else {
+    StoreU32(column + kColumnValue, value);
+  }
+}
+
+// The results at [0x826C6AD4], in place of the last ones. False without memory:
+// then there are none.
+bool WriteResults(uint32_t total, uint32_t first, const std::vector<net::Player>& rows) {
+  if (const uint32_t old = LoadU32(kBoardResults)) {
+    memory::crt::OperatorDeleteArray(old);
+    StoreU32(kBoardResults, 0);
+  }
+  const uint32_t count = std::min(uint32_t(rows.size()), uint32_t(net::kMostBoardRows));
+  const uint32_t bytes =
+      kResultsBytes + kViewBytes + count * (kRowBytes + kColumns * kColumnBytes);
+  const std::optional<uint32_t> results = memory::crt::OperatorNewArray(bytes);
+  if (!results) {
+    ITC_LOG_ERROR("multiplayer: no memory for the leaderboard's {} rows", count);
+    return false;
+  }
+  Clear(*results, bytes);
+  const uint32_t view = *results + kResultsBytes;
+  const uint32_t first_row = view + kViewBytes;
+  const uint32_t first_column = first_row + count * kRowBytes;
+  StoreU32(*results, 1);
+  StoreU32(*results + 4, view);
+  StoreU32(view, kBattleBoard);
+  StoreU32(view + 4, total);
+  StoreU32(view + 8, count);
+  StoreU32(view + 12, count != 0 ? first_row : 0);
+  for (uint32_t i = 0; i < count; i++) {
+    const net::Player& player = rows[i];
+    const uint32_t row = first_row + i * kRowBytes;
+    const uint32_t columns = first_column + i * kColumns * kColumnBytes;
+    StoreU64(row, player.id);
+    StoreU32(row + kRowRank, first + i);
+    StoreU64(row + kRowPoints, player.record.points);
+    const uint32_t characters = std::min(uint32_t(player.name.size()), kRowNameBytes - 1);
+    for (uint32_t c = 0; c < characters; c++) {
+      guest::StoreU8(row + kRowName + c, uint8_t(player.name[c]));
+    }
+    StoreU32(row + kRowColumnCount, kColumns);
+    StoreU32(row + kRowColumns, columns);
+    WriteColumn(columns, 1, kInt64, player.record.wins);
+    WriteColumn(columns + kColumnBytes, 2, kInt64, player.record.battles);
+    WriteColumn(columns + 2 * kColumnBytes, 3, kInt32, player.region);
+  }
+  StoreU32(kBoardResults, *results);
+  return true;
+}
+
+void BeginRead(uint32_t first) {
+  g_read = {.progress = Progress::kBusy, .first = std::max(first, 1u), .since = net::Now()};
+  Clear(kSharedOverlapped, kOverlappedBytes);
+  StoreU32(kSharedOverlapped, kPending);
+  StoreU32(kBoardWasRead, 1);
+  WriteResults(0, g_read.first, {});  // for a screen that draws meanwhile
+  BoardStart(g_read.first, uint32_t(net::kMostBoardRows));
+}
+
+void FailRead() {
+  g_read.progress = Progress::kFailed;
+  StoreU32(kSharedOverlapped + kRequestError, kFailed);
+  StoreU32(kSharedOverlapped, kFailed);
 }
 
 void SetState(uint32_t session, SessionState state) {
@@ -186,36 +299,75 @@ void ReadSkill(uint32_t player_record) {
   }
 }
 
-void ReadBoard() {
-  if (const uint32_t old = LoadU32(kBoardResults)) {
-    memory::crt::OperatorDeleteArray(old);
-    StoreU32(kBoardResults, 0);
+void ReadBoard(uint32_t first) { BeginRead(first); }
+
+void ReadOwnRow() {
+  // Offline still, the rank isn't known: then the record that comes with
+  // logging in, before the rows, is as new as they are.
+  const uint32_t rank = OwnRecord().rank;
+  BeginRead(rank > kRowsAbove ? rank - kRowsAbove : 1);
+}
+
+Progress BoardRead() { return g_read.progress; }
+
+void ReadTick() {
+  if (g_read.progress == Progress::kBusy) {
+    EndRead({BoardProgress(), Board(), OwnRecord(), net::Now()});
   }
-  Clear(kSharedOverlapped, kOverlappedBytes);  // done, without an error
-  // The results: a count of views and their address; the view: its id, the
-  // board's rows in all, the rows here and their address.
-  const std::optional<uint32_t> results = memory::crt::OperatorNewArray(24);
-  if (!results) {
-    ITC_LOG_ERROR("multiplayer: no memory for the empty leaderboard");
+}
+
+void EndRead(const ReadNews& news) {
+  if (g_read.progress != Progress::kBusy) {
     return;
   }
-  const uint32_t view = *results + 8;
-  StoreU32(*results, 1);
-  StoreU32(*results + 4, view);
-  StoreU32(view, kBattleBoard);
-  StoreU32(view + 4, 0);
-  StoreU32(view + 8, 0);
-  StoreU32(view + 12, 0);
-  StoreU32(kBoardResults, *results);
-  StoreU32(kBoardWasRead, 1);
+  if (news.progress == Progress::kBusy && news.now - g_read.since < kLongestRead) {
+    // The session's search uses the same request, and may have written it.
+    StoreU32(kSharedOverlapped, kPending);
+    return;
+  }
+  if (news.progress != Progress::kDone) {
+    ITC_LOG_WARN("multiplayer: the leaderboard couldn't be read{}",
+                 news.progress == Progress::kBusy ? ": no answer" : "");
+    FailRead();
+    return;
+  }
+  const std::vector<net::Player>& rows = news.board.rows;
+  const uint32_t total = std::max(
+      news.board.total, rows.empty() ? 0 : g_read.first - 1 + uint32_t(rows.size()));
+  if (!WriteResults(total, g_read.first, rows)) {
+    FailRead();
+    return;
+  }
+  // The own row, or for one the rows don't have the server's word on it. The
+  // row is newer: others' matches move the own rank.
+  g_read.own = news.own;
+  g_read.own.rank = std::min(news.own.rank, total);
+  g_read.own_maker = 0;
+  const uint64_t own_id =
+      LoadU64(schema::NetUserTable(G::user_table_address()).xuids_address());
+  for (size_t i = 0; i < rows.size(); i++) {
+    if (rows[i].id == own_id) {
+      g_read.own = rows[i].record;
+      g_read.own.rank = g_read.first + uint32_t(i);
+      g_read.own_maker = rows[i].region;
+      break;
+    }
+  }
+  g_read.progress = Progress::kDone;
+  StoreU32(kSharedOverlapped + kRequestError, 0);
+  StoreU32(kSharedOverlapped, 0);
 }
 
 void TakeOwnRow() {
+  const bool read = g_read.progress == Progress::kDone;
+  const net::Record& record = read ? g_read.own : OwnRecord();
   const uint32_t own = G::user_table_address();  // one user, in the first slot
-  const uint32_t battles = LoadU32(own + kBattles);
-  StoreU32(kOwnAverage, battles != 0 ? LoadU32(own + kPoints) / battles : 0);
-  StoreU32(kOwnRank, 0);
-  StoreU32(kOwnMaker, 0);
+  StoreU32(own + kPoints, record.points);
+  StoreU32(own + kBattles, record.battles);
+  StoreU32(own + kWins, record.wins);
+  StoreU32(kOwnRank, record.rank);
+  StoreU32(kOwnAverage, net::AveragePoints(record));
+  StoreU32(kOwnMaker, read ? g_read.own_maker : 0);
 }
 
 }  // namespace multiplayer::live

@@ -85,7 +85,7 @@ net::Player Named(uint64_t id, const char* name) {
   net::Player player;
   player.id = id;
   player.name = name;
-  player.car_maker = 103;
+  player.region = 103;
   player.record.points = 5000;
   player.record.wins = 3;
   player.record.battles = 7;

@@ -150,7 +150,7 @@ TEST(ranks_count_and_order) {
 
   const auto rows = ranks->Board(2, 2);
   CHECK(ranks->size() == 4 && rows.size() == 2);
-  CHECK(rows[0].name == "Player 3" && rows[0].car_maker == 2 && rows[0].record.rank == 2);
+  CHECK(rows[0].name == "Player 3" && rows[0].region == 2 && rows[0].record.rank == 2);
   CHECK(rows[0].id == server::net::PlayerId(KeyOf(3)) && rows[1].name == "Player 2");
   CHECK(ranks->Board(0, 1).size() == 1 && ranks->Board(4, 100).size() == 1);
   CHECK(ranks->Board(5, 100).empty() && ranks->Board(0xFFFFFFFF, 100).empty());

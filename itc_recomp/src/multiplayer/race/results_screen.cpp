@@ -1,17 +1,21 @@
 // The battle's results after the race (the network mode's screen 9, UI movie
 // 43): its start and its pages, in place of sub_82264B90 and sub_822657D8.
 // The movie's steps and the dialogs' answers are still the lifted originals.
-// From here the player goes back to the lobby for a rematch or leaves.
+// From a player match the player goes back to the lobby for a rematch or leaves.
+// After a ranked one its points, from the server, are shown, and Exit is the
+// only way on: the movie has no row for going back then.
 //
-// Every match is a player match: a ranked one's exchange of points and its
-// achievement check aren't here. Left out too: the player review and the
-// gamer card, which were the Xbox's own screens, and the voice mark.
+// Left out: a ranked win's achievement check, the player review and the gamer
+// card, which were the Xbox's own screens, and the voice mark.
 
+#include <chrono>
 #include <initializer_list>
+#include <optional>
 
 #include "base/log.h"
 #include "guest.h"
 #include "hooks/native_entry.h"
+#include "multiplayer/net/ranking.h"
 #include "multiplayer/race/results.h"
 #include "multiplayer/session.h"
 #include "network_mode/internal.h"
@@ -44,7 +48,8 @@ constexpr uint32_t kMemcpy = 0x825A7410;
 constexpr uint32_t kSetFrame = 0x822639C8;
 constexpr uint32_t kSetLiveState = 0x8214B330;
 
-constexpr uint32_t kMatchChoice = 0x82816110;   // the session menu's: 1, a player match
+constexpr uint32_t kMatchChoice = 0x82816110;   // the session menu's: 0 ranked, 1 player match
+constexpr uint32_t kMatchType = 0x826C6E14;     // the same, of the last session
 constexpr uint32_t kErrorText = 0x826C7878;     // set when the session was lost
 constexpr uint32_t kSessionFlag = 0x826C6AE8;   // cleared at the start, as the original
 constexpr uint32_t kOwnCar = 0x82816180;        // -> car select's data
@@ -64,11 +69,19 @@ constexpr uint32_t kExit = 1;
 constexpr uint32_t kPageMenu = 0;
 constexpr uint32_t kPageEnded = 1;
 constexpr uint32_t kPageUnload = 2;
+constexpr uint32_t kPageWait = 5;  // the original's wait for the opponent's points: nothing moves
 constexpr uint32_t kStepIntro = 0;
 constexpr uint32_t kStepShowCursor = 1;
 constexpr uint32_t kStepJumpCursor = 2;
 constexpr uint32_t kStepMoveCursor = 3;
 constexpr uint32_t kStepFadeOut = 5;
+
+// The server sends the points right behind the last round's result, seconds
+// before this screen: past this they aren't coming.
+constexpr std::chrono::seconds kMostWait{10};
+
+Mark g_mark = Mark::kNone;
+std::chrono::steady_clock::time_point g_waiting_since;
 
 // The machine's own words.
 struct Screen : NetMachine {
@@ -169,12 +182,13 @@ void ShowPage(uint32_t page) {
   pages.set_queued_step(kNone);
 }
 
-void ResetMenu() {
+// `first`: kExit leaves the rematch out.
+void ResetMenu(uint32_t first) {
   const schema::FrontEndMenu menu = Menu();
-  menu.set_first_item(0);
+  menu.set_first_item(first);
   menu.set_last_item(kExit);
   menu.set_wraps(1);
-  SetMenu(0, 0, 0);
+  SetMenu(first, first, 0);
   menu.set_wrapped(0);
   menu.set_visible_row(0);
   menu.set_previous_row(0);
@@ -185,7 +199,56 @@ void ResetMenu() {
   menu.set_shoulders_step(0);
 }
 
+bool WasRanked() { return guest::LoadU32(kMatchType) == 0; }
+
 bool SessionIsHere() { return InSession() && guest::LoadU32(kErrorText) == 0; }
+
+// What the match came to, then the movie. A ranked match's session is left
+// here: nothing can be done in it any more.
+void Show(const Screen& screen, const Game& game) {
+  const bool host = IsHost();
+  const bool ranked = WasRanked();
+  const uint32_t own_wins = screen.Get(Screen::kOwnWins);
+  const uint32_t opponent_wins = screen.Get(Screen::kOpponentWins);
+  const std::optional<net::RankedResult> result = ranked ? RankedOutcome() : std::nullopt;
+  const bool open = !ranked && SessionIsHere();
+  const net::Record record = OwnRecord();
+  g_mark = ranked ? RankedMark(result, host)
+                  : PlayerMatchMark(own_wins, opponent_wins, screen.Get(Screen::kVoid) != 0);
+  screen.Set(Screen::kPoints, PointsFor(result, host));
+  screen.Set(Screen::kTotal, record.points);
+  screen.Set(Screen::kAverage, net::AveragePoints(record));
+  screen.Set(Screen::kSession, open ? 1 : 0);
+  if (ranked) {
+    LeaveSession();
+    game.Call(kSetLiveState, {3});
+  }
+
+  const uint32_t channel = game.Word(0, 2);
+  const uint32_t none = game.Word(1, 0);
+  game.Call(kMusicPlay, {channel, g_mark == Mark::kWon ? kWonMusic : kLostMusic, none});
+  StepTo(kStepIntro, kPageMenu, kStepShowCursor);
+  ResetMenu(ranked ? kExit : 0);
+
+  ITC_LOG_INFO("multiplayer: results screen: {} to {} in {} rounds, the session {}", own_wins,
+               opponent_wins, screen.Get(Screen::kRounds), open ? "is open" : "is gone");
+  if (result) {
+    ITC_LOG_INFO("multiplayer: ranked match {}{}: {} points earned, now {} in {} battles, {} won",
+                 g_mark == Mark::kWon    ? "won"
+                 : g_mark == Mark::kLost ? "lost"
+                                         : "drawn",
+                 result->forfeit != 0 ? " by the opponent leaving" : "", PointsFor(result, host),
+                 record.points, record.battles, record.wins);
+  } else if (ranked) {
+    ITC_LOG_INFO("multiplayer: ranked match without a result from the server");
+  }
+}
+
+// The race is over, and the server's points for it haven't come.
+bool PointsAreDue() {
+  return WasRanked() && InSession() && OpponentIsHere() && !RankedOutcome() &&
+         std::chrono::steady_clock::now() - g_waiting_since < kMostWait;
+}
 
 void Start(const Screen& screen, const Game& game) {
   const schema::RaceData race = RaceGlobals::race_data();
@@ -200,43 +263,36 @@ void Start(const Screen& screen, const Game& game) {
     own_wins += outcome == Outcome::kWon ? 1 : 0;
     opponent_wins += outcome == Outcome::kLost ? 1 : 0;
   }
-  const Record& record = OwnRecord();
   screen.set_back(0);
   screen.set_race(0);
   screen.set_again(0);
   screen.Set(Screen::kInput, 1);
   screen.Set(Screen::kAnswer, 1);
   screen.Set(Screen::kLeaving, 0);
-  screen.Set(Screen::kPoints, LastPointsEarned());
-  screen.Set(Screen::kTotal, record.points);
-  screen.Set(Screen::kAverage, record.battles != 0 ? record.points / record.battles : 0);
   screen.Set(Screen::kRounds, rounds);
   screen.Set(Screen::kOwnWins, own_wins);
   screen.Set(Screen::kOpponentWins, opponent_wins);
   screen.Set(Screen::kVoid, guest::LoadU32(race.results_address() + 303076));
-  screen.Set(Screen::kSession, SessionIsHere() ? 1 : 0);
   screen.Set(Screen::kSoundsReady, 0);
   screen.Set(Screen::kFading, 1);
   screen.Set(Screen::kVoiceTicks, 0);
   RaceGlobals::set_net_answer(0);
   guest::StoreU32(kSessionFlag, 0);
 
-  const uint32_t channel = game.Word(0, 2);
-  const uint32_t none = game.Word(1, 0);
-  game.Call(kMusicPlay, {channel, own_wins > opponent_wins ? kWonMusic : kLostMusic, none});
-
-  StepTo(kStepIntro, kPageMenu, kStepShowCursor);
-  ResetMenu();
-
   // The own car back from the race, for the lobby.
-  guest::StoreU32(kMatchChoice, 1);
+  guest::StoreU32(kMatchChoice, WasRanked() ? 0 : 1);
   const uint32_t own_car = guest::LoadU32(kOwnCar) + 832;
   const uint32_t raced = race.address + (host ? 0 : schema::RacerResultsRecord::kSize) + 48;
   game.Call(kCarReset, {own_car});
   game.Call(kMemcpy, {own_car, raced, uint32_t(net::kCarBytes)});
   game.Call(kSetFrame, {screen.address});
-  ITC_LOG_INFO("multiplayer: results screen: {} to {} in {} rounds, the session {}", own_wins,
-               opponent_wins, rounds, SessionIsHere() ? "is open" : "is gone");
+
+  g_waiting_since = std::chrono::steady_clock::now();
+  if (PointsAreDue()) {
+    ShowPage(kPageWait);
+  } else {
+    Show(screen, game);
+  }
 }
 
 void MenuPage(const Screen& screen, uint32_t dispatcher, const Game& game) {
@@ -249,9 +305,13 @@ void MenuPage(const Screen& screen, uint32_t dispatcher, const Game& game) {
     return;
   }
   game.Call(kMenuStepList, {Menu().address});
+  if (Menu().first_item() == kExit) {  // the only row: nowhere to move to
+    SetMenu(kExit, kExit, 0);
+  }
   if (game.Call(kMenuPressed, {Menu().address, kAccept}) != 0) {
     if (Menu().cursor() == kExit) {
-      G::set_dialog13_reason(IsHost() ? 5 : 6);
+      // 5 says that leaving ends the session: a ranked match's is over already.
+      G::set_dialog13_reason(IsHost() && !WasRanked() ? 5 : 6);
       network_mode::PostRing(dispatcher, 19);
       screen.Set(Screen::kInput, 0);
       game.Call(kMenuSoundPlay, {0});
@@ -304,6 +364,11 @@ void Draw(const Screen& screen, uint32_t dispatcher, const Game& game) {
     case kPageMenu:
       MenuPage(screen, dispatcher, game);
       break;
+    case kPageWait:
+      if (!PointsAreDue()) {
+        Show(screen, game);
+      }
+      break;
     case kPageEnded:  // "Session was ended.", then the gray first item
       G::set_dialog12_reason(6);
       network_mode::PostRing(dispatcher, 18);
@@ -324,6 +389,9 @@ void Draw(const Screen& screen, uint32_t dispatcher, const Game& game) {
 }
 
 }  // namespace
+
+bool MarkIsWon() { return g_mark == Mark::kWon; }
+bool MarkIsLost() { return g_mark == Mark::kLost; }
 
 }  // namespace multiplayer::race
 

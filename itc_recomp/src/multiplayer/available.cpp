@@ -10,6 +10,7 @@
 #include "mods/loader.h"
 #endif
 #include "multiplayer/client.h"
+#include "multiplayer/player_flags.h"
 
 ITC_FLAG_STRING(multiplayer_server, "", "ITC",
                 "The multiplayer server's address: a host name or an IPv4 address, with \":port\" "
@@ -18,8 +19,24 @@ ITC_FLAG_STRING(multiplayer_server, "", "ITC",
 ITC_FLAG_STRING(player_name, "", "ITC",
                 "The name other players see: 1 to 15 plain characters (ASCII), no space at either "
                 "end. Without one the main menu's Multiplayer item is grayed out");
+ITC_FLAG_STRING(player_flag, "", "ITC",
+                "The flag beside the player's name in multiplayer: a country's two letters (\"US\"), "
+                "of those the game has a picture for (src/multiplayer/player_flags.h). Empty: a globe");
 
 namespace multiplayer {
+
+uint32_t PlayerRegion() {
+  static const uint32_t region = [] {
+    for (const PlayerFlag& flag : kPlayerFlags) {
+      if (ITC_FLAG(player_flag) == flag.code) {
+        return uint32_t(flag.region);
+      }
+    }
+    ITC_LOG_WARN("multiplayer: player_flag \"{}\" isn't one the game has", ITC_FLAG(player_flag));
+    return uint32_t(0);
+  }();
+  return region;
+}
 
 namespace {
 

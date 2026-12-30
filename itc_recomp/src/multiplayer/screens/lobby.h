@@ -14,5 +14,7 @@ void SessionScreenDraw(uint32_t machine, uint32_t dispatcher, const lifted::Args
 
 // sub_82277928 Dialog11::Draw: "Would you like to join this session?".
 void JoinDialogDraw(uint32_t machine, uint32_t dispatcher, const lifted::Args& args);
+// Its host's points, average and wins, shown in player matches too.
+void JoinDialogShowRecord();
 
 }  // namespace multiplayer::screens

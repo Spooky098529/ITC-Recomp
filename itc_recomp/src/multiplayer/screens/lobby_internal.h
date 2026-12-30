@@ -14,6 +14,7 @@
 #include "multiplayer/net/messages.h"
 #include "schema/menu_helpers.h"
 #include "schema/network_mode.h"
+#include "ui_movies/game.h"
 
 namespace multiplayer::screens {
 
@@ -151,6 +152,25 @@ struct Screen {
   // An item that can't be chosen, drawn as the original draws one.
   void Gray(uint32_t scene, uint32_t node, uint32_t child) const;
 };
+
+// A panel with a player's points, average and wins: `node(i)` is its part i.
+// The original hid the numbers and grayed their labels in player matches; here
+// they're the player's ranked record, shown in both.
+template <class Node>
+void ShowRecord(const Node& node) {
+  constexpr uint32_t kVisible = 80;
+  constexpr uint32_t kLabelColor = 1;  // the original's in ranked matches
+  for (const uint32_t number : {7, 8, 9}) {
+    if (const uint32_t at = node(number)) {
+      guest::StoreU32(at + kVisible, 1);
+    }
+  }
+  for (const uint32_t label : {10, 11, 12}) {
+    if (const uint32_t at = node(label)) {
+      ui_movies::SetColor(at, kLabelColor);
+    }
+  }
+}
 
 // search.cpp
 void CriteriaPage(const Screen& s);

@@ -200,6 +200,12 @@ uint32_t WhyMatchIsLost() {
 }
 
 void BattleCutShort() {
+  if (const std::optional<net::RankedResult> ranked = RankedOutcome()) {
+    // Won by the opponent leaving: the results screen shows it, then leaves.
+    ITC_LOG_INFO("multiplayer: race {} cut short in round {}, the ranked match decided", Race(),
+                 Round());
+    return;
+  }
   const bool keep = State() == Online::kYes && InSession() && IsHost() && !OpponentIsHere();
   ITC_LOG_INFO("multiplayer: race {} cut short in round {}, the match {}", Race(), Round(),
                keep ? "kept" : "left");

@@ -2,16 +2,9 @@
 
 #include <algorithm>
 #include <chrono>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
-#include <string>
-#include <system_error>
 
 #include "base/log.h"
 #include "guest.h"
-#include "helpers/executable.h"
-#include "mode_tick/mode_tick.h"
 #include "multiplayer/session.h"
 #include "schema/race_hud_machine.h"
 #include "schema/race_screens_unseen.h"
@@ -35,13 +28,6 @@ constexpr std::chrono::seconds kMostWait{30};
 // position's section and slice, inside the original's packet 23.
 constexpr uint32_t kGuestNextStart = 0x826C6B0E;
 
-// The user table's points, battles and wins, a word for each of four slots,
-// and the average the results show.
-constexpr uint32_t kUserPoints = 0x826C77BC;
-constexpr uint32_t kUserBattles = 0x826C77CC;
-constexpr uint32_t kUserWins = 0x826C77DC;
-constexpr uint32_t kOwnAverage = 0x82816124;
-
 // A race record's SP left: the host's entry, then the guest's.
 constexpr uint32_t kHostSp = 788;
 constexpr uint32_t kGuestSp = 1760;
@@ -52,14 +38,6 @@ struct Settling {
   std::optional<Clock::time_point> since;
 };
 Settling g_settling;
-uint32_t g_last_points = 0;
-
-struct Kept {
-  Record record;
-  bool read = false;
-  bool damaged = false;  // its file is left alone
-};
-Kept g_kept;
 
 uint32_t RoundRecord(uint32_t round) {
   return vehicle_accessors::RacerRecordsAt(Globals::race_data().results_address(), round);
@@ -71,20 +49,6 @@ uint32_t OwnSp(uint32_t record, bool host) {
   return uint32_t(std::clamp(sp, 0, int32_t(net::kFullSp)));
 }
 
-Tally CountRounds(bool host) {
-  Tally tally;
-  tally.rounds = Globals::race_data().results_count();
-  for (uint32_t i = 0; i < tally.rounds; i++) {
-    const uint32_t record = RoundRecord(i);
-    const Outcome outcome =
-        OutcomeFor(WinnerOf(schema::RacerResultsRecord(record).finish()), host);
-    tally.own_wins += outcome == Outcome::kWon ? 1 : 0;
-    tally.opponent_wins += outcome == Outcome::kLost ? 1 : 0;
-    tally.own_sp += OwnSp(record, host);
-  }
-  return tally;
-}
-
 // It came from the opponent's game, and indexes the course's route.
 bool IsOnRoute(uint32_t position) {
   const track_route::RouteFile file = track_route::RouteFile::OfRoute(track_route::kRoute);
@@ -92,77 +56,6 @@ bool IsOnRoute(uint32_t position) {
   const uint32_t slice = position & 0xFFFF;
   return section < 0x8000 && section < file.section_count() &&
          int32_t(slice) < int32_t(int16_t(file.section(section).slice_count()));
-}
-
-std::filesystem::path RecordPath() {
-  std::error_code error;
-  const std::filesystem::path folder = helpers::ExecutableFolder(error);
-  return error ? std::filesystem::path() : folder / "multiplayer_record.txt";
-}
-
-void ReadKept() {
-  if (g_kept.read) {
-    return;
-  }
-  g_kept.read = true;
-  const std::filesystem::path path = RecordPath();
-  std::error_code error;
-  if (path.empty() || (!std::filesystem::exists(path, error) && !error)) {
-    return;
-  }
-  std::ifstream file(path, std::ios::binary);
-  const std::string text{std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-  const std::optional<Record> read = file.is_open() ? ReadRecord(text) : std::nullopt;
-  if (!read) {
-    g_kept.damaged = true;
-    ITC_LOG_ERROR("multiplayer: multiplayer_record.txt can't be read: points, wins and battles "
-                  "start from 0 and aren't saved until it's fixed or deleted");
-    return;
-  }
-  g_kept.record = *read;
-}
-
-void WriteKept() {
-  const std::filesystem::path path = RecordPath();
-  if (g_kept.damaged || path.empty()) {
-    return;
-  }
-  std::filesystem::path next = path;
-  next += ".new";
-  bool good = false;
-  {
-    std::ofstream file(next, std::ios::binary | std::ios::trunc);
-    file << RecordText(g_kept.record);
-    file.close();
-    good = !file.fail();
-  }
-  std::error_code error;
-  if (good) {
-    std::filesystem::rename(next, path, error);
-  }
-  if (!good || error) {
-    ITC_LOG_ERROR("multiplayer: multiplayer_record.txt couldn't be written ({})",
-                  error ? error.message() : "no room or no access");
-  }
-}
-
-void BattleOver(bool host, const net::RoundResult& result) {
-  const Tally tally = CountRounds(host);
-  const uint32_t own_wins = host ? result.host_wins : result.guest_wins;
-  const uint32_t opponent_wins = host ? result.guest_wins : result.host_wins;
-  if (tally.own_wins != own_wins || tally.opponent_wins != opponent_wins) {
-    ITC_LOG_ERROR("multiplayer: the race's records say {} to {}, the server {} to {}",
-                  tally.own_wins, tally.opponent_wins, own_wins, opponent_wins);
-  }
-  ReadKept();
-  g_last_points = PointsEarned(tally, g_kept.record.points, Opponent().record.points);
-  g_kept.record = AddBattle(g_kept.record, own_wins > opponent_wins, g_last_points);
-  WriteKept();
-  ShowOwnRecord();
-  ITC_LOG_INFO("multiplayer: battle over, {} to {}, {} points earned; now {} points, {} wins in {} "
-               "battles",
-               own_wins, opponent_wins, g_last_points, g_kept.record.points, g_kept.record.wins,
-               g_kept.record.battles);
 }
 
 // The server's result takes the place of what this game saw.
@@ -192,19 +85,15 @@ Outcome Take(const net::RoundResult& result, uint32_t record_address, bool host)
   guest::StoreU16(kGuestNextStart, uint16_t(start >> 16));
   guest::StoreU16(kGuestNextStart + 2, uint16_t(start));
   if (result.race_over != 0) {
-    BattleOver(host, result);
+    ITC_LOG_INFO("multiplayer: battle over, {} to {}", host ? result.host_wins : result.guest_wins,
+                 host ? result.guest_wins : result.host_wins);
   }
   return OutcomeFor(result.winner, host);
 }
 
 }  // namespace
 
-void ResultScreenOpened() {
-  g_settling = {};
-  if (Globals::race_data().results_count() <= 1) {
-    g_last_points = 0;
-  }
-}
+void ResultScreenOpened() { g_settling = {}; }
 
 std::optional<Outcome> SettleRound() {
   const uint32_t rounds = Globals::race_data().results_count();
@@ -243,23 +132,6 @@ std::optional<Outcome> SettleRound() {
 
 bool SettlingTookTooLong() {
   return !g_settling.settled && g_settling.since && Clock::now() - *g_settling.since > kMostWait;
-}
-
-uint32_t LastPointsEarned() { return g_last_points; }
-
-const Record& OwnRecord() {
-  ReadKept();
-  return g_kept.record;
-}
-
-void ShowOwnRecord() {
-  const Record& record = OwnRecord();
-  const int32_t signed_in = mode_tick::PlayersSignedInSlot(0);
-  const uint32_t slot = signed_in >= 0 && signed_in < 4 ? uint32_t(signed_in) : 0;
-  guest::StoreU32(kUserPoints + 4 * slot, record.points);
-  guest::StoreU32(kUserBattles + 4 * slot, record.battles);
-  guest::StoreU32(kUserWins + 4 * slot, record.wins);
-  guest::StoreU32(kOwnAverage, record.battles != 0 ? record.points / record.battles : 0);
 }
 
 }  // namespace multiplayer::race

@@ -140,6 +140,7 @@ Not in the Windows compat and 32-bit builds (`ITC_MODDING_ENABLED`,
 | --- | --- | --- |
 | `multiplayer_server` | `""` | The server: `host` or `host:port`, IPv4. Without a port, 21006 (`src/multiplayer/client.h`) |
 | `player_name` | `""` | The name other players see: 1 to 15 printable ASCII characters, no space at either end (`net::GoodName`) |
+| `player_flag` | `""` | The flag beside the name, two letters (`src/multiplayer/player_flags.h`); empty or unknown: a globe. Takes the place of the Xbox profile's region (`CopyRegion`, `src/hooks/network.cpp`) |
 
 `multiplayer::Available()` (`src/multiplayer/available.cpp`, where both flags are) checks them once:
 without a good value for each, or with a mod loaded, the main menu's Multiplayer item is grayed out
@@ -235,7 +236,7 @@ Five tabs, Mods where the build has mods, and Ray tracing with the ray tracing r
   Warnings, Info, Debug; the file's other levels are kept), and "Loading":
   `asset_cache` ("Cache assets"; `itc` makes the cache at its next start,
   [asset-cache.md](asset-cache.md)).
-- **Multiplayer**: `multiplayer_server` and `player_name`, boxes that take plain ASCII only.
+- **Multiplayer**: `multiplayer_server` and `player_name`, boxes that take plain ASCII only, and `player_flag`, a list.
 - **Mods**: `enable_mods`, and the folders with a `MOD.xml` in `mods/` with a check box each: the
   enabled ones in load order, then the rest by name (`launcher/mod_list.h`). Its
   order is the order they load in, numbered in the Load order column. A name, version,

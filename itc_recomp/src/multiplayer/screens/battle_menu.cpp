@@ -26,11 +26,9 @@ using Clock = std::chrono::steady_clock;
 
 constexpr uint32_t kNone = 0xFFFFFFFFu;
 constexpr uint32_t kMovie = 38;
-constexpr uint32_t kGray = 2;  // UiMovie::SetNodeColor's color for what can't be chosen
 
 // The game's functions called here.
 constexpr uint32_t kFindNode = 0x8211A578;
-constexpr uint32_t kSetNodeColor = 0x8211A5B8;
 constexpr uint32_t kSetNodeTexture = 0x8211A708;
 constexpr uint32_t kShowNode = 0x8211AC00;
 constexpr uint32_t kHideNode = 0x8211AC48;
@@ -65,7 +63,7 @@ constexpr uint32_t kAccept = 159, kBack = 158;
 enum Sound : uint32_t { kSoundAccept = 0, kSoundBack = 2, kSoundMove = 4 };
 
 // Messages on the mode's dispatcher.
-constexpr uint32_t kOpenModeSelect = 5, kOpenCarSelect = 6, kOpenLobby = 13;
+constexpr uint32_t kOpenModeSelect = 5, kOpenCarSelect = 6, kOpenLobby = 13, kOpenBoard = 14;
 constexpr uint32_t kOpenWaitBox = 16, kOpenJoinQuestion = 17, kOpenMessage = 18, kOpenChoice = 19;
 constexpr uint32_t kUnload = 26, kCloseDialog = 37, kYes = 39, kNo = 40;
 
@@ -80,15 +78,17 @@ constexpr uint32_t kChosenItem = 0x82816114;     // screen 7 reads which item op
 constexpr uint32_t kQuestionResult = 0x82816140; // the search result dialog 11 shows
 constexpr uint32_t kSearchResults = 0x826C6AB0;  // a pointer: the count, then the results
 constexpr uint32_t kGaragePlates = 0x82816E40;
-constexpr uint32_t kPlayerMatch = 1;
+constexpr uint32_t kRankedMatch = 0, kPlayerMatch = 1;
 
-// The match types' rows, and the mode menu's items in a player match.
-constexpr uint32_t kRankedRow = 0, kPlayerRow = 1, kExitRow = 2;
-constexpr uint32_t kDisabledRows = 1u << kRankedRow;
+// The match types' rows (their numbers the types'), and the mode menu's
+// items: the leaderboard only in ranked matches.
+constexpr uint32_t kRankedRow = kRankedMatch, kPlayerRow = kPlayerMatch, kExitRow = 2;
 constexpr uint32_t kQuickMatch = 0, kCustomMatch = 1, kCreateSession = 2, kCarSelect = 3;
+constexpr uint32_t kLeaderboard = 4;
 
-// The pages, by the original's numbers. Its pages 2, 3, 6 and 10 (Live's
-// leaderboard) are left out; page 7 waits for the server first.
+// The pages, by the original's numbers. Its pages 2, 3, 6 and 10 are left
+// out: they read the leaderboard before screen 8 opens, which reads it itself
+// here. Page 7 waits for the server first.
 enum Page : uint32_t {
   kTypePage = 0,
   kModePage = 1,
@@ -133,6 +133,10 @@ constexpr auto kSearchTimeout = std::chrono::seconds(10);
 constexpr auto kJoinTimeout = std::chrono::seconds(10);
 
 Clock::time_point g_wait_began;
+
+uint32_t MatchType() { return Load(kMatchType) == kRankedMatch ? kRankedMatch : kPlayerMatch; }
+bool Ranked() { return MatchType() == kRankedMatch; }
+uint32_t LastModeItem() { return Ranked() ? kLeaderboard : kCarSelect; }
 
 PageObject Pages() { return G::screen6_pages(); }
 FrontEndMenu Menu() { return G::screen6_menu(); }
@@ -219,9 +223,6 @@ class Ui {
   void Texture(uint32_t node, uint32_t texture) const {
     Call(kSetNodeTexture, movie_, 1, node, texture);
   }
-  void Gray(uint32_t scene, uint32_t node) const {
-    Call(kSetNodeColor, movie_, scene, node, kGray);
-  }
   void Y(uint32_t scene, uint32_t node, float y) const {
     schema::UiMovieNode(Call(kFindNode, movie_, scene, node)).set_y(y);
   }
@@ -254,20 +255,31 @@ void TypeTexts(const Ui& ui) {
 }
 void TypeDescription(const Ui& ui) {
   switch (Menu().cursor()) {
+    case kRankedRow: ui.Description(937); break;
     case kPlayerRow: ui.Description(938); break;
     case kExitRow: ui.Description(918); break;
     default: ui.NoDescription(); break;
   }
 }
 void ModeTexts(const Ui& ui) {
-  ui.NoText(5, 5);
-  ui.Text(5, 6, 301);  // Player Match, the heading
+  // The match type stays as the heading.
+  if (Ranked()) {
+    ui.Text(5, 5, 300);
+    ui.NoText(5, 6);
+  } else {
+    ui.NoText(5, 5);
+    ui.Text(5, 6, 301);
+  }
   ui.NoText(5, 7);
   ui.Text(6, 5, 302);  // Quick Match
   ui.Text(6, 6, 304);  // Custom Match
   ui.Text(6, 7, 303);  // Create Session
   ui.Text(6, 8, 110);  // Car Select
-  ui.NoText(6, 9);     // TrueSkill Ranking's row
+  if (Ranked()) {
+    ui.Text(6, 9, 309);  // Leaderboard
+  } else {
+    ui.NoText(6, 9);
+  }
 }
 void ModeDescription(const Ui& ui) { ui.Description(Menu().cursor() + 939); }
 
@@ -324,16 +336,16 @@ void Begin(const Ui& ui, uint32_t step) {
       ModeTexts(ui);
       ModeDescription(ui);
       ui.Show(1);
-      ui.Finish(kTypeLook.first_row + kPlayerRow);
+      ui.Finish(kTypeLook.first_row + MatchType());
       ui.Y(6, 0, float(Menu().cursor()) * kRowHeight);
-      ui.Play(93);
+      ui.Play(Ranked() ? 90 : 93);
       break;
     case kModeToType:
       ClearHighlight(ui, kModeLook);
       TypeTexts(ui);
       ui.Hide(1);
-      ui.Y(5, 0, float(kPlayerRow) * kRowHeight);
-      ui.Play(95);
+      ui.Y(5, 0, float(MatchType()) * kRowHeight);
+      ui.Play(Ranked() ? 92 : 95);
       break;
     case kModeIntro:
       ModeTexts(ui);
@@ -341,7 +353,7 @@ void Begin(const Ui& ui, uint32_t step) {
       ui.Show(1);
       ui.Y(5, 6, float(kPlayerRow) * kRowHeight);
       ui.Y(6, 0, float(Menu().cursor()) * kRowHeight);
-      ui.Play(94);
+      ui.Play(Ranked() ? 91 : 94);
       ui.FadeIn();
       break;
     case kModeCursor: HighlightRow(ui, kModeLook); break;
@@ -396,10 +408,10 @@ void DrawStand(NetMachine m, const Ui& ui, uint32_t car) {
 
 void Accepted(uint32_t dispatcher, NetMachine m, const Ui& ui) {
   ui.Sound(kSoundAccept);
-  if (Menu().cursor() == kPlayerRow) {
-    Store(kMatchType, kPlayerMatch);
+  if (Menu().cursor() == kRankedRow || Menu().cursor() == kPlayerRow) {
+    Store(kMatchType, Menu().cursor());
     GoThrough(kTypeToMode, kModePage, kModeCursor);
-    ResetMenu(kCarSelect, 0);
+    ResetMenu(LastModeItem(), 0);
   } else if (Menu().cursor() == kExitRow) {
     G::set_dialog13_reason(kChoiceEndMode);
     PostRing(dispatcher, kOpenChoice);
@@ -410,7 +422,6 @@ void Accepted(uint32_t dispatcher, NetMachine m, const Ui& ui) {
 void TypePage(uint32_t dispatcher, NetMachine m, const Ui& ui) {
   const uint32_t menu = Menu().address;
   ui.Call(kMenuStep, menu);
-  network_mode::SkipDisabled(Menu(), kDisabledRows);
   if (Menu().moved() != 0) {
     ui.Sound(kSoundMove);
     GoThrough(kTypeMove, kTypePage);
@@ -457,7 +468,7 @@ void ModePage(uint32_t dispatcher, NetMachine m, const Ui& ui) {
     ui.Sound(kSoundBack);
     G::set_screen6_word(0);
     GoThrough(kModeToType, kTypePage, kTypeCursor);
-    ResetMenu(kExitRow, kPlayerRow);
+    ResetMenu(kExitRow, MatchType());
   }
 }
 
@@ -480,7 +491,7 @@ void EndWait(uint32_t dispatcher, NetMachine m, bool good) {
 void ConnectingPage(uint32_t dispatcher, NetMachine m) {
   if (State() == Online::kYes) {
     if (Load(kChosenItem) == kQuickMatch) {
-      SearchStart(net::Search{});  // anything
+      SearchStart({.ranked = Ranked()});  // any level, course and rules, as the original
       g_wait_began = Clock::now();
       GoTo(kSearching);
     } else {
@@ -595,15 +606,14 @@ void Start(uint32_t machine, uint32_t sp, const Calls& calls) {
   m.set_race(0);
   m.set_again(0);
   m.set_interrupted(0);
-  Store(kMatchType, kPlayerMatch);
   // The connection may have been lost since the mode select.
   GoOnline();
   if (G::screen6_word() == 1) {
     const uint32_t item = Load(kChosenItem);
-    ResetMenu(kCarSelect, item <= kCarSelect ? item : 0);
+    ResetMenu(LastModeItem(), item <= LastModeItem() ? item : 0);
     GoThrough(kModeIntro, kModePage, kModeCursor);
   } else {
-    ResetMenu(kExitRow, kPlayerRow);
+    ResetMenu(kExitRow, kRankedRow);
     GoThrough(kTypeIntro, kTypePage, kTypeCursor);
   }
 }
@@ -615,7 +625,6 @@ void Update(uint32_t machine, uint32_t sp, const Calls& calls) {
   const Ui ui(calls, frame);
   const PageObject pages = Pages();
   const uint32_t step = pages.step();
-  ui.Gray(5, 5);  // Ranked Match, every time: the menu's intro animates the color
   if (step != kNone) {
     if (pages.step_started() == 0) {
       Begin(ui, step);
@@ -766,6 +775,8 @@ void Unloaded(uint32_t machine, uint32_t dispatcher) {
     } else if (Menu().cursor() == kCarSelect) {
       Store(came_from_menu, 0);
       open = kOpenCarSelect;
+    } else if (Menu().cursor() == kLeaderboard) {
+      open = kOpenBoard;
     }
   }
   PostRing(dispatcher, open);

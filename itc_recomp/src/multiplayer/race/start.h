@@ -37,8 +37,9 @@ uint32_t WhyMatchIsLost();
 
 // The game leaves a battle's race that was cut short. The server hides the
 // match until its host is back in the lobby or gone: a host whose guest left
-// keeps it, and the results screen goes on to one or the other. In every other
-// case the session is left here.
+// keeps it, and the results screen goes on to one or the other. A ranked match
+// the opponent's leaving decided waits for that screen too. In every other case
+// the session is left here.
 void BattleCutShort();
 
 // The battle can't be paused, so its menu (go on, or retire) opens over the

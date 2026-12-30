@@ -174,8 +174,16 @@ void RunPage(const Screen& s, uint32_t page) {
   }
 }
 
-uint32_t Movie() {
-  return guest::LoadU32(ui_movies::PairsFindKey(ui_movies::kMovieTable, kMovie));
+uint32_t Movie(uint32_t id = kMovie) {
+  return guest::LoadU32(ui_movies::PairsFindKey(ui_movies::kMovieTable, id));
+}
+
+// ShowRecord on the player's panel at (scene, node).
+void ShowPanelRecord(uint32_t scene, uint32_t node) {
+  const uint32_t panel = ui_movies::FindNode(Movie(), scene, node);
+  if (panel != 0) {
+    ShowRecord([&](uint32_t part) { return ui_movies::Child(panel, part); });
+  }
 }
 
 }  // namespace
@@ -374,7 +382,9 @@ void RulesPage(const Screen& s) {
       return;
     }
     if (s.Get(kRulesConfirm) == 0 && InSession()) {
-      ChangeRules(ChosenRules(s));
+      net::Rules rules = ChosenRules(s);
+      rules.ranked = IsRanked() ? 1 : 0;  // it stays what it was made as
+      ChangeRules(rules);
     }
     s.SetList(5, 8, 1, 210, 221, 220);
     s.GoThrough(kStepRulesClose, kPageHost, kStepShowLobbyCursor);
@@ -468,6 +478,16 @@ void RacePage(const Screen& s) {
   guest::StoreU32(kPeersRating, 0xFFFFFFFF);
 }
 
+// --- The question before joining ---
+
+void JoinDialogShowRecord() {
+  constexpr uint32_t kJoinMovie = 41;
+  const uint32_t movie = Movie(kJoinMovie);
+  if (movie != 0) {
+    ShowRecord([&](uint32_t part) { return ui_movies::FindNode(movie, 8, part); });
+  }
+}
+
 // --- The frame ---
 
 void SessionScreenDraw(uint32_t machine, uint32_t dispatcher, const lifted::Args& args) {
@@ -509,6 +529,14 @@ void SessionScreenDraw(uint32_t machine, uint32_t dispatcher, const lifted::Args
     ITC_LOG_INFO("multiplayer: session screen, page {}", page);
   }
   RunPage(s, page);
+  // After the page: the lobby's fills in the panels, and hides these again.
+  if (shown == kPageResults) {
+    ShowPanelRecord(7, 4);
+  } else if (shown == kPageHost || shown == kPageRules || shown == kPageGuest ||
+             shown == kPageGuestReady) {
+    ShowPanelRecord(8, 12);  // the host's
+    ShowPanelRecord(8, 19);
+  }
 }
 
 }  // namespace multiplayer::screens

@@ -353,8 +353,13 @@ mods = ""
 #                       the usual one ("example.com", "192.0.2.1:5000")
 #   player_name         what other players see: 1 to 15 letters, digits and
 #                       other plain characters (no accents)
+#   player_flag         the flag beside your name: "AU", "AT", "BE", "CA", "CN",
+#                       "DK", "FI", "FR", "DE", "HK", "IE", "IT", "JP", "KR",
+#                       "MX", "NL", "NZ", "NO", "SG", "ES", "SE", "CH", "TW",
+#                       "GB" or "US"; empty for a globe
 multiplayer_server = ""
 player_name = ""
+player_flag = ""
 
 # Logging: "off", or "info" to write logs (in the logs folder next to itc)
 # for reporting problems.

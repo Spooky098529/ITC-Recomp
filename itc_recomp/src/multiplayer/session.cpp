@@ -75,7 +75,7 @@ constexpr uint32_t kRecordCount = 12;
 constexpr uint32_t kRecordName = 14;
 constexpr uint32_t kRecordXuid = 144;
 constexpr uint32_t kRecordScores = 256;
-constexpr uint32_t kRecordMaker = 316;
+constexpr uint32_t kRecordRegion = 316;
 constexpr uint32_t kRecordPoints = 332;
 constexpr uint32_t kRecordBattles = 348;
 constexpr uint32_t kRecordWins = 364;
@@ -178,7 +178,7 @@ void WriteResult(uint32_t entry, uint32_t properties, const net::Listing& listin
   };
   add32(0x1000000A, listing.rules.wins_needed);
   add32(0x10000007, listing.rules.other_cars);
-  add32(0x10000002, listing.host.car_maker);
+  add32(0x10000002, listing.host.region);
   add64(0x20000008, listing.host.record.points);
   add64(0x20000005, listing.host.record.battles);
   add64(0x20000004, listing.host.record.wins);
@@ -215,7 +215,7 @@ void WriteRecord(uint32_t record, const net::Player& player) {
     StoreU16(record + kRecordName + 2 * i, uint8_t(player.name[i]));
   }
   StoreU64(record + kRecordXuid, player.id);
-  StoreU32(record + kRecordMaker, player.car_maker);
+  StoreU32(record + kRecordRegion, player.region);
   StoreU32(record + kRecordPoints, player.record.points);
   StoreU32(record + kRecordBattles, player.record.battles);
   StoreU32(record + kRecordWins, player.record.wins);
@@ -224,7 +224,7 @@ void WriteRecord(uint32_t record, const net::Player& player) {
 net::Player OwnPlayer() {
   net::Player own;
   own.name = PlayerName();
-  own.car_maker = uint8_t(std::min(LoadU32(kOwnRecord + kRecordMaker), 255u));
+  own.region = uint8_t(std::min(LoadU32(kOwnRecord + kRecordRegion), 255u));
   own.record = Core().own_record();  // the server has its own word for it
   return own;
 }

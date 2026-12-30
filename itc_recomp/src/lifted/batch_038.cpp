@@ -6,6 +6,7 @@
 #include "lifted/functions.h"
 #include "lifted/names.h"
 #include "lifted/sdk.h"
+#include "multiplayer/race/results.h"
 #include "schema/boot_mode.h"
 #include "schema/car_makers.h"
 #include "schema/menu_helpers.h"
@@ -918,10 +919,10 @@ loc_82263EA8:
   lifted::ScalarFloatMode();
   temp.f32 = float(f0);
   schema::UiMovie(uint32_t(r3)).set_live_scene_bits(temp.u32);
-  // lwz r11,9672(r28)
-  r11 = guest::LoadU32(uint32_t(r28) + 9672);
-  // lwz r10,9668(r28)
-  r10 = guest::LoadU32(uint32_t(r28) + 9668);
+  // By hand: the mark is the match's, not the rounds': a ranked one is also won
+  // by the opponent leaving.
+  r11 = multiplayer::race::MarkIsLost();
+  r10 = multiplayer::race::MarkIsWon();
   // cmpw cr6,r11,r10
   cr6 = lifted::Compare<int32_t>(int32_t(r11), int32_t(r10), so);
   // bge cr6,0x82263ec4

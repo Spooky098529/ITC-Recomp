@@ -185,6 +185,7 @@ menu's **Multiplayer** is grayed out until both settings are filled in, and whil
 |---|---|---|
 | `multiplayer_server` | `""` | The server's address: a name or an IPv4 address, with `:port` after it (`"example.com"`, `"192.0.2.1:5000"`). The port can be left out, and is then 21006, the usual one. Both players need the same server. |
 | `player_name` | `""` | The name other players see: 1 to 15 plain characters (no accents), with no space at either end. A name belongs to the first player who uses it on a server. |
+| `player_flag` | `""` | The flag beside your name: `"AU"`, `"AT"`, `"BE"`, `"CA"`, `"CN"`, `"DK"`, `"FI"`, `"FR"`, `"DE"`, `"HK"`, `"IE"`, `"IT"`, `"JP"`, `"KR"`, `"MX"`, `"NL"`, `"NZ"`, `"NO"`, `"SG"`, `"ES"`, `"SE"`, `"CH"`, `"TW"`, `"GB"` or `"US"`, the ones the game has. Empty: a globe. |
 
 To run a server yourself, see [multiplayer-server.md](multiplayer-server.md).
 

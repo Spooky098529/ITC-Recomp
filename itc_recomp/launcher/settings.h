@@ -5,9 +5,12 @@
 
 #pragma once
 
+#include <array>
 #include <span>
 #include <string>
 #include <vector>
+
+#include "multiplayer/player_flags.h"
 
 namespace launcher {
 
@@ -310,7 +313,7 @@ inline std::string JoinKeys(const std::vector<std::string>& keys) {
 // (docs/asset-cache.md).
 inline constexpr const char* kAssetCacheLabel = "Cache assets";
 
-// Multiplayer's two settings (src/multiplayer/available.cpp).
+// Multiplayer's settings (src/multiplayer/available.cpp).
 struct TextSpec {
   const char* key;
   const char* label;
@@ -321,7 +324,15 @@ inline constexpr TextSpec kServerText = {"multiplayer_server", "Server address",
                                          "host:port (21006 if left out)", 255};
 inline constexpr TextSpec kPlayerNameText = {"player_name", "Player name", "up to 15 characters",
                                              15};
+// player_flag: the flags the game has.
+inline constexpr auto kPlayerFlagChoices = [] {
+  std::array<ChoiceSpec, std::size(multiplayer::kPlayerFlags)> choices{};
+  for (size_t i = 0; i < choices.size(); i++) {
+    choices[i] = {multiplayer::kPlayerFlags[i].code, multiplayer::kPlayerFlags[i].name};
+  }
+  return choices;
+}();
 inline constexpr const char* kMultiplayerNote =
-    "The main menu's Multiplayer needs both, and no mods enabled.";
+    "The main menu's Multiplayer needs a server and a name, and no mods enabled.";
 
 }  // namespace launcher

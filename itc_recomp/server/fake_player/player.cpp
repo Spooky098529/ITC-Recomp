@@ -612,7 +612,7 @@ void Player::TakeMessage(net::ByteView message) {
 net::Player Player::Self() const {
   net::Player self;
   self.name = options_.name;
-  self.car_maker = 1;
+  self.region = 1;
   return self;
 }
 

@@ -2,7 +2,8 @@
 // quick match, custom match, create session or car select, natively in place
 // of sub_82265930 to sub_82268720 (docs/networking/menu-and-lobby.md). Quick
 // match searches and joins through session.h; the other two open screen 7.
-// Ranked matches are shown but can't be chosen, and TrueSkill with them.
+// Ranked matches have a fifth item, the leaderboard (screen 8). The match type
+// chosen stays at 0x82816110 for screens 7 and 9.
 // Entries: battle_menu_entries.cpp.
 
 #pragma once

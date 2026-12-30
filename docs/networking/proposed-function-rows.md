@@ -84,18 +84,18 @@ Move here from `lifted.md`. Entries in `lobby_entries.cpp`.
 
 ## `network-mode.md`: the leaderboard (screen 8)
 
-Move here from `lifted.md`. Written from the code by D1, not by the screen's author. Entries in `leaderboard_entries.cpp`.
+Move here from `lifted.md`. Entries in `leaderboard_entries.cpp`.
 
 | Address | Name | Status | Notes |
 |---|---|---|---|
-| `sub_822609F0` | `Leaderboard::Resume` | Overridden | Message 44: leaves. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_82261250` | `Leaderboard::Open` | Overridden | Message 14. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_822612A0` | `Leaderboard::Unload` | Overridden | Message 28. Finishes the movie's animations. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_822612E0` | `Leaderboard::Unloaded` | Overridden | (8, 3), r3 = the machine, r4 = the dispatcher. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_82261CE8` | `Leaderboard::Start` | Overridden | Asks for the first rows. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_82261E38` | `Leaderboard::DialogClosed` | Overridden | Message 38. `src/multiplayer/screens/leaderboard.cpp`. |
-| `sub_82262E10` | `Leaderboard::Draw` | Overridden | Runs the page. `src/multiplayer/screens/leaderboard.cpp`. The gamer cards (A and X) are left out. |
-| `sub_82262F20` | `Leaderboard::Update` | Overridden | The transitions. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_822609F0` | `Leaderboard::Resume` | Overridden | Message 44: fades out and leaves. Not seen in play. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_82261250` | `Leaderboard::Open` | Overridden | Message 14: state 4 when the movie is loaded, else 1. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_822612A0` | `Leaderboard::Unload` | Overridden | Message 28: movie 42's animations finished. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_822612E0` | `Leaderboard::Unloaded` | Overridden | (8, 3), r3 = the machine, r4 = the dispatcher. Posts 12 (the battle menu, `[0x8281615C]` = 1), or 13 when +9632 is 1; state 9. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_82261CE8` | `Leaderboard::Start` | Overridden | The frame and the menu set up. Ours also starts the first read; the original's menu had read before. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_82261E38` | `Leaderboard::DialogClosed` | Overridden | Message 38: the read's rows shown, or the screen left after a failure. Nothing while the mode is being left. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_82262E10` | `Leaderboard::Draw` | Overridden | The page's work: the list, reading, failure (dialog 12 text 8), leaving (posts 28). The gamer cards (A and X) are left out. `src/multiplayer/screens/leaderboard.cpp`. |
+| `sub_82262F20` | `Leaderboard::Update` | Overridden | Runs the transition or the movie. `src/multiplayer/screens/leaderboard.cpp`. |
 | `sub_82260A30` | `Leaderboard::StartPageRead` | Merged | Into `src/multiplayer/screens/leaderboard.cpp`. Page 3. |
 | `sub_82260AE8` | `Leaderboard::PageUp` | Merged | Into `src/multiplayer/screens/leaderboard.cpp`. 7 rows. |
 | `sub_82260BC0` | `Leaderboard::PageDown` | Merged | Into `src/multiplayer/screens/leaderboard.cpp`. 7 rows. |
@@ -125,13 +125,14 @@ Move here from `lifted.md`.
 | `sub_82272B80` | `Type12Screen1::PageCommit` (probably) | Overridden | Page 3 of the car select, r3 = the dispatcher: GarageCar::Reset on the data's +832, then the garage's car at the list row (save +104736 = the row) or Car::SetModelAndClass with the list's spec copy's id (+8432) and the color (+0; the old +0 into +2; +4 when it was -1); data +8, +12 = 0; posts 21. Read in full. Ours: `multiplayer::car_select::Commit` (`src/multiplayer/screens/car_select.cpp`), which also bounds the pick and logs it. |
 | `sub_822726C8` | `Type12Screen1::Unloaded` (probably) | Overridden | (8, 3), r3 = the machine, r4 = the dispatcher: by data +804: 0 posts 13 with the session state `[0x826C6AA8]` in 4096 to 4108, else 12; 1 copies the car to `0x82816688` when +2816 is set and posts 9; 2 posts 5; state 9. Read in full. Ours: `multiplayer::car_select::Unloaded`. |
 | `sub_82260468` | `PeerCar::Assemble` (probably) | Lifted | r3 = a car: Car::Clear, then the 1,884 bytes from the packets' blocks `0x826C6B18`, `0x826C6E18` and `0x826C6FF8`; the paint kind (+6) isn't among them. Its caller in the race's set-up, `sub_82269018`, is native and takes `multiplayer::OpponentsCar()`. Read in full. |
-| `sub_82264B90` | `Type12Screen9::Start` | Overridden | Battle results' start: rounds tallied, the server's points waited for in a ranked match, music, menu reset, own car copied back. `src/multiplayer/race/results_screen.cpp`. Achievements left out. Seen in play (player matches). |
-| `sub_822657D8` | `Type12Screen9::Draw` | Overridden | Its pages: menu, waiting, session ended, unload. `src/multiplayer/race/results_screen.cpp`. Player review and gamer card left out. Seen in play. |
+| `sub_82264B90` | `Type12Screen9::Start` | Overridden | Battle results' start: rounds tallied, own car copied back, menu reset, music by the outcome. A ranked match's points come from the server (waited for up to 10 s) and its session is left here. `src/multiplayer/race/results_screen.cpp`. Achievements left out. Seen in play (ranked and player matches). |
+| `sub_822657D8` | `Type12Screen9::Draw` | Overridden | Its pages: menu (Exit only after a ranked match), waiting for the points, session ended, unload. `src/multiplayer/race/results_screen.cpp`. Player review and gamer card left out. Seen in play. |
 | `sub_822651A0` | `Type12Screen9::MenuPage` | Merged | Into `Type12Screen9::Draw`. Page 0. |
 | `sub_82263D80` | `Type12Screen9::EndedPage` | Merged | Into `Type12Screen9::Draw`. Page 1: dialog 12 with "Session was ended." |
 | `sub_82265668` | `Type12Screen9::ExchangePage` | Dropped | Page 5: a ranked match's stats written to Live (`sub_8214A728`), then state 4106. The server keeps them. |
 | `sub_82263840` | `Type12Screen9::SetHelp` (probably) | Lifted | The help text, by the row and the outcome. Edited by hand: the outcome is `multiplayer::race::MarkIsWon` and `MarkIsLost`. Don't lift it again. |
-| `sub_82263E20` | `Type12Screen9::Intro` (probably) | Lifted | Transition 0: both names, points and the outcome's mark. Edited by hand as `sub_82263840`. |
+| `sub_82263E20` | `Type12Screen9::Intro` (probably) | Lifted | Transition 0: both names, points and the outcome's mark (node 25: texture 0 won, 1 lost, 3 "NO COUNT"). Edited by hand: Exit in the second row, and the mark from `MarkIsWon`/`MarkIsLost`. Seen in play. |
+| `sub_82263508` | `Type12Screen9::ShowCursor` (probably) | Lifted | Transition 1: the menu's cursor, the flags' and the mark's animations (61 won, 62 lost, 64 neither). Edited by hand: the mark from `MarkIsWon`/`MarkIsLost`. Seen in play. |
 
 ## `network-mode.md`: the race's set-up
 
@@ -178,8 +179,8 @@ Replace the rows there.
 | `sub_82291060` | `SystemDialog::Open` | Lifted | r3 = the page: `[0x82638128]`, `[0x82816600]` = 1, its text (`sub_82290D48`). Read. Seen in play. |
 | `sub_82290D48` | `SystemDialog::SetText` | Lifted | The page's string: 1 7523, 2 37, 3 38, 4 106, 5 7524, 6 7525 (opponent disconnected), 7 7526 (stopped responding), 8 108; 0 not read. Edited by hand: 7524 is our own text. Seen in play. |
 | `sub_821059D0` | `RankPoints::Earned` | Lifted | A ranked match's points. No caller left: the formula is in `src/multiplayer/net/ranking.h`, for the server. Read in full. |
-| `sub_8226B940` | `Screen7::ShowResult` (our name) | Lifted | r3 = the machine, r4 = a search result: movie 39's node (7, 4): the host's name, logo, points, average, wins/battles, course and match points; hides the numbers in player matches as `sub_8226BCB8`. Not read in detail. Seen in play. |
-| `sub_8226B830` | `Screen7::ShowResultRows` (our name) | Lifted | r3 = the machine, r4 = the first result: the seven rows' logos and names, cleared past the count (+9704). Not read in detail. Seen in play. |
+| `sub_8226B940` | `Screen7::ShowResult` (our name) | Lifted | r3 = the machine, r4 = a search result: movie 39's node (7, 4): the host's name, flag, points, average, wins/battles, course and match points; hides the numbers in player matches as `sub_8226BCB8`. Not read in detail. Seen in play. |
+| `sub_8226B830` | `Screen7::ShowResultRows` (our name) | Lifted | r3 = the machine, r4 = the first result: the seven rows' flags and names, cleared past the count (+9704). Not read in detail. Seen in play. |
 | `sub_822773E8` | `Dialog11::Opening` | Lifted | Fills in movie 41 for the result `[0x82816140]`: scene 8's nodes 7 to 9 the numbers, 10 to 12 their labels, hidden and grayed in player matches; `multiplayer/screens/lobby.cpp` shows them again. Read in full. Seen in play. |
 
 ## `system-services.md`
@@ -198,7 +199,7 @@ These two add to the rows there: keep their notes on the headset check.
 
 | Address | Name | Status | Notes |
 |---|---|---|---|
-| `sub_8226BCB8` | `Screen7::ShowHostPanel` (our name) | Lifted | r3 = the machine, r4 = 1 for the own player, r5 = 1 shown: movie 39's node (8, 12): name, car maker's logo, points (child 7), average (8), wins/battles (9), their labels (10 to 12), and the car. In a player match (`[0x82816110]` not 0) it hides children 7 to 9 and colors the labels 2; `multiplayer/screens/lobby.cpp` shows them again. Read in full. Seen in play. |
+| `sub_8226BCB8` | `Screen7::ShowHostPanel` (our name) | Lifted | r3 = the machine, r4 = 1 for the own player, r5 = 1 shown: movie 39's node (8, 12): name, flag, points (child 7), average (8), wins/battles (9), their labels (10 to 12), and the car. In a player match (`[0x82816110]` not 0) it hides children 7 to 9 and colors the labels 2; `multiplayer/screens/lobby.cpp` shows them again. Read in full. Seen in play. |
 | `sub_8226EEC8` | `Screen7::ShowGuestPanel` (our name) | Lifted | As `sub_8226BCB8` for the guest, node (8, 19). Read in full. Seen in play. |
 
 ## `race-world.md`
@@ -214,7 +215,8 @@ Replaces the row there. It keeps "Wrapped": the entry in `hooks/race_world.cpp` 
 | File | Function | Change |
 |---|---|---|
 | `network-mode.md` | `sub_8214F620` | The answer is 1 now |
-| `network-mode.md` | `sub_8225FFC8` | r3 is a region, not a car id: "probably a country's flag: the ids match Xbox country codes" |
+| `network-mode.md` | `sub_8225FFC8` | r3 is a region, not a car id: the answer is the flag's picture, 1 to 25, or 0 for a globe (all seen in play; `src/multiplayer/player_flags.h`) |
+| `strings-and-font.md` | `sub_8210A850` | Add "Ours also writes multiplayer's own wording over the texts that name TrueSkill or Xbox Live (`src/multiplayer/texts.cpp`)." |
 | `network-mode.md` | `sub_8227C658` | Add "Ours accepts only Battle." |
 | `network-mode.md` | `sub_8227C9F0` | Add "Ours connects to the multiplayer server." |
 | `network-mode.md` | `sub_8227C810` | Add "Ours always posts 6." |

@@ -52,6 +52,7 @@ void Update();
 
 uint64_t PlayerId();               // 0 until online
 const std::string& PlayerName();   // the player_name setting
+uint32_t PlayerRegion();           // the player_flag setting, as an Xbox profile has it
 
 // The server's clock in microseconds; it never goes back. 0 until online.
 net::Micros ServerNow();

@@ -64,6 +64,8 @@ some oddities are the original's.
     the game; the results screen after the host leaves.
   - **"XBOX LIVE" in pictures** stays: the mode select's and the battle menu's banners are images. The mode
     select's are in asset 22581 (an XMD holding an XPR of 46 textures).
+  - A black screen, left as it is for being so rare: a quick match finds nothing, then the player creates a
+    lobby, and the server goes away while they're in it.
 
 
 ## Calls by address with no dispatch entry
